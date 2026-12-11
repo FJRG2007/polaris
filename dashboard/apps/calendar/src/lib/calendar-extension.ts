@@ -6,6 +6,8 @@
  * reaches the session and the database before anybody asked for a calendar.
  */
 
+import "./share-subjects";
+import manifest from "../../package.json";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppExtension = AppHostTypes["AppExtension"];
@@ -50,6 +52,23 @@ export const calendarExtension: AppExtension = {
             run: async () => (await import("./clock/service")).fireDueClocks()
         },
         {
+            key: "calendar-booking-reminders",
+            // Booking pages remind as close as fifteen minutes ahead: checked
+            // every five so a reminder is never more than a few minutes late.
+            everyMs: 5 * MINUTE,
+            // Leased, and each reminder is claimed by a conditional write too.
+            leaseMs: 10 * MINUTE,
+            run: async () => (await import("./booking")).sendBookingReminders()
+        },
+        {
+            key: "calendar-booking-follow-ups",
+            // Follow-up emails go hours or days after a meeting: every fifteen
+            // minutes is close enough, and each one is claimed before it goes.
+            everyMs: 15 * MINUTE,
+            leaseMs: 30 * MINUTE,
+            run: async () => (await import("./booking")).sendBookingFollowUps()
+        },
+        {
             key: "calendar-housekeeping",
             // Hourly: the trash and the booking pages age by days, not minutes.
             everyMs: 60 * MINUTE,
@@ -70,14 +89,29 @@ export const calendarExtension: AppExtension = {
 
     eventTitles: async (userId, ids) => (await import("./event-titles")).eventTitles(userId, ids),
 
+    presenceBusy: async (asks, window) =>
+        (await import("./presence-busy")).presenceBusy(asks, window),
+
+    presenceCalendars: async (userId) =>
+        (await import("./presence-busy")).presenceCalendars(userId),
+
     // What a connected assistant may do with the calendar: read it, and - on
     // the scope that says so - change it, by the app's own rules.
     mcpTools: async () => (await import("./mcp-tools")).calendarMcpTools(),
 
     // What a person reads for each of those tools, in their language.
     mcpToolLabels: async (locale) =>
-        (await import("../../messages")).calendarCatalogs.catalogs[locale].mcpTools,
+        (await import("../../messages")).calendarCatalogs.pick(locale, ["mcpTools"]).mcpTools as Readonly<Record<string, string>>,
 
     // How `polaris_search` finds its calendars and events, by the same rules.
-    mcpSearch: async () => (await import("./mcp-tools")).calendarMcpSearch()
+    mcpSearch: async () => (await import("./mcp-tools")).calendarMcpSearch(),
+
+    // Its timers on a Stream Deck or in Companion, through the clock tools.
+    deckActions: async () => (await import("./deck-actions")).calendarDeckActions(),
+
+    // What its public pages preview as in a chat, as its manifest words it.
+    linkPreview: manifest.polaris.linkPreview,
+
+    // Who may hand out a calendar or a booking page, who owns it and where it opens.
+    shareResolvers: async () => (await import("./share-resolvers")).calendarShareResolvers
 };

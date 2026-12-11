@@ -9,6 +9,7 @@ import * as spaces from "@/lib/tasks/space-service";
 import { listForms } from "@/lib/tasks/form-service";
 import type { SpaceVisibility } from "@polaris/core";
 import { sharingBaseUrl } from "@/lib/domain-service";
+import { mayTransfer } from "@/lib/transfer/service";
 import { SpaceTree } from "@/app/(app)/tasks/space-tree";
 import { SpaceScreen } from "@/app/(app)/tasks/space-view";
 import { listAutomations } from "@/lib/tasks/automation-service";
@@ -55,7 +56,7 @@ export default async function SpacePage({
     if (!space) redirect("/tasks");
 
     const canManage = mayManage && (role === "owner" || role === "admin");
-    const [tree, statuses, fields, tags, members, automations, forms, baseUrl] = await Promise.all([
+    const [tree, statuses, fields, tags, people, automations, forms, baseUrl] = await Promise.all([
         // The tree follows the shelf; the space being opened is put back into it
         // when the shelf would have taken it out, so a link always opens and the
         // sidebar never loses the space you are standing in.
@@ -63,7 +64,7 @@ export default async function SpacePage({
         spaces.listStatuses(spaceId),
         spaces.listCustomFields(spaceId),
         spaces.listTags(spaceId),
-        spaces.listSpaceMembers(spaceId, { id: user.id, isAdmin: user.isAdmin }),
+        spaces.spacePeople(spaceId),
         listAutomations(spaceId),
         listForms(spaceId),
         // A form is filled in by somebody outside Polaris, so its link is built on the
@@ -86,14 +87,14 @@ export default async function SpacePage({
                 description={space.description}
                 visibility={space.visibility as SpaceVisibility}
                 orgName={space.org?.name ?? null}
+                canTransfer={await mayTransfer(actor, "space", spaceId)}
                 lists={allLists}
                 statuses={statuses}
                 fields={fields}
                 tags={tags}
-                members={members}
                 automations={automations}
                 forms={forms}
-                people={members.map((member) => ({ id: member.userId, name: member.name }))}
+                people={people}
                 canManage={canManage}
                 baseUrl={baseUrl}
                 initialTab={tab}

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 /**
- * The row at the top of a call: the raised hand, and a "more" menu with
- * recording and adding somebody.
+ * The row at the top of a call, and the "more" menu with recording and adding
+ * somebody - now at the end of the control bar.
  *
  * The hand used to sit in the control bar, which had grown past what reads at a
  * glance; it is in the top row now, beside the other things nobody reaches for
@@ -14,19 +14,24 @@
 import { CallRoom } from "@/app/(app)/chat/call-room";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { CallState } from "@/app/(app)/chat/use-call";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const recording = { supported: true, seconds: 0, start: () => undefined, stop: () => undefined };
 vi.mock("@/app/(app)/chat/call-session", () => ({ useHeldCall: () => ({ recording }) }));
 vi.mock("@/app/(app)/chat/meeting-actions", () => ({}));
+vi.mock("@/app/(app)/chat/call-activity-actions", () => ({
+    callGames: async () => ({ ok: false, reason: "missing" }),
+    vouchCallGames: async () => ({ seats: [], now: Date.now() })
+}));
 vi.mock("@/app/(app)/chat/soundboard-actions", () => ({
-    callSoundboardAction: async () => ({}),
     favoriteSoundAction: async () => ({}),
     playSoundAction: async () => ({})
 }));
 // The panels around the room, which are not what this is about.
-vi.mock("@/app/(app)/chat/call-diagnosis-panel", () => ({ CallDiagnosisPanel: () => null }));
-vi.mock("@/app/(app)/chat/no-audio-notice", () => ({ NoAudioNotice: () => null }));
+vi.mock("@/app/(app)/chat/call-notice-strip", () => ({
+    CallNoticeStrip: () => null,
+    useCallNotices: () => ({ top: null, rest: [], consequences: [], mic: null })
+}));
 vi.mock("@/app/(app)/chat/call-hands-panel", () => ({ HandStrip: () => null }));
 vi.mock("@/app/(app)/chat/call-combine-panel", () => ({
     CombineRequestDialog: () => null,
@@ -68,7 +73,7 @@ function callWith(screens: ReadonlyMap<string, MediaStream> = new Map()): CallSt
         get: (target, key) => {
             if (typeof key !== "string" || key in target) return target[key as string];
             // The controls: pressed by nobody here.
-            return /^(set|toggle|choose|refresh|pick|flip|combine|ask|answer|leave|lower|react)/.test(
+            return /^(set|toggle|choose|refresh|pick|flip|combine|ask|answer|leave|lower|react|listen|send)/.test(
                 key
             )
                 ? () => undefined
@@ -76,6 +81,13 @@ function callWith(screens: ReadonlyMap<string, MediaStream> = new Map()): CallSt
         }
     }) as unknown as CallState;
 }
+
+beforeEach(() => {
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json({ error: "Not in this call." }, { status: 410 }))
+    );
+});
 
 afterEach(cleanup);
 
@@ -100,7 +112,7 @@ function openMore(): void {
     fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: "mouse" });
 }
 
-/** The record item, found by the title it carries before a recording starts (the test reads the catalogue keys). */
+/** The record item, found by the title it carries before a recording starts (the test reads the catalog keys). */
 const recordButton = () => {
     openMore();
     return document.querySelector('[title$="writeThisCallToA"]');
@@ -110,9 +122,12 @@ describe("the top row of a call", () => {
     it("holds the raised hand, outside the control bar", () => {
         room({ viewerId: "alan" });
         const hand = screen.getByRole("button", { name: /raiseYourHand/ });
-        expect(hand.parentElement).toBe(
-            screen.getByRole("button", { name: /moreForThisCall/ }).parentElement
-        );
+        // The "more" menu moved down into the bar's sharing group; the hand,
+        // which stays up until it is put down, did not.
+        expect(hand.closest('[role="group"]')).toBeNull();
+        expect(
+            screen.getByRole("button", { name: /moreForThisCall/ }).closest('[role="group"]')
+        ).not.toBeNull();
     });
 
     it("offers the hand to a guest, who has no account", () => {

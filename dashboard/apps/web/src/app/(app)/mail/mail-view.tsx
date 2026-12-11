@@ -5,7 +5,7 @@
  *
  * Two things about it are worth knowing before changing it.
  *
- * **A row says which mailbox it came from.** In a merged view the colour down
+ * **A row says which mailbox it came from.** In a merged view the color down
  * the left of each row is the mailbox's own, the same one the rail draws beside
  * that mailbox. Without it a merged inbox is a list where nobody can tell work
  * from personal, which is the reason people keep separate tabs open instead.
@@ -20,9 +20,11 @@
  * once and comes back with a message if the server said no.
  */
 
+import { Marked, useSearchNeedles } from "./search-marks";
 import Link from "next/link";
 import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
+import type { UnreadHandle } from "@/lib/mailbox/unread-overlay";
 import { ThreadView } from "./thread-view";
 import { SenderFace } from "./sender-face";
 import { MailSearch } from "./mail-search";
@@ -31,10 +33,11 @@ import { useMailLayout } from "./use-mail-layout";
 import { ThreadContextMenu } from "./thread-menu";
 import type { DisplayFormat } from "@polaris/core";
 import { RefusedMailboxes } from "./refused-notice";
-import { forwardSeed, replySeed } from "./answering";
-import { missingFolderRole, refusalOf } from "./refusal";
+import { answerSeed } from "./answering";
+import { missingFolderRole, refusalOf, refusalOrFailure } from "./refusal";
 import { UnsubscribeButton } from "./unsubscribe-button";
 import type { MailAction } from "@/lib/mailbox/messages";
+import { usePolarContext } from "@/components/polar/polar-state";
 import { RelativeTime } from "@/components/relative-time";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
@@ -56,8 +59,15 @@ import {
     subscribePendingChanges,
     type PendingHandle
 } from "./pending-changes";
-import { useMailList, useMailThread, warmThread, type MailListAnswer } from "./use-mail-list";
+import {
+    LIST_NOT_LOADED,
+    useMailList,
+    useMailThread,
+    warmThread,
+    type MailListAnswer
+} from "./use-mail-list";
 import { leavesTheView, runBetween, scopeOf, MAIL_DRAG_TYPE } from "./mail-actions";
+import * as droppedItems from "@/lib/polar/dropped-items";
 import {
     useCallback,
     useEffect,
@@ -69,6 +79,7 @@ import {
     type RefObject
 } from "react";
 import { useBusy } from "./use-busy";
+import { listWait, nextCursor } from "./list-wait";
 import { closeDesktopNotice } from "@/lib/desktop-notify";
 import { readMessage, warmMessage } from "./message-store";
 import {
@@ -96,6 +107,7 @@ import {
     MailOpen,
     Paperclip,
     RefreshCw,
+    ShieldCheck,
     Undo2,
     Rows3,
     Star,
@@ -256,6 +268,7 @@ export function MailView({
         composing,
         folders,
         identities,
+        labels,
         nudgeUnread,
         openComposer,
         refresh,
@@ -345,7 +358,11 @@ export function MailView({
      */
     const [anchor, setAnchor] = useState("");
     const [helpOpen, setHelpOpen] = useState(false);
-    const [blocking, setBlocking] = useState<{ accountId: string; address: string } | null>(null);
+    const [blocking, setBlocking] = useState<{
+        accountId: string;
+        address: string;
+        name: string;
+    } | null>(null);
     const [layout, setLayout] = useMailLayout();
 
     /**
@@ -374,6 +391,14 @@ export function MailView({
     const [cursor, setCursor] = useState(firstCursor);
     const [loadingMore, setLoadingMore] = useState(false);
     /**
+     * The last reach for the next page failed. Below a list of rows that is a
+     * marker the next scroll asks through again; under nothing at all it is the
+     * only thing on screen, and a skeleton that stays up because a request
+     * failed is a list that never loads - so an empty list says so instead,
+     * with the retry.
+     */
+    const [olderFailed, setOlderFailed] = useState(false);
+    /**
      * The element the list scrolls in, which `MoreRows` watches inside.
      *
      * Nothing on this screen scrolls the window - the layout is exactly the
@@ -389,9 +414,22 @@ export function MailView({
     useEffect(() => {
         setOlder([]);
         setCursor(firstCursor);
+        setOlderFailed(false);
     }, [firstPage, firstCursor]);
 
     const threads = useMemo(() => [...firstPage, ...older], [firstPage, older]);
+    const openSubject = threads.find((thread) => thread.id === openThreadId)?.subject;
+    usePolarContext(
+        openThreadId
+            ? {
+                  record: {
+                      kind: "mail conversation",
+                      id: openThreadId,
+                      name: openSubject || undefined
+                  }
+              }
+            : null
+    );
 
     /**
      * The conversation being read, and what is in it.
@@ -445,31 +483,36 @@ export function MailView({
     const loadMore = useCallback(() => {
         if (!cursor || loadingMore) return;
         setLoadingMore(true);
+        setOlderFailed(false);
         void (async () => {
             try {
                 const response = await fetch(
                     `/api/mail/threads?${mailPageParams(page, cursor).toString()}`,
                     { cache: "no-store" }
                 );
-                if (!response.ok) return;
+                if (!response.ok) throw new Error(LIST_NOT_LOADED);
                 const outcome = (await response.json()) as MailListAnswer;
+                const known = new Set([...firstPage, ...older].map((thread) => thread.id));
+                const fresh = outcome.threads.filter((thread) => !known.has(thread.id));
                 // Anything already on screen is dropped rather than repeated: a
                 // message arriving between two pages shifts everything down by
                 // one, and the row on the seam would otherwise appear twice.
                 setOlder((held) => {
-                    const known = new Set([...firstPage, ...held].map((thread) => thread.id));
-                    return [...held, ...outcome.threads.filter((thread) => !known.has(thread.id))];
+                    const shown = new Set(held.map((thread) => thread.id));
+                    return [...held, ...fresh.filter((thread) => !shown.has(thread.id))];
                 });
-                setCursor(outcome.cursor);
+                setCursor(nextCursor(cursor, outcome.cursor, fresh.length));
             } catch {
                 // The bottom of the list stays where it is and the observer will
-                // ask again the next time it comes into view. Nothing is said:
-                // this was not something anybody pressed.
+                // ask again the next time it comes into view. Nothing is said
+                // over rows: this was not something anybody pressed. Over no
+                // rows it is said - see `olderFailed`.
+                setOlderFailed(true);
             } finally {
                 setLoadingMore(false);
             }
         })();
-    }, [cursor, firstPage, loadingMore, page]);
+    }, [cursor, firstPage, older, loadingMore, page]);
 
     /** Draw a change now, until the server's answer and every list asked for
      *  before it are behind us. Settle it on a yes, abandon it on a no. */
@@ -735,7 +778,7 @@ export function MailView({
         // told in the same breath and nobody waits on it: a refusal leaves the
         // message unread, which is the truth, and the next list brings the bold
         // row back on its own.
-        nudgeUnread(unreadNudges([row]));
+        const counts = nudgeUnread(unreadNudges([row]), [row.id]);
         const pending = patchUntilAnswered([row.id], { unreadCount: 0 });
         // Carried on past this conversation closing - leaving at once is most of
         // what triaging is - and the list read again once the server has it, so
@@ -748,12 +791,17 @@ export function MailView({
             (outcome) => {
                 if (refusalOf(outcome)) {
                     pending.abandon();
+                    counts.abandon();
                     return;
                 }
                 pending.settle();
+                counts.settle();
                 refreshMailbox();
             },
-            () => pending.abandon()
+            () => {
+                pending.abandon();
+                counts.abandon();
+            }
         );
     }, [
         nudgeUnread,
@@ -783,13 +831,16 @@ export function MailView({
                 const row = threads.find((thread) => thread.id === id);
                 return row ? [shown(row)] : [];
             });
+            // Every count outside the list moves with it, on one handle: the
+            // rail, the badges, the bell. Answered below with the rows.
+            let counts: UnreadHandle | null = null;
             if (action === "read" || leavesTheView(action)) {
                 // Read, archived, binned: dealt with, whichever it was, so the
-                // notice about it goes with the row.
+                // notice about it goes with the row - the system's and the bell's.
                 for (const id of aimed) closeDesktopNotice(`mail:${id}`);
-                nudgeUnread(unreadNudges(aimedRows));
+                counts = nudgeUnread(unreadNudges(aimedRows), aimed);
             } else if (action === "unread") {
-                nudgeUnread(
+                counts = nudgeUnread(
                     unreadNudges(
                         aimedRows.map((row) => ({
                             accountId: row.accountId,
@@ -810,20 +861,41 @@ export function MailView({
                 if (preferences.afterFiling === "next") openNext(aimed);
                 else closeOpen();
             }
+            // The selection goes with the press as well: the rows have already
+            // changed, and a toolbar still saying "3 picked" over them, every
+            // button grayed out, read as the action waiting on the server. It
+            // comes back with the rows on a refusal.
+            const picked = selected;
+            setSelected([]);
+            const putBack = () => {
+                pending?.abandon();
+                counts?.abandon();
+                if (reopen) openAgain(reopen);
+                setSelected((held) => (held.length === 0 ? picked : held));
+            };
 
             startBusy(async () => {
                 const outcome = await actOnAction({
                     messageIds: [...messageIds],
                     action,
                     scope: scopeOf(action)
+                }).catch((caught: unknown) => {
+                    // Nothing answered. Everything goes back, and it is said: a
+                    // row quietly returning looks like the press never landed.
+                    console.error("polaris: a mail action failed:", caught);
+                    return null;
                 });
+                if (!outcome) {
+                    putBack();
+                    toast.show({ title: t("list.changeFailed") });
+                    return;
+                }
                 // This mailbox has no folder for what was asked. Ask which one it
                 // is and do the action again once it is settled, so the answer
                 // costs one question rather than the action being lost.
                 const missing = missingFolderRole(outcome);
                 if (missing) {
-                    pending?.abandon();
-                    if (reopen) openAgain(reopen);
+                    putBack();
                     askFolderRole(missing, () => act(action, messageIds, announce));
                     return;
                 }
@@ -833,11 +905,11 @@ export function MailView({
                     // the change after the server refused it would be lying about
                     // somebody's mail - and a reader taken out of a conversation
                     // that was never filed has to be put back in it.
-                    pending?.abandon();
-                    if (reopen) openAgain(reopen);
+                    putBack();
                     toast.show({ title: said });
                     return;
                 }
+                counts?.settle();
                 // Done. A flag the server has now written stops being carried:
                 // what comes back next says it too, and holding it past that is
                 // the screen disagreeing with the mailbox for ever.
@@ -847,7 +919,6 @@ export function MailView({
                 // and still has the row in it - the effect on `threads` above is
                 // what lets it go, the first time a list comes back without it.
                 pending?.settle();
-                setSelected([]);
                 toast.show({ title: announce });
                 // Done from the list, but it may have been aimed at whatever is
                 // open beside it - the conversation's own row, or the whole
@@ -886,7 +957,9 @@ export function MailView({
             preferences.afterFiling,
             refreshMailbox,
             reloadLists,
+            selected,
             shown,
+            t,
             threads,
             threadsOf,
             toast,
@@ -923,11 +996,12 @@ export function MailView({
                 const row = threads.find((thread) => thread.id === id);
                 return row ? [shown(row)] : [];
             });
+            let counts: UnreadHandle | null = null;
             if (leaves) {
                 // Filed is dealt with, whichever folder it went to, so the
-                // notice about it goes with the row.
+                // notice about it goes with the row - the system's and the bell's.
                 for (const id of aimed) closeDesktopNotice(`mail:${id}`);
-                nudgeUnread(unreadNudges(aimedRows));
+                counts = nudgeUnread(unreadNudges(aimedRows), aimed);
             }
 
             // And the conversation being read closes, for the reason `act` gives:
@@ -940,17 +1014,29 @@ export function MailView({
                 else closeOpen();
             }
 
+            const picked = selected;
+            setSelected([]);
+            const putBack = () => {
+                pending?.abandon();
+                counts?.abandon();
+                if (reopen) openAgain(reopen);
+                setSelected((held) => (held.length === 0 ? picked : held));
+            };
+
             startBusy(async () => {
                 const outcome = await moveToFolderAction({
                     folderId,
-                    messageIds: [...messageIds]
+                    messageIds: [...messageIds],
+                    scope: "folder"
+                }).catch((caught: unknown) => {
+                    console.error("polaris: filing mail failed:", caught);
+                    return null;
                 });
-                const said = refusalOf(outcome);
+                const said = outcome ? refusalOf(outcome) : t("list.changeFailed");
                 if (said) {
                     // Both halves back: the rows, and the reader who was taken
                     // out of a conversation that was never actually filed.
-                    pending?.abandon();
-                    if (reopen) openAgain(reopen);
+                    putBack();
                     toast.show({ title: said });
                     return;
                 }
@@ -958,7 +1044,7 @@ export function MailView({
                 // was fetched before this and still holds the row, so it is let
                 // go the first time a list comes back without it.
                 pending?.settle();
-                setSelected([]);
+                counts?.settle();
                 toast.show({
                     title: t("shell.moved", { count: messageIds.length, folder: folderName })
                 });
@@ -980,7 +1066,9 @@ export function MailView({
             preferences.afterFiling,
             refreshMailbox,
             reloadLists,
+            selected,
             shown,
+            t,
             threads,
             threadsOf,
             toast,
@@ -1016,40 +1104,93 @@ export function MailView({
         ) => {
             if (messageIds.length === 0) return;
             const pending = patchUntilAnswered(threadsOf(messageIds), state);
+            const picked = selected;
+            setSelected([]);
             startBusy(async () => {
-                const outcome = await setConversationStateAction({
-                    messageIds: [...messageIds],
-                    ...state
-                });
-                const said = refusalOf(outcome);
+                const said = await refusalOrFailure(
+                    setConversationStateAction({ messageIds: [...messageIds], ...state }),
+                    t("list.changeFailed")
+                );
                 if (said) {
                     pending.abandon();
+                    setSelected((held) => (held.length === 0 ? picked : held));
                     toast.show({ title: said });
                     return;
                 }
                 pending.settle();
-                setSelected([]);
                 toast.show({ title: announce });
                 refreshMailbox();
             });
         },
-        [patchUntilAnswered, refreshMailbox, threadsOf, toast]
+        [patchUntilAnswered, refreshMailbox, selected, t, threadsOf, toast]
     );
 
+    /**
+     * Put conversations away until later.
+     *
+     * Out of the list now, with the unread they carried, the way filing them
+     * is: a snoozed conversation is not in this folder until it wakes. Back,
+     * counts and all, if the server refuses.
+     */
     const snooze = useCallback(
         (messageIds: readonly string[], until: Date) => {
+            if (messageIds.length === 0) return;
+            const aimed = threadsOf(messageIds);
+            const aimedRows = aimed.flatMap((id) => {
+                const row = threads.find((thread) => thread.id === id);
+                return row ? [shown(row)] : [];
+            });
+            const pending = patchUntilAnswered(aimed, { gone: true });
+            const counts = nudgeUnread(unreadNudges(aimedRows), aimed);
+            const leaving = openThread !== null && aimed.includes(openThread.id);
+            const reopen = leaving ? openThread.id : "";
+            if (leaving) {
+                if (preferences.afterFiling === "next") openNext(aimed);
+                else closeOpen();
+            }
+            const picked = selected;
+            setSelected([]);
             startBusy(async () => {
-                const outcome = await snoozeAction({ messageIds: [...messageIds], until });
-                const said = refusalOf(outcome);
+                const said = await refusalOrFailure(
+                    snoozeAction({ messageIds: [...messageIds], until }),
+                    t("list.changeFailed")
+                );
                 if (said) {
+                    pending.abandon();
+                    counts.abandon();
+                    if (reopen) openAgain(reopen);
+                    setSelected((held) => (held.length === 0 ? picked : held));
                     toast.show({ title: said });
                     return;
                 }
-                setSelected([]);
+                // Kept until a list comes back without the rows - see `act`.
+                pending.settle();
+                counts.settle();
+                if (leaving) {
+                    reloadLists();
+                    return;
+                }
                 refreshMailbox();
             });
         },
-        [refreshMailbox, toast]
+        [
+            closeOpen,
+            nudgeUnread,
+            openAgain,
+            openNext,
+            openThread,
+            patchUntilAnswered,
+            preferences.afterFiling,
+            refreshMailbox,
+            reloadLists,
+            selected,
+            shown,
+            t,
+            threads,
+            threadsOf,
+            toast,
+            unreadNudges
+        ]
     );
 
     const onRow = threads[Math.min(onIndex, threads.length - 1)] ?? null;
@@ -1154,13 +1295,18 @@ export function MailView({
                               ? t("thread.announce.deleted")
                               : t("thread.announce.trashed")
                       ),
-                  junk: () => act("junk", rowMessageIds, t("thread.announce.junk")),
+                  // In the spam folder the same key answers "not spam", as the
+                  // buttons there do, rather than filing it where it already is.
+                  junk: () =>
+                      context.emptyRole === "junk"
+                          ? act("not-junk", rowMessageIds, t("thread.announce.notJunk"))
+                          : act("junk", rowMessageIds, t("thread.announce.junk")),
                   star: () => {
                       if (!onRow) return;
                       act(
                           onRow.starred ? "unstar" : "star",
                           rowMessageIds,
-                          onRow.starred ? "Unstarred." : "Starred."
+                          onRow.starred ? t("thread.announce.unstarred") : t("thread.announce.starred")
                       );
                   },
                   markUnread: () => act("unread", rowMessageIds, t("thread.announce.unread")),
@@ -1170,7 +1316,7 @@ export function MailView({
                   },
                   refresh: () =>
                       startBusy(async () => {
-                          await syncAllAction();
+                          await syncAllAction(shelf);
                           refresh();
                       }),
                   selectAll: () => {
@@ -1190,21 +1336,34 @@ export function MailView({
 
     const label = useCallback(
         (labelId: string, messageIds: readonly string[]) => {
+            if (messageIds.length === 0) return;
+            const chosen = labels.find((one) => one.id === labelId);
+            // The chip goes on each row now, beside the labels that row already
+            // has - a change per row, because no two rows hold the same ones.
+            const pending = chosen
+                ? threadsOf(messageIds).flatMap((id) => {
+                      const row = threads.find((thread) => thread.id === id);
+                      if (!row) return [];
+                      const held = shown(row).labels;
+                      if (held.some((one) => one.id === labelId)) return [];
+                      return [patchUntilAnswered([id], { labels: [...held, chosen] })];
+                  })
+                : [];
             startBusy(async () => {
-                const outcome = await applyLabelAction({
-                    labelId,
-                    messageIds: [...messageIds],
-                    applied: true
-                });
-                const said = refusalOf(outcome);
+                const said = await refusalOrFailure(
+                    applyLabelAction({ labelId, messageIds: [...messageIds], applied: true }),
+                    t("list.changeFailed")
+                );
                 if (said) {
+                    for (const one of pending) one.abandon();
                     toast.show({ title: said });
                     return;
                 }
+                for (const one of pending) one.settle();
                 refreshMailbox();
             });
         },
-        [refreshMailbox, toast]
+        [labels, patchUntilAnswered, refreshMailbox, shown, t, threads, threadsOf, toast]
     );
 
     /**
@@ -1215,7 +1374,7 @@ export function MailView({
      * in the sender column of every row is a column of noise: no mail client
      * does it, because the one thing a reader already knows about their inbox is
      * that it is theirs. The mailboxes and every address they may send as, so an
-     * alias is recognised as them too.
+     * alias is recognized as them too.
      */
     const mine = useMemo(() => {
         const held = new Set<string>();
@@ -1286,14 +1445,12 @@ export function MailView({
                 const envelope = opened.envelope;
                 const quoted = opened.readable.text;
                 openComposer(
-                    kind === "forward"
-                        ? forwardSeed(envelope, quoted)
-                        : replySeed(
-                              envelope,
-                              accounts.map((account) => account.address),
-                              kind === "reply-all",
-                              quoted
-                          )
+                    answerSeed(
+                        kind,
+                        envelope,
+                        accounts.map((account) => account.address),
+                        quoted
+                    )
                 );
             });
         },
@@ -1307,9 +1464,9 @@ export function MailView({
      * message somebody will ever get from an address rather than on the one in
      * front of them - and because what it does is throw mail away.
      */
-    const block = useCallback((accountId: string, address: string) => {
+    const block = useCallback((accountId: string, address: string, name = "") => {
         if (!address) return;
-        setBlocking({ accountId, address });
+        setBlocking({ accountId, address, name });
     }, []);
 
     /**
@@ -1362,8 +1519,22 @@ export function MailView({
         [folders, page.accountId, page.folderId, page.role]
     );
     const narrowed = Boolean(page.query) || filter !== "" || category !== "";
-    const stillFetching =
-        !narrowed && threads.length === 0 && feeding.some((folder) => folder.total > 0);
+    // And only while something is still on its way: a mailbox feeding the list
+    // has not finished its first pass yet (the rail says so when it has), or the
+    // server still says there is more to bring down - the cursor is its word
+    // that the folder holds mail this list does not have, and `MoreRows` under
+    // the skeleton is what goes and gets it. Once both have answered, an empty
+    // list is an empty list: the count alone kept this skeleton up for ever
+    // over a mailbox whose mail Polaris could not bring down.
+    const { failed: listFailed, fetching: stillFetching } = listWait({
+        narrowed,
+        shown: threads.length,
+        feeding,
+        accounts,
+        cursor,
+        olderFailed,
+        listFailed: list.failed
+    });
 
     const allPicked = threads.length > 0 && selected.length === threads.length;
     /**
@@ -1405,8 +1576,8 @@ export function MailView({
                     // beside it; a phone gets the list and then the message.
                     layout === "split"
                         ? reading
-                            ? "hidden w-80 shrink-0 border-r border-border lg:flex"
-                            : "flex flex-1 lg:w-80 lg:flex-none lg:shrink-0 lg:border-r lg:border-border"
+                            ? "hidden w-80 shrink-0 border-e border-border lg:flex"
+                            : "flex flex-1 lg:w-80 lg:flex-none lg:shrink-0 lg:border-e lg:border-border"
                         : reading
                           ? "hidden"
                           : "flex flex-1"
@@ -1468,7 +1639,7 @@ export function MailView({
                                     disabled={busy || accounts.length === 0}
                                     onClick={() =>
                                         startBusy(async () => {
-                                            await syncAllAction();
+                                            await syncAllAction(shelf);
                                             refresh();
                                         })
                                     }
@@ -1481,8 +1652,8 @@ export function MailView({
                             </>
                         ) : (
                             <div className="flex min-w-0 flex-1 items-center gap-1">
-                                <span className="mr-1 shrink-0 text-[12px] text-muted-foreground tabular-nums">
-                                    {selected.length} picked
+                                <span className="me-1 min-w-0 max-w-full shrink-0 truncate text-[12px] text-muted-foreground tabular-nums" title={t("list.picked", { count: selected.length })}>
+                                    {t("list.picked", { count: selected.length })}
                                 </span>
                                 {context.canArchive ? (
                                     <Button
@@ -1557,6 +1728,23 @@ export function MailView({
                                     >
                                         <Undo2 className="size-4 shrink-0" aria-hidden />
                                     </Button>
+                                ) : context.emptyRole === "junk" ? (
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={t("list.notJunk")}
+                                        title={t("list.notJunk")}
+                                        disabled={busy}
+                                        onClick={() =>
+                                            act(
+                                                "not-junk",
+                                                selectedMessageIds,
+                                                t("thread.announce.notJunk")
+                                            )
+                                        }
+                                    >
+                                        <ShieldCheck className="size-4 shrink-0" aria-hidden />
+                                    </Button>
                                 ) : (
                                     <Button
                                         variant="ghost"
@@ -1624,14 +1812,17 @@ export function MailView({
                         // real: a spinner over the whole screen would take away
                         // the tabs and the search box, which work.
                         <ThreadRowsSkeleton />
-                    ) : list.failed ? (
+                    ) : listFailed ? (
                         <div className="p-6">
                             <EmptyState
                                 icon={<Inbox className="size-5 shrink-0" aria-hidden />}
                                 title={t("list.failedTitle")}
-                                description={mailRefusalText(t, list.failed)}
+                                description={mailRefusalText(t, listFailed)}
                                 action={
-                                    <Button variant="secondary" onClick={refresh}>
+                                    <Button
+                                        variant="secondary"
+                                        onClick={list.failed ? refresh : loadMore}
+                                    >
                                         {t("list.retry")}
                                     </Button>
                                 }
@@ -1676,6 +1867,7 @@ export function MailView({
                                         canArchive={context.canArchive}
                                         permanentDelete={context.permanentDelete}
                                         restorable={context.restorable}
+                                        inJunk={context.emptyRole === "junk"}
                                         onAct={act}
                                         onSnooze={snooze}
                                         onLabel={label}
@@ -1702,6 +1894,7 @@ export function MailView({
                                             canArchive={context.canArchive}
                                             permanentDelete={context.permanentDelete}
                                             restorable={context.restorable}
+                                            inJunk={context.emptyRole === "junk"}
                                             onAct={(action, announce) =>
                                                 act(action, [thread.leadMessageId], announce)
                                             }
@@ -1713,8 +1906,8 @@ export function MailView({
                                                     shown(thread).starred ? "unstar" : "star",
                                                     [thread.leadMessageId],
                                                     shown(thread).starred
-                                                        ? "Unstarred."
-                                                        : "Starred."
+                                                        ? t("thread.announce.unstarred")
+                                                        : t("thread.announce.starred")
                                                 )
                                             }
                                         />
@@ -1747,7 +1940,8 @@ export function MailView({
                     onConfirm={() =>
                         startBusy(async () => {
                             const outcome = await blockSenderAction(blocking.accountId, {
-                                address: blocking.address,
+                                value: blocking.address,
+                                name: blocking.name,
                                 as: "trash"
                             });
                             setBlocking(null);
@@ -1829,11 +2023,54 @@ export function MailView({
                         // Opening a message marks it read on the server, which
                         // takes a round trip. The row stops being bold now.
                         onRead={() => {
-                            nudgeUnread(unreadNudges([openThread]));
+                            const counts = nudgeUnread(unreadNudges([openThread]), [openThread.id]);
                             const pending = patchUntilAnswered([openThread.id], {
                                 unreadCount: 0
                             });
-                            return (accepted) => (accepted ? pending.settle() : pending.abandon());
+                            return (accepted) => {
+                                if (accepted) {
+                                    pending.settle();
+                                    counts.settle();
+                                } else {
+                                    pending.abandon();
+                                    counts.abandon();
+                                }
+                            };
+                        }}
+                        // Starred, marked unread, pinned or labeled from its own
+                        // header: the row and the rail show it now as well.
+                        onChange={(change) => {
+                            const row = shown(openThread);
+                            const patch =
+                                typeof change === "string" ? optimistically(change) : change;
+                            const pending =
+                                patch && !patch.gone
+                                    ? patchUntilAnswered([openThread.id], patch)
+                                    : null;
+                            const counts =
+                                change === "read"
+                                    ? nudgeUnread(unreadNudges([row]), [row.id])
+                                    : change === "unread"
+                                      ? nudgeUnread(
+                                            unreadNudges([
+                                                {
+                                                    accountId: row.accountId,
+                                                    unreadCount: -(
+                                                        row.messageCount - row.unreadCount
+                                                    )
+                                                }
+                                            ])
+                                        )
+                                      : null;
+                            return (accepted) => {
+                                if (accepted) {
+                                    pending?.settle();
+                                    counts?.settle();
+                                } else {
+                                    pending?.abandon();
+                                    counts?.abandon();
+                                }
+                            };
                         }}
                         // Filed or thrown away from its own header. Same reason
                         // as above, from the other side of the screen.
@@ -1984,7 +2221,7 @@ function ThreadRowsSkeleton() {
         <ul aria-hidden>
             {widths.map((width, index) => (
                 <li key={index} className="border-b border-border/60">
-                    <div className="flex items-start gap-2 py-2 pl-3 pr-2">
+                    <div className="flex items-start gap-2 py-2 ps-3 pe-2">
                         <Skeleton className="mt-0.5 size-7 shrink-0 rounded-full" />
                         <Skeleton className="mt-1 size-4 shrink-0" />
                         <Skeleton className="mt-1 size-4 shrink-0" />
@@ -2256,7 +2493,7 @@ const SEARCH_BOX = "input[data-mail-search]";
 /**
  * What a row says about itself besides who and what: important, pinned, muted.
  *
- * Small and in the row's own grey, because they are facts about the row rather
+ * Small and in the row's own gray, because they are facts about the row rather
  * than calls to act - and each carries its name for a screen reader and on
  * hover, since three unlabelled glyphs in a row are three things nobody learns.
  */
@@ -2322,6 +2559,7 @@ function ThreadRow({
     canArchive,
     permanentDelete,
     restorable,
+    inJunk,
     sort,
     onAct,
     onSnooze,
@@ -2358,6 +2596,8 @@ function ThreadRow({
     permanentDelete: boolean;
     /** Whether this row can go back where it was deleted from. */
     restorable: boolean;
+    /** Whether this is the spam folder, where a row offers "not spam". */
+    inJunk: boolean;
     /** Which way the list is ordered, which decides what the corner of the row
      *  says. */
     sort: core.MailSort;
@@ -2366,6 +2606,7 @@ function ThreadRow({
     onStar: () => void;
 }) {
     const t = useTranslations("mail");
+    const needles = useSearchNeedles();
     const unread = thread.unreadCount > 0;
     /** Whether this list is being read by size rather than by date - see
      *  `Stamp`, which is what the row shows for it. */
@@ -2411,6 +2652,18 @@ function ThreadRow({
                 event.dataTransfer.setData(MAIL_DRAG_TYPE, carried.join(","));
                 // Firefox refuses a drag with no plain payload at all.
                 event.dataTransfer.setData("text/plain", "");
+                // And onto Polar, to ask about them.
+                droppedItems.writeDraggedItems(
+                    event.dataTransfer,
+                    carried.map((id) => ({
+                        kind: "mail-message" as const,
+                        id,
+                        title:
+                            carried.length === 1 && thread.subject
+                                ? thread.subject.slice(0, 255)
+                                : undefined
+                    }))
+                );
             }}
             className={cn(
                 // Rows scrolled out of view are not laid out or painted. A list
@@ -2421,11 +2674,11 @@ function ThreadRow({
                 "group relative border-b border-border/60 [contain-intrinsic-size:auto_64px] [content-visibility:auto]",
                 // Unread is a lift off the page as well as bolder text. Weight
                 // alone is what a list of forty read messages and three unread
-                // ones looked like: three rows in a slightly darker grey,
+                // ones looked like: three rows in a slightly darker gray,
                 // which is not something anybody scans for. A tone difference
                 // is - it is what every mail client people already use does,
                 // and on the light theme it is exactly Protonmail's: the page
-                // is grey and an unread row is white.
+                // is gray and an unread row is white.
                 //
                 // A tier rather than a wash of its own, and `card` rather than
                 // `surface`: on the dark theme surface is two per cent off the
@@ -2435,11 +2688,11 @@ function ThreadRow({
                 unread && !open && !picked && "bg-card hover:bg-card-hover",
                 // The one being read, and the ones ticked, take the accent
                 // instead of a tone. They have to outrank unread and they
-                // cannot do it by being another shade of the same grey - on the
+                // cannot do it by being another shade of the same gray - on the
                 // light theme every tier above the page is white, so a selected
-                // row and an unread row were the same colour the moment unread
+                // row and an unread row were the same color the moment unread
                 // had one. Accent for "this one", tone for "not read yet"; the
-                // rail already spends its colour the same way.
+                // rail already spends its color the same way.
                 open || picked ? "bg-primary/10" : !unread && "hover:bg-card/60",
                 onCursor && "ring-1 ring-inset ring-border-strong",
                 rest.className
@@ -2447,12 +2700,12 @@ function ThreadRow({
         >
             {showColor ? (
                 <span
-                    className="absolute inset-y-0 left-0 w-0.5"
+                    className="absolute inset-y-0 start-0 w-0.5"
                     style={{ backgroundColor: color }}
                     aria-hidden
                 />
             ) : null}
-            <div className="flex items-start gap-2 py-2 pl-3 pr-2">
+            <div className="flex items-start gap-2 py-2 ps-3 pe-2">
                 {/* Who it is from, before the name is read. Drawn from the
                     first person who is not the reader, which in an inbox is the
                     sender and in Sent is who it went to. */}
@@ -2576,15 +2829,27 @@ function ThreadRow({
                                 unread ? "font-medium text-foreground" : "text-muted-foreground"
                             )}
                         >
-                            {thread.subject || t("noSubject")}
+                            {thread.subject ? (
+                                <Marked text={thread.subject} needles={needles} />
+                            ) : (
+                                t("noSubject")
+                            )}
                         </p>
                         <div className="flex min-w-0 flex-1 items-center gap-1.5">
                             <p
                                 title={thread.snippet}
                                 className="min-w-0 flex-1 truncate text-[12px] text-foreground-subtle"
                             >
-                                {thread.snippet}
+                                <Marked text={thread.snippet} needles={needles} />
                             </p>
+                            {thread.matches && thread.matches.length > 0 ? (
+                                <span
+                                    className="shrink-0 rounded bg-warning-soft px-1 text-[10px] font-medium tabular-nums text-foreground"
+                                    data-row-matches=""
+                                >
+                                    {t("searchBox.matchCount", { count: thread.matches.length })}
+                                </span>
+                            ) : null}
                         </div>
                     </div>
                     {wide ? (
@@ -2615,7 +2880,7 @@ function ThreadRow({
                     They sit ON TOP of the row rather than in its flow, so a row
                     does not change width when the pointer crosses it, which is
                     a list that shivers as you read down it. */}
-                <div className="pointer-events-none absolute inset-y-0 right-0 hidden items-center pr-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 sm:flex">
+                <div className="pointer-events-none absolute inset-y-0 end-0 hidden items-center pe-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 sm:flex">
                     <div className="pointer-events-auto flex items-center gap-0.5 rounded-md border border-border bg-surface px-0.5 py-0.5 shadow-sm">
                         {thread.unsubscribe && thread.unsubscribeKind ? (
                             <UnsubscribeButton
@@ -2657,6 +2922,13 @@ function ThreadRow({
                                 icon={Undo2}
                                 label={t("view.restore")}
                                 onClick={() => onAct("restore", t("thread.announce.restored"))}
+                            />
+                        ) : null}
+                        {inJunk ? (
+                            <RowAction
+                                icon={ShieldCheck}
+                                label={t("list.notJunk")}
+                                onClick={() => onAct("not-junk", t("thread.announce.notJunk"))}
                             />
                         ) : null}
                         <RowAction

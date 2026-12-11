@@ -36,11 +36,11 @@ export async function liveSessionIps(userId: string): Promise<string[]> {
         where: { userId, expiresAt: { gt: new Date() } },
         orderBy: { updatedAt: "desc" },
         take: SESSION_LIMIT,
-        select: { ipAddress: true, state: { select: { ip: true, approval: true } } }
+        select: { ipAddress: true, state: { select: { ip: true, approval: true, stepUp: true } } }
     });
     const found = new Set<string>();
     for (const row of rows) {
-        if (row.state && row.state.approval !== "approved") continue;
+        if (row.state && (row.state.approval !== "approved" || row.state.stepUp !== null)) continue;
         if (row.state?.ip) found.add(row.state.ip);
         if (row.ipAddress) found.add(row.ipAddress);
     }
@@ -92,7 +92,7 @@ export async function grantAllowsIp(grant: GuardedGrant, ip: string | undefined)
  * Whether a call the account's network rules refused is let through by the
  * connection's exception.
  *
- * Honoured only while the account is an administrator's: those rules were
+ * Honored only while the account is an administrator's: those rules were
  * imposed by an administrator, and only an administrator may make an exception
  * to them - one set while the account was an administrator's stops counting the
  * moment it no longer is. `knownCountry` is the location the account check

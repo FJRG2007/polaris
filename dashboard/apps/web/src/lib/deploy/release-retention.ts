@@ -6,7 +6,7 @@
  * what keeps a rollback target alive. The only thing that ever removed one was
  * the per-service tidy-up after a promotion, and it removed only what the
  * database said was kept. Everything it did not know about stayed forever: the
- * image of a deploy that failed after it was pinned, of one that was cancelled,
+ * image of a deploy that failed after it was pinned, of one that was canceled,
  * of a service that was deleted or renamed, and of a removal that failed once.
  * One production host filled to 99% that way - one service held eight versions
  * of a 1.25 GB image - and the database on it crash-looped for want of a byte.
@@ -328,7 +328,8 @@ async function serverMachine(hostId: string): Promise<Machine | null> {
 /** The machine a deploy target runs its containers on: `local`, a host id, or
  *  null where that is not one machine - a swarm places its tasks across nodes,
  *  so one node's listing says nothing about whether an image is still there. */
-function machineOfTarget(
+/** The machine a service's release images live on, as a sweep names it. */
+export function machineOfTarget(
     target: { kind: string; hostId: string | null; runtime: string } | null
 ): string | null {
     if (!target || target.runtime !== "compose") return null;
@@ -338,7 +339,7 @@ function machineOfTarget(
 }
 
 /** What the database protects, read once per sweep. */
-async function protectedFromDatabase(): Promise<{
+async function protectedFromDatabase(window: number): Promise<{
     refs: Set<string>;
     inFlightHashes: Set<string>;
     keptByMachine: Map<string, { id: string; imageTag: string; createdAt: Date }[]>;
@@ -399,7 +400,11 @@ async function protectedFromDatabase(): Promise<{
                   }
               })
             : [];
-    const { refs, inFlightHashes } = protectedReleaseRefs([...rows, ...sources], currentByApp);
+    const { refs, inFlightHashes } = protectedReleaseRefs(
+        [...rows, ...sources],
+        currentByApp,
+        window
+    );
     const keptByMachine = new Map<string, { id: string; imageTag: string; createdAt: Date }[]>();
     for (const row of rows) {
         if (!row.imageKept || !row.imageTag) continue;
@@ -475,9 +480,17 @@ async function sweepMachine(
 /**
  * Remove the release images nothing can still want, on one machine (`local` or
  * a host id) or on every machine Polaris deploys to.
+ *
+ * `window` is how many earlier releases per service stay for a rollback. A disk
+ * that is running out passes 0: a rollback target is worth less than the
+ * database on that disk being able to write, and the serving and pinned images
+ * stay whatever it is.
  */
-export async function sweepReleaseImages(only?: string): Promise<ReleaseSweep[]> {
-    const database = await protectedFromDatabase();
+export async function sweepReleaseImages(
+    only?: string,
+    window: number = ROLLBACK_WINDOW
+): Promise<ReleaseSweep[]> {
+    const database = await protectedFromDatabase(window);
     const machines: Machine[] = [];
     if (!only || only === LOCAL_MACHINE) machines.push(localMachine());
     const hosts =

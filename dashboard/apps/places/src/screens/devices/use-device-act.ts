@@ -18,6 +18,7 @@ import * as actions from "../actions";
 import * as kinds from "../../lib/device-kinds";
 import { hostUi } from "@polaris/app-host/client";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
+import { whereNow, type ReportedLocation } from "@polaris/core";
 
 const { runAction } = hostUi.runAction;
 
@@ -49,7 +50,9 @@ export function useDeviceAct({
                   {
                       kind: device.kind,
                       climate: device.climate ?? null,
-                      air: device.air ?? null
+                      air: device.air ?? null,
+                      light: device.light ?? null,
+                      switchSettings: device.switchSettings ?? null
                   },
                   command
               )
@@ -59,24 +62,41 @@ export function useDeviceAct({
                 ? { ...device.climate, ...applied.climate }
                 : null;
         const air = applied && "air" in applied ? applied.air : null;
+        const light = applied && "light" in applied ? applied.light : null;
+        const switchSettings =
+            applied && "switchSettings" in applied ? applied.switchSettings : null;
         if (climate) settle({ ...device, climate });
         else if (air) settle({ ...device, air });
+        else if (light) settle({ ...device, light });
+        else if (switchSettings) settle({ ...device, switchSettings });
         else if (settled) settle({ ...device, state: settled });
-        const result = await runAction(
-            () => actions.operateDeviceAction(device.id, action, command),
-            setError
-        );
+        const send = (where?: ReportedLocation) =>
+            runAction(
+                () => actions.operateDeviceAction(device.id, action, command, where),
+                setError
+            );
+        let result = await send();
+        // A grant fenced to the place answers first that it needs to know where
+        // the browser is; asked then, and only then, and tried once more.
+        if (result?.nearby === "unasked") {
+            const where = await whereNow();
+            if (where) result = await send(where);
+        }
         setBusy(null);
         if (!result || result.error) {
             // Only what this press changed is put back, and only while it is
             // still what this press made it: a later press, or a sync, wins.
-            if (climate || air || settled) {
+            if (climate || air || light || switchSettings || settled) {
                 update((entry) => {
                     if (entry.id !== device.id) return entry;
                     if (climate && entry.climate === climate)
                         return { ...entry, climate: device.climate };
                     if (air && entry.air === air) return { ...entry, air: device.air };
-                    if (!climate && !air && settled && entry.state === settled)
+                    if (light && entry.light === light) return { ...entry, light: device.light };
+                    if (switchSettings && entry.switchSettings === switchSettings)
+                        return { ...entry, switchSettings: device.switchSettings };
+                    const onlyState = !climate && !air && !light && !switchSettings;
+                    if (onlyState && settled && entry.state === settled)
                         return { ...entry, state: device.state };
                     return entry;
                 });

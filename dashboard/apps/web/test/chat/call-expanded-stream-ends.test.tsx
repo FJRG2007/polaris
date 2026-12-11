@@ -13,18 +13,23 @@
 import { CallRoom } from "@/app/(app)/chat/call-room";
 import { cleanup, render } from "@testing-library/react";
 import type { CallState } from "@/app/(app)/chat/use-call";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(app)/chat/call-session", () => ({ useHeldCall: () => null }));
 vi.mock("@/app/(app)/chat/soundboard-actions", () => ({
-    callSoundboardAction: async () => ({}),
     favoriteSoundAction: async () => ({}),
     playSoundAction: async () => ({})
 }));
 vi.mock("@/app/(app)/chat/meeting-actions", () => ({}));
+vi.mock("@/app/(app)/chat/call-activity-actions", () => ({
+    callGames: async () => ({ ok: false, reason: "missing" }),
+    vouchCallGames: async () => ({ seats: [], now: Date.now() })
+}));
 // The panels around the room, which are not what this is about.
-vi.mock("@/app/(app)/chat/call-diagnosis-panel", () => ({ CallDiagnosisPanel: () => null }));
-vi.mock("@/app/(app)/chat/no-audio-notice", () => ({ NoAudioNotice: () => null }));
+vi.mock("@/app/(app)/chat/call-notice-strip", () => ({
+    CallNoticeStrip: () => null,
+    useCallNotices: () => ({ top: null, rest: [], consequences: [], mic: null })
+}));
 vi.mock("@/app/(app)/chat/call-hands-panel", () => ({ HandStrip: () => null }));
 vi.mock("@/app/(app)/chat/call-combine-panel", () => ({
     CombineRequestDialog: () => null,
@@ -85,7 +90,7 @@ function callWith(screens: ReadonlyMap<string, MediaStream>): CallState {
         get: (target, key) => {
             if (typeof key !== "string" || key in target) return target[key as string];
             // The controls: pressed by nobody here.
-            return /^(set|toggle|choose|refresh|pick|flip|combine|ask|answer|leave|lower|react)/.test(
+            return /^(set|toggle|choose|refresh|pick|flip|combine|ask|answer|leave|lower|react|listen|send)/.test(
                 key
             )
                 ? () => undefined
@@ -93,6 +98,13 @@ function callWith(screens: ReadonlyMap<string, MediaStream>): CallState {
         }
     }) as unknown as CallState;
 }
+
+beforeEach(() => {
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json({ error: "Not in this call." }, { status: 410 }))
+    );
+});
 
 afterEach(cleanup);
 

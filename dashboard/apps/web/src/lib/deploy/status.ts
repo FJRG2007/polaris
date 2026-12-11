@@ -23,7 +23,7 @@ export const TERMINAL_DEPLOY_STATUSES = new Set([
 ]);
 
 /** Deployment states with work still happening behind them. Spelled out rather than
- *  taken as "not terminal", so a state nobody here recognises leaves a screen alone
+ *  taken as "not terminal", so a state nobody here recognizes leaves a screen alone
  *  instead of leaving it looking forever. */
 export const IN_FLIGHT_DEPLOY_STATUSES = ["queued", "deploying"] as const;
 

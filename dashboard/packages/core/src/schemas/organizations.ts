@@ -73,22 +73,8 @@ export const CRM_VERBS = ["read", "edit", "delete"] as const;
 
 export type CrmVerb = (typeof CRM_VERBS)[number];
 
-/**
- * `crm.<object>.<verb>` for changing and deleting each kind of record, in the
- * order the role editor draws them.
- *
- * Seeing them is not here, for the reason reading the Drive is not: being on
- * the roster is what opens the organization's CRM, and a read permission no
- * existing role holds would be an empty CRM in every organization there is.
- */
-export const CRM_ORG_PERMISSIONS = [
-    "crm.companies.edit",
-    "crm.companies.delete",
-    "crm.people.edit",
-    "crm.people.delete",
-    "crm.opportunities.edit",
-    "crm.opportunities.delete"
-] as const satisfies readonly `crm.${CrmObject}.${CrmVerb}`[];
+/** The longest address a CRM workflow may call: saved and sent alike. */
+export const CRM_REQUEST_URL_MAX = 2048;
 
 /**
  * What somebody may do across a whole organization.
@@ -124,14 +110,21 @@ export const ORG_PERMISSIONS = [
     // somebody open the company's shelf, because a permission no existing role
     // holds would be an empty shelf on every organization that already exists.
     "drive.manage",
+    // Starting the organization's agent sessions and scheduled tasks, and
+    // running its shared environments. Seeing them is being on the roster.
+    "agents.manage",
     "activity.read",
-    "settings.manage",
-    // The organization's CRM, per kind of record: creating and changing it, and
-    // deleting, restoring and merging it.
-    ...CRM_ORG_PERMISSIONS
+    "settings.manage"
 ] as const;
 
-export type OrgPermission = (typeof ORG_PERMISSIONS)[number];
+/** A permission Polaris itself defines for every organization. */
+export type CoreOrgPermission = (typeof ORG_PERMISSIONS)[number];
+
+/**
+ * An organization permission: one of Polaris's own, or one an installed app
+ * declared in its manifest (`orgPermissionDefs`, see `registerAppOrgPermissions`).
+ */
+export type OrgPermission = CoreOrgPermission | (string & {});
 
 /** Held by the seeded admin role, and by nothing a person writes: it means every
  *  permission, including ones a later version of Polaris adds. */
@@ -141,46 +134,123 @@ export type GrantedOrgPermission = OrgPermission | typeof ALL_ORG_PERMISSIONS;
 
 /** What each permission is called and where it belongs, so the role editor is
  *  grouped the way the organization's own screens are rather than listing keys. */
-export const ORG_PERMISSION_META: Readonly<Record<OrgPermission, { area: string; label: string }>> =
-    {
-        "org.read": { area: "General", label: "See the organization, its people and its teams" },
-        "settings.manage": {
-            area: "General",
-            label: "Change the name, handle, description and photo"
-        },
-        "activity.read": { area: "General", label: "Read what has been done here" },
-        "people.manage": { area: "People", label: "Add and remove people, and set their role" },
-        "teams.manage": { area: "People", label: "Create teams and run their rosters" },
-        "roles.manage": { area: "People", label: "Define what the organization's roles may do" },
-        "spaces.manage": { area: "Work", label: "Create and administer the organization's spaces" },
-        "deploy.manage": {
-            area: "Work",
-            label: "Deploy and configure the organization's services"
-        },
-        "domains.manage": { area: "Work", label: "Add and verify the organization's domains" },
-        // Who is in the shared vault and what is in it. NOT the ability to read what
-        // is in it: that needs the organization's key, which only a member somebody
-        // has already vouched for holds, and no permission can hand it over.
-        "vault.manage": { area: "Work", label: "Run the shared vault's collections and members" },
-        // Reading is not here because reading is not a permission: every member
-        // opens the organization's files. This is being able to change them.
-        "drive.manage": { area: "Work", label: "Add to and change the organization's files" },
-        // Giving somebody the company address or the support mailbox, and taking
-        // it back when they leave. Never reading what is in one.
-        "mail.manage": { area: "Work", label: "Hand out the organization's mailboxes" },
-        "crm.companies.edit": { area: "CRM", label: "Add and change companies" },
-        "crm.companies.delete": { area: "CRM", label: "Delete companies" },
-        "crm.people.edit": { area: "CRM", label: "Add and change people" },
-        "crm.people.delete": { area: "CRM", label: "Delete people" },
-        "crm.opportunities.edit": { area: "CRM", label: "Add and change opportunities" },
-        "crm.opportunities.delete": { area: "CRM", label: "Delete opportunities" }
-    };
+export const ORG_PERMISSION_META: Readonly<
+    Record<CoreOrgPermission, { area: string; label: string; app?: string }>
+> = {
+    "org.read": { area: "General", label: "See the organization, its people and its teams" },
+    "settings.manage": {
+        area: "General",
+        label: "Change the name, handle, description and photo"
+    },
+    "activity.read": { area: "General", label: "Read what has been done here" },
+    "people.manage": { area: "People", label: "Add and remove people, and set their role" },
+    "teams.manage": { area: "People", label: "Create teams and run their rosters" },
+    "roles.manage": { area: "People", label: "Define what the organization's roles may do" },
+    "spaces.manage": { area: "Work", label: "Create and administer the organization's spaces" },
+    "deploy.manage": {
+        area: "Work",
+        label: "Deploy and configure the organization's services"
+    },
+    "domains.manage": { area: "Work", label: "Add and verify the organization's domains" },
+    // Who is in the shared vault and what is in it. NOT the ability to read what
+    // is in it: that needs the organization's key, which only a member somebody
+    // has already vouched for holds, and no permission can hand it over.
+    "vault.manage": { area: "Work", label: "Run the shared vault's collections and members" },
+    // Reading is not here because reading is not a permission: every member
+    // opens the organization's files. This is being able to change them.
+    "drive.manage": { area: "Work", label: "Add to and change the organization's files" },
+    // Giving somebody the company address or the support mailbox, and taking
+    // it back when they leave. Never reading what is in one.
+    "mail.manage": { area: "Work", label: "Hand out the organization's mailboxes" },
+    "agents.manage": {
+        area: "Work",
+        label: "Start the organization's agent sessions and run its environments"
+    }
+};
 
 /** The areas in the order the editor draws them. Read off the meta rather than
  *  written twice, so a permission added above cannot go missing from the screen. */
 export const ORG_PERMISSION_AREAS: readonly string[] = [
     ...new Set(ORG_PERMISSIONS.map((permission) => ORG_PERMISSION_META[permission].area))
 ];
+
+// ---------------------------------------------------------------------------
+// Organization permissions an installed app brings (BUG-0230)
+// ---------------------------------------------------------------------------
+
+/**
+ * One organization permission an app declares in its manifest
+ * (`polaris.orgPermissionDefs` in its package.json). Polaris lists none: the
+ * CRM's "add and change companies" is the CRM's to name, and a role that holds
+ * it keeps it whether or not the CRM is registered right now - it is a string
+ * on the role, matched by `hasOrgPermission`, and inert while nothing asks it.
+ */
+export interface AppOrgPermissionDefinition {
+    /** `<app area>.<...>`: never one of Polaris's own. */
+    readonly key: string;
+    /** What it lets somebody do, per locale (`en-US` at least). */
+    readonly label: Readonly<Record<string, string>>;
+    /** The heading the role editor files it under, per locale; the app's name by default. */
+    readonly area?: Readonly<Record<string, string>>;
+}
+
+type AppOrgPermissionRegistry = Map<string, { app: string; definitions: readonly AppOrgPermissionDefinition[] }>;
+
+const orgRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.org-permissions.apps")] ??=
+    new Map()) as AppOrgPermissionRegistry;
+
+const CORE_ORG_PERMISSIONS: ReadonlySet<string> = new Set(ORG_PERMISSIONS);
+const APP_ORG_KEY = /^[a-z][a-z0-9-]{0,47}(\.[a-z][a-zA-Z0-9-]{0,47}){1,3}$/;
+
+/** Whether `key` could be an app's organization permission: shaped like one and none of Polaris's. */
+export function isAppOrgPermissionKey(key: string): boolean {
+    return APP_ORG_KEY.test(key) && !CORE_ORG_PERMISSIONS.has(key);
+}
+
+/** Register (or replace) the organization permissions an app declares; a core
+ *  one, a malformed one or another app's is ignored. */
+export function registerAppOrgPermissions(app: string, definitions: readonly AppOrgPermissionDefinition[]): void {
+    const taken = new Set(
+        [...orgRegistry.values()].filter((entry) => entry.app !== app).flatMap((entry) => entry.definitions.map((one) => one.key))
+    );
+    const kept = definitions.filter(
+        (definition) => isAppOrgPermissionKey(definition.key) && !taken.has(definition.key) && typeof definition.label["en-US"] === "string"
+    );
+    if (kept.length === 0) orgRegistry.delete(app);
+    else orgRegistry.set(app, { app, definitions: kept });
+}
+
+/** Forget every app's organization permissions except those of `keep`. */
+export function retainAppOrgPermissions(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    for (const app of [...orgRegistry.keys()]) if (!kept.has(app)) orgRegistry.delete(app);
+}
+
+/** Every organization permission the installed apps registered, with the app each came from. */
+export function appOrgPermissions(): (AppOrgPermissionDefinition & { readonly app: string })[] {
+    return [...orgRegistry.values()].flatMap((entry) => entry.definitions.map((definition) => ({ ...definition, app: entry.app })));
+}
+
+/** Every organization permission this Polaris knows: its own, then those the apps registered. */
+export function knownOrgPermissions(): OrgPermission[] {
+    return [...ORG_PERMISSIONS, ...appOrgPermissions().map((definition) => definition.key)];
+}
+
+/** Every app some organization permission arrives with, each once. */
+export const ORG_PERMISSION_APPS: readonly string[] = [
+    ...new Set(Object.values(ORG_PERMISSION_META).flatMap((meta) => (meta.app ? [meta.app] : [])))
+];
+
+/** The organization permissions a role editor lists, given the installed apps.
+ *  A grant of an uninstalled app's permission is kept, only not listed. */
+export function listedOrgPermissions(installed: Iterable<string>): OrgPermission[] {
+    const present = new Set(installed);
+    const own = ORG_PERMISSIONS.filter((permission) => {
+        const app = ORG_PERMISSION_META[permission].app;
+        return !app || present.has(app);
+    });
+    return [...own, ...appOrgPermissions().filter((definition) => present.has(definition.app)).map((definition) => definition.key)];
+}
 
 /**
  * The roles every organization starts with.
@@ -279,7 +349,12 @@ export const orgRoleSchema = z.object({
         .max(ORG_ROLE_NAME_MAX, `At most ${ORG_ROLE_NAME_MAX} characters`),
     slug: orgRoleSlugField,
     description: z.string().trim().max(200).default(""),
-    permissions: z.array(z.enum(ORG_PERMISSIONS)).default([])
+    // Polaris's own, or one shaped like an app's: a role keeps an app's grant
+    // while that app is away, so saving it must not refuse or drop it.
+    permissions: z
+        .array(z.string().refine((key) => CORE_ORG_PERMISSIONS.has(key) || isAppOrgPermissionKey(key), "Unknown permission"))
+        .max(256)
+        .default([])
 });
 
 export type OrgRoleInput = z.infer<typeof orgRoleSchema>;

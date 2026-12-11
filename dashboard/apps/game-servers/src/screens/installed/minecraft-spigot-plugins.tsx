@@ -4,7 +4,7 @@
  * Plugins from SpigotMC.
  *
  * A second shelf rather than a second source inside the first one, because the
- * two catalogues do not behave alike and pretending otherwise is what would
+ * two catalogs do not behave alike and pretending otherwise is what would
  * mislead. Modrinth publishes which loader and which release each build targets,
  * so the browser beside this one can say "this will not load here" before
  * anything is installed. SpigotMC publishes a page and a list of versions its
@@ -19,7 +19,17 @@ import { hostUi } from "@polaris/app-host/client";
 import { useGameText, useSchemaText } from "../game-text";
 import { useEffect, useState, useTransition } from "react";
 import { Download, ExternalLink, Loader2, Plus, Search, Trash2 } from "lucide-react";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input, Skeleton } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    Input,
+    Skeleton,
+    isDirty
+} from "@polaris/ui";
 import {
     readSpigotPluginsAction,
     saveSpigotPluginsAction,
@@ -59,7 +69,9 @@ export function SpigotPluginsCard({
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
 
-    const changed = ids.join(",") !== saved.join(",");
+    // The server downloads every plugin on the list, in no particular order, so
+    // one taken off and put back is the same list.
+    const changed = isDirty(new Set(saved), new Set(ids));
 
     // What the search shows before anything is typed: the popular free ones,
     // which is a better empty state than a box and an instruction.
@@ -124,12 +136,12 @@ export function SpigotPluginsCard({
                 </p>
 
                 <div className="relative">
-                    <Search className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute start-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder={t("spigot.searchSpigotmc")}
-                        className="pl-8"
+                        className="ps-8"
                     />
                 </div>
 
@@ -213,7 +225,7 @@ function PluginRow({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={plugin.iconUrl} alt="" className="size-8 shrink-0 rounded" />
             ) : (
-                <div className="size-8 shrink-0 rounded bg-surface-raised" />
+                <div className="size-8 shrink-0 rounded bg-muted" />
             )}
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -224,7 +236,7 @@ function PluginRow({
                         className="text-sm font-medium hover:underline"
                     >
                         {plugin.name}
-                        <ExternalLink className="ml-1 inline size-3 shrink-0" />
+                        <ExternalLink className="ms-1 inline size-3 shrink-0" />
                     </a>
                     {newest && (
                         <Badge variant="neutral">{t("spigot.testedTo", { version: newest })}</Badge>

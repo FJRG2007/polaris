@@ -17,6 +17,9 @@
  */
 
 import { viewerKind } from "./viewer/kind";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { cachedPicture, recordView } from "@/lib/drive/picture-cache";
+import * as flying from "@polaris/ui/image-flight";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { formatBytes } from "@polaris/core";
 import { DocView } from "./viewer/doc-view";
@@ -29,18 +32,12 @@ import { SheetEditor } from "./viewer/sheet-editor";
 import { MarkdownView } from "./viewer/markdown-view";
 import { PlainTextEditor } from "./viewer/text-editor";
 import { useDisplayFormat } from "@/components/display-format";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { StepControls, stepOfKey, useSwipeToStep } from "./viewer-stepper";
 import type { ViewerTarget, ViewerUrlFor } from "./viewer/types";
 import { startDownload, useDownloadsPending } from "@/lib/drive/downloads";
 import { ChevronLeft, ChevronRight, Download, Loader2, Share2 } from "lucide-react";
-import {
-    Button,
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    shortcutPressed
-} from "@polaris/ui";
+import { ImageViewer, type ViewerLabels } from "@polaris/ui/image-viewer";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, cn } from "@polaris/ui";
 
 export type { ViewerTarget, ViewerUrlFor, ViewerKind } from "./viewer/types";
 export { isViewable, viewerKind } from "./viewer/kind";
@@ -62,29 +59,41 @@ export function FilePreview({
     onSaved,
     urlFor,
     token,
-    readOnly = false
+    readOnly = false,
+    allowDownload = true,
+    from,
+    fill = false
 }: {
     target: ViewerTarget;
     onSaved?: (name: string) => void;
     urlFor?: ViewerUrlFor;
     /** The share this is being viewed through, when it is one. A presentation is
      *  rendered by the server, and that request needs the same pass the bytes
-     *  came through - a share visitor has no session to authorise it. */
+     *  came through - a share visitor has no session to authorize it. */
     token?: string;
     readOnly?: boolean;
+    /** Whether the file may be saved from here. A view-only share link says no,
+     *  and then no save is offered anywhere in the preview. */
+    allowDownload?: boolean;
+    /** Where an image grows from when it opens: its thumbnail's box, measured
+     *  before the preview took the listing's place. Null fades it in place;
+     *  left out, it simply appears. */
+    from?: flying.Box | null;
+    /** A picture fills the box it is in (a frame with a height of its own, like
+     *  the dialog). Otherwise it gets a fixed share of the window, so stepping
+     *  between pictures of different shapes never resizes the frame. */
+    fill?: boolean;
 }) {
     const src = (urlFor ?? driveByteUrl)(target, true);
     const kind = viewerKind(target.name);
 
     if (kind === "image") {
         return (
-            <div className="flex items-center justify-center p-4">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                    src={src}
-                    alt={target.name}
-                    className="max-h-[80vh] max-w-full object-contain"
-                />
+            <div
+                data-preview-frame=""
+                className={cn("w-full p-4", fill ? "h-full" : "h-[70vh] min-h-64")}
+            >
+                <PreviewPicture src={src} alt={target.name} from={from} />
             </div>
         );
     }
@@ -93,7 +102,11 @@ export function FilePreview({
         // than to be played, which is the difference between saving it and
         // navigating to it.
         return (
-            <MediaView src={src} kind={kind} download={(urlFor ?? driveByteUrl)(target, false)} />
+            <MediaView
+                src={src}
+                kind={kind}
+                download={allowDownload ? (urlFor ?? driveByteUrl)(target, false) : undefined}
+            />
         );
     }
     if (kind === "pdf")
@@ -111,6 +124,79 @@ export function FilePreview({
 }
 
 /**
+ * The image preview's picture, drawn by the viewer every picture in Polaris
+ * opens in, so zoom, pan and fit answer here the way they do everywhere else.
+ * Embedded: the header, stepping, Escape and the flight are Drive's own.
+ *
+ * It grows out of its thumbnail once it has a size. The flight is made by a
+ * copy above the page, because the picture sits in a scrolling box that would
+ * clip it on the way in; the real one waits hidden underneath and shows when
+ * the copy lands. Once per opening: stepping keeps this mounted, so the next
+ * picture swaps in place rather than opening again.
+ */
+function PreviewPicture({
+    src,
+    alt,
+    from
+}: {
+    src: string;
+    alt: string;
+    from: flying.Box | null | undefined;
+}) {
+    const t = useTranslations("driveViewer");
+    const flown = useRef(false);
+    // Read when the first picture loads, which may be renders after `from`
+    // was handed in.
+    const fromRef = useRef(from);
+    fromRef.current = from;
+    // A picture read ahead while the last one was open is shown from this
+    // browser, and its view recorded on its own - see `picture-cache`.
+    const shown = useMemo(() => cachedPicture(src) ?? src, [src]);
+    useEffect(() => {
+        if (shown !== src) recordView(src);
+    }, [shown, src]);
+    const image = useMemo(() => ({ url: shown, name: alt }), [shown, alt]);
+    const labels: ViewerLabels = {
+        zoomIn: t("picture.zoomIn"),
+        zoomOut: t("picture.zoomOut"),
+        fit: t("picture.fit"),
+        more: t("picture.more"),
+        close: t("picture.close"),
+        previous: t("viewer.previousFile"),
+        next: t("viewer.nextFile"),
+        position: (index, count) => t("viewer.position", { index, count })
+    };
+    return (
+        <ImageViewer
+            embedded
+            image={image}
+            onClose={() => undefined}
+            labels={labels}
+            onPictureLoad={(picture) => {
+                const origin = fromRef.current;
+                if (origin === undefined || flown.current || picture.offsetWidth < 1) return;
+                flown.current = true;
+                if (!flying.canFly(picture)) return;
+                const at = flying.boxOf(picture);
+                if (!origin) {
+                    flying.growIn(picture, at, null);
+                    return;
+                }
+                const copy = flying.pictureCopy(picture.currentSrc || src, at);
+                picture.style.visibility = "hidden";
+                const land = () => {
+                    copy.remove();
+                    picture.style.visibility = "";
+                };
+                flying.growIn(copy, at, origin).finished.then(land, land);
+                // A tab in the background may never finish it.
+                setTimeout(land, flying.OPEN_MS + 120);
+            }}
+        />
+    );
+}
+
+/**
  * Where the open file sits among the ones opened with it, and how to move.
  *
  * A message with six attachments is read one after another, and closing the
@@ -124,27 +210,10 @@ export interface ViewerSteps {
     readonly onStep: (by: -1 | 1) => void;
 }
 
-/** What answers Left and Right itself: text being edited, and anything that
- *  slides - a media player's seek bar, a zoom. */
-const OWNS_ARROW_KEYS = [
-    "input",
-    "textarea",
-    "select",
-    "[contenteditable='']",
-    "[contenteditable='true']",
-    "[role='slider']",
-    "[role='textbox']"
-].join(", ");
-
-/** Whether a key press belongs to whatever it was pressed in rather than to the
- *  viewer's own Left/Right: a field, an editor, or a control that already
- *  answered it. */
-function keyBelongsToTarget(event: ReactKeyboardEvent): boolean {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
-        return true;
-    const target = event.target as HTMLElement | null;
-    if (!target || typeof target.closest !== "function") return false;
-    return target.closest(OWNS_ARROW_KEYS) !== null;
+/** Whether a file's preview has a size of its own that would move the dialog. */
+function fixedFrame(name: string | undefined): boolean {
+    const kind = name ? viewerKind(name) : null;
+    return kind === "image" || kind === "video";
 }
 
 export function FileViewer({
@@ -155,7 +224,9 @@ export function FileViewer({
     urlFor,
     token,
     readOnly = false,
-    steps
+    allowDownload = true,
+    steps,
+    thumbnailFor
 }: {
     target: ViewerTarget | null;
     onOpenChange: (open: boolean) => void;
@@ -166,12 +237,52 @@ export function FileViewer({
     urlFor?: ViewerUrlFor;
     /** Read-only viewing: hide inline editing (a share visitor cannot write back). */
     readOnly?: boolean;
+    /** Whether the file may be saved from here - see `FilePreview`. */
+    allowDownload?: boolean;
     /** The share token this is opened through, when it is a public link. */
     token?: string;
     /** Several files opened together - see `ViewerSteps`. Nothing is drawn for one. */
     steps?: ViewerSteps;
+    /** The thumbnail a file was opened from, while it is on the page: its picture
+     *  grows out of it and shrinks back into it. Null when there is none, which
+     *  fades the picture in place; left out, it simply appears. */
+    thumbnailFor?: (target: ViewerTarget) => Element | null;
 }) {
     const t = useTranslations("driveViewer");
+    const content = useRef<HTMLDivElement>(null);
+    const key = target ? `${target.connectionId ?? ""}:${target.path}` : null;
+    // Measured on the render that opens the viewer, before the dialog covers the
+    // thumbnail - see `nextOpening`.
+    const [opening, setOpening] = useState<flying.Opening | null>(null);
+    const next = thumbnailFor
+        ? flying.nextOpening(opening, key, () =>
+              target ? flying.visibleBox(thumbnailFor(target), flying.viewportSize()) : null
+          )
+        : null;
+    if (next !== opening) setOpening(next);
+    const from = thumbnailFor && key !== null ? flying.openingFrom(next, key) : undefined;
+
+    /** Closed: a picture shrinks back into its thumbnail on the way, as a copy,
+     *  because the real one goes with the dialog. */
+    function changeOpen(open: boolean) {
+        const picture = content.current?.querySelector<HTMLImageElement>("[data-viewer-picture]");
+        if (
+            open ||
+            !target ||
+            !thumbnailFor ||
+            !flying.canFly(picture) ||
+            picture.offsetWidth < 1
+        ) {
+            onOpenChange(open);
+            return;
+        }
+        const at = flying.boxOf(picture);
+        const copy = flying.pictureCopy(picture.currentSrc || picture.src, at);
+        picture.style.visibility = "hidden";
+        const into = flying.visibleBox(thumbnailFor(target), flying.viewportSize());
+        onOpenChange(false);
+        void flying.shrinkOut(copy, at, into).then(() => copy.remove());
+    }
     const format = useDisplayFormat();
     const byteUrl = urlFor ?? driveByteUrl;
     // Whether the server has answered the last request for bytes yet, so a file
@@ -181,55 +292,42 @@ export function FileViewer({
     const stepping = steps && steps.count > 1 ? steps : null;
     const canBack = stepping !== null && stepping.index > 0;
     const canForward = stepping !== null && stepping.index < stepping.count - 1;
+    // A sideways swipe steps too, on the kinds the arrow keys step on - the
+    // reader of a shared album is most likely on a phone.
+    const swipe = useSwipeToStep(target?.name ?? "", (by) => {
+        if (stepping && (by < 0 ? canBack : canForward)) stepping.onStep(by);
+    });
 
     return (
-        <Dialog open={target !== null} onOpenChange={onOpenChange}>
+        <Dialog open={target !== null} onOpenChange={changeOpen}>
             <DialogContent
-                className="flex max-h-[90vh] w-full max-w-6xl flex-col gap-0 overflow-hidden p-0"
+                ref={content}
+                className={cn(
+                    "flex max-w-6xl flex-col gap-0 overflow-hidden p-0",
+                    // A fixed frame wherever the content would otherwise resize
+                    // it from one file to the next: pictures and clips, and any
+                    // set being stepped through. A lone sound or short text keeps
+                    // a dialog its own size.
+                    stepping || fixedFrame(target?.name) ? "h-[90vh]" : "max-h-[90vh]"
+                )}
                 onKeyDown={(event) => {
-                    if (!stepping || keyBelongsToTarget(event)) return;
-                    if (canBack && shortcutPressed(event, "viewer.previousFile")) {
-                        event.preventDefault();
-                        stepping.onStep(-1);
-                    } else if (canForward && shortcutPressed(event, "viewer.nextFile")) {
-                        event.preventDefault();
-                        stepping.onStep(1);
-                    }
+                    if (!stepping) return;
+                    const by = stepOfKey(event, stepping.index, stepping.count);
+                    if (by === 0) return;
+                    event.preventDefault();
+                    stepping.onStep(by);
                 }}
             >
                 <DialogHeader className="flex flex-row items-center justify-between gap-3 px-4 py-3">
                     <DialogTitle className="min-w-0 truncate text-sm">{target?.name}</DialogTitle>
                     {target ? (
-                        <div className="mr-8 flex shrink-0 items-center gap-2">
+                        <div className="me-8 flex shrink-0 items-center gap-2">
                             {stepping ? (
-                                <div className="flex items-center gap-0.5">
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        aria-label={t("viewer.previousFile")}
-                                        title={t("viewer.previousFile")}
-                                        disabled={!canBack}
-                                        onClick={() => stepping.onStep(-1)}
-                                    >
-                                        <ChevronLeft className="size-4 shrink-0" aria-hidden />
-                                    </Button>
-                                    <span
-                                        className="min-w-[3.5rem] text-center text-xs tabular-nums text-muted-foreground"
-                                        aria-live="polite"
-                                    >
-                                        {stepping.index + 1} of {stepping.count}
-                                    </span>
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        aria-label={t("viewer.nextFile")}
-                                        title={t("viewer.nextFile")}
-                                        disabled={!canForward}
-                                        onClick={() => stepping.onStep(1)}
-                                    >
-                                        <ChevronRight className="size-4 shrink-0" aria-hidden />
-                                    </Button>
-                                </div>
+                                <StepControls
+                                    index={stepping.index}
+                                    count={stepping.count}
+                                    onStep={stepping.onStep}
+                                />
                             ) : null}
                             {onShare ? (
                                 <Button size="sm" variant="ghost" onClick={() => onShare(target)}>
@@ -237,36 +335,53 @@ export function FileViewer({
                                     {t("viewer.share")}
                                 </Button>
                             ) : null}
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                disabled={preparing > 0}
-                                onClick={() => startDownload(byteUrl(target, false), target.name)}
-                            >
-                                {preparing > 0 ? (
-                                    <Loader2 className="size-4 animate-spin" />
-                                ) : (
-                                    <Download className="size-4" />
-                                )}
-                                {preparing > 0 ? t("viewer.fetching") : t("viewer.download")}
-                            </Button>
+                            {allowDownload ? (
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={preparing > 0}
+                                    onClick={() =>
+                                        startDownload(byteUrl(target, false), target.name)
+                                    }
+                                >
+                                    {preparing > 0 ? (
+                                        <Loader2 className="size-4 animate-spin" />
+                                    ) : (
+                                        <Download className="size-4" />
+                                    )}
+                                    {preparing > 0 ? t("viewer.fetching") : t("viewer.download")}
+                                </Button>
+                            ) : null}
                         </div>
                     ) : null}
                 </DialogHeader>
                 <div className="flex min-h-0 flex-1">
                     <div className="relative flex min-h-0 min-w-0 flex-1">
-                        <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain bg-surface/40">
+                        <div
+                            {...swipe}
+                            className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain bg-surface/40"
+                        >
                             {target ? (
                                 // Keyed on the file, so stepping to the next one
                                 // starts its viewer fresh rather than carrying
                                 // the last one's page, scroll or zoom.
+                                // A picture is the exception: the stage stays and
+                                // swaps the next one in place, so the frame does
+                                // not collapse and the opening does not replay.
                                 <FilePreview
-                                    key={`${target.connectionId ?? ""}:${target.path}`}
+                                    key={
+                                        viewerKind(target.name) === "image"
+                                            ? "image"
+                                            : `${target.connectionId ?? ""}:${target.path}`
+                                    }
+                                    fill
                                     target={target}
                                     urlFor={urlFor}
                                     token={token}
                                     readOnly={readOnly}
+                                    allowDownload={allowDownload}
                                     onSaved={onSaved}
+                                    from={from}
                                 />
                             ) : null}
                         </div>
@@ -282,7 +397,7 @@ export function FileViewer({
                                 aria-hidden
                                 aria-label={t("viewer.previousFile")}
                                 title={t("viewer.previousFile")}
-                                className="absolute left-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-elevated/90 text-foreground shadow-modal hover:bg-elevated"
+                                className="absolute start-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-elevated/90 text-foreground shadow-modal hover:bg-elevated"
                                 onClick={() => stepping?.onStep(-1)}
                             >
                                 <ChevronLeft className="size-5 shrink-0" aria-hidden />
@@ -297,7 +412,7 @@ export function FileViewer({
                                 aria-hidden
                                 aria-label={t("viewer.nextFile")}
                                 title={t("viewer.nextFile")}
-                                className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-elevated/90 text-foreground shadow-modal hover:bg-elevated"
+                                className="absolute end-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-elevated/90 text-foreground shadow-modal hover:bg-elevated"
                                 onClick={() => stepping?.onStep(1)}
                             >
                                 <ChevronRight className="size-5 shrink-0" aria-hidden />
@@ -305,30 +420,38 @@ export function FileViewer({
                         ) : null}
                     </div>
                     {target ? (
-                        <aside className="hidden w-56 shrink-0 flex-col gap-2 border-l border-border p-4 text-sm md:flex">
+                        <aside className="hidden w-56 shrink-0 flex-col gap-2 border-s border-border p-4 text-sm md:flex">
                             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                                 {t("viewer.properties")}
                             </p>
                             <div className="flex justify-between gap-2">
                                 <span className="text-muted-foreground">{t("viewer.type")}</span>
                                 <span>
-                                    {extension ? t("viewer.kindFile", { kind: extension.toUpperCase() }) : t("viewer.file")}
+                                    {extension
+                                        ? t("viewer.kindFile", { kind: extension.toUpperCase() })
+                                        : t("viewer.file")}
                                 </span>
                             </div>
                             {target.size !== undefined ? (
                                 <div className="flex justify-between gap-2">
-                                    <span className="text-muted-foreground">{t("viewer.size")}</span>
+                                    <span className="text-muted-foreground">
+                                        {t("viewer.size")}
+                                    </span>
                                     <span>{formatBytes(BigInt(target.size))}</span>
                                 </div>
                             ) : null}
                             {target.modifiedAt ? (
                                 <div className="flex flex-col gap-0.5">
-                                    <span className="text-muted-foreground">{t("viewer.modified")}</span>
+                                    <span className="text-muted-foreground">
+                                        {t("viewer.modified")}
+                                    </span>
                                     <span>{format.dateTime(target.modifiedAt)}</span>
                                 </div>
                             ) : null}
                             <div className="flex flex-col gap-0.5">
-                                <span className="text-muted-foreground">{t("viewer.location")}</span>
+                                <span className="text-muted-foreground">
+                                    {t("viewer.location")}
+                                </span>
                                 <span className="break-all">
                                     {target.locationLabel ??
                                         `/${target.path.split("/").slice(0, -1).join("/")}`}

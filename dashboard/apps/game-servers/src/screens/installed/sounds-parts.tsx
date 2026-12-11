@@ -6,6 +6,13 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Slider } from "@polaris/ui";
+
+/** A volume, 0 to 1, as a level slider shows it. */
+export const volumeText = (volume: number) => `${Math.round(volume * 100)}%`;
+
+/** A pitch, 1 being as recorded, as a level slider shows it. */
+export const pitchText = (pitch: number) => `${Number(pitch.toFixed(2))}x`;
 
 /** Where the screen reads one of the server's sounds from. The time it last
  *  changed is in the address, so a replaced file is not answered from cache. */
@@ -21,10 +28,13 @@ export function LevelSlider({
     max,
     step,
     disabled,
+    format,
     onChange
 }: {
     label: string;
     value: number;
+    /** How the value reads beside the track: `volumeText` or `pitchText`. */
+    format: (value: number) => string;
     min: number;
     max: number;
     step: number;
@@ -33,22 +43,18 @@ export function LevelSlider({
 }) {
     return (
         <label className="flex min-w-0 flex-col gap-1 text-xs">
-            <span className="flex items-center justify-between gap-2 text-muted-foreground">
-                <span className="truncate" title={label}>
-                    {label}
-                </span>
-                <span className="tabular-nums">{value.toFixed(2)}</span>
+            <span className="truncate text-muted-foreground" title={label}>
+                {label}
             </span>
-            <input
-                type="range"
+            <Slider
                 min={min}
                 max={max}
                 step={step}
                 value={value}
                 disabled={disabled}
                 aria-label={label}
-                onChange={(event) => onChange(Number(event.target.value))}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+                format={format}
+                onValueChange={onChange}
             />
         </label>
     );

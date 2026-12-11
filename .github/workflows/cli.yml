@@ -28,9 +28,14 @@ defaults:
   run:
     working-directory: dashboard
 
+env:
+  # Install scripts one at a time, for the esbuild race dashboard-ci.yml explains.
+  NPM_CONFIG_FOREGROUND_SCRIPTS: "true"
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -51,8 +56,9 @@ jobs:
 
       - run: npm ci --prefer-offline
 
-      # The bundle carries zod and everything else inside it; nothing else in the
-      # workspace has to be built for it.
+      # The bundle carries zod and everything else inside it. The one workspace
+      # package it imports, the session SDK, resolves to its built output.
+      - run: npm run build --workspace @polaris/sdk
       - run: npm run build --workspace @polaris/cli
       - run: npm test --workspace @polaris/cli
 
@@ -69,10 +75,70 @@ jobs:
           path: ${{ runner.temp }}/cli/*
           if-no-files-found: error
 
+  # The tunnel engine `plr share` runs (crates/polaris-tunnel), one build per
+  # system, attached to the same release so the CLI fetches the one that matches
+  # its own version and checks it against GitHub's published digest
+  # (packages/cli/src/tunnel-engine.ts). Linux builds are static (musl), so they
+  # run on any distribution.
+  engine:
+    name: tunnel engine (${{ matrix.asset }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - asset: polaris-tunnel-linux-x64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            musl: true
+          - asset: polaris-tunnel-linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            musl: true
+          - asset: polaris-tunnel-darwin-x64
+            os: macos-13
+            target: x86_64-apple-darwin
+          - asset: polaris-tunnel-darwin-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+          - asset: polaris-tunnel-win32-x64.exe
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      # rust-toolchain.toml picks the toolchain; this adds the target.
+      - run: cargo --version && rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: cli-engine-${{ matrix.target }}
+      - run: cargo test --locked -p polaris-tunnel
+      - run: cargo build --locked --release -p polaris-tunnel --target ${{ matrix.target }}
+      - name: Stage the engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          ext=""
+          case "${{ matrix.target }}" in *windows*) ext=".exe" ;; esac
+          cp "target/${{ matrix.target }}/release/polaris-tunnel$ext" "$RUNNER_TEMP/engine/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-${{ matrix.asset }}
+          path: ${{ runner.temp }}/engine/*
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/cli-v')
-    needs: build
+    needs: [build, engine]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -80,6 +146,11 @@ jobs:
         with:
           name: polaris-cli
           path: cli
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: engine-*
+          path: engine
+          merge-multiple: true
       - name: Attach to release
         uses: softprops/action-gh-release@v2
         with:
@@ -92,3 +163,4 @@ jobs:
             cli/polaris.mjs
             cli/install.sh
             cli/install.ps1
+            engine/*

@@ -4,10 +4,10 @@
  * What can be done to the chosen boxes, on the editor's toolbar.
  *
  * Contextual, as in Google Slides: words get the face, size, bold, italic,
- * underline, colour, alignment and lists; a shape adds its fill and outline; a
- * line its colour and weight; everything can be moved through the stack, lined
+ * underline, color, alignment and lists; a shape adds its fill and outline; a
+ * line its color and weight; everything can be moved through the stack, lined
  * up, spaced out and grouped. A control that means nothing for what is chosen
- * is not shown, rather than shown greyed out. With several boxes chosen, a
+ * is not shown, rather than shown grayed out. With several boxes chosen, a
  * control shows the first box it applies to and changes every box it applies
  * to. Every press is one step undo takes back.
  */
@@ -92,7 +92,7 @@ export function patchFits(box: deck.Box, to: PatchTarget): boolean {
     return (box.kind === "shape" || box.kind === "text") && !deck.isLine(box);
 }
 
-/** What a box can be filled or outlined with: white, then the text colours and
+/** What a box can be filled or outlined with: white, then the text colors and
  *  the light ones. */
 export const FILL_COLORS: readonly ColorChoice[] = [
     { value: "#ffffff", label: "editor.toolbar.colors.white" },
@@ -168,7 +168,7 @@ export function MenuButton({
             </DropdownMenuTrigger>
             <DropdownMenuContent
                 align="start"
-                className="max-h-[min(70vh,28rem)] overflow-y-auto overscroll-contain"
+                className="max-h-[min(70vh,28rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto overscroll-contain"
             >
                 {menu}
             </DropdownMenuContent>
@@ -230,7 +230,7 @@ export function FormatBar({
     const t = useTranslations("office");
     const wordsBox = boxes.find((one) => patchFits(one, "words"));
     const areaBox = boxes.find((one) => patchFits(one, "areas"));
-    // A line's own colour and weight when lines are all there is; among other
+    // A line's own color and weight when lines are all there is; among other
     // boxes, the outline controls are the areas'.
     const lineBox = areaBox ? undefined : boxes.find((one) => patchFits(one, "lines"));
     const canGroup = deck.canGroup(boxes);
@@ -244,7 +244,7 @@ export function FormatBar({
             <Divider />
             {/* What the boxes are to each other first - their order, lining up,
                 spacing, grouping - as Google Slides keeps it all under Arrange;
-                their words and colours after, where a narrow window may have
+                their words and colors after, where a narrow window may have
                 to scroll to reach them. */}
             <MenuButton
                 label={t("slides.format.arrange")}
@@ -348,7 +348,7 @@ export function FormatBar({
     );
 }
 
-/** A box's words: face, size, emphasis, colour, alignment and lists. */
+/** A box's words: face, size, emphasis, color, alignment and lists. */
 function WordControls({
     box,
     lists,
@@ -508,7 +508,7 @@ function WordControls({
     );
 }
 
-/** A box's fill and outline, or a line's colour and weight. */
+/** A box's fill and outline, or a line's color and weight. */
 function OutlineControls({
     box,
     line,

@@ -16,10 +16,24 @@
         "networkFailed": "Could not change how the services connect",
         "checkName": "Check the name",
         "networkCannotDeploy": "You can change this setting, but not deploy the services in this environment.",
-        "elsewhere": "That environment is not in this project"
+        "elsewhere": "That environment is not in this project",
+        "stageFailed": "Could not set what the environment is for",
+        "promoteFailed": "Could not promote the environment",
+        "promoteCannotDeploy": "You cannot deploy to that environment, so you cannot promote into it.",
+        "promoteCannotCopyData": "You cannot manage the databases in that environment, so its data cannot be replaced. Leave the data out and try again.",
+        "promoteBusy": "{target} is already being promoted into. Wait for that to finish.",
+        "promoteNothingInCommon": "{target} has nothing in common with {source} to promote.",
+        "syncFailed": "Could not sync the environment",
+        "syncNotAllowed": "You are not allowed to apply any of the picked changes.",
+        "syncNothing": "There is nothing left to sync. The environments already match.",
+        "syncCannotDeploy": "You cannot deploy to that environment, so you cannot sync into it."
     },
     "service": {
         "templateUnknown": "That template is not in the list",
+        "loginInvalid": "The login settings could not be read. Choose who it admits again.",
+        "loginNotOwner": "Only the project's owner can put a service behind a Polaris login.",
+        "loginOutOfReach": "One of the accounts it admits is not one you can choose.",
+        "loginNotSaved": "The service was created, but its Polaris login was not saved. Turn it on in the service's Security & edge settings, then deploy.",
         "nameRequired": "An application name is required",
         "repoRequired": "A git repository URL is required",
         "imageRequired": "An image reference is required (e.g. nginx:latest)",
@@ -48,7 +62,10 @@
         "alreadyShared": "{key} is already a shared variable in this environment",
         "notPromotable": "Only a service variable with a value of its own can be shared",
         "promoteFailed": "Could not share the variable",
-        "revealAllFailed": "Could not show the values"
+        "revealAllFailed": "Could not show the values",
+        "sealFailed": "Could not seal the variable",
+        "generatorInvalid": "That generator cannot be read",
+        "generatorFailed": "Could not save the generator"
     },
     "notes": {
         "invalid": "That note cannot be posted",
@@ -64,7 +81,8 @@
         "trafficFailed": "Could not change where the traffic goes",
         "restartFailed": "Could not restart the deployment",
         "updateFailed": "Could not update the deployment",
-        "removeFailed": "Could not remove the deployment"
+        "removeFailed": "Could not remove the deployment",
+        "overrideFailed": "Could not deploy that release anyway"
     },
     "domains": {
         "portRequired": "A valid target port is required",
@@ -116,7 +134,63 @@
         "limitsFailed": "Could not change the limits",
         "pitrFailed": "Could not change point-in-time recovery",
         "recoveryFailed": "Could not start the recovery",
-        "copyFailed": "Could not start the copy"
+        "copyFailed": "Could not start the copy",
+        "accountsFailed": "Could not read the accounts",
+        "accountFailed": "Could not change the account",
+        "processesFailed": "Could not read the connections",
+        "killFailed": "Could not end the connection",
+        "tuningFailed": "Could not apply the settings",
+        "accountsEngine": "Users and connections are managed for PostgreSQL, MySQL and MariaDB.",
+        "accountsHosted": "This database lives inside another instance. Manage its users from that instance.",
+        "accountsCluster": "Users and connections are managed on a single instance, not on a cluster.",
+        "accountProtected": "Polaris and your services sign in with this account, so it cannot be changed here.",
+        "statementFailed": "The database refused it: {said}",
+        "statementFailedQuiet": "The database refused it.",
+        "memoryUnknown": "The container did not say how much memory it has.",
+        "tuningRefused": {
+            "mariadb": "MariaDB cannot save a setting from a connection, so these can only be read here.",
+            "mysqlOld": "Saving a setting from a connection needs MySQL 8 or later.",
+            "noLimit": "Set a memory limit for this database first, so the settings fit what it may use."
+        },
+        "issues": {
+            "accountName": "Use lowercase letters, digits and underscores, starting with a letter, up to 32 characters.",
+            "accountReserved": "That name belongs to the engine. Pick another.",
+            "notManagedAccount": "That is not an account name Polaris manages.",
+            "notManagedDatabase": "That is not a database name Polaris manages.",
+            "engineAccount": "That account belongs to the engine.",
+            "generatedPassword": "A password has to be one Polaris generated.",
+            "connectionId": "That is not a connection id."
+        },
+        "cloud": {
+            "nothingAnswered": "Nothing answered at that address",
+            "httpStatus": "The server answered HTTP {status}",
+            "noResolve": "That host name does not resolve",
+            "privateAddress": "That address cannot be reached from here.",
+            "keysRefused": "The keys were refused, or they cannot reach that bucket",
+            "keyRefused": "The API key was refused",
+            "userRefused": "The user or password was refused",
+            "tokenRefused": "The token was refused",
+            "noBucket": "That organization has no bucket by that name",
+            "environmentNotFound": "Environment not found",
+            "nameEmpty": "Database name must contain letters or digits",
+            "nameTaken": "This environment already has a database called {name}",
+            "notReady": "This instance has no address yet. Open Manage to see how its create is going.",
+            "amqpKeyRefused": "CloudAMQP refused the API key",
+            "amqpListFailed": "CloudAMQP could not list your instances (HTTP {status})",
+            "amqpCreateFailed": "CloudAMQP could not create the instance (HTTP {status})",
+            "amqpReadFailed": "CloudAMQP could not read the instance (HTTP {status})",
+            "amqpDeleteFailed": "CloudAMQP could not delete the instance (HTTP {status})",
+            "failed": {
+                "lost": "Polaris lost what it needed to create this instance. Create it again.",
+                "timeout": "{provider} did not finish creating this instance within 30 minutes.",
+                "keyRefused": "{provider} refused the key. Check it and send the form again.",
+                "createRefused": "{provider} refused to create it as asked. Check the form and send it again."
+            },
+            "providerKeyRefused": "{provider} refused the key. Check it and send the form again.",
+            "providerRefused": "{provider} said: {message}",
+            "providerStatus": "{provider} answered HTTP {status}",
+            "providerUnreadable": "{provider} answered in a way Polaris could not read"
+        }
     },
     "registry": {
         "saveFailed": "Could not save the registry login"
@@ -189,7 +263,10 @@
         "machineLoadFailed": "Could not read where this service builds",
         "machineSaveFailed": "Could not change where this service builds",
         "loadFailed": "Could not read this service's source",
-        "machineUnknown": "Choose a machine from the list"
+        "machineUnknown": "Choose a machine from the list",
+        "disconnectFailed": "Could not disconnect the repository",
+        "changeFailed": "Could not change the repository",
+        "repositoryInvalid": "Pick a repository and a valid branch name"
     },
     "scaling": {
         "loadFailed": "Could not read how this service is scaled",
@@ -217,6 +294,7 @@
         "purgeFailed": "Could not empty the cache"
     },
     "issues": {
+        "privateAudience": "Choose who may open this address.",
         "notAPrefix": "That is not a prefix",
         "nameRequired": "Give it a name",
         "repoRequired": "Polaris needs the repository",
@@ -247,5 +325,69 @@
         "rangeFull": "Every public port in the TCP proxy range is taken on this server.",
         "portFixed": "This domain is reached on the service's own port. Change the service's port instead.",
         "failed": "That did not go through. Try again in a moment."
+    },
+    "automations": {
+        "loadFailed": "Could not read the automations",
+        "saveFailed": "Could not save the automation",
+        "removeFailed": "Could not remove the automation",
+        "runFailed": "Could not start the automation",
+        "runsFailed": "Could not read the automation's runs",
+        "rotateFailed": "Could not give the webhook a new address",
+        "checkDetails": "Check the automation's details",
+        "notFound": "That automation is not in this project.",
+        "foreignService": "One of the services it names is not in this project, or not in an environment you can deploy to.",
+        "limit": "A project can have at most {limit} automations.",
+        "reach": "You cannot do everything this automation does: it needs the right to deploy every service it names, and to open a console for a command."
+    },
+    "fileAccess": {
+        "loadFailed": "Could not read the SFTP accounts",
+        "saveFailed": "Could not add the SFTP account",
+        "removeFailed": "Could not remove the SFTP account",
+        "serviceGone": "That service is not there any more.",
+        "noVolumes": "This service has no volumes, so there are no files to reach. Add a volume first.",
+        "reservedFolder": "A volume of this service points at a server folder that belongs to Polaris. Choose a different path for it.",
+        "portsFull": "Every SFTP port on this server is in use.",
+        "startFailed": "The SFTP server did not start. Check that nothing else on this server uses port {port}.",
+        "nameTaken": "This service already has an account with that name.",
+        "breached": "That password appears in known data breaches. Pick another.",
+        "accountGone": "That account is not there any more."
+    },
+    "variableGroups": {
+        "notFound": "That variable group is not there any more.",
+        "readOnly": "You can use this group but not change it.",
+        "secretLink": "This group holds secrets, so only people who can change it may link it.",
+        "otherShelf": "Only groups in this project's workspace can be linked.",
+        "tooMany": "A service can link up to 10 groups.",
+        "taken": "A group with that name already exists here.",
+        "failed": "That did not work. Try again.",
+        "nameRequired": "Give the group a name of up to 60 characters.",
+        "tagsInvalid": "Use up to 12 tags of up to 32 characters.",
+        "tagsFailed": "The tags were not saved. Try again."
+    },
+    "cutover": {
+        "notAllowed": "You cannot change this project's domains.",
+        "failed": "The move could not be carried out. Try again in a moment.",
+        "chooseTarget": "Choose the service to move the domain to.",
+        "refused": {
+            "not-found": "That domain or service no longer exists.",
+            "same-service": "That is the service serving it already. Choose another one.",
+            "not-allowed": "That service is not one you can move this domain to.",
+            "closed": "This move has already ended."
+        }
+    },
+    "gpu": {
+        "loadFailed": "Polaris could not read this service's GPU setting.",
+        "saveFailed": "Polaris could not save the GPU setting.",
+        "restartFailed": "The GPU setting is saved, but the service could not be restarted with it. It takes effect on its next deploy or restart.",
+        "noGpu": "Its server has no NVIDIA card Polaris can see, so it cannot be given one.",
+        "swarm": "A service on a swarm cluster cannot be given a card."
+    },
+    "dependencies": {
+        "loadFailed": "Could not load the dependencies"
+    },
+    "isolation": {
+        "nothingChosen": "Choose at least one environment",
+        "failed": "Could not close those environments. Try again in a moment.",
+        "alreadyDone": "This was already answered, so nothing changed. Reload the page to see where things stand."
     }
 }

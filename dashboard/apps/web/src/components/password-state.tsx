@@ -12,7 +12,7 @@
  * The breach answer is the one that matters most and is the one people are never
  * shown. It is asked with the first five characters of the password's SHA-1 and
  * nothing else, from this browser, and the count comes back with it - "seen
- * 3,730,471 times" is a sentence that changes behaviour where "weak" does not.
+ * 3,730,471 times" is a sentence that changes behavior where "weak" does not.
  *
  * Unknown is a real state and stays visible as one. The lookup fails open
  * everywhere in Polaris, and a failed check that quietly rendered as "not
@@ -173,7 +173,7 @@ export function PasswordState({
             {breach.state === "breached" ? (
                 <span className="flex items-center gap-1 text-danger">
                     <ShieldAlert className="size-3.5 shrink-0" />
-                    {/* The number, because it is what changes behaviour. "Weak"
+                    {/* The number, because it is what changes behavior. "Weak"
                         is an opinion; "seen 3,730,471 times" is not. */}
                     {t("passwordState.breached", { count: breach.count })}
                 </span>

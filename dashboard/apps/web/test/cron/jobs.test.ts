@@ -76,9 +76,20 @@ describe("the work Polaris runs on a schedule", () => {
         // had not seen before.
         const leased = SCHEDULED_JOBS.filter((job) => job.leaseMs !== null).map((job) => job.key);
         expect(leased.sort()).toEqual([
+            // Two runners would ask Last.fm about everybody twice.
+            "activity-lastfm",
             // Two runners would ask Spotify about everybody twice, and put every
             // listen-along song on twice.
             "activity-spotify",
+            // Two runners would ask GitHub about the same pull requests twice,
+            // out of the same installation's quota.
+            "agent-pull-facts",
+            // Two runners would each see the same free slot and start two queued
+            // sessions, or dispatch the same orchestration task twice.
+            "agent-queue",
+            // Two runners would read the same reviewer's logs and send the same
+            // requested changes back to the session twice.
+            "agent-session-reviews",
             // Two runners tearing the same container down race each other onto
             // the same daemon call, and the one that loses fails on a container
             // the other already removed.
@@ -87,54 +98,125 @@ describe("the work Polaris runs on a schedule", () => {
             // same minute both see the same crossing and both tell somebody. An
             // alarm that arrives twice is one people learn to ignore.
             "alarms",
+            // Two passes would both find the same spike due and tell it twice.
+            "analytics-alerts",
+            // Two passes would both claim the same queued audit and run it twice.
+            "analytics-lab",
+            // An announcement fans out to every reader, so two clocks in the same
+            // minute would both send it and everybody would be told twice.
+            "announcements",
+            // Two sweeps would both see the same stopped server off its place and
+            // both start moving it, and the second copy fails on the first's lease.
+            "app-storage",
+            // Two runners would race the same app's update and announce the
+            // same release twice.
+            "app-updates",
             // The audit chain has exactly one writer, and two sealing passes
             // would hand out the same places twice. Verification walks the whole
             // chain and has no reason to do that twice at once.
             "audit-seal",
             "audit-verify",
+            // Two passes would each flip the base domain's DNS to the backup path
+            // (or back) and announce it twice.
+            "backup-access",
             "backups",
+            // The badge sweep walks people from a shared cursor; two passes
+            // would walk the same people twice.
+            "badge-unlocks",
             // A budget crossing its threshold is told to the people running
             // the organization once; two passes would each tell them.
             "billing-budgets",
             // Two housekeeping passes would purge the same trash; two syncs would
             // push the same pending change to Google twice, a duplicated meeting;
-            // two reminder passes would send every reminder twice.
+            // two reminder passes would send every reminder twice,
+            // and two follow-up passes every follow-up.
+            "calendar-booking-follow-ups",
+            "calendar-booking-reminders",
             "calendar-housekeeping",
             "calendar-reminders",
             "calendar-sync",
+            // Two passes would delete the same expired rows and race each other
+            // on the ones the other already took.
+            "chat-disappearing",
+            // Two passes would read the same pictures off the storage twice.
+            "chat-media-shapes",
+            // Two passes would each fire the same reminder; each row is also
+            // claimed before it fires.
+            "chat-reminders",
             "chat-scheduled",
             "connection-health",
+            // Two samplers would each announce the same outage.
+            "connectivity-samples",
+            // Two runners would each spend the line on a test.
+            "connectivity-speed",
             // Two passes would take two base backups of the same instance, and
             // two replication checks could each find a copy stopped and start one.
             "database-archives",
+            // Two passes would list the same machine and race to remove the same
+            // dead sidecar containers.
+            "dead-containers",
+            // Two passes would each read the same due rules; the claim on each
+            // rule's next firing is the second guard, not the only one.
+            "deploy-automations",
+            // Two passes would each purge the same expired rows and volumes.
+            "deploy-recycle-bin",
             // Two passes would each sweep the same low disk at once.
             "disk-watch",
+            // Two passes would each redeploy the network filter's DNS server after a
+            // daylight-saving change.
+            "dns-blocker-clock",
+            // Two passes would each read the same days of log from the DNS server.
+            "dns-blocker-history",
+            // Two passes would each spend the lookup budget on the same names.
+            "dns-blocker-reputation",
+            // A cutover's steps each claim their phase first, so a second pass does
+            // nothing; it would only ask the public resolvers twice.
+            "dns-cutovers",
             // One Polaris has no reason to dial the same deployment twice a
             // minute, and this is the pass the alarm above reads.
             "domain-health",
             // The security pass tells people about regressions and fixes dedicated
             // domains; two runners would tell them twice and write the same records.
             "domain-security",
+            // Two passes would each ask the storage to delete the same old
+            // files from the same bin.
+            "drive-trash",
             // Two passes would each write the same server's switch, and read
             // the token the other was about to write.
             "game-anticheat-default",
+            // Two passes would each write the same server's flight setting and
+            // its marker, and one could restore what the other just handed over.
+            "game-anticheat-flight",
             // Two passes would each close the same challenge day and pay
             // everybody who finished something twice.
             "game-challenges",
+            // Two passes would walk the same zone and delete the same records.
+            "game-dns-sweep",
             // Two passes would each hand the same prize to the same player, and
             // could each start the event that had come due.
             "game-events",
             "game-health",
+            // Two passes could each give the same newcomer their lucky blocks
+            // before either had tagged them as served.
+            "game-lucky-starters",
             // Two passes would each rewrite the same mod's config file at once.
             "game-mod-announcements",
             // Two passes would each read the same server's mod list and write
             // it back, and one would undo what the other had just added.
             "game-polaris-component",
             "game-schedules",
+            // Two passes would each write the same server's radius and marker.
+            "game-spawn-protection",
+            // One pass reading the archive list while another renames a new
+            // upload in could remove the archive being written.
+            "game-uploaded-archives",
             // Two runners would each archive the same world with `tar`, inside
             // the same container, onto the same disk - and the copy that is worth
             // having is the one the server was not busy competing with.
             "game-world-backups",
+            // Two passes would each run the same server's ownership repair; harmless,
+            // but one throwaway container per stopped server is the whole point.
+            "game-world-owners",
             // Two runners would rewrite the same region files at once, which is
             // the one thing the optimizer cannot defend against: it is safe
             // against being interrupted, not against a second copy of itself.
@@ -143,12 +225,16 @@ describe("the work Polaris runs on a schedule", () => {
             // and walk the same automation clock twice.
             "home-automations",
             "home-availability",
+            "home-readings",
             "home-recording",
             "home-retention",
             // Two passes would each tell a relay to hold the same camera, and a
             // relay told twice drops the camera and dials it again.
             "home-warm",
             "host-space",
+            // Two passes would each redeploy the DNS server on the new address
+            // and each announce that this machine moved.
+            "lan-address-follow",
             // Two passes would each remove the same volume, and the one that lost
             // would fail on a volume the other already took.
             "leftover-volumes",
@@ -169,10 +255,33 @@ describe("the work Polaris runs on a schedule", () => {
             // old enough, and the one that lost would fail on messages the other
             // had already destroyed.
             "mail-trash",
+            // Two passes would fetch the same three public catalogs and write
+            // the same rows over each other.
+            "model-marketplace",
             "object-replication",
+            // Two passes would list the same machine and race to remove the same
+            // superseded release containers.
+            "orphan-releases",
+            // Two passes would race for the same due rows; each row is claimed on
+            // its own, so this saves the time, not a duplicate.
+            "outbound-webhooks",
+            // Two runners would probe the same stored keys twice, and race each
+            // other's writes of what the provider said.
+            "polar-key-budgets",
+            "polar-key-probe",
+            // Two dashboards during an update would each send the heartbeat and
+            // could each order the same Polaris Cloud certificate.
+            "polaris-cloud",
+            // Two passes would each repoint the same records to the new address
+            // and each announce that it moved.
+            "public-ip-follow",
+            // Two dashboards during an update would uninstall the same app twice.
+            "retired-apps",
             // A capture stores the lines after the newest one it has; two at once
             // would both read the same newest line and store what follows twice.
             "runtime-logs",
+            // Two passes would run the same fix on the same server at once.
+            "server-templates",
             // Two passes would both see the same streak and both add a copy.
             "service-autoscale",
             // Two passes would both stop the same container, and the one that
@@ -181,7 +290,12 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would both stop, or both start, the same container.
             "service-sleep",
             "task-reminders",
-            "task-trackers"
+            "task-trackers",
+            // Two passes would fold the same hours into their day twice.
+            "telemetry-performance",
+            // Two passes would count the same traffic twice, and each would rewrite
+            // a node's peer list under the other.
+            "vpn-nodes"
         ]);
     });
 

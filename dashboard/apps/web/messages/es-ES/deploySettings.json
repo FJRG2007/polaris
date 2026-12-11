@@ -51,6 +51,8 @@
         },
         "revoked": "Revocado",
         "expired": "Caducado",
+        "off": "Desactivado",
+        "offHint": "Desactivado en la página de claves de API de quien lo creó. Se rechazan sus llamadas hasta que se vuelva a activar.",
         "active": "Activo",
         "title": "Tokens",
         "description": "Preséntalo como `Authorization: Bearer ...`. Solo actúa sobre este proyecto, con el acceso de quien lo creó.",
@@ -136,7 +138,20 @@
         "new": "Nuevo entorno",
         "deleteWithServices": "También se van todos sus servicios - {count}, con sus contenedores, dominios y variables.",
         "deleteEmpty": "Se eliminan el entorno y sus variables.",
-        "deleteTitle": "Borrar entorno"
+        "deleteTitle": "Borrar entorno",
+        "stages": {
+            "development": "Desarrollo",
+            "staging": "Pruebas",
+            "production": "Producción"
+        },
+        "stageNone": "Sin etapa",
+        "stageNamed": "Para qué es {name}",
+        "promote": "Promover",
+        "promoteNamed": "Promover {name}",
+        "promoteNeedsTwo": "Añade otro entorno al que promover",
+        "sync": "Sincronizar con otro",
+        "syncNamed": "Sincronizar {name}",
+        "syncNeedsTwo": "Requiere otro entorno donde desplegar"
     },
     "sections": {
         "title": "Ajustes del proyecto",
@@ -159,6 +174,10 @@
         "webhooks": {
             "label": "Webhooks",
             "hint": "Adónde informa este proyecto de sus despliegues"
+        },
+        "automations": {
+            "label": "Automatizaciones",
+            "hint": "Horarios, webhooks y eventos que actúan sobre sus servicios"
         },
         "flags": {
             "label": "Opciones",
@@ -271,5 +290,264 @@
         "registriesHint": "Inicia sesión en un registro para que este proyecto pueda descargar imágenes privadas.",
         "manage": "Gestionar",
         "connect": "Conectar"
+    },
+    "promotion": {
+        "title": "Promover {name}",
+        "into": "A",
+        "includeData": "Reemplazar datos también",
+        "includeDataHint": "Cada base de datos recibe el contenido del origen. Antes se guarda en Copias de seguridad un punto de restauración de lo que hay ahora.",
+        "cannotDeploy": "No puedes desplegar en ese entorno.",
+        "cannotCopyData": "No puedes gestionar las bases de datos de ese entorno.",
+        "running": "Todavía hay una promoción en curso hacia {name}.",
+        "nothing": "Nada de aquí tiene equivalente en ese entorno.",
+        "loadFailed": "No se pudo leer qué cambiaría.",
+        "overwrites": "En {name}, esto reemplaza:",
+        "serviceLine": "{name} - su código, desplegado de nuevo",
+        "databaseLine": "{name} - todos sus datos",
+        "skippedLine": "{name} se queda fuera: {reason}",
+        "noDowntime": "Cada servicio sigue atendiendo hasta que su nueva versión está arriba y sana.",
+        "typeName": "Escribe {name} para confirmar",
+        "confirm": "Promover a {name}",
+        "historyTitle": "Promociones",
+        "historyDescription": "Código, y datos si se pidió, llevados de un entorno a otro.",
+        "historyEmpty": "Todavía no se ha promovido nada.",
+        "historyLine": "{from} -> {to}",
+        "withData": ", con datos",
+        "status": {
+            "running": "En curso",
+            "succeeded": "Hecha",
+            "partial": "Hecha en parte",
+            "failed": "Fallida"
+        },
+        "outcome": {
+            "deployed": "{name} desplegado",
+            "copied": "{name} con datos reemplazados",
+            "skipped": "{name} omitido",
+            "failed": "{name} falló"
+        },
+        "reasons": {
+            "missing": "no está en el destino",
+            "engine": "usa otro motor",
+            "dataFailed": "falló una copia de datos",
+            "builtDifferently": "se construye de otra forma",
+            "noImage": "no tiene imagen",
+            "otherRepository": "se construye desde otro repositorio",
+            "notDeployed": "no está desplegado en el origen"
+        },
+        "notes": {
+            "tagOnly": "se volvió a descargar la etiqueta de su imagen: no se pudo leer la versión exacta que ejecuta el origen, así que puede ser distinta"
+        }
+    },
+    "automations": {
+        "title": "Automatizaciones",
+        "description": "Cuando pase algo en este proyecto, haz estas cosas en orden.",
+        "new": "Nueva automatización",
+        "readOnly": "Puedes ver las automatizaciones, pero cambiarlas requiere poder desplegar este proyecto.",
+        "atLimit": "Este proyecto ya tiene sus {limit} automatizaciones.",
+        "retry": "Reintentar",
+        "loadFailed": "Error al leer las automatizaciones",
+        "saveFailed": "No se pudo guardar la automatización",
+        "rotateFailed": "No se pudo cambiar la dirección del webhook",
+        "empty": "Aún no hay automatizaciones. Redespliega con un horario, ejecuta un comando al acabar un despliegue o inicia una desde otro sistema.",
+        "enabled": "Encendido",
+        "runNow": "Ejecutar",
+        "rotate": "Nueva URL",
+        "edit": "Editar",
+        "delete": "Eliminar",
+        "kind": "automatización",
+        "deleteHint": "Su historial se va con ella. Su dirección de webhook deja de funcionar.",
+        "rotateTitle": "¿Dar al webhook una dirección nueva?",
+        "rotateQuestion": "La dirección actual de {name} deja de funcionar al instante. Lo que la llame necesita la nueva.",
+        "addressTitle": "URL del webhook",
+        "addressHint": "Cópiala ahora: solo se muestra esta vez. Si la pierdes, crea una nueva.",
+        "addressUse": "Envía un POST para iniciar la automatización. Lo que lleve la petición se ignora.",
+        "copy": "Copiar enlace",
+        "done": "Hecho",
+        "actionCount": "{count, plural, one {# acción} other {# acciones}}",
+        "neverRan": "Sin ejecutar",
+        "showRuns": "Ver historial",
+        "hideRuns": "Ocultar historial",
+        "summary": {
+            "webhook": "llamado en su propia dirección",
+            "eventOn": "{event} en {service}"
+        },
+        "triggers": {
+            "schedule": "Horario",
+            "webhook": "Webhook",
+            "event": "Evento"
+        },
+        "events": {
+            "deploySucceeded": "Acabó un despliegue",
+            "deployFailed": "Falló un despliegue",
+            "domainDown": "Cayó un dominio",
+            "domainUp": "Volvió un dominio",
+            "upsOnBattery": "Se fue la luz",
+            "upsOnline": "Volvió la luz",
+            "upsLowBattery": "Un SAI se agota",
+            "upsTest": "Acabó un test de SAI",
+            "upsReplaceBattery": "Un SAI pide batería",
+            "upsShutdown": "Un SAI apaga equipos",
+            "upsOverload": "Un SAI se sobrecarga",
+            "upsCommLost": "Un SAI no responde",
+            "upsCommRestored": "Un SAI responde",
+            "upsPowerIssue": "Un SAI corrige la tensión"
+        },
+        "actions": {
+            "redeploy": "Redesplegar",
+            "restart": "Reiniciar",
+            "command": "Ejecutar comando",
+            "notify": "Avisarme"
+        },
+        "status": {
+            "succeeded": "Correcta",
+            "failed": "Falló",
+            "timedOut": "Sin tiempo",
+            "running": "En curso",
+            "skipped": "Omitida"
+        },
+        "runs": {
+            "title": "Historial",
+            "empty": "Aún no se ha ejecutado.",
+            "manual": "A mano",
+            "exit": "salida {code}",
+            "creator": "No se ejecutó: quien la guardó ya no puede desplegar lo que toca. Guárdala de nuevo para que actúe como tú.",
+            "busy": "No se ejecutó: la anterior seguía en curso.",
+            "noActions": "No se ejecutó: no tiene acciones que se puedan leer."
+        },
+        "reasons": {
+            "gone": "El servicio ya no está en este proyecto.",
+            "failed": "No se pudo hacer la acción.",
+            "notRunning": "El servicio no está en marcha, así que no había dónde ejecutar el comando.",
+            "unreachable": "No se pudo contactar con el servidor donde corre el servicio.",
+            "timedOut": "El comando se detuvo al llegar a su tiempo límite.",
+            "exited": "El comando terminó con un error.",
+            "notStarted": "No se pudo iniciar el comando."
+        },
+        "issues": {
+            "name": "Ponle un nombre, de hasta 64 caracteres.",
+            "schedule": "Escribe un horario de cinco campos, como 0 3 * * *.",
+            "timezone": "Usa una zona horaria como Europe/Madrid o UTC.",
+            "event": "Elige un evento.",
+            "eventService": "Ese evento no es de un servicio.",
+            "service": "Elige un servicio.",
+            "command": "Escribe un comando, de hasta 4000 caracteres.",
+            "timeout": "Entre 10 y 3600 segundos.",
+            "message": "Escribe el mensaje, de hasta 300 caracteres.",
+            "actions": "Añade al menos una acción, hasta 10."
+        },
+        "presets": {
+            "hourly": "Cada hora",
+            "daily": "A diario, 03:00",
+            "mondays": "Lunes, 09:00"
+        },
+        "newTitle": "Nueva automatización",
+        "editTitle": "Editar automatización",
+        "editorHint": "Al guardarla, pasa a actuar como tú.",
+        "name": "Nombre",
+        "namePlaceholder": "Despliegue nocturno",
+        "when": "Cuando",
+        "whenHint": "lo que la inicia",
+        "then": "Después",
+        "thenHint": "en este orden; un paso que falla detiene el resto",
+        "trigger": "Disparador",
+        "schedule": "Horario",
+        "timezone": "Zona horaria",
+        "nextRun": "próxima {date}",
+        "webhookMinted": "Al guardarlo recibe una dirección propia, que se muestra una vez.",
+        "webhookKept": "Conserva su dirección. Usa Nueva URL en la lista para cambiarla.",
+        "event": "Evento",
+        "eventService": "Del servicio",
+        "anyService": "Cualquiera",
+        "move": "Mover acción",
+        "moveUp": "Subir",
+        "moveDown": "Bajar",
+        "removeAction": "Quitar acción",
+        "actionKind": "Acción",
+        "service": "Servicio",
+        "pickService": "Elige un servicio",
+        "timeout": "Límite (segundos)",
+        "command": "Comando",
+        "commandPlaceholder": "npm run migrate",
+        "message": "Mensaje",
+        "addAction": "Añadir acción",
+        "noServices": "El proyecto aún no tiene servicios, así que solo puede avisar.",
+        "noCommands": "Ejecutar un comando requiere acceso a la consola del proyecto.",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "runsFailed": "Error al leer las ejecuciones"
+    },
+    "sync": {
+        "title": "Sincronizar {name}",
+        "direction": "Sentido",
+        "pull": "Traer de",
+        "push": "Enviar a",
+        "pullHint": "Los cambios hechos en {from} se traen a {to}.",
+        "pushHint": "Los cambios hechos en {from} se envían a {to}.",
+        "loadFailed": "No se pudo leer qué cambiaría.",
+        "shared": "Variables compartidas y red",
+        "cannotDeploy": "No puedes desplegar en ese entorno, así que no puedes sincronizarlo.",
+        "pickSomething": "Elige al menos un cambio.",
+        "inSync": "{to} ya coincide con {from}. No hay nada que sincronizar.",
+        "selectAll": "Todos",
+        "selectNone": "Ninguno",
+        "status": {
+            "new": "Nuevo",
+            "edited": "Editado",
+            "removed": "Quitado"
+        },
+        "refusals": {
+            "needsCreate": "No puedes añadir servicios aquí.",
+            "needsDelete": "No puedes quitar servicios aquí.",
+            "needsConfigure": "No puedes cambiar cómo se construyen y ejecutan los servicios aquí.",
+            "needsVariables": "No puedes editar variables aquí.",
+            "needsSourceVariables": "No puedes leer las variables del entorno de origen.",
+            "needsVolumes": "No puedes gestionar volúmenes aquí.",
+            "needsSettings": "No puedes cambiar los ajustes de este proyecto."
+        },
+        "keptVolumes": "Se quedan como están, con sus datos: {names}.",
+        "notCopied": "Los dominios nunca se copian. Un volumen nuevo empieza vacío y ningún dato pasa de un entorno a otro.",
+        "deployNow": "Desplegar ahora los servicios cambiados",
+        "deployNowHint": "Cada servicio cambiado se vuelve a desplegar cuando los cambios están dentro.",
+        "stageHint": "Los cambios esperan en el conjunto de cambios hasta que alguien los despliegue.",
+        "partly": "Algunos cambios no entraron. El resto sí; vuelve a intentarlo para terminar:",
+        "apply": "{count, plural, one {Aplicar # cambio} other {Aplicar # cambios}}",
+        "stage": "{count, plural, one {Preparar # cambio} other {Preparar # cambios}}",
+        "lines": {
+            "add": "Añadir este servicio",
+            "addDetail": "Con sus ajustes, {variables, plural, one {# variable} other {# variables}} y {volumes, plural, one {# volumen vacío} other {# volúmenes vacíos}}",
+            "remove": "Quitar este servicio",
+            "removeDetail": "Pasa al conjunto de cambios para revisarlo. Sus volúmenes conservan los datos.",
+            "fromTo": "{from} -> {to}",
+            "unset": "sin valor",
+            "volume": "Volumen {name}",
+            "volumeAdded": "Nuevo y vacío, montado en {path}",
+            "network": "Red privada",
+            "hidden": "valor oculto"
+        },
+        "fields": {
+            "source": "Origen",
+            "build": "Construcción e inicio",
+            "healthcheck": "Comprobación",
+            "deployBranch": "Rama",
+            "autoDeploy": "Despliegue auto",
+            "waitForCi": "Esperar la CI",
+            "commitFilter": "Filtrar commits",
+            "watchPaths": "Rutas vigiladas",
+            "replicas": "Réplicas",
+            "resources": "Recursos",
+            "restart": "Reinicio",
+            "privateNetwork": "Red privada",
+            "variableGroups": "Grupos de variables"
+        },
+        "networkModes": {
+            "shared": "Red compartida",
+            "environment": "Red propia",
+            "links": "Solo enlazados"
+        },
+        "changes": {
+            "added": "Añadida",
+            "changed": "Cambiada",
+            "removed": "Quitada"
+        }
     }
 }

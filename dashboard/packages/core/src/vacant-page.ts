@@ -47,7 +47,7 @@ export const WAKING_REFRESH_SECONDS = 5;
 /**
  * Response header the page carries, so the control plane can tell a guard that serves
  * it from one too old to know the path. An older guard answers there with its generic
- * `Bad gateway`, which is a 502 with no way to recognise it - and pointing the edge at
+ * `Bad gateway`, which is a 502 with no way to recognize it - and pointing the edge at
  * a page that does not exist is how a stopped app turns into a worse error than the one
  * it had. See the sidecar drift the email proxy hit for why this is checked rather than
  * assumed.
@@ -130,7 +130,7 @@ export function vacantPage(input: VacantPageInput): string {
         icon: down ? STOPPED : EMPTY,
         heading: down ? "This app is not running" : "There is nothing running here",
         lead: down
-            ? `Something is deployed on ${host}, and it is not answering.`
+            ? `The app on ${host} exists, but it is stopped or not answering.`
             : `No service answers on ${host}.`,
         sections: [
             {
@@ -142,7 +142,7 @@ export function vacantPage(input: VacantPageInput): string {
             {
                 heading: "What can I do about it?",
                 body: down
-                    ? "If this is yours, open the app in Polaris and check whether it is running and what its logs say. Otherwise it is worth telling whoever sent you here."
+                    ? "If this is yours, open it in Polaris and start it. Otherwise, let whoever sent you here know."
                     : "If this is yours, deploy something on this address or point it at an app in Polaris. Otherwise check the link you followed - it may be old."
             }
         ],

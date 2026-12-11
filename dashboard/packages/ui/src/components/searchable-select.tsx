@@ -16,7 +16,7 @@
  */
 
 import { cn } from "../lib/cn";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { SelectOption } from "./select";
 import { Check, ChevronDown } from "lucide-react";
 import { MenuSearch, menuSearchMatches } from "./menu-search";
@@ -31,6 +31,9 @@ export interface SearchableSelectOption extends SelectOption {
     /** What typing matches besides the label, or instead of a label that is not
      *  plain text. */
     keywords?: string;
+    /** A second, muted line of text at the row's right end - a language's name
+     *  in the reader's language, say. Searched too when it is plain text. */
+    hint?: ReactNode;
 }
 
 export interface SearchableSelectProps {
@@ -61,6 +64,13 @@ export interface SearchableSelectProps {
     className?: string;
     /** Class for the menu. */
     contentClassName?: string;
+    /** What the trigger shows for the chosen option, when its row would be too
+     *  wide there (a flag and a calling code instead of a country's name). */
+    renderValue?: (option: SearchableSelectOption) => ReactNode;
+    /** What is left after typing, in the order drawn - for a list that knows
+     *  which match is the likeliest (a country's own code before a name that
+     *  merely contains it). Defaults to `filterSearchableOptions`. */
+    filter?: (options: readonly SearchableSelectOption[], query: string) => SearchableSelectOption[];
     id?: string;
     "aria-label"?: string;
 }
@@ -68,7 +78,8 @@ export interface SearchableSelectProps {
 /** The text an option is found by. */
 function searchTextOf(option: SearchableSelectOption): string {
     const label = typeof option.label === "string" ? option.label : "";
-    return [label, option.keywords ?? "", option.value].join(" ");
+    const hint = typeof option.hint === "string" ? option.hint : "";
+    return [label, hint, option.keywords ?? "", option.value].join(" ");
 }
 
 /** The options left after typing, in the order they were given. */
@@ -92,12 +103,14 @@ export function SearchableSelect({
     disabled,
     className,
     contentClassName,
+    renderValue,
+    filter = filterSearchableOptions,
     id,
     "aria-label": ariaLabel
 }: SearchableSelectProps) {
     const [query, setQuery] = useState("");
     const selected = options.find((option) => option.value === value);
-    const found = useMemo(() => filterSearchableOptions(options, query), [options, query]);
+    const found = useMemo(() => filter(options, query), [filter, options, query]);
     const shown = limit !== undefined ? found.slice(0, limit) : found;
     const hidden = found.length - shown.length;
     const typed = query.trim();
@@ -114,12 +127,16 @@ export function SearchableSelect({
                 disabled={disabled}
                 aria-label={ariaLabel}
                 className={cn(
-                    "group flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-field px-2.5 text-left text-[0.8125rem] transition-colors duration-fast hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:border-border-strong",
+                    // An icon that only keeps the menu's rows aligned
+                    // (`data-icon-placeholder`) has nothing to say on the trigger.
+                    "group flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-field px-2.5 text-start text-[0.8125rem] transition-colors duration-fast hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:border-border-strong [&_[data-icon-placeholder]]:hidden",
                     className
                 )}
             >
                 <span className="flex min-w-0 items-center gap-2">
-                    {selected ? (
+                    {selected && renderValue ? (
+                        renderValue(selected)
+                    ) : selected ? (
                         <>
                             {selected.icon != null && (
                                 <span className="flex shrink-0 items-center">{selected.icon}</span>
@@ -164,7 +181,7 @@ export function SearchableSelect({
                             key={option.value}
                             disabled={option.disabled}
                             onSelect={() => onValueChange(option.value)}
-                            className="pr-8"
+                            className="pe-8"
                         >
                             {option.icon != null && (
                                 <span className="flex shrink-0 items-center">{option.icon}</span>
@@ -177,8 +194,18 @@ export function SearchableSelect({
                             >
                                 {option.label}
                             </span>
+                            {option.hint != null && (
+                                <span
+                                    className="min-w-0 max-w-[50%] shrink truncate text-end text-[0.75rem] text-muted-foreground"
+                                    title={
+                                        typeof option.hint === "string" ? option.hint : undefined
+                                    }
+                                >
+                                    {option.hint}
+                                </span>
+                            )}
                             {option.value === value && (
-                                <Check className="absolute right-2 text-primary" />
+                                <Check className="absolute end-2 text-primary" />
                             )}
                         </DropdownMenuItem>
                     ))

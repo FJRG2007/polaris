@@ -14,6 +14,7 @@
 import { SCENES } from "../scenes";
 import { chromeActions, chromeApi } from "../fixtures/chrome";
 import { scenePath } from "./route";
+import { pollAnswer } from "./poll-routes";
 import { SceneEventSource, scriptStream } from "./stream";
 import enUS from "@/../messages/en-US";
 import esES from "@/../messages/es-ES";
@@ -24,7 +25,7 @@ import type { SceneContext, SceneLocale, SceneTheme } from "./scene";
 
 declare global {
     interface Window {
-        __SCENE_LIST__?: { id: string }[];
+        __SCENE_LIST__?: { id: string; app?: string }[];
         __scene?: {
             ready: boolean;
             frames: number;
@@ -75,11 +76,18 @@ function patchFetch(
         // Another site is answered from the scene too, by its full address: a
         // picture never waits on, or tells anything to, the network.
         const local = url.origin === location.origin;
-        if (local && !url.pathname.startsWith("/api/")) return original(input, init);
+        // An app bundle's static assets are files the capture serves, as the
+        // real route serves the staged copy.
+        if (local && (!url.pathname.startsWith("/api/") || url.pathname.startsWith(APP_ASSETS)))
+            return original(input, init);
         const address = local ? url.pathname : `${url.origin}${url.pathname}`;
         const method = (init?.method ?? "GET").toUpperCase();
         const route = table.find((row) => row.method === method && row.match.test(address));
         if (!route) {
+            // A timed read that was an action is answered by the scene's
+            // handler for that action (`poll-routes.ts`).
+            const polled = local && method === "GET" ? await pollAnswer(url) : null;
+            if (polled) return Response.json(polled);
             missing(`${method} ${address}`);
             return new Response(JSON.stringify({ error: "not in this scene" }), { status: 404 });
         }
@@ -89,9 +97,12 @@ function patchFetch(
     };
 }
 
+/** Where an installed app's staged assets are served from. */
+const APP_ASSETS = "/api/app-bundles/";
+
 function start() {
     if (params.get("scene") === "__list__") {
-        window.__SCENE_LIST__ = SCENES.map((one) => ({ id: one.id }));
+        window.__SCENE_LIST__ = SCENES.map((one) => ({ id: one.id, app: one.app }));
         return;
     }
     document.documentElement.lang = locale;

@@ -9,6 +9,9 @@
  * - "0 3 * * *" is not something anybody should have to check in their head.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
+import { RestoreHistoryButton } from "@/components/restore-history";
+import { CronScheduleField, browserTimeZone } from "@/components/cron-schedule-field";
 import * as core from "@polaris/core";
 import { useProjectCan } from "./access-context";
 import { relativeTime } from "@/lib/relative-time";
@@ -16,24 +19,16 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import type { ServiceCronRunView, ServiceCronView } from "@/lib/deploy/service-cron";
-import { Button, ConfirmDeleteDialog, Input, Switch, Textarea, cn } from "@polaris/ui";
+import { Button, ConfirmDeleteDialog, Input, Switch, cn, isDirty } from "@polaris/ui";
+import { CodeEditor } from "@/components/json-view";
 import { ChevronRight, Clock, Loader2, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import {
     deleteServiceCronAction,
-    listServiceCronRunsAction,
     listServiceCronsAction,
     runServiceCronAction,
     saveServiceCronAction
 } from "./cron-actions";
-
-/** Schedules offered with one click, because most jobs are one of these. */
-const PRESETS = [
-    { label: "cron.presets.every15", schedule: "*/15 * * * *" },
-    { label: "cron.presets.hourly", schedule: "0 * * * *" },
-    { label: "cron.presets.daily", schedule: "0 3 * * *" },
-    { label: "cron.presets.mondays", schedule: "0 9 * * 1" },
-    { label: "cron.presets.monthly", schedule: "0 0 1 * *" }
-] as const;
+import * as polls from "./deploy-polls";
 
 interface Draft {
     id?: string;
@@ -48,12 +43,7 @@ interface Draft {
 }
 
 function emptyDraft(): Draft {
-    let timezone = "UTC";
-    try {
-        timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    } catch {
-        // A browser that will not say keeps UTC.
-    }
+    const timezone = browserTimeZone();
     return {
         name: "",
         schedule: "0 3 * * *",
@@ -182,17 +172,25 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
                 {/* The tab's own heading says what this is; this one only names the list. */}
                 <p className="text-sm font-medium">{t("cron.title")}</p>
-                {manage && !draft && (
-                    <Button size="sm" onClick={() => setDraft(emptyDraft())}>
-                        <Plus className="size-4" /> {t("cron.newJob")}
-                    </Button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                    <RestoreHistoryButton
+                        target={{ kind: "cron", applicationId }}
+                        canRestore={manage}
+                        onRestored={reload}
+                    />
+                    {manage && !draft && (
+                        <Button size="sm" onClick={() => setDraft(emptyDraft())}>
+                            <Plus className="size-4" /> {t("cron.newJob")}
+                        </Button>
+                    )}
+                </div>
             </div>
 
             {error && <p className="text-sm text-danger">{error}</p>}
 
             {draft && (
                 <CronForm
+                    key={draft.id ?? "new"}
                     applicationId={applicationId}
                     draft={draft}
                     onChange={setDraft}
@@ -205,9 +203,7 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
             )}
 
             {crons === null ? (
-                <div className="flex justify-center py-8 text-muted-foreground">
-                    <Loader2 className="size-5 animate-spin" />
-                </div>
+                <RowSkeletons count={2} className="rounded-md border border-border" />
             ) : crons.length === 0 ? (
                 !draft && (
                     <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
@@ -224,7 +220,7 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
                                     onClick={() =>
                                         setOpenRuns((open) => (open === cron.id ? null : cron.id))
                                     }
-                                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                    className="flex min-w-0 flex-1 items-center gap-2 text-start"
                                     aria-expanded={openRuns === cron.id}
                                 >
                                     <ChevronRight
@@ -359,11 +355,13 @@ function CronForm({
     onSaved: () => void;
 }) {
     const t = useTranslations("deployConfig");
-    const format = useDisplayFormat();
     const [problem, setProblem] = useState<string | null>(null);
     const [touched, setTouched] = useState<Record<string, boolean>>({});
     const [pending, startTransition] = useTransition();
     const parsed = useMemo(() => core.serviceCronInputSchema.safeParse(inputOf(draft)), [draft]);
+    // The job as it was opened: an edit that ends where it started saves nothing.
+    const [loaded] = useState(() => draft);
+    const unchanged = draft.id !== undefined && !isDirty(loaded, draft);
     /** Each field's first complaint, shown once the field has been left - an
      *  empty field is unfinished, not wrong. */
     const issues = useMemo(() => {
@@ -376,17 +374,6 @@ function CronForm({
         }
         return out;
     }, [parsed]);
-    const next = useMemo(() => {
-        try {
-            return core.nextCronRun(
-                core.parseCron(draft.schedule),
-                new Date(),
-                draft.timezone || "UTC"
-            );
-        } catch {
-            return null;
-        }
-    }, [draft.schedule, draft.timezone]);
 
     const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
         onChange({ ...draft, [key]: value });
@@ -436,64 +423,26 @@ function CronForm({
                 <span className="text-xs font-medium text-muted-foreground">
                     {t("cron.schedule")} <span aria-hidden>*</span>
                 </span>
-                <div className="flex flex-wrap gap-1.5">
-                    {PRESETS.map((preset) => (
-                        <button
-                            key={preset.schedule}
-                            type="button"
-                            onClick={() => set("schedule", preset.schedule)}
-                            className={cn(
-                                "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
-                                draft.schedule === preset.schedule
-                                    ? "border-primary/50 bg-primary/10 text-primary"
-                                    : "border-border text-muted-foreground hover:text-foreground"
-                            )}
-                        >
-                            {t(preset.label)}
-                        </button>
-                    ))}
-                </div>
-                <div className="grid gap-2 sm:grid-cols-[1fr_12rem]">
-                    <Input
-                        value={draft.schedule}
-                        onChange={(event) => set("schedule", event.target.value)}
-                        onBlur={leave("schedule")}
-                        className="font-mono"
-                        spellCheck={false}
-                        aria-label={t("cron.expression")}
-                    />
-                    <Input
-                        value={draft.timezone}
-                        onChange={(event) => set("timezone", event.target.value)}
-                        onBlur={leave("timezone")}
-                        spellCheck={false}
-                        aria-label={t("cron.timezone")}
-                        // i18n-ignore: a time zone name
-                        placeholder="UTC"
-                    />
-                </div>
-                {shown("schedule") || shown("timezone") ? (
-                    <span className="text-xs text-danger">
-                        {shown("schedule") ?? shown("timezone")}
-                    </span>
-                ) : (
-                    <span className="text-xs text-muted-foreground">
-                        {core.describeCron(draft.schedule)}
-                        {next ? t("cron.next", { when: format.dateTime(next.toISOString()) }) : ""}
-                    </span>
-                )}
+                <CronScheduleField
+                    schedule={draft.schedule}
+                    timezone={draft.timezone}
+                    onSchedule={(value) => set("schedule", value)}
+                    onTimezone={(value) => set("timezone", value)}
+                    onBlurSchedule={leave("schedule")}
+                    onBlurTimezone={leave("timezone")}
+                    error={shown("schedule") ?? shown("timezone")}
+                />
             </div>
             <label className="flex flex-col gap-1">
                 <span className="text-xs font-medium text-muted-foreground">
                     {t("cron.command")} <span aria-hidden>*</span>
                 </span>
-                <Textarea
+                <CodeEditor
                     value={draft.command}
-                    onChange={(event) => set("command", event.target.value)}
+                    onChange={(next) => set("command", next)}
                     onBlur={leave("command")}
-                    rows={3}
-                    className="font-mono text-xs"
-                    spellCheck={false}
+                    language="bash"
+                    invalid={!!shown("command")}
                     // i18n-ignore: an example command
                     placeholder="npm run cleanup"
                 />
@@ -503,7 +452,7 @@ function CronForm({
                     <span className="text-xs text-muted-foreground">{t("cron.commandHint")}</span>
                 )}
             </label>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <NumberField
                     label={t("cron.timeout")}
                     value={draft.timeoutSeconds}
@@ -531,7 +480,11 @@ function CronForm({
                 <Button variant="ghost" onClick={onCancel}>
                     {t("cron.cancel")}
                 </Button>
-                <Button onClick={save} disabled={pending} aria-disabled={!parsed.success}>
+                <Button
+                    onClick={save}
+                    disabled={pending || unchanged}
+                    aria-disabled={!parsed.success}
+                >
                     {pending ? (
                         <Loader2 className="size-4 animate-spin" />
                     ) : (
@@ -580,9 +533,12 @@ function CronRuns({ applicationId, cronId }: { applicationId: string; cronId: st
     const [tick, setTick] = useState(0);
     useEffect(() => {
         let active = true;
-        void listServiceCronRunsAction(applicationId, cronId).then((result) => {
-            if (active) setRuns(result.runs ?? []);
-        });
+        void polls.serviceCronRuns(applicationId, cronId).then(
+            (result) => {
+                if (active) setRuns(result.runs ?? []);
+            },
+            () => active && setRuns((held) => held ?? [])
+        );
         return () => {
             active = false;
         };
@@ -597,11 +553,7 @@ function CronRuns({ applicationId, cronId }: { applicationId: string; cronId: st
     }, [running, runs]);
 
     if (runs === null) {
-        return (
-            <div className="flex justify-center border-t border-border py-4 text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
-            </div>
-        );
+        return <RowSkeletons count={2} className="border-t border-border" />;
     }
     if (runs.length === 0) {
         return (
@@ -627,7 +579,7 @@ function CronRuns({ applicationId, cronId }: { applicationId: string; cronId: st
                         <button
                             type="button"
                             onClick={() => setOpen((held) => (held === run.id ? null : run.id))}
-                            className="flex w-full items-center gap-2 text-left text-xs"
+                            className="flex w-full items-center gap-2 text-start text-xs"
                             aria-expanded={open === run.id}
                         >
                             <StatusChip status={run.status} />

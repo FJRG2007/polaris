@@ -1,17 +1,28 @@
 /** Marketplace: the apps Polaris can install, and the ones already in. */
 
 import { Chrome } from "../runtime/chrome";
-import { label, press } from "../runtime/interact";
+import { label } from "../runtime/interact";
 import { defineScene } from "../runtime/scene";
 import { VIEWER, ago, id } from "../fixtures/people";
 import { connections } from "../fixtures/drive";
 import type { SceneContext } from "../runtime/scene";
-import { MarketplaceView } from "@/app/(app)/apps/marketplace/marketplace-view";
+import { findApp } from "@/lib/apps/catalog";
+import { InstallWizard, MarketplaceView } from "@/app/(app)/apps/marketplace/marketplace-view";
 
-function Marketplace({ ctx }: { ctx: SceneContext }) {
+function Marketplace({
+    ctx,
+    scope = "deployable"
+}: {
+    ctx: SceneContext;
+    /** Which marketplace: deployable apps, or Polaris's own (/admin/apps). */
+    scope?: "deployable" | "polaris";
+}) {
     return (
         <Chrome>
             <MarketplaceView
+                // The viewer runs this Polaris, so every app offers its install.
+                canInstall
+                scope={scope}
                 installed={[
                     {
                         id: id("app-install", 1),
@@ -52,6 +63,9 @@ export const marketplace = defineScene({
 /** Installing with a choice: which machine runs it, and where its data lives. */
 export const marketplaceInstall = defineScene({
     id: "marketplace-install",
+    // Polaris's own apps are all built in and run nothing of their own; a game
+    // server is an app with choices, so its wizard is the one shown, open over
+    // the store as Configure opens it.
     path: "/apps/marketplace",
     actions: (ctx) => ({
         listInstallTargetsAction: () => [
@@ -68,7 +82,10 @@ export const marketplaceInstall = defineScene({
                 .filter((connection) => connection.kind !== "personal")
                 .map((connection) => ({ id: connection.id, name: connection.name }))
     }),
-    render: (ctx) => <Marketplace ctx={ctx} />,
-    // The one app here that runs something of its own, so the one with choices.
-    prepare: (ctx) => press(label(ctx.locale, "marketplace.card.configure"))
+    render: (ctx) => (
+        <>
+            <Marketplace ctx={ctx} />
+            <InstallWizard app={findApp("minecraft")!} onClose={() => undefined} />
+        </>
+    )
 });

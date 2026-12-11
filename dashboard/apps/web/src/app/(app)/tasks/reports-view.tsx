@@ -5,7 +5,7 @@
  *
  * Charts are inline SVG rather than a charting dependency: three shapes (a
  * stacked bar, a sparkline, a horizontal bar list) is not worth a library, and
- * they inherit the theme's colours for free this way.
+ * they inherit the theme's colors for free this way.
  */
 
 import * as core from "@polaris/core";
@@ -119,7 +119,7 @@ export function ReportsView({
                 </CardBody>
             </Card>
 
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 <Card>
                     <CardBody className="flex flex-col gap-3 p-4">
                         <h2 className="text-sm font-medium">{t("reports.completed30")}</h2>
@@ -163,7 +163,7 @@ export function ReportsView({
                                             }}
                                         />
                                     </div>
-                                    <span className="w-8 text-right text-muted-foreground">{slice.count}</span>
+                                    <span className="w-8 text-end text-muted-foreground">{slice.count}</span>
                                 </li>
                             ))}
                             {report.byPriority.length === 0 && (

@@ -50,13 +50,22 @@ import {
     evaluateWafRules,
     injectionFailure,
     ipAllowed,
-    type WafIntelIndex
+    isPolarisOwnPath,
+    isStaticAssetPath,
+    reputationSparesPath,
+    signInLiftsBan,
+    type WafBlockCause,
+    type WafCustomRule,
+    type WafIntelEntry,
+    type WafIntelIndex,
+    type WafRequestFacts
 } from "@polaris/core";
 import {
     decodeGuardRule,
     EDGE_CHALLENGE_BITS,
     EDGE_PASS_COOKIE,
     issueEdgeChallenge,
+    loginTooOld,
     membershipTooOld,
     principalVerdict,
     principalsSuperseded,
@@ -64,6 +73,24 @@ import {
     verifyEdgeTokenFor,
     type GuardRule
 } from "@polaris/core/waf";
+
+/** Polaris's sign-in page, relative to where Polaris answers. */
+const SIGN_IN_PAGE = "/oauth/login";
+
+/** True when the visitor holds a valid pass from the browser check, else the
+ *  challenge to solve for one. */
+function passesChallenge(cfg: GuardConfig, req: GuardRequest, host: string): true | GuardDecision {
+    const secret = cfg.challengeSecret || cfg.secret;
+    const ip = clientIp(req.forwardedFor);
+    if (verifyEdgePass(readCookie(req.cookie, EDGE_PASS_COOKIE), secret, cfg.now, host, ip)) {
+        return true;
+    }
+    return {
+        status: 503,
+        challenge: issueEdgeChallenge({ host, ip, now: cfg.now, nonce: cfg.nonce ?? "" }, secret),
+        bits: EDGE_CHALLENGE_BITS
+    };
+}
 
 /** Path (on the app's own domain) the login handoff returns to. */
 const CALLBACK_PATH = "/edge/callback";
@@ -122,7 +149,24 @@ export interface GuardConfig {
 
 export type GuardDecision =
     | { readonly status: 200 }
-    | { readonly status: 403; readonly reason: string }
+    | {
+          readonly status: 403;
+          readonly reason: string;
+          /** What the visitor is told, as a code (`waf-block-cause.ts`). Absent is
+           *  the generic sentence, which is what every block not listed there gets. */
+          readonly cause?: WafBlockCause;
+          /** The operator's own words, for a `custom` cause. */
+          readonly message?: string;
+          /** When a timed ban lifts, epoch ms, for the page to state. */
+          readonly until?: number | null;
+          /** For a ban the visitor can get out of: when it lifts by itself (epoch
+           *  ms), and where to sign in to lift it now. Absent for every other block. */
+          readonly release?: { readonly until: number | null; readonly signIn: string | null };
+          /** For a signed-in account the rule does not let in: where on Polaris the
+           *  visitor picks another account on their browser. Absent for every other
+           *  block, and while that Polaris is down. */
+          readonly switchAccount?: string;
+      }
     | { readonly status: 302; readonly location: string; readonly setCookie?: string }
     | { readonly status: 503; readonly challenge: string; readonly bits: number }
     | { readonly status: 503; readonly signInUnavailable: true };
@@ -155,6 +199,25 @@ function parseUri(uri: string | undefined, proto: string, host: string | undefin
     } catch {
         return null;
     }
+}
+
+/** The facts a rule condition reads, from the forwarded request. Shared by the custom
+ *  rules here and the proxy's framing rules, so both judge the same request. */
+export function requestFacts(req: GuardRequest): WafRequestFacts {
+    const proto = req.forwardedProto || "https";
+    const host = req.forwardedHost;
+    const uri = parseUri(req.forwardedUri, proto, host);
+    return {
+        ip: clientIp(req.forwardedFor),
+        host,
+        path: uri?.pathname ?? req.forwardedUri ?? null,
+        method: req.forwardedMethod,
+        userAgent: req.userAgent,
+        query: uri?.search.replace(/^\?/, "") ?? null,
+        accept: req.accept,
+        acceptLanguage: req.acceptLanguage,
+        acceptEncoding: req.acceptEncoding
+    };
 }
 
 /** The absolute original URL of the request (for the post-login return trip). */
@@ -240,6 +303,29 @@ function buildCookie(name: string, value: string, secure: boolean, maxAge: numbe
     return attrs.join("; ");
 }
 
+/**
+ * What a visitor may be told about an address-intelligence hit. A manual entry is the
+ * operator's own decision and is said to be one; a Tor exit is always a Tor exit; a
+ * reputation entry only when Polaris named what the provider found (Tor, a VPN, a
+ * datacenter); a timed jail ban is a timed ban, and the rate-limit one says so. A
+ * permanent automatic ban - a credential probe - stays generic.
+ */
+function intelCause(hit: WafIntelEntry): WafBlockCause {
+    if (hit.reason === "manual") return "ip_banned";
+    if (hit.reason === "tor") return "tor";
+    if (hit.cause) return hit.cause;
+    if (hit.reason === "ban" && hit.until !== null) return "temporary_ban";
+    return "firewall";
+}
+
+/** The refusal for a custom rule: its own message when the operator wrote one. */
+function ruleBlock(rule: WafCustomRule): GuardDecision {
+    const message = rule.message?.trim();
+    return message
+        ? { status: 403, reason: `rule: ${rule.name}`, cause: "custom", message }
+        : { status: 403, reason: `rule: ${rule.name}` };
+}
+
 /** Decide whether to allow, block, or redirect a forwarded request. */
 export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
     const proto = req.forwardedProto || "https";
@@ -259,11 +345,44 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
     // address should not be able to talk its way past with a well-chosen header.
     if (cfg.intel && cfg.intel.size > 0) {
         const hit = cfg.intel.match(clientIp(req.forwardedFor), cfg.now * 1000);
-        if (hit)
+        // A reputation verdict alone never closes the dashboard's way in: on a shared
+        // address it describes other people, and the person on it has to be able to
+        // sign in - which is what lifts the ban. Everything else on the route stays
+        // blocked, and every other kind of entry blocks everything.
+        const spared =
+            hit !== null &&
+            rule.dashboard === true &&
+            reputationSparesPath(hit, parseUri(req.forwardedUri, proto, host)?.pathname ?? null);
+        if (hit && !spared && hit.challenge === true && host) {
+            // A verdict the evidence cannot tell from a person: the browser check, which
+            // a browser passes by itself and a script does not, instead of a refusal.
+            const passed = passesChallenge(cfg, req, host);
+            if (passed !== true) return passed;
+        } else if (hit && !spared) {
+            const liftable = signInLiftsBan(hit);
             return {
                 status: 403,
-                reason: `intel: ${hit.reason}${hit.note ? ` (${hit.note})` : ""}`
+                reason: `intel: ${hit.reason}${hit.note ? ` (${hit.note})` : ""}`,
+                cause: intelCause(hit),
+                until: hit.until,
+                ...(liftable
+                    ? {
+                          release: {
+                              until: hit.until,
+                              // On the dashboard the sign-in is its own page; elsewhere
+                              // only where the route names its Polaris, because the
+                              // environment's fallback may be a LAN name.
+                              signIn:
+                                  rule.dashboard === true
+                                      ? SIGN_IN_PAGE
+                                      : rule.loginUrl
+                                        ? `${rule.loginUrl}${SIGN_IN_PAGE}`
+                                        : null
+                          }
+                      }
+                    : {})
             };
+        }
     }
 
     // Custom rules next, before the login handoff: a rule that admits a request is
@@ -278,28 +397,22 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
     let skipped: ReadonlySet<string> = EMPTY_SKIP;
     const managed = rule.managedRules ?? [];
     if (rule.rules.length > 0 || managed.length > 0) {
-        const uri = parseUri(req.forwardedUri, proto, host);
-        const facts = {
-            ip: clientIp(req.forwardedFor),
-            host,
-            path: uri?.pathname ?? req.forwardedUri ?? null,
-            method: req.forwardedMethod,
-            userAgent: req.userAgent,
-            query: uri?.search.replace(/^\?/, "") ?? null,
-            accept: req.accept,
-            acceptLanguage: req.acceptLanguage,
-            acceptEncoding: req.acceptEncoding
-        };
+        const facts = requestFacts(req);
 
         const own = evaluateWafRules(rule.rules, facts);
         skipped = own.skipped;
-        if (own.verdict?.action === "block")
-            return { status: 403, reason: `rule: ${own.verdict.rule.name}` };
+        if (own.verdict?.action === "block") return ruleBlock(own.verdict.rule);
         if (own.verdict?.action === "allow") return { status: 200 };
 
         // The packs, unless a rule above stepped over them. They are only ever `block`
-        // rules, so their outcome cannot skip anything further.
-        if (!skipped.has("managed_rules") && managed.length > 0) {
+        // rules, so their outcome cannot skip anything further. They look for other
+        // software's paths, so they never judge a picture or a font, nor - on the
+        // dashboard - a route Polaris serves itself (`waf-own-paths.ts`): its own
+        // Marketplace shows a phpMyAdmin logo, and that is not a scan.
+        const ownPath =
+            isStaticAssetPath(facts.path) ||
+            (rule.dashboard === true && isPolarisOwnPath(facts.path));
+        if (!skipped.has("managed_rules") && managed.length > 0 && !ownPath) {
             const verdict = evaluateWafRules(managed, facts).verdict;
             if (verdict?.action === "block")
                 return { status: 403, reason: `rule: ${verdict.rule.name}` };
@@ -353,18 +466,8 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
     // otherwise shut out entirely.
     if (!skipped.has("challenge") && rule.challenge === true) {
         if (!host) return { status: 403, reason: "host unknown" };
-        const secret = cfg.challengeSecret || cfg.secret;
-        const ip = clientIp(req.forwardedFor);
-        if (!verifyEdgePass(readCookie(req.cookie, EDGE_PASS_COOKIE), secret, cfg.now, host, ip)) {
-            return {
-                status: 503,
-                challenge: issueEdgeChallenge(
-                    { host, ip, now: cfg.now, nonce: cfg.nonce ?? "" },
-                    secret
-                ),
-                bits: EDGE_CHALLENGE_BITS
-            };
-        }
+        const passed = passesChallenge(cfg, req, host);
+        if (passed !== true) return passed;
     }
 
     if (rule.requireLogin) {
@@ -380,7 +483,7 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
             const token =
                 uri.searchParams.get((rule.keys?.length ?? 0) > 0 ? "etoken" : "token") ?? "";
             const verified = verifyEdgeTokenFor(token, trust, cfg.now, host);
-            if (verified) {
+            if (verified && !loginTooOld(verified, rule, cfg.now)) {
                 const maxAge = Math.max(1, verified.exp - cfg.now);
                 return {
                     status: 302,
@@ -396,6 +499,10 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
         const token = readCookie(req.cookie, cfg.cookieName);
         const verified = verifyEdgeTokenFor(token, trust, cfg.now, host);
         if (!verified) return signIn(cfg, req, proto, rule);
+        // Older than this route takes, however long the token itself has left: a
+        // private address re-decides who gets in every few minutes, and a token minted
+        // before the address turned private never went through that decision at all.
+        if (loginTooOld(verified, rule, cfg.now)) return signIn(cfg, req, proto, rule);
         // Polaris re-decided this account after the token was minted - its membership
         // moved, it was banned, or its sessions were revoked. Asked here rather than
         // inside the principal check below, because "this account may no longer come in
@@ -455,8 +562,18 @@ function admits(
     const held = new Set([`user:${token.sub}`, ...token.prn]);
     const verdict = principalVerdict(rule, held, cfg.now);
     if (verdict === "admitted") return { status: 200 };
+    // The account is the cause, and another account on the same browser may be let in:
+    // the page links Polaris's own switch page, which holds the browser's sessions, and
+    // comes back here through the sign-in hop with whichever one is chosen. A link and
+    // nothing else, so a visitor who is admitted pays nothing for it.
+    const returnTo = originalUrl(req, proto);
+    const base = loginBase(cfg, rule);
     return {
         status: 403,
-        reason: verdict === "refused" ? "refused by this scope" : "not admitted by this scope"
+        reason: verdict === "refused" ? "refused by this scope" : "not admitted by this scope",
+        cause: verdict === "refused" ? "account_refused" : "account_not_admitted",
+        ...(returnTo && base && !signInDown(cfg, rule)
+            ? { switchAccount: `${base}/oauth/switch?redirect=${encodeURIComponent(returnTo)}` }
+            : {})
     };
 }

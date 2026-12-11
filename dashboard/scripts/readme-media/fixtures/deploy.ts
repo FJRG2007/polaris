@@ -24,12 +24,13 @@ export function projectCards(ctx: SceneContext): ProjectCardData[] {
     ): ProjectCardData => ({
         id: n === 1 ? PROJECT_ID : id("project", n),
         name,
-        managed: false,
         environmentName: "production",
         services,
         online,
         deploying,
-        total: services.length
+        total: services.length,
+        tags: [],
+        serviceTags: []
     });
     return [
         card(1, "storefront", ["github", "github", "image", "database", "database"], 5),
@@ -126,7 +127,8 @@ export function projectSummary(): ProjectSummary {
                               }
                           ]
                         : [],
-                    volumes: []
+                    volumes: [],
+                    waitForCi: false
                 })),
                 databases: [
                     {
@@ -186,6 +188,9 @@ export function deployments(ctx: SceneContext): DeploymentSummary[] {
         id: id("deployment", n),
         status,
         error: null,
+        security: null,
+        securityOverrideAt: null,
+        canDeployAnyway: false,
         createdAt: ago(ctx.now, minutesAgo),
         isCurrent: n === 1,
         commitMessage: message,

@@ -8,7 +8,7 @@
  *
  * The `repos` query parameter is the runtime asking for a token that also reaches
  * other repositories, which is a cross-repository feature Polaris does not offer.
- * It is deliberately ignored rather than honoured: the token is minted for the one
+ * It is deliberately ignored rather than honored: the token is minted for the one
  * repository the assertion proves, so a run cannot widen its own reach by asking.
  */
 

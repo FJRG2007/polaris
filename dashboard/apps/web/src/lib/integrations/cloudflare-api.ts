@@ -9,6 +9,8 @@
  * state.
  */
 
+import { z } from "zod";
+
 const API_BASE = "https://api.cloudflare.com/client/v4";
 
 interface CfEnvelope<T> {
@@ -20,9 +22,13 @@ interface CfEnvelope<T> {
 /** What Cloudflare said when it refused a request, or that it could not be
  *  reached - sentences about the request, safe to show whoever made it. */
 export class CloudflareApiError extends Error {
-    constructor(message: string) {
+    /** The HTTP status Cloudflare answered with, when it answered at all. */
+    readonly status: number | null;
+
+    constructor(message: string, status: number | null = null) {
         super(message);
         this.name = "CloudflareApiError";
+        this.status = status;
     }
 }
 
@@ -52,7 +58,10 @@ async function cf<T>(token: string, method: string, path: string, body?: unknown
             ?.map((error) => error.message)
             .filter(Boolean)
             .join("; ");
-        throw new CloudflareApiError(detail || `Cloudflare API error (HTTP ${res.status})`);
+        throw new CloudflareApiError(
+            detail || `Cloudflare API error (HTTP ${res.status})`,
+            res.status
+        );
     }
     return payload.result;
 }
@@ -107,12 +116,67 @@ export async function listZones(token: string): Promise<CfZone[]> {
         .map((entry) => ({ id: entry.id, name: entry.name }));
 }
 
+/** Zone names are matched as they are typed, and this many are read per page at most. */
+const ZONE_PAGE_MAX = 50;
+
+/** A zone as the API answers it, or null for a row missing its identity. */
+function zoneOf(entry: unknown): CfZone | null {
+    if (!entry || typeof entry !== "object") return null;
+    const row = entry as { id?: unknown; name?: unknown };
+    return typeof row.id === "string" && typeof row.name === "string"
+        ? { id: row.id, name: row.name }
+        : null;
+}
+
+/**
+ * One page of the zones this token reaches, by name, narrowed by Cloudflare to
+ * names containing `query` - so an account with any number of zones is read a
+ * page at a time and searched where they live. `page` counts from 1; `more` says
+ * whether a page follows.
+ */
+export async function listZonesPage(
+    token: string,
+    options: { query: string; page: number; perPage: number }
+): Promise<{ zones: CfZone[]; more: boolean }> {
+    const perPage = Math.min(Math.max(1, Math.floor(options.perPage)), ZONE_PAGE_MAX);
+    const page = Math.max(1, Math.floor(options.page));
+    const params = new URLSearchParams({
+        page: String(page),
+        per_page: String(perPage),
+        order: "name",
+        direction: "asc"
+    });
+    const query = options.query.trim().toLowerCase();
+    if (query) params.set("name", `contains:${query}`);
+    const result = await cf<unknown[]>(token, "GET", `/zones?${params.toString()}`);
+    if (!Array.isArray(result)) throw new Error("Unexpected zones response from Cloudflare");
+    const zones = result.map(zoneOf).filter((zone): zone is CfZone => zone !== null);
+    return { zones, more: result.length === perPage };
+}
+
+/** One zone by its id, or null when this token does not reach it. */
+export async function getZone(token: string, zoneId: string): Promise<CfZone | null> {
+    try {
+        return zoneOf(await cf<unknown>(token, "GET", `/zones/${zoneId}`));
+    } catch (caught) {
+        if (caught instanceof CloudflareApiError && caught.status !== null && caught.status < 500)
+            return null;
+        throw caught;
+    }
+}
+
+/** The zone whose name is the longest suffix of a hostname (app.example.com -> example.com), or null. */
+export function zoneForHostname(zones: readonly CfZone[], hostname: string): CfZone | null {
+    return (
+        zones
+            .filter((zone) => hostname === zone.name || hostname.endsWith(`.${zone.name}`))
+            .sort((a, b) => b.name.length - a.name.length)[0] ?? null
+    );
+}
+
 /** Find the zone whose name is the longest suffix of a hostname (app.example.com -> example.com). */
 export async function resolveZoneForHostname(token: string, hostname: string): Promise<CfZone> {
-    const zones = await listZones(token);
-    const match = zones
-        .filter((zone) => hostname === zone.name || hostname.endsWith(`.${zone.name}`))
-        .sort((a, b) => b.name.length - a.name.length)[0];
+    const match = zoneForHostname(await listZones(token), hostname);
     if (!match) {
         throw new CloudflareApiError(
             `${hostname} is not on a domain in this Cloudflare account. Add the domain to Cloudflare first.`
@@ -161,6 +225,56 @@ export async function getTunnelToken(
     return result;
 }
 
+const TunnelConnections = z.array(
+    z.object({
+        id: z.string(),
+        run_at: z.string().nullish(),
+        conns: z
+            .array(z.object({ origin_ip: z.string().nullish(), colo_name: z.string().nullish() }))
+            .nullish()
+    })
+);
+
+/** One cloudflared process connected to a tunnel. */
+export interface CfTunnelConnector {
+    readonly id: string;
+    /** The public address of the machine running it, as Cloudflare saw it. */
+    readonly originIps: readonly string[];
+    readonly runAt: string | null;
+}
+
+/**
+ * The connectors currently serving a tunnel. A connector with no open connection
+ * is dropped. Endpoint: `GET /accounts/{account_id}/cfd_tunnel/{tunnel_id}/connections`
+ * (https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/subresources/connections/methods/get/).
+ */
+export async function listTunnelConnectors(
+    token: string,
+    accountId: string,
+    tunnelId: string
+): Promise<CfTunnelConnector[]> {
+    const result = await cf<unknown>(
+        token,
+        "GET",
+        `/accounts/${encodeURIComponent(accountId)}/cfd_tunnel/${encodeURIComponent(tunnelId)}/connections`
+    );
+    const parsed = TunnelConnections.safeParse(result);
+    if (!parsed.success) throw new CloudflareApiError("Cloudflare returned an unexpected connector list");
+    return parsed.data
+        .filter((connector) => (connector.conns ?? []).length > 0)
+        .map((connector) => ({
+            id: connector.id,
+            originIps: [
+                ...new Set(
+                    (connector.conns ?? [])
+                        .map((conn) => conn.origin_ip ?? "")
+                        .filter((ip) => ip.length > 0)
+                )
+            ],
+            runAt: connector.run_at ?? null
+        }));
+}
+
 /** Replace a tunnel's ingress so `hostname` routes to `originUrl`, everything else 404s. */
 export async function putTunnelIngress(
     token: string,
@@ -205,6 +319,12 @@ export interface CfDnsRecord {
     id: string;
     /** What the record points at today (an IP for an A record). */
     content: string;
+    /** Seconds, or 1 for Cloudflare's automatic TTL. */
+    ttl?: number;
+    proxied?: boolean;
+    /** The record's free-text comment; Polaris keeps its instance tag there
+     *  (`dns/instance-tag.ts`). */
+    comment?: string | null;
 }
 
 /**
@@ -221,20 +341,51 @@ export async function findDnsRecords(
     type: string,
     name: string
 ): Promise<CfDnsRecord[]> {
-    const existing = await cf<Array<{ id?: unknown; content?: unknown }>>(
-        token,
-        "GET",
-        `/zones/${zoneId}/dns_records?type=${type}&name=${encodeURIComponent(name)}`
-    );
+    const existing = await cf<
+        Array<{ id?: unknown; content?: unknown; ttl?: unknown; proxied?: unknown; comment?: unknown }>
+    >(token, "GET", `/zones/${zoneId}/dns_records?type=${type}&name=${encodeURIComponent(name)}`);
     if (!Array.isArray(existing)) return [];
     return existing
         .filter(
-            (entry): entry is { id: string; content?: unknown } => typeof entry?.id === "string"
+            (
+                entry
+            ): entry is {
+                id: string;
+                content?: unknown;
+                ttl?: unknown;
+                proxied?: unknown;
+                comment?: unknown;
+            } =>
+                typeof entry?.id === "string"
         )
         .map((entry) => ({
             id: entry.id,
-            content: typeof entry.content === "string" ? entry.content : ""
+            content: typeof entry.content === "string" ? entry.content : "",
+            ttl: typeof entry.ttl === "number" ? entry.ttl : 1,
+            proxied: entry.proxied === true,
+            comment: typeof entry.comment === "string" ? entry.comment : null
         }));
+}
+
+/**
+ * Point an existing record at a new address, changing nothing else about it: its
+ * proxy flag, TTL and comment stay as the operator left them. A PATCH of the one
+ * field rather than a PUT of the record, which would reset whatever it did not name.
+ */
+export async function repointRecord(
+    token: string,
+    zoneId: string,
+    recordId: string,
+    content: string,
+    /** Written with it when given: the comment carrying this instance's tag. */
+    comment?: string
+): Promise<void> {
+    await cf(
+        token,
+        "PATCH",
+        `/zones/${zoneId}/dns_records/${recordId}`,
+        comment === undefined ? { content } : { content, comment }
+    );
 }
 
 /** Delete every record of a type/name except one, so a name that round-robined between
@@ -254,7 +405,14 @@ export async function pruneDnsRecords(
 async function upsertRecord(
     token: string,
     zoneId: string,
-    record: { type: string; name: string; content: string; proxied: boolean; ttl: number }
+    record: {
+        type: string;
+        name: string;
+        content: string;
+        proxied: boolean;
+        ttl: number;
+        comment?: string;
+    }
 ): Promise<string> {
     // The first is the one rewritten; a name holding several is the caller's business
     // (see pruneDnsRecords), since only it knows whether the others should survive.
@@ -394,14 +552,17 @@ export async function upsertARecord(
     token: string,
     zoneId: string,
     hostname: string,
-    ip: string
+    ip: string,
+    /** The comment to write, carrying this instance's tag (`dns/instance-tag.ts`). */
+    comment?: string
 ): Promise<string> {
     return upsertRecord(token, zoneId, {
         type: "A",
         name: hostname,
         content: ip,
         proxied: false,
-        ttl: 300
+        ttl: 300,
+        ...(comment ? { comment } : {})
     });
 }
 
@@ -483,7 +644,7 @@ export interface CfZoneRecord {
 /**
  * A TXT record's value as one string. Cloudflare may hand the content back as
  * the quoted character-strings it is stored as (`"v=spf1 " "mx -all"`); read
- * that way, an SPF record would not be recognised as one, and a second would be
+ * that way, an SPF record would not be recognized as one, and a second would be
  * published beside it - which invalidates both.
  */
 export function unquoteTxt(content: string): string {
@@ -699,6 +860,81 @@ export async function deleteDnsRecord(
     await cf(token, "DELETE", `/zones/${zoneId}/dns_records/${recordId}`);
 }
 
+/**
+ * Delete a record that may already be gone, and say which it was.
+ *
+ * A 404 is the outcome the caller wanted, so it is not an error here; anything
+ * else (no answer, a refused token) throws, because then nobody knows whether the
+ * record is still there and the caller has to try again later.
+ */
+export async function deleteDnsRecordIfPresent(
+    token: string,
+    zoneId: string,
+    recordId: string
+): Promise<"deleted" | "absent"> {
+    try {
+        await cf(token, "DELETE", `/zones/${zoneId}/dns_records/${recordId}`);
+        return "deleted";
+    } catch (caught) {
+        if (caught instanceof CloudflareApiError && caught.status === 404) return "absent";
+        throw caught;
+    }
+}
+
+/** One record of a page of service records, with the fields a sweep compares. */
+export interface CfSrvRecord {
+    readonly id: string;
+    readonly name: string;
+    readonly target: string;
+    readonly port: number;
+}
+
+/** The most records one page of a sweep reads. */
+const SRV_PAGE_SIZE = 100;
+
+/**
+ * One page of the SRV records whose name starts and ends as given, so a sweep can
+ * walk a zone of any size a bounded page at a time. `more` is whether another page
+ * may follow; the filters narrow what Cloudflare sends, and a caller still checks
+ * every name itself before it acts on one.
+ */
+export async function listSrvRecordsPage(
+    token: string,
+    zoneId: string,
+    filter: { startsWith: string; endsWith: string },
+    page: number
+): Promise<{ records: CfSrvRecord[]; more: boolean }> {
+    const query = new URLSearchParams({
+        type: "SRV",
+        "name.startswith": filter.startsWith,
+        "name.endswith": filter.endsWith,
+        per_page: String(SRV_PAGE_SIZE),
+        page: String(page)
+    });
+    const rows = await cf<Array<Record<string, unknown>>>(
+        token,
+        "GET",
+        `/zones/${zoneId}/dns_records?${query.toString()}`
+    );
+    if (!Array.isArray(rows)) return { records: [], more: false };
+    const records = rows.flatMap((row) => {
+        if (typeof row.id !== "string" || typeof row.name !== "string") return [];
+        const data = (row.data ?? {}) as Record<string, unknown>;
+        return [
+            {
+                id: row.id,
+                name: row.name.toLowerCase(),
+                target:
+                    typeof data.target === "string"
+                        ? data.target.toLowerCase().replace(/\.$/, "")
+                        : "",
+                port: typeof data.port === "number" ? data.port : 0
+            }
+        ];
+    });
+    return { records, more: rows.length >= SRV_PAGE_SIZE };
+}
+
 /** Best-effort deletion of a tunnel (only succeeds once its connector has stopped). */
 export async function deleteTunnel(
     token: string,
@@ -740,4 +976,58 @@ export async function enableZoneDnssec(token: string, zoneId: string): Promise<C
             status: "active"
         })
     );
+}
+
+/** Every address record (A, AAAA, CNAME) one name holds, whatever its type. */
+export async function findNameRecords(
+    token: string,
+    zoneId: string,
+    name: string
+): Promise<CfEditableRecord[]> {
+    const rows = await cf<unknown[]>(
+        token,
+        "GET",
+        `/zones/${zoneId}/dns_records?name=${encodeURIComponent(name)}&per_page=${RECORDS_PER_PAGE}`
+    );
+    if (!Array.isArray(rows)) throw new Error("Unexpected DNS records response from Cloudflare");
+    return rows
+        .map(editableOf)
+        .filter(
+            (record): record is CfEditableRecord =>
+                record !== null && ["A", "AAAA", "CNAME"].includes(record.type)
+        );
+}
+
+/** Change one record's TTL and nothing else. */
+export async function setRecordTtl(
+    token: string,
+    zoneId: string,
+    recordId: string,
+    ttl: number
+): Promise<void> {
+    await cf(token, "PATCH", `/zones/${zoneId}/dns_records/${recordId}`, { ttl });
+}
+
+/** Replace a tunnel's ingress so each hostname routes to `originUrl`, everything else 404s.
+ *  TLS to the origin is not verified: the origin is this machine's own edge, reached
+ *  by its container name, which no certificate names. */
+export async function putTunnelHosts(
+    token: string,
+    accountId: string,
+    tunnelId: string,
+    hostnames: readonly string[],
+    originUrl: string
+): Promise<void> {
+    await cf(token, "PUT", `/accounts/${accountId}/cfd_tunnel/${tunnelId}/configurations`, {
+        config: {
+            ingress: [
+                ...hostnames.map((hostname) => ({
+                    hostname,
+                    service: originUrl,
+                    originRequest: { noTLSVerify: true }
+                })),
+                { service: "http_status:404" }
+            ]
+        }
+    });
 }

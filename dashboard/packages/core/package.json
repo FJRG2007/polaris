@@ -9,6 +9,10 @@
             "types": "./dist/index.d.ts",
             "import": "./dist/index.js"
         },
+        "./launcher": {
+            "types": "./dist/launcher.d.ts",
+            "import": "./dist/launcher.js"
+        },
         "./tokens": {
             "types": "./dist/tokens.d.ts",
             "import": "./dist/tokens.js"
@@ -25,6 +29,34 @@
             "types": "./dist/faces.d.ts",
             "import": "./dist/faces.js"
         },
+        "./identity-person": {
+            "types": "./dist/identity-person.d.ts",
+            "import": "./dist/identity-person.js"
+        },
+        "./app-settings": {
+            "types": "./dist/app-settings.d.ts",
+            "import": "./dist/app-settings.js"
+        },
+        "./host-cookies": {
+            "types": "./dist/host-cookies.d.ts",
+            "import": "./dist/host-cookies.js"
+        },
+        "./stale-while-revalidate": {
+            "types": "./dist/stale-while-revalidate.d.ts",
+            "import": "./dist/stale-while-revalidate.js"
+        },
+        "./device-plugins": {
+            "types": "./dist/device-plugins.d.ts",
+            "import": "./dist/device-plugins.js"
+        },
+        "./integrity": {
+            "types": "./dist/integrity.d.ts",
+            "import": "./dist/integrity.js"
+        },
+        "./integrity-guard": {
+            "types": "./dist/integrity-guard.d.ts",
+            "import": "./dist/integrity-guard.js"
+        },
         "./password-generator": {
             "types": "./dist/password-generator.d.ts",
             "import": "./dist/password-generator.js"
@@ -32,6 +64,10 @@
         "./extension-install": {
             "types": "./dist/extension-install.d.ts",
             "import": "./dist/extension-install.js"
+        },
+        "./browser-agent": {
+            "types": "./dist/browser-agent.d.ts",
+            "import": "./dist/browser-agent.js"
         },
         "./search-text": {
             "types": "./dist/search-text.d.ts",
@@ -44,18 +80,115 @@
         "./sheets": {
             "types": "./dist/sheets/index.d.ts",
             "import": "./dist/sheets/index.js"
+        },
+        "./variable-groups": {
+            "types": "./dist/variable-groups.d.ts",
+            "import": "./dist/variable-groups.js"
+        },
+        "./geo": {
+            "types": "./dist/geo.d.ts",
+            "import": "./dist/geo.js"
+        },
+        "./instance-fallback": {
+            "types": "./dist/instance-fallback.d.ts",
+            "import": "./dist/instance-fallback.js"
+        },
+        "./tv-compat": {
+            "types": "./dist/tv-compat/index.d.ts",
+            "import": "./dist/tv-compat/index.js"
+        },
+        "./runner-relay": {
+            "types": "./dist/runner-relay.d.ts",
+            "import": "./dist/runner-relay.js"
+        },
+        "./toolchain": {
+            "types": "./dist/toolchain/index.d.ts",
+            "import": "./dist/toolchain/index.js"
+        },
+        "./runner-protocol": {
+            "types": "./dist/runner-protocol.d.ts",
+            "import": "./dist/runner-protocol.js"
+        },
+        "./vault": {
+            "types": "./dist/vault.d.ts",
+            "import": "./dist/vault.js"
+        },
+        "./vault-items": {
+            "types": "./dist/vault-items.d.ts",
+            "import": "./dist/vault-items.js"
+        },
+        "./vault-uris": {
+            "types": "./dist/vault-uris.d.ts",
+            "import": "./dist/vault-uris.js"
+        },
+        "./site-host": {
+            "types": "./dist/site-host.d.ts",
+            "import": "./dist/site-host.js"
+        },
+        "./host-list": {
+            "types": "./dist/host-list.d.ts",
+            "import": "./dist/host-list.js"
+        },
+        "./qr": {
+            "types": "./dist/qr.d.ts",
+            "import": "./dist/qr.js"
+        },
+        "./key-binding": {
+            "types": "./dist/key-binding.d.ts",
+            "import": "./dist/key-binding.js"
+        },
+        "./device-pairing": {
+            "types": "./dist/device-pairing.d.ts",
+            "import": "./dist/device-pairing.js"
+        },
+        "./seasons": {
+            "types": "./dist/seasons.d.ts",
+            "import": "./dist/seasons.js"
+        },
+        "./app-icon-season": {
+            "types": "./dist/app-icon-season.d.ts",
+            "import": "./dist/app-icon-season.js"
+        },
+        "./i18n/locales": {
+            "types": "./dist/i18n/locales.d.ts",
+            "import": "./dist/i18n/locales.js"
+        },
+        "./i18n/messages": {
+            "types": "./dist/i18n/messages.d.ts",
+            "import": "./dist/i18n/messages.js"
+        },
+        "./i18n/detect": {
+            "types": "./dist/i18n/detect.d.ts",
+            "import": "./dist/i18n/detect.js"
+        },
+        "./receipt-print": {
+            "types": "./dist/receipt-print/index.d.ts",
+            "import": "./dist/receipt-print/index.js"
+        },
+        "./document-reader": {
+            "types": "./dist/document-reader/index.d.ts",
+            "import": "./dist/document-reader/index.js"
+        },
+        "./money-input": {
+            "types": "./dist/money-input.d.ts",
+            "import": "./dist/money-input.js"
         }
     },
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "scripts": {
-        "build": "tsup src/index.ts src/tokens.ts src/link-password.ts src/password-generator.ts src/faces.ts src/waf.ts src/sheets/index.ts src/catalog-search.ts src/search-text.ts src/extension-install.ts --format esm --dts --clean",
+        "build": "tsup src/index.ts src/tokens.ts src/launcher.ts src/key-binding.ts src/link-password.ts src/password-generator.ts src/integrity.ts src/device-plugins.ts src/integrity-guard.ts src/identity-person.ts src/faces.ts src/waf.ts src/sheets/index.ts src/catalog-search.ts src/search-text.ts src/extension-install.ts src/browser-agent.ts src/variable-groups.ts src/instance-fallback.ts src/geo.ts src/tv-compat/index.ts src/runner-relay.ts src/runner-protocol.ts src/toolchain/index.ts src/app-settings.ts src/vault.ts src/vault-items.ts src/vault-uris.ts src/site-host.ts src/host-list.ts src/qr.ts src/device-pairing.ts src/seasons.ts src/app-icon-season.ts src/i18n/locales.ts src/i18n/messages.ts src/i18n/detect.ts src/receipt-print/index.ts src/document-reader/index.ts src/money-input.ts src/stale-while-revalidate.ts src/host-cookies.ts --format esm --dts --clean",
         "typecheck": "tsc --noEmit",
         "test": "vitest run --passWithNoTests"
     },
     "dependencies": {
-        "intl-messageformat": "12.1.2",
+        "@polaris/core-rs": "0.1.0",
+        "intl-messageformat": "12.1.3",
         "ipaddr.js": "2.2.0",
-        "zod": "3.24.1"
+        "tldts": "7.4.10",
+        "zod": "3.25.76"
+    },
+    "devDependencies": {
+        "jsqr": "1.4.0"
     }
 }

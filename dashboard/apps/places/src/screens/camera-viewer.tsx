@@ -26,22 +26,18 @@
  * everything drawn over it.
  */
 
+import * as actions from "./actions";
 import { PtzPad } from "./ptz-pad";
+import { ViewerControl as Control } from "./viewer-control";
+import { TalkControl } from "./talk-control";
+import { TapoControlsPanel } from "./tapo-controls-panel";
+import type { TapoControls } from "../lib/camera-control-kinds";
 import { DetectionBox } from "./detection-box";
 import { boxLabel } from "./detection-label";
 import { usePlacesT } from "./use-places-t";
 import { useDetections } from "./use-detections";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-    NO_ZOOM,
-    ZOOM_STEP,
-    coverOf,
-    isZoomed,
-    panBy,
-    zoomBy,
-    zoomTransform,
-    type Zoom
-} from "@polaris/ui/zoom";
+import { useZoomPan } from "@polaris/ui/use-zoom-pan";
 import type { CameraView } from "../lib/cameras";
 import {
     Camera,
@@ -50,13 +46,15 @@ import {
     Pause,
     Play,
     Volume2,
+    SlidersHorizontal,
     VolumeX,
     ZoomIn,
     ZoomOut
 } from "lucide-react";
-import { Button, Dialog, DialogContent, DialogTitle, cn } from "@polaris/ui";
+import { Dialog, DialogContent, DialogTitle, cn } from "@polaris/ui";
 import {
     captureFrame,
+    codedShape,
     lastFrame,
     nextTransport,
     preferredTransport,
@@ -67,6 +65,7 @@ import {
 } from "../lib/player";
 import { playLive } from "../lib/live-player";
 import { useReconnect } from "./use-reconnect";
+import { streamBox, streamShape, viewerFrame } from "../lib/viewer-shape";
 
 /**
  * Paced by arrival rather than by a clock, so a slow link stretches the gap
@@ -116,34 +115,6 @@ const FRAME_WIDTH = 1280;
  */
 const MOVING_WIDTH = 640;
 
-/** One control over the picture. Icon-only per the repeated-action rule, so it
- *  carries both the name and the tooltip rather than a visible label. */
-function Control({
-    label,
-    onClick,
-    disabled,
-    children
-}: {
-    label: string;
-    onClick: () => void;
-    disabled?: boolean;
-    children: React.ReactNode;
-}) {
-    return (
-        <Button
-            variant="ghost"
-            size="icon"
-            aria-label={label}
-            title={label}
-            disabled={disabled}
-            className="text-white/80 hover:bg-white/15 hover:text-white disabled:opacity-40"
-            onClick={onClick}
-        >
-            {children}
-        </Button>
-    );
-}
-
 /** How long the controls stay up after the pointer stops, in fullscreen. Long
  *  enough to reach one, short enough not to sit over the picture. */
 const CHROME_LINGER_MS = 2500;
@@ -151,17 +122,17 @@ const CHROME_LINGER_MS = 2500;
 export function CameraViewer({
     camera,
     canControl,
-    onClose
+    onClose,
+    onPrivacyPreset
 }: {
     camera: CameraView;
     canControl: boolean;
     onClose: () => void;
+    /** Told the camera's stored privacy position once it changed. */
+    onPrivacyPreset?: (preset: string) => void;
 }) {
     const t = usePlacesT();
     const frame = useRef<HTMLDivElement | null>(null);
-    /** Takes the wheel listener off again, held here because the ref callback
-     *  that put it on is the only thing that knows about it. */
-    const detachWheel = useRef<(() => void) | null>(null);
     /**
      * Whether the chrome is showing because the pointer just moved.
      *
@@ -210,9 +181,11 @@ export function CameraViewer({
     /** The camera's own shape, width over height, learned from whichever of the
      *  two is on screen. */
     const [shape, setShape] = useState<number | null>(null);
+    const sizeLogged = useRef(false);
     /** The shape of the surface they are drawn in, measured rather than assumed:
-     *  it is `aspect-video` in the dialog and the whole screen in fullscreen, and
-     *  a box placed against the wrong one of those is a box in the wrong place. */
+     *  in the dialog it follows the picture's own shape (see `viewerFrame`), and
+     *  in fullscreen it is the whole screen - a box placed against the wrong one
+     *  of those is a box in the wrong place. */
     const [surfaceShape, setSurfaceShape] = useState<number | null>(null);
 
     // Only this one: the wall behind the dialog has stopped asking for its own.
@@ -315,12 +288,9 @@ export function CameraViewer({
      * Reset whenever the camera changes, so opening a second camera does not
      * open it halfway into a corner of the first one's framing.
      */
-    const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
-    useEffect(() => setZoom(NO_ZOOM), [camera.id]);
-
-    /** Where a drag started, in fractions of the frame. Null while nothing is
-     *  being dragged. */
-    const dragging = useRef<{ x: number; y: number } | null>(null);
+    const look = useZoomPan();
+    const { reset, measure, frameRef } = look;
+    useEffect(() => reset({ animate: false }), [camera.id, reset]);
 
     /**
      * How much of the frame the picture covers before any zoom.
@@ -330,7 +300,7 @@ export function CameraViewer({
      * limit below is measured against the picture rather than against the frame,
      * or it can be dragged until one of those bars is in the middle.
      */
-    const cover = useMemo(() => coverOf(shape, surfaceShape), [shape, surfaceShape]);
+    useEffect(() => measure(shape, surfaceShape), [shape, surfaceShape, measure]);
 
     /**
      * Whether the sound is on.
@@ -341,6 +311,25 @@ export function CameraViewer({
      * gesture the refusal is waiting for.
      */
     const [muted, setMuted] = useState(true);
+    /** A Tapo camera's own controls: whether the panel is open, and what the
+     *  camera answered for once it was. */
+    const [tapoOpen, setTapoOpen] = useState(false);
+    const [tapo, setTapo] = useState<TapoControls | null>(null);
+    const readsTapo = !camera.ptz && camera.privacyNative && canControl;
+    useEffect(() => {
+        setTapo(null);
+        if (!readsTapo) return;
+        let gone = false;
+        void actions
+            .tapoControlsAction(camera.id)
+            .then((result) => {
+                if (!gone && result.controls) setTapo(result.controls);
+            })
+            .catch(() => undefined);
+        return () => {
+            gone = true;
+        };
+    }, [camera.id, readsTapo]);
 
     /** Whether the reader has stopped it. Held rather than closed: the picture
      *  stays on screen, and starting again reconnects rather than resuming - what
@@ -381,16 +370,6 @@ export function CameraViewer({
         );
     }, [videoElement, camera.id, transport, trying, paused, reconnect.waiting]);
 
-    /** Where the pointer is inside the frame, as fractions from its centre, which
-     *  is what the zoom aims at. */
-    const pointAt = useCallback((event: { clientX: number; clientY: number }) => {
-        const box = frame.current?.getBoundingClientRect();
-        if (!box || box.width === 0 || box.height === 0) return { x: 0, y: 0 };
-        return {
-            x: (event.clientX - box.left) / box.width - 0.5,
-            y: (event.clientY - box.top) / box.height - 0.5
-        };
-    }, []);
 
     useEffect(() => {
         const element = video.current;
@@ -399,50 +378,17 @@ export function CameraViewer({
         if (paused) element.pause();
     }, [muted, paused]);
 
-    /** What the wheel handler needs, read at the moment of the wheel rather than
-     *  captured when it was attached - the listener outlives every one of them. */
-    const covering = useRef(cover);
-    covering.current = cover;
-
     /**
-     * The wheel zooms towards the pointer rather than scrolling the dialog.
-     *
-     * Attached by hand rather than as `onWheel`, because React registers its own
-     * wheel listener as passive: `preventDefault` inside a JSX handler is ignored
-     * and the browser scrolls the dialog underneath anyway, which over a picture
-     * taller than the window is the whole view sliding away while somebody tries
-     * to zoom into it.
-     *
-     * On the ref rather than in an effect, and that is the bug this had. An
-     * effect runs once with whatever `frame.current` happens to be, and its
-     * dependencies were `pointAt` - which never changes - and `cover`, which is
-     * a shared constant until both shapes have been measured. So a first run
-     * that found no element never ran again, and the wheel did nothing for the
-     * rest of the dialog's life. A callback ref cannot miss it: it is called
-     * with the node the moment there is one, and with null when it goes.
+     * The frame, for full screen, and for the zoom - whose wheel listener is put
+     * on by a callback ref, because an effect that ran once with no element never
+     * ran again and the wheel did nothing for the rest of the dialog's life.
      */
     const holdFrame = useCallback(
         (element: HTMLDivElement | null) => {
-            detachWheel.current?.();
-            detachWheel.current = null;
             frame.current = element;
-            if (!element) return;
-            const onWheel = (event: WheelEvent) => {
-                event.preventDefault();
-                // Proportional to how hard the wheel was turned, rather than a fixed
-                // step per event. A notch is a small push and a trackpad sends a
-                // stream of tiny ones, and a step and a half on each of those is a
-                // picture that leaps past whatever was being aimed at.
-                const lines = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
-                const amount = Math.max(-240, Math.min(240, event.deltaY * lines));
-                setZoom((current) =>
-                    zoomBy(current, Math.exp(-amount / 320), pointAt(event), covering.current)
-                );
-            };
-            element.addEventListener("wheel", onWheel, { passive: false });
-            detachWheel.current = () => element.removeEventListener("wheel", onWheel);
+            frameRef(element);
         },
-        [pointAt]
+        [frameRef]
     );
 
     /** The pointer moved: show the chrome, and start the clock on hiding it. */
@@ -467,52 +413,57 @@ export function CameraViewer({
         else void frame.current?.requestFullscreen().catch(() => setFull(false));
     };
 
-    const surface = full ? "h-dvh object-contain" : "aspect-video object-contain";
+    // The box is the picture's own shape, measured, so neither the still nor
+    // the stream is ever drawn with bands down its sides; 16:9 until measured.
+    const framed = viewerFrame(shape);
+    const surface = full ? "h-dvh object-contain" : "object-contain";
+    const surfaceStyle = full ? undefined : { aspectRatio: framed.aspectRatio };
+
+    /** The stream's own shape, read off its decoded frames as they arrive and
+     *  whenever it changes in-band - never off `videoWidth`/`videoHeight` alone,
+     *  which a camera declaring the wrong pixel shape turns into a stretched box
+     *  (see `streamShape`). Logged once beside the still's so a live check can
+     *  tell what the camera really sends. */
+    const measureVideo = (element: HTMLVideoElement) => {
+        const { videoWidth, videoHeight } = element;
+        if (videoWidth <= 0 || videoHeight <= 0) return;
+        const coded = codedShape(element);
+        // Before its first frame the element has only its own report to give;
+        // the frame follows at once (`onLoadedData`) and is the better one.
+        if (coded === null && element.readyState < 2) return;
+        const picture = still.current;
+        const stillShape =
+            picture && picture.naturalWidth > 0 && picture.naturalHeight > 0
+                ? picture.naturalWidth / picture.naturalHeight
+                : null;
+        setShape(streamShape(stillShape, coded, { width: videoWidth, height: videoHeight }));
+        if (sizeLogged.current || coded === null) return;
+        sizeLogged.current = true;
+        console.debug(
+            `[camera-viewer] video ${videoWidth}x${videoHeight} (decoded shape ${coded.toFixed(3)}), still ${picture?.naturalWidth ?? 0}x${picture?.naturalHeight ?? 0}`
+        );
+    };
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-5xl p-0" showClose={!full}>
+            <DialogContent
+                className="max-w-5xl p-0"
+                style={full ? undefined : { maxWidth: framed.maxWidth }}
+                showClose={!full}
+            >
                 <DialogTitle className="sr-only">{camera.name}</DialogTitle>
                 <div
                     ref={holdFrame}
                     className={cn(
                         "group/frame relative overflow-hidden bg-black",
-                        isZoomed(zoom) ? "cursor-grab active:cursor-grabbing" : "cursor-default"
+                        look.zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-default"
                     )}
-                    onDoubleClick={(event) =>
-                        setZoom((current) =>
-                            // A second press puts it back rather than pushing
-                            // further in: the way out has to be as easy as the
-                            // way in, and there is no other gesture for it.
-                            isZoomed(current)
-                                ? NO_ZOOM
-                                : zoomBy(current, ZOOM_STEP * 2, pointAt(event), cover)
-                        )
-                    }
-                    onPointerDown={(event) => {
-                        if (!isZoomed(zoom) || event.button !== 0) return;
-                        event.currentTarget.setPointerCapture(event.pointerId);
-                        dragging.current = pointAt(event);
-                    }}
-                    onPointerMove={(event) => {
-                        const from = dragging.current;
-                        if (!from) return;
-                        const to = pointAt(event);
-                        dragging.current = to;
-                        setZoom((current) => panBy(current, to.x - from.x, to.y - from.y, cover));
-                    }}
+                    {...look.frameProps}
                     onPointerMoveCapture={full ? wakeChrome : undefined}
-                    onPointerUp={() => (dragging.current = null)}
-                    onPointerCancel={() => (dragging.current = null)}
                 >
-                    {/* No transition on this. It is dragged and wheeled, and an
-                    eased transform lags a finger by its own duration - which
-                    reads as a picture that will not follow rather than as a
-                    picture that is being animated nicely. */}
-                    <div
-                        className="relative origin-center will-change-transform"
-                        style={{ transform: zoomTransform(zoom, cover) }}
-                    >
+                    {/* Moved by the zoom itself, never through a render: a live
+                    camera re-renders on every frame it is sent. */}
+                    <div ref={look.targetRef} className="relative">
                         {/* eslint-disable-next-line @next/next/no-img-element -- a live
                         frame is never the same twice, so there is nothing for the
                         image optimizer to cache and it would only add a hop. */}
@@ -538,6 +489,7 @@ export function CameraViewer({
                                 surface,
                                 playing && !held && "invisible"
                             )}
+                            style={surfaceStyle}
                             onLoad={(loaded) => {
                                 setDrawn(true);
                                 const shownSrc = loaded.currentTarget.getAttribute("src");
@@ -576,11 +528,14 @@ export function CameraViewer({
                                         ? undefined
                                         : streamSrc(camera.id, "main", transport)
                                 }
+                                // Its own measured shape, centered, and filled
+                                // exactly: the browser's idea of the stream's
+                                // shape is the one that can be wrong.
                                 className={cn(
-                                    "absolute inset-0 w-full bg-black",
-                                    surface,
+                                    "absolute inset-0 m-auto bg-black object-fill",
                                     (!playing || held) && "invisible"
                                 )}
+                                style={streamBox(shape)}
                                 autoPlay={!paused}
                                 muted={muted}
                                 playsInline
@@ -590,11 +545,13 @@ export function CameraViewer({
                                 onLoadStart={stirred}
                                 onLoadedMetadata={(loaded) => {
                                     stirred();
-                                    const { videoWidth, videoHeight } = loaded.currentTarget;
-                                    if (videoWidth > 0 && videoHeight > 0) {
-                                        setShape(videoWidth / videoHeight);
-                                    }
+                                    measureVideo(loaded.currentTarget);
                                 }}
+                                // The first decoded frame, which is what the
+                                // shape is measured from.
+                                onLoadedData={(loaded) => measureVideo(loaded.currentTarget)}
+                                // A stream can change size in-band; the box follows.
+                                onResize={(resized) => measureVideo(resized.currentTarget)}
                                 onProgress={stirred}
                                 onCanPlay={stirred}
                                 onPlaying={() => {
@@ -734,40 +691,66 @@ export function CameraViewer({
                                 </Control>
                             </>
                         ) : null}
+                        {camera.privacyNative && canControl ? (
+                            <Control
+                                label={t("tapo.open")}
+                                onClick={() => setTapoOpen((current) => !current)}
+                            >
+                                <SlidersHorizontal className="size-4 shrink-0" />
+                            </Control>
+                        ) : null}
+                        {camera.talk !== "no" && canControl ? (
+                            <TalkControl cameraId={camera.id} support={camera.talk} />
+                        ) : null}
                         <Control
                             label={t("viewer.zoomOut")}
-                            disabled={!isZoomed(zoom)}
-                            onClick={() =>
-                                setZoom((current) =>
-                                    zoomBy(current, 1 / ZOOM_STEP, undefined, cover)
-                                )
-                            }
+                            disabled={!look.zoomed}
+                            onClick={look.zoomOut}
                         >
                             <ZoomOut className="size-4 shrink-0" />
                         </Control>
                         <Control
                             label={t("viewer.zoomIn")}
-                            onClick={() =>
-                                setZoom((current) => zoomBy(current, ZOOM_STEP, undefined, cover))
-                            }
+                            onClick={look.zoomIn}
                         >
                             <ZoomIn className="size-4 shrink-0" />
                         </Control>
                         {/* Said rather than left to be worked out: a picture that
                             is zoomed looks like a camera that has been pointed
                             somewhere, and the way back is not obvious. */}
-                        {isZoomed(zoom) ? (
+                        {look.zoomed ? (
                             <button
                                 type="button"
-                                onClick={() => setZoom(NO_ZOOM)}
+                                onClick={() => reset()}
                                 className="rounded-full bg-black/60 px-2 py-1 text-[0.6875rem] text-white/80 transition-colors hover:bg-black/80 hover:text-white"
                             >
-                                {t("viewer.zoomReset", { scale: zoom.scale.toFixed(1) })}
+                                {t("viewer.zoomReset", { scale: look.zoom.scale.toFixed(1) })}
                             </button>
                         ) : null}
                     </div>
 
-                    {camera.ptz && canControl ? <PtzPad cameraId={camera.id} /> : null}
+                    {camera.ptz && canControl ? (
+                        <PtzPad
+                            cameraId={camera.id}
+                            privacyPreset={camera.privacyNative ? null : camera.privacyPreset}
+                            onPrivacyPreset={onPrivacyPreset}
+                        />
+                    ) : !camera.ptz && tapo?.ptz && canControl ? (
+                        <PtzPad cameraId={camera.id} zoom={false} />
+                    ) : null}
+
+                    {tapoOpen && camera.privacyNative && canControl ? (
+                        <div
+                            className="absolute right-2 top-2 max-h-[calc(100%-1rem)] w-[min(18rem,calc(100%-1rem))] overflow-y-auto rounded-lg bg-black/75 p-3 backdrop-blur-sm"
+                            onClick={(event) => event.stopPropagation()}
+                        >
+                            <TapoControlsPanel
+                                cameraId={camera.id}
+                                cameraName={camera.name}
+                                onControls={setTapo}
+                            />
+                        </div>
+                    ) : null}
                 </div>
             </DialogContent>
         </Dialog>

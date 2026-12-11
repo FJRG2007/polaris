@@ -20,8 +20,8 @@
 import { prisma } from "@polaris/db";
 import { Avatar } from "@/components/avatar";
 import { RelativeTime } from "@/components/relative-time";
-import { Badge, Card, CardBody } from "@polaris/ui";
-import { CONNECTION_PROVIDERS } from "@polaris/core";
+import { Badge, Card, CardBody, cn, settingType } from "@polaris/ui";
+import { composePersonName, CONNECTION_PROVIDERS } from "@polaris/core";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 
@@ -30,8 +30,8 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
     return (
         <div className="flex flex-col gap-0.5">
-            <span className="text-xs text-muted-foreground">{label}</span>
-            <span className="break-words text-sm">{children}</span>
+            <span className={settingType.hint}>{label}</span>
+            <span className={cn(settingType.body, "break-words")}>{children}</span>
         </div>
     );
 }
@@ -54,6 +54,7 @@ export async function IdentityCard({ userId }: { userId: string }) {
                 name: true,
                 firstName: true,
                 lastName: true,
+                secondLastName: true,
                 username: true,
                 email: true,
                 emailVerified: true,
@@ -85,7 +86,7 @@ export async function IdentityCard({ userId }: { userId: string }) {
     ]);
     if (!user) return null;
 
-    const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ");
+    const fullName = composePersonName(user.firstName, user.lastName, user.secondLastName);
     // An organization somebody owns but is not a member of would otherwise be
     // missing from a card whose whole job is to say where they belong.
     const orgs = [
@@ -102,7 +103,7 @@ export async function IdentityCard({ userId }: { userId: string }) {
                     <Avatar person={{ id: userId, name: user.name }} size={72} status={false} />
                 </div>
 
-                <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 min-w-0 flex-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     <Fact label={t("usersDetail.identity.name")}>{user.name}</Fact>
                     {fullName && fullName !== user.name && (
                         <Fact label={t("usersDetail.identity.fullName")}>{fullName}</Fact>

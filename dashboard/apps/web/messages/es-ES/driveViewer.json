@@ -57,6 +57,7 @@
     "viewer": {
         "previousFile": "Archivo anterior",
         "nextFile": "Siguiente",
+        "position": "{index} de {count}",
         "share": "Enlace",
         "fetching": "Obteniendo",
         "download": "Descargar",
@@ -208,5 +209,15 @@
     "loading": {
         "editor": "Abriendo el editor",
         "document": "Abriendo el documento"
+    },
+    "picture": {
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "fit": "Ajustar la imagen",
+        "more": "Más",
+        "close": "Cerrar"
+    },
+    "attachment": {
+        "sentHere": "Enviado en esta conversación"
     }
 }

@@ -20,7 +20,10 @@
  *
  * Kept per browser, like the microphone cleanup and the volumes: it is a fact
  * about a room and a camera rather than about an account, and the laptop at the
- * kitchen table and the desk in the office want different answers.
+ * kitchen table and the desk in the office want different answers. A browser
+ * shared between accounts still loses it on a switch (`account-switch.ts`):
+ * the next person gets the room as it is rather than whoever logged in before
+ * them having picked their scene, or their picture, for them.
  *
  * The picture is kept here too, because there is nowhere else for it to be: it
  * never leaves this browser, it is nobody else's business, and uploading a
@@ -36,8 +39,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { NamespaceKey } from "@/lib/i18n/types";
 
-const KEY = "polaris.call.camera-background";
-const IMAGE_KEY = "polaris.call.camera-background-image";
+export const KEY = "polaris.call.camera-background";
+export const IMAGE_KEY = "polaris.call.camera-background-image";
 
 /** What somebody who has never touched it gets. */
 export const BACKGROUND_DEFAULT: CameraBackground = "off";
@@ -61,10 +64,26 @@ export const BACKGROUNDS: readonly {
     label: NamespaceKey<"chat">;
     help: NamespaceKey<"chat">;
 }[] = [
-    { value: "blur", label: "callSettings.backgrounds.blur.label", help: "callSettings.backgrounds.blur.help" },
-    { value: "strong", label: "callSettings.backgrounds.strong.label", help: "callSettings.backgrounds.strong.help" },
-    { value: "image", label: "callSettings.backgrounds.image.label", help: "callSettings.backgrounds.image.help" },
-    { value: "off", label: "callSettings.backgrounds.off.label", help: "callSettings.backgrounds.off.help" }
+    {
+        value: "blur",
+        label: "callSettings.backgrounds.blur.label",
+        help: "callSettings.backgrounds.blur.help"
+    },
+    {
+        value: "strong",
+        label: "callSettings.backgrounds.strong.label",
+        help: "callSettings.backgrounds.strong.help"
+    },
+    {
+        value: "image",
+        label: "callSettings.backgrounds.image.label",
+        help: "callSettings.backgrounds.image.help"
+    },
+    {
+        value: "off",
+        label: "callSettings.backgrounds.off.label",
+        help: "callSettings.backgrounds.off.help"
+    }
 ];
 
 /** Where the pictures Polaris ships are served from. */
@@ -92,7 +111,7 @@ export interface BackgroundScene {
  * that could be an office, something with books in it, and something abstract
  * for when a real room is exactly what they are trying not to show.
  *
- * Photographs are from Unsplash under its licence; who took each one is in
+ * Photographs are from Unsplash under its license; who took each one is in
  * `public/backgrounds/NOTICE.txt`, beside the files.
  */
 export const BACKGROUND_SCENES: readonly BackgroundScene[] = (
@@ -242,14 +261,14 @@ export function setBackgroundScene(scene: BackgroundScene): void {
  */
 export async function rememberBackgroundImage(file: File): Promise<string> {
     if (!file.type.startsWith("image/")) {
-        throw new Error("That file is not a picture.");
+        throw new Error("That file is not an image.");
     }
     if (file.size > IMAGE_BYTES) {
-        throw new Error("That picture is too large to use as a background.");
+        throw new Error("That image is too large to use as a background.");
     }
 
     const bitmap = await createImageBitmap(file).catch(() => null);
-    if (!bitmap) throw new Error("Polaris could not read that picture.");
+    if (!bitmap) throw new Error("Polaris could not read that image.");
 
     // Covering rather than fitting: a background with bars down the sides is a
     // background that reads as a mistake, and the crop is off the edges of a
@@ -258,7 +277,7 @@ export async function rememberBackgroundImage(file: File): Promise<string> {
     canvas.width = IMAGE_WIDTH;
     canvas.height = IMAGE_HEIGHT;
     const context = canvas.getContext("2d");
-    if (!context) throw new Error("Polaris could not read that picture.");
+    if (!context) throw new Error("Polaris could not read that image.");
 
     const scale = Math.max(IMAGE_WIDTH / bitmap.width, IMAGE_HEIGHT / bitmap.height);
     const width = bitmap.width * scale;

@@ -13,7 +13,7 @@
  * What a server install leaves behind, and what is looked for (any one is
  * enough; all of it is read, nothing is ever changed):
  *
- * - its management script, recognised by its own header line rather than by
+ * - its management script, recognized by its own header line rather than by
  *   name, so this CLI's launchers are never mistaken for it;
  * - its checkout with the compose file (`/opt/polaris`, or
  *   `%ProgramData%\Polaris` on Windows, or wherever `POLARIS_INSTALL_DIR` says);
@@ -26,6 +26,7 @@
  */
 
 import type { Host } from "./paths.js";
+import { existsSync, readFileSync } from "node:fs";
 import { posix, win32 } from "node:path";
 
 /** How the guard reads the disk, so a test can hand it a fixture filesystem. */
@@ -92,3 +93,15 @@ export function serverInstallMessage(found: ServerInstall): string {
         "Use the CLI from another computer, or manage this server with its own `polaris` command (try `polaris help`)."
     ].join("\n");
 }
+
+/** The real disk. */
+export const diskProbe: Probe = {
+    exists: (path) => existsSync(path),
+    read: (path) => {
+        try {
+            return readFileSync(path, "utf8");
+        } catch {
+            return null;
+        }
+    }
+};

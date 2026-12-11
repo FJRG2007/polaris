@@ -13,6 +13,7 @@
 import { prisma } from "@polaris/db";
 import { generateToken, hashToken } from "@polaris/core/tokens";
 import { parseGateSteps, type GateStepReport } from "@/lib/agents/agent-gate";
+import { noticeRunFinished } from "@/lib/agents/agent-notices";
 import {
     isTerminalRunState,
     type AgentExecution,
@@ -102,7 +103,10 @@ export interface ListRunsInput {
     limit?: number | undefined;
 }
 
-export async function listAgentRuns(ownerId: string, input: ListRunsInput = {}): Promise<AgentRunView[]> {
+export async function listAgentRuns(
+    ownerId: string,
+    input: ListRunsInput = {}
+): Promise<AgentRunView[]> {
     const rows = await prisma.agentRun.findMany({
         where: {
             repo: { ownerId, ...(input.repoFullName ? { repoFullName: input.repoFullName } : {}) },
@@ -136,6 +140,9 @@ export interface CreateRunInput {
     /** What the agent is being asked to do, kept so a retry on the next model in
      *  the fallback chain asks the same thing. */
     prompt?: string | null;
+    /** The operator's instructions from an automation step; null reads the
+     *  repository's own rules. */
+    instructions?: string | null;
     /** Which try this is on that chain, and the run it followed. */
     attempt?: number;
     parentRunId?: string | null;
@@ -148,7 +155,9 @@ export interface CreateRunInput {
  * whatever is about to run and never store it; what survives is the hash, so a
  * database dump cannot be replayed as a live run credential.
  */
-export async function createAgentRun(input: CreateRunInput): Promise<{ id: string; token: string }> {
+export async function createAgentRun(
+    input: CreateRunInput
+): Promise<{ id: string; token: string }> {
     const token = generateToken();
     const row = await prisma.agentRun.create({
         data: {
@@ -161,6 +170,7 @@ export async function createAgentRun(input: CreateRunInput): Promise<{ id: strin
             prNumber: input.prNumber ?? null,
             startedById: input.startedById ?? null,
             prompt: input.prompt ?? null,
+            instructions: input.instructions ?? null,
             attempt: input.attempt ?? 1,
             parentRunId: input.parentRunId ?? null,
             tokenHash: hashToken(token),
@@ -192,7 +202,10 @@ export async function issueRunToken(runId: string): Promise<string> {
 }
 
 /** Note that the run actually started, and where. */
-export async function markRunStarted(runId: string, where: { githubRunId?: string; containerId?: string }): Promise<void> {
+export async function markRunStarted(
+    runId: string,
+    where: { githubRunId?: string; containerId?: string }
+): Promise<void> {
     await prisma.agentRun.updateMany({
         where: { id: runId, state: "queued" },
         data: {
@@ -236,38 +249,59 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
             tokenHash: null,
             error: input.error ?? null,
             result: input.result ?? null,
-            tokensIn: input.tokensIn ?? null,
-            tokensOut: input.tokensOut ?? null,
+            // Left alone unless this call knows them: the runtime reports its
+            // counts while it works, and the webhook that closes the run after
+            // it knows none. Writing null here erased every run's spend, so the
+            // usage limits summed nothing and never applied.
+            ...(input.tokensIn === undefined ? {} : { tokensIn: input.tokensIn }),
+            ...(input.tokensOut === undefined ? {} : { tokensOut: input.tokensOut }),
             failureKind: input.failureKind ?? null
         }
     });
+    // Only the call that actually closed it tells anybody, so the three that race
+    // here are one notice. A cancel is not news: somebody pressed it.
+    if (count > 0 && input.state !== "cancelled") await noticeRunFinished(runId, input.state);
     return count > 0;
 }
 
 /**
  * Close out runs nothing ever reported back on.
  *
- * A run whose dispatch succeeded but whose job was cancelled at the GitHub end,
+ * A run whose dispatch succeeded but whose job was canceled at the GitHub end,
  * or whose container was killed with the box, leaves a row that says "running"
  * for ever. Left alone that is worse than a failure: the screen shows work in
  * progress that stopped hours ago, and the run's callback token stays live.
  */
 export async function sweepStaleRuns(): Promise<number> {
     const cutoff = new Date(Date.now() - RUN_STALE_MS);
-    const { count } = await prisma.agentRun.updateMany({
+    const stale = await prisma.agentRun.findMany({
         where: { state: { in: ["queued", "running"] }, createdAt: { lt: cutoff } },
-        data: {
-            state: "failed",
-            finishedAt: new Date(),
-            tokenHash: null,
-            // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
-            error: "The run stopped reporting and was closed out. Its logs, if any, are on the job it ran as."
-        }
+        select: { id: true },
+        take: 500
     });
-    return count;
+    let closed = 0;
+    for (const run of stale) {
+        // One at a time and still guarded on the state: a run that reported in
+        // between the read and this write keeps its real outcome, and only the
+        // write that closed it tells anybody.
+        const { count } = await prisma.agentRun.updateMany({
+            where: { id: run.id, state: { in: ["queued", "running"] } },
+            data: {
+                state: "failed",
+                finishedAt: new Date(),
+                tokenHash: null,
+                // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+                error: "The run stopped reporting and was closed out. Its logs, if any, are on the job it ran as."
+            }
+        });
+        if (count === 0) continue;
+        closed += 1;
+        await noticeRunFinished(run.id, "failed");
+    }
+    return closed;
 }
 
-/** Whether this run can still be cancelled. */
+/** Whether this run can still be canceled. */
 export function isCancellable(state: AgentRunState): boolean {
     return !isTerminalRunState(state);
 }

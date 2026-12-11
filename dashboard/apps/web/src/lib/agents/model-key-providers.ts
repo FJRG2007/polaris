@@ -6,51 +6,18 @@
  * are picking from one list, and a provider that appears on one screen and not
  * the other would be a provider somebody cannot bring a key for depending on who
  * they are.
+ *
+ * Server-only. The catalog runs to thousands of providers, so no screen is
+ * handed the whole of it: the picker pages through `searchKeyProvidersAction`
+ * and the keys table gets rows only for the providers its keys belong to.
  */
 
 import { GATEWAY_SLUG } from "@/lib/agents/agent-providers";
+import { PROVIDER_ALIASES } from "@/lib/integrations/provider-aliases";
 import { MODEL_INTEGRATIONS, type FreeTier } from "@/lib/integrations/registry";
 import { providerIsCheckable } from "@/lib/agents/provider-key-check";
-
-/**
- * What somebody types when they are looking for a provider by the thing it
- * serves rather than by the company that serves it. "gemini" is how most people
- * would look for Google AI, and "claude" for Anthropic.
- */
-const PROVIDER_ALIASES: Record<string, string[]> = {
-    anthropic: ["claude"],
-    openai: ["gpt", "chatgpt", "codex"],
-    "google-ai": ["gemini", "ai studio"],
-    xai: ["grok"],
-    deepseek: [],
-    moonshot: ["kimi"],
-    groq: ["gpt oss", "llama"],
-    cerebras: ["glm"],
-    openrouter: ["router"],
-    [GATEWAY_SLUG]: ["gateway", "openai compatible", "endpoint"],
-    // The tail, for the words people reach for that are not the company's name:
-    // the model family, or what the thing is rather than who runs it.
-    zai: ["glm", "zhipu"],
-    alibaba: ["qwen", "dashscope", "bailian"],
-    llama: ["meta"],
-    "stepfun-ai": ["step"],
-    xiaomi: ["mimo"],
-    volcengine: ["doubao", "ark"],
-    modelscope: ["qwen"],
-    togetherai: ["together"],
-    "fireworks-ai": ["fireworks"],
-    "novita-ai": ["novita"],
-    "ollama-cloud": ["ollama"],
-    huggingface: ["hf", "hugging face"],
-    nvidia: ["nim"],
-    "io-net": ["io net"],
-    "cline-pass": ["cline"],
-    vercel: ["ai gateway"],
-    opencode: ["zen"],
-    upstage: ["solar"],
-    inception: ["mercury"],
-    "nano-gpt": ["nanogpt"]
-};
+import { catalogProvider } from "@/lib/integrations/provider-catalog-snapshot";
+import type { LifecycleReason, ProviderLifecycle } from "@/lib/integrations/provider-record";
 
 /** One provider, as the dialog and the table need it. */
 export interface ProviderRow {
@@ -58,7 +25,8 @@ export interface ProviderRow {
     name: string;
     /** Extra words somebody might type instead of the name. */
     aliases: string[];
-    apiKeyLabel: string;
+    /** The provider's own name for its key; null is the dialog's "API key". */
+    apiKeyLabel: string | null;
     apiKeyHelp: string | null;
     createUrl: string | null;
     /** The gateway is not a provider: it needs an endpoint and a model as well as
@@ -70,23 +38,86 @@ export interface ProviderRow {
     /** Whether a key can be had here without paying, and on what terms. Null for
      *  a provider that bills from the first token. */
     freeTier: FreeTier | null;
+    /** The logo to draw when the slug is not one (an agent's sign-in): the
+     *  agent's own id, or the logo key a catalog record names. */
+    logo?: string;
+    /** Where the provider is in its life, for the notice beside its keys.
+     *  Null for an active one. */
+    lifecycle?: ProviderRowLifecycle | null;
+    /** The reader already holds a key for it (the picker lists those first). */
+    connected?: boolean;
 }
 
-export function modelProviderRows(): ProviderRow[] {
-    return MODEL_INTEGRATIONS.map((entry) => ({
-        slug: entry.slug,
-        name: entry.name,
-        aliases: PROVIDER_ALIASES[entry.slug] ?? [],
-        apiKeyLabel: entry.apiKeyLabel ?? "API key",
-        apiKeyHelp: entry.apiKeyHelp ?? null,
-        createUrl: entry.setupLinks?.[0]?.url ?? null,
-        isGateway: entry.slug === GATEWAY_SLUG,
-        checkable: providerIsCheckable(entry.slug),
-        freeTier: entry.freeTier ?? null
-    }));
+/** A deprecated or removed provider, as a notice words it. */
+export interface ProviderRowLifecycle {
+    state: "deprecated" | "removed";
+    since: string;
+    reason: LifecycleReason;
+    /** The provider to move to, by slug and name. */
+    replacement: { slug: string; name: string } | null;
+}
+
+/** A lifecycle as the notice needs it, the replacement named. */
+export function rowLifecycle(status: ProviderLifecycle | null | undefined): ProviderRowLifecycle | null {
+    if (!status) return null;
+    return {
+        state: status.state,
+        since: status.since,
+        reason: status.reason,
+        replacement: status.replacement
+            ? { slug: status.replacement, name: modelProviderName(status.replacement) }
+            : null
+    };
+}
+
+/**
+ * One provider as a row: the hand-written registry entry when there is one (it
+ * carries the provider's own words for its key), else the stored catalog's.
+ * `fallback` names a provider the snapshot has not read yet (a hit straight
+ * from the store), so a fresh custom provider still shows its name.
+ */
+export function providerRow(
+    slug: string,
+    fallback?: {
+        name: string;
+        freeTier: FreeTier | null;
+        logo?: string | null;
+        status?: ProviderLifecycle | null;
+        connected?: boolean;
+    }
+): ProviderRow {
+    const builtin = MODEL_INTEGRATIONS.find((entry) => entry.slug === slug);
+    const stored = builtin ? undefined : catalogProvider(slug);
+    return {
+        slug,
+        name: builtin?.name ?? stored?.name ?? fallback?.name ?? slug,
+        aliases: PROVIDER_ALIASES[slug] ?? [],
+        apiKeyLabel: builtin?.apiKeyLabel ?? null,
+        apiKeyHelp: builtin?.apiKeyHelp ?? null,
+        createUrl: builtin?.setupLinks?.[0]?.url ?? stored?.keyUrl ?? null,
+        isGateway: slug === GATEWAY_SLUG,
+        checkable: providerIsCheckable(slug),
+        freeTier: builtin?.freeTier ?? stored?.free ?? fallback?.freeTier ?? null,
+        ...((stored?.logo ?? fallback?.logo) ? { logo: (stored?.logo ?? fallback?.logo)! } : {}),
+        // The store's answer when the row came from it (null is "active"),
+        // else the snapshot's.
+        lifecycle: rowLifecycle(
+            builtin ? null : fallback && "status" in fallback ? fallback.status : stored?.status
+        ),
+        ...(fallback?.connected ? { connected: true } : {})
+    };
+}
+
+/** Rows for the providers some keys belong to, each once, in first-seen order. */
+export function providerRowsFor(slugs: readonly string[]): ProviderRow[] {
+    return [...new Set(slugs)].slice(0, 500).map((slug) => providerRow(slug));
 }
 
 /** What a provider is called, for a sentence about a key that belongs to it. */
 export function modelProviderName(slug: string): string {
-    return MODEL_INTEGRATIONS.find((entry) => entry.slug === slug)?.name ?? slug;
+    return (
+        MODEL_INTEGRATIONS.find((entry) => entry.slug === slug)?.name ??
+        catalogProvider(slug)?.name ??
+        slug
+    );
 }

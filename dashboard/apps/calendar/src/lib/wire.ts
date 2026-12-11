@@ -41,9 +41,9 @@ export interface CalendarSummary {
     readonly id: string;
     readonly name: string;
     readonly description: string;
-    /** The reader's colour for it - their own choice, or the calendar's. */
+    /** The reader's color for it - their own choice, or the calendar's. */
     readonly color: string;
-    /** The calendar's own colour, which only the owner or a manager changes. */
+    /** The calendar's own color, which only the owner or a manager changes. */
     readonly ownColor: string;
     readonly timezone: string;
     readonly components: readonly ("VEVENT" | "VTODO")[];
@@ -115,7 +115,7 @@ export interface TaskItemView {
     readonly reference: string | null;
     readonly listName: string | null;
     readonly editable: boolean;
-    /** The state it is in, as Tasks draws it: the kind of status, its colour
+    /** The state it is in, as Tasks draws it: the kind of status, its color
      *  (null for a calendar's task, which takes its calendar's), and its name
      *  (null for a calendar's task, which the screen names from the kind). */
     readonly statusType: core.TaskStatusType;

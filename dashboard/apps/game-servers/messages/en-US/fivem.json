@@ -50,7 +50,6 @@
         "change": "Change",
         "theServerHasToBe": "The server has to be running to be told a new one.",
         "serverKey": "Server key",
-        "aKeyIsTiedTo": ". A key is tied to the address it was issued for, so a server that has moved needs a new one. It is never shown back.",
         "replaceIt": "Replace it",
         "theServerPicksItUp": "The server picks it up the next time it starts.",
         "save": "Save",
@@ -71,7 +70,8 @@
         "reading": "Reading the server...",
         "nobodyAtAll": "Nobody is playing, and nobody has been added yet.",
         "notAnswering": "The server is not answering.",
-        "savedRestart": "Saved. Restart the server to run on it."
+        "savedRestart": "Saved. Restart the server to run on it.",
+        "passwordChanged": "Changed."
     },
     "resources": {
         "whatThisServerRunsA": "What this server runs. A resource that has just been added has to be started before it does anything.",
@@ -148,7 +148,7 @@
         },
         "sv_enforceGameBuild": {
             "label": "Game build",
-            "hint": "Pins every player to one GTA update, for resources that need a particular one. Blank is the newest."
+            "hint": "Pins every player to one GTA update, for resources that need a particular one. Blank is the latest."
         },
         "sv_scriptHookAllowed": {
             "label": "Allow ScriptHook mods",

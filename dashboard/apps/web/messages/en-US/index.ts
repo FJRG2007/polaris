@@ -9,6 +9,9 @@
 import api from "./api.json";
 import dns from "./dns.json";
 import mcp from "./mcp.json";
+import polar from "./polar.json";
+import modelMarket from "./modelMarket.json";
+import ownership from "./ownership.json";
 import nav from "./nav.json";
 import auth from "./auth.json";
 import chat from "./chat.json";
@@ -20,7 +23,10 @@ import drive from "./drive.json";
 import notes from "./notes.json";
 import tasks from "./tasks.json";
 import tools from "./tools.json";
+import tours from "./tours.json";
+import setup from "./setup.json";
 import vault from "./vault.json";
+import automations from "./automations.json";
 import watch from "./watch.json";
 import agents from "./agents.json";
 import common from "./common.json";
@@ -32,8 +38,11 @@ import account from "./account.json";
 import backups from "./backups.json";
 import catalog from "./catalog.json";
 import notices from "./notices.json";
+import announcements from "./announcements.json";
 import runners from "./runners.json";
+import tunnels from "./tunnels.json";
 import servers from "./servers.json";
+import agentRollouts from "./agentRollouts.json";
 import firewall from "./firewall.json";
 import analytics from "./analytics.json";
 import databases from "./databases.json";
@@ -46,6 +55,10 @@ import components from "./components.json";
 import containers from "./containers.json";
 import deployData from "./deployData.json";
 import mailServer from "./mailServer.json";
+import dnsBlocker from "./dnsBlocker.json";
+import tvCompat from "./tvCompat.json";
+import vpn from "./vpn.json";
+import router from "./router.json";
 import tasksViews from "./tasksViews.json";
 import validation from "./validation.json";
 import mcpConnect from "./mcpConnect.json";
@@ -56,23 +69,30 @@ import mailCompose from "./mailCompose.json";
 import marketplace from "./marketplace.json";
 import publicPages from "./publicPages.json";
 import tasksDetail from "./tasksDetail.json";
+import diagnostics from "./diagnostics.json";
+import imageScans from "./imageScans.json";
 import deployConfig from "./deployConfig.json";
+import deployRegistries from "./deployRegistries.json";
+import deploySafety from "./deploySafety.json";
 import deployPrivateNet from "./deployPrivateNet.json";
 import deployServer from "./deployServer.json";
 import mailSettings from "./mailSettings.json";
 import deployProject from "./deployProject.json";
 import deployService from "./deployService.json";
 import accountPrivacy from "./accountPrivacy.json";
+import appSettings from "./appSettings.json";
 import deploySettings from "./deploySettings.json";
 import domainSecurity from "./domainSecurity.json";
 import accountSecurity from "./accountSecurity.json";
 import accountNotifications from "./accountNotifications.json";
+import badges from "./badges.json";
 
 export default {
     account,
     accountNotifications,
     accountOrgs,
     accountPrivacy,
+    appSettings,
     accountSecurity,
     admin,
     agents,
@@ -89,8 +109,12 @@ export default {
     containers,
     databases,
     diagram,
+    diagnostics,
+    imageScans,
     deploy,
     deployConfig,
+    deployRegistries,
+    deploySafety,
     deployData,
     deployProject,
     deployPrivateNet,
@@ -108,6 +132,10 @@ export default {
     mail,
     mailCompose,
     mailServer,
+    dnsBlocker,
+    tvCompat,
+    vpn,
+    router,
     mailSettings,
     marketplace,
     mcp,
@@ -115,11 +143,16 @@ export default {
     nav,
     notes,
     notices,
+    announcements,
     office,
+    polar,
+    modelMarket,
+    ownership,
     publicPages,
     reference,
     runners,
     servers,
+    agentRollouts,
     shortcuts,
     system,
     tasks,
@@ -127,7 +160,12 @@ export default {
     tasksViews,
     telemetry,
     tools,
+    tours,
+    tunnels,
+    setup,
     validation,
     vault,
-    watch
+    automations,
+    watch,
+    badges
 };

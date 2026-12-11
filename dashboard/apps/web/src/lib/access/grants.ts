@@ -18,9 +18,20 @@
  * would be spent before the visitor arrived.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import * as core from "@polaris/core";
+import { createHash, randomBytes } from "node:crypto";
 import { teamIdsFor } from "@/lib/orgs/org-service";
+import { clientIp } from "@/lib/request-context";
+import { hashLinkPassword } from "@polaris/core/link-password";
+import {
+    linkAddressDenial,
+    linkPeopleDenial,
+    signUnlock,
+    storedAddressRules,
+    unlockCookieName,
+    verifyUnlock
+} from "@/lib/link-guards";
 
 /** Every group one account counts as, for the purpose of matching a grant. */
 export interface GrantPrincipals {
@@ -34,19 +45,26 @@ export interface GrantPrincipals {
 export interface LiveGrant {
     readonly id: string;
     readonly capability: string;
+    /** The actions it allows, resolved (`core.grantActions`): never empty for a
+     *  grant that allows something, whatever the row stored. */
+    readonly actions: readonly string[];
     /** When it stops applying, or null when nothing bounds it. What a screen
      *  says beside a door somebody has until eleven. */
     readonly until: Date | null;
     /** Whether spending it costs one of a limited number. */
     readonly counted: boolean;
+    /** Only near the place: the fence in meters, or null for anywhere. */
+    readonly nearbyMeters?: number | null;
 }
 
 /** The columns every read here needs. One list so a grant is judged on the same
  *  facts wherever it is asked about. */
 const GRANT_FIELDS = {
     id: true,
+    subjectType: true,
     subjectId: true,
     capability: true,
+    actions: true,
     startsAt: true,
     endsAt: true,
     days: true,
@@ -54,13 +72,16 @@ const GRANT_FIELDS = {
     endMinute: true,
     timeZone: true,
     maxUses: true,
-    uses: true
+    uses: true,
+    nearbyMeters: true
 } as const;
 
 type GrantRow = {
     id: string;
+    subjectType: string;
     subjectId: string;
     capability: string;
+    actions: string[];
     startsAt: Date | null;
     endsAt: Date | null;
     days: number;
@@ -69,6 +90,7 @@ type GrantRow = {
     timeZone: string;
     maxUses: number | null;
     uses: number;
+    nearbyMeters: number | null;
 };
 
 /**
@@ -140,6 +162,13 @@ async function houseZone(rows: readonly GrantRow[]): Promise<string> {
     return (await getPlatformDisplayPreferences()).timeZone || "UTC";
 }
 
+/** What one row allows, in its subject's words. */
+function actionsOf(row: { subjectType: string; capability: string; actions: string[] }): string[] {
+    return core.isGrantSubject(row.subjectType)
+        ? core.grantActions(row.subjectType, row.capability, row.actions)
+        : [];
+}
+
 /** Whatever of these is in force, judged. */
 function live(rows: readonly GrantRow[], zone: string, now: Date): LiveGrant[] {
     const found: LiveGrant[] = [];
@@ -149,8 +178,10 @@ function live(rows: readonly GrantRow[], zone: string, now: Date): LiveGrant[] {
         found.push({
             id: row.id,
             capability: row.capability,
+            actions: actionsOf(row),
             until: verdict.until,
-            counted: row.maxUses !== null
+            counted: row.maxUses !== null,
+            nearbyMeters: row.nearbyMeters
         });
     }
     return found;
@@ -183,8 +214,8 @@ export async function grantedCapability(
  * from how it reads. It is deliberate and it is what makes this cheap enough to
  * sit on an access path: almost nothing is shared, so one indexed query answers
  * "nobody has been given this" and the caller's teams and roles - two more
- * queries - are never looked up at all. Where there are rows there are at most a
- * hundred of them, so matching them to the caller in memory costs nothing.
+ * queries - are never looked up at all. Where there are rows, only the ones
+ * addressed to the caller are read.
  */
 export async function liveGrants(
     userId: string,
@@ -192,11 +223,15 @@ export async function liveGrants(
     subjectId: string,
     now = new Date()
 ): Promise<LiveGrant[]> {
-    const all = await prisma.accessGrant.findMany({
+    // One row is enough to know whether anything is shared at all, and the
+    // rows that matter are then only the caller's: a thing shared with
+    // thousands of people is never read whole on the way into it.
+    const any = await prisma.accessGrant.findMany({
         where: { subjectType: subject, subjectId },
-        select: { ...GRANT_FIELDS, principalType: true, principalId: true }
+        select: { id: true },
+        take: 1
     });
-    if (all.length === 0) return [];
+    if (any.length === 0) return [];
 
     const principals = await principalsOf(userId);
     const held = new Set([
@@ -204,7 +239,13 @@ export async function liveGrants(
         ...principals.teamIds.map((id) => `team:${id}`),
         ...principals.roleIds.map((id) => `role:${id}`)
     ]);
-    const rows = all.filter((row) => held.has(`${row.principalType}:${row.principalId}`));
+    // Matched again in memory: the query narrows, and this is what decides.
+    const rows = (
+        await prisma.accessGrant.findMany({
+            where: { subjectType: subject, subjectId, ...addressedTo(principals) },
+            select: { ...GRANT_FIELDS, principalType: true, principalId: true }
+        })
+    ).filter((row) => held.has(`${row.principalType}:${row.principalId}`));
     if (rows.length === 0) return [];
 
     const zone = await houseZone(rows);
@@ -381,6 +422,32 @@ export async function grantedSubjects(
 }
 
 /**
+ * What this account may do with each thing of one kind it was lent, right now:
+ * every action any of its live grants allows, joined. What a screen reads to
+ * draw a visitor the buttons they can use and none they cannot.
+ */
+export async function grantedActions(
+    userId: string,
+    subject: core.GrantSubject,
+    now = new Date()
+): Promise<Map<string, string[]>> {
+    const principals = await principalsOf(userId);
+    const rows = await prisma.accessGrant.findMany({
+        where: { subjectType: subject, ...addressedTo(principals) },
+        select: GRANT_FIELDS
+    });
+    const zone = await houseZone(rows);
+    const held = new Map<string, string[]>();
+    for (const grant of live(rows, zone, now)) {
+        const row = rows.find((one) => one.id === grant.id);
+        if (!row) continue;
+        const joined = new Set([...(held.get(row.subjectId) ?? []), ...grant.actions]);
+        held.set(row.subjectId, [...joined]);
+    }
+    return held;
+}
+
+/**
  * Whether this account reaches anything at all of these kinds, right now.
  *
  * The question navigation asks on every page, for everybody who does not hold
@@ -448,7 +515,8 @@ export async function spendGrant(grant: LiveGrant): Promise<boolean> {
  *  stands right now. */
 export interface GrantView {
     readonly id: string;
-    readonly principalType: core.GrantPrincipal;
+    /** Who it was handed to - or `link`, for one handed out as an address. */
+    readonly principalType: core.GrantPrincipal | typeof core.LINK_PRINCIPAL;
     readonly principalId: string;
     /** Who or what, named. Empty when the team, role or account behind it has
      *  since been deleted, which is what the listing drops. */
@@ -456,6 +524,8 @@ export interface GrantView {
     /** The organization it came out of, for a team or a role. */
     readonly orgName: string;
     readonly capability: string;
+    /** What it allows, resolved: see `LiveGrant.actions`. */
+    readonly actions: readonly string[];
     readonly standing: core.GrantStanding;
     readonly until: string | null;
     readonly schedule: {
@@ -467,9 +537,17 @@ export interface GrantView {
         readonly timeZone: string;
         readonly maxUses: number | null;
         readonly uses: number;
+        readonly nearbyMeters: number | null;
     };
     readonly note: string;
     readonly createdAt: string;
+    /** A link only: who it opens for. "anyone" for every other row. */
+    readonly audience: core.LinkAudience;
+    /** A link only: whether it asks for a password. Never the password. */
+    readonly password: boolean;
+    /** What a row prints under the name: an address when that person lets the
+     *  viewer see it, else their handle; empty for a group. */
+    readonly contact: string;
 }
 
 /**
@@ -483,28 +561,159 @@ export interface GrantView {
 export async function listSubjectGrants(
     subject: core.GrantSubject,
     subjectId: string,
-    now = new Date()
+    now = new Date(),
+    principalTypes?: readonly string[]
 ): Promise<GrantView[]> {
     const rows = await prisma.accessGrant.findMany({
-        where: { subjectType: subject, subjectId },
-        orderBy: { createdAt: "asc" }
+        where: {
+            subjectType: subject,
+            subjectId,
+            ...(principalTypes ? { principalType: { in: [...principalTypes] } } : {})
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: principalTypes ? core.MAX_GRANTS_PER_SUBJECT : core.GRANT_PAGE_SIZE
     });
+    return viewsOf(rows, now, null);
+}
+
+/** One page of a subject's grants, as the dialog asks for it. */
+export interface GrantPageQuery {
+    /** People, teams and roles - or the links. Never both on one page. */
+    readonly links: boolean;
+    /** Narrowed to principals whose name or handle has this in it. */
+    readonly search?: string;
+    /** The last row of the previous page. */
+    readonly cursor?: string | null;
+    readonly limit?: number;
+}
+
+export interface GrantPage {
+    readonly grants: GrantView[];
+    /** How many rows match, whatever the page size. */
+    readonly total: number;
+    readonly nextCursor: string | null;
+}
+
+/**
+ * A page of what one thing hands out, oldest first, with the total.
+ *
+ * Bounded whatever the subject carries: a page is at most GRANT_PAGE_SIZE rows,
+ * read off the (subject, createdAt, id) index, and the count is one indexed
+ * count. A search first finds, among the people, teams and roles this subject
+ * is handed to, the ones whose names match, and then pages the rows for those.
+ */
+export async function listSubjectGrantPage(
+    subject: core.GrantSubject,
+    subjectId: string,
+    query: GrantPageQuery,
+    viewer: { id: string; isAdmin: boolean } | null,
+    now = new Date()
+): Promise<GrantPage> {
+    const limit = Math.min(Math.max(query.limit ?? core.GRANT_PAGE_SIZE, 1), core.GRANT_PAGE_SIZE);
+    const kinds = query.links ? [core.LINK_PRINCIPAL] : ["user", "team", "role"];
+    const where: { [key: string]: unknown } = {
+        subjectType: subject,
+        subjectId,
+        principalType: { in: kinds }
+    };
+    const term = (query.search ?? "").trim();
+    if (term.length > 0 && !query.links) {
+        const ids = await principalsNamed(subject, subjectId, term);
+        if (ids.length === 0) return { grants: [], total: 0, nextCursor: null };
+        where.principalId = { in: ids };
+    }
+    const [rows, total] = await Promise.all([
+        prisma.accessGrant.findMany({
+            where,
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            take: limit + 1,
+            ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {})
+        }),
+        prisma.accessGrant.count({ where })
+    ]);
+    const page = rows.slice(0, limit);
+    return {
+        grants: await viewsOf(page, now, viewer),
+        total,
+        nextCursor: rows.length > limit ? (page[page.length - 1]?.id ?? null) : null
+    };
+}
+
+/** The ids of the people, teams and roles one subject is handed to whose
+ *  names have this in them. Bounded by what a subject may carry. */
+async function principalsNamed(
+    subject: core.GrantSubject,
+    subjectId: string,
+    term: string
+): Promise<string[]> {
+    const held = await prisma.accessGrant.findMany({
+        where: { subjectType: subject, subjectId, principalType: { in: ["user", "team", "role"] } },
+        select: { principalType: true, principalId: true },
+        take: core.MAX_GRANTS_PER_SUBJECT
+    });
+    const of = (type: string) => [
+        ...new Set(held.filter((one) => one.principalType === type).map((one) => one.principalId))
+    ];
+    const [userIds, teamIds, roleIds] = [of("user"), of("team"), of("role")];
+    const contains = { contains: term, mode: "insensitive" as const };
+    const [users, teams, roles] = await Promise.all([
+        userIds.length > 0
+            ? prisma.user.findMany({
+                  where: { id: { in: userIds }, OR: [{ name: contains }, { username: contains }] },
+                  select: { id: true }
+              })
+            : [],
+        teamIds.length > 0
+            ? prisma.team.findMany({
+                  where: { id: { in: teamIds }, name: contains },
+                  select: { id: true }
+              })
+            : [],
+        roleIds.length > 0
+            ? prisma.orgRole.findMany({
+                  where: { id: { in: roleIds }, name: contains },
+                  select: { id: true }
+              })
+            : []
+    ]);
+    return [...users, ...teams, ...roles].map((one) => one.id);
+}
+
+type StoredGrant = Awaited<ReturnType<typeof prisma.accessGrant.findMany>>[number];
+
+async function viewsOf(
+    rows: readonly StoredGrant[],
+    now: Date,
+    viewer: { id: string; isAdmin: boolean } | null
+): Promise<GrantView[]> {
     if (rows.length === 0) return [];
     const zone = await houseZone(rows);
 
     const named = await nameParticipants(rows);
+    const contacts = viewer ? await contactsOf(viewer, rows) : new Map<string, string>();
     const views: GrantView[] = [];
     for (const row of rows) {
-        const who = named.get(`${row.principalType}:${row.principalId}`);
+        // A link names nobody: what the screen says for it is its note.
+        const found =
+            row.principalType === core.LINK_PRINCIPAL
+                ? { name: "", orgName: "" }
+                : named.get(`${row.principalType}:${row.principalId}`);
+        const who = found
+            ? {
+                  ...found,
+                  contact: row.principalType === "user" ? contacts.get(row.principalId) : ""
+              }
+            : undefined;
         if (!who) continue;
         const verdict = core.judgeGrant(row, now, zone);
         views.push({
             id: row.id,
-            principalType: row.principalType as core.GrantPrincipal,
+            principalType: row.principalType as GrantView["principalType"],
             principalId: row.principalId,
             principalName: who.name,
             orgName: who.orgName,
             capability: row.capability,
+            actions: actionsOf(row),
             standing: verdict.standing,
             until: verdict.until?.toISOString() ?? null,
             schedule: {
@@ -515,10 +724,14 @@ export async function listSubjectGrants(
                 endMinute: row.endMinute,
                 timeZone: row.timeZone,
                 maxUses: row.maxUses,
-                uses: row.uses
+                uses: row.uses,
+                nearbyMeters: row.nearbyMeters
             },
             note: row.note,
-            createdAt: row.createdAt.toISOString()
+            createdAt: row.createdAt.toISOString(),
+            audience: core.linkAudienceOf(row.linkAudience),
+            password: Boolean(row.linkPasswordHash),
+            contact: who.contact ?? ""
         });
     }
     return views;
@@ -534,7 +747,7 @@ async function nameParticipants(
         idsIn(of("user"), (ids) =>
             prisma.user.findMany({
                 where: { id: { in: ids } },
-                select: { id: true, name: true, email: true }
+                select: { id: true, name: true, username: true }
             })
         ),
         idsIn(of("team"), (ids) =>
@@ -553,7 +766,7 @@ async function nameParticipants(
 
     const named = new Map<string, { name: string; orgName: string }>();
     for (const user of users) {
-        named.set(`user:${user.id}`, { name: user.name || user.email, orgName: "" });
+        named.set(`user:${user.id}`, { name: user.name || user.username || "", orgName: "" });
     }
     for (const team of teams) {
         named.set(`team:${team.id}`, { name: team.name, orgName: team.org.name });
@@ -566,6 +779,27 @@ async function nameParticipants(
 
 async function idsIn<T>(ids: string[], read: (ids: string[]) => Promise<T[]>): Promise<T[]> {
     return ids.length === 0 ? [] : read([...new Set(ids)]);
+}
+
+/**
+ * What may be printed under each person on a page, for this viewer: the one
+ * rule every roster follows (`contactLines`), imported when a page is drawn
+ * rather than at the top - this module sits on the access path of four apps.
+ */
+async function contactsOf(
+    viewer: { id: string; isAdmin: boolean },
+    rows: readonly { principalType: string; principalId: string }[]
+): Promise<Map<string, string>> {
+    const ids = [
+        ...new Set(rows.filter((row) => row.principalType === "user").map((row) => row.principalId))
+    ];
+    if (ids.length === 0) return new Map();
+    const people = await prisma.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, email: true, username: true }
+    });
+    const { contactLines } = await import("@/lib/privacy-service");
+    return contactLines(viewer, people);
 }
 
 /** Refused because of what was asked for rather than who asked. The caller shows
@@ -599,8 +833,60 @@ export async function writeGrant(
     grantedById: string,
     orgIds: readonly string[]
 ): Promise<string> {
-    const allowed = core.GRANT_CAPABILITIES[subject] as readonly string[];
+    const data = await grantData(subject, subjectId, input, grantedById, orgIds);
+    const held = await prisma.accessGrant.count({ where: { subjectType: subject, subjectId } });
+    if (held >= core.MAX_GRANTS_PER_SUBJECT) {
+        throw new GrantError("This already has as many shares as it can hold");
+    }
+    const written = await prisma.accessGrant.create({ data, select: { id: true } });
+    return written.id;
+}
+
+/**
+ * Write several at once, all or none: every one is checked as `writeGrant`
+ * checks it before any is written, so a refusal halfway leaves nothing behind
+ * to be written a second time when the same list is sent again.
+ */
+export async function writeGrants(
+    subject: core.GrantSubject,
+    subjectId: string,
+    inputs: readonly core.AccessGrantInput[],
+    grantedById: string,
+    orgIds: readonly string[]
+): Promise<number> {
+    const data = [];
+    for (const input of inputs) {
+        data.push(await grantData(subject, subjectId, input, grantedById, orgIds));
+    }
+    if (data.length === 0) return 0;
+    const held = await prisma.accessGrant.count({ where: { subjectType: subject, subjectId } });
+    if (held + data.length > core.MAX_GRANTS_PER_SUBJECT) {
+        throw new GrantError("This already has as many shares as it can hold");
+    }
+    const written = await prisma.accessGrant.createMany({ data });
+    return written.count;
+}
+
+/** One grant's row, once it has been checked to make sense for the subject. */
+async function grantData(
+    subject: core.GrantSubject,
+    subjectId: string,
+    input: core.AccessGrantInput,
+    grantedById: string,
+    orgIds: readonly string[]
+) {
+    const allowed = core.grantCapabilities(subject);
     if (!allowed.includes(input.capability)) {
+        throw new GrantError("That is not something this can be shared as");
+    }
+    // Only actions this subject has, and only ones the capability reaches: a
+    // list that names nothing usable would read back as "everything".
+    const actions = [...new Set(input.actions)];
+    const reachable = core.grantActions(subject, input.capability, []);
+    if (actions.some((action) => !reachable.includes(action))) {
+        throw new GrantError("That is not something this can be shared as");
+    }
+    if (!core.subjectPrincipals(subject).includes(input.principalType)) {
         throw new GrantError("That is not something this can be shared as");
     }
     if (!(await principalExists(input.principalType, input.principalId, orgIds))) {
@@ -610,18 +896,91 @@ export async function writeGrant(
                 : "That team or role is not one this can be shared with"
         );
     }
+    return {
+        subjectType: subject,
+        subjectId,
+        principalType: input.principalType,
+        principalId: input.principalId,
+        capability: input.capability,
+        actions,
+        startsAt: input.startsAt ? new Date(input.startsAt) : null,
+        endsAt: input.endsAt ? new Date(input.endsAt) : null,
+        days: input.days,
+        startMinute: input.startMinute,
+        endMinute: input.endMinute,
+        timeZone: input.timeZone,
+        maxUses: input.maxUses,
+        nearbyMeters: input.nearbyMeters,
+        note: input.note,
+        grantedById
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Links: a grant held by whoever has the address
+// ---------------------------------------------------------------------------
+
+/**
+ * The id a link's grant is filed under: the first half of the token's SHA-256,
+ * shaped as the uuid the column holds. The token itself is never stored, so a
+ * copy of the database opens no door; 128 bits of a hash of 256 random bits is
+ * more than any guess will find.
+ */
+export function linkPrincipalId(token: string): string {
+    const hex = createHash("sha256").update(token).digest("hex").slice(0, 32);
+    return [
+        hex.slice(0, 8),
+        hex.slice(8, 12),
+        hex.slice(12, 16),
+        hex.slice(16, 20),
+        hex.slice(20)
+    ].join("-");
+}
+
+/** What a link's address carries: 32 random bytes, URL-safe. */
+const LINK_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Hand one subject out as a link, for somebody with no account. The token comes
+ * back once, to be copied; only its hash is kept. Same bounds as any grant, and
+ * counted against the same ceiling.
+ */
+export async function writeGrantLink(
+    subject: core.GrantLinkSubject,
+    subjectId: string,
+    input: core.GrantLinkInput,
+    grantedById: string,
+    /** The organization an `org` link opens for: the one that owns the thing. */
+    orgId: string | null = null
+): Promise<{ id: string; token: string }> {
+    const audience = core.linkAudienceOf(input.audience);
+    if (audience === "org" && !orgId) {
+        throw new GrantError("This does not belong to an organization");
+    }
+    // Narrower than a person's: a NAS, a server or a domain is only ever seen
+    // through a link, whatever a person could be given.
+    const allowed = core.linkCapabilities(subject);
+    if (!allowed.includes(input.capability)) {
+        throw new GrantError("That is not something this can be shared as");
+    }
+    const actions = [...new Set(input.actions)];
+    const reachable = core.grantActions(subject, input.capability, []);
+    if (actions.some((action) => !reachable.includes(action))) {
+        throw new GrantError("That is not something this can be shared as");
+    }
     const held = await prisma.accessGrant.count({ where: { subjectType: subject, subjectId } });
     if (held >= core.MAX_GRANTS_PER_SUBJECT) {
         throw new GrantError("This already has as many shares as it can hold");
     }
-
+    const token = randomBytes(32).toString("base64url");
     const written = await prisma.accessGrant.create({
         data: {
             subjectType: subject,
             subjectId,
-            principalType: input.principalType,
-            principalId: input.principalId,
+            principalType: core.LINK_PRINCIPAL,
+            principalId: linkPrincipalId(token),
             capability: input.capability,
+            actions,
             startsAt: input.startsAt ? new Date(input.startsAt) : null,
             endsAt: input.endsAt ? new Date(input.endsAt) : null,
             days: input.days,
@@ -629,12 +988,215 @@ export async function writeGrant(
             endMinute: input.endMinute,
             timeZone: input.timeZone,
             maxUses: input.maxUses,
+            nearbyMeters: input.nearbyMeters,
             note: input.note,
+            ...storedAddressRules(input),
+            linkAudience: audience,
+            linkOrgId: audience === "org" ? orgId : null,
+            linkPasswordHash: input.password ? await hashLinkPassword(input.password) : null,
+            linkRequireLogin: input.requireLogin || input.allowedUsers.length > 0,
+            linkAllowedUsers: JSON.stringify(input.allowedUsers),
             grantedById
         },
         select: { id: true }
     });
-    return written.id;
+    return { id: written.id, token };
+}
+
+/** What one link's address leads to, judged now. */
+export type LinkReach =
+    | {
+          readonly standing: "live";
+          readonly subjectType: string;
+          readonly subjectId: string;
+          readonly grant: LiveGrant;
+          readonly note: string;
+      }
+    | {
+          readonly standing: Exclude<core.GrantStanding, "live">;
+          readonly subjectType: string;
+          readonly subjectId: string;
+          readonly note: string;
+      };
+
+/**
+ * The grant behind a link's token, or null when there is none - never written,
+ * or taken back. A malformed token is refused before the database is asked.
+ */
+export async function linkReach(token: string, now = new Date()): Promise<LinkReach | null> {
+    return judgeLink(token, now, false);
+}
+
+/**
+ * The same, for a use that has already been paid for: a camera's live view is
+ * counted once when it is opened, and the stream it then pulls for minutes
+ * must not be cut because that open was the last use. Dates, hours and
+ * revocation still apply to every request; only the count is set aside.
+ */
+export async function linkReachPaid(token: string, now = new Date()): Promise<LinkReach | null> {
+    return judgeLink(token, now, true);
+}
+
+async function judgeLink(token: string, now: Date, paid: boolean): Promise<LinkReach | null> {
+    if (!LINK_TOKEN.test(token)) return null;
+    const found = await prisma.accessGrant.findFirst({
+        where: { principalType: core.LINK_PRINCIPAL, principalId: linkPrincipalId(token) },
+        select: {
+            ...GRANT_FIELDS,
+            note: true,
+            allowedCidrs: true,
+            allowedCountries: true,
+            allowedContinents: true,
+            linkAudience: true,
+            linkOrgId: true,
+            linkPasswordHash: true,
+            linkRequireLogin: true,
+            linkAllowedUsers: true
+        }
+    });
+    if (!found) return null;
+    const row = paid ? { ...found, maxUses: null } : found;
+    const zone = await houseZone([row]);
+    const verdict = core.judgeGrant(row, now, zone);
+    const base = { subjectType: row.subjectType, subjectId: row.subjectId, note: row.note };
+    if (verdict.standing !== "live") return { standing: verdict.standing, ...base };
+    // The same address rules every public link answers to, after liveness so a
+    // link that is off says so to everyone. Outside a request there is no
+    // caller to place, which a rule refuses and no rule ignores.
+    const ip = await clientIp().catch(() => undefined);
+    if (await linkAddressDenial(row, ip)) return { standing: "elsewhere", ...base };
+    const audience = core.linkAudienceOf(row.linkAudience);
+    if (audience !== "anyone") {
+        const refused = await audienceRefusal(audience, row, now);
+        if (refused) return { standing: refused, ...base };
+    }
+    // The account rules every public link offers, judged by the same check:
+    // "anyone with an account" asks a stranger to sign in, and a named list
+    // turns away an account it does not name.
+    const people = await linkPeopleDenial({
+        requireLogin: row.linkRequireLogin,
+        allowedUsers: row.linkAllowedUsers
+    });
+    if (people) return { standing: people === "sign_in_required" ? "signin" : "denied", ...base };
+    // Last, so a link that is off, or not for this account, says that rather
+    // than asking for a password that would not help.
+    if (row.linkPasswordHash && !(await grantLinkUnlocked(row.id, row.linkPasswordHash))) {
+        return { standing: "password", ...base };
+    }
+    const [grant] = live([row], zone, now);
+    return grant ? { standing: "live", grant, ...base } : { standing: "spent", ...base };
+}
+/**
+ * Whether a link grant opened earlier is still in force over the one subject
+ * it named, by its id: for something a link holds open past the page that
+ * opened it (a terminal's live output). The address, audience and password
+ * rules were judged when it was opened; deletion, dates and hours are judged
+ * again here, and the use count is not, as that open was the use.
+ */
+export async function linkGrantStands(
+    grantId: string,
+    subject: core.GrantSubject,
+    subjectId: string,
+    now = new Date()
+): Promise<boolean> {
+    const row = await prisma.accessGrant.findFirst({
+        where: { id: grantId, principalType: core.LINK_PRINCIPAL, subjectType: subject, subjectId },
+        select: GRANT_FIELDS
+    });
+    if (!row) return false;
+    const paid = { ...row, maxUses: null };
+    return live([paid], await houseZone([paid]), now).length === 1;
+}
+
+/** The unlock-cookie namespace grant links are signed under. */
+const GRANT_LINK_SCOPE = "grant_link";
+
+/** The cookie that records a solved password for one grant link. */
+export function grantLinkUnlockCookie(grantId: string): string {
+    return unlockCookieName(GRANT_LINK_SCOPE, grantId);
+}
+
+/** Sign the "password solved" marker for one grant link. Bound to the stored
+ *  hash, so a new password ends every unlock handed out before it. */
+export function signGrantLinkUnlock(grantId: string, passwordHash: string, secret: string): string {
+    return signUnlock(GRANT_LINK_SCOPE, grantId, { passwordHash }, secret);
+}
+
+/**
+ * Whether this request carries a valid unlock for this link. Read here, in the
+ * one check every press goes through, so the password guards the presses and
+ * the camera's stream as well as the page. Outside a request there is no
+ * cookie to read, which is refused.
+ */
+async function grantLinkUnlocked(grantId: string, passwordHash: string): Promise<boolean> {
+    try {
+        const [{ cookies }, { loadEnv }] = await Promise.all([
+            import("next/headers"),
+            import("@polaris/config")
+        ]);
+        const value = (await cookies()).get(grantLinkUnlockCookie(grantId))?.value;
+        return verifyUnlock(
+            GRANT_LINK_SCOPE,
+            grantId,
+            value,
+            { passwordHash },
+            loadEnv().POLARIS_AUTH_SECRET
+        );
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The link behind a token as its password gate needs it: the row and its hash,
+ * or null when there is no such link or it asks for no password.
+ */
+export async function grantLinkPassword(
+    token: string
+): Promise<{ id: string; passwordHash: string } | null> {
+    if (!LINK_TOKEN.test(token)) return null;
+    const row = await prisma.accessGrant.findFirst({
+        where: { principalType: core.LINK_PRINCIPAL, principalId: linkPrincipalId(token) },
+        select: { id: true, linkPasswordHash: true }
+    });
+    return row?.linkPasswordHash ? { id: row.id, passwordHash: row.linkPasswordHash } : null;
+}
+
+/**
+ * Whether the person signed in is somebody an account-only link opens for.
+ *
+ * `restricted` is somebody who already has the thing - by a grant of their own,
+ * or because they may share it, which is what its owners and administrators
+ * can. `org` is anybody signed in to the organization the link was written for.
+ * The session and the sharing rules are imported here, on demand: almost every
+ * link is an `anyone` link, and this module is on four apps' access path.
+ */
+async function audienceRefusal(
+    audience: Exclude<core.LinkAudience, "anyone">,
+    row: { subjectType: string; subjectId: string; linkOrgId: string | null },
+    now: Date
+): Promise<"signin" | "denied" | null> {
+    const { guardedUser } = await import("@/lib/session");
+    const viewer = await guardedUser({ touch: false }).catch(() => null);
+    if (!viewer) return "signin";
+    if (audience === "org") {
+        if (!row.linkOrgId) return "denied";
+        const member = await prisma.organizationMember.findFirst({
+            where: { orgId: row.linkOrgId, userId: viewer.id },
+            select: { userId: true }
+        });
+        return member ? null : "denied";
+    }
+    if (!core.isGrantSubject(row.subjectType)) return "denied";
+    const held = await liveGrants(viewer.id, row.subjectType, row.subjectId, now);
+    if (held.length > 0) return null;
+    const { requireMayShare } = await import("@/lib/access/sharing-service");
+    try {
+        await requireMayShare(viewer, row.subjectType, row.subjectId);
+        return null;
+    } catch {
+        return "denied";
+    }
 }
 
 /**
@@ -679,8 +1241,259 @@ export async function removeGrant(
     });
 }
 
+/**
+ * Change what one grant hands over - its capability, its actions and its
+ * bounds - without changing who it is to. Scoped to the subject like
+ * `removeGrant`, and held to the same rules as a fresh write: a link may still
+ * only carry what a link may.
+ */
+export async function updateGrant(
+    subject: core.GrantSubject,
+    subjectId: string,
+    grantId: string,
+    input: core.GrantUpdateInput
+): Promise<void> {
+    const row = await prisma.accessGrant.findFirst({
+        where: { id: grantId, subjectType: subject, subjectId },
+        select: { principalType: true }
+    });
+    if (!row) throw new GrantError("That share is no longer there");
+    const allowed =
+        row.principalType === core.LINK_PRINCIPAL && core.isGrantLinkSubject(subject)
+            ? core.linkCapabilities(subject)
+            : core.grantCapabilities(subject);
+    if (!allowed.includes(input.capability)) {
+        throw new GrantError("That is not something this can be shared as");
+    }
+    const actions = [...new Set(input.actions)];
+    const reachable = core.grantActions(subject, input.capability, []);
+    if (actions.some((action) => !reachable.includes(action))) {
+        throw new GrantError("That is not something this can be shared as");
+    }
+    await prisma.accessGrant.updateMany({
+        where: { id: grantId, subjectType: subject, subjectId },
+        data: {
+            capability: input.capability,
+            actions,
+            startsAt: input.startsAt ? new Date(input.startsAt) : null,
+            endsAt: input.endsAt ? new Date(input.endsAt) : null,
+            days: input.days,
+            startMinute: input.startMinute,
+            endMinute: input.endMinute,
+            timeZone: input.timeZone,
+            maxUses: input.maxUses,
+            nearbyMeters: input.nearbyMeters,
+            note: input.note
+        }
+    });
+}
+
+/** Who one link opens for, changed in place: the address stays the same, so a
+ *  link already sent starts or stops working for whoever holds it. */
+export async function setLinkAudience(
+    subject: core.GrantSubject,
+    subjectId: string,
+    grantId: string,
+    audience: core.LinkAudience,
+    orgId: string | null
+): Promise<void> {
+    if (audience === "org" && !orgId) {
+        throw new GrantError("This does not belong to an organization");
+    }
+    const changed = await prisma.accessGrant.updateMany({
+        where: { id: grantId, subjectType: subject, subjectId, principalType: core.LINK_PRINCIPAL },
+        data: { linkAudience: audience, linkOrgId: audience === "org" ? orgId : null }
+    });
+    if (changed.count === 0) throw new GrantError("That share is no longer there");
+}
+
+/**
+ * Lending grants for domains that no longer exist, dropped. A domain goes with
+ * its app, environment and project too, by cascade, so the grants are matched
+ * against what is left rather than against one id.
+ */
+export async function dropGrantsOfGoneDomains(): Promise<void> {
+    const lent = await prisma.accessGrant.findMany({
+        where: { subjectType: "place.domain" },
+        select: { subjectId: true },
+        distinct: ["subjectId"]
+    });
+    if (lent.length === 0) return;
+    const ids = lent.map((grant) => grant.subjectId);
+    const present = await prisma.domain.findMany({
+        where: { id: { in: ids } },
+        select: { id: true }
+    });
+    const kept = new Set(present.map((domain) => domain.id));
+    const gone = ids.filter((id) => !kept.has(id));
+    if (gone.length > 0)
+        await prisma.accessGrant.deleteMany({
+            where: { subjectType: "place.domain", subjectId: { in: gone } }
+        });
+}
+
 /** Everything one subject hands out, gone - what deleting the subject itself
  *  has to do, since nothing here is a foreign key. */
-export async function dropGrantsFor(subject: core.GrantSubject, subjectId: string): Promise<void> {
-    await prisma.accessGrant.deleteMany({ where: { subjectType: subject, subjectId } });
+export async function dropGrantsFor(
+    subject: core.GrantSubject,
+    subjectId: string | readonly string[],
+    client: Prisma.TransactionClient = prisma
+): Promise<void> {
+    const ids = typeof subjectId === "string" ? [subjectId] : [...subjectId];
+    if (ids.length === 0) return;
+    await client.accessGrant.deleteMany({
+        where: { subjectType: subject, subjectId: { in: ids } }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// The access log
+// ---------------------------------------------------------------------------
+
+/** How long a use is kept: the same 90 days camera events default to. */
+export const GRANT_USE_RETENTION_DAYS = 90;
+
+/** At most one prune per process this often; the writer does it, so there is
+ *  no job to forget to schedule. */
+const PRUNE_EVERY_MS = 60 * 60_000;
+let prunedAt = 0;
+
+/** One use of a grant, to be recorded. */
+export interface GrantUseInput {
+    readonly grantId: string | null;
+    readonly subjectType: string;
+    readonly subjectId: string;
+    readonly targetType: string;
+    readonly targetId: string;
+    /** The person, or null for a link. */
+    readonly userId: string | null;
+    readonly linkNote?: string;
+    readonly action: string;
+    readonly outcome: "done" | "refused";
+    readonly reason?: string;
+}
+
+/**
+ * Write one row of the access log. Never throws: it records something that
+ * already happened (or was already refused), and failing to write it must not
+ * turn into a different answer for the person at the door.
+ */
+export async function recordGrantUse(use: GrantUseInput, now = new Date()): Promise<void> {
+    await recordGrantUses([use], now);
+}
+
+/** `recordGrantUse` for many at once, in one write - one action over a
+ *  hundred messages is a hundred rows, not a hundred round trips. */
+export async function recordGrantUses(
+    uses: readonly GrantUseInput[],
+    now = new Date()
+): Promise<void> {
+    if (uses.length === 0) return;
+    try {
+        await prisma.grantUse.createMany({
+            data: uses.map((use) => ({
+                grantId: use.grantId,
+                subjectType: use.subjectType,
+                subjectId: use.subjectId,
+                targetType: use.targetType,
+                targetId: use.targetId,
+                userId: use.userId,
+                linkNote: (use.linkNote ?? "").slice(0, 200),
+                action: use.action.slice(0, 40),
+                outcome: use.outcome,
+                reason: (use.reason ?? "").slice(0, 80),
+                at: now
+            }))
+        });
+        if (now.getTime() - prunedAt >= PRUNE_EVERY_MS) {
+            prunedAt = now.getTime();
+            await pruneGrantUses(now);
+        }
+    } catch (caught) {
+        console.error("polaris: a grant use could not be logged:", caught);
+    }
+}
+
+/** Drop what is older than the retention. */
+export async function pruneGrantUses(now = new Date()): Promise<number> {
+    const before = new Date(now.getTime() - GRANT_USE_RETENTION_DAYS * 86_400_000);
+    const { count } = await prisma.grantUse.deleteMany({ where: { at: { lt: before } } });
+    return count;
+}
+
+export const GRANT_USE_OUTCOMES = ["done", "refused"] as const;
+
+/** What the log can be narrowed to. */
+export interface GrantUseQuery {
+    readonly subjectType: string;
+    readonly subjectId: string;
+    readonly grantId?: string | undefined;
+    readonly outcome?: (typeof GRANT_USE_OUTCOMES)[number] | undefined;
+    readonly from?: Date | undefined;
+    readonly to?: Date | undefined;
+    readonly take: number;
+}
+
+/** One row as a manager reads it. */
+export interface GrantUseView {
+    readonly id: string;
+    readonly at: string;
+    readonly grantId: string | null;
+    /** A person's name, or empty for a link (then `linkNote` says which). */
+    readonly who: string;
+    readonly link: boolean;
+    readonly linkNote: string;
+    readonly targetType: string;
+    readonly targetId: string;
+    readonly action: string;
+    readonly outcome: string;
+    readonly reason: string;
+}
+
+/**
+ * The uses of one subject's grants, newest first: the grants over it, and the
+ * grants over a room that reached it. Callers check the reader may share it.
+ */
+export async function listGrantUses(query: GrantUseQuery): Promise<GrantUseView[]> {
+    const rows = await prisma.grantUse.findMany({
+        where: {
+            OR: [
+                { subjectType: query.subjectType, subjectId: query.subjectId },
+                { targetId: query.subjectId }
+            ],
+            ...(query.grantId ? { grantId: query.grantId } : {}),
+            ...(query.outcome ? { outcome: query.outcome } : {}),
+            ...(query.from || query.to
+                ? {
+                      at: {
+                          ...(query.from ? { gte: query.from } : {}),
+                          ...(query.to ? { lte: query.to } : {})
+                      }
+                  }
+                : {})
+        },
+        orderBy: { at: "desc" },
+        take: query.take
+    });
+    const ids = [...new Set(rows.flatMap((row) => (row.userId ? [row.userId] : [])))];
+    const people = ids.length
+        ? await prisma.user.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true }
+          })
+        : [];
+    const names = new Map(people.map((person) => [person.id, person.name]));
+    return rows.map((row) => ({
+        id: row.id,
+        at: row.at.toISOString(),
+        grantId: row.grantId,
+        who: row.userId ? (names.get(row.userId) ?? "") : "",
+        link: row.userId === null,
+        linkNote: row.linkNote,
+        targetType: row.targetType,
+        targetId: row.targetId,
+        action: row.action,
+        outcome: row.outcome,
+        reason: row.reason
+    }));
 }

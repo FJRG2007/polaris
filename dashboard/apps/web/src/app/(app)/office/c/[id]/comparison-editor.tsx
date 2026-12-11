@@ -40,6 +40,7 @@ import {
     Select,
     Textarea,
     cn,
+    isDirty,
     useToast
 } from "@polaris/ui";
 
@@ -119,7 +120,9 @@ export function ComparisonEditor({
                                         : "text-muted-foreground hover:bg-card hover:text-foreground"
                                 )}
                             >
-                                {one === "table" ? t("comparison.table") : t("comparison.positioningMap")}
+                                {one === "table"
+                                    ? t("comparison.table")
+                                    : t("comparison.positioningMap")}
                             </button>
                         ))}
                     </ScrollRow>
@@ -137,14 +140,14 @@ export function ComparisonEditor({
                         <table className="w-full min-w-[40rem] border-collapse text-[13px]">
                             <thead>
                                 <tr className="border-b border-border bg-surface">
-                                    <th className="sticky left-0 z-10 min-w-48 bg-surface px-3 py-2 text-left font-medium">
+                                    <th className="sticky start-0 z-10 min-w-48 bg-surface px-3 py-2 text-start font-medium">
                                         {t("comparison.criterion")}
                                     </th>
                                     {columns.map((subject) => (
                                         <th
                                             key={subject.id}
                                             className={cn(
-                                                "min-w-40 px-3 py-2 text-left font-medium",
+                                                "min-w-40 px-3 py-2 text-start font-medium",
                                                 // The column that is ours reads
                                                 // differently, because the gap is
                                                 // the point of the exercise.
@@ -167,15 +170,20 @@ export function ComparisonEditor({
                                                     </span>
                                                 )}
                                                 {subject.us ? (
-                                                    <Badge variant="primary">{t("comparison.us")}</Badge>
+                                                    <Badge variant="primary">
+                                                        {t("comparison.us")}
+                                                    </Badge>
                                                 ) : null}
                                                 {editable ? (
                                                     <>
                                                         <Button
                                                             variant="ghost"
                                                             size="icon"
-                                                            className="ml-auto"
-                                                            aria-label={t("comparison.describeNamed", { name: subject.name })}
+                                                            className="ms-auto"
+                                                            aria-label={t(
+                                                                "comparison.describeNamed",
+                                                                { name: subject.name }
+                                                            )}
                                                             title={t("comparison.whatTheyDo")}
                                                             onClick={() =>
                                                                 setDescribing(subject.id)
@@ -189,7 +197,10 @@ export function ComparisonEditor({
                                                         <Button
                                                             variant="ghost"
                                                             size="icon"
-                                                            aria-label={t("comparison.removeNamed", { name: subject.name })}
+                                                            aria-label={t(
+                                                                "comparison.removeNamed",
+                                                                { name: subject.name }
+                                                            )}
                                                             title={t("comparison.remove")}
                                                             onClick={() =>
                                                                 removeSubject(doc, subject.id)
@@ -225,7 +236,7 @@ export function ComparisonEditor({
                                     <tr key={criterion.id} className="border-b border-border/60">
                                         <th
                                             scope="row"
-                                            className="sticky left-0 z-10 bg-background px-3 py-2 text-left align-top font-normal"
+                                            className="sticky start-0 z-10 bg-background px-3 py-2 text-start align-top font-normal"
                                         >
                                             <span className="block truncate font-medium">
                                                 {criterion.name}
@@ -254,7 +265,9 @@ export function ComparisonEditor({
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    aria-label={t("comparison.removeNamed", { name: criterion.name })}
+                                                    aria-label={t("comparison.removeNamed", {
+                                                        name: criterion.name
+                                                    })}
                                                     title={t("comparison.remove")}
                                                     onClick={() =>
                                                         removeCriterion(doc, criterion.id)
@@ -333,8 +346,8 @@ function CellBox({
                 disabled={!editable}
                 onClick={onOpen}
                 className={cn(
-                    "w-full rounded-md px-2 py-1.5 text-left transition-colors",
-                    editable && "hover:bg-surface-hover",
+                    "w-full rounded-md px-2 py-1.5 text-start transition-colors",
+                    editable && "hover:bg-muted",
                     !editable && "cursor-default"
                 )}
             >
@@ -343,7 +356,9 @@ function CellBox({
                         {read}
                     </span>
                 ) : (
-                    <span className="block text-muted-foreground">{t("comparison.notAnswered")}</span>
+                    <span className="block text-muted-foreground">
+                        {t("comparison.notAnswered")}
+                    </span>
                 )}
                 {cell.evidence ? (
                     <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">
@@ -417,13 +432,13 @@ function SubjectDialog({
             <DialogContent className="max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{subject.name}</DialogTitle>
-                    <DialogDescription>
-                        {t("comparison.whatTheyDoSoThis")}
-                    </DialogDescription>
+                    <DialogDescription>{t("comparison.whatTheyDoSoThis")}</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3">
                     <label className="block">
-                        <span className="mb-1 block text-[12px] text-muted-foreground">{t("comparison.name")}</span>
+                        <span className="mb-1 block text-[12px] text-muted-foreground">
+                            {t("comparison.name")}
+                        </span>
                         <Input value={name} onChange={(event) => setName(event.target.value)} />
                     </label>
                     <label className="block">
@@ -452,7 +467,18 @@ function SubjectDialog({
                         <Button variant="secondary" onClick={onClose}>
                             {t("comparison.cancel")}
                         </Button>
-                        <Button onClick={save}>{t("comparison.save")}</Button>
+                        <Button
+                            // The competitor as it already reads: nothing to save.
+                            disabled={
+                                !isDirty(
+                                    { name: subject.name, url: subject.url, does: subject.does },
+                                    { name, url, does }
+                                )
+                            }
+                            onClick={save}
+                        >
+                            {t("comparison.save")}
+                        </Button>
                     </div>
                 </div>
             </DialogContent>
@@ -534,7 +560,8 @@ function CellDialog({
                                 if (!parsed.success) {
                                     toast.show({
                                         title:
-                                            parsed.error.issues[0]?.message ?? t("comparison.thatDidNotSave")
+                                            parsed.error.issues[0]?.message ??
+                                            t("comparison.thatDidNotSave")
                                     });
                                     return;
                                 }

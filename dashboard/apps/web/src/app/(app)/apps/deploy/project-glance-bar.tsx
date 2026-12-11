@@ -15,7 +15,7 @@ import { rankedDomains } from "./domain-rank";
 import { useEffect, useMemo, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { projectGlanceAction } from "./glance-actions";
+import * as polls from "./deploy-polls";
 import { isInFlightStatus } from "@/lib/deploy/status";
 import { deployOutcome } from "@/lib/deploy/run-state";
 import { RelativeTime } from "@/components/relative-time";
@@ -49,9 +49,11 @@ export function useProjectGlance(
     );
     useEffect(() => {
         let active = true;
+        const controller = new AbortController();
         function refresh(): void {
             if (document.hidden) return;
-            void projectGlanceAction(projectId)
+            void polls
+                .projectGlance(projectId, controller.signal)
                 .catch(() => null)
                 .then((next) => {
                     if (active && next) setGlance(next);
@@ -59,10 +61,13 @@ export function useProjectGlance(
         }
         const timer = setInterval(refresh, moving ? MOVING_MS : IDLE_MS);
         document.addEventListener("visibilitychange", refresh);
+        window.addEventListener("polaris:deploy-project-changed", refresh);
         return () => {
             active = false;
+            controller.abort();
             clearInterval(timer);
             document.removeEventListener("visibilitychange", refresh);
+            window.removeEventListener("polaris:deploy-project-changed", refresh);
         };
     }, [projectId, moving]);
     return glance;
@@ -196,7 +201,7 @@ export function ProjectGlanceBar({
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent
                                     align="start"
-                                    className="max-h-72 max-w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain"
+                                    className="max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] max-w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain"
                                 >
                                     <DropdownMenuLabel>{t("glance.addresses")}</DropdownMenuLabel>
                                     {addresses.map((address) => (
@@ -239,7 +244,7 @@ export function ProjectGlanceBar({
                         className="inline-flex min-w-0 items-center gap-2 rounded-md text-xs text-muted-foreground hover:text-foreground"
                         title={t("glance.open", { name: last.service })}
                     >
-                        <span className="shrink-0">{t("glance.lastDeploy")}</span>
+                        <span className="min-w-0 max-w-full shrink-0 truncate" title={t("glance.lastDeploy")}>{t("glance.lastDeploy")}</span>
                         <Badge variant={deployVariant(last.status)} className="shrink-0 capitalize">
                             {deployOutcome(last.status) in OUTCOME_LABEL
                                 ? t(
@@ -267,12 +272,17 @@ export function ProjectGlanceBar({
                         title={attention
                             .map((entry) => `${entry.service}: ${entry.reasons.join(", ")}`)
                             .join("\n")}
-                        className={cn(statusChipClass("danger"), "hover:bg-danger-soft")}
+                        className={cn(
+                            statusChipClass("danger"),
+                            "min-w-0 max-w-full shrink hover:bg-danger-soft"
+                        )}
                     >
-                        <CircleAlert className="size-3" />
-                        {attention.length === 1
-                            ? t("glance.needsLook", { name: firstAttention.service })
-                            : t("glance.needLook", { count: attention.length })}
+                        <CircleAlert className="size-3 shrink-0" />
+                        <span className="truncate">
+                            {attention.length === 1
+                                ? t("glance.needsLook", { name: firstAttention.service })
+                                : t("glance.needLook", { count: attention.length })}
+                        </span>
                     </Link>
                 )}
             </div>

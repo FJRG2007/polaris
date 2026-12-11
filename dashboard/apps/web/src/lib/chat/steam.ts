@@ -5,7 +5,7 @@
  * When it came out and which systems it runs on are kept too.
  *
  * The store page itself is no use for this. It sends anybody without a cookie
- * to an age gate for half the catalogue, and its `og:` tags carry a title and a
+ * to an age gate for half the catalog, and its `og:` tags carry a title and a
  * picture but no price. Steam's own storefront answers the same question as one
  * JSON document, keyless:
  *
@@ -174,7 +174,7 @@ export interface SteamDescribed {
 /**
  * Steam's answer for one app, checked and narrowed to what the card draws, or
  * null when Steam does not know the app (`success: false`) or answered with
- * something this does not recognise.
+ * something this does not recognize.
  */
 export function readSteamAnswer(appId: string, payload: unknown): SteamDescribed | null {
     const answer = answerSchema.safeParse(payload);

@@ -10,6 +10,7 @@
 import {
     CONSUMPTION_METRICS,
     formatRate,
+    GPU_METRICS,
     percent,
     PLAYER_METRICS,
     ratioPercent,
@@ -20,7 +21,7 @@ import { ChevronRight, Loader2 } from "lucide-react";
 import { useDisplayFormat } from "@/components/display-format";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, TimeSeriesChart, cn, type TimePoint } from "@polaris/ui";
+import { Button, TimeSeriesChart, cn, type TimePoint, DateInput, Skeleton } from "@polaris/ui";
 import { formatBytes } from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey } from "@/lib/i18n/types";
@@ -32,7 +33,11 @@ const LABEL_KEYS: Readonly<Record<string, NamespaceKey<"components">>> = {
     disk: "metrics.labels.disk",
     net: "metrics.labels.netOut",
     "net-in": "metrics.labels.netIn",
-    players: "metrics.labels.players"
+    players: "metrics.labels.players",
+    gpu: "metrics.labels.gpu",
+    "gpu-mem": "metrics.labels.gpuMem",
+    "gpu-temp": "metrics.labels.gpuTemp",
+    "gpu-power": "metrics.labels.gpuPower"
 };
 import {
     LIVE_INTERVAL_MS,
@@ -45,8 +50,7 @@ import {
 type Point = ConsumptionPoint;
 
 type Window =
-    | { kind: "preset"; preset: RangePreset }
-    | { kind: "custom"; from: number; to: number };
+    { kind: "preset"; preset: RangePreset } | { kind: "custom"; from: number; to: number };
 
 function queryFor(window: Window): string {
     if (window.kind === "preset") return `range=${window.preset}`;
@@ -71,6 +75,20 @@ function keptWindowLimit(window: Window): number {
 }
 
 /** "YYYY-MM-DDTHH:mm" in local time, for a datetime-local input default. */
+/**
+ * Why a window has too little to draw, or null when it has enough. One reading is
+ * a dot nobody can see, so it says when collection started instead; none says
+ * that nothing has been recorded rather than leaving blank frames to be guessed
+ * at. Null while the first read is still out - that is a skeleton, not a reason.
+ */
+export function sparseWindowNote(
+    points: readonly { t: number }[] | null,
+    say: { collectingSince: (at: number) => string; nothingYet: string }
+): string | null {
+    if (points === null || points.length >= 2) return null;
+    return points.length === 1 ? say.collectingSince(points[0]!.t) : say.nothingYet;
+}
+
 function toLocalInput(ms: number): string {
     const date = new Date(ms);
     const pad = (value: number): string => String(value).padStart(2, "0");
@@ -258,6 +276,11 @@ export function MetricsHistory<T extends { t: number } = Point>({
         [display, from, to]
     );
 
+    const sparse = sparseWindowNote(points, {
+        collectingSince: (at) => t("metrics.collectingSince", { time: stampOf(at) }),
+        nothingYet: t("metrics.nothingYet")
+    });
+
     return (
         <div className="flex flex-col gap-3 py-2">
             <div className="flex flex-wrap items-center gap-1">
@@ -295,7 +318,7 @@ export function MetricsHistory<T extends { t: number } = Point>({
                     {t("metrics.custom")}
                 </button>
                 {!loading && (
-                    <span className="ml-auto text-xs text-muted-foreground">
+                    <span className="ms-auto text-xs text-muted-foreground">
                         {points && points.length > 0
                             ? t(
                                   pushed && window.kind === "preset"
@@ -309,7 +332,7 @@ export function MetricsHistory<T extends { t: number } = Point>({
                     </span>
                 )}
                 {loading && (
-                    <Loader2 className="ml-auto size-3.5 animate-spin text-muted-foreground" />
+                    <Loader2 className="ms-auto size-3.5 animate-spin text-muted-foreground" />
                 )}
             </div>
 
@@ -317,20 +340,18 @@ export function MetricsHistory<T extends { t: number } = Point>({
                 <div className="flex flex-wrap items-end gap-2 rounded-md border border-border p-3">
                     <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                         {t("auditFeed.from")}
-                        <input
-                            type="datetime-local"
+                        <DateInput
+                            mode="datetime"
                             value={customFrom}
                             onChange={(event) => setCustomFrom(event.target.value)}
-                            className="rounded-md border border-border bg-field px-2 py-1 text-sm text-foreground"
                         />
                     </label>
                     <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                         {t("auditFeed.to")}
-                        <input
-                            type="datetime-local"
+                        <DateInput
+                            mode="datetime"
                             value={customTo}
                             onChange={(event) => setCustomTo(event.target.value)}
-                            className="rounded-md border border-border bg-field px-2 py-1 text-sm text-foreground"
                         />
                     </label>
                     <Button variant="outline" onClick={applyCustom}>
@@ -339,8 +360,26 @@ export function MetricsHistory<T extends { t: number } = Point>({
                 </div>
             )}
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            {sparse && <p className="text-xs text-muted-foreground">{sparse}</p>}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {metrics.map((metric) => {
+                    // Nothing kept for this window and the first read still out:
+                    // the frame of a chart, not one saying there is no data.
+                    if (points === null)
+                        return (
+                            <div
+                                key={metric.key}
+                                aria-hidden
+                                className="flex flex-col gap-2 rounded-lg border border-border/60 p-3"
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <Skeleton className="h-4 w-20" />
+                                    <Skeleton className="h-4 w-28" />
+                                </div>
+                                <Skeleton className="h-[132px] w-full" />
+                            </div>
+                        );
                     const breakdown = metric.breakdown;
                     const chart = (
                         <TimeSeriesChart
@@ -403,4 +442,12 @@ export function MetricsHistory<T extends { t: number } = Point>({
 }
 
 /** Re-exported for the screens that already take them from here. */
-export { CONSUMPTION_METRICS, formatRate, percent, PLAYER_METRICS, ratioPercent, type MetricSpec };
+export {
+    CONSUMPTION_METRICS,
+    formatRate,
+    GPU_METRICS,
+    percent,
+    PLAYER_METRICS,
+    ratioPercent,
+    type MetricSpec
+};

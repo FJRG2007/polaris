@@ -17,7 +17,7 @@ import { generateToken, hashToken, tokenMatchesHash } from "@polaris/core/tokens
 import {
     ALL_PERMISSIONS,
     API_KEY_PREFIX,
-    PERMISSIONS,
+    knownPermissions,
     hasPermission,
     parseStringList,
     stringifyList,
@@ -56,14 +56,17 @@ export interface ApiKeyView {
     lastUsedIp: string | null;
     lastUsedUserAgent: string | null;
     revokedAt: string | null;
+    /** Off is refused like revoked, and can be switched back on. */
+    enabled: boolean;
     createdAt: string;
     /** The app whose settings minted this key, for one that came from there.
      *  Where it came from rather than what it may touch - a project token
      *  carries its owner's permissions like any other key. */
     projectId: string | null;
     projectName: string | null;
-    /** What issued it: "cli" for the credential `plr login` was handed, "key"
-     *  for everything else. See `ApiKeyKind`. */
+    /** What issued it: "cli" for the credential `plr login` was handed,
+     *  "streamdeck" for a connected Stream Deck, "key" for everything else. See
+     *  `ApiKeyKind`. */
     kind: ApiKeyKind;
     /** Calls answered today, and over the window the counter keeps. Two numbers
      *  because one of them answers "is this still in use" and the other answers
@@ -78,7 +81,14 @@ export interface ApiKeyView {
  * revocable and narrowed to its owner the same way; the kind only says where it
  * came from, so the list can label it and the CLI can end its own sign-in.
  */
-export type ApiKeyKind = "key" | "cli";
+export type ApiKeyKind = "key" | "cli" | "streamdeck" | "tv" | "terminal";
+
+/** The kind a stored row names, with anything unknown read as an ordinary key. */
+export function apiKeyKindOf(stored: string): ApiKeyKind {
+    return stored === "cli" || stored === "streamdeck" || stored === "tv" || stored === "terminal"
+        ? stored
+        : "key";
+}
 
 /** A verified key: who it acts as, what it may do, and where it may be used from. */
 export interface VerifiedApiKey {
@@ -102,6 +112,8 @@ export interface VerifiedApiKey {
     /** The system a CLI sign-in reported, which the account's rule reads
      *  ("computers only"). Null on every other key. */
     clientOs: string | null;
+    /** The device a sign-in reported, per account (see BlockedDevice). */
+    clientDeviceKey: string | null;
 }
 
 /** What a CLI sign-in says about the computer it runs on. Labels, never
@@ -112,6 +124,11 @@ export interface ApiKeyClient {
     readonly version: string | null;
     /** The address the sign-in was approved from, read off that request. */
     readonly ip: string | null;
+    /** The per-account key of the device it reported, the system's version and
+     *  the deployment name it signed in on. Absent for older clients. */
+    readonly deviceKey?: string | null;
+    readonly osVersion?: string | null;
+    readonly host?: string | null;
 }
 
 /** The public half of a key: "plk_" plus 8 URL-safe characters. */
@@ -121,7 +138,7 @@ function generatePrefix(): string {
 
 const MINUTES_PER_DAY = 24 * 60;
 
-/** How many characters of the secret are kept for recognising a key. Four of a
+/** How many characters of the secret are kept for recognizing a key. Four of a
  *  random token identify nothing on their own. */
 const TAIL_LENGTH = 4;
 
@@ -191,6 +208,9 @@ export async function createApiKey(
             clientName: options.client?.name ?? null,
             clientOs: options.client?.os ?? null,
             clientVersion: options.client?.version ?? null,
+            clientDeviceKey: options.client?.deviceKey ?? null,
+            clientOsVersion: options.client?.osVersion ?? null,
+            clientHost: options.client?.host ?? null,
             signedInIp: options.client?.ip ?? null,
             groups: { createMany: { data: owned.map((group) => ({ groupId: group.id })) } }
         },
@@ -238,10 +258,11 @@ export async function listApiKeys(userId: string): Promise<ApiKeyView[]> {
         lastUsedIp: row.lastUsedIp,
         lastUsedUserAgent: row.lastUsedUserAgent,
         revokedAt: row.revokedAt?.toISOString() ?? null,
+        enabled: row.enabled,
         createdAt: row.createdAt.toISOString(),
         projectId: row.projectId,
         projectName: row.project?.name ?? null,
-        kind: row.kind === "cli" ? "cli" : "key",
+        kind: apiKeyKindOf(row.kind),
         usedToday: row.usage.find((day) => day.day === today)?.calls ?? 0,
         usedRecently: row.usage.reduce((total, day) => total + day.calls, 0)
     }));
@@ -317,6 +338,23 @@ export async function revokeApiKey(userId: string, id: string): Promise<void> {
     });
 }
 
+/**
+ * Switch a key the caller owns off or back on. Off is refused by
+ * `verifyApiKey` exactly like a revoked key; unlike one, it can be switched
+ * back on. A revoked key stays revoked: false when there is no such live key.
+ */
+export async function setApiKeyEnabled(
+    userId: string,
+    id: string,
+    enabled: boolean
+): Promise<boolean> {
+    const result = await prisma.apiKey.updateMany({
+        where: { id, userId, revokedAt: null },
+        data: { enabled }
+    });
+    return result.count > 0;
+}
+
 /** Delete a key the caller owns, once they no longer want it listed. */
 export async function deleteApiKey(userId: string, id: string): Promise<void> {
     await prisma.apiKey.deleteMany({ where: { id, userId } });
@@ -324,7 +362,7 @@ export async function deleteApiKey(userId: string, id: string): Promise<void> {
 
 /**
  * Resolve a presented key to its owner and effective scopes, or null when it is
- * unknown, revoked, expired, or its owner is banned. The network rules come back
+ * unknown, revoked, switched off, expired, or its owner is banned. The network rules come back
  * unevaluated: the IP/geo decision needs the request context and the geolocation
  * cache, both of which live in the app, so the caller applies them.
  */
@@ -350,7 +388,8 @@ export async function verifyApiKey(presented: string): Promise<VerifiedApiKey | 
         }
     });
     if (!row || !tokenMatchesHash(presented, row.keyHash)) return null;
-    if (row.revokedAt || row.user.bannedAt) return null;
+    // Switched off by its owner reads exactly like revoked to whoever presents it.
+    if (row.revokedAt || row.enabled === false || row.user.bannedAt) return null;
     if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) return null;
 
     // A key narrows, never grants: intersect its scopes with what the owner
@@ -372,10 +411,11 @@ export async function verifyApiKey(presented: string): Promise<VerifiedApiKey | 
             deniedUserAgents: parseStringList(row.deniedUserAgents)
         },
         projectId: row.projectId,
-        kind: row.kind === "cli" ? "cli" : "key",
+        kind: apiKeyKindOf(row.kind),
         lastUsedIp: row.lastUsedIp,
         pinToAddress: row.pinToAddress,
-        clientOs: row.clientOs
+        clientOs: row.clientOs,
+        clientDeviceKey: row.clientDeviceKey ?? null
     };
 }
 
@@ -385,10 +425,10 @@ export async function verifyApiKey(presented: string): Promise<VerifiedApiKey | 
  * pass every permission gate, so their keys may carry any scope.
  */
 export async function scopesAvailableTo(userId: string, isAdmin = false): Promise<Permission[]> {
-    if (isAdmin) return [...PERMISSIONS];
+    if (isAdmin) return knownPermissions();
     const granted = await getUserPermissions(userId);
-    if (granted.has(ALL_PERMISSIONS)) return [...PERMISSIONS];
-    return PERMISSIONS.filter((permission) => granted.has(permission));
+    if (granted.has(ALL_PERMISSIONS)) return knownPermissions();
+    return knownPermissions().filter((permission) => granted.has(permission));
 }
 
 /**

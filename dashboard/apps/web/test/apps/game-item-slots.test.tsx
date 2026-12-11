@@ -12,14 +12,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 
 let locale = "en-US";
 vi.mock("@polaris/app-host/client", () => ({
-    hostUi: { i18nProvider: { useLocale: () => locale } }
+    hostUi: { i18nProvider: { useClient: () => "browser", useLocale: () => locale } }
 }));
 
 const slots = await import("@polaris-app/game-servers/src/screens/installed/item-slots");
 const { ItemSlots, moveSlot, placeItem, slotCount } = slots;
 type SlotItem = import("@polaris-app/game-servers/src/screens/installed/item-slots").SlotItem;
 
-/** The vanilla catalogue the palette reads. */
+/** The vanilla catalog the palette reads. */
 const CATALOG = ["diamond", "stone", "ender_pearl", "diamond_sword"];
 
 beforeEach(() => {
@@ -162,7 +162,7 @@ describe("the item slots", () => {
         ]);
     });
 
-    it("removes a slot dragged out of the row, and keeps one whose drag was cancelled inside it", () => {
+    it("removes a slot dragged out of the row, and keeps one whose drag was canceled inside it", () => {
         const changed = vi.fn();
         render(
             <Harness

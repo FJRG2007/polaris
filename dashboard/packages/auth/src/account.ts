@@ -9,6 +9,7 @@
 
 import { prisma } from "@polaris/db";
 import type { Auth } from "./auth.js";
+import { repairCredentialAccounts } from "./provision.js";
 import {
     companyField,
     descriptionField,
@@ -45,7 +46,7 @@ async function verifyPassword(auth: Auth, userId: string, password: string): Pro
  * The display name and the two halves of a name are treated differently on
  * purpose. A name is recorded, so it is written the way a name is written
  * wherever it was typed - a phone capitalizes sentences and not words, and
- * "rahma" typed on one should not be stored differently from the same name typed
+ * "amina" typed on one should not be stored differently from the same name typed
  * on a laptop. A display name is chosen, so it is left exactly as it was typed:
  * somebody who writes their name in lower case meant to.
  *
@@ -67,6 +68,7 @@ export async function updateUserProfile(
         name?: string;
         firstName?: string | null;
         lastName?: string | null;
+        secondLastName?: string | null;
         username?: string | null;
         company?: string | null;
         description?: string | null;
@@ -77,6 +79,7 @@ export async function updateUserProfile(
         name?: string;
         firstName?: string | null;
         lastName?: string | null;
+        secondLastName?: string | null;
         username?: string | null;
         usernameChangedAt?: Date;
         company?: string | null;
@@ -86,10 +89,11 @@ export async function updateUserProfile(
         // Checked here rather than only in the form: this is the copy that
         // decides what is stored, and an API key posting a name never sees a blur.
         const parsed = displayNameField.safeParse(input.name);
-        if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the display name." };
+        if (!parsed.success)
+            return { error: parsed.error.issues[0]?.message ?? "Check the display name." };
         data.name = parsed.data;
     }
-    for (const half of ["firstName", "lastName"] as const) {
+    for (const half of ["firstName", "lastName", "secondLastName"] as const) {
         const value = input[half];
         if (value === undefined) continue;
         const parsed = nameHalfField.safeParse(value ?? "");
@@ -140,7 +144,8 @@ export async function updateUserProfile(
     }
     if (input.company !== undefined) {
         const parsed = companyField.safeParse(input.company ?? "");
-        if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the company." };
+        if (!parsed.success)
+            return { error: parsed.error.issues[0]?.message ?? "Check the company." };
         data.company = parsed.data || null;
     }
     if (input.description !== undefined) {
@@ -206,7 +211,10 @@ export async function emailOwner(email: string): Promise<string | null> {
 /** Every address a user holds, primary first. */
 export async function listUserEmails(userId: string): Promise<UserEmailView[]> {
     const [user, alternates] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } }),
+        prisma.user.findUnique({
+            where: { id: userId },
+            select: { email: true, emailVerified: true }
+        }),
         prisma.userEmail.findMany({
             where: { userId },
             orderBy: { createdAt: "asc" },
@@ -247,7 +255,10 @@ export const MAX_ALTERNATE_EMAILS = 10;
 export async function addUserEmail(userId: string, newEmail: string): Promise<{ error?: string }> {
     const email = normalizeEmail(newEmail);
     if (!isEmail(email)) return { error: "Enter a valid email address." };
-    const current = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    const current = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true }
+    });
     if (current?.email === email) return { error: "That is already your primary address." };
     // Anybody's, including this account's own alternates: the column is unique
     // across the table, so an address the caller already holds is refused with a
@@ -326,7 +337,10 @@ export async function adoptProviderEmail(
 }
 
 /** Drop one of a user's own alternate addresses. */
-export async function removeUserEmail(userId: string, emailId: string): Promise<{ error?: string }> {
+export async function removeUserEmail(
+    userId: string,
+    emailId: string
+): Promise<{ error?: string }> {
     const result = await prisma.userEmail.deleteMany({ where: { id: emailId, userId } });
     return result.count > 0 ? {} : { error: "That address is no longer on your account." };
 }
@@ -337,7 +351,10 @@ export async function setUserEmailRecovery(
     emailId: string,
     recovery: boolean
 ): Promise<{ error?: string }> {
-    const result = await prisma.userEmail.updateMany({ where: { id: emailId, userId }, data: { recovery } });
+    const result = await prisma.userEmail.updateMany({
+        where: { id: emailId, userId },
+        data: { recovery }
+    });
     return result.count > 0 ? {} : { error: "That address is no longer on your account." };
 }
 
@@ -346,22 +363,33 @@ export async function setUserEmailRecovery(
  * re-verifies the password like any other email change. The outgoing primary is
  * kept as an alternate rather than dropped: losing it silently would strip an
  * address the account still owns.
+ *
+ * `{ proven: true }` stands for a password the caller already proved without
+ * receiving it (an OPAQUE proof finished on this session); a string is checked
+ * against the hash as before.
  */
 export async function promoteUserEmail(
     auth: Auth,
     userId: string,
     emailId: string,
-    currentPassword: string
+    currentPassword: string | { readonly proven: true }
 ): Promise<{ error?: string }> {
     const [user, alternate] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } }),
+        prisma.user.findUnique({
+            where: { id: userId },
+            select: { email: true, emailVerified: true }
+        }),
         prisma.userEmail.findFirst({
             where: { id: emailId, userId },
             select: { id: true, email: true, verifiedAt: true }
         })
     ]);
     if (!user || !alternate) return { error: "That address is no longer on your account." };
-    if (!(await verifyPassword(auth, userId, currentPassword))) {
+    const proven =
+        typeof currentPassword === "string"
+            ? await verifyPassword(auth, userId, currentPassword)
+            : currentPassword.proven === true;
+    if (!proven) {
         return { error: "Current password is incorrect." };
     }
     // Both addresses keep whatever they had proved: verification says the owner
@@ -404,5 +432,6 @@ export async function changeUserPassword(
         where: { userId, providerId: "credential" },
         data: { password: hash }
     });
+    await repairCredentialAccounts(userId);
     return {};
 }

@@ -37,7 +37,8 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Select
+    Select,
+    useResetOnOpen
 } from "@polaris/ui";
 
 /** A column as the form holds it: the default split into what the selector says
@@ -115,6 +116,10 @@ export function NewTableDialog({
     const [columns, setColumns] = useState<ColumnRow[]>(() => [idColumn(), blankColumn()]);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
+    useResetOnOpen(open, () => {
+        setName("");
+        setError("");
+    });
 
     const draft = useMemo(
         () => ({ namespace, name: name.trim(), columns: columns.map(toDraft) }),
@@ -216,7 +221,7 @@ export function NewTableDialog({
 
                     <div className="flex flex-col gap-2">
                         <span className="text-sm font-medium">{t("newTable.columns")}</span>
-                        <div className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto overscroll-contain pr-1">
+                        <div className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto overscroll-contain pe-1">
                             {columns.map((column, index) => {
                                 const nameIssue = column.name.trim()
                                     ? issues.get(`columns.${index}.name`)
@@ -478,7 +483,7 @@ export function NewRowDialog({
                     className="flex min-w-0 flex-col gap-3"
                     onSubmit={(event) => void submit(event)}
                 >
-                    <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
+                    <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto overscroll-contain pe-1">
                         {columns.map((column) => {
                             const state = field(column.name);
                             return (

@@ -15,6 +15,11 @@
 import { describe, expect, it } from "vitest";
 import { alertRuleInputSchema } from "@polaris-app/places/src/lib/schemas";
 import { NOTIFICATION_EVENTS, notificationEvent, resolveRule } from "@polaris/core";
+import { registerPackageIntegrations } from "../helpers/app-integrations";
+
+// The Places, Calendar and Hospitality kinds are the apps' own (`polaris.integrations`),
+// registered the way a server with their bundles loaded has them.
+registerPackageIntegrations();
 
 /** Every event id Places hands the dispatcher. An id nothing declares is
  *  refused at the door, so a typo here is an alert that silently never
@@ -28,6 +33,14 @@ describe("what a camera can reach somebody with", () => {
 
     it("puts them all where somebody can find them", () => {
         for (const id of RAISED) expect(notificationEvent(id)?.group).toBe("places");
+    });
+
+    it("lists the UPS and NAS events under Places, where those screens moved", () => {
+        const moved = NOTIFICATION_EVENTS.filter(
+            (entry) => entry.id.startsWith("ups.") || entry.id === "storage.nasAlert"
+        );
+        expect(moved.length).toBeGreaterThan(1);
+        for (const entry of moved) expect(entry.group).toBe("places");
     });
 
     it("leaves a sighting off the bell until it is asked for", () => {
@@ -50,7 +63,7 @@ describe("what a camera can reach somebody with", () => {
         expect(resolveRule({ "places.tamper": off }, "places.tamper").inapp).toBe(false);
     });
 
-    it("does not raise anything the catalogue does not carry", () => {
+    it("does not raise anything the catalog does not carry", () => {
         // The id the old code wrote straight into the table. Nothing declares
         // it, and nothing may go back to using it.
         expect(NOTIFICATION_EVENTS.some((event) => event.id === "home.event")).toBe(false);

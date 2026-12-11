@@ -24,13 +24,15 @@
 import { prisma } from "@polaris/db";
 import { revealEnvVar, setEnvVars } from "@/lib/env-var-service";
 import { publishAccessChange } from "@/lib/access-live";
-import { createVolume } from "@/lib/deploy-volume-service";
+import { createVolume, volumeMountSource } from "@/lib/deploy-volume-service";
 import { holdWhileCopying } from "@/lib/apps/install-copy-hold";
 import { getPorts, type TargetRow } from "@/lib/deploy/runtime";
 import type { ComposeSpec, ComposeSpecVolume } from "@polaris/deploy";
 import { currentReleaseRef, serviceRef } from "@/lib/deploy/releases";
 import { invalidateInstallPresence } from "@/lib/apps/install-presence";
 import { createApplication, deleteApplication } from "@/lib/deploy-service";
+import * as quotas from "@/lib/orgs/quotas";
+import * as quota from "@/lib/orgs/quota-service";
 import { slugify, parseContainerState, shortHash, type RuntimePorts } from "@polaris/deploy";
 
 /** Why a copy could not be made, as a code the caller turns into its own words. */
@@ -103,11 +105,13 @@ export async function readInstallCopySource(
     if (!app) throw new InstallCopyRefusal("not-found");
     const rows = await prisma.envVar.findMany({
         where: { scopeType: "application", scopeId: app.id },
-        select: { id: true, key: true, value: true, isSecret: true },
+        select: { id: true, key: true, value: true, isSecret: true, sealed: true },
         orderBy: { key: "asc" }
     });
     const env: { key: string; value: string; isSecret: boolean }[] = [];
     for (const row of rows) {
+        // A sealed value is never carried into a copy; the copy mints its own.
+        if (row.sealed) continue;
         const value = row.isSecret ? await revealEnvVar(row.id, ownerId) : row.value;
         // A secret that cannot be opened is dropped rather than copied empty: the
         // copy's own default (or a freshly minted one) is better than a blank.
@@ -163,7 +167,7 @@ export async function createInstallCopy(
 ): Promise<{ installedAppId: string; applicationId: string }> {
     const install = await prisma.installedApp.findFirst({
         where: { id: sourceInstalledAppId, ownerId, status: { not: "removed" } },
-        select: { id: true, catalogId: true, targetId: true, applicationId: true }
+        select: { id: true, catalogId: true, targetId: true, applicationId: true, orgId: true }
     });
     if (!install?.applicationId) throw new InstallCopyRefusal("not-found");
     const source = await prisma.application.findUnique({
@@ -181,6 +185,18 @@ export async function createInstallCopy(
         select: { id: true }
     });
     if (!slug || taken) throw new InstallCopyRefusal("name-taken");
+
+    // The copy reserves what its original does, so it is held to the
+    // organization's caps before anything is made; the service count is checked
+    // by `createApplication` itself.
+    await quota.assertOrgReservation(
+        () => quota.orgIdOfEnvironment(source.environmentId),
+        { cpus: 0, memoryMb: 0 },
+        {
+            cpus: quotas.reservationOf(source.cpuLimit, source.replicas),
+            memoryMb: quotas.reservationOf(source.memoryLimitMb, source.replicas)
+        }
+    );
 
     const sourceConfig = parseObject(source.sourceConfig);
     const application = await createApplication(ownerId, {
@@ -254,7 +270,9 @@ export async function createInstallCopy(
                 applicationId: application.id,
                 status: "installing",
                 installedById: actorId,
-                config: JSON.stringify(input.config)
+                config: JSON.stringify(input.config),
+                // A copy stays on the workspace shelf its source is on.
+                orgId: install.orgId
             }
         });
         await copyGrants(install.id, input.installedAppId, actorId);
@@ -652,8 +670,7 @@ function mountedSource(volume: VolumeRow, inspect: unknown): ComposeSpecVolume {
 }
 
 function nasSource(volume: VolumeRow): string {
-    const stored = volume.source ?? volume.name;
-    return volume.connectionId ? `${volume.connectionId}/${stored}` : stored;
+    return volumeMountSource(volume).source;
 }
 
 /** The volume mounted at `path` in an inspected container, by its Docker name. */

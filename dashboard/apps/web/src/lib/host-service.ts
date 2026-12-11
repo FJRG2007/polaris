@@ -10,9 +10,12 @@
 
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
+import { setSetting } from "@/lib/setting-store";
+import { routerPlanKey, routerSecretsKey } from "@/lib/router/plan";
+import { dropGrantsFor } from "@/lib/access/grants";
 import { dropSshConnections } from "@/lib/connection-pool";
 import { testAndCaptureHostKey, type SshAuth } from "@polaris/ssh";
-import { isBaseDomain, normalizeBaseDomain } from "@polaris/deploy";
+import { baseDomainField } from "@/lib/domain-fields";
 import { decryptSecret, encryptCredentials, type EncryptedBlob } from "@polaris/storage";
 import {
     hostCredentialsSchema,
@@ -22,26 +25,33 @@ import {
 } from "@polaris/core";
 
 /** Non-secret fields safe to show in listings. */
+const HOST_SUMMARY_SELECT = {
+    id: true,
+    name: true,
+    address: true,
+    port: true,
+    username: true,
+    authMethod: true,
+    sudo: true,
+    os: true,
+    dockerId: true,
+    environment: true,
+    wildcardDomain: true,
+    status: true,
+    createdAt: true
+} as const;
+
 export async function listHosts(ownerId: string) {
     return prisma.host.findMany({
         where: { ownerId },
-        select: {
-            id: true,
-            name: true,
-            address: true,
-            port: true,
-            username: true,
-            authMethod: true,
-            sudo: true,
-            os: true,
-            dockerId: true,
-            environment: true,
-            wildcardDomain: true,
-            status: true,
-            createdAt: true
-        },
+        select: HOST_SUMMARY_SELECT,
         orderBy: { createdAt: "asc" }
     });
+}
+
+/** One server as `listHosts` describes it, whoever owns it. */
+export async function getHostSummary(hostId: string) {
+    return prisma.host.findUnique({ where: { id: hostId }, select: HOST_SUMMARY_SELECT });
 }
 
 export interface HostConnection {
@@ -163,14 +173,29 @@ export async function createHost(ownerId: string, input: CreateHostInput): Promi
     });
 }
 
-/** Rename a host. Owner-scoped: false when no host of this owner matched, so a
- *  caller never reports a change that did not happen. */
-export async function renameHost(ownerId: string, hostId: string, name: string): Promise<boolean> {
-    const { count } = await prisma.host.updateMany({
-        where: { id: hostId, ownerId },
-        data: { name }
-    });
-    return count > 0;
+/** Rename a host, and the deploy target that carries its name. Owner-scoped:
+ *  "missing" when no host of this owner matched, so a caller never reports a
+ *  change that did not happen. Target names are unique per owner, so "taken"
+ *  when another target holds the name, and neither row changes. */
+export async function renameHost(
+    ownerId: string,
+    hostId: string,
+    name: string
+): Promise<"renamed" | "missing" | "taken"> {
+    try {
+        return await prisma.$transaction(async (tx) => {
+            const { count } = await tx.host.updateMany({
+                where: { id: hostId, ownerId },
+                data: { name }
+            });
+            if (count === 0) return "missing";
+            await tx.deployTarget.updateMany({ where: { hostId, kind: "host" }, data: { name } });
+            return "renamed";
+        });
+    } catch (caught) {
+        if ((caught as { code?: string } | null)?.code === "P2002") return "taken";
+        throw caught;
+    }
 }
 
 /** Record where a host lives, which decides how a domain can be pointed at it.
@@ -201,8 +226,10 @@ export async function setHostWildcardDomain(
     hostId: string,
     domain: string
 ): Promise<boolean> {
-    const clean = normalizeBaseDomain(domain);
-    if (clean && !isBaseDomain(clean)) throw new Error("Enter a domain like apps.example.com");
+    // The same reading as the field: something typed that normalizes to nothing
+    // (`////`) is refused, not taken as clearing the domain.
+    const { value: clean, ok } = baseDomainField(domain);
+    if (!ok) throw new Error("Enter a domain like apps.example.com");
     const { count } = await prisma.host.updateMany({
         where: { id: hostId, ownerId },
         data: { wildcardDomain: clean || null }
@@ -211,7 +238,12 @@ export async function setHostWildcardDomain(
 }
 
 export async function deleteHost(ownerId: string, hostId: string): Promise<void> {
-    await prisma.host.deleteMany({ where: { id: hostId, ownerId } });
+    const { count } = await prisma.host.deleteMany({ where: { id: hostId, ownerId } });
+    if (count > 0) {
+        await dropGrantsFor("place.server", hostId);
+        await setSetting(routerPlanKey(hostId), null);
+        await setSetting(routerSecretsKey(hostId), null);
+    }
     // Connections are pooled and outlive a single request, so a machine that is no
     // longer Polaris's must have its open sessions closed here rather than waiting
     // for an idle sweep to notice.

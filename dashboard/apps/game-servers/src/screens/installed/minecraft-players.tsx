@@ -29,14 +29,28 @@ import type { PlayerWords } from "../../lib/player-vocabulary";
 import { forgetLoginAction } from "./minecraft-login-actions";
 import type { PlayerSeen } from "../../lib/games-activity";
 import type { MinecraftModeration } from "./minecraft-actions";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import {
+    useEffect,
+    useMemo,
+    useState,
+    useTransition,
+    type KeyboardEvent,
+    type MouseEvent,
+    type ReactNode
+} from "react";
 import type { PlayerSessionEvent } from "../../lib/minecraft/sessions";
 import { PlayerTimeoutDialog } from "../../components/player-timeout-dialog";
 import type { PlayerAccessView } from "../../lib/minecraft/player-access";
 import type { RememberedLevel } from "../../lib/minecraft/level-memory";
 import { PlayerIconAction, PlayersTable } from "../../components/game-players-table";
 import { RowContextMenu, RowMenuButton, type RowMenuEntry } from "../../components/row-menu";
-import { InventoryExportMenu, InventoryImportButton } from "./minecraft-inventory-transfer";
+import {
+    InventoryExportMenu,
+    InventoryImportButton,
+    InventoryImportDialog,
+    useInventoryExport
+} from "./minecraft-inventory-transfer";
+import { SkinDialog } from "./minecraft-skin-dialog";
 import { foldPlayers, GAME_MODES, type PlayerEntry } from "../../lib/minecraft/players";
 import type { QueuedAction } from "../../lib/minecraft/queue";
 import { describeQueuedText, waitingOnText } from "./queue-text";
@@ -53,43 +67,66 @@ import {
     InventoryDialog,
     LocationDialog,
     PlayerAccessDialog,
-    TeleportDialog,
     type PlayerDialog
 } from "./minecraft-player-dialogs";
-import { Badge, Button, Card, CardBody, Skeleton, Switch, cn } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    Checkbox,
+    Skeleton,
+    Switch,
+    cn,
+    useRowSelection,
+    TagList,
+    useOptimisticToggle
+} from "@polaris/ui";
 import {
     Backpack,
     Ban,
     Clock,
     Crown,
     DoorOpen,
+    Download,
     Gamepad2,
     History,
     KeyRound,
     LocateFixed,
-    MapPin,
     Pencil,
     RotateCcw,
     ShieldBan,
     ShieldMinus,
     ShieldPlus,
+    Shirt,
     Skull,
     Sparkles,
     Timer,
+    Upload,
     UserMinus,
     UserPlus,
     Users,
     X
 } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
+import * as view from "../../lib/minecraft/players-view";
+import Link from "next/link";
+import { addressShown, type AddressWhere } from "../../lib/minecraft/address-label";
 
 const { relativeTime } = hostUi.relativeTime;
 const { useConfirm } = hostUi.confirmDialog;
 const { ToolbarSwitch } = hostUi.toolbarSwitch;
 const { useDisplayFormat } = hostUi.displayFormat;
+const { writeSnapshot } = hostUi.snapshotCache;
+const { useKeptSnapshot } = hostUi.liveRead;
+const { Avatar } = hostUi.avatar;
 
 /** Nobody known to be idle: the screen before the first answer about it. */
 const NOBODY_IDLE: Readonly<Record<string, number>> = {};
+/** Nobody's game mode known yet. */
+const NOBODY_IDLE_MODES: Readonly<Record<string, string>> = {};
+/** The most names one game-mode command takes - see `setGamemodeAction`. */
+const GAMEMODE_BATCH = 50;
 
 type Filter = "all" | "online" | "allowed" | "operators" | "banned";
 
@@ -105,11 +142,13 @@ export function MinecraftPlayers({
     timeouts,
     levels,
     idle = NOBODY_IDLE,
+    modes = NOBODY_IDLE_MODES,
     lastLevels,
     pending: waiting,
     passwords,
     canResetPasswords,
     canManage = false,
+    canModerate = false,
     onPasswordsChanged,
     onChanged
 }: {
@@ -141,6 +180,9 @@ export function MinecraftPlayers({
     levels: Readonly<Record<string, number>>;
     /** Since when each player on has not moved, turned or fought, by name. */
     idle?: Readonly<Record<string, number>>;
+    /** The game mode each player on was last read in, by name - what the row
+     *  menu ticks. */
+    modes?: Readonly<Record<string, string>>;
     /** The level each player was last seen on, for the rows of players who are
      *  not on right now. */
     lastLevels: Readonly<Record<string, RememberedLevel>>;
@@ -154,6 +196,8 @@ export function MinecraftPlayers({
     /** Answering a refusal - allowing its address, or clearing it - takes the
      *  manage grant too. */
     canManage?: boolean;
+    /** Changing a skin takes the moderate grant; reading one, only read. */
+    canModerate?: boolean;
     onPasswordsChanged?: () => void;
     onChanged: () => void;
 }) {
@@ -168,8 +212,20 @@ export function MinecraftPlayers({
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState<string | null>(null);
     const [note, setNote] = useState<string | null>(null);
+    const [binding, setBinding] = useOptimisticToggle(
+        access?.bindAddresses ?? true,
+        async (enabled) => {
+            setError(null);
+            const result = await actions.setAddressBindingAction(installedAppId, enabled);
+            if (!result.error) onChanged();
+            return result;
+        },
+        { onRefused: setError }
+    );
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<Filter>("all");
+    /** Rows drawn so far: a server of thousands draws a screenful, then more. */
+    const [rowLimit, setRowLimit] = useState(view.PLAYER_ROWS_STEP);
     // Refusals cleared here, hidden at once and put back if the save fails.
     const [cleared, setCleared] = useState<ReadonlySet<string>>(new Set());
     const refusalKey = (refusal: { player: string; at: string }) =>
@@ -216,17 +272,32 @@ export function MinecraftPlayers({
     const target = acting?.player ?? null;
     const bedrock = status?.edition === "bedrock";
     const edition = access?.edition ?? status?.edition ?? "java";
+    const locale = hostUi.i18nProvider.useLocale();
+    const where = useMemo<AddressWhere>(
+        () => ({ countries: access?.countries, locale }),
+        [access?.countries, locale]
+    );
     const known = useMemo(
         () => foldPlayers(status, roster, access, sessions, now, seen, passwords ?? []),
         [status, roster, access, sessions, now, seen, passwords]
     );
+    // The last whole list, drawn on a reload until every read is back in, so
+    // the rows do not reshuffle as each read lands (see players-view).
+    const keptKey = `minecraft-players:${installedAppId}`;
+    const [kept, setKept] = useState<readonly PlayerEntry[] | null>(null);
+    useKeptSnapshot<PlayerEntry[]>(keptKey, view.KEPT_PLAYERS_MS, (value) => setKept(value.value));
+    const complete = view.playersComplete({ status, roster, access });
+    useEffect(() => {
+        if (complete) writeSnapshot(keptKey, view.keptPlayers(known));
+    }, [complete, known, keptKey]);
+    const onScreen = view.playersOnScreen(known, kept, complete);
     const players = useMemo(
         () =>
-            known.map((player) => ({
+            onScreen.map((player) => ({
                 ...player,
                 ...(applied.get(player.name.toLowerCase()) ?? {})
             })),
-        [known, applied]
+        [onScreen, applied]
     );
     const registered = access?.rules.length ?? 0;
     // Folded to lower case, because the server reports a name the way it stored
@@ -295,6 +366,20 @@ export function MinecraftPlayers({
         });
     }, [players, query, filter]);
 
+    // Choosing rows the way Drive's file list does - see `useRowSelection`. Only
+    // the rows drawn count: a bulk action never reaches somebody off screen.
+    const drawn = useMemo(() => shown.slice(0, rowLimit), [shown, rowLimit]);
+    const drawnNames = useMemo(() => drawn.map((player) => player.name), [drawn]);
+    const selection = useRowSelection(drawnNames);
+    const chosenPlayers = useMemo(
+        () => drawn.filter((player) => selection.chosen.includes(player.name)),
+        [drawn, selection.chosen]
+    );
+    const inventoryExport = useInventoryExport(installedAppId, (message) => {
+        setNote(message.note ?? null);
+        setError(message.error ?? null);
+    });
+
     function run(action: () => Promise<{ error?: string }>, rollback?: () => void): void {
         setError(null);
         startTransition(async () => {
@@ -356,6 +441,138 @@ export function MinecraftPlayers({
         moderate(input);
     }
 
+    /**
+     * One verb for several players: each shown as done at once, put back one by
+     * one if the server refuses it, and one re-read at the end. In turn rather
+     * than all at once, because each is a command on the same console.
+     */
+    function moderateMany(action: MinecraftModeration["action"], names: readonly string[]): void {
+        if (names.length === 0) return;
+        const expectation = expectationOf(action);
+        const rollbacks = new Map(
+            names.map((name) => [name, expectation ? expect(name, expectation) : undefined])
+        );
+        setError(null);
+        startTransition(async () => {
+            let failure: string | undefined;
+            for (const player of names) {
+                const result = await actions
+                    .moderatePlayerAction({ installedAppId, action, player })
+                    .catch(() => ({ error: t("errors.checkTheDetailsAndTry") }));
+                if (result.error) {
+                    rollbacks.get(player)?.();
+                    failure ??= result.error;
+                }
+            }
+            if (failure) setError(failure);
+            onChanged();
+        });
+    }
+
+    async function confirmMany(
+        action: MinecraftModeration["action"],
+        names: readonly string[],
+        title: string,
+        description: string
+    ): Promise<void> {
+        if (names.length === 0) return;
+        const agreed = await confirm({
+            title,
+            description,
+            confirmLabel: t("playersTab.confirm"),
+            danger: true
+        });
+        if (agreed) moderateMany(action, names);
+    }
+
+    /** Several into one game mode, fifty names to a command. */
+    async function setGamemodeMany(names: readonly string[], mode: string): Promise<void> {
+        setError(null);
+        let failure: string | undefined;
+        for (let at = 0; at < names.length; at += GAMEMODE_BATCH) {
+            const answer = await actions
+                .setGamemodeAction({
+                    installedAppId,
+                    players: names.slice(at, at + GAMEMODE_BATCH),
+                    mode
+                })
+                .catch(() => ({ error: t("errors.checkTheDetailsAndTry") }));
+            failure ??= answer.error;
+        }
+        if (failure) setError(failure);
+        onChanged();
+    }
+
+    /** Take away the access of everybody chosen who has any. */
+    async function removeMany(names: readonly string[]): Promise<void> {
+        if (names.length === 0) return;
+        const agreed = await confirm({
+            title: t("playersTab.selection.removeTitle", { count: names.length }),
+            description: t("playersTab.selection.removeBody"),
+            confirmLabel: t("playersTab.remove"),
+            danger: true
+        });
+        if (!agreed) return;
+        run(async () => {
+            const removed: string[] = [];
+            for (const name of names) {
+                const result = await actions.revokePlayerAccessAction(installedAppId, name);
+                if (result.error) {
+                    if (removed.length > 0) {
+                        selection.forget(removed);
+                        onChanged();
+                    }
+                    return result;
+                }
+                removed.push(name);
+            }
+            selection.forget(names);
+            return {};
+        });
+    }
+
+    /** What the chosen rows can all take, for the bar, the right button and keys. */
+    const removable = chosenPlayers
+        .filter((player) => player.addresses.length > 0)
+        .map((player) => player.name);
+    const bulk: RowMenuEntry[] = bulkEntries({
+        t,
+        players: chosenPlayers,
+        bedrock,
+        live: answering && !pending,
+        modes,
+        exportEntries: inventoryExport.entries(chosenPlayers.map((player) => player.name)),
+        onModerate: moderateMany,
+        onConfirm: confirmMany,
+        onGamemode: setGamemodeMany,
+        onRemove: () => void removeMany(removable),
+        canRemove: removable.length > 0 && !pending,
+        onSelectAll: () => selection.toggleAll(),
+        onClear: selection.clear
+    });
+
+    /** Keys heard anywhere in the table. Never while typing in a field. */
+    function onTableKey(event: KeyboardEvent<HTMLDivElement>): void {
+        const target = event.target as HTMLElement;
+        if (!event.currentTarget.contains(target)) return;
+        if (target.closest("input:not([type=checkbox]), textarea, [contenteditable=true]")) return;
+        if (event.key === "Delete" && removable.length > 0 && !pending) {
+            event.preventDefault();
+            void removeMany(removable);
+            return;
+        }
+        selection.onKeyDown(event);
+    }
+
+    /** A press on a row: with Shift or Ctrl (Cmd) it adds to the selection, a
+     *  plain one chooses that row alone - unless it landed on a control. */
+    function pressRow(name: string, event: MouseEvent<HTMLTableRowElement>): void {
+        const target = event.target as HTMLElement;
+        if (!event.currentTarget.contains(target)) return;
+        if (target.closest("button, a, input, label, [role=menuitem]")) return;
+        if (!selection.pressRow(name, event)) selection.pressOnly(name);
+    }
+
     /** Forget somebody's Polaris login password, so they set a new one on their
      *  next join. Nothing restarts: the mod asks on every join. */
     async function resetPassword(player: string): Promise<void> {
@@ -387,42 +604,56 @@ export function MinecraftPlayers({
     /**
      * Tie somebody to a Polaris account - following its sign-ins, or only as who
      * they are, in which case the address and note typed with it are saved too.
+     * A link that went through closes the dialog here, and whether the account
+     * was told is said on the page: the form stays open only for what refused it.
      */
-    function linkPlayer(input: {
+    async function linkPlayer(input: {
         username: string;
         userId: string;
         followSignIns: boolean;
         address?: string;
         note?: string;
-    }): void {
+    }): Promise<void> {
         setFormError(null);
-        startTransition(async () => {
-            const result = await actions.linkPlayerAccountAction({
+        // The address first, so the notice the account gets says where it may
+        // join from.
+        if (!input.followSignIns && input.address) {
+            const saved = await actions.grantPlayerAccessAction({
                 installedAppId,
                 username: input.username,
-                userId: input.userId,
-                followSignIns: input.followSignIns
+                address: input.address,
+                ...(input.note ? { note: input.note } : {})
             });
-            if (result.error) {
-                setFormError(result.error);
+            if (saved.error) {
+                setFormError(saved.error);
                 return;
             }
-            if (!input.followSignIns && input.address) {
-                const saved = await actions.grantPlayerAccessAction({
-                    installedAppId,
-                    username: input.username,
-                    address: input.address,
-                    ...(input.note ? { note: input.note } : {})
-                });
-                if (saved.error) {
-                    setFormError(saved.error);
-                    onChanged();
-                    return;
-                }
-            }
-            setActing(null);
-            onChanged();
+        }
+        const result = await actions.linkPlayerAccountAction({
+            installedAppId,
+            username: input.username,
+            userId: input.userId,
+            followSignIns: input.followSignIns
         });
+        onChanged();
+        if (result.error) {
+            setFormError(result.error);
+            return;
+        }
+        linked(input.username, result.told ?? null);
+    }
+
+    /** A player tied to an account: the dialog is done, and the page says who
+     *  heard about it. */
+    function linked(player: string, told: "chat" | "notification" | null): void {
+        setActing(null);
+        setNote(
+            told === "chat"
+                ? t("players.invitedPlayerInChat", { player })
+                : told === "notification"
+                  ? t("players.notifiedPlayer", { player })
+                  : null
+        );
     }
 
     /** Register somebody, or save a change to somebody already registered. Both are
@@ -505,10 +736,13 @@ export function MinecraftPlayers({
                                     <span className="font-medium">{refusal.player}</span>
                                     <span className="text-muted-foreground">
                                         {from
-                                            ? t("playersTab.arrivedFrom", { address: from })
+                                            ? t("playersTab.arrivedFrom", { address: addressShown(from, (ref) => t("playersTab.addressRef", { ref }), where) })
                                             : t("playersTab.arrivedFromAnAddressThe")}
                                         {" - "}
                                         {format.dateTime(refusal.at)}
+                                        {refusal.count > 1
+                                            ? ` (${t("playersTab.refusedTimes", { count: refusal.count })})`
+                                            : null}
                                     </span>
                                     {canManage && from && (
                                         <Button
@@ -533,7 +767,7 @@ export function MinecraftPlayers({
                                         <Button
                                             size="sm"
                                             variant="ghost"
-                                            className="ml-auto"
+                                            className="ms-auto"
                                             disabled={pending}
                                             aria-label={t("playersTab.dismissRefusal")}
                                             title={t("playersTab.dismissRefusal")}
@@ -581,13 +815,9 @@ export function MinecraftPlayers({
                                     : t("playersTab.addressNotChecked")}
                             </span>
                             <Switch
-                                checked={access?.bindAddresses ?? true}
-                                onChange={(enabled) =>
-                                    run(() =>
-                                        actions.setAddressBindingAction(installedAppId, enabled)
-                                    )
-                                }
-                                disabled={pending || access === null || !access.addressesAvailable}
+                                checked={binding}
+                                onChange={setBinding}
+                                disabled={access === null || !access.addressesAvailable}
                                 aria-label={t("playersTab.checkEachPlayerSAddress")}
                             />
                         </div>
@@ -664,14 +894,18 @@ export function MinecraftPlayers({
 
             <PlayersTable
                 columns={[
-                    { label: t("playersTab.player") },
+                    // The column that gives: the name truncates, everything else
+                    // keeps its width. The floor under it is the shared one.
+                    { label: t("playersTab.player"), className: "w-full max-w-0" },
                     // Left out entirely on Bedrock rather than drawn empty: it has
                     // no way to be asked what level somebody is on, and a column of
-                    // dashes reads as a server where nobody has levelled.
+                    // dashes reads as a server where nobody has leveled.
                     ...(bedrock ? [] : [{ label: t("playersTab.level") }]),
                     { label: t("playersTab.status") },
                     { label: t("playersTab.standing") },
-                    { label: t("playersTab.address"), className: "hidden md:table-cell" }
+                    // Its own column only where there is room beside the badges;
+                    // below that the addresses are folded under the name.
+                    { label: t("playersTab.address"), className: "hidden 2xl:table-cell" }
                 ]}
                 search={query}
                 onSearch={setQuery}
@@ -740,6 +974,43 @@ export function MinecraftPlayers({
                         </Button>
                     </>
                 }
+                selection={{
+                    all: selection.all,
+                    some: selection.some,
+                    onToggleAll: selection.toggleAll,
+                    label: t("playersTab.selection.selectAll")
+                }}
+                onKeyDown={onTableKey}
+                selectionBar={
+                    selection.chosen.length > 0 ? (
+                        <div
+                            role="region"
+                            aria-label={t("playersTab.selection.label")}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2"
+                        >
+                            <span className="text-sm font-medium">
+                                {t("playersTab.selection.count", {
+                                    count: selection.chosen.length
+                                })}
+                            </span>
+                            <div className="flex items-center gap-1">
+                                <RowMenuButton
+                                    entries={bulk}
+                                    label={t("playersTab.selection.actions")}
+                                />
+                                <Button
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    aria-label={t("playersTab.selection.clear")}
+                                    title={t("playersTab.selection.clear")}
+                                    onClick={selection.clear}
+                                >
+                                    <X className="size-4" />
+                                </Button>
+                            </div>
+                        </div>
+                    ) : null
+                }
                 isEmpty={shown.length === 0}
                 empty={
                     !answering && players.length === 0
@@ -748,10 +1019,23 @@ export function MinecraftPlayers({
                           ? t("playersTab.nobodyAtAll")
                           : t("playersTab.nobodyMatches")
                 }
-                rows={shown.map((player) => (
+                rows={drawn.map((player) => (
                     <PlayerRow
                         key={player.name.toLowerCase()}
                         player={player}
+                        where={where}
+                        mode={modes[player.name] ?? null}
+                        chosen={selection.isChosen(player.name)}
+                        // Right-clicking a row that is one of several chosen
+                        // offers what they can all take, as a file list does.
+                        bulk={
+                            selection.isChosen(player.name) && selection.chosen.length > 1
+                                ? bulk
+                                : null
+                        }
+                        exportEntries={inventoryExport.entries([player.name])}
+                        onPress={(event) => pressRow(player.name, event)}
+                        onBox={(event) => selection.pressBox(player.name, event)}
                         read={status !== null}
                         bedrock={bedrock}
                         answering={answering}
@@ -795,6 +1079,16 @@ export function MinecraftPlayers({
                     />
                 ))}
             />
+            {shown.length > rowLimit && (
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    className="self-center"
+                    onClick={() => setRowLimit((limit) => limit + view.PLAYER_ROWS_STEP)}
+                >
+                    {t("playersTab.showMore", { count: shown.length - rowLimit })}
+                </Button>
+            )}
 
             {acting?.dialog === "access" && (
                 <PlayerAccessDialog
@@ -809,6 +1103,7 @@ export function MinecraftPlayers({
                               }
                             : null
                     }
+                    where={where}
                     onLink={linkPlayer}
                     onInvite={async (input) => {
                         const result = await actions.invitePlayerAccountAction({
@@ -816,6 +1111,7 @@ export function MinecraftPlayers({
                             ...input
                         });
                         if (!result.error) onChanged();
+                        if (result.linked) linked(input.username, result.told ?? null);
                         return result;
                     }}
                     onUnlink={(username) => {
@@ -844,24 +1140,6 @@ export function MinecraftPlayers({
                         const name = target.name;
                         setActing(null);
                         run(() => actions.revokePlayerAddressAction(installedAppId, name, address));
-                    }}
-                />
-            )}
-            {acting?.dialog === "teleport" && target && (
-                <TeleportDialog
-                    player={target.name}
-                    others={onlineNames.filter((name) => name !== target.name)}
-                    pending={pending}
-                    onClose={() => setActing(null)}
-                    onTeleport={(destination) => {
-                        setActing(null);
-                        run(() =>
-                            actions.teleportPlayerAction({
-                                installedAppId,
-                                player: target.name,
-                                destination
-                            })
-                        );
                     }}
                 />
             )}
@@ -919,14 +1197,55 @@ export function MinecraftPlayers({
                     others={onlineNames.filter(
                         (name) => name.toLowerCase() !== target.name.toLowerCase()
                     )}
+                    // From the list's own presence, so a bag opened while they
+                    // were away turns live when they join.
+                    online={onlineNames.some(
+                        (name) => name.toLowerCase() === target.name.toLowerCase()
+                    )}
                     onClose={() => setActing(null)}
                     onChanged={onChanged}
+                />
+            )}
+            {acting?.dialog === "importInventory" && target && (
+                <InventoryImportDialog
+                    installedAppId={installedAppId}
+                    into={target.name}
+                    onClose={() => setActing(null)}
+                    onDone={onChanged}
+                />
+            )}
+            {acting?.dialog === "skin" && target && (
+                <SkinDialog
+                    installedAppId={installedAppId}
+                    player={target.name}
+                    canEdit={canModerate}
+                    online={onlineNames.some(
+                        (name) => name.toLowerCase() === target.name.toLowerCase()
+                    )}
+                    running={answering}
+                    canRestart={canManage}
+                    playersOnline={status?.players.online ?? 0}
+                    onClose={() => setActing(null)}
                 />
             )}
             {acting?.dialog === "location" && target && (
                 <LocationDialog
                     installedAppId={installedAppId}
                     player={target.name}
+                    teleport={{
+                        others: onlineNames.filter((name) => name !== target.name),
+                        pending,
+                        onTeleport: (destination) => {
+                            setActing(null);
+                            run(() =>
+                                actions.teleportPlayerAction({
+                                    installedAppId,
+                                    player: target.name,
+                                    destination
+                                })
+                            );
+                        }
+                    }}
                     onClose={() => setActing(null)}
                 />
             )}
@@ -951,6 +1270,13 @@ export function MinecraftPlayers({
 
 function PlayerRow({
     player,
+    where,
+    mode,
+    chosen,
+    bulk,
+    exportEntries,
+    onPress,
+    onBox,
     read,
     bedrock,
     answering,
@@ -970,8 +1296,21 @@ function PlayerRow({
     onRevoke
 }: {
     player: PlayerEntry;
+    /** What a reference to one of their addresses reads as. */
+    where: AddressWhere;
+    /** The game mode they were last read in, while they are on. */
+    mode: string | null;
+    /** Whether the row is one of those chosen. */
+    chosen: boolean;
+    /** What several chosen rows can all take, when this row is one of them -
+     *  the right button offers that instead of this row's own verbs. */
+    bulk: readonly RowMenuEntry[] | null;
+    /** The ways out for this player's bag. */
+    exportEntries: readonly RowMenuEntry[];
+    onPress: (event: MouseEvent<HTMLTableRowElement>) => void;
+    onBox: (event: MouseEvent) => void;
     /** Whether the server has been asked yet who is on it. Before that nobody is
-     *  offline - they are simply not known about, and a grey "Offline" against a
+     *  offline - they are simply not known about, and a gray "Offline" against a
      *  name that is playing is worse than saying nothing. */
     read: boolean;
     bedrock: boolean;
@@ -1015,6 +1354,10 @@ function PlayerRow({
     // is not answering. Registering and unregistering are Polaris' own and do.
     const live = answering && !pending;
     const format = useDisplayFormat();
+    const addressLabel = (address: string) =>
+        addressShown(address, (ref) => t("playersTab.addressRef", { ref }), where);
+    // The Address column's contents on one line, for the widths that fold it away.
+    const shownAddresses = player.addresses.map(addressLabel).join(", ");
 
     // Everything this row can do, in one list: the icons at its end, and the
     // longer set behind the `...`. The right button gets both, which is what
@@ -1040,21 +1383,46 @@ function PlayerRow({
         onOpen,
         onModerateWithConfirm,
         onGamemode,
-        onResetPassword
+        onResetPassword,
+        mode,
+        exportEntries
     });
 
     return (
-        <RowContextMenu entries={[...quick, { kind: "separator" } as const, ...more]}>
+        <RowContextMenu entries={bulk ?? [...quick, { kind: "separator" } as const, ...more]}>
             <tr
+                tabIndex={0}
+                aria-selected={chosen}
+                onClick={onPress}
+                // Enter on a focused row opens its record, as it opens a file.
+                onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.target !== event.currentTarget) return;
+                    event.preventDefault();
+                    onOpen("access");
+                }}
                 className={cn(
-                    "border-t border-border hover:bg-card-hover",
+                    "border-t border-border outline-none hover:bg-card-hover focus-visible:bg-card-hover",
+                    chosen && "bg-primary/5",
                     player.banned && "opacity-60"
                 )}
             >
-                <td className="px-3 py-2">
-                    <p className="flex items-center gap-1.5 truncate font-medium" title={name}>
+                <td className="w-10 px-3 py-2">
+                    <Checkbox
+                        aria-label={t("playersTab.selection.selectNamed", { name })}
+                        checked={chosen}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onBox(event);
+                        }}
+                        onChange={() => undefined}
+                    />
+                </td>
+                <td className="w-full max-w-0 px-3 py-2">
+                    <p className="flex min-w-0 items-center gap-1.5 font-medium" title={name}>
                         {player.operator && <Crown className="size-3.5 shrink-0 text-warning" />}
-                        {name}
+                        <span data-row-name="" className="min-w-0 truncate">
+                            {name}
+                        </span>
                     </p>
                     {(player.note ?? player.banReason) && (
                         <p
@@ -1062,6 +1430,14 @@ function PlayerRow({
                             title={schemaText(player.banReason ?? player.note ?? undefined)}
                         >
                             {schemaText(player.banReason ?? player.note ?? undefined)}
+                        </p>
+                    )}
+                    {player.addresses.length > 0 && (
+                        <p
+                            className="truncate text-xs text-muted-foreground 2xl:hidden"
+                            title={shownAddresses}
+                        >
+                            {shownAddresses}
                         </p>
                     )}
                 </td>
@@ -1110,14 +1486,40 @@ function PlayerRow({
                     )}
                 </td>
                 <td className="px-3 py-2">
-                    <div className="flex flex-wrap items-center gap-1">
+                    {/* Narrower than a TagList's own cap: the Player column needs
+                    the room, and the badges past 14rem wrap to a second row. */}
+                    <TagList className="sm:max-w-[14rem]">
+                        {/* The account they are, by face and name; the name opens its
+                        profile, where that account's own privacy decides the rest. */}
                         {player.linkedTo && (
                             <Badge
                                 title={t("playersTab.linkedHint", {
                                     name: schemaText(player.linkedTo.name) ?? ""
                                 })}
                             >
-                                {t("playersTab.linked")}
+                                <span className="flex max-w-40 min-w-0 items-center gap-1">
+                                    <Avatar
+                                        person={{
+                                            id: player.linkedTo.userId,
+                                            name: player.linkedTo.name
+                                        }}
+                                        size={16}
+                                        status={false}
+                                    />
+                                    {player.linkedTo.profile ? (
+                                        <Link
+                                            href={`/u/${encodeURIComponent(player.linkedTo.profile)}`}
+                                            onClick={(event) => event.stopPropagation()}
+                                            className="min-w-0 truncate underline-offset-2 hover:underline"
+                                        >
+                                            {player.linkedTo.name}
+                                        </Link>
+                                    ) : (
+                                        <span className="min-w-0 truncate">
+                                            {player.linkedTo.name}
+                                        </span>
+                                    )}
+                                </span>
                             </Badge>
                         )}
                         {player.addresses.length > 0 && (
@@ -1183,20 +1585,20 @@ function PlayerRow({
                                 {t("playersTab.waitingCount", { count: waiting })}
                             </Badge>
                         )}
-                    </div>
+                    </TagList>
                 </td>
-                <td className="hidden px-3 py-2 text-xs text-muted-foreground md:table-cell">
+                <td className="hidden px-3 py-2 text-xs text-muted-foreground 2xl:table-cell">
                     {/* Every place they play from, not the first one written down.
                     Wrapped rather than truncated: which address is missing is the
                     whole question when somebody cannot get in. */}
                     {player.addresses.length === 0 ? (
                         "-"
                     ) : (
-                        <span className="flex flex-wrap gap-1">
+                        <TagList className="sm:max-w-[14rem]">
                             {player.addresses.map((address) => (
-                                <Badge key={address}>{schemaText(address)}</Badge>
+                                <Badge key={address}>{addressLabel(address)}</Badge>
                             ))}
-                        </span>
+                        </TagList>
                     )}
                 </td>
                 <td className="px-3 py-2">
@@ -1289,37 +1691,45 @@ function StatusCell({
     // somebody looking at an offline player is usually asking about.
     const lastWord = player.presence === "playing" ? null : (player.sessions.at(-1) ?? null);
     const visits = player.sessions.some((event) => event.kind !== "refused");
+    const refused = lastWord?.kind === "refused" && Boolean(lastWord.reason);
+    const hasTime = player.lastSeen !== null || (player.presence !== "playing" && visits);
 
     return (
-        <div className="flex flex-col items-start gap-0.5">
-            {badge}
-            {lastWord && lastWord.kind !== "join" && lastWord.reason ? (
-                <span className="text-xs">
-                    {lastWord.kind === "refused" ? (
-                        <span className="text-warning">{t("disconnect.refused")}</span>
-                    ) : null}
+        // Two lines at most, neither of which wraps: what they are doing and why
+        // they went, then when. Stacked one per line, the badge, the reason and
+        // the time made a four-line row in a narrow column.
+        <div data-status-cell="" className="flex flex-col items-start gap-0.5 whitespace-nowrap">
+            <span className="flex items-center">
+                {badge}
+                {lastWord && lastWord.kind !== "join" && lastWord.reason ? (
                     <DisconnectLabel reason={lastWord.reason} />
+                ) : null}
+            </span>
+            {refused || hasTime ? (
+                <span className="flex items-center gap-1 text-xs">
+                    {refused ? <span className="text-warning">{t("disconnect.refused")}</span> : null}
+                    {refused && hasTime ? <span className="text-muted-foreground">-</span> : null}
+                    {/* Somebody playing gets a line only with the start of the visit they are
+                        on: nothing is better than a time that answers another question. */}
+                    {hasTime ? (
+                        <button
+                            type="button"
+                            onClick={() => onOpen("history")}
+                            className="text-muted-foreground hover:text-foreground hover:underline"
+                            title={t("playersTab.historyOf", { name: player.name })}
+                        >
+                            {t(player.presence === "playing" ? "playersTab.since" : "playersTab.lastOn", {
+                                when: relativeTime(
+                                    player.lastSeen,
+                                    format,
+                                    t("players.timeNotLogged"),
+                                    clock
+                                )
+                            })}
+                        </button>
+                    ) : null}
                 </span>
             ) : null}
-            {/* Somebody playing gets a line only with the start of the visit they are
-                on: nothing is better than a time that answers another question. */}
-            {(player.lastSeen !== null || (player.presence !== "playing" && visits)) && (
-                <button
-                    type="button"
-                    onClick={() => onOpen("history")}
-                    className="text-xs text-muted-foreground hover:text-foreground hover:underline"
-                    title={t("playersTab.historyOf", { name: player.name })}
-                >
-                    {t(player.presence === "playing" ? "playersTab.since" : "playersTab.lastOn", {
-                        when: relativeTime(
-                            player.lastSeen,
-                            format,
-                            t("players.timeNotLogged"),
-                            clock
-                        )
-                    })}
-                </button>
-            )}
         </div>
     );
 }
@@ -1458,6 +1868,8 @@ function moreEntries({
     onModerateWithConfirm,
     onGamemode,
     onResetPassword,
+    mode,
+    exportEntries,
     t,
     words
 }: {
@@ -1466,6 +1878,9 @@ function moreEntries({
     player: PlayerEntry;
     bedrock: boolean;
     live: boolean;
+    /** The game mode they were last read in, ticked in its submenu. */
+    mode: string | null;
+    exportEntries: readonly RowMenuEntry[];
     onOpen: (dialog: PlayerDialog) => void;
     onModerateWithConfirm: (
         input: Omit<MinecraftModeration, "installedAppId">,
@@ -1486,6 +1901,7 @@ function moreEntries({
             kind: "item",
             text: playerMenuItem.edit,
             icon: <Pencil className="size-4" />,
+            shortcut: "Enter",
             onSelect: () => onOpen("access")
         },
         // One door for looking at the bag and for changing what is in it: somebody
@@ -1503,19 +1919,39 @@ function moreEntries({
             disabled: !live || bedrock,
             onSelect: () => onOpen("inventory")
         },
+        // The bag as a file and back, without opening the editor first. Java
+        // only, which is where a bag is read and written slot by slot.
+        ...(bedrock
+            ? []
+            : ([
+                  {
+                      kind: "submenu",
+                      text: t("playersTab.menu.exportInventory"),
+                      icon: <Download className="size-4" />,
+                      entries: exportEntries
+                  },
+                  {
+                      kind: "item",
+                      text: t("playersTab.menu.importInventory"),
+                      icon: <Upload className="size-4" />,
+                      onSelect: () => onOpen("importInventory")
+                  }
+              ] as RowMenuEntry[])),
+        // Read by anybody on this screen; the dialog offers changing it only to
+        // whoever may moderate.
+        {
+            kind: "item",
+            text: t("playersTab.menu.skin"),
+            icon: <Shirt className="size-4" />,
+            disabled: !live || bedrock,
+            onSelect: () => onOpen("skin")
+        },
         {
             kind: "item",
             text: t("playersTab.menu.location"),
             icon: <LocateFixed className="size-4" />,
             disabled: !live || bedrock || !player.online,
             onSelect: () => onOpen("location")
-        },
-        {
-            kind: "item",
-            text: t("playersTab.menu.teleport"),
-            icon: <MapPin className="size-4" />,
-            disabled: !live || bedrock || !player.online,
-            onSelect: () => onOpen("teleport")
         },
         // Only while they are on: the game changes a bar on a player who is
         // standing there, and there is nothing to write down for somebody who is
@@ -1550,18 +1986,20 @@ function moreEntries({
               ] as RowMenuEntry[])
             : []),
         { kind: "separator" },
-        // Flat rather than a submenu. Four items is not enough to be worth a
-        // second layer somebody has to hover exactly onto.
-        { kind: "label", text: t("playersTab.menu.gameMode"), muted: true },
-        ...GAME_MODES.map(
-            (mode): RowMenuEntry => ({
+        // One line with the modes behind it, the one they are in ticked: the
+        // menu stays the same length however many modes a server offers.
+        {
+            kind: "submenu",
+            text: t("playersTab.menu.gameMode"),
+            icon: <Gamepad2 className="size-4" />,
+            disabled: !live || !player.online,
+            entries: GAME_MODES.map((one): RowMenuEntry => ({
                 kind: "item",
-                text: t(`playersTab.modes.${mode}`),
-                icon: <Gamepad2 className="size-4" />,
-                disabled: !live || !player.online,
-                onSelect: () => void onGamemode([player.name], mode)
-            })
-        ),
+                text: t(`playersTab.modes.${one}`),
+                checked: mode === one,
+                onSelect: () => void onGamemode([player.name], one)
+            }))
+        },
         { kind: "separator" },
         {
             kind: "item",
@@ -1585,6 +2023,183 @@ function moreEntries({
             onSelect: () => onOpen("timeout")
         }
     ];
+}
+
+/**
+ * What several chosen players can all take - the verbs of one row that make
+ * sense for a group, each reaching only the chosen players it applies to (a
+ * kick only those on, a ban only those not banned). Shown in the selection
+ * bar and on the right button over any chosen row.
+ */
+function bulkEntries({
+    t,
+    players,
+    bedrock,
+    live,
+    modes,
+    exportEntries,
+    onModerate,
+    onConfirm,
+    onGamemode,
+    onRemove,
+    canRemove,
+    onSelectAll,
+    onClear
+}: {
+    t: GameText<"minecraft">;
+    players: readonly PlayerEntry[];
+    bedrock: boolean;
+    live: boolean;
+    modes: Readonly<Record<string, string>>;
+    exportEntries: readonly RowMenuEntry[];
+    onModerate: (action: MinecraftModeration["action"], names: readonly string[]) => void;
+    onConfirm: (
+        action: MinecraftModeration["action"],
+        names: readonly string[],
+        title: string,
+        description: string
+    ) => Promise<void>;
+    onGamemode: (names: readonly string[], mode: string) => Promise<void>;
+    onRemove: () => void;
+    canRemove: boolean;
+    onSelectAll: () => void;
+    onClear: () => void;
+}): RowMenuEntry[] {
+    const names = (keep: (player: PlayerEntry) => boolean) =>
+        players.filter(keep).map((player) => player.name);
+    const online = names((player) => player.online);
+    const count = players.length;
+    // Ticked only when every one of them on is known to be in the same mode.
+    const shared = online.length > 0 ? modes[online[0] as string] : undefined;
+    const common = online.every((name) => modes[name] === shared) ? shared : undefined;
+    const verb = (
+        text: string,
+        icon: ReactNode,
+        targets: readonly string[],
+        onSelect: (targets: readonly string[]) => void,
+        danger = false
+    ): RowMenuEntry => ({
+        kind: "item",
+        text,
+        icon,
+        danger,
+        disabled: !live || targets.length === 0,
+        onSelect: () => onSelect(targets)
+    });
+    const entries: RowMenuEntry[] = [
+        { kind: "label", text: t("playersTab.selection.count", { count }) },
+        { kind: "separator" },
+        {
+            kind: "submenu",
+            text: t("playersTab.menu.gameMode"),
+            icon: <Gamepad2 className="size-4" />,
+            disabled: !live || online.length === 0,
+            entries: GAME_MODES.map((one): RowMenuEntry => ({
+                kind: "item",
+                text: t(`playersTab.modes.${one}`),
+                checked: common === one,
+                onSelect: () => void onGamemode(online, one)
+            }))
+        }
+    ];
+    if (!bedrock) {
+        entries.push(
+            {
+                kind: "submenu",
+                text: t("playersTab.selection.exportInventories"),
+                icon: <Download className="size-4" />,
+                entries: exportEntries
+            },
+            { kind: "separator" },
+            verb(
+                t("playersTab.selection.op"),
+                <ShieldPlus className="size-4" />,
+                names((player) => !player.operator),
+                (targets) => onModerate("op", targets)
+            ),
+            verb(
+                t("playersTab.selection.deop"),
+                <ShieldMinus className="size-4" />,
+                names((player) => player.operator),
+                (targets) => onModerate("deop", targets)
+            ),
+            verb(
+                t("playersTab.selection.whitelistAdd"),
+                <UserPlus className="size-4" />,
+                names((player) => !player.whitelisted),
+                (targets) => onModerate("whitelist-add", targets)
+            ),
+            verb(
+                t("playersTab.selection.whitelistRemove"),
+                <UserMinus className="size-4" />,
+                names((player) => player.whitelisted),
+                (targets) => onModerate("whitelist-remove", targets)
+            )
+        );
+    }
+    entries.push(
+        { kind: "separator" },
+        verb(
+            t("playersTab.selection.kick"),
+            <DoorOpen className="size-4" />,
+            online,
+            (targets) =>
+                void onConfirm(
+                    "kick",
+                    targets,
+                    t("playersTab.selection.kickTitle", { count: targets.length }),
+                    t("playersTab.selection.kickBody")
+                )
+        )
+    );
+    if (!bedrock) {
+        entries.push(
+            verb(
+                t("playersTab.selection.pardon"),
+                <UserPlus className="size-4" />,
+                names((player) => player.banned),
+                (targets) => onModerate("pardon", targets)
+            ),
+            verb(
+                t("playersTab.selection.ban"),
+                <Ban className="size-4" />,
+                names((player) => !player.banned),
+                (targets) =>
+                    void onConfirm(
+                        "ban",
+                        targets,
+                        t("playersTab.selection.banTitle", { count: targets.length }),
+                        t("playersTab.selection.banBody")
+                    ),
+                true
+            )
+        );
+    }
+    entries.push(
+        {
+            kind: "item",
+            text: t("playersTab.selection.remove"),
+            icon: <UserMinus className="size-4" />,
+            danger: true,
+            shortcut: "Delete",
+            disabled: !canRemove,
+            onSelect: onRemove
+        },
+        { kind: "separator" },
+        {
+            kind: "item",
+            text: t("playersTab.selection.selectAll"),
+            shortcut: "Mod+A",
+            onSelect: onSelectAll
+        },
+        {
+            kind: "item",
+            text: t("playersTab.selection.clear"),
+            shortcut: "Escape",
+            onSelect: onClear
+        }
+    );
+    return entries;
 }
 
 /** Whether the game's own whitelist is enforced at all - a list nobody is checked

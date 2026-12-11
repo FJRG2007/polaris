@@ -15,9 +15,22 @@
  * Node runtime for Prisma, and never cached.
  */
 
-import { subscribeChatChanges } from "@/lib/chat/live";
+import { subscribeChatChanges, type ChatSubscription } from "@/lib/chat/live";
+import { deliverEverywhere } from "@/lib/chat/delivered";
+import { queueDelivered } from "@/lib/chat/delivered-batch";
+import { frameReaches } from "@/lib/chat/ephemeral";
+import { typingAllowed } from "@/lib/privacy-service";
+import { chatPrivacyOf } from "@/lib/chat/vanish";
 import { holdStreamScope } from "@/lib/chat/stream-scope";
 import { backgroundUser, sessionCan } from "@/lib/session";
+import { untilShutdown } from "@/lib/shutdown";
+
+/** How long one "may I see them typing" answer is trusted on a stream. */
+const TYPING_TRUST_MS = 60_000;
+
+/** An account id. Anything else typing - Polar answering a mention - is not an
+ *  account and has no setting to ask. */
+const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,14 +40,26 @@ export const dynamic = "force-dynamic";
  *  chat that feels laggy is one people stop using. */
 const COALESCE_MS = 120;
 
-/** How long the reachable set is trusted. Short, because it is the thing
- *  standing between a private channel and somebody who was just removed from
- *  it, and because being added to one should start delivering almost at once. */
-const SCOPE_TTL_MS = 10_000;
+/**
+ * How often the reachable set is resolved again with nothing asking for it.
+ *
+ * Joining and leaving a room publish a `channels` change, which resolves it at
+ * once. This is for what moves reach without a chat frame - an organization
+ * joined, a room granted to a team - which used to be noticed by being offered
+ * every other room's messages and re-asking when one was unfamiliar: a scan of
+ * every connection per message. Shared by every tab of the account, so it is
+ * one resolution per online person per interval, whatever is being said.
+ */
+const SCOPE_REFRESH_MS = 30_000;
 
 /** Idle keep-alive. Proxies drop a stream that says nothing for long enough, and
  *  a comment frame is not delivered to the client as a message. */
 const HEARTBEAT_MS = 25_000;
+
+/** How many changed messages one wake names per conversation. Past this the
+ *  conversation is named with an empty list, which a screen reads as "read
+ *  again everything you hold" - a bounded frame either way. */
+const MAX_CHANGED = 100;
 
 export async function GET(request: Request): Promise<Response> {
     const session = await backgroundUser();
@@ -48,10 +73,38 @@ export async function GET(request: Request): Promise<Response> {
     }
 
     const actor = { id: session.id };
+    const viewer = { id: session.id, isAdmin: Boolean(session.isAdmin) };
+
+    /**
+     * Whether this reader may see one person typing, remembered for a minute
+     * per typist: the dots repeat every few seconds while somebody writes, and
+     * one check per pair a minute is what keeps a busy room cheap.
+     */
+    const typingAnswers = new Map<string, { allowed: boolean; at: number }>();
+    const typingFor = async (channelId: string, typerId: string): Promise<boolean> => {
+        if (!ACCOUNT_ID.test(typerId)) return true;
+        // Per conversation as well as per typist: a conversation's own typing
+        // rule wins inside it, so the same person may be shown in one and not
+        // in another.
+        const key = `${channelId}:${typerId}`;
+        const known = typingAnswers.get(key);
+        if (known && Date.now() - known.at < TYPING_TRUST_MS) return known.allowed;
+        const allowed = await chatPrivacyOf(channelId)
+            .then((rules) => typingAllowed(viewer, typerId, rules.typing))
+            .catch((caught: unknown) => {
+                console.error("polaris: could not check a typing setting:", caught);
+                return false;
+            });
+        // Bounded: a stream that outlives many conversations forgets the oldest.
+        if (typingAnswers.size >= 500) typingAnswers.delete(typingAnswers.keys().next().value!);
+        typingAnswers.set(key, { allowed, at: Date.now() });
+        return allowed;
+    };
     const encoder = new TextEncoder();
 
-    let unsubscribe: (() => void) | null = null;
+    let unsubscribe: ChatSubscription | null = null;
     let heartbeat: ReturnType<typeof setInterval> | null = null;
+    let rescope: ReturnType<typeof setInterval> | null = null;
     let pending: ReturnType<typeof setTimeout> | null = null;
     let closed = false;
     let sequence = 0;
@@ -63,13 +116,25 @@ export async function GET(request: Request): Promise<Response> {
     /** Which channels moved since the last wake, so one frame can name them all
      *  and the tab only refetches the ones it is actually showing. */
     let moved = new Set<string>();
+    /** Messages that changed in place since the last wake, by conversation. A
+     *  wake alone is answered with "what is newer than what I hold", and an
+     *  edit, a reaction or a deletion is not newer - so the frame says which
+     *  ones to read again. An empty set means too many to name. */
+    let changed = new Map<string, Set<string>>();
+    /** Conversations where something new landed since the last wake, as
+     *  against only changing in place. What notifies is a new message: an edit,
+     *  a reaction or a deletion moves the conversation without saying anything
+     *  new, and announcing it again was every edit pinging the room. */
+    let arrived = new Set<string>();
 
     function stop(): void {
         closed = true;
         scope.release();
         if (heartbeat) clearInterval(heartbeat);
+        if (rescope) clearInterval(rescope);
         if (pending) clearTimeout(pending);
         heartbeat = null;
+        rescope = null;
         pending = null;
         unsubscribe?.();
         unsubscribe = null;
@@ -91,22 +156,86 @@ export async function GET(request: Request): Promise<Response> {
             }
 
             /** Wake the tab once, however many messages arrived in the window. */
-            function wake(channelId: string): void {
+            function wake(channelId: string, messageIds?: readonly string[]): void {
                 moved.add(channelId);
+                if (!messageIds?.length) arrived.add(channelId);
+                if (messageIds?.length) {
+                    const named = changed.get(channelId);
+                    if (!named) changed.set(channelId, new Set(messageIds));
+                    // Already too many to name: it stays "everything".
+                    else if (named.size > 0) {
+                        for (const id of messageIds) named.add(id);
+                        if (named.size > MAX_CHANGED) named.clear();
+                    }
+                }
                 if (closed || pending) return;
                 pending = setTimeout(() => {
                     pending = null;
                     sequence += 1;
-                    send({ kind: "posted", seq: sequence, channels: [...moved] });
+                    // This device holds what arrived the moment it is on its
+                    // wire, which is the second tick: said from here, gathered
+                    // with every other reader's into one write a moment later
+                    // (`delivered-batch.ts`), rather than by a request back
+                    // from every device for every message.
+                    if (arrived.size > 0) queueDelivered(actor.id, [...arrived]);
+                    send({
+                        kind: "posted",
+                        seq: sequence,
+                        channels: [...moved],
+                        arrived: [...arrived],
+                        ...(arrived.size > 0 ? { delivered: true } : {}),
+                        // Absent when nothing changed in place, which is the
+                        // frame every build before this one sent.
+                        ...(changed.size > 0
+                            ? {
+                                  changed: Object.fromEntries(
+                                      [...changed].map(([id, ids]) => [id, [...ids]])
+                                  )
+                              }
+                            : {})
+                    });
                     moved = new Set();
+                    changed = new Map();
+                    arrived = new Set();
                 }, COALESCE_MS);
             }
 
             await scope.refresh();
             if (closed) return;
 
+            // Indexed under the rooms this reader reaches and moved with every
+            // new answer, so a message elsewhere is never offered to it.
+            scope.onResolved(() => unsubscribe?.retarget(scope.reachable()));
+            rescope = setInterval(() => {
+                if (Date.now() - scope.resolvedAt() >= SCOPE_REFRESH_MS) void scope.refresh();
+            }, SCOPE_REFRESH_MS);
+            rescope.unref?.();
+
             unsubscribe = subscribeChatChanges((change) => {
                 if (closed) return;
+
+                // Chat's badge cleared from the app list on one of this person's
+                // screens: theirs alone, so the badge on the others counts again.
+                if (change.kind === "badge") {
+                    if (!change.audience?.includes(actor.id)) return;
+                    send({ kind: "badge" });
+                    return;
+                }
+                // A call declined on another of this person's devices: theirs
+                // alone, so every other screen of theirs stops ringing it.
+                if (change.kind === "call-settled") {
+                    if (!change.meetingId || !change.audience?.includes(actor.id)) return;
+                    send({ kind: "call-settled", meetingId: change.meetingId });
+                    return;
+                }
+                // An invitation to play: to the people invited and nobody else,
+                // with the session's id alone - the toast reads the invitation
+                // through the check that decides whether it is theirs.
+                if (change.kind === "game-invite") {
+                    if (!change.sessionId || !change.audience?.includes(actor.id)) return;
+                    send({ kind: "game-invite", sessionId: change.sessionId });
+                    return;
+                }
 
                 // Somebody's face changed. Sent on whether this reader shares
                 // a room with them, which is the same question as whether their
@@ -179,8 +308,8 @@ export async function GET(request: Request): Promise<Response> {
                 // marks, not a page to go and fetch.
                 //
                 // Addressed, always: the publisher names the reader's own account
-                // and, only where the ticks are that person's to see, the one
-                // other person in the conversation. Anybody else is not told that
+                // and, only where the ticks are theirs to see, the other people
+                // in a one-to-one or a group. Anybody else is not told that
                 // somebody read something, because the fact is on the wire
                 // whether or not a screen draws it.
                 if (change.kind === "read") {
@@ -200,6 +329,39 @@ export async function GET(request: Request): Promise<Response> {
                     return;
                 }
 
+                // Somebody's device picked up what arrived: the second tick
+                // under the messages of the people they were sent by. Addressed
+                // to those people by the publisher; never to the person's own
+                // screens, and never to anybody who no longer reaches the
+                // conversation. Not coalesced, for the reason `read` is not.
+                // Sealed chat: a device of somebody here is waiting for the keys of earlier messages
+                // (`wanted`), or this person was just given some. Only to the people it was addressed to:
+                // keys given by one of this person's own devices reach the others (BUG-0259); their own
+                // ask never comes back to them.
+                if (change.kind === "keys") {
+                    if (!change.channelId || (change.actorId === actor.id && change.wanted)) return;
+                    if (!change.audience?.includes(actor.id)) return;
+                    if (!scope.reachable().has(change.channelId)) return;
+                    send({ kind: "keys", channelId: change.channelId, ...(change.wanted ? { wanted: true } : {}) });
+                    return;
+                }
+
+                // A device of this same account asked for the account's end-to-end key, or a request
+                // was answered: every screen of the account looks, including the one that asked.
+                if (change.kind === "device-key") {
+                    if (!change.audience?.includes(actor.id)) return;
+                    send({ kind: "device-key" });
+                    return;
+                }
+
+                if (change.kind === "delivered") {
+                    if (!change.channelId || change.actorId === actor.id) return;
+                    if (!change.audience?.includes(actor.id)) return;
+                    if (!scope.reachable().has(change.channelId)) return;
+                    send({ kind: "delivered", channelId: change.channelId, userId: change.actorId });
+                    return;
+                }
+
                 // Their own typing and their own call are theirs already. What
                 // they posted is not: only the tab that sent a message settled
                 // it, and a line the server wrote in their name - "you started a
@@ -209,11 +371,16 @@ export async function GET(request: Request): Promise<Response> {
                 // that sent it asks for what is newer than what it holds, which
                 // the send already brought, so it costs that tab one short read.
                 // A pin is the same: the tab that pinned redrew, its other
-                // devices did not.
+                // devices did not. And a call they walked into is not theirs
+                // already on every device: answering on the desk is what tells
+                // the phone and the other tabs to stop ringing, so only their
+                // own ring is kept from them.
+                const ownRing = change.kind === "call" && change.call?.state === "ringing";
                 if (
                     change.actorId === actor.id &&
                     change.kind !== "posted" &&
-                    change.kind !== "pins"
+                    change.kind !== "pins" &&
+                    (change.kind !== "call" || ownRing)
                 ) {
                     return;
                 }
@@ -221,6 +388,8 @@ export async function GET(request: Request): Promise<Response> {
                 // Everything left is about one conversation and names it.
                 const channelId = change.channelId;
                 if (!channelId) return;
+                // An ephemeral answer wakes only the screens of who it is for.
+                if (!frameReaches(change, actor.id)) return;
 
                 if (scope.reachable().has(channelId)) {
                     if (change.kind === "call") {
@@ -244,7 +413,8 @@ export async function GET(request: Request): Promise<Response> {
                                 name: change.actorName ?? "",
                                 ...(change.movedTo ? { movedTo: change.movedTo } : {}),
                                 ...(change.call.voice ? { voice: true } : {}),
-                                ...(change.call.group ? { group: change.call.group } : {})
+                                ...(change.call.group ? { group: change.call.group } : {}),
+                                ...(change.call.seated ? { seated: change.call.seated } : {})
                             });
                         }
                         return;
@@ -253,39 +423,50 @@ export async function GET(request: Request): Promise<Response> {
                         send({ kind: "pins", channelId });
                         return;
                     }
+                    // Polar's answer as far as it has written it. Sent as it
+                    // comes, never gathered into a wake: it is the reading
+                    // itself, and one held back is a stutter.
+                    if (change.kind === "draft") {
+                        if (change.draft) send({ kind: "draft", channelId, ...change.draft });
+                        return;
+                    }
                     if (change.kind === "typing") {
-                        send({
+                        const frame = {
                             kind: "typing",
                             channelId,
                             userId: change.actorId,
                             name: change.actorName ?? "",
                             activity: change.activity ?? "typing"
+                        } as const;
+                        // Only to a reader both sides' typing setting allows.
+                        void typingFor(channelId, change.actorId).then((allowed) => {
+                            if (allowed && !closed) send(frame);
                         });
                     } else {
-                        wake(channelId);
+                        // Every change of a conversation's rules writes a line
+                        // into it, so anything new there may be one: what was
+                        // remembered about its typing is asked again.
+                        for (const key of typingAnswers.keys()) {
+                            if (key.startsWith(`${channelId}:`)) typingAnswers.delete(key);
+                        }
+                        wake(channelId, change.messageIds);
                     }
                     return;
                 }
 
-                // An unfamiliar channel is usually somebody else's. Re-ask once
-                // the TTL is up, in case it is one they were just added to.
-                //
-                // Not narrowed any further than that on purpose. Whether this
-                // reader can reach a room also moves without a chat frame at
-                // all - an organization they joined, a room granted to a team
-                // they are on - and this is the only thing that notices. What
-                // keeps it cheap is that the answer is shared: every tab this
-                // person has open asks once between them, not once each.
-                if (Date.now() - scope.resolvedAt() < SCOPE_TTL_MS) return;
-                const kind = change.kind;
-                void scope.refresh().then(() => {
-                    if (!closed && kind === "posted" && scope.reachable().has(channelId)) {
-                        wake(channelId);
-                    }
-                });
-            });
+                // Not a room this reader reaches as of the last answer: indexed
+                // under them only because the frame named their account too.
+            }, { userId: actor.id, channels: scope.reachable() });
 
-            request.signal.addEventListener("abort", () => {
+            // What landed before this subscription is not "arrived" above, and the
+            // page load's own pass (`app-chrome`) ran before the browser even
+            // opened this stream: a message posted in between stayed at one tick
+            // on the sender's screen until something else moved it (BUG-0329).
+            // Caught up once here, after subscribing, so no moment falls between
+            // the two - a reconnect after the network dropped is the same gap.
+            void deliverEverywhere(actor.id);
+
+            untilShutdown(request.signal).addEventListener("abort", () => {
                 stop();
                 try {
                     controller.close();

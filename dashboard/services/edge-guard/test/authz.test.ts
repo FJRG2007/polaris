@@ -13,7 +13,12 @@ import {
 const NOW = 1_800_000_000;
 const SECRET = "test-secret-at-least-16-chars";
 const HOST = "app.example.com";
-const cfg: GuardConfig = { secret: SECRET, authorizeUrl: "https://polaris", cookieName: "polaris.edge", now: NOW };
+const cfg: GuardConfig = {
+    secret: SECRET,
+    authorizeUrl: "https://polaris",
+    cookieName: "polaris.edge",
+    now: NOW
+};
 
 /** A Cookie header carrying a signed edge token bound to `aud`, expiring at `exp`. */
 function tokenCookie(sub: string, aud: string, exp: number): string {
@@ -36,7 +41,11 @@ describe("evaluate - denylist", () => {
     });
 
     it("blocks an exact deny IP", () => {
-        const wafHeader = encodeGuardRule({ deny: ["203.0.113.5"], requireLogin: false, rules: [] });
+        const wafHeader = encodeGuardRule({
+            deny: ["203.0.113.5"],
+            requireLogin: false,
+            rules: []
+        });
         expect(evaluate({ wafHeader, forwardedFor: "203.0.113.5" }, cfg).status).toBe(403);
     });
 
@@ -54,7 +63,10 @@ describe("evaluate - denylist", () => {
 describe("evaluate - require login", () => {
     it("redirects to login when no token is present", () => {
         const wafHeader = encodeGuardRule({ deny: [], requireLogin: true, rules: [] });
-        const decision = evaluate({ wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: "/dash" }, cfg);
+        const decision = evaluate(
+            { wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: "/dash" },
+            cfg
+        );
         expect(decision.status).toBe(302);
         expect(decision).toMatchObject({
             location: "https://polaris/edge/authorize?redirect=https%3A%2F%2Fapp.example.com%2Fdash"
@@ -82,7 +94,10 @@ describe("evaluate - require login", () => {
     it("redirects when the token signature is forged", () => {
         const wafHeader = encodeGuardRule({ deny: [], requireLogin: true, rules: [] });
         const forged = signEdgeToken({ sub: "user-1", aud: HOST, exp: NOW + 3600 }, "wrong-secret");
-        expect(evaluate({ wafHeader, forwardedHost: HOST, cookie: `polaris.edge=${forged}` }, cfg).status).toBe(302);
+        expect(
+            evaluate({ wafHeader, forwardedHost: HOST, cookie: `polaris.edge=${forged}` }, cfg)
+                .status
+        ).toBe(302);
     });
 
     it("fails closed when the host is unknown", () => {
@@ -98,7 +113,10 @@ describe("evaluate - require login", () => {
     it("blocks a denied IP even when it carries a valid login token", () => {
         const wafHeader = encodeGuardRule({ deny: ["10.0.0.0/8"], requireLogin: true, rules: [] });
         const cookie = tokenCookie("user-1", HOST, NOW + 3600);
-        expect(evaluate({ wafHeader, forwardedHost: HOST, forwardedFor: "10.9.9.9", cookie }, cfg).status).toBe(403);
+        expect(
+            evaluate({ wafHeader, forwardedHost: HOST, forwardedFor: "10.9.9.9", cookie }, cfg)
+                .status
+        ).toBe(403);
     });
 
     it("sends the visitor to the address the rule carries, not the one in its environment", () => {
@@ -116,14 +134,17 @@ describe("evaluate - require login", () => {
             { ...cfg, authorizeUrl: "http://polaris.local" }
         );
         expect(decision).toMatchObject({
-            location: "https://polaris.example.com/edge/authorize?redirect=https%3A%2F%2Fapp.example.com%2Fdash"
+            location:
+                "https://polaris.example.com/edge/authorize?redirect=https%3A%2F%2Fapp.example.com%2Fdash"
         });
     });
 
     it("falls back to the environment for a rule written before it carried an address", () => {
         const wafHeader = encodeGuardRule({ deny: [], requireLogin: true, rules: [] });
         const decision = evaluate({ wafHeader, forwardedProto: "https", forwardedHost: HOST }, cfg);
-        expect(decision).toMatchObject({ location: expect.stringContaining("https://polaris/edge/authorize") });
+        expect(decision).toMatchObject({
+            location: expect.stringContaining("https://polaris/edge/authorize")
+        });
     });
 });
 
@@ -152,19 +173,25 @@ describe("evaluate - who the login admits", () => {
      *  because signEdgeToken always writes the key now - which is what makes its
      *  absence a reliable signal rather than a guess. */
     function legacyCookie(sub: string): string {
-        const payload = Buffer.from(JSON.stringify({ sub, aud: HOST, exp: NOW + 3600 })).toString("base64url");
+        const payload = Buffer.from(JSON.stringify({ sub, aud: HOST, exp: NOW + 3600 })).toString(
+            "base64url"
+        );
         const sig = createHmac("sha256", SECRET).update(`edge:${payload}`).digest("base64url");
         return `polaris.edge=${payload}.${sig}`;
     }
 
     it("admits any signed-in account when no scope named anyone", () => {
         const cookie = memberCookie("user-1", ["user:user-1"]);
-        expect(evaluate({ wafHeader: narrowed(), forwardedHost: HOST, cookie }, cfg)).toEqual({ status: 200 });
+        expect(evaluate({ wafHeader: narrowed(), forwardedHost: HOST, cookie }, cfg)).toEqual({
+            status: 200
+        });
     });
 
     it("admits a visitor whose group is named", () => {
         const cookie = memberCookie("user-1", ["user:user-1", "group:ops"]);
-        expect(evaluate({ wafHeader: narrowed(["group:ops"]), forwardedHost: HOST, cookie }, cfg)).toEqual({
+        expect(
+            evaluate({ wafHeader: narrowed(["group:ops"]), forwardedHost: HOST, cookie }, cfg)
+        ).toEqual({
             status: 200
         });
     });
@@ -172,7 +199,9 @@ describe("evaluate - who the login admits", () => {
     it("admits a visitor named by id even when their token proves no membership", () => {
         // `user:<sub>` is carried by the signature over `sub`, not by the list.
         const cookie = memberCookie("user-1", []);
-        expect(evaluate({ wafHeader: narrowed(["user:user-1"]), forwardedHost: HOST, cookie }, cfg)).toEqual({
+        expect(
+            evaluate({ wafHeader: narrowed(["user:user-1"]), forwardedHost: HOST, cookie }, cfg)
+        ).toEqual({
             status: 200
         });
     });
@@ -181,8 +210,45 @@ describe("evaluate - who the login admits", () => {
         // A redirect here is what a loop is made of: Polaris has already decided this
         // account may come, from a rule its edge has not caught up with yet.
         const cookie = memberCookie("user-1", ["user:user-1", "group:sales"]);
-        const decision = evaluate({ wafHeader: narrowed(["group:ops"]), forwardedHost: HOST, cookie }, cfg);
-        expect(decision).toEqual({ status: 403, reason: "not admitted by this scope" });
+        const decision = evaluate(
+            { wafHeader: narrowed(["group:ops"]), forwardedHost: HOST, cookie },
+            cfg
+        );
+        expect(decision).toEqual({
+            status: 403,
+            reason: "not admitted by this scope",
+            cause: "account_not_admitted",
+            // Another account on the same browser may be let in: Polaris's own page.
+            switchAccount: `https://polaris/oauth/switch?redirect=${encodeURIComponent(`https://${HOST}/`)}`
+        });
+    });
+
+    it("offers no switch while the Polaris that would do it is down", () => {
+        const cookie = memberCookie("user-1", ["user:user-1", "group:sales"]);
+        const decision = evaluate(
+            { wafHeader: narrowed(["group:ops"]), forwardedHost: HOST, cookie },
+            { ...cfg, controlPlane: () => false }
+        );
+        expect(decision).toMatchObject({ status: 403, cause: "account_not_admitted" });
+        expect(decision).not.toHaveProperty("switchAccount");
+    });
+
+    it("returns the switch to the address the visitor asked for, encoded", () => {
+        const cookie = memberCookie("user-1", ["user:user-1", "group:sales"]);
+        const decision = evaluate(
+            {
+                wafHeader: narrowed(["group:ops"]),
+                forwardedHost: HOST,
+                forwardedUri: "/orders?id=7&x=1",
+                cookie
+            },
+            cfg
+        );
+        expect(decision).toMatchObject({
+            switchAccount: `https://polaris/oauth/switch?redirect=${encodeURIComponent(
+                `https://${HOST}/orders?id=7&x=1`
+            )}`
+        });
     });
 
     it("requires every scope's list, so a narrower scope only restricts", () => {
@@ -211,7 +277,9 @@ describe("evaluate - who the login admits", () => {
     });
 
     it("still sends a visitor with no token at all to the login", () => {
-        expect(evaluate({ wafHeader: narrowed(["group:ops"]), forwardedHost: HOST }, cfg).status).toBe(302);
+        expect(
+            evaluate({ wafHeader: narrowed(["group:ops"]), forwardedHost: HOST }, cfg).status
+        ).toBe(302);
     });
 
     it("refuses a denied principal on a route that admits everyone else", () => {
@@ -220,11 +288,23 @@ describe("evaluate - who the login admits", () => {
             { wafHeader: refusing({ ref: "group:contractors" }), forwardedHost: HOST, cookie },
             cfg
         );
-        expect(decision).toEqual({ status: 403, reason: "refused by this scope" });
+        expect(decision).toEqual({
+            status: 403,
+            reason: "refused by this scope",
+            cause: "account_refused",
+            switchAccount: `https://polaris/oauth/switch?redirect=${encodeURIComponent(`https://${HOST}/`)}`
+        });
         // Everybody else on the same route is unaffected.
         const other = memberCookie("user-2", ["user:user-2"]);
         expect(
-            evaluate({ wafHeader: refusing({ ref: "group:contractors" }), forwardedHost: HOST, cookie: other }, cfg)
+            evaluate(
+                {
+                    wafHeader: refusing({ ref: "group:contractors" }),
+                    forwardedHost: HOST,
+                    cookie: other
+                },
+                cfg
+            )
         ).toEqual({ status: 200 });
     });
 
@@ -251,20 +331,26 @@ describe("evaluate - who the login admits", () => {
         });
         const cookie = memberCookie("user-1", ["user:user-1", "group:ops"]);
         expect(evaluate({ wafHeader, forwardedHost: HOST, cookie }, cfg)).toEqual({ status: 200 });
-        expect(evaluate({ wafHeader, forwardedHost: HOST, cookie }, { ...cfg, now: NOW + 60 }).status).toBe(403);
+        expect(
+            evaluate({ wafHeader, forwardedHost: HOST, cookie }, { ...cfg, now: NOW + 60 }).status
+        ).toBe(403);
     });
 
     it("holds a scheduled refusal until it starts", () => {
         const wafHeader = refusing({ ref: "group:ops", from: NOW + 60 });
         const cookie = memberCookie("user-1", ["user:user-1", "group:ops"]);
         expect(evaluate({ wafHeader, forwardedHost: HOST, cookie }, cfg)).toEqual({ status: 200 });
-        expect(evaluate({ wafHeader, forwardedHost: HOST, cookie }, { ...cfg, now: NOW + 60 }).status).toBe(403);
+        expect(
+            evaluate({ wafHeader, forwardedHost: HOST, cookie }, { ...cfg, now: NOW + 60 }).status
+        ).toBe(403);
     });
 });
 
 describe("evaluate - custom rules", () => {
     /** A rule set on the wire, as the router encodes one. */
-    function rules(...entries: { name: string; action: "block" | "allow"; conditions: unknown[] }[]): string {
+    function rules(
+        ...entries: { name: string; action: "block" | "allow"; conditions: unknown[] }[]
+    ): string {
         return encodeGuardRule({ deny: [], requireLogin: false, rules: entries as never });
     }
 
@@ -274,7 +360,10 @@ describe("evaluate - custom rules", () => {
             action: "block",
             conditions: [{ field: "path", operator: "starts_with", values: ["/wp-admin"] }]
         });
-        const decision = evaluate({ wafHeader, forwardedHost: HOST, forwardedUri: "/wp-admin/x.php" }, cfg);
+        const decision = evaluate(
+            { wafHeader, forwardedHost: HOST, forwardedUri: "/wp-admin/x.php" },
+            cfg
+        );
         expect(decision).toEqual({ status: 403, reason: "rule: no wp-admin" });
     });
 
@@ -284,7 +373,9 @@ describe("evaluate - custom rules", () => {
             action: "block",
             conditions: [{ field: "path", operator: "starts_with", values: ["/wp-admin"] }]
         });
-        expect(evaluate({ wafHeader, forwardedHost: HOST, forwardedUri: "/" }, cfg)).toEqual({ status: 200 });
+        expect(evaluate({ wafHeader, forwardedHost: HOST, forwardedUri: "/" }, cfg)).toEqual({
+            status: 200
+        });
     });
 
     it("reads the method Traefik forwarded, not the guard's own", () => {
@@ -293,8 +384,12 @@ describe("evaluate - custom rules", () => {
             action: "block",
             conditions: [{ field: "method", operator: "equals", values: ["POST"] }]
         });
-        expect(evaluate({ wafHeader, forwardedHost: HOST, forwardedMethod: "POST" }, cfg).status).toBe(403);
-        expect(evaluate({ wafHeader, forwardedHost: HOST, forwardedMethod: "GET" }, cfg).status).toBe(200);
+        expect(
+            evaluate({ wafHeader, forwardedHost: HOST, forwardedMethod: "POST" }, cfg).status
+        ).toBe(403);
+        expect(
+            evaluate({ wafHeader, forwardedHost: HOST, forwardedMethod: "GET" }, cfg).status
+        ).toBe(200);
     });
 
     it("admits a request an allow rule matches without sending it round the login", () => {
@@ -312,8 +407,12 @@ describe("evaluate - custom rules", () => {
                 }
             ]
         });
-        expect(evaluate({ wafHeader, forwardedHost: HOST, forwardedUri: "/healthz" }, cfg)).toEqual({ status: 200 });
-        expect(evaluate({ wafHeader, forwardedHost: HOST, forwardedUri: "/" }, cfg).status).toBe(302);
+        expect(evaluate({ wafHeader, forwardedHost: HOST, forwardedUri: "/healthz" }, cfg)).toEqual(
+            { status: 200 }
+        );
+        expect(evaluate({ wafHeader, forwardedHost: HOST, forwardedUri: "/" }, cfg).status).toBe(
+            302
+        );
     });
 
     it("blocks a denied address before any rule can allow it", () => {
@@ -329,7 +428,12 @@ describe("evaluate - custom rules", () => {
                 }
             ]
         });
-        expect(evaluate({ wafHeader, forwardedHost: HOST, forwardedFor: "10.1.2.3", forwardedUri: "/" }, cfg).status).toBe(403);
+        expect(
+            evaluate(
+                { wafHeader, forwardedHost: HOST, forwardedFor: "10.1.2.3", forwardedUri: "/" },
+                cfg
+            ).status
+        ).toBe(403);
     });
 });
 
@@ -338,7 +442,10 @@ describe("evaluate - login callback", () => {
         const wafHeader = encodeGuardRule({ deny: [], requireLogin: true, rules: [] });
         const token = signEdgeToken({ sub: "user-1", aud: HOST, exp: NOW + 3600 }, SECRET);
         const uri = `/edge/callback?token=${token}&redirect=${encodeURIComponent(`https://${HOST}/dash`)}`;
-        const decision = evaluate({ wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: uri }, cfg);
+        const decision = evaluate(
+            { wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: uri },
+            cfg
+        );
         expect(decision.status).toBe(302);
         expect(decision).toMatchObject({ location: `https://${HOST}/dash` });
         expect((decision as { setCookie?: string }).setCookie).toContain(`polaris.edge=${token}`);
@@ -349,7 +456,10 @@ describe("evaluate - login callback", () => {
         const wafHeader = encodeGuardRule({ deny: [], requireLogin: true, rules: [] });
         const token = signEdgeToken({ sub: "user-1", aud: HOST, exp: NOW + 3600 }, SECRET);
         const uri = `/edge/callback?token=${token}&redirect=${encodeURIComponent("https://evil.example.com/")}`;
-        const decision = evaluate({ wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: uri }, cfg);
+        const decision = evaluate(
+            { wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: uri },
+            cfg
+        );
         expect(decision).toMatchObject({ status: 302, location: `https://${HOST}/` });
     });
 
@@ -357,14 +467,20 @@ describe("evaluate - login callback", () => {
         const wafHeader = encodeGuardRule({ deny: [], requireLogin: true, rules: [] });
         const token = signEdgeToken({ sub: "user-1", aud: HOST, exp: NOW + 3600 }, SECRET);
         const uri = `/edge/callback?token=${token}&redirect=${encodeURIComponent(`http://${HOST}/`)}`;
-        const decision = evaluate({ wafHeader, forwardedProto: "http", forwardedHost: HOST, forwardedUri: uri }, cfg);
+        const decision = evaluate(
+            { wafHeader, forwardedProto: "http", forwardedHost: HOST, forwardedUri: uri },
+            cfg
+        );
         expect((decision as { setCookie?: string }).setCookie).not.toContain("Secure");
     });
 
     it("redirects to login when the callback token is invalid", () => {
         const wafHeader = encodeGuardRule({ deny: [], requireLogin: true, rules: [] });
         const uri = `/edge/callback?token=bogus&redirect=${encodeURIComponent(`https://${HOST}/`)}`;
-        const decision = evaluate({ wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: uri }, cfg);
+        const decision = evaluate(
+            { wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: uri },
+            cfg
+        );
         expect(decision.status).toBe(302);
         expect(decision).toMatchObject({ location: expect.stringContaining("/edge/authorize") });
     });
@@ -376,7 +492,10 @@ describe("evaluate - login callback", () => {
         const wafHeader = encodeGuardRule({ deny: [], requireLogin: true, rules: [] });
         const stale = signEdgeToken({ sub: "user-1", aud: HOST, exp: NOW - 60 }, SECRET);
         const uri = `/edge/callback?token=${stale}&redirect=${encodeURIComponent(`https://${HOST}/dash`)}`;
-        const decision = evaluate({ wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: uri }, cfg);
+        const decision = evaluate(
+            { wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: uri },
+            cfg
+        );
         const location = new URL((decision as { location: string }).location);
         expect(location.pathname).toBe("/edge/authorize");
         expect(location.searchParams.get("redirect")).toBe(`https://${HOST}/dash`);
@@ -387,7 +506,10 @@ describe("evaluate - login callback", () => {
         const fresh = signEdgeToken({ sub: "user-1", aud: HOST, exp: NOW + 3600 }, SECRET);
         const nested = `https://${HOST}/edge/callback?token=old&redirect=${encodeURIComponent(`https://${HOST}/dash`)}`;
         const uri = `/edge/callback?token=${fresh}&redirect=${encodeURIComponent(nested)}`;
-        const decision = evaluate({ wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: uri }, cfg);
+        const decision = evaluate(
+            { wafHeader, forwardedProto: "https", forwardedHost: HOST, forwardedUri: uri },
+            cfg
+        );
         expect(decision).toMatchObject({ status: 302, location: `https://${HOST}/` });
     });
 });
@@ -400,21 +522,67 @@ describe("evaluate - address intelligence", () => {
     });
 
     it("blocks a banned address with no rule of any kind attached", () => {
-        const decision = evaluate({ forwardedFor: "203.0.113.7" }, withIntel([["203.0.113.7", ban]]));
+        const decision = evaluate(
+            { forwardedFor: "203.0.113.7" },
+            withIntel([["203.0.113.7", ban]])
+        );
         expect(decision.status).toBe(403);
         expect(decision).toMatchObject({ reason: expect.stringContaining("404 flood") });
     });
 
     it("lets everyone else through", () => {
-        expect(evaluate({ forwardedFor: "203.0.113.8" }, withIntel([["203.0.113.7", ban]]))).toEqual({
+        expect(
+            evaluate({ forwardedFor: "203.0.113.8" }, withIntel([["203.0.113.7", ban]]))
+        ).toEqual({
             status: 200
         });
     });
 
     it("blocks a Tor exit and says so", () => {
         const tor: WafIntelEntry = { reason: "tor", until: null };
-        const decision = evaluate({ forwardedFor: "198.51.100.4" }, withIntel([["198.51.100.4", tor]]));
-        expect(decision).toMatchObject({ status: 403, reason: "intel: tor" });
+        const decision = evaluate(
+            { forwardedFor: "198.51.100.4" },
+            withIntel([["198.51.100.4", tor]])
+        );
+        expect(decision).toMatchObject({ status: 403, reason: "intel: tor", cause: "tor" });
+    });
+
+    it.each([
+        [{ reason: "manual", until: null, note: "scraper" }, "ip_banned"],
+        [{ reason: "reputation", until: null, note: "VPN", cause: "anonymizer" }, "anonymizer"],
+        [{ reason: "reputation", until: null, note: "Hosting", cause: "hosting" }, "hosting"],
+        [{ reason: "reputation", until: null, note: "Known scanner" }, "firewall"],
+        [{ reason: "ban", until: NOW * 1000 + 60_000, note: "flood", cause: "rate_limited" }, "rate_limited"],
+        [{ reason: "ban", until: NOW * 1000 + 60_000, note: "404 flood" }, "temporary_ban"],
+        [{ reason: "ban", until: null, note: "Reading for credentials: .env" }, "firewall"]
+    ] as [WafIntelEntry, string][])("tells the visitor %j as %s", (entry, cause) => {
+        const decision = evaluate({ forwardedFor: "198.51.100.9" }, withIntel([["198.51.100.9", entry]]));
+        expect(decision).toMatchObject({ status: 403, cause });
+    });
+
+    it("carries a custom rule's message, and says nothing for a rule without one", () => {
+        const rule = (message?: string) =>
+            encodeGuardRule({
+                deny: [],
+                requireLogin: false,
+                rules: [
+                    {
+                        name: "partners",
+                        ...(message ? { message } : {}),
+                        enabled: true,
+                        action: "block",
+                        conditions: [{ field: "path", operator: "starts_with", values: ["/p"] }]
+                    }
+                ]
+            });
+        expect(evaluate({ wafHeader: rule("Ask ops."), forwardedUri: "/p" }, cfg)).toMatchObject({
+            status: 403,
+            cause: "custom",
+            message: "Ask ops."
+        });
+        const silent = evaluate({ wafHeader: rule(), forwardedUri: "/p" }, cfg);
+        expect(silent).toMatchObject({ status: 403 });
+        expect(silent).not.toHaveProperty("cause");
     });
 
     it("stops blocking once the ban lapses", () => {
@@ -435,6 +603,120 @@ describe("evaluate - address intelligence", () => {
     it("does not block when the snapshot could not be read", () => {
         const empty: GuardConfig = { ...cfg, intel: indexWafIntel("corrupt") };
         expect(evaluate({ forwardedFor: "203.0.113.7" }, empty)).toEqual({ status: 200 });
+    });
+
+    describe("a reputation verdict on the dashboard", () => {
+        const reputation: WafIntelEntry = {
+            reason: "reputation",
+            until: NOW * 1000 + 60_000,
+            note: "FRAUD"
+        };
+        const dashboard = encodeGuardRule({
+            deny: [],
+            requireLogin: false,
+            rules: [],
+            dashboard: true
+        });
+        const at = (uri: string, entry: WafIntelEntry, wafHeader = dashboard) =>
+            evaluate(
+                { wafHeader, forwardedFor: "203.0.113.7", forwardedHost: HOST, forwardedUri: uri },
+                withIntel([["203.0.113.7", entry]])
+            );
+
+        it("keeps the way in open: invite, sign-in API, version poll and assets", () => {
+            for (const uri of [
+                "/oauth/accept-invite?token=abc",
+                "/oauth/login",
+                "/api/auth/sign-in/email",
+                "/api/version",
+                "/_next/static/chunks/app.js",
+                "/favicon.ico",
+                "/manifest.webmanifest"
+            ]) {
+                expect(at(uri, reputation), uri).toEqual({ status: 200 });
+            }
+        });
+
+        it("still blocks every other path", () => {
+            for (const uri of [
+                "/",
+                "/drive",
+                "/api/chat/stream",
+                "/oauth/../drive",
+                "/oauth/%2e%2e/drive"
+            ]) {
+                expect(at(uri, reputation).status, uri).toBe(403);
+            }
+        });
+
+        it("spares nothing on a route that is not the dashboard", () => {
+            const app = encodeGuardRule({ deny: [], requireLogin: false, rules: [] });
+            expect(at("/oauth/login", reputation, app).status).toBe(403);
+        });
+
+        it("keeps the sign-in open for a jail ban that lifts by itself", () => {
+            // Signing in lifts it, so the way to sign in has to stay reachable.
+            expect(at("/oauth/login", ban)).toEqual({ status: 200 });
+            expect(at("/drive", ban).status).toBe(403);
+        });
+
+        it("spares nothing for a permanent ban, Tor or a manual entry", () => {
+            for (const entry of [
+                { reason: "ban", until: null } as const,
+                { reason: "tor", until: null } as const,
+                { reason: "manual", until: null } as const
+            ]) {
+                expect(at("/oauth/login", entry).status).toBe(403);
+                expect(at("/api/auth/sign-in/email", entry).status).toBe(403);
+            }
+        });
+
+        it("tells a timed ban when it lifts and where signing in lifts it now", () => {
+            expect(at("/drive", ban)).toMatchObject({
+                status: 403,
+                release: { until: ban.until, signIn: "/oauth/login" }
+            });
+            const app = encodeGuardRule({ deny: [], requireLogin: false, rules: [] });
+            expect(at("/", ban, app)).toMatchObject({ release: { signIn: null } });
+        });
+
+        it("offers no way out of a ban that does not lift", () => {
+            const decision = at("/drive", { reason: "manual", until: null });
+            expect(decision.status).toBe(403);
+            expect("release" in decision).toBe(false);
+        });
+
+        it("sends the browser check, not a refusal, for a ban marked as one", () => {
+            const decision = at("/drive", { ...ban, challenge: true });
+            expect(decision.status).toBe(503);
+            expect(decision).toHaveProperty("challenge");
+        });
+
+        it("spares nothing when a stricter entry covers the address too", () => {
+            const tor = { reason: "tor", until: null } as const;
+            const manual = { reason: "manual", until: null } as const;
+            for (const entries of [
+                [
+                    ["203.0.113.7", tor],
+                    ["203.0.113.7", reputation]
+                ],
+                [
+                    ["203.0.113.0/24", manual],
+                    ["203.0.113.7", reputation]
+                ]
+            ] as [string, WafIntelEntry][][]) {
+                const decision = evaluate(
+                    {
+                        wafHeader: dashboard,
+                        forwardedFor: "203.0.113.7",
+                        forwardedHost: HOST,
+                        forwardedUri: "/oauth/login"
+                    },
+                    withIntel(entries)
+                );
+                expect(decision.status).toBe(403);
+            }
+        });
     });
 });
 
@@ -553,7 +835,8 @@ describe("injection protection", () => {
 
     it("blocks a payload in the path and an encoded one", () => {
         expect(
-            evaluate({ wafHeader: armed(), forwardedHost: HOST, forwardedUri: "/p/<script>" }, cfg).status
+            evaluate({ wafHeader: armed(), forwardedHost: HOST, forwardedUri: "/p/<script>" }, cfg)
+                .status
         ).toBe(403);
         expect(
             evaluate(
@@ -609,7 +892,12 @@ describe("injection protection", () => {
         // The same client, still refused by the rule below the skip.
         expect(
             evaluate(
-                { wafHeader: header, forwardedHost: HOST, forwardedUri: "/admin", userAgent: "PolarisSDK/1.0" },
+                {
+                    wafHeader: header,
+                    forwardedHost: HOST,
+                    forwardedUri: "/admin",
+                    userAgent: "PolarisSDK/1.0"
+                },
                 cfg
             )
         ).toEqual({ status: 403, reason: "rule: not the admin path" });
@@ -643,7 +931,12 @@ describe("injection protection", () => {
             presets: ["scanners"],
             rules: [skip]
         });
-        const ours = { wafHeader: header, forwardedHost: HOST, userAgent: "nikto/2.5", forwardedFor: "203.0.113.7" };
+        const ours = {
+            wafHeader: header,
+            forwardedHost: HOST,
+            userAgent: "nikto/2.5",
+            forwardedFor: "203.0.113.7"
+        };
 
         // The pack would refuse this user agent; the skip steps over the pack.
         expect(evaluate({ ...ours, forwardedUri: "/" }, cfg).status).toBe(200);
@@ -691,16 +984,28 @@ describe("injection protection", () => {
         });
 
         expect(
-            evaluate({ wafHeader: sqlOnly, forwardedHost: HOST, forwardedUri: "/p?id=1' or 1=1--" }, cfg).status
+            evaluate(
+                { wafHeader: sqlOnly, forwardedHost: HOST, forwardedUri: "/p?id=1' or 1=1--" },
+                cfg
+            ).status
         ).toBe(403);
         expect(
-            evaluate({ wafHeader: sqlOnly, forwardedHost: HOST, forwardedUri: "/p?q=<script>" }, cfg).status
+            evaluate(
+                { wafHeader: sqlOnly, forwardedHost: HOST, forwardedUri: "/p?q=<script>" },
+                cfg
+            ).status
         ).toBe(200);
         expect(
-            evaluate({ wafHeader: xssOnly, forwardedHost: HOST, forwardedUri: "/p?q=<script>" }, cfg).status
+            evaluate(
+                { wafHeader: xssOnly, forwardedHost: HOST, forwardedUri: "/p?q=<script>" },
+                cfg
+            ).status
         ).toBe(403);
         expect(
-            evaluate({ wafHeader: xssOnly, forwardedHost: HOST, forwardedUri: "/p?id=1' or 1=1--" }, cfg).status
+            evaluate(
+                { wafHeader: xssOnly, forwardedHost: HOST, forwardedUri: "/p?id=1' or 1=1--" },
+                cfg
+            ).status
         ).toBe(200);
     });
 });
@@ -709,7 +1014,10 @@ describe("evaluate - an account Polaris re-decided", () => {
     /** A guard holding a snapshot that says these accounts moved at these times (ms). */
     function withMoved(moved: Record<string, number>): GuardConfig {
         const entries: [string, WafIntelEntry][] = [];
-        return { ...cfg, intel: indexWafIntel(buildWafIntel(entries, NOW * 1000, Object.entries(moved))) };
+        return {
+            ...cfg,
+            intel: indexWafIntel(buildWafIntel(entries, NOW * 1000, Object.entries(moved)))
+        };
     }
 
     /** A token minted at `iat`, carrying membership. */
@@ -761,7 +1069,9 @@ describe("evaluate - an account Polaris re-decided", () => {
         // The age backstop must not reach here: a token good for eight hours would
         // otherwise bounce every half hour, mid-request, on every protected route.
         const old = cookieAt("user-1", NOW - 40 * 60, ["user:user-1"]);
-        expect(evaluate({ wafHeader: plain, forwardedHost: HOST, cookie: old }, cfg)).toEqual({ status: 200 });
+        expect(evaluate({ wafHeader: plain, forwardedHost: HOST, cookie: old }, cfg)).toEqual({
+            status: 200
+        });
     });
 
     it("re-mints an aged membership claim where the rule decides by it", () => {
@@ -775,7 +1085,37 @@ describe("evaluate - an account Polaris re-decided", () => {
         });
         const fresh = cookieAt("user-1", NOW - 60, ["user:user-1", "group:ops"]);
         const aged = cookieAt("user-1", NOW - 40 * 60, ["user:user-1", "group:ops"]);
-        expect(evaluate({ wafHeader, forwardedHost: HOST, cookie: fresh }, cfg)).toEqual({ status: 200 });
+        expect(evaluate({ wafHeader, forwardedHost: HOST, cookie: fresh }, cfg)).toEqual({
+            status: 200
+        });
         expect(evaluate({ wafHeader, forwardedHost: HOST, cookie: aged }, cfg).status).toBe(302);
+    });
+});
+
+describe("evaluate - Polaris's own paths", () => {
+    const pack = (dashboard: boolean) =>
+        encodeGuardRule({
+            deny: [],
+            requireLogin: false,
+            presets: ["cms-probes"],
+            rules: [],
+            ...(dashboard ? { dashboard: true } : {})
+        });
+    const at = (uri: string, dashboard: boolean) =>
+        evaluate({ wafHeader: pack(dashboard), forwardedHost: HOST, forwardedUri: uri }, cfg);
+
+    it("never blocks the dashboard's own Marketplace logo or page", () => {
+        expect(at("/logos/apps/phpmyadmin.svg", true)).toEqual({ status: 200 });
+        expect(at("/apps/marketplace/template-phpmyadmin", true)).toEqual({ status: 200 });
+    });
+
+    it("never blocks a picture, whatever its name, on any route", () => {
+        expect(at("/img/phpmyadmin.png", false)).toEqual({ status: 200 });
+    });
+
+    it("still blocks the probe itself, on the dashboard and elsewhere", () => {
+        expect(at("/phpmyadmin/index.php", true).status).toBe(403);
+        expect(at("/phpmyadmin/", false).status).toBe(403);
+        expect(at("/logos/../phpmyadmin/", true).status).toBe(403);
     });
 });

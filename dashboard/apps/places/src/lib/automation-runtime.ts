@@ -20,16 +20,19 @@ import { prisma } from "@polaris/db";
 import { homeInstall } from "./access";
 import { host } from "@polaris/app-host";
 import { HomeError } from "./home-error";
-import { readsDevices } from "./automation-kinds";
+import { batteryWord, readsDevices } from "./automation-kinds";
 import {
     airQuality,
     airQualityRank,
     airSettings,
     climateSettings,
     filterLife,
+    isAirKind,
     wornFilter
 } from "./device-kinds";
 import { prismaAutomationStore } from "./automation-store";
+import { targetScope } from "./automation-scope";
+import { parseTarget } from "./privacy-kinds";
 import {
     createEngine,
     StepRefusal,
@@ -37,7 +40,7 @@ import {
     type DeviceReadout
 } from "./automation-engine";
 
-const { notify } = host.notificationsDispatch;
+const { deliverAutomationNotice } = host.automationsNotice;
 const { sessionCan } = host.session;
 const { recordAudit } = host.auditService;
 
@@ -55,6 +58,11 @@ export interface ObservedRow {
     readonly doorState: string;
     readonly value: string | null;
     readonly online: boolean;
+    /** Its battery, where it reports one. Absent reads as none. */
+    readonly batteryPercent?: number | null;
+    readonly batteryCritical?: boolean;
+    /** The line set on it, or null/absent for its kind's. */
+    readonly batteryLowPercent?: number | null;
     /** An air conditioner's settings, as stored; anything else for the rest. */
     readonly climate?: unknown;
     /** A purifier's settings and readings, as stored. */
@@ -77,11 +85,14 @@ function figuresOf(air: ReturnType<typeof airSettings>): Record<string, string> 
 }
 
 function readout(row: ObservedRow): DeviceReadout {
-    const air = row.kind === "air" ? airSettings(row.air) : null;
-    const mode =
-        row.kind === "air" ? (air?.mode ?? "") : (climateSettings(row.climate)?.mode ?? "");
+    const air = isAirKind(row.kind) ? airSettings(row.air) : null;
+    const mode = isAirKind(row.kind)
+        ? (air?.mode ?? "")
+        : (climateSettings(row.climate)?.mode ?? "");
     const filter = wornFilter(air)?.state;
     const figures = figuresOf(air);
+    // The reading decides a smoke or leak sensor's line, so it goes in too.
+    const battery = batteryWord({ ...row, reading: row.value ? { value: row.value } : null });
     return {
         id: row.id,
         kind: row.kind,
@@ -92,6 +103,7 @@ function readout(row: ObservedRow): DeviceReadout {
         mode: row.state === "on" ? mode : "",
         ...(filter ? { filter } : {}),
         ...(figures ? { figures } : {}),
+        ...(battery ? { battery } : {}),
         online: row.online
     };
 }
@@ -101,11 +113,34 @@ let engine: AutomationEngine | null = null;
 export function automationEngine(): AutomationEngine {
     engine ??= createEngine({
         now: () => new Date(),
-        store: prismaAutomationStore,
+        // The automations that moved to the central engine still have their
+        // triggers decided here, by the same rules; a firing starts a central run.
+        store: {
+            ...prismaAutomationStore,
+            async enabledAutomations(installedAppId) {
+                const [own, central] = await Promise.all([
+                    prismaAutomationStore.enabledAutomations(installedAppId),
+                    import("./automation-central").then((module) =>
+                        module.centralRecords(installedAppId)
+                    )
+                ]);
+                return [...own, ...central];
+            },
+            async wakeWaiting(deviceId, now) {
+                await prismaAutomationStore.wakeWaiting(deviceId, now);
+                await host.automations.wakeAppWaits("home").catch((error: unknown) => {
+                    console.error("places: central automations could not look again:", error);
+                });
+            }
+        },
+        central: async (automation, firingKey, cause, depth) =>
+            (await import("./automation-central")).fireCentral(automation, firingKey, cause, depth),
+        places: (installedAppId, placeId) => targetScope(installedAppId, placeId),
         devices: {
             async read(installedAppId, deviceId) {
                 const row = await prisma.placeDevice.findFirst({
-                    where: { id: deviceId, installedAppId },
+                    // A gone device is no longer this house's to act on or read.
+                    where: { id: deviceId, installedAppId, goneAt: null },
                     select: {
                         id: true,
                         kind: true,
@@ -115,7 +150,10 @@ export function automationEngine(): AutomationEngine {
                         value: true,
                         climate: true,
                         air: true,
-                        online: true
+                        online: true,
+                        batteryPercent: true,
+                        batteryCritical: true,
+                        batteryLowPercent: true
                     }
                 });
                 return row ? readout(row) : null;
@@ -157,15 +195,24 @@ export function automationEngine(): AutomationEngine {
             }
         },
         mayOperate,
-        async notify(automation, message, runId) {
+        async cameraPrivacy(installedAppId, target, on) {
+            const parsed = parseTarget(target);
+            if (!parsed) return [];
+            const privacy = await import("./privacy");
+            return privacy.switchPrivacy(installedAppId, parsed, on);
+        },
+        async notify(automation, message, runId, delivery) {
             const t = await placesTFor(automation.ownerId);
-            await notify({
+            await deliverAutomationNotice({
                 userId: automation.ownerId,
                 event: "places.automation",
                 title: t("automations.notice.title", { name: automation.name }),
                 body: message,
-                href: automationHref(automation.id),
-                metadata: { automationId: automation.id, runId }
+                href: automation.central
+                    ? `/automations/${automation.central.automationId}`
+                    : automationHref(automation.id),
+                metadata: { automationId: automation.id, runId },
+                delivery
             });
         },
         wake(ms) {
@@ -189,7 +236,7 @@ export function automationEngine(): AutomationEngine {
  * than from a session. An account that is banned, switched off or on its way
  * out operates nothing, whatever its roles still say.
  */
-async function mayOperate(ownerId: string, right: "run" | "control"): Promise<boolean> {
+export async function mayOperate(ownerId: string, right: "run" | "control"): Promise<boolean> {
     const user = await prisma.user.findUnique({
         where: { id: ownerId },
         select: {
@@ -241,13 +288,24 @@ export async function observeDevices(
 export async function tickAutomations(): Promise<void> {
     const install = await homeInstall();
     if (!install) return;
+    // Bring what is still on the Places engine over to the central one; a row
+    // that cannot move keeps running here.
+    await import("./automation-move")
+        .then((module) => module.movePlaceAutomations())
+        .catch((error) => console.error("places: automations could not be moved yet:", error));
     const running = automationEngine();
     const automations = await prismaAutomationStore.enabledAutomations(install.id);
+    // Central runs waiting on a device read it from its row, which the sync keeps current.
+    const centralWaiting = automations.some((automation) => automation.central);
     const pending = await prisma.placeAutomationRun.count({
         where: { status: { in: ["queued", "waiting", "running"] } }
     });
     if (automations.length === 0 && pending === 0) return;
-    if (automations.some((automation) => readsDevices(automation.definition)) || pending > 0) {
+    if (
+        automations.some((automation) => readsDevices(automation.definition)) ||
+        pending > 0 ||
+        centralWaiting
+    ) {
         const devices = await import("./devices");
         await devices.syncDevices(install.id).catch((error) => {
             console.error("places: automations could not read the devices:", error);

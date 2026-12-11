@@ -1,10 +1,9 @@
 /**
  * How a call in a direct message is laid out around a stream.
  *
- * Pinned because it was drawn the other way once: a watched stream sat in a
- * column beside the people, in a band too short to give either of them a usable
- * size. In the band the stream is alone; expanded, the people are a row under
- * it; and asking for the stream by name takes the call whole either way.
+ * A watched stream fills the call with the people in a row under it, from the
+ * moment it starts; asked for by name it has the call alone. Whether the call
+ * has been expanded changes how much of the column that is, not the shape.
  */
 
 import { describe, expect, it } from "vitest";
@@ -12,21 +11,16 @@ import { callBandHeight, directLayout } from "@/app/(app)/chat/call-band";
 
 describe("a stream in a direct message's call", () => {
     it("leaves the people where they are while nothing is watched", () => {
-        expect(directLayout(false, false, false)).toBe("people");
-        expect(directLayout(false, true, false)).toBe("people");
+        expect(directLayout(false, false)).toBe("people");
+        expect(directLayout(false, true)).toBe("people");
     });
 
-    it("is shown alone in the band", () => {
-        expect(directLayout(true, false, false)).toBe("stream");
-        expect(directLayout(true, false, true)).toBe("stream");
+    it("fills the call with the people under it while it is watched", () => {
+        expect(directLayout(true, false)).toBe("stream-over-people");
     });
 
-    it("has the people in a row under it once the call is expanded", () => {
-        expect(directLayout(true, true, false)).toBe("stream-over-people");
-    });
-
-    it("takes the expanded call whole when asked for by name", () => {
-        expect(directLayout(true, true, true)).toBe("stream");
+    it("takes the call alone when asked for by name", () => {
+        expect(directLayout(true, true)).toBe("stream");
     });
 });
 

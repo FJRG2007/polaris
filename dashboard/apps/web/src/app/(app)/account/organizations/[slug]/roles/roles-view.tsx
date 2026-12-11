@@ -17,7 +17,7 @@
  */
 
 import * as core from "@polaris/core";
-import { useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { IdCard, Plus, Trash2 } from "lucide-react";
@@ -25,6 +25,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import type { OrgRoleView } from "@/lib/orgs/role-service";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { HeldPermissionSections } from "@/components/permission-sections";
 import {
     createOrgRoleAction,
     deleteOrgRoleAction,
@@ -37,7 +38,7 @@ import {
     CardBody,
     CardHeader,
     CardTitle,
-    Checkbox,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -45,11 +46,28 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Textarea
+    settingType,
+    Textarea,
+    useResetOnOpen
 } from "@polaris/ui";
 
 /** Everything a role can be given, minus the one every role already has. */
 const GRANTABLE = core.ORG_PERMISSIONS.filter((permission) => permission !== "org.read");
+
+/** An organization permission an installed app brings (`orgPermissionDefs`),
+ *  worded on the server in the reader's language. */
+export interface AppOrgPermissionView {
+    readonly key: string;
+    readonly label: string;
+    readonly area: string;
+}
+
+/** The installed apps' own permissions, drawn after Polaris's, one area per app. */
+const AppPermissions = createContext<readonly AppOrgPermissionView[]>([]);
+
+/** The organization permissions this Polaris lists: those of installed apps and of every
+ *  Polaris. Resolved on the server; a grant outside it is kept, only not drawn. */
+const Listed = createContext<ReadonlySet<string>>(new Set(GRANTABLE));
 
 /** The grantable permissions of each area, in the order the areas were declared.
  *  An area whose only entry was `org.read` disappears rather than being drawn
@@ -63,7 +81,7 @@ const AREAS = core.ORG_PERMISSION_AREAS.map((area) => ({
 
 /** What each permission is called on screen. Core's own labels are the English
  *  source; the keys here are checked against the catalog by the compiler. */
-const PERMISSION_LABELS: Readonly<Record<core.OrgPermission, NamespaceKey<"accountOrgs">>> = {
+const PERMISSION_LABELS: Readonly<Record<core.CoreOrgPermission, NamespaceKey<"accountOrgs">>> = {
     "org.read": "roles.permissions.orgRead",
     "settings.manage": "roles.permissions.settingsManage",
     "activity.read": "roles.permissions.activityRead",
@@ -76,12 +94,7 @@ const PERMISSION_LABELS: Readonly<Record<core.OrgPermission, NamespaceKey<"accou
     "vault.manage": "roles.permissions.vaultManage",
     "drive.manage": "roles.permissions.driveManage",
     "mail.manage": "roles.permissions.mailManage",
-    "crm.companies.edit": "roles.permissions.crmCompaniesEdit",
-    "crm.companies.delete": "roles.permissions.crmCompaniesDelete",
-    "crm.people.edit": "roles.permissions.crmPeopleEdit",
-    "crm.people.delete": "roles.permissions.crmPeopleDelete",
-    "crm.opportunities.edit": "roles.permissions.crmOpportunitiesEdit",
-    "crm.opportunities.delete": "roles.permissions.crmOpportunitiesDelete"
+    "agents.manage": "roles.permissions.agentsManage"
 };
 
 /** The areas the grid is grouped by, by the name core gives them. An area core
@@ -89,8 +102,7 @@ const PERMISSION_LABELS: Readonly<Record<core.OrgPermission, NamespaceKey<"accou
 const AREA_LABELS: Readonly<Record<string, NamespaceKey<"accountOrgs">>> = {
     General: "roles.areas.general",
     People: "roles.areas.people",
-    Work: "roles.areas.work",
-    CRM: "roles.areas.crm"
+    Work: "roles.areas.work"
 };
 
 function sameSet(held: Set<string>, saved: readonly string[]): boolean {
@@ -101,42 +113,55 @@ function sameSet(held: Set<string>, saved: readonly string[]): boolean {
 export function RolesView({
     orgId,
     orgSlug,
-    roles
+    roles,
+    listed,
+    appPermissions = []
 }: {
     orgId: string;
     orgSlug: string;
     roles: OrgRoleView[];
+    listed: readonly string[];
+    /** What the installed apps let a role do, worded for the reader. */
+    appPermissions?: readonly AppOrgPermissionView[];
 }) {
     const t = useTranslations("accountOrgs");
     const [creating, setCreating] = useState(false);
+    const shown = useMemo(
+        () => new Set(listed.filter((permission) => permission !== "org.read")),
+        [listed]
+    );
 
     return (
-        <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-muted-foreground text-sm">
-                    {t.rich("roles.intro", {
-                        people: (chunks) => (
-                            <a
-                                key="people"
-                                href={`/account/organizations/${orgSlug}/people`}
-                                className="hover:text-foreground underline"
-                            >
-                                {chunks}
-                            </a>
-                        )
-                    })}
-                </p>
-                <Button size="sm" onClick={() => setCreating(true)}>
-                    <Plus className="size-4 shrink-0" /> {t("roles.new")}
-                </Button>
+        <Listed.Provider value={shown}>
+            <AppPermissions.Provider value={appPermissions}>
+            <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t.rich("roles.intro", {
+                            people: (chunks) => (
+                                <a
+                                    key="people"
+                                    href={`/account/organizations/${orgSlug}/people`}
+                                    className="hover:text-foreground underline"
+                                >
+                                    {chunks}
+                                </a>
+                            )
+                        })}
+                    </p>
+                    <Button size="sm" onClick={() => setCreating(true)}>
+                        <Plus className="size-4 shrink-0" /> {t("roles.new")}
+                    </Button>
+                </div>
+
+                {roles.map((role) => (
+                    <RoleCard key={role.id} orgId={orgId} role={role} />
+                ))}
+
+                <NewRoleDialog orgId={orgId} open={creating} onOpenChange={setCreating} />
             </div>
-
-            {roles.map((role) => (
-                <RoleCard key={role.id} orgId={orgId} role={role} />
-            ))}
-
-            <NewRoleDialog orgId={orgId} open={creating} onOpenChange={setCreating} />
-        </div>
+            </AppPermissions.Provider>
+        </Listed.Provider>
     );
 }
 
@@ -147,6 +172,10 @@ function RoleCard({ orgId, role }: { orgId: string; role: OrgRoleView }) {
     const [held, setHeld] = useState<Set<string>>(
         () => new Set(role.permissions.filter((permission) => permission !== "org.read"))
     );
+    // Counted over what this instance lists, so an app that is not installed does
+    // not add permissions nobody can see to either number.
+    const listed = useContext(Listed);
+    const shownHeld = [...held].filter((permission) => listed.has(permission)).length;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
 
@@ -175,12 +204,12 @@ function RoleCard({ orgId, role }: { orgId: string; role: OrgRoleView }) {
                         <IdCard className="size-4 shrink-0" />
                         {role.name}
                     </CardTitle>
-                    <span className="text-muted-foreground text-xs">@{role.slug}</span>
+                    <span className={settingType.hint}>@{role.slug}</span>
                     {role.system ? <Badge>{t("roles.builtIn")}</Badge> : null}
                     {role.restricted ? (
                         <Badge variant="neutral">{t("roles.noImplicitAccess")}</Badge>
                     ) : null}
-                    <span className="text-muted-foreground text-xs">
+                    <span className={settingType.hint}>
                         {t("roles.people", { count: role.memberCount })}
                     </span>
                 </div>
@@ -210,27 +239,32 @@ function RoleCard({ orgId, role }: { orgId: string; role: OrgRoleView }) {
             </CardHeader>
             <CardBody className="flex flex-col gap-4">
                 {role.description && (
-                    <p className="text-muted-foreground text-sm">{role.description}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{role.description}</p>
                 )}
                 {locked ? (
-                    <p className="text-muted-foreground text-sm">{t("roles.locked")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("roles.locked")}</p>
                 ) : (
                     <>
-                        <PermissionGrid held={held} disabled={busy} onChange={setHeld} />
+                        <PermissionGrid
+                            held={held}
+                            disabled={busy}
+                            storageKey={`org.roles.${role.id}`}
+                            onChange={setHeld}
+                        />
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-muted-foreground text-xs">
+                            <p className={settingType.hint}>
                                 {role.restricted
-                                    ? held.size === 0
+                                    ? shownHeld === 0
                                         ? t("roles.restrictedNone")
                                         : t("roles.restrictedSome", {
-                                              held: held.size,
-                                              total: GRANTABLE.length
+                                              held: shownHeld,
+                                              total: listed.size
                                           })
-                                    : held.size === 0
+                                    : shownHeld === 0
                                       ? t("roles.plainNone")
                                       : t("roles.plainSome", {
-                                            held: held.size,
-                                            total: GRANTABLE.length
+                                            held: shownHeld,
+                                            total: listed.size
                                         })}
                             </p>
                             <Button
@@ -252,7 +286,7 @@ function RoleCard({ orgId, role }: { orgId: string; role: OrgRoleView }) {
                     </>
                 )}
                 {error && (
-                    <p role="alert" className="text-danger text-sm">
+                    <p role="alert" className={settingType.error}>
                         {error}
                     </p>
                 )}
@@ -265,45 +299,59 @@ function RoleCard({ orgId, role }: { orgId: string; role: OrgRoleView }) {
 function PermissionGrid({
     held,
     disabled,
+    storageKey,
     onChange
 }: {
     held: Set<string>;
     disabled: boolean;
+    storageKey?: string;
     onChange: (next: Set<string>) => void;
 }) {
     const t = useTranslations("accountOrgs");
-    const areaLabel = (area: string) => {
-        const key = AREA_LABELS[area];
-        return key ? t(key) : area;
-    };
+    const listed = useContext(Listed);
+    const fromApps = useContext(AppPermissions);
+    const sections = useMemo(
+        () => [
+            ...AREAS.map(({ area, permissions }) => {
+                const key = AREA_LABELS[area];
+                return {
+                    id: area,
+                    label: key ? t(key) : area,
+                    items: permissions
+                        .filter((permission) => listed.has(permission))
+                        .map((permission) => ({
+                            id: permission,
+                            label: t(PERMISSION_LABELS[permission])
+                        }))
+                };
+            }),
+            // Each installed app's own, under the area its manifest names.
+            ...[...new Set(fromApps.map((permission) => permission.area))].map((area) => ({
+                id: `app:${area}`,
+                label: area,
+                items: fromApps
+                    .filter((permission) => permission.area === area && listed.has(permission.key))
+                    .map((permission) => ({ id: permission.key, label: permission.label }))
+            }))
+        ].filter((section) => section.items.length > 0),
+        [t, listed, fromApps]
+    );
+
     return (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {AREAS.map(({ area, permissions }) => (
-                <div key={area} className="flex flex-col gap-1.5">
-                    <p className="text-muted-foreground text-xs font-medium">{areaLabel(area)}</p>
-                    {permissions.map((permission) => (
-                        <label
-                            key={permission}
-                            className="flex cursor-pointer items-start gap-2 text-sm"
-                        >
-                            <Checkbox
-                                className="mt-0.5"
-                                checked={held.has(permission)}
-                                disabled={disabled}
-                                aria-label={t(PERMISSION_LABELS[permission])}
-                                onChange={(event) => {
-                                    const next = new Set(held);
-                                    if (event.target.checked) next.add(permission);
-                                    else next.delete(permission);
-                                    onChange(next);
-                                }}
-                            />
-                            <span className="min-w-0">{t(PERMISSION_LABELS[permission])}</span>
-                        </label>
-                    ))}
-                </div>
-            ))}
-        </div>
+        <HeldPermissionSections
+            sections={sections}
+            held={held}
+            disabled={disabled}
+            storageKey={storageKey}
+            onToggle={(ids, on) => {
+                const next = new Set(held);
+                for (const id of ids) {
+                    if (on) next.add(id);
+                    else next.delete(id);
+                }
+                onChange(next);
+            }}
+        />
     );
 }
 
@@ -325,6 +373,14 @@ function NewRoleDialog({
     const [held, setHeld] = useState<Set<string>>(new Set());
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    useResetOnOpen(open, () => {
+        setName("");
+        setSlug("");
+        setSlugTouched(false);
+        setDescription("");
+        setHeld(new Set());
+        setError("");
+    });
 
     const parsed = core.orgRoleSchema.safeParse({
         name,
@@ -376,7 +432,7 @@ function NewRoleDialog({
                     }}
                 >
                     <div className="flex flex-wrap gap-3">
-                        <label className="text-muted-foreground flex min-w-40 flex-1 flex-col gap-1 text-xs">
+                        <label className={cn(settingType.hint, "flex min-w-40 flex-1 flex-col gap-1")}>
                             {t("form.name")}
                             <Input
                                 value={name}
@@ -388,7 +444,7 @@ function NewRoleDialog({
                                 }}
                             />
                         </label>
-                        <label className="text-muted-foreground flex min-w-40 flex-1 flex-col gap-1 text-xs">
+                        <label className={cn(settingType.hint, "flex min-w-40 flex-1 flex-col gap-1")}>
                             {t("form.handle")}
                             <Input
                                 value={slug}
@@ -400,7 +456,7 @@ function NewRoleDialog({
                             />
                         </label>
                     </div>
-                    <label className="text-muted-foreground flex flex-col gap-1 text-xs">
+                    <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                         {t("form.description")}
                         <Textarea
                             value={description}
@@ -413,7 +469,7 @@ function NewRoleDialog({
                     {error && (
                         <p
                             role="alert"
-                            className="bg-danger-soft text-danger-ink rounded-md px-3 py-2 text-sm"
+                            className={cn(settingType.body, "bg-danger-soft text-danger-ink rounded-md px-3 py-2")}
                         >
                             {error}
                         </p>

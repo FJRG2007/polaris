@@ -19,7 +19,7 @@
  * - **Hover holds it.** A note that vanished while it was being read would have
  *   to be gone looking for, which is the opposite of the point.
  * - **Its time runs only while somebody can see it.** A note raised while the
- *   tab is hidden - another tab in front, the window minimised or covered -
+ *   tab is hidden - another tab in front, the window minimized or covered -
  *   waits for them to come back. It used to spend its six seconds unseen: a
  *   chime, somebody turning round to look, and nothing on the screen and nothing
  *   in the bell. A window that is on screen but not the one being typed in is
@@ -32,6 +32,10 @@
  * A note can also take an answer (`reply`): a message is answered where it
  * arrived, without going to the conversation. The note stays while the answer is
  * being written, says when it went, and goes.
+ *
+ * A note about a conversation (`conversation`) is drawn the way a phone draws a
+ * message: a face, who and where, the last few lines, and its actions as icons -
+ * see `toast-conversation`. Every other note is drawn as it always was.
  */
 
 import { cn } from "../lib/cn";
@@ -48,13 +52,12 @@ import {
     useState,
     type ReactNode
 } from "react";
-import { useUiStrings } from "../lib/ui-strings";
+import { useNoteState, type Shown } from "./toast-state";
+import { ConversationNote } from "./toast-conversation";
+import { useOverlayRoot } from "../lib/overlay-root";
 
 /** How many are on screen at once. */
 const MOST = 4;
-
-/** How long one stays when it is not being hovered. */
-const LIFE_MS = 6000;
 
 export interface Toast {
     /** Replaces any note already showing under the same key. Defaults to an id
@@ -77,12 +80,50 @@ export interface Toast {
     readonly reply?: ToastReply;
     /** Things done from the note without going anywhere: "Mark as read". */
     readonly actions?: readonly ToastAction[];
+    /** Draws it as a message from a conversation rather than a plain note. */
+    readonly conversation?: ToastConversation;
+    /** Told once the note has gone - dismissed, timed out, pushed off the stack
+     *  or withdrawn - but not when a newer note replaces it under its key. */
+    readonly onGone?: () => void;
+}
+
+/** One line said in the conversation, oldest first in `lines`. */
+export interface ToastLine {
+    readonly id: string;
+    /** Who said it, drawn before the words where the caller wants it named. */
+    readonly author?: string;
+    readonly text: string;
+}
+
+export interface ToastConversation {
+    /** Who wrote the newest line. */
+    readonly sender: string;
+    /** Where it was said: a channel, a group, "Direct message". */
+    readonly where?: string;
+    /** The latest lines, oldest first. The last few are drawn. */
+    readonly lines: readonly ToastLine[];
+    /** How many messages this note stands for, when more than one. */
+    readonly count?: number;
+    /** That count in words, read out and shown on hover. */
+    readonly countLabel?: string;
 }
 
 export interface ToastAction {
     readonly label: string;
     readonly icon?: ReactNode;
     /** Does it; answers why it could not, or null. The note goes once it is done. */
+    readonly run?: () => Promise<string | null>;
+    /**
+     * Several ways of doing it - "Mute" for an hour, a day, for good - offered on
+     * the note itself once the action is pressed, in place of `run`. Shown in
+     * the note rather than in a menu over it, so nothing it draws can be clipped
+     * by the stack or outlive the note.
+     */
+    readonly choices?: readonly ToastChoice[];
+}
+
+export interface ToastChoice {
+    readonly label: string;
     readonly run: () => Promise<string | null>;
 }
 
@@ -91,15 +132,6 @@ export interface ToastReply {
     readonly placeholder: string;
     /** Send it. Answers why it did not go, or null when it did. */
     readonly send: (text: string) => Promise<string | null>;
-}
-
-/** How long a note that sent an answer says so before it goes. */
-const SENT_MS = 1500;
-
-interface Shown extends Toast {
-    readonly id: string;
-    /** Which showing this is: a note replaced under the same key is a new one. */
-    readonly shownAs: number;
 }
 
 interface ToastApi {
@@ -118,21 +150,35 @@ const Context = createContext<ToastApi | null>(null);
 export function ToastProvider({ children }: { children: ReactNode }) {
     const [shown, setShown] = useState<readonly Shown[]>([]);
     const next = useRef(0);
+    // Kept beside the state so that who went can be told outside an updater,
+    // which React may run twice.
+    const latest = useRef<readonly Shown[]>([]);
 
-    const dismiss = useCallback((id: string) => {
-        setShown((current) => current.filter((toast) => toast.id !== id));
+    const replace = useCallback((upcoming: readonly Shown[]) => {
+        const gone = latest.current.filter((one) => !upcoming.some((other) => other.id === one.id));
+        latest.current = upcoming;
+        setShown(upcoming);
+        for (const one of gone) one.onGone?.();
     }, []);
 
-    const show = useCallback((toast: Toast) => {
-        next.current += 1;
-        const id = toast.key ?? `toast-${next.current}`;
-        setShown((current) =>
-            [
-                ...current.filter((one) => one.id !== id),
-                { ...toast, id, shownAs: next.current }
-            ].slice(-MOST)
-        );
-    }, []);
+    const dismiss = useCallback(
+        (id: string) => replace(latest.current.filter((toast) => toast.id !== id)),
+        [replace]
+    );
+
+    const show = useCallback(
+        (toast: Toast) => {
+            next.current += 1;
+            const id = toast.key ?? `toast-${next.current}`;
+            replace(
+                [
+                    ...latest.current.filter((one) => one.id !== id),
+                    { ...toast, id, shownAs: next.current }
+                ].slice(-MOST)
+            );
+        },
+        [replace]
+    );
 
     const api = useMemo(() => ({ show, dismiss }), [show, dismiss]);
 
@@ -169,6 +215,7 @@ function ToastStack({
     onDismiss: (id: string) => void;
 }) {
     const [mounted, setMounted] = useState(false);
+    const root = useOverlayRoot();
     useEffect(() => setMounted(true), []);
 
     // One dismiss per note for as long as it is shown. A new one on every draw
@@ -187,99 +234,43 @@ function ToastStack({
         if (!shown.some((toast) => toast.id === id)) closers.current.delete(id);
     }
 
-    if (!mounted || shown.length === 0 || typeof document === "undefined") return null;
+    if (!mounted || shown.length === 0 || !root) return null;
 
     return createPortal(
-        <div className="pointer-events-none fixed right-4 top-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
-            {shown.map((toast) => (
-                <ToastNote key={toast.id} toast={toast} onDismiss={closerOf(toast.id)} />
-            ))}
+        <div className="pointer-events-none fixed end-[calc(1rem+var(--safe-end))] top-[var(--toast-top)] z-[200] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+            {shown.map((toast) =>
+                toast.conversation ? (
+                    <ConversationNote
+                        key={toast.id}
+                        toast={toast}
+                        conversation={toast.conversation}
+                        onDismiss={closerOf(toast.id)}
+                    />
+                ) : (
+                    <ToastNote key={toast.id} toast={toast} onDismiss={closerOf(toast.id)} />
+                )
+            )}
         </div>,
-        document.body
+        root
     );
 }
 
-/** Whether somebody can see this tab: the browser draws it. Not whether it
- *  has the keyboard - a window on a second screen is read without being clicked. */
-function seenNow(): boolean {
-    if (typeof document === "undefined") return true;
-    return document.visibilityState === "visible";
-}
-
-/** Whether the tab is being looked at, kept current. */
-function useSeen(): boolean {
-    const [seen, setSeen] = useState(seenNow);
-    useEffect(() => {
-        const update = () => setSeen(seenNow());
-        update();
-        document.addEventListener("visibilitychange", update);
-        return () => document.removeEventListener("visibilitychange", update);
-    }, []);
-    return seen;
-}
-
 function ToastNote({ toast, onDismiss }: { toast: Shown; onDismiss: () => void }) {
-    const words = useUiStrings();
-    const [held, setHeld] = useState(false);
-    /** The answer being written on it: null while nobody has asked to. */
-    const [answer, setAnswer] = useState<string | null>(null);
-    const [sending, setSending] = useState(false);
-    const [sent, setSent] = useState(false);
-    const [problem, setProblem] = useState<string | null>(null);
-    /** The action under way, by label. */
-    const [acting, setActing] = useState<string | null>(null);
-    const seen = useSeen();
-    const life = toast.life ?? LIFE_MS;
-    // Writing an answer holds the note like a pointer over it does: it must not
-    // go in the middle of a sentence.
-    const writing = answer !== null || sending || acting !== null;
-    // A note replaced while it said "Sent" is about something new, which has not
-    // been answered; an answer half written or on its way is kept.
-    const showing = useRef(toast.shownAs);
-    showing.current = toast.shownAs;
-    useEffect(() => setSent(false), [toast.shownAs]);
-
-    useEffect(() => {
-        if (!sent) return;
-        const timer = setTimeout(onDismiss, SENT_MS);
-        return () => clearTimeout(timer);
-    }, [sent, onDismiss]);
-
-    const send = async () => {
-        const text = (answer ?? "").trim();
-        if (!toast.reply || text.length === 0 || sending) return;
-        setSending(true);
-        setProblem(null);
-        const sentFrom = showing.current;
-        const refused = await toast.reply.send(text).catch(() => words.couldNotSend);
-        setSending(false);
-        if (refused) {
-            setProblem(refused);
-            return;
-        }
-        setAnswer(null);
-        if (showing.current === sentFrom) setSent(true);
-    };
-
-    const act = async (action: ToastAction) => {
-        if (acting) return;
-        const actedFrom = showing.current;
-        setActing(action.label);
-        setProblem(null);
-        const refused = await action.run().catch(() => words.didNotWork);
-        setActing(null);
-        if (showing.current !== actedFrom) return;
-        if (refused) setProblem(refused);
-        else onDismiss();
-    };
-
-    useEffect(() => {
-        if (held || writing || sent || !seen || life <= 0) return;
-        const timer = setTimeout(onDismiss, life);
-        return () => clearTimeout(timer);
-        // Re-armed when the pointer leaves, which is what "hover holds it" is,
-        // and when somebody comes back to the tab, which is when they can read it.
-    }, [held, writing, sent, seen, life, onDismiss, toast.shownAs]);
+    const {
+        words,
+        setHeld,
+        answer,
+        setAnswer,
+        sending,
+        sent,
+        problem,
+        setProblem,
+        acting,
+        choosing,
+        setChoosing,
+        send,
+        act
+    } = useNoteState(toast, onDismiss);
 
     const pressable = Boolean(toast.onPress);
 
@@ -321,7 +312,41 @@ function ToastNote({ toast, onDismiss }: { toast: Shown; onDismiss: () => void }
                     // what the note points at.
                     <span className="mt-2 block" onClick={(event) => event.stopPropagation()}>
                         {sent ? (
-                            <span className="block text-xs text-muted-foreground">{words.sent}</span>
+                            <span className="block text-xs text-muted-foreground">
+                                {words.sent}
+                            </span>
+                        ) : choosing ? (
+                            <span className="flex flex-wrap items-center gap-1">
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs font-medium text-foreground">
+                                    {choosing.icon}
+                                    {choosing.label}
+                                </span>
+                                {choosing.choices?.map((choice) => (
+                                    <button
+                                        key={choice.label}
+                                        type="button"
+                                        onClick={() => void act(choice)}
+                                        disabled={acting !== null}
+                                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground disabled:opacity-50"
+                                    >
+                                        {acting === choice.label ? (
+                                            <Loader2 className="size-3.5 animate-spin" />
+                                        ) : null}
+                                        {choice.label}
+                                    </button>
+                                ))}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setChoosing(null);
+                                        setProblem(null);
+                                    }}
+                                    disabled={acting !== null}
+                                    className="inline-flex items-center rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground disabled:opacity-50"
+                                >
+                                    {words.cancel}
+                                </button>
+                            </span>
                         ) : answer === null || !toast.reply ? (
                             <span className="flex flex-wrap items-center gap-1">
                                 {toast.reply ? (
@@ -339,7 +364,11 @@ function ToastNote({ toast, onDismiss }: { toast: Shown; onDismiss: () => void }
                                     <button
                                         key={action.label}
                                         type="button"
-                                        onClick={() => void act(action)}
+                                        onClick={() =>
+                                            action.choices?.length
+                                                ? setChoosing(action)
+                                                : void act(action)
+                                        }
                                         disabled={acting !== null}
                                         className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground disabled:opacity-50"
                                     >

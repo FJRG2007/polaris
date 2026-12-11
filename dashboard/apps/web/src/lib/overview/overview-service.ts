@@ -15,7 +15,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import { INSTALLED_BASE } from "@/lib/apps";
+import { GAME_SERVERS_BASE } from "@/lib/apps";
 import { sessionCanAny } from "@/lib/session";
 import { shelfScope } from "@/lib/tasks/access";
 import type { SessionUser } from "@/lib/session";
@@ -25,10 +25,14 @@ import { listUserActivity } from "@/lib/audit-service";
 import { listUserSessions } from "@/lib/session-directory";
 import { listRecentAlarmEvents } from "@/lib/watch-service";
 import type { MyWorkTask } from "@/lib/tasks/report-service";
+import type { StatusView } from "@/lib/tasks/space-service";
+import { listStatusesFor } from "@/lib/tasks/space-service";
 import type { MetricSubjectType } from "@/lib/metrics-shared";
 import { gameServerSummaries, upcomingEventsFor } from "@/lib/app-extensions/registry";
 import type { UpcomingEvent } from "@/lib/app-extensions/types";
 import { getWatchOverview } from "@/lib/watch-overview-service";
+import { dnsBlockerSummary, type DnsBlockerSummary } from "@/lib/dns-blocker/insights";
+import { unreadCounts, unreadInboxPreview, type MailInboxPreview } from "@/lib/mailbox/views";
 import { inFlightDeployments, listProjects } from "@/lib/deploy-service";
 import { myUrgentTasks, myWorkCounts } from "@/lib/tasks/report-service";
 import { HOST_CONNECTION_PREFIX, listAccessibleConnections } from "@/lib/storage-service";
@@ -88,6 +92,9 @@ export interface OverviewTasks {
     /** The work itself, most pressing first. Counts alone say how much there is
      *  and nothing about what it is, which is not a reason to open anything. */
     rows: MyWorkTask[];
+    /** Each listed task's space's statuses, by space, for moving a task on from
+     *  the card with the same states Tasks offers. */
+    statuses: Record<string, StatusView[]>;
 }
 
 export interface OverviewStorageEntry {
@@ -119,13 +126,15 @@ export interface OverviewGameServer {
     id: string;
     name: string;
     /** Which game it plays, so the row can carry that game's own mark. Null for
-     *  an install no game in the catalogue claims. */
+     *  an install no game in the catalog claims. */
     game: string | null;
     /** The game it plays and the machine it runs on, as one line. */
     detail: string;
     running: boolean;
     /** How many players it was built for, null when the install never said. */
     slots: number | null;
+    /** Who is on it at the last reading, null when nobody could tell. */
+    online: number | null;
     href: string;
 }
 
@@ -156,6 +165,20 @@ export interface OverviewData {
     activity?: OverviewActivityEntry[] | null;
     games?: OverviewGames | null;
     calendar?: OverviewCalendar | null;
+    dnsBlocker?: OverviewDnsBlocker | null;
+    mail?: OverviewMail | null;
+}
+
+/** The reader's own inboxes: how much is unread, and the newest of it. */
+export interface OverviewMail {
+    unread: number;
+    messages: (MailInboxPreview & { href: string })[];
+}
+
+/** The network's network filter today. `today` is null while its DNS server is not
+ *  running, which is a state of its own rather than a failed read. */
+export interface OverviewDnsBlocker {
+    today: DnsBlockerSummary | null;
 }
 
 /** The next events in the reader's calendars. */
@@ -174,7 +197,9 @@ const SERVER_WIDGETS = [
     "sessions",
     "activity",
     "games",
-    "calendar"
+    "calendar",
+    "dnsBlocker",
+    "mail"
 ] as const;
 
 type ServerWidgetId = (typeof SERVER_WIDGETS)[number];
@@ -201,14 +226,15 @@ export async function getOverviewData(
     const asked = new Set(wanted.filter(isServerOverviewWidget));
     if (asked.size === 0) return {};
 
-    const [canDeploy, canTasks, canDrive, canGames, canCalendar] = await Promise.all([
+    const [canDeploy, canTasks, canDrive, canGames, canCalendar, canMail] = await Promise.all([
         asked.has("services") || asked.has("usage") || asked.has("alarms")
             ? sessionCanAny(user, "deploy.read")
             : Promise.resolve(false),
         asked.has("tasks") ? sessionCanAny(user, "tasks.read") : Promise.resolve(false),
         asked.has("storage") ? sessionCanAny(user, "drive.read") : Promise.resolve(false),
         asked.has("games") ? sessionCanAny(user, "games.read") : Promise.resolve(false),
-        asked.has("calendar") ? sessionCanAny(user, "calendar.use") : Promise.resolve(false)
+        asked.has("calendar") ? sessionCanAny(user, "calendar.use") : Promise.resolve(false),
+        asked.has("mail") ? sessionCanAny(user, "mail.use") : Promise.resolve(false)
     ]);
 
     // Services, usage and alarms all come out of the same monitoring read, so
@@ -218,38 +244,70 @@ export async function getOverviewData(
             ? card(() => getWatchOverview(user.id))
             : null;
 
-    const [services, monitoring, events, tasks, storage, sessions, activity, games, calendar] =
-        await Promise.all([
-            asked.has("services") && canDeploy
-                ? card(() => deployedServices(user))
-                : Promise.resolve(undefined),
-            watch ?? Promise.resolve(undefined),
-            asked.has("alarms") && canDeploy
-                ? card(() => listRecentAlarmEvents(user.id, CARD_ROWS))
-                : Promise.resolve(undefined),
-            asked.has("tasks") && canTasks
-                ? card(() => assignedWork(user))
-                : Promise.resolve(undefined),
-            asked.has("storage") && canDrive
-                ? card(() => storageUsage(user.id))
-                : Promise.resolve(undefined),
-            // The account's own two, which ask for no permission: everybody may read
-            // where their account is open and what was done with it.
-            asked.has("sessions") ? card(() => openSessions(user)) : Promise.resolve(undefined),
-            asked.has("activity")
-                ? card(() => recentActivity(user.id))
-                : Promise.resolve(undefined),
-            asked.has("games") && canGames
-                ? card(() => gameServers(user.id))
-                : Promise.resolve(undefined),
-            asked.has("calendar") && canCalendar
-                ? card(async () => {
-                      const upcoming = await upcomingEventsFor(user.id, CARD_ROWS);
-                      if (!upcoming) throw new Error("No installed app keeps calendars");
-                      return { events: upcoming };
-                  })
-                : Promise.resolve(undefined)
-        ]);
+    // The network filter answers every device's lookups, so its screen is for
+    // administrators only, and so is its card: the same check as the app.
+    const canDnsBlocker = asked.has("dnsBlocker") && user.isAdmin;
+
+    const [
+        services,
+        monitoring,
+        events,
+        tasks,
+        storage,
+        sessions,
+        activity,
+        games,
+        calendar,
+        dnsBlocker,
+        mail
+    ] = await Promise.all([
+        asked.has("services") && canDeploy
+            ? card(() => deployedServices(user))
+            : Promise.resolve(undefined),
+        watch ?? Promise.resolve(undefined),
+        asked.has("alarms") && canDeploy
+            ? card(() => listRecentAlarmEvents(user.id, CARD_ROWS))
+            : Promise.resolve(undefined),
+        asked.has("tasks") && canTasks
+            ? card(() => assignedWork(user))
+            : Promise.resolve(undefined),
+        asked.has("storage") && canDrive
+            ? card(() => storageUsage(user.id))
+            : Promise.resolve(undefined),
+        // The account's own two, which ask for no permission: everybody may read
+        // where their account is open and what was done with it.
+        asked.has("sessions") ? card(() => openSessions(user)) : Promise.resolve(undefined),
+        asked.has("activity") ? card(() => recentActivity(user.id)) : Promise.resolve(undefined),
+        asked.has("games") && canGames
+            ? card(() => gameServers(user.id))
+            : Promise.resolve(undefined),
+        asked.has("calendar") && canCalendar
+            ? card(async () => {
+                  const upcoming = await upcomingEventsFor(user.id, CARD_ROWS);
+                  if (!upcoming) throw new Error("No installed app keeps calendars");
+                  return { events: upcoming };
+              })
+            : Promise.resolve(undefined),
+        canDnsBlocker
+            ? card(async () => ({ today: await dnsBlockerSummary() }))
+            : Promise.resolve(undefined),
+        asked.has("mail") && canMail
+            ? card(async (): Promise<OverviewMail> => {
+                  // The count the badge shows, and the newest of what it counts.
+                  const [counts, messages] = await Promise.all([
+                      unreadCounts(user.id, null),
+                      unreadInboxPreview(user.id, CARD_ROWS)
+                  ]);
+                  return {
+                      unread: counts.total,
+                      messages: messages.map((message) => ({
+                          ...message,
+                          href: `/mail/t/${message.threadId}`
+                      }))
+                  };
+              })
+            : Promise.resolve(undefined)
+    ]);
 
     const data: OverviewData = {};
     if (asked.has("services")) data.services = canDeploy ? (services ?? null) : null;
@@ -287,6 +345,8 @@ export async function getOverviewData(
     if (asked.has("activity")) data.activity = activity ?? null;
     if (asked.has("games")) data.games = canGames ? (games ?? null) : null;
     if (asked.has("calendar")) data.calendar = canCalendar ? (calendar ?? null) : null;
+    if (asked.has("dnsBlocker")) data.dnsBlocker = canDnsBlocker ? (dnsBlocker ?? null) : null;
+    if (asked.has("mail")) data.mail = canMail ? (mail ?? null) : null;
     return data;
 }
 
@@ -305,7 +365,7 @@ async function gameServers(userId: string): Promise<OverviewGames> {
         id: server.id,
         name: server.name,
         game: server.game,
-        // The game is named in the mark beside the row when the catalogue knows
+        // The game is named in the mark beside the row when the catalog knows
         // it, so what is left to say is where it runs; a row whose game nothing
         // claims keeps the name, because then the mark is a dot.
         detail: [server.game ? null : server.catalogName, server.serverName]
@@ -313,7 +373,8 @@ async function gameServers(userId: string): Promise<OverviewGames> {
             .join(" - "),
         running: server.running,
         slots: server.slots,
-        href: `${INSTALLED_BASE}/${server.id}`
+        online: server.online ?? null,
+        href: `${GAME_SERVERS_BASE}/${server.id}`
     }));
     return {
         running: rows.filter((row) => row.running).length,
@@ -367,7 +428,7 @@ async function recentActivity(userId: string): Promise<OverviewActivityEntry[]> 
 /**
  * The deploy applications that are really something else wearing a container.
  *
- * An installed app - a game server, anything from the catalogue - is backed by a
+ * An installed app - a game server, anything from the catalog - is backed by a
  * Deploy application, so it is deployed in the literal sense and would be counted
  * and listed as a service on top of appearing on its own card and its own screen.
  * One thing, in two lists, under two names. It belongs to whatever installed it,
@@ -460,7 +521,9 @@ async function assignedWork(user: SessionUser): Promise<OverviewTasks> {
         myWorkCounts(user.id, scope),
         myUrgentTasks(user.id, scope, CARD_ROWS)
     ]);
-    return { ...counts, rows };
+    // One read for every space the rows are in, rather than one per space.
+    const statuses = await listStatusesFor([...new Set(rows.map((row) => row.spaceId))]);
+    return { ...counts, rows, statuses };
 }
 
 /**
@@ -489,7 +552,7 @@ async function storageUsage(userId: string): Promise<OverviewStorageEntry[]> {
                     usedBytes: sample?.diskUsedBytes == null ? null : Number(sample.diskUsedBytes),
                     totalBytes:
                         sample?.diskTotalBytes == null ? null : Number(sample.diskTotalBytes),
-                    href: `/drive/overview#${connection.id}`
+                    href: `/drive?c=${encodeURIComponent(connection.id)}`
                 };
             })
             // A device that has never reported usage has nothing to draw, and a row of

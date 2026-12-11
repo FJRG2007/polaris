@@ -167,7 +167,7 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 
 /**
  * Ask every provider the caller may use, in parallel, and rank what they
- * found. `tools` is the catalogue the caller sees: a next step naming a tool
+ * found. `tools` is the catalog the caller sees: a next step naming a tool
  * that is not on it, or one the caller lacks the scope for, is left off - a
  * model is never pointed at a call it would be refused.
  */

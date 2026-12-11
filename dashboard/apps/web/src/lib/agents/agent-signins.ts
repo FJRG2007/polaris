@@ -23,7 +23,8 @@
  */
 
 import * as core from "@polaris/core";
-import { MODEL_PROVIDERS } from "@/lib/agents/agent-providers";
+import { modelProviders } from "@/lib/agents/agent-providers";
+import { hasScreenToken } from "@/lib/agents/signin-screen";
 
 /**
  * The prefix every sign-in row's `provider` column carries.
@@ -62,19 +63,17 @@ export function signinEnv(slug: string): string | null {
 /**
  * Variables a session is handed without anybody linking anything.
  *
- * `GH_TOKEN` is the interesting one: every session is checked out with a GitHub
- * App installation token which is exported under that name for the agent's own
- * git and GitHub tools, so the one tool that signs in with it - Copilot CLI - is
- * already signed in by the time it starts. Asking somebody to link a GitHub
- * account for it would be asking for something they already gave.
+ * None any more: the GitHub installation token is no longer exported to the
+ * agent as `GH_TOKEN` (see `gitCredentialScript`), so a tool that signs in with
+ * a GitHub token - Copilot CLI - is asked for one like any other credential.
  */
-const SUPPLIED_BY_THE_SESSION = new Set(["GH_TOKEN", "GITHUB_TOKEN"]);
+const SUPPLIED_BY_THE_SESSION = new Set<string>();
 
 /** Variables the model key store already fills, from the providers a person may
  *  hold a key for. Derived rather than restated: a provider added there stops
  *  being asked for here on the same commit. */
 function servedByModelKeys(): Set<string> {
-    return new Set(MODEL_PROVIDERS.map((provider) => provider.envVar));
+    return new Set(modelProviders().map((provider) => provider.envVar));
 }
 
 /** One credential somebody can link, and the tools it would sign in. */
@@ -85,19 +84,34 @@ export interface AgentSignin {
     readonly url: string;
     readonly howto: string | null;
     readonly subscription: boolean;
-    /** Which catalogued tools this one signs in. Carries the id as well as the
+    /** Where the tool keeps this login in its home, relative to it, when it is
+     *  a file the tool writes rather than a value to copy off the screen. */
+    readonly file: string | null;
+    /** The login prints this credential as its result, so Polaris reads it off
+     *  the screen and keeps it without anybody copying it. */
+    readonly onScreen: boolean;
+    /** Which cataloged tools this one signs in. Carries the id as well as the
      *  label so a screen can draw the tool's mark without matching on words. */
     readonly serves: readonly { readonly id: string; readonly label: string }[];
+    /** The login stays in the sessions' home and nothing is stored for it. */
+    readonly home?: boolean;
+    /** The vendor documents a sign-out Polaris can run in that home. */
+    readonly signout?: boolean;
+    /** A home login the tool can hold only one of at a time. */
+    readonly single?: boolean;
+    /** Kept in a data folder of the account's own (`account-folders.ts`): the
+     *  login lands in that folder and the row stores which folder it is. */
+    readonly folder?: boolean;
 }
 
 /**
  * Every credential that has no home but this one.
  *
- * Subtraction, as above: the catalogue names what each tool reads, the model key
+ * Subtraction, as above: the catalog names what each tool reads, the model key
  * store already answers for its own providers, and the session already answers
  * for GitHub. Whatever is left over is what a person would otherwise have no way
  * at all to give Polaris - and every one of them arrived here by a tool being
- * added to the catalogue rather than by anybody maintaining a second list.
+ * added to the catalog rather than by anybody maintaining a second list.
  */
 export function agentSignins(): AgentSignin[] {
     const served = servedByModelKeys();
@@ -120,7 +134,10 @@ export function agentSignins(): AgentSignin[] {
                 url: credential.url,
                 howto: credential.howto,
                 subscription: credential.subscription,
-                serves: [{ id: cli.id, label: cli.label }]
+                file: credential.file ?? null,
+                onScreen: hasScreenToken(credential.env),
+                serves: [{ id: cli.id, label: cli.label }],
+                ...(credential.dir ? { folder: true } : {})
             });
         }
     }
@@ -128,17 +145,17 @@ export function agentSignins(): AgentSignin[] {
 }
 
 /** Whether a slug names a sign-in somebody may store NOW. What the write path
- *  asks: a variable no catalogued tool reads is not one to start holding. */
+ *  asks: a variable no cataloged tool reads is not one to start holding. */
 export function isSigninSlug(slug: string): boolean {
     return agentSignins().some((signin) => signin.slug === slug);
 }
 
 /**
- * Whether a stored row IS a sign-in, whatever the catalogue says today.
+ * Whether a stored row IS a sign-in, whatever the catalog says today.
  *
  * The reading question rather than the writing one, and they have to be
- * different. A tool leaving the catalogue leaves its rows behind, and a listing
- * that asked `isSigninSlug` would stop recognising them - which would not lose
+ * different. A tool leaving the catalog leaves its rows behind, and a listing
+ * that asked `isSigninSlug` would stop recognizing them - which would not lose
  * them, it would show them on the provider table as a credential for a provider
  * that does not exist. The prefix is what a row is, and it never changes.
  */
@@ -197,8 +214,10 @@ export function signinProviderRows(): Array<{
     isGateway: boolean;
     checkable: boolean;
     freeTier: null;
+    logo?: string;
 }> {
     return agentSignins().map((signin) => ({
+        ...(signin.serves[0] ? { logo: signin.serves[0].id } : {}),
         slug: signin.slug,
         name: signin.label,
         // What somebody types looking for it is the tool's name, not the

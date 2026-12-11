@@ -45,6 +45,9 @@
         "search": "Buscar por nombre",
         "searchLabel": "Buscar documentos",
         "sortLabel": "Cómo ordenarlos",
+        "layoutLabel": "Ver como",
+        "layoutGrid": "Vista en cuadrícula",
+        "layoutList": "Lista",
         "unstarred": "Desmarcado",
         "starred": "Marcado",
         "archived": "Archivado",
@@ -110,7 +113,9 @@
     "docEditor": {
         "opening": "Abriendo",
         "saving": "Guardando",
-        "thatDidNotSaveYour": "No se guardó. Tu trabajo sigue en pantalla - revisa tu conexión."
+        "thatDidNotSaveYour": "No se guardó. Tu trabajo sigue en pantalla - revisa tu conexión.",
+        "offline": "Guardado en este dispositivo. Se envía al volver Polaris.",
+        "retry": "Reintentar"
     },
     "export": {
         "thatCouldNotBeMade": "No se pudo generar. Vuelve a intentarlo en un momento.",
@@ -158,6 +163,7 @@
         "checkedOn": "Comprobado el {date}"
     },
     "links": {
+        "openings": "Cuántas aperturas",
         "theLinkIsOnYour": "El enlace está en tu portapapeles.",
         "copyItFromTheBox": "Cópialo del cuadro de arriba.",
         "thatLinkCouldNotBe": "No se pudo crear el enlace.",
@@ -172,9 +178,6 @@
         "copyItNowItIs": "Cópialo ahora. No se vuelve a mostrar solo, aunque puedes pedirlo.",
         "copy": "Copiar",
         "whatItLetsThemDo": "Qué les deja hacer",
-        "askForAPassword": "Pedir contraseña",
-        "whatTheyWillHaveTo": "Lo que tendrán que escribir",
-        "stopWorkingOnOptional": "Deja de funcionar el (opcional)",
         "whatItIsForOnly": "Para qué es (solo lo ves tú)",
         "theDesignReviewWithAcme": "La revisión de diseño con Acme",
         "cancel": "Cancelar",
@@ -550,7 +553,7 @@
             "failed": "No se pudo vincular Google Drive. Reintenta."
         },
         "errors": {
-            "no-client": "Google aún no está conectado a este Polaris. Un admin puede añadirlo en Integraciones.",
+            "no-client": "Google Drive aún no está listo aquí. Pídeselo a un admin.",
             "no-account": "Esa cuenta de Google ya no está vinculada. Vincúlala otra vez.",
             "relink": "Google pide que vuelvas a vincular la cuenta para compartir archivos de Drive.",
             "not-supported": "Aquí solo se abren y guardan Docs y Sheets de Google.",
@@ -558,7 +561,7 @@
             "not-found": "Ese archivo ya no está, o esta cuenta no puede verlo.",
             "denied": "Google lo rechazó. Revisa que el archivo esté compartido con esta cuenta.",
             "failed": "Google no respondió. Reintenta en un momento.",
-            "api-off": "La API de Google Drive está apagada en el proyecto de Google de Polaris. Un admin puede activarla en Integraciones.",
+            "api-off": "Google Drive no está disponible aquí ahora. Ya se ha avisado a un admin.",
             "busy": "Google está ocupado ahora. Reintenta en un minuto."
         }
     },

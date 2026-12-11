@@ -28,6 +28,13 @@ import { translate } from "@/lib/i18n/translate";
 import { getUserLocale } from "@/lib/i18n/locale-service";
 import type { Locale } from "@polaris/core";
 import { TaskRefusal } from "./refusal";
+import {
+    LINK_GUARD_FIELDS,
+    readAddressRules,
+    readLinkGuards,
+    type LinkGuardsView
+} from "@/lib/link-guards";
+import { linkLimitColumns } from "@/lib/link-limits";
 
 /** A task's public link as its owner sees it. */
 export interface TaskShareView {
@@ -36,7 +43,28 @@ export interface TaskShareView {
     /** How often the link has been opened, so a dead link reads as dead. */
     readonly views: number;
     readonly createdAt: string;
+    readonly hasPassword: boolean;
+    readonly expiresAt: string | null;
+    readonly maxViews: number | null;
+    readonly allowedCidrs: string[];
+    readonly allowedCountries: string[];
+    readonly allowedContinents: string[];
+    readonly guards: LinkGuardsView;
 }
+
+const SHARE_FIELDS = {
+    token: true,
+    showComments: true,
+    views: true,
+    createdAt: true,
+    passwordHash: true,
+    expiresAt: true,
+    maxViews: true,
+    allowedCidrs: true,
+    allowedCountries: true,
+    allowedContinents: true,
+    ...LINK_GUARD_FIELDS
+} as const;
 
 /** The link to the task inside Polaris. Only resolves for people with access,
  *  which is exactly what makes it the safe one to paste internally. */
@@ -53,19 +81,39 @@ async function toShareView(share: {
     showComments: boolean;
     views: number;
     createdAt: Date;
+    passwordHash: string | null;
+    expiresAt: Date | null;
+    maxViews: number | null;
+    allowedCidrs: string;
+    allowedCountries: string;
+    allowedContinents: string;
+    startsAt: Date | null;
+    requireLogin: boolean;
+    allowedUsers: string;
+    linkSchedule: string;
 }): Promise<TaskShareView> {
     return {
         url: await publicUrl(share.token),
         showComments: share.showComments,
         views: share.views,
-        createdAt: share.createdAt.toISOString()
+        createdAt: share.createdAt.toISOString(),
+        hasPassword: Boolean(share.passwordHash),
+        expiresAt: share.expiresAt?.toISOString() ?? null,
+        maxViews: share.maxViews,
+        ...readAddressRules(share),
+        guards: readLinkGuards(share)
     };
+}
+
+/** The columns a saved set of limits writes; none when no limits were sent. */
+async function limitColumns(limits: core.TaskShareInput["limits"]) {
+    return limits ? linkLimitColumns(limits) : {};
 }
 
 export async function getTaskShare(taskId: string): Promise<TaskShareView | null> {
     const share = await prisma.taskShare.findUnique({
         where: { taskId },
-        select: { token: true, showComments: true, views: true, createdAt: true }
+        select: SHARE_FIELDS
     });
     return share ? toShareView(share) : null;
 }
@@ -83,16 +131,18 @@ export async function setTaskShare(
         await prisma.taskShare.deleteMany({ where: { taskId: input.taskId } });
         return null;
     }
+    const limits = await limitColumns(input.limits);
     const share = await prisma.taskShare.upsert({
         where: { taskId: input.taskId },
-        update: { showComments: input.showComments },
+        update: { showComments: input.showComments, ...limits },
         create: {
             taskId: input.taskId,
             token: generateToken(),
             showComments: input.showComments,
-            createdById: actorId
+            createdById: actorId,
+            ...limits
         },
-        select: { token: true, showComments: true, views: true, createdAt: true }
+        select: SHARE_FIELDS
     });
     return toShareView(share);
 }
@@ -128,7 +178,8 @@ export interface PublicTaskView {
         readonly items: { readonly name: string; readonly done: boolean }[];
     }[];
     /** Present only when the sharer chose to include the discussion. */
-    readonly comments: { readonly author: string; readonly body: string; readonly createdAt: string }[] | null;
+    readonly comments:
+        { readonly author: string; readonly body: string; readonly createdAt: string }[] | null;
     readonly createdAt: string;
     readonly updatedAt: string;
 }
@@ -139,65 +190,55 @@ function finishedStatus(type: string | undefined): boolean {
     return type ? core.isFinishedStatus(type as core.TaskStatusType) : false;
 }
 
-/**
- * Resolve a public link. Counts the view before returning, so an owner can tell
- * whether the link they sent was ever opened. An unknown token and a link that
- * was turned off are the same answer: null, which the page renders identically
- * so the URL cannot be used to test which tokens exist.
- */
-export async function getPublicTask(token: string): Promise<PublicTaskView | null> {
-    const share = await prisma.taskShare.findUnique({
-        where: { token },
+const TASK_VIEW_SELECT = {
+    id: true,
+    number: true,
+    name: true,
+    description: true,
+    priority: true,
+    startDate: true,
+    dueDate: true,
+    timed: true,
+    points: true,
+    createdAt: true,
+    updatedAt: true,
+    space: { select: { prefix: true } },
+    status: PUBLIC_STATUS,
+    assignees: { select: { user: { select: { name: true } } } },
+    tags: { select: { tag: { select: { name: true, color: true } } } },
+    subtasks: {
+        where: { archived: false },
+        orderBy: { order: "asc" },
+        select: { name: true, status: PUBLIC_STATUS }
+    },
+    checklists: {
+        orderBy: { order: "asc" },
         select: {
-            id: true,
-            showComments: true,
-            task: {
-                select: {
-                    id: true,
-                    number: true,
-                    name: true,
-                    description: true,
-                    priority: true,
-                    startDate: true,
-                    dueDate: true,
-                    timed: true,
-                    points: true,
-                    createdAt: true,
-                    updatedAt: true,
-                    space: { select: { prefix: true } },
-                    status: PUBLIC_STATUS,
-                    assignees: { select: { user: { select: { name: true } } } },
-                    tags: { select: { tag: { select: { name: true, color: true } } } },
-                    subtasks: {
-                        where: { archived: false },
-                        orderBy: { order: "asc" },
-                        select: { name: true, status: PUBLIC_STATUS }
-                    },
-                    checklists: {
-                        orderBy: { order: "asc" },
-                        select: {
-                            name: true,
-                            items: { orderBy: { order: "asc" }, select: { name: true, done: true } }
-                        }
-                    }
-                }
-            }
+            name: true,
+            items: { orderBy: { order: "asc" }, select: { name: true, done: true } }
         }
+    }
+} as const;
+
+type TaskViewRecord = NonNullable<Awaited<ReturnType<typeof readTaskView>>>;
+
+function readTaskView(taskId: string) {
+    return prisma.task.findUnique({ where: { id: taskId }, select: TASK_VIEW_SELECT });
+}
+
+function taskComments(taskId: string) {
+    return prisma.comment.findMany({
+        where: { subjectType: "task", subjectId: taskId },
+        orderBy: { createdAt: "asc" },
+        take: 200,
+        select: { body: true, createdAt: true, user: { select: { name: true } } }
     });
-    if (!share) return null;
+}
 
-    const task = share.task;
-    const comments = share.showComments
-        ? await prisma.comment.findMany({
-              where: { subjectType: "task", subjectId: task.id },
-              orderBy: { createdAt: "asc" },
-              take: 200,
-              select: { body: true, createdAt: true, user: { select: { name: true } } }
-          })
-        : null;
-
-    await prisma.taskShare.update({ where: { id: share.id }, data: { views: { increment: 1 } } });
-
+function toPublicView(
+    task: TaskViewRecord,
+    comments: Awaited<ReturnType<typeof taskComments>> | null
+): PublicTaskView {
     return {
         reference: core.taskReference(task.space.prefix, task.number),
         name: task.name,
@@ -230,6 +271,57 @@ export async function getPublicTask(token: string): Promise<PublicTaskView | nul
     };
 }
 
+/**
+ * One task shared with this account (`task.task`), or null without a grant: the
+ * same names-only view a link shows, with its discussion. Read where its list
+ * is out of reach, so nothing of the list comes with it.
+ */
+export async function sharedTaskView(
+    taskId: string,
+    userId: string
+): Promise<PublicTaskView | null> {
+    const { grantedCapability } = await import("@/lib/access/grants");
+    const held = await grantedCapability(userId, "task.task", taskId);
+    if (!core.atLeast("task.task", held, "view")) return null;
+    const task = await readTaskView(taskId);
+    return task ? toPublicView(task, await taskComments(taskId)) : null;
+}
+
+/**
+ * Resolve a public link. Counts the view before returning, so an owner can tell
+ * whether the link they sent was ever opened. An unknown token and a link that
+ * was turned off are the same answer: null, which the page renders identically
+ * so the URL cannot be used to test which tokens exist.
+ */
+export async function getPublicTask(token: string): Promise<PublicTaskView | null> {
+    const share = await prisma.taskShare.findUnique({
+        where: { token },
+        select: {
+            id: true,
+            showComments: true,
+            maxViews: true,
+            task: { select: TASK_VIEW_SELECT }
+        }
+    });
+    if (!share) return null;
+
+    const task = share.task;
+    const comments = share.showComments ? await taskComments(task.id) : null;
+
+    // Counted conditionally: two people opening the last permitted view at the
+    // same moment must not both get it.
+    const counted = await prisma.taskShare.updateMany({
+        where: {
+            id: share.id,
+            ...(share.maxViews === null ? {} : { views: { lt: share.maxViews } })
+        },
+        data: { views: { increment: 1 } }
+    });
+    if (counted.count === 0) return null;
+
+    return toPublicView(task, comments);
+}
+
 // ---------------------------------------------------------------------------
 // Sending it to people
 // ---------------------------------------------------------------------------
@@ -241,13 +333,16 @@ export interface ShareDelivery {
     readonly failures: { readonly recipient: string; readonly reason: string }[];
 }
 
-function outsiderMessage(locale: Locale, input: {
-    sender: string;
-    reference: string;
-    name: string;
-    note: string;
-    url: string;
-}): { subject: string; text: string; html: string } {
+function outsiderMessage(
+    locale: Locale,
+    input: {
+        sender: string;
+        reference: string;
+        name: string;
+        note: string;
+        url: string;
+    }
+): { subject: string; text: string; html: string } {
     const escape = (value: string): string =>
         value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const readOnly = translate(locale, "tasks.shareMail.readOnly");
@@ -270,7 +365,14 @@ function outsiderMessage(locale: Locale, input: {
         `<p><a href="${escape(input.url)}">${escape(translate(locale, "tasks.shareMail.open"))}</a></p>`,
         `<p>${escape(readOnly)}</p>`
     ].join("");
-    return { subject: translate(locale, "tasks.shareMail.subject", { sender: input.sender, name: input.name }), text, html };
+    return {
+        subject: translate(locale, "tasks.shareMail.subject", {
+            sender: input.sender,
+            name: input.name
+        }),
+        text,
+        html
+    };
 }
 
 /**
@@ -323,9 +425,16 @@ export async function sendTaskByEmail(
         // The same authority the app itself uses, asked on their behalf: a link
         // to a space they cannot reach would only tell them it exists.
         try {
-            await access.requireTask({ id: member.id, isAdmin: member.isAdmin }, input.taskId, "guest");
+            await access.requireTask(
+                { id: member.id, isAdmin: member.isAdmin },
+                input.taskId,
+                "guest"
+            );
         } catch {
-            failures.push({ recipient: member.name, reason: translate(senderLocale, "tasks.shareMail.noAccess") });
+            failures.push({
+                recipient: member.name,
+                reason: translate(senderLocale, "tasks.shareMail.noAccess")
+            });
             continue;
         }
         await follow.follow("task", input.taskId, member.id, "explicit");
@@ -351,7 +460,10 @@ export async function sendTaskByEmail(
         });
         if (!share) {
             for (const address of outsiders) {
-                failures.push({ recipient: address, reason: translate(senderLocale, "tasks.shareMail.linkOff") });
+                failures.push({
+                    recipient: address,
+                    reason: translate(senderLocale, "tasks.shareMail.linkOff")
+                });
             }
         } else {
             const url = await publicUrl(share.token);

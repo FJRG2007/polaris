@@ -18,33 +18,58 @@
  * was taken back.
  */
 
+import { useOpenedSealed } from "./opened-sealed";
+import { onSealedKeyHere, onSealedStuck, openedContent, sealedChatActive, sealedKeyMissingHere, sealedStuckHere } from "@/lib/chat/e2ee/sealed-chat";
+import { sealedRowShell } from "./sealed-receipts";
+import { prefetchMedia } from "./media-download";
+import { rewritable } from "./rewritable";
+import { fittedSize, placeholderUrl } from "@/lib/chat/media-shape";
+import { VanishMark } from "./vanish-controls";
+import { GroupInviteCards, InviteCards } from "./invite-card";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as actions from "./actions";
+import { fetchVoicePresence } from "./chat-polls";
+import { useDepartures, withoutDeparted } from "./call-departures";
 import { VoiceNote } from "./voice-note";
 import { useChat } from "./chat-context";
 import { useHeldCall } from "./call-hold";
 import { Avatar } from "@/components/avatar";
+import { WebhookFace } from "./webhook-face";
+import { AppAgentFace, AuthorTag } from "./author-face";
 import { PersonName } from "@/components/person-name";
+import { PolarBotCard, PolarFace, POLAR_NAME } from "@/components/polar/polar-bot";
 import { Spoiler } from "./spoiler";
+import { ViewOnceCard } from "./view-once-card";
 import { MessageMenu } from "./message-menu";
+import { useTouchScreen } from "@/components/use-phone";
+import { deleteKeyWithShift, type DeleteMessage } from "./delete-message";
 import { copyText } from "./links";
 import { plainText } from "@/components/rich-text/excerpt";
 import { PollCard } from "./poll-card";
+import { LocationCard } from "./location-card";
+import { EphemeralNote, MessageComponents } from "./message-components-view";
 import { hasCard, referenced } from "./message-references";
 import { ReportDialog } from "./report-dialog";
+import { useModerationVerdict } from "@/lib/chat/space-moderation-client";
+import { foldsOnReceive } from "@/lib/chat/space-moderation-rules";
 import { NicknameDialog } from "./nickname-dialog";
 import { useAppUrl } from "@/components/app-url";
 import { useOpenDirect } from "./use-open-direct";
-import { MemberMenu, type MenuPerson } from "./member-menu";
+import { MemberMenu, type MemberMenuPeople, type MenuPerson } from "./member-menu";
+import type { MemberRoom } from "./member-actions";
+import { previewUrl, wantsPreview } from "@/lib/chat/picture-preview";
 import {
     createContext,
+    memo,
     useCallback,
     useContext,
     useEffect,
     useMemo,
     useRef,
-    useState
+    useState,
+    useSyncExternalStore,
+    type ReactNode
 } from "react";
 import { recentEmoji, rememberEmoji } from "./recents";
 import * as core from "@polaris/core";
@@ -52,21 +77,39 @@ import { EmojiPicker } from "./emoji-picker";
 import type { SpaceEmojiScope } from "./space-emoji";
 import { EmojiFace } from "@/components/rich-text/custom-emoji";
 import { embedFor } from "@/lib/chat/embeds";
+import { isWatchableVideo } from "@/lib/mime";
+import * as droppedItems from "@/lib/polar/dropped-items";
 import { LinkCard } from "./link-card";
 import { EditHistoryDialog } from "./edit-history-dialog";
 import { RelativeTime } from "@/components/relative-time";
 import { MessageTime } from "@/components/message-time";
+import { ActivityCard } from "./activity-card";
+import { activityIdIn } from "@/lib/chat/activity-card";
+import { GameInviteCard, GameServerAccessCard, GameServerCard } from "./game-server-card";
+import { gameInviteIn, gameServerIdIn } from "@/lib/chat/game-server-card";
 import { MessageInfoDialog } from "./message-info-dialog";
 import type { VoicePresence } from "@/lib/chat/meetings";
 import type { ChatMessageView, ChatQuoteView } from "@/lib/chat/messages";
 import type { ChatReferenceView } from "@/lib/chat/references";
 import { RichText } from "@/components/rich-text/rich-text";
+import type { ChatTranslationPrefs } from "@polaris/core";
+import { translatesIncoming } from "@/lib/text-translation/logic";
+import { useTextTranslator } from "@/components/text-translation/provider";
+import { TranslateButton, TranslatableText, TranslationNote } from "./translated-body";
 import { VideoPreview } from "@/components/video-preview";
 import { isPlayable, isVoiceMessage } from "./voice-recorder";
 import { AttachmentViewer, previewableAs, type ViewedFile } from "./attachment-viewer";
+import { attachmentFileUrl, attachmentImageUrl, messageGallery } from "./message-gallery";
+import { useChatPreferences } from "./chat-preferences";
+import { captionGoesBelow } from "@/lib/chat/preference-schema";
 import { usePersonPress } from "@/components/person-press";
 import { NoticeText } from "./notice-line";
 import { useSwipeReply } from "./swipe-reply";
+import { stopOutgoing, type Outgoing } from "./outgoing";
+import { isGoing, OutgoingFailure, OutgoingFileState } from "./outgoing-bubbles";
+import { isOutgoingRow, outgoingFileIndex, outgoingRowId } from "./outgoing-message";
+import { draftKeyOf, isDraftRow } from "./polar-draft";
+import { heldLocalUrl, landedAs, localUrl, releaseLocal, type Landed } from "./local-media";
 
 /**
  * A file on a message that is not a picture, a recording or a clip.
@@ -86,21 +129,49 @@ import { useSwipeReply } from "./swipe-reply";
 function SentFile({
     file,
     at,
-    onOpen
+    onOpen,
+    pending = false,
+    shielded = false
 }: {
     file: ChatMessageView["attachments"][number];
     at: string;
     onOpen: (file: ViewedFile) => void;
+    /** Still on its way: the same chip, with nothing to open or save yet. */
+    pending?: boolean;
+    /** Advanced chat privacy is on: it may be opened, never saved. The route
+     *  refuses the download too; this only stops offering it. */
+    shielded?: boolean;
 }) {
     const t = useTranslations("chat");
-    const readable = previewableAs(file.name, file.contentType);
+    // A sealed file is read and saved from what this page opened (the route holds only the sealed blob).
+    const readable = file.sealed && !file.openedUrl ? null : previewableAs(file.name, file.contentType);
     const chip =
-        "inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-left text-xs transition-colors hover:bg-card-hover";
+        "inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-start text-xs transition-colors hover:bg-card-hover";
+
+    // Nothing to open and saving is refused: a label rather than a link.
+    if (pending || (shielded && !readable)) {
+        return (
+            <span className={cn(chip, "hover:bg-card")}>
+                {file.borrowed ? (
+                    <HardDrive className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : readable ? (
+                    <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : (
+                    <Paperclip className="size-3.5 shrink-0 text-muted-foreground" />
+                )}
+                <span className="max-w-[16rem] truncate" title={file.name}>
+                    {file.name}
+                </span>
+                <span className="shrink-0 text-muted-foreground">{readableSize(file.size)}</span>
+                {file.borrowed && <DriveMark />}
+            </span>
+        );
+    }
 
     if (!readable) {
         return (
             <a
-                href={`/api/chat/attachments/${file.id}?download=1`}
+                href={attachmentFileUrl(file, "download")}
                 download={file.name}
                 className={chip}
             >
@@ -125,7 +196,7 @@ function SentFile({
                 className={chip}
                 title={t("messageList.openNamed", { name: file.name })}
                 onClick={() =>
-                    onOpen({ id: file.id, name: file.name, size: file.size, sentAt: at })
+                    onOpen({ id: file.id, name: file.name, size: file.size, sentAt: at, ...(file.openedUrl ? { openedUrl: file.openedUrl } : {}) })
                 }
             >
                 {file.borrowed ? (
@@ -137,29 +208,26 @@ function SentFile({
                 <span className="shrink-0 text-muted-foreground">{readableSize(file.size)}</span>
                 {file.borrowed && <DriveMark />}
             </button>
-            <a
-                href={`/api/chat/attachments/${file.id}?download=1`}
-                download={file.name}
-                aria-label={t("messageList.downloadNamed", { name: file.name })}
-                title={t("messageList.download")}
-                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground"
-            >
-                <Download className="size-3.5 shrink-0" />
-            </a>
+            {!shielded && (
+                <a
+                    href={attachmentFileUrl(file, "download")}
+                    download={file.name}
+                    aria-label={t("messageList.downloadNamed", { name: file.name })}
+                    title={t("messageList.download")}
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground"
+                >
+                    <Download className="size-3.5 shrink-0" />
+                </a>
+            )}
         </span>
     );
 }
 
-/** Whether an attachment is a video Polaris will draw a player for. The same
- *  fixed list the download route serves as itself - anything else stays an
- *  opaque download, because the type came from an upload. */
-function isWatchable(contentType: string): boolean {
-    const base = (contentType.split(";")[0] ?? "").trim().toLowerCase();
-    return base === "video/mp4" || base === "video/webm" || base === "video/ogg";
-}
 import { useDisplayFormat } from "@/components/display-format";
-import { ImageViewer, type ViewedImage } from "@/components/image-viewer";
+import { ImageViewer, thumbnailOf, type ViewedImage } from "@/components/image-viewer";
+import { linkProviderName } from "@/components/rich-text/link-providers";
 import {
+    ProductMark,
     cn,
     DropdownMenu,
     DropdownMenuContent,
@@ -181,12 +249,15 @@ import {
     Paperclip,
     Pencil,
     Pin,
+    ShieldAlert,
     SmilePlus,
     Star,
     Trash2,
-    Volume2,
-    Webhook
+    Volume2
 } from "lucide-react";
+import { Clock as WaitingClock, Forward as ForwardedMark, LockKeyhole } from "lucide-react";
+import * as polls from "./chat-reads";
+import { unlockProofFor } from "./lock-session";
 
 /**
  * Whether every picture, video and link card in this conversation starts
@@ -213,11 +284,14 @@ const GROUP_WINDOW_MS = 5 * 60 * 1000;
  * offers something, and it stops offering it as soon as there is a habit to show
  * instead.
  */
-const DEFAULT_QUICK_EMOJI = ["👍", "❤️", "😄"] as const;
+const DEFAULT_QUICK_EMOJI = ["👍", "❤️", "😄", "🎉"] as const;
 
 /** How many the bar shows. Discord shows three and so does everything else that
  *  put them on the hover rather than behind a picker. */
 const QUICK_COUNT = 3;
+
+/** How many the right-click menu shows, which has the width for one more. */
+const MENU_QUICK_COUNT = 4;
 
 /**
  * The last few, padded from the defaults so there are always three.
@@ -226,17 +300,94 @@ const QUICK_COUNT = 3;
  * exists: anywhere else it cannot be reacted with, and the server would refuse
  * the press.
  */
-function quickEmoji(recent: readonly string[], scope: SpaceEmojiScope | null): string[] {
+function quickEmoji(
+    recent: readonly string[],
+    scope: SpaceEmojiScope | null,
+    count: number = QUICK_COUNT
+): string[] {
     const usable = recent.filter((emoji) => {
         const ref = core.parseCustomEmojiToken(emoji);
         return ref === null || (scope?.set.entries.has(ref.id) ?? false);
     });
-    const chosen = [...usable.slice(0, QUICK_COUNT)];
+    const chosen = [...usable.slice(0, count)];
     for (const fallback of DEFAULT_QUICK_EMOJI) {
-        if (chosen.length >= QUICK_COUNT) break;
+        if (chosen.length >= count) break;
         if (!chosen.includes(fallback)) chosen.push(fallback);
     }
     return chosen;
+}
+
+/**
+ * A handler that keeps one identity for as long as it is given at all.
+ *
+ * The screen that owns the list makes most of its callbacks anew on every
+ * render, and it renders on every typing frame and presence change. Handed
+ * straight down, each of those made every message a changed row, and two hundred
+ * messages drawn again each second is what froze the conversation on a slow
+ * phone. Read through a ref, the latest handler is always the one called, and a
+ * row only redraws when what it shows changed. Absent stays absent: a missing
+ * handler is what leaves its control undrawn.
+ */
+function useSteady<Args extends unknown[], Result>(
+    handler: ((...args: Args) => Result) | undefined
+): ((...args: Args) => Result) | undefined {
+    const latest = useRef(handler);
+    latest.current = handler;
+    const steady = useCallback((...args: Args) => latest.current!(...args), []);
+    return handler ? steady : undefined;
+}
+
+/** The same value as last time when it says the same thing, so a fresh copy of
+ *  an unchanged setting does not count as a change to every row. */
+function useSame<Value>(value: Value): Value {
+    const kept = useRef(value);
+    if (kept.current !== value && JSON.stringify(kept.current) !== JSON.stringify(value)) {
+        kept.current = value;
+    }
+    return kept.current;
+}
+
+/**
+ * The conversations as a line of this list reads them - what a name's menu and
+ * the cards under a message need, and nothing that moves when a message lands.
+ *
+ * Kept by identity while those fields hold, so the memoized lines see the same
+ * object across every change to the rail that is not about them: a new message
+ * anywhere, a read, a count. Each line used to read the whole chat state for
+ * itself, and every one of those redrew every name of the open conversation
+ * (BUG-0235). Pure.
+ */
+export function stableRooms(
+    channels: readonly MemberRoom[],
+    previous: ReadonlyMap<string, MemberRoom>
+): ReadonlyMap<string, MemberRoom> {
+    const next = new Map<string, MemberRoom>();
+    for (const channel of channels) {
+        const held = previous.get(channel.id);
+        const same =
+            held !== undefined &&
+            held.kind === channel.kind &&
+            held.spaceId === channel.spaceId &&
+            held.ownerId === channel.ownerId &&
+            held.mayModerate === channel.mayModerate;
+        next.set(
+            channel.id,
+            same
+                ? held
+                : {
+                      id: channel.id,
+                      kind: channel.kind,
+                      spaceId: channel.spaceId,
+                      ownerId: channel.ownerId,
+                      mayModerate: channel.mayModerate
+                  }
+        );
+    }
+    return next;
+}
+
+function sameList(left: readonly string[], right: readonly string[]): boolean {
+    return left.length === right.length && left.every((entry, index) => entry === right[index]);
 }
 
 export interface MessageListProps {
@@ -252,6 +403,9 @@ export interface MessageListProps {
     canModerate: boolean;
     /** Absent inside a thread, where a reply has nowhere further to go. */
     onOpenThread?: (message: ChatMessageView) => void;
+    /** Whether a thread may be opened under this message (`mayStartThread`).
+     *  Absent is everywhere. */
+    threadAllowed?: (message: ChatMessageView) => boolean;
     onReact: (messageId: string, emoji: string) => void;
     onStar: (message: ChatMessageView) => void;
     /** The messages pinned for everybody here, to mark them and to offer Unpin
@@ -277,7 +431,7 @@ export interface MessageListProps {
     onReplyPrivately?: (message: ChatMessageView) => void;
     onForward?: (message: ChatMessageView) => void;
     onEdit?: (message: ChatMessageView) => void;
-    onDelete: (message: ChatMessageView) => void;
+    onDelete: DeleteMessage;
     /** Put somebody into what is being written, for the mention a name offers.
      *  Absent where there is no composer under the list, and then that one item
      *  is not drawn rather than drawn doing nothing. */
@@ -299,32 +453,84 @@ export interface MessageListProps {
     /** The space's own emoji, to draw in the text and offer for reactions.
      *  Null outside a space, where every token reads as its name. */
     emoji?: SpaceEmojiScope | null;
+    /** This reader's live translation here: with `incoming` on, what the
+     *  others write is shown in the reader's language as it comes into view.
+     *  Absent is off. */
+    liveTranslation?: ChatTranslationPrefs;
+    /** The messages with files on their way from this box, whose rows are in
+     *  `messages` already - see `outgoingMessage`. */
+    outgoing?: readonly Outgoing[];
 }
 
 export function MessageList({
-    messages,
+    messages: listed,
     viewerId,
     canPost,
     canModerate,
     highlightId,
-    onJumpTo,
-    onOpenThread,
-    onReact,
-    onStar,
+    threadAllowed,
     pinnedIds,
-    onPin,
-    onMarkUnread,
-    onReply,
-    onReplyPrivately,
-    onForward,
-    onEdit,
     onDelete,
-    onMention,
     emoji = null,
-    coverMedia = false
+    coverMedia = false,
+    outgoing,
+    ...given
 }: MessageListProps) {
-    useMessageKeys({ messages, viewerId, canPost, canModerate, onReply, onEdit, onDelete });
-    const { refresh } = useChat();
+    // Sealed rows drawn with what this device opened them to (none while sealed chat is off).
+    const messages = useOpenedSealed(listed);
+    // A sealed file's kind is known once its message opened here: the sealed blob
+    // is then kept ahead by the reader's media setting, as a plain file is.
+    useEffect(() => prefetchMedia(messages.filter((message) => message.sealed)), [messages]);
+    // Every handler a row receives, held to one identity - see `useSteady`.
+    const onOpenThread = useSteady(given.onOpenThread);
+    const onReact = useSteady(given.onReact)!;
+    const onStar = useSteady(given.onStar)!;
+    const onPin = useSteady(given.onPin);
+    const onMarkUnread = useSteady(given.onMarkUnread);
+    const onJumpTo = useSteady(given.onJumpTo);
+    const onReply = useSteady(given.onReply);
+    const onReplyPrivately = useSteady(given.onReplyPrivately);
+    const onForward = useSteady(given.onForward);
+    const onEdit = useSteady(given.onEdit);
+    const onMention = useSteady(given.onMention);
+    const liveTranslation = useSame(given.liveTranslation);
+    // A message still on its way is nothing a key can reply to, edit or delete.
+    const keyed = useMemo(
+        () => messages.filter((message) => !isOutgoingRow(message.id) && !isDraftRow(message.id)),
+        [messages]
+    );
+    useMessageKeys({ messages: keyed, viewerId, canPost, canModerate, onReply, onEdit, onDelete });
+    const sendingById = useMemo(
+        () => new Map((outgoing ?? []).map((one) => [outgoingRowId(one.id), one])),
+        [outgoing]
+    );
+    const { refresh, channels, spaces, blocked, friends } = useChat();
+    /** What a name's menu reads, handed to each line rather than read by it -
+     *  see `stableRooms`. */
+    const people = useMemo<MemberMenuPeople>(
+        () => ({ spaces, blocked, friends, refresh }),
+        [spaces, blocked, friends, refresh]
+    );
+    const roomCache = useRef<ReadonlyMap<string, MemberRoom>>(new Map());
+    const rooms = useMemo(() => {
+        roomCache.current = stableRooms(channels, roomCache.current);
+        return roomCache.current;
+    }, [channels]);
+    /** The direct messages among the conversations, read here once rather than
+     *  by every row: a row reading the whole rail redrew whenever any
+     *  conversation anywhere had something new. */
+    const directIds = useMemo(
+        () => new Set(channels.filter((entry) => entry.kind === "dm").map((entry) => entry.id)),
+        [channels]
+    );
+    /** Delete, or stop a message still on its way, or nothing for Polar's answer
+     *  while it is written - one handler for every row, so a row in flight does
+     *  not hand its neighbors a new one on each render. */
+    const remove = useSteady<Parameters<DeleteMessage>, void>((message, immediately) => {
+        const going = sendingById.get(message.id);
+        if (going) stopOutgoing(going.id);
+        else if (!isDraftRow(message.id)) onDelete(message, immediately);
+    })!;
 
     // The picture being looked at, held here rather than in each message: one
     // viewer is open at a time, and it is drawn over the whole conversation.
@@ -332,6 +538,14 @@ export function MessageList({
     /** The file being read, held here for the same reason as the picture: one is
      *  open at a time and it covers the whole conversation. */
     const [reading, setReading] = useState<ViewedFile | null>(null);
+    /** The other pictures on the message whose picture is open, so the arrows
+     *  step through a message sent with several. */
+    const gallery = useMemo(() => {
+        const found = viewing?.messageId
+            ? messages.find((entry) => entry.id === viewing.messageId)
+            : undefined;
+        return found && viewing ? messageGallery(found, coverMedia, viewing.url) : undefined;
+    }, [messages, viewing, coverMedia]);
     const [reporting, setReporting] = useState<string | null>(null);
     const [explaining, setExplaining] = useState<ChatMessageView | null>(null);
     /** Whose nickname is being changed. Up here with the other dialogs, and for
@@ -350,8 +564,15 @@ export function MessageList({
      * sent from the picker is at the front of the row on the next message.
      */
     const [recent, setRecent] = useState<readonly string[]>([]);
-    useEffect(() => setRecent(recentEmoji()), []);
-    const quick = useMemo(() => quickEmoji(recent, emoji), [recent, emoji]);
+    // Kept when it says the same thing: a new list of the same faces would
+    // otherwise redraw every message for nothing.
+    const reread = useCallback(() => {
+        const next = recentEmoji();
+        setRecent((current) => (sameList(current, next) ? current : next));
+    }, []);
+    useEffect(reread, [reread]);
+    // Four, for the menu; the hover bar shows the first three of them.
+    const quick = useMemo(() => quickEmoji(recent, emoji, MENU_QUICK_COUNT), [recent, emoji]);
 
     /** React, and remember it. The picker records what is chosen through it; the
      *  hover row did not, so pressing the same emoji forty times never made it
@@ -359,19 +580,20 @@ export function MessageList({
     const react = useCallback(
         (messageId: string, emoji: string) => {
             rememberEmoji(emoji);
-            setRecent(recentEmoji());
+            reread();
             onReact(messageId, emoji);
         },
-        [onReact]
+        [onReact, reread]
     );
 
     const toast = useToast();
     /** A refusal from a name's menu has nowhere in the stream to sit, so it is
      *  said over the conversation. The empty string is the hook clearing a
      *  previous failure and has nothing to say. */
-    const say = (message: string) => {
+    const say = useSteady((message: string) => {
         if (message) toast.show({ title: message });
-    };
+    })!;
+    const report = useCallback((target: ChatMessageView) => setReporting(target.id), []);
 
     /**
      * Who is sitting in each voice room this conversation points at.
@@ -401,8 +623,19 @@ export function MessageList({
         [messages]
     );
     const asked = voiceIds.join(",");
-    const [inVoice, setInVoice] = useState<ReadonlyMap<string, readonly VoicePresence[]>>(
+    const [heldVoice, setInVoice] = useState<ReadonlyMap<string, readonly VoicePresence[]>>(
         new Map()
+    );
+    // Without whoever just hung up from here - see `call-departures`.
+    const gone = useDepartures();
+    const inVoice = useMemo<ReadonlyMap<string, readonly VoicePresence[]>>(
+        () =>
+            gone.length === 0
+                ? heldVoice
+                : new Map(
+                      [...heldVoice].map(([id, people]) => [id, withoutDeparted(id, people, gone)])
+                  ),
+        [heldVoice, gone]
     );
 
     useEffect(() => {
@@ -411,8 +644,8 @@ export function MessageList({
             return;
         }
         let live = true;
-        void actions.voicePresenceAction(asked.split(",")).then((result) => {
-            if (live) setInVoice(new Map(Object.entries(result.inRoom)));
+        void fetchVoicePresence(asked.split(",")).then((found) => {
+            if (live && found) setInVoice(new Map(Object.entries(found)));
         });
         return () => {
             live = false;
@@ -426,10 +659,25 @@ export function MessageList({
                     const previous = index > 0 ? messages[index - 1] : undefined;
                     const newDay = !previous || !sameDay(previous.createdAt, message.createdAt);
                     const grouped = sharesBlock(previous, message);
+                    // The next message joins this one's block and draws the
+                    // block's tick, so this one does not.
+                    const next = messages[index + 1];
+                    const continued = next !== undefined && sharesBlock(message, next) && drawsTicks(next);
+                    // A message with files on its way, drawn as a row of its own
+                    // until it lands - and then the landed one, under the same
+                    // key, so React keeps every element it drew rather than
+                    // drawing the message a second time.
+                    const sending = sendingById.get(message.id);
+                    const landed = sending ? undefined : landedAs(message.id);
+                    // Polar's answer still being written: drawn as the message it
+                    // will be, with nothing to press until it is one.
+                    const drafting = isDraftRow(message.id);
+                    const inert = Boolean(sending) || drafting;
 
                     return (
                         <li
-                            key={message.id}
+                            key={landed?.key ?? draftKeyOf(message.id) ?? message.id}
+                            aria-busy={drafting || undefined}
                             // Addressable, so a search result can be scrolled to.
                             id={`message-${message.id}`}
                             className={cn(
@@ -439,7 +687,7 @@ export function MessageList({
                                 // in it, which is exactly what it is to them - and a
                                 // room where every mention of anybody was highlighted
                                 // for everybody would be a room of highlights.
-                                message.mentionsYou && "border-l-2 border-warning bg-warning-soft",
+                                message.mentionsYou && "border-s-2 border-warning bg-warning-soft",
                                 message.id === highlightId && "bg-primary/10"
                             )}
                         >
@@ -448,36 +696,43 @@ export function MessageList({
                                 quick={quick}
                                 emoji={emoji}
                                 message={message}
+                                liveTranslation={liveTranslation}
                                 grouped={grouped}
-                                // The ticks go under the last message of a block and
-                                // nowhere else. Somebody who has read the newest of
-                                // five messages in a row has read the other four,
-                                // and five ticks say that five times.
-                                lastOfBlock={!sharesBlock(message, messages[index + 1])}
+                                continued={continued}
                                 mine={message.authorId === viewerId}
+                                inDirect={directIds.has(message.channelId)}
+                                room={rooms.get(message.channelId) ?? null}
+                                people={people}
                                 viewerId={viewerId}
                                 onMention={onMention}
                                 onNickname={setNaming}
                                 onError={say}
                                 onOpenImage={setViewing}
                                 onOpenFile={setReading}
-                                onReport={(target) => setReporting(target.id)}
+                                onReport={report}
                                 onExplain={setExplaining}
-                                canPost={canPost}
-                                canModerate={canModerate}
-                                onOpenThread={onOpenThread}
+                                sending={sending}
+                                landed={landed}
+                                // Nothing is built on a message the server has
+                                // not stored yet: no reply, reaction, pin or
+                                // edit. Deleting it takes it back.
+                                canPost={canPost && !inert}
+                                canModerate={canModerate && !inert}
+                                onOpenThread={
+                                    inert || threadAllowed?.(message) === false ? undefined : onOpenThread
+                                }
                                 onReact={react}
                                 onStar={onStar}
                                 pinned={pinnedIds?.has(message.id) ?? false}
-                                onPin={onPin}
-                                onMarkUnread={onMarkUnread}
+                                onPin={inert ? undefined : onPin}
+                                onMarkUnread={inert ? undefined : onMarkUnread}
                                 inVoice={inVoice}
                                 onJumpTo={onJumpTo}
-                                onReply={onReply}
-                                onReplyPrivately={onReplyPrivately}
-                                onForward={onForward}
-                                onEdit={onEdit}
-                                onDelete={onDelete}
+                                onReply={inert ? undefined : onReply}
+                                onReplyPrivately={inert ? undefined : onReplyPrivately}
+                                onForward={inert ? undefined : onForward}
+                                onEdit={inert ? undefined : onEdit}
+                                onDelete={remove}
                             />
                         </li>
                     );
@@ -487,7 +742,10 @@ export function MessageList({
 
                 <ImageViewer
                     image={viewing}
+                    gallery={gallery}
+                    onNavigate={setViewing}
                     onClose={() => setViewing(null)}
+                    origin={thumbnailOf}
                     // Absent inside a thread, where forwarding is left to the
                     // channel: the viewer draws no Forward item rather than one
                     // that does nothing.
@@ -516,6 +774,10 @@ export function MessageList({
                         return said?.authorId && said.authorName
                             ? { id: said.authorId, name: said.authorName }
                             : null;
+                    })()}
+                    sealedIn={(() => {
+                        const said = messages.find((entry) => entry.id === reporting);
+                        return said?.sealed ? said.channelId : null;
                     })()}
                     open={reporting !== null}
                     onOpenChange={(next) => !next && setReporting(null)}
@@ -553,6 +815,20 @@ function sharesBlock(
     return (
         sameDay(previous.createdAt, next.createdAt) &&
         withinWindow(previous.createdAt, next.createdAt)
+    );
+}
+
+/**
+ * Whether a message has a place for ticks at all. A game invite draws a card and
+ * a notice draws a line, neither with ticks under it, so one that ends a block
+ * must not take the tick away from the message above it.
+ */
+function drawsTicks(message: ChatMessageView): boolean {
+    return (
+        message.kind !== "system" &&
+        !message.deleted &&
+        !gameInviteIn(message.body) &&
+        !gameServerIdIn(message.body)
     );
 }
 
@@ -596,7 +872,7 @@ function useMessageKeys({
     canModerate: boolean;
     onReply?: (message: ChatMessageView) => void;
     onEdit?: (message: ChatMessageView) => void;
-    onDelete: (message: ChatMessageView) => void;
+    onDelete: DeleteMessage;
 }) {
     // Held in a ref so the listener is bound once rather than rebuilt on every
     // message that arrives.
@@ -609,12 +885,16 @@ function useMessageKeys({
             // only with exactly its modifiers, which is what keeps AltGr+C (Ctrl+Alt
             // on Windows) typing its character and Ctrl+Shift+C opening the
             // developer tools instead of copying a message.
-            const matched = matchShortcut(event, [
+            // Shift with the delete key is the same delete with the question
+            // skipped - only when no action of its own is bound to that press.
+            const exact = matchShortcut(event, [
                 "chat.copy",
                 "chat.edit",
                 "chat.delete",
                 "chat.reply"
             ]);
+            const immediately = !exact && deleteKeyWithShift(event);
+            const matched = exact ?? (immediately ? "chat.delete" : null);
             const wanted = matched
                 ? (matched.slice("chat.".length) as "copy" | "edit" | "delete" | "reply")
                 : null;
@@ -643,8 +923,9 @@ function useMessageKeys({
             const message = shown.messages.find((entry) => entry.id === id);
             if (!message || message.deleted) return;
             // A line Polaris wrote itself - somebody joined, a call started - is
-            // not a message to answer, rewrite or take down.
-            if (message.kind === "system") return;
+            // answered and copied like any message, but nobody wrote it to
+            // rewrite or take down. The same items the menu leaves out.
+            if (message.kind === "system" && (wanted === "edit" || wanted === "delete")) return;
 
             if (wanted === "copy") {
                 // The same text the menu's "Copy text" hands over: what the
@@ -666,26 +947,34 @@ function useMessageKeys({
             // so a key can never do something the screen does not offer: your own
             // to rewrite, your own or anybody's here to take down, and anything
             // at all to answer - wherever answering is offered.
-            // A poll is not rewritten - see `rewrite` in `Message`. The key
+            // A poll, or a sealed row where sealed chat is off, is not rewritten - see `rewritable`. The key
             // follows the pencil rather than reaching past it.
-            if (wanted === "edit" && (message.kind === "poll" || !mine || !shown.onEdit)) return;
+            if (wanted === "edit" && (!rewritable(message) || !mine || !shown.onEdit)) return;
             if (wanted === "delete" && !mine && !shown.canModerate) return;
             if (wanted === "reply" && !shown.onReply) return;
             event.preventDefault();
             if (wanted === "edit") shown.onEdit?.(message);
             else if (wanted === "reply") shown.onReply?.(message);
-            else shown.onDelete(message);
+            else shown.onDelete(message, immediately);
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
     }, []);
 }
 
-function Message({
+/**
+ * One line of the conversation, drawn again only when something it shows
+ * changed. The list renders on every typing frame and presence change; this is
+ * what keeps those from redrawing every message - see `useSteady`.
+ */
+const Message = memo(function Message({
     message,
     grouped,
-    lastOfBlock,
+    continued,
     mine,
+    inDirect,
+    room,
+    people,
     canPost,
     canModerate,
     onOpenThread,
@@ -710,13 +999,27 @@ function Message({
     onNickname,
     onError,
     quick,
-    emoji
+    emoji,
+    liveTranslation,
+    sending,
+    landed
 }: {
     message: ChatMessageView;
+    /** Set while this is a message with files on its way - see `outgoingMessage`. */
+    sending?: Outgoing;
+    /** What this message was drawn as while it went, when it was sent from here. */
+    landed?: Landed;
     grouped: boolean;
-    /** Whether the next message starts a new block, which is where the ticks go. */
-    lastOfBlock: boolean;
+    /** The next message joins this one's block: its tick is drawn there. */
+    continued: boolean;
     mine: boolean;
+    /** In a direct message, where "opened" on a view-once file can only mean
+     *  the one other person. */
+    inDirect: boolean;
+    /** The conversation this line is in, as a name's menu and the cards under
+     *  it read it; null when the rail does not hold it. */
+    room: MemberRoom | null;
+    people: MemberMenuPeople;
     canPost: boolean;
     canModerate: boolean;
     onOpenThread?: (message: ChatMessageView) => void;
@@ -736,7 +1039,7 @@ function Message({
     onReplyPrivately?: (message: ChatMessageView) => void;
     onForward?: (message: ChatMessageView) => void;
     onEdit?: (message: ChatMessageView) => void;
-    onDelete: (message: ChatMessageView) => void;
+    onDelete: DeleteMessage;
     /** A picture on this message was pressed. Opened over the conversation
      *  rather than in a tab: a tab is the browser's viewer, with no way back and
      *  nothing to do with the picture but look at it. */
@@ -752,14 +1055,20 @@ function Message({
     onMention?: (text: string) => void;
     onNickname: (person: MenuPerson) => void;
     onError: (message: string) => void;
-    /** The three the hover offers, decided once by the list so every row's bar
-     *  shows the same ones and they all change together. */
+    /** The faces on offer, decided once by the list so every row shows the
+     *  same ones and they all change together. The hover bar shows the first
+     *  three, the right-click menu all four. */
     quick: readonly string[];
     /** The space's own emoji - see `MessageListProps`. */
     emoji: SpaceEmojiScope | null;
+    liveTranslation?: ChatTranslationPrefs;
 }) {
     const t = useTranslations("chat");
     const format = useDisplayFormat();
+    // Whether this device lacks the account's chat key, so a waiting sealed row says so (BUG-0232).
+    const keyMissingHere = useSyncExternalStore(onSealedKeyHere, sealedKeyMissingHere, () => false);
+    // Whether this row waited here past the bound, so it says why instead of waiting in silence (BUG-0232).
+    const stuckHere = useSyncExternalStore(onSealedStuck, () => sealedStuckHere(message.id, message.sealedEditedAt), () => false);
     const emojiSet = emoji?.set ?? null;
     const baseUrl = useAppUrl();
     const [showingHistory, setShowingHistory] = useState(false);
@@ -767,6 +1076,11 @@ function Message({
     // is not a decision to start reading them again, and a reveal that outlived
     // the scroll would quietly undo the block one line at a time.
     const [revealed, setRevealed] = useState(false);
+    /** The hover bar's picker, opened from the menu's "Add reaction" too. */
+    const [picking, setPicking] = useState(false);
+    /** A finger rather than a mouse: no hover bar, and a long press opens the
+     *  message's actions from the bottom (`MessageMenu`). */
+    const touch = useTouchScreen();
     const direct = useOpenDirect(onError);
     const author = message.authorName ?? "Somebody who has left";
     /** What pressing a name or a face does here: their card, where the screen
@@ -781,7 +1095,8 @@ function Message({
      * the service refuses it and the pencil is not offered. Taking it down and
      * asking again is the way to change a poll.
      */
-    const rewrite = message.kind === "poll" ? undefined : onEdit;
+    // A poll and a game invite are cards, and a sealed row is rewritten only sealed - see `rewritable`.
+    const rewrite = rewritable(message) ? onEdit : undefined;
     /** Who wrote it, when that is somebody other than the reader. Read out here
      *  so the name and the face can both ask about them without narrowing it
      *  again in two places. */
@@ -789,23 +1104,46 @@ function Message({
     /** Swiping the line to the right answers it, on a phone - the same reply the
      *  menu and the hover bar offer, so only where those offer it. */
     const swipe = useSwipeReply(
-        onReply && canPost && !message.deleted && message.kind !== "system"
-            ? () => onReply(message)
-            : undefined
+        onReply && canPost && !message.deleted ? () => onReply(message) : undefined
     );
     const coverAll = useContext(CoverMedia);
+    const translator = useTextTranslator();
+    const live = Boolean(
+        translator &&
+        liveTranslation &&
+        translatesIncoming(message, viewerId, liveTranslation, translator.target)
+    );
+    const { captionPosition } = useChatPreferences(viewerId);
+    // The space's moderation rules, run on the words this device opened: the
+    // server cannot, for a sealed message. A writer's own lines are never folded.
+    const moderationVerdict = useModerationVerdict(
+        message.kind === "system" || message.deleted || mine ? "" : message.body,
+        mine ? [] : message.attachments.map((file) => file.name)
+    );
+    const [moderationShown, setModerationShown] = useState(false);
 
-    // Something Polaris said rather than somebody: joined, left, was added.
-    // Indented to where message text starts rather than to the avatar gutter,
-    // so a room reads as one column of sentences with the occasional quiet one
-    // among them - the gutter is for faces, and this line has none.
-    if (message.kind === "system") {
-        return (
-            <p className="py-1 pl-14 pr-4 text-xs text-muted-foreground">
-                <NoticeText message={message} /> <MessageTime iso={message.createdAt} />
-            </p>
-        );
+    // Something Polaris said rather than somebody: joined, left, was added, a
+    // call ended. Drawn in the same row as a message - the hover, the bar, the
+    // menu, reactions and replies - the way Discord draws these, but as one
+    // quiet sentence with no face or name: the gutter is for faces, and this
+    // line has none.
+    const notice = message.kind === "system";
+    if (notice) {
+        // A game played in this conversation's call: drawn as its card.
+        const activity = activityIdIn(message.body);
+        if (activity) return <ActivityCard sessionId={activity} message={message} />;
+        // A game server somebody was let onto: its address and how to join.
+        const server = gameServerIdIn(message.body);
+        if (server) return <GameServerCard serverId={server} message={message} />;
     }
+    // An invite to a game server, sent by whoever added this player: drawn as
+    // the server's card in that person's own row, in place of its words.
+    const invite = notice || message.deleted ? null : gameInviteIn(message.body);
+    // A game server the reader was let onto, sent by whoever did it: the same
+    // card, in that person's row.
+    const access = notice || message.deleted || invite ? null : gameServerIdIn(message.body);
+    const captionBelow =
+        !notice && !invite && !access && !message.deleted && captionGoesBelow(captionPosition, message);
 
     // Somebody this reader has blocked. Folded away rather than dropped: a
     // conversation with gaps in it reads as messages that failed to load, and
@@ -814,7 +1152,7 @@ function Message({
     // saying something happened here, not the thing itself.
     if (message.blocked && !revealed) {
         return (
-            <p className="flex items-baseline gap-2 py-1 pl-14 pr-4 text-xs text-muted-foreground">
+            <p className="flex items-baseline gap-2 py-1 ps-14 pe-4 text-xs text-muted-foreground">
                 <span>{t("messageList.blockedMessage")}</span>
                 <button
                     type="button"
@@ -828,6 +1166,115 @@ function Message({
         );
     }
 
+    // Folded by a space rule: said why, opened on request, and - for a rule
+    // that reports - the report one press away. Never reported on its own:
+    // that would hand moderators whatever a rule matched without anybody
+    // choosing to (docs/chat-e2ee-moderation.md, "Why no silent auto-report").
+    if (foldsOnReceive(moderationVerdict) && !moderationShown && moderationVerdict) {
+        return (
+            <p className="flex min-w-0 flex-wrap items-baseline gap-2 py-1 ps-14 pe-4 text-xs text-muted-foreground">
+                <span className="min-w-0">{t("spaceModeration.hidden", { rule: moderationVerdict.rule.name })}</span>
+                <button
+                    type="button"
+                    onClick={() => setModerationShown(true)}
+                    className="rounded underline-offset-2 hover:underline focus-visible:underline"
+                >
+                    {t("spaceModeration.show")}
+                </button>
+                {moderationVerdict.action === "report" ? (
+                    <button
+                        type="button"
+                        onClick={() => onReport(message)}
+                        className="rounded text-danger underline-offset-2 hover:underline focus-visible:underline"
+                    >
+                        {t("spaceModeration.report")}
+                    </button>
+                ) : null}
+                <MessageTime iso={message.createdAt} />
+            </p>
+        );
+    }
+
+    // The words of the message, drawn above its pictures or, for a reader who
+    // chose WhatsApp's way in Chat settings, under them.
+    // The clock of a message or a change to it still on this device.
+    const waitingMark = (
+        <span
+            role="img"
+            title={t("messageList.receipt.pending")}
+            aria-label={t("messageList.receipt.pending")}
+            className="ms-1 inline-flex align-middle text-foreground-subtle"
+        >
+            <WaitingClock className="size-3" />
+        </span>
+    );
+    // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
+    // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
+    // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
+    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive(), keyMissingHere, stuckHere);
+    const sealedWords = {
+        waiting: "messageList.sealedWaiting",
+        unopened: "messageList.sealedUnopened",
+        noKey: "messageList.sealedNoKey",
+        stuck: "messageList.sealedStuck"
+    } as const;
+    const bodyText = sealedShell ? (
+        <p className={cn("flex items-center gap-1.5 text-sm italic text-muted-foreground", captionBelow && "mt-1")}>
+            {sealedShell === "waiting" ? <WaitingClock className="size-3.5 shrink-0" aria-hidden /> : <LockKeyhole className="size-3.5 shrink-0" aria-hidden />}
+            <span className="min-w-0">{t(sealedWords[sealedShell])}</span>
+        </p>
+    ) : (
+        <div className={cn("text-sm", captionBelow && "mt-1")}>
+            {/* A sealed forward is a copy and names nobody, as Signal's and WhatsApp's: the mark is all it carries. */}
+            {message.sealedForwarded && (
+                <p className="flex min-w-0 items-center gap-1 text-xs italic text-muted-foreground">
+                    <ForwardedMark className="size-3 shrink-0" aria-hidden />
+                    <span className="min-w-0 truncate">{t("messageList.forwarded")}</span>
+                </p>
+            )}
+            <TranslatableText id={message.id} body={message.body} live={live} sealed={message.sealed === true}>
+                <RichText
+                    value={message.body}
+                    origin={baseUrl}
+                    references={referenced(message)}
+                    customEmoji={emojiSet}
+                    jumboEmoji
+                    flaggedLinks={message.flaggedLinks}
+                />
+            </TranslatableText>
+            {/* Once per block, under its last message, as Instagram
+        draws them: the newest one read means the ones above
+        it were read too, so a tick under each line repeats
+        the same news. Each message's own stage stays one
+        press away in its information dialog, and the clock
+        of one still going is drawn wherever it is. */}
+            {message.receipt && !continued && (
+                <Ticks
+                    receipt={message.receipt}
+                    onOpen={() => onExplain(message)}
+                />
+            )}
+            {(message.id.startsWith("outbox:") || message.changeWaiting) && waitingMark}
+            {message.edited && (
+                // A button, not a label: "(edited)" that cannot be
+                // opened asks the room to take the change on trust.
+                <button
+                    type="button"
+                    onClick={() => setShowingHistory(true)}
+                    title={t("messageList.seeWhatItSaidBefore")}
+                    className="ms-1 rounded text-[0.6875rem] text-foreground-subtle underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground"
+                >
+                    (edited)
+                </button>
+            )}
+            <TranslationNote
+                id={message.id}
+                body={message.body}
+                translated={message.translated}
+            />
+        </div>
+    );
+
     return (
         // Clipped sideways only, so a line pulled to the right never gives the
         // conversation a horizontal scrollbar while the hover bar, which sits
@@ -838,7 +1285,7 @@ function Message({
                     ref={swipe.cue}
                     aria-hidden
                     data-armed="false"
-                    className="pointer-events-none absolute left-4 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-muted-foreground opacity-0 data-[armed=true]:bg-primary data-[armed=true]:text-primary-foreground"
+                    className="pointer-events-none absolute start-4 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-muted-foreground opacity-0 data-[armed=true]:bg-primary data-[armed=true]:text-primary-foreground"
                 >
                     <CornerUpLeft className="size-4" />
                 </span>
@@ -847,8 +1294,10 @@ function Message({
                 actions={{
                     message,
                     mine,
-                    canPost,
-                    canModerate,
+                    // Nothing is built on an ephemeral answer: no reply,
+                    // reaction, pin or forward (the server refuses them too).
+                    canPost: canPost && !message.ephemeral,
+                    canModerate: canModerate && !message.ephemeral,
                     onReply,
                     onReplyPrivately,
                     onForward,
@@ -860,7 +1309,11 @@ function Message({
                     onEdit: rewrite,
                     onDelete,
                     onReport,
-                    onExplain
+                    onExplain,
+                    onReact,
+                    quick,
+                    emoji,
+                    onAddReaction: () => setPicking(true)
                 }}
             >
                 {/* `data-state` arrives from the right-click menu's trigger, which this
@@ -873,12 +1326,15 @@ function Message({
                     ref={swipe.line}
                     className={cn(
                         "group relative flex gap-2 px-4 transition-colors hover:bg-card-hover/60 data-[state=open]:bg-card-hover",
-                        grouped ? "py-0.5" : "pb-0.5 pt-3",
-                        swipe.enabled && "touch-pan-y touch-pinch-zoom"
+                        notice ? "py-1" : grouped ? "py-0.5" : "pb-0.5 pt-3",
+                        swipe.enabled && "touch-pan-y touch-pinch-zoom",
+                        // A hold is the actions, not a selection or the
+                        // browser's own callout; Copy text is in the sheet.
+                        touch && "select-none [-webkit-touch-callout:none]"
                     )}
                 >
                     <span className="w-8 shrink-0">
-                        {grouped ? (
+                        {notice ? null : grouped ? (
                             <>
                                 <span
                                     className="hidden pt-1 text-[0.625rem] leading-4 text-foreground-subtle group-hover:block group-data-[state=open]:block"
@@ -889,9 +1345,10 @@ function Message({
                                 {/* Without a header there is nowhere else to say it, so
                                 the marks sit in the gutter until the hover takes
                                 it for the time. */}
-                                {(pinned || message.starred) && (
+                                {(pinned || message.starred || message.expiresAt || message.keep?.kept) && (
                                     <span className="flex items-center gap-0.5 pt-1 group-hover:hidden group-data-[state=open]:hidden">
                                         <Marks pinned={pinned} starred={message.starred} />
+                                        <VanishMark expiresAt={message.expiresAt} kept={message.keep?.kept} />
                                     </span>
                                 )}
                             </>
@@ -901,7 +1358,8 @@ function Message({
                             // which is what a face has always done here.
                             <Writer
                                 person={{ userId: message.authorId, name: author }}
-                                channelId={message.channelId}
+                                room={room}
+                                people={people}
                                 viewerId={viewerId}
                                 onMention={onMention}
                                 onNickname={onNickname}
@@ -940,13 +1398,20 @@ function Message({
                                     </span>
                                 )}
                             </Writer>
+                        ) : message.fromAgent && message.fromAgent !== "polar" ? (
+                            <AppAgentFace agent={message.fromAgent} />
+                        ) : message.fromAgent ? (
+                            <PolarBotCard>
+                                <button
+                                    type="button"
+                                    aria-label={POLAR_NAME}
+                                    className="rounded-full focus-visible:outline-2 focus-visible:outline-ring"
+                                >
+                                    <PolarFace size={28} />
+                                </button>
+                            </PolarBotCard>
                         ) : message.fromWebhook ? (
-                            <span
-                                className="inline-flex size-7 items-center justify-center rounded-full bg-primary/15 text-primary"
-                                aria-hidden="true"
-                            >
-                                <Webhook className="size-4 shrink-0" />
-                            </span>
+                            <WebhookFace src={message.webhookAvatar} />
                         ) : (
                             <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-[0.625rem] text-muted-foreground">
                                 ?
@@ -955,12 +1420,21 @@ function Message({
                     </span>
 
                     <div className="min-w-0 flex-1 pb-0.5">
-                        {!grouped && (
+                        {notice && !message.deleted && (
+                            <p className="text-xs text-muted-foreground">
+                                <NoticeText message={message} />{" "}
+                                <MessageTime iso={message.createdAt} inline />{" "}
+                                <Marks pinned={pinned} starred={message.starred} />
+                            </p>
+                        )}
+
+                        {!grouped && !notice && (
                             <p className="flex items-baseline gap-2">
                                 {press && message.authorId ? (
                                     <Writer
                                         person={{ userId: message.authorId, name: author }}
-                                        channelId={message.channelId}
+                                        room={room}
+                                        people={people}
                                         viewerId={viewerId}
                                         onMention={onMention}
                                         onNickname={onNickname}
@@ -977,7 +1451,7 @@ function Message({
                                                     event.currentTarget
                                                 )
                                             }
-                                            className="rounded text-left text-sm font-medium underline-offset-2 hover:underline focus-visible:underline"
+                                            className="rounded text-start text-sm font-medium underline-offset-2 hover:underline focus-visible:underline"
                                         >
                                             <PersonName id={message.authorId} name={author} />
                                         </button>
@@ -985,7 +1459,8 @@ function Message({
                                 ) : writer ? (
                                     <Writer
                                         person={{ userId: writer, name: author }}
-                                        channelId={message.channelId}
+                                        room={room}
+                                        people={people}
                                         viewerId={viewerId}
                                         onMention={onMention}
                                         onNickname={onNickname}
@@ -1001,78 +1476,69 @@ function Message({
                                             disabled={direct.busy}
                                             title={t("messageList.messageNamed", { name: author })}
                                             onClick={() => void direct.open(writer)}
-                                            className="rounded text-left text-sm font-medium underline-offset-2 hover:underline focus-visible:underline"
+                                            className="rounded text-start text-sm font-medium underline-offset-2 hover:underline focus-visible:underline"
                                         >
                                             <PersonName id={message.authorId} name={author} />
                                         </button>
                                     </Writer>
+                                ) : message.fromAgent && message.fromAgent !== "polar" ? (
+                                    <span className="min-w-0 truncate text-sm font-medium">{author}</span>
+                                ) : message.fromAgent ? (
+                                    <PolarBotCard>
+                                        <button
+                                            type="button"
+                                            className="rounded text-start text-sm font-medium underline-offset-2 hover:underline focus-visible:underline"
+                                        >
+                                            {author}
+                                        </button>
+                                    </PolarBotCard>
                                 ) : (
                                     <span className="text-sm font-medium">
                                         <PersonName id={message.authorId} name={author} />
                                     </span>
                                 )}
-                                {/* Not a person: something outside Polaris posting
-                                through one of the channel's webhooks, under a name
-                                it chose. Discord's APP tag says the same. */}
-                                {message.fromWebhook && (
-                                    <span
-                                        className="shrink-0 self-center rounded bg-primary px-1 text-[0.625rem] font-semibold uppercase leading-4 text-primary-foreground"
-                                        title={t("messageList.webhookHint")}
-                                    >
-                                        {t("messageList.app")}
-                                    </span>
-                                )}
+                                {/* Not a person: Polar, answering a mention. Its
+                                tag says so, as a bot's does on any platform. */}
+                                {/* Or something outside Polaris posting through one
+                                of the channel's webhooks, under a name it chose:
+                                Discord's APP tag says the same. */}
+                                <AuthorTag message={message} />
                                 <MessageTime
                                     iso={message.createdAt}
                                     className="whitespace-nowrap text-[0.6875rem] text-foreground-subtle"
                                 />
                                 <Marks pinned={pinned} starred={message.starred} />
+                                <VanishMark expiresAt={message.expiresAt} kept={message.keep?.kept} />
                             </p>
                         )}
 
                         {message.quote && (
-                            <QuoteLine
-                                quote={message.quote}
-                                here={message.channelId}
-                                onJumpTo={onJumpTo}
-                            />
+                            // Marked, with no box of its own, so what the quote says is told apart from what the message says.
+                            <div className="contents" data-message-quote="">
+                                <QuoteLine
+                                    quote={message.quote}
+                                    here={message.channelId}
+                                    onJumpTo={onJumpTo}
+                                />
+                            </div>
                         )}
 
                         {message.deleted ? (
                             <p className="text-sm italic text-foreground-subtle">
                                 {t("messageList.thisMessageWasDeleted")}
+                                {/* A delete made offline: deleted here, not yet on the server. */}
+                                {message.changeWaiting && waitingMark}
                             </p>
-                        ) : (
-                            <div className="text-sm">
-                                <RichText
-                                    value={message.body}
-                                    origin={baseUrl}
-                                    references={referenced(message)}
-                                    customEmoji={emojiSet}
-                                    jumboEmoji
-                                />
-                                {/* Under the last message of a block only. Five ticks
-                            down a run of five messages say the same thing five
-                            times, and seeing the newest is seeing the rest. */}
-                                {message.receipt && lastOfBlock && (
-                                    <Ticks
-                                        receipt={message.receipt}
-                                        onOpen={() => onExplain(message)}
-                                    />
-                                )}
-                                {message.edited && (
-                                    // A button, not a label: "(edited)" that cannot be
-                                    // opened asks the room to take the change on trust.
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowingHistory(true)}
-                                        title={t("messageList.seeWhatItSaidBefore")}
-                                        className="ml-1 rounded text-[0.6875rem] text-foreground-subtle underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground"
-                                    >
-                                        (edited)
-                                    </button>
-                                )}
-                            </div>
+                        ) : notice ? null : invite ? (
+                            <GameInviteCard
+                                invite={invite}
+                                message={message}
+                                mine={message.authorId === viewerId}
+                            />
+                        ) : access ? (
+                            <GameServerAccessCard serverId={access} message={message} />
+                        ) : captionBelow ? null : (
+                            bodyText
                         )}
 
                         {/* Under the question rather than in place of it: the
@@ -1092,15 +1558,100 @@ function Message({
                             />
                         )}
 
-                        <Spoiler kind="link" covered={coverAll}>
-                            <LinkArea message={message} />
-                        </Spoiler>
-                        <ReferenceCards message={message} inRoom={inVoice} onJumpTo={onJumpTo} />
+                        {message.location && !message.deleted && (
+                            <LocationCard
+                                message={message}
+                                location={message.location}
+                                mine={mine}
+                                canPost={canPost}
+                                onError={onError}
+                            />
+                        )}
+
+                        {/* What Polar or an app put under its message: a way
+                        to fix what it said, or a form it asked for. */}
+                        {message.components && message.components.length > 0 && (
+                            <MessageComponents
+                                messageId={message.id}
+                                components={message.components}
+                                onError={onError}
+                            />
+                        )}
+                        {message.ephemeral && <EphemeralNote messageId={message.id} onError={onError} />}
+
+                        {/* A notice's mentions are its people, already drawn as
+                        names - not links, references or invites to card. */}
+                        {!notice && (
+                            <>
+                                {!message.deleted && (mine || canModerate) && (
+                                    <FlaggedNotice message={message} mine={mine} />
+                                )}
+
+                                <Spoiler kind="link" covered={coverAll}>
+                                    <LinkArea message={message} />
+                                </Spoiler>
+                                <ReferenceCards
+                                    message={message}
+                                    room={room}
+                                    inRoom={inVoice}
+                                    onJumpTo={onJumpTo}
+                                />
+                                <InviteCards invites={message.invites ?? []} mine={mine} />
+                                <GroupInviteCards invites={message.groupInvites ?? []} />
+                            </>
+                        )}
 
                         {message.attachments.length > 0 && (
                             <ul className="mt-1 flex flex-col gap-1">
-                                {message.attachments.map((file) => (
-                                    <li key={file.id}>
+                                {message.attachments.map((file, at) => {
+                                    // The sender's own copy, while it goes and
+                                    // until the server's has arrived - see
+                                    // `local-media`.
+                                    const index = sending ? outgoingFileIndex(file.id) : null;
+                                    const local =
+                                        index !== null ? sending?.files[index] : landed?.files[at]?.file;
+                                    const going =
+                                        sending !== undefined &&
+                                        (sending.phase === "failed" || (index !== null && isGoing(sending, index)));
+                                    const state =
+                                        sending && index !== null ? (
+                                            <OutgoingFileState one={sending} index={index} name={file.name} />
+                                        ) : null;
+                                    const smallState =
+                                        sending && index !== null ? (
+                                            <OutgoingFileState one={sending} index={index} name={file.name} small />
+                                        ) : null;
+                                    const pendingUrl = sending && local ? localUrl(local) : undefined;
+                                    return (
+                                    // Named for the message menu, which offers
+                                    // this one file's download only when the
+                                    // right-click was on it - see `messageTarget`.
+                                    <li
+                                        key={landed?.files[at]?.key ?? file.id}
+                                        data-attachment={sending ? undefined : file.id}
+                                    >
+                                        {file.viewOnce ? (
+                                            sending ? (
+                                                // Nothing to open until it is stored.
+                                                <span className="flex items-center gap-2">
+                                                    <span className="pointer-events-none">
+                                                        <ViewOnceCard
+                                                            file={{ ...file, viewOnce: file.viewOnce }}
+                                                            mine={mine}
+                                                            direct={inDirect}
+                                                        />
+                                                    </span>
+                                                    {smallState}
+                                                </span>
+                                            ) : (
+                                                <ViewOnceCard
+                                                    file={{ ...file, viewOnce: file.viewOnce }}
+                                                    mine={mine}
+                                                    direct={inDirect}
+                                                />
+                                            )
+                                        ) : (
+                                        <>
                                         {/* Covered where the sender said so. The
                                         file is drawn underneath either way, so
                                         uncovering it is the cover coming off
@@ -1109,7 +1660,7 @@ function Message({
                                             kind={
                                                 file.inline
                                                     ? "picture"
-                                                    : isWatchable(file.contentType)
+                                                    : isWatchableVideo(file.contentType)
                                                       ? "video"
                                                       : "file"
                                             }
@@ -1118,24 +1669,87 @@ function Message({
                                             }
                                             covered={file.spoiler || coverAll}
                                         >
-                                            {file.inline ? (
+                                            {file.sealed && !file.openedUrl && !sending ? (
+                                                // Sealed, and not opened on this page yet (or not
+                                                // openable here): its name, nothing to fetch.
+                                                <SentFile file={file} at={message.createdAt} onOpen={onOpenFile} pending />
+                                            ) : file.inline && sending ? (
                                                 <KeepableImage
-                                                    href={`/api/chat/attachments/${file.id}`}
+                                                    href={pendingUrl ?? ""}
+                                                    shape={file}
+                                                    alt={file.name}
+                                                    source=""
+                                                    name={file.name}
+                                                    going={going}
+                                                    state={state}
+                                                />
+                                            ) : file.inline ? (
+                                                <HeldPictureIf held={message.autoLoad === false && !local} file={file}>
+                                                <KeepableImage
+                                                    href={wantsPreview(file) ? previewUrl(file.id) : attachmentImageUrl(file)}
+                                                    shape={file}
                                                     alt={file.name}
                                                     source={`attachment:${file.id}`}
                                                     name={file.name}
+                                                    local={local ? heldLocalUrl(local) : undefined}
+                                                    onLocalDone={local ? () => releaseLocal(local) : undefined}
                                                     onOpen={() =>
                                                         onOpenImage({
-                                                            url: `/api/chat/attachments/${file.id}`,
+                                                            url: attachmentImageUrl(file),
                                                             name: file.name,
                                                             messageId: message.id,
-                                                            forwardable: message.forwardable
+                                                            forwardable: message.forwardable,
+                                                            placeholder: placeholderUrl(
+                                                                file.thumbhash
+                                                            )
                                                         })
                                                     }
                                                 />
+                                                </HeldPictureIf>
+                                            ) : sending && pendingUrl && isPlayable(file.contentType) ? (
+                                                <span className="flex min-w-0 max-w-full items-center gap-2">
+                                                    <VoiceNote
+                                                        href={pendingUrl}
+                                                        name={file.name}
+                                                        recorded={isVoiceMessage(file.name, file.contentType)}
+                                                        waveform={file.waveform}
+                                                        durationMs={file.durationMs}
+                                                    />
+                                                    {smallState}
+                                                </span>
+                                            ) : sending && pendingUrl && isWatchableVideo(file.contentType) ? (
+                                                <span className="relative block w-fit max-w-full">
+                                                    <span
+                                                        className={cn(
+                                                            "block transition-[filter] duration-300 motion-reduce:transition-none",
+                                                            going && "brightness-75 blur-[2px]"
+                                                        )}
+                                                    >
+                                                        <VideoPreview
+                                                            name={file.name}
+                                                            size={file.size}
+                                                            src={pendingUrl}
+                                                            aspect={
+                                                                file.width && file.height
+                                                                    ? file.width / file.height
+                                                                    : undefined
+                                                            }
+                                                        />
+                                                    </span>
+                                                    {state && (
+                                                        <span className="absolute inset-0 grid place-items-center">
+                                                            {state}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            ) : sending ? (
+                                                <span className="flex items-center gap-2">
+                                                    <SentFile file={file} at={message.createdAt} onOpen={onOpenFile} pending />
+                                                    {smallState}
+                                                </span>
                                             ) : isPlayable(file.contentType) ? (
                                                 <VoiceNote
-                                                    href={`/api/chat/attachments/${file.id}`}
+                                                    href={attachmentFileUrl(file)}
                                                     name={file.name}
                                                     recorded={isVoiceMessage(
                                                         file.name,
@@ -1144,7 +1758,7 @@ function Message({
                                                     waveform={file.waveform}
                                                     durationMs={file.durationMs}
                                                 />
-                                            ) : isWatchable(file.contentType) ? (
+                                            ) : isWatchableVideo(file.contentType) ? (
                                                 // Watched where it was sent, and not a
                                                 // byte of it fetched until somebody
                                                 // presses play: a room with four clips
@@ -1154,31 +1768,55 @@ function Message({
                                                 <VideoPreview
                                                     name={file.name}
                                                     size={file.size}
-                                                    src={`/api/chat/attachments/${file.id}`}
+                                                    src={attachmentFileUrl(file)}
                                                     // A frame of the video itself, taken
                                                     // by the browser that sent it. A few
                                                     // kilobytes, and the difference
                                                     // between a list of black rectangles
                                                     // and a list somebody can read.
+                                                    // Not even the still for a reader who
+                                                    // chose not to have media load on its
+                                                    // own (`auto-download`): play is the ask.
                                                     poster={
-                                                        file.hasPoster
-                                                            ? `/api/chat/attachments/${file.id}?poster=1`
+                                                        file.sealed
+                                                            ? file.openedPosterUrl
+                                                            : file.hasPoster && message.autoLoad !== false
+                                                              ? `/api/chat/attachments/${file.id}?poster=1`
+                                                              : undefined
+                                                    }
+                                                    // Its blur under the still, and its own
+                                                    // shape rather than 16:9, so the frame
+                                                    // is right before the still has come.
+                                                    placeholder={placeholderUrl(file.thumbhash)}
+                                                    aspect={
+                                                        file.width && file.height
+                                                            ? file.width / file.height
                                                             : undefined
                                                     }
-                                                    download={`/api/chat/attachments/${file.id}?download=1`}
+                                                    download={
+                                                        message.shielded
+                                                            ? undefined
+                                                            : attachmentFileUrl(file, "download")
+                                                    }
                                                 />
                                             ) : (
                                                 <SentFile
                                                     file={file}
                                                     at={message.createdAt}
                                                     onOpen={onOpenFile}
+                                                    shielded={message.shielded}
                                                 />
                                             )}
                                         </Spoiler>
+                                        </>
+                                        )}
                                     </li>
-                                ))}
+                                    );
+                                })}
                             </ul>
                         )}
+                        {captionBelow && bodyText}
+                        {sending && <OutgoingFailure one={sending} />}
 
                         {message.reactions.length > 0 && (
                             <ul className="mt-1 flex flex-wrap gap-1">
@@ -1248,9 +1886,35 @@ function Message({
                         )}
                     </div>
 
-                    {canPost && !message.deleted && (
-                        <div className="absolute right-3 top-0 hidden -translate-y-1/2 items-center gap-0.5 rounded-md border border-border bg-elevated p-0.5 shadow-popover group-focus-within:flex group-hover:flex group-data-[state=open]:flex">
-                            {quick.map((choice) => {
+                    {/* On a touch screen there is no hover to show the bar on, and one
+                        that appeared on a tap covered the next message. The faces
+                        and everything else are in the long-press sheet; only its
+                        full picker opens from here, placed over this row. */}
+                    {canPost && !message.deleted && touch && picking && (
+                        <div className="pointer-events-none absolute end-3 top-0 size-px opacity-0">
+                            <EmojiPicker
+                                disabled={false}
+                                media={false}
+                                custom={
+                                    emoji
+                                        ? {
+                                              spaceName: emoji.spaceName,
+                                              entries: emoji.entries,
+                                              manageHref: null
+                                          }
+                                        : null
+                                }
+                                label={t("messageList.addReaction")}
+                                icon={<SmilePlus className="size-3.5" />}
+                                open={picking}
+                                onOpenChange={setPicking}
+                                onEmoji={(choice) => onReact(message.id, choice)}
+                            />
+                        </div>
+                    )}
+                    {canPost && !message.deleted && !touch && (
+                        <div className="absolute end-3 top-0 hidden -translate-y-1/2 items-center gap-0.5 rounded-md border border-border bg-elevated p-0.5 shadow-popover group-focus-within:flex group-hover:flex group-data-[state=open]:flex has-[[aria-expanded=true]]:flex">
+                            {quick.slice(0, QUICK_COUNT).map((choice) => {
                                 const ref = core.parseCustomEmojiToken(choice);
                                 const named = ref ? core.customEmojiFallback(ref) : choice;
                                 return (
@@ -1280,6 +1944,8 @@ function Message({
                                 }
                                 label={t("messageList.addReaction")}
                                 icon={<SmilePlus className="size-3.5" />}
+                                open={picking}
+                                onOpenChange={setPicking}
                                 onEmoji={(choice) => onReact(message.id, choice)}
                             />
                             {/* The reactions are one kind of thing and everything to
@@ -1322,7 +1988,8 @@ function Message({
                                     <CornerUpLeft className="size-3.5" />
                                 </button>
                             )}
-                            {onOpenThread && (
+                            <TranslateButton message={message} />
+                            {onOpenThread && !notice && (
                                 <button
                                     type="button"
                                     aria-label={t("messageList.replyInAThread")}
@@ -1333,7 +2000,7 @@ function Message({
                                     <MessageSquare className="size-3.5" />
                                 </button>
                             )}
-                            {(mine || canModerate) && (
+                            {(mine || canModerate) && !notice && (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <button
@@ -1357,9 +2024,13 @@ function Message({
                                                 {t("messageList.edit")}
                                             </DropdownMenuItem>
                                         )}
+                                        {/* The click rather than the select: only the
+                                            click knows Shift was held, which skips
+                                            the question. A key press on the item
+                                            arrives as a click too. */}
                                         <DropdownMenuItem
                                             variant="danger"
-                                            onSelect={() => onDelete(message)}
+                                            onClick={(event) => onDelete(message, event.shiftKey)}
                                         >
                                             <Trash2 className="size-3.5" />
                                             {t("messageList.delete")}
@@ -1379,7 +2050,7 @@ function Message({
             </MessageMenu>
         </div>
     );
-}
+});
 
 /**
  * Whether a message is pinned for the room and whether this reader starred it:
@@ -1418,15 +2089,122 @@ function Marks({ pinned, starred }: { pinned: boolean; starred: boolean }) {
  * than for every picture on screen: a channel of forty GIFs would otherwise be
  * forty questions on every render, to draw a control nobody has looked at.
  */
+/** The largest a picture is drawn inside a message, before it is opened. */
+const PICTURE_BOX = { width: 320, height: 288 } as const;
+
+/** Pictures this tab was asked to load, so one stays loaded when its row is
+ *  drawn again after scrolling away. */
+const loadedHere = new Set<string>();
+
+/**
+ * A picture this reader chose not to have load on its own (ledger row 5,
+ * `lib/chat/auto-download`): its blur at its own size and a button naming its
+ * type and size. Pressing it draws `children`, the picture itself; nothing of
+ * it is fetched before that.
+ */
+function HeldPicture({
+    file,
+    children
+}: {
+    file: {
+        readonly id: string;
+        readonly name: string;
+        readonly size: number;
+        readonly contentType: string;
+        readonly width: number | null;
+        readonly height: number | null;
+        readonly thumbhash: string | null;
+    };
+    children: ReactNode;
+}) {
+    const t = useTranslations("chat");
+    const [loaded, setLoaded] = useState(() => loadedHere.has(file.id));
+    if (loaded) return <>{children}</>;
+    const fitted = fittedSize(file.width, file.height, PICTURE_BOX);
+    const blur = placeholderUrl(file.thumbhash);
+    const kind = (file.contentType.split("/")[1] ?? "").split(/[+;]/)[0]?.toUpperCase() || "";
+    return (
+        <span
+            className={cn(
+                "relative grid max-w-full place-items-center overflow-hidden rounded-md bg-muted",
+                !fitted && "h-40 w-56"
+            )}
+            style={
+                fitted
+                    ? {
+                          width: fitted.width,
+                          aspectRatio: `${file.width} / ${file.height}`,
+                          ...(blur ? { backgroundImage: `url(${blur})`, backgroundSize: "cover" } : {})
+                      }
+                    : undefined
+            }
+        >
+            <button
+                type="button"
+                onClick={() => {
+                    loadedHere.add(file.id);
+                    setLoaded(true);
+                }}
+                aria-label={t("messageList.loadPictureNamed", { name: file.name })}
+                className="flex min-w-0 max-w-[90%] items-center gap-1.5 rounded-full bg-background/85 px-3 py-1 text-xs shadow-sm backdrop-blur hover:bg-background"
+            >
+                <Download className="size-3.5 shrink-0" />
+                <span className="truncate">
+                    {t("messageList.loadPicture", { size: readableSize(file.size), kind })}
+                </span>
+            </button>
+        </span>
+    );
+}
+
+/** `HeldPicture` when `held`, the picture as it is otherwise. */
+function HeldPictureIf({
+    held,
+    file,
+    children
+}: {
+    held: boolean;
+    file: Parameters<typeof HeldPicture>[0]["file"];
+    children: ReactNode;
+}) {
+    return held ? <HeldPicture file={file}>{children}</HeldPicture> : <>{children}</>;
+}
+
 function KeepableImage({
     href,
     alt,
     source,
     name,
-    onOpen
+    onOpen,
+    shape,
+    local,
+    onLocalDone,
+    going = false,
+    state
 }: {
     href: string;
     alt: string;
+    /** The sender's own copy, drawn until `href` has been fetched and decoded,
+     *  so a picture that has just landed goes sharp where it is - see
+     *  `local-media`. */
+    local?: string;
+    /** `local` is no longer drawn and can be let go. */
+    onLocalDone?: () => void;
+    /** Still on its way: blurred and dimmed, with `state` over it, and nothing
+     *  to open or keep yet. */
+    going?: boolean;
+    state?: ReactNode;
+    /**
+     * Its pixel size and blur, measured by the sender - see
+     * `lib/chat/media-shape`. With it the picture is drawn at its final size,
+     * blurred, and faded in over the blur once it arrives; without it (a file
+     * sent before they were kept) a neutral box holds the place.
+     */
+    shape?: {
+        readonly width: number | null;
+        readonly height: number | null;
+        readonly thumbhash: string | null;
+    };
     /** What is stored: `attachment:<id>`, or the address for a remote one. */
     source: string;
     name: string;
@@ -1437,6 +2215,36 @@ function KeepableImage({
     const t = useTranslations("chat");
     const [kept, setKept] = useState<boolean | null>(null);
     const [busy, setBusy] = useState(false);
+    const [arrived, setArrived] = useState(false);
+    const fitted = fittedSize(shape?.width, shape?.height, PICTURE_BOX);
+    const blur = placeholderUrl(shape?.thumbhash);
+    // Which address has been decoded, so the swap from the local copy to the
+    // server's never shows an empty frame.
+    const [decoded, setDecoded] = useState<string | null>(null);
+    const swapping = Boolean(local) && local !== href;
+    useEffect(() => {
+        if (!swapping) return;
+        let live = true;
+        const probe = new Image();
+        probe.src = href;
+        void probe
+            .decode()
+            .catch(() => undefined)
+            .then(() => {
+                if (live) setDecoded(href);
+            });
+        return () => {
+            live = false;
+        };
+    }, [href, swapping]);
+    const shown = swapping && decoded !== href ? local! : href;
+    const releasing = useRef(onLocalDone);
+    releasing.current = onLocalDone;
+    useEffect(() => {
+        // Let go after the frame that stopped drawing it.
+        if (swapping && decoded === href) releasing.current?.();
+    }, [decoded, href, swapping]);
+    const pending = Boolean(state) || going;
 
     const toggle = async () => {
         setBusy(true);
@@ -1455,17 +2263,72 @@ function KeepableImage({
         <span className="group/pic relative inline-block max-w-full">
             <button
                 type="button"
-                onClick={onOpen}
+                onClick={pending ? undefined : onOpen}
                 aria-label={t("messageList.openNamed", { name })}
-                className="block cursor-zoom-in"
+                aria-disabled={pending || undefined}
+                className={cn(
+                    "relative block max-w-full overflow-hidden rounded-md",
+                    pending ? "cursor-default" : "cursor-zoom-in",
+                    // Its place is held before a byte of it has come: at its own
+                    // size when the sender measured it, a neutral box otherwise.
+                    !arrived && "bg-muted",
+                    !arrived && !fitted && "h-40 w-56"
+                )}
+                style={
+                    fitted
+                        ? {
+                              width: fitted.width,
+                              aspectRatio: `${shape!.width} / ${shape!.height}`,
+                              ...(blur && !arrived
+                                  ? { backgroundImage: `url(${blur})`, backgroundSize: "cover" }
+                                  : {})
+                          }
+                        : undefined
+                }
             >
                 {/* eslint-disable-next-line @next/next/no-img-element -- one image per attachment, no loader wanted */}
                 <img
-                    src={href}
+                    src={shown}
                     alt={alt}
-                    className="max-h-72 max-w-full rounded-md border border-border object-contain"
+                    decoding="async"
+                    // Fetched as it nears the screen, never all at once on
+                    // opening a conversation. Only when its box is already
+                    // drawn at its final size: a picture with no measured size
+                    // that grew as it arrived would move the lines under it
+                    // while somebody reads them.
+                    loading={fitted ? "lazy" : undefined}
+                    // A picture the browser already had is complete before
+                    // `onLoad` could be listened for.
+                    ref={(node) => {
+                        if (node?.complete && node.naturalWidth > 0) setArrived(true);
+                    }}
+                    onLoad={() => setArrived(true)}
+                    onError={() => setArrived(true)}
+                    // Dragged onto Polar, it is attached there - read again on
+                    // the server through this conversation's own access.
+                    onDragStart={(event) => {
+                        const id = source.startsWith("attachment:")
+                            ? source.slice("attachment:".length)
+                            : null;
+                        if (!id) return;
+                        event.dataTransfer.effectAllowed = "copyLink";
+                        droppedItems.writeDraggedItems(event.dataTransfer, [
+                            { kind: "chat-attachment", id, title: name.slice(0, 255) || undefined }
+                        ]);
+                    }}
+                    className={cn(
+                        "rounded-md border border-border transition-[opacity,filter] duration-300 motion-reduce:transition-none",
+                        fitted ? "size-full object-cover" : "max-h-72 max-w-full object-contain",
+                        // While it goes: the sender's own copy, dimmed and
+                        // blurred, going sharp in place once it is stored.
+                        going && "brightness-75 blur-[2px]",
+                        arrived ? "opacity-100" : "opacity-0",
+                        !arrived && !fitted && "absolute"
+                    )}
                 />
             </button>
+            {state && <span className="absolute inset-0 grid place-items-center">{state}</span>}
+            {!pending && (
             <button
                 type="button"
                 disabled={busy}
@@ -1478,12 +2341,13 @@ function KeepableImage({
                 title={kept ? t("messageList.keptItIsInYour") : t("messageList.keepThis")}
                 onClick={() => void toggle()}
                 className={cn(
-                    "absolute right-1 top-1 rounded-md border border-border bg-background/80 p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/pic:opacity-100",
+                    "absolute end-1 top-1 rounded-md border border-border bg-background/80 p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/pic:opacity-100",
                     kept === true && "text-primary opacity-100"
                 )}
             >
                 <Star className={cn("size-3.5", kept === true && "fill-current")} />
             </button>
+            )}
         </span>
     );
 }
@@ -1504,7 +2368,8 @@ function KeepableImage({
  */
 function Writer({
     person,
-    channelId,
+    room,
+    people,
     viewerId,
     onMention,
     onNickname,
@@ -1513,24 +2378,24 @@ function Writer({
 }: {
     person: MenuPerson;
     /** The conversation the name was read in. The room decides the menu. */
-    channelId: string;
+    room: MemberRoom | null;
+    people: MemberMenuPeople;
     viewerId: string;
     onMention?: (text: string) => void;
     onNickname: (person: MenuPerson) => void;
     onError: (message: string) => void;
     children: React.ReactNode;
 }) {
-    const { channels, refresh } = useChat();
-    const channel = channels.find((entry) => entry.id === channelId);
-    if (person.userId === viewerId || !channel) return <>{children}</>;
+    if (person.userId === viewerId || !room) return <>{children}</>;
     return (
         <MemberMenu
             member={person}
-            channel={channel}
+            channel={room}
+            people={people}
             viewerId={viewerId}
             onMention={onMention}
             onNickname={onNickname}
-            onChanged={refresh}
+            onChanged={people.refresh}
             onError={onError}
         >
             {children}
@@ -1541,10 +2406,11 @@ function Writer({
 /**
  * How far a message got.
  *
- * One tick for sent, two for delivered, two in colour for read - the shape
+ * One tick for sent, two for delivered, two in color for read - the shape
  * everybody already reads without being taught. It only ever appears on your own
- * messages in a one-to-one conversation, and only when both people allow it, so
- * its absence is not a state to be explained.
+ * messages in a one-to-one conversation or a group, and only where the settings
+ * allow it, so its absence is not a state to be explained. In a group it is read
+ * once everybody has read it, and pressing it lists who has.
  *
  * Pressable, because "did they actually see this, and when" is a real question
  * and the glyph is where somebody asks it. The same three moments are in the
@@ -1567,7 +2433,7 @@ function Ticks({
             aria-label={t("messageList.stateInfo", { label })}
             onClick={onOpen}
             className={cn(
-                "ml-1 inline-flex rounded align-middle transition-colors hover:text-foreground",
+                "ms-1 inline-flex rounded align-middle transition-colors hover:text-foreground",
                 receipt === "read" ? "text-primary" : "text-foreground-subtle"
             )}
         >
@@ -1596,10 +2462,12 @@ const MOST_CARDS = 2;
  */
 function ReferenceCards({
     message,
+    room,
     inRoom,
     onJumpTo
 }: {
     message: ChatMessageView;
+    room: MemberRoom | null;
     /** Who is sitting in each voice room right now, gathered once for the whole
      *  conversation by the list above. */
     inRoom: ReadonlyMap<string, readonly VoicePresence[]>;
@@ -1608,9 +2476,6 @@ function ReferenceCards({
     onJumpTo?: (messageId: string) => void;
 }) {
     const cards = message.references.filter(hasCard).slice(0, MOST_CARDS);
-    // Called before the early return, which is where a hook has to be.
-    const { channels } = useChat();
-    const room = channels.find((channel) => channel.id === message.channelId);
     const here = room ? { channelId: room.id, spaceId: room.spaceId } : null;
     if (cards.length === 0) return null;
 
@@ -1656,7 +2521,7 @@ function VoiceCard({
     return (
         <div className="flex max-w-md flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-surface px-3 py-2">
             <Volume2 className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-[1_1_16rem]">
                 <span className="block truncate text-sm font-medium" title={reference.name}>
                     {reference.name}
                 </span>
@@ -1669,14 +2534,14 @@ function VoiceCard({
             {joined ? (
                 <span
                     aria-disabled="true"
-                    className="pointer-events-none shrink-0 rounded-md bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                    className="pointer-events-none min-w-0 max-w-full shrink-0 truncate rounded-md bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground" title={t("messageList.joined")}
                 >
                     {t("messageList.joined")}
                 </span>
             ) : (
                 <Link
                     href={`/chat/c/${reference.id}?join=1`}
-                    className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground no-underline hover:bg-primary/90"
+                    className="ms-auto shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground no-underline hover:bg-primary/90"
                 >
                     {t("messageList.join")}
                 </Link>
@@ -1754,21 +2619,66 @@ function QuoteLine({
     onJumpTo?: (messageId: string) => void;
 }) {
     const t = useTranslations("chat");
+    // Their name opens their card, as it does on the message itself - a button
+    // of its own beside the way to the original rather than inside it.
+    const press = usePersonPress();
+    const author = quote.authorName ?? t("messageList.somebodyWhoHasLeft");
+    const pressable = press && quote.authorId ? quote.authorId : null;
+    const excerpt = (
+        <span className="min-w-0 truncate" title={quote.excerpt}>
+            {quote.deleted
+                ? t("messageList.messageDeleted")
+                : quote.excerpt ||
+                  (quote.notice ? t("messageList.systemMessage") : "attachment")}
+        </span>
+    );
+    const shape = "mb-0.5 flex items-center gap-1.5 text-xs text-muted-foreground";
+    if (pressable && press) {
+        return (
+            <p className={cn(shape, "max-w-full")}>
+                <CornerUpLeft className="size-3 shrink-0" />
+                <button
+                    type="button"
+                    title={t("messageList.viewProfile", { name: author })}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        press({ id: pressable, name: author }, event.currentTarget);
+                    }}
+                    className="shrink-0 rounded font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline"
+                >
+                    <PersonName id={pressable} name={author} />
+                </button>
+                {quote.channelId ? (
+                    <MessageLink
+                        messageId={quote.id}
+                        channelId={quote.channelId}
+                        here={here}
+                        onJumpTo={onJumpTo}
+                        title={t("messageList.goToTheOriginalMessage")}
+                        className="flex min-w-0 rounded no-underline transition-colors hover:text-foreground focus-visible:text-foreground"
+                    >
+                        {excerpt}
+                    </MessageLink>
+                ) : (
+                    excerpt
+                )}
+            </p>
+        );
+    }
     const body = (
         <>
             <CornerUpLeft className="size-3 shrink-0" />
             {quote.forwarded && (
-                <span className="shrink-0 font-medium">{t("messageList.forwardedFrom")}</span>
+                <span className="min-w-0 max-w-full shrink-0 truncate font-medium" title={t("messageList.forwardedFrom")}>{t("messageList.forwardedFrom")}</span>
             )}
-            <span className="shrink-0 font-medium text-foreground">
-                {quote.authorName ?? t("messageList.somebodyWhoHasLeft")}
-            </span>
-            <span className="min-w-0 truncate" title={quote.excerpt}>
-                {quote.deleted ? t("messageList.messageDeleted") : quote.excerpt || "attachment"}
-            </span>
+            {/* A line Polaris wrote has nobody to name: the sentence is the
+                whole of it. */}
+            {!quote.notice && (
+                <span className="shrink-0 font-medium text-foreground">{author}</span>
+            )}
+            {excerpt}
         </>
     );
-    const shape = "mb-0.5 flex items-center gap-1.5 text-xs text-muted-foreground";
     if (quote.deleted || !quote.channelId) return <p className={shape}>{body}</p>;
 
     return (
@@ -1828,7 +2738,7 @@ function saidWhat(reference: ChatReferenceView): string {
  * Drawn as the message rather than as a link to it, which is the whole point:
  * the address said nothing, and this says what was said. It stays a link, so
  * pressing it lands on the line itself - by scrolling when the line is in the
- * conversation on screen, and by travelling when it is not.
+ * conversation on screen, and by traveling when it is not.
  *
  * What it shows is resolved every time it is read, never stored - so a message
  * edited after somebody pasted it reads as it is now, not as it was when the
@@ -1855,7 +2765,7 @@ function QuotedMessageCard({
             channelId={reference.channelId}
             here={here?.channelId ?? null}
             onJumpTo={onJumpTo}
-            className="block max-w-md rounded-md border-l-2 border-primary bg-primary/5 px-3 py-2 no-underline transition-colors hover:bg-primary/10"
+            className="block max-w-md rounded-md border-s-2 border-primary bg-primary/5 px-3 py-2 no-underline transition-colors hover:bg-primary/10"
         >
             {from && (
                 <span className="mb-0.5 block truncate text-[0.6875rem] text-foreground-subtle">
@@ -1877,6 +2787,39 @@ function QuotedMessageCard({
             </span>
         </MessageLink>
     );
+}
+
+/**
+ * A quiet line under a message with a flagged link, for the two people who can
+ * do something about it: the one who sent it, who may not know, and whoever
+ * moderates the room, who can take it down from the message's menu. Everybody
+ * else meets the warning on the link itself.
+ */
+function FlaggedNotice({ message, mine }: { message: ChatMessageView; mine: boolean }) {
+    const t = useTranslations("chat");
+    // Optional on read: a message view held from before this field existed (a
+    // cached page, a test fixture) has none, and none is what it means.
+    const first = message.flaggedLinks?.[0];
+    if (!first) return null;
+    const provider = linkProviderName(first.provider);
+    return (
+        <p className="mt-1 flex min-w-0 items-start gap-1.5 text-xs text-warning-ink">
+            <ShieldAlert aria-hidden className="mt-px size-3.5 shrink-0" />
+            <span className="min-w-0">
+                {mine
+                    ? t("messageList.linkFlagged.yours", { provider })
+                    : t("messageList.linkFlagged.moderator", { provider })}
+            </span>
+        </p>
+    );
+}
+
+/** Whether a link is one of the message's flagged ones. */
+function isFlagged(message: ChatMessageView, url: string): boolean {
+    const flags = message.flaggedLinks ?? [];
+    if (flags.length === 0) return false;
+    const normalized = core.normalizeLink(url);
+    return normalized !== null && flags.some((flag) => flag.url === normalized);
 }
 
 /**
@@ -1902,10 +2845,10 @@ function LinkArea({ message }: { message: ChatMessageView }) {
 
         // The card already on screen stays on screen while this runs. A stale
         // one is asked about too - a look that came back with nothing, or one
-        // taken before Polaris knew to read the channel and the colour - and
+        // taken before Polaris knew to read the channel and the color - and
         // blanking it first would make a refresh look like a failure.
         let live = true;
-        void actions.linkPreviewAction(message.id).then((result) => {
+        void polls.linkPreview(message.id, unlockProofFor(message.channelId)).then((result) => {
             if (live && result.preview) setFound(result.preview);
         });
         return () => {
@@ -1913,13 +2856,15 @@ function LinkArea({ message }: { message: ChatMessageView }) {
         };
     }, [message.id, message.preview, message.previewPending]);
 
-    if (found) return <LinkCard preview={found} />;
+    // A flagged link is not given a card. The card opens the page in one press
+    // and would be the way round the warning the link in the text carries.
+    if (found) return isFlagged(message, found.url) ? null : <LinkCard preview={found} />;
 
     // Nothing came back, but this is something with a player. YouTube and its
     // like routinely refuse to describe themselves to anything that is not a
     // browser, and "the site said nothing" is no reason not to offer the video
     // somebody posted.
-    if (message.link && embedFor(message.link)) {
+    if (message.link && embedFor(message.link) && !isFlagged(message, message.link)) {
         return (
             <LinkCard
                 preview={{
@@ -1984,9 +2929,10 @@ function DriveMark() {
     const t = useTranslations("chat");
     return (
         <span
-            className="shrink-0 text-muted-foreground"
+            className="inline-flex shrink-0 items-center gap-1 text-muted-foreground"
             title={t("messageList.thisFileLivesInThe")}
         >
+            <ProductMark app="drive" size={12} />
             {t("messageList.inDrive")}
         </span>
     );

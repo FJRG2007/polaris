@@ -33,10 +33,9 @@
  * discard it, takes it away.
  */
 
-import * as actions from "./actions";
 import * as core from "@polaris/core";
 import { tagColorFor } from "./pickers";
-import { runAction } from "@/lib/run-action";
+import { writeTask, TASK_CREATE } from "./offline-writes";
 import { PropertyRows } from "./task-properties";
 import { TaskNameField } from "./task-name-field";
 import { useEffect, useMemo, useState } from "react";
@@ -51,7 +50,7 @@ import {
 } from "./task-draft-store";
 import { taskOverlay, useLatest } from "./optimistic";
 import type { StatusView, TagView } from "@/lib/tasks/space-service";
-import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
+import { ImprovableRichText } from "@/components/polar/improvable-rich-text";
 import type { PersonRef, SpaceContext, TaskRow } from "@/lib/tasks/facts";
 import {
     createdTag,
@@ -143,7 +142,7 @@ function toDraft(row: TaskRow): Omit<TaskDraft, "at"> {
 /**
  * A kept draft, back in the row the dialog draws.
  *
- * The names and colours are looked up again rather than stored: a tag renamed
+ * The names and colors are looked up again rather than stored: a tag renamed
  * since the draft was put down should come back with the name it has now, and a
  * tag deleted since should not come back at all.
  */
@@ -365,9 +364,9 @@ export function TaskCreateDialog({
         // Tags made in the picker are still carrying an id this browser invented;
         // the write waits for the real ones and goes without any that were refused.
         const tagIds = await settleTagIds(shown.tags.map((tag) => tag.id));
-        const result = await runAction(
-            () =>
-                actions.createTaskAction({
+        const result = await writeTask(
+            TASK_CREATE,
+            {
                     name: draft.name.trim(),
                     description: draft.description,
                     listId: draft.listId,
@@ -382,7 +381,7 @@ export function TaskCreateDialog({
                     points: draft.points,
                     blockedUntil: draft.blockedUntil,
                     blockedNote: draft.blockedNote
-                }),
+            },
             setError
         );
         setSaving(false);
@@ -392,7 +391,8 @@ export function TaskCreateDialog({
         }
         clearTaskDraft(draft.listId);
         onClose();
-        if (result?.id) onCreated(result.id);
+        // A task kept on this device to send later has nothing to open yet.
+        if (result?.id && !result.queued) onCreated(result.id);
     };
 
     return (
@@ -401,7 +401,7 @@ export function TaskCreateDialog({
                 {/* Both widths are set: DialogContent's own max-w-lg would otherwise
                 cap this at a third of what the rows were laid out for. */}
                 <DialogContent className="flex max-h-[92vh] w-[min(56rem,96vw)] max-w-[min(56rem,96vw)] flex-col gap-0 overflow-hidden p-0">
-                    <header className="flex flex-wrap items-center gap-2 border-b border-border py-3 pl-5 pr-14">
+                    <header className="flex flex-wrap items-center gap-2 border-b border-border py-3 ps-5 pe-14">
                         <DialogTitle className="text-sm font-medium">{t("create.title")}</DialogTitle>
                         <span className="text-xs text-muted-foreground">{t("create.in")}</span>
                         <Select
@@ -462,8 +462,14 @@ export function TaskCreateDialog({
                         />
 
                         <section className="flex flex-col gap-1 border-t border-border pt-4">
-                            <h3 className="text-sm font-medium">{t("create.description")}</h3>
-                            <RichTextEditor
+                            <ImprovableRichText
+                                label={
+                                    <h3 className="text-sm font-medium">
+                                        {t("create.description")}
+                                    </h3>
+                                }
+                                purpose="task"
+                                spaceId={spaceId || null}
                                 value={draft.description}
                                 placeholder={t("create.descriptionPlaceholder")}
                                 onChange={(description) =>
@@ -484,7 +490,7 @@ export function TaskCreateDialog({
 
                     <footer className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
                         {restored && (
-                            <span className="mr-auto text-xs text-muted-foreground">
+                            <span className="me-auto text-xs text-muted-foreground">
                                 {t("create.restored")}{" "}
                                 <button
                                     type="button"

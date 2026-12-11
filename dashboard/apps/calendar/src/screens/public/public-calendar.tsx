@@ -4,7 +4,7 @@
  * A published calendar as anybody with its link sees it, and the same grid for
  * the embed a web page frames. Read-only: month, week and list, in the
  * visitor's own zone (switchable). What is drawn is exactly what the range
- * route answers for the link's mode - a busy-only link gets blocks labelled
+ * route answers for the link's mode - a busy-only link gets blocks labeled
  * "Busy" and nothing else.
  *
  * The page's frame paints at once; the window's events arrive after.
@@ -32,6 +32,7 @@ import {
     Globe,
     Loader2
 } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const PublicGrid = lazy(() => import("./public-grid"));
 
@@ -158,7 +159,7 @@ export function PublicCalendar({
             {range.loading || (range.data && range.stale) ? (
                 <Loader2 className="size-3.5 animate-spin text-foreground-subtle" aria-hidden />
             ) : null}
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ms-auto flex items-center gap-1">
                 <SegmentedControl<PublicView>
                     size="sm"
                     value={view}
@@ -314,9 +315,8 @@ function CopyLinkButton({ value }: { value: string }) {
     const t = useCalendarT();
     const [copied, setCopied] = useState(false);
     async function copy(): Promise<void> {
-        if (!navigator.clipboard) return;
         try {
-            await navigator.clipboard.writeText(value);
+            await writeClipboardText(value);
         } catch {
             return;
         }

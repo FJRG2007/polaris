@@ -21,6 +21,10 @@ const db = vi.hoisted(() => ({
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        // The disappearing-messages mode, read on every send: never set here.
+        setting: { findUnique: async () => null },
+        // Nobody here has deleted a chat for themselves.
+        chatChannelMember: { findMany: async () => [] },
         chatMessage: {
             findUnique: async () => db.message,
             count: async () => db.pinned,
@@ -30,7 +34,8 @@ vi.mock("@polaris/db", () => ({
             },
             findMany: async () => []
         },
-        chatChannel: { findUnique: async () => db.channel },
+        // Nobody here joined too late to read: the history lookup finds no closed room.
+        chatChannel: { findUnique: async () => db.channel, findMany: async () => [] },
         user: { findMany: async () => [] }
     }
 }));

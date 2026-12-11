@@ -17,8 +17,10 @@ import { prisma } from "@polaris/db";
 import { promisify } from "node:util";
 import { loadEnv } from "@polaris/config";
 import { networkInterfaces } from "node:os";
+import { X509Certificate } from "node:crypto";
 import { execFile } from "node:child_process";
-import { getHostLanIp } from "@/lib/host-address";
+import { getHostLanIps } from "@/lib/host-address";
+import { configuredLocalName, getLocalName } from "@/lib/local-name";
 import { dynamicDir, writeDynamicFile } from "@/lib/traefik-dynamic";
 import { mkdir, readFile, writeFile, access } from "node:fs/promises";
 
@@ -71,15 +73,21 @@ async function exists(path: string): Promise<boolean> {
  * worth pinning without generating a certificate to read it back out of.
  */
 export async function subjectAltNames(): Promise<string[]> {
-    const host =
-        process.env.POLARIS_MDNS_HOSTNAME || process.env.POLARIS_LOCAL_HOSTNAME || "polaris";
+    const configured = configuredLocalName();
+    // The name the responder won on the network (`polaris-2.local` when another box
+    // had the first), beside the configured one an older responder still advertises.
+    const local = await getLocalName().catch(() => configured);
     const dns = new Set<string>([
-        host,
-        `${host}.local`,
+        configured.host,
+        configured.fqdn,
+        local.host,
+        local.fqdn,
         "polaris",
         "polaris.local",
         "plr.local",
         "*.plr.local",
+        local.appDomain,
+        `*.${local.appDomain}`,
         "localhost"
     ]);
     const publicDomain = process.env.POLARIS_PUBLIC_DOMAIN;
@@ -104,10 +112,14 @@ export async function subjectAltNames(): Promise<string[]> {
     }
 
     const ips = new Set<string>(["127.0.0.1"]);
+    // The addresses this machine holds now. The one written at install is only a
+    // hint for when none is known: a server that moved network no longer has it,
+    // and a certificate naming it does nothing for the address it is reached on.
+    const lanIps = await getHostLanIps().catch(() => []);
+    for (const ip of lanIps) ips.add(ip);
     const configuredIp = process.env.POLARIS_PUBLIC_IP;
-    if (configuredIp && /^\d{1,3}(\.\d{1,3}){3}$/.test(configuredIp)) ips.add(configuredIp);
-    const lanIp = await getHostLanIp();
-    if (lanIp) ips.add(lanIp);
+    if (lanIps.length === 0 && configuredIp && /^\d{1,3}(\.\d{1,3}){3}$/.test(configuredIp))
+        ips.add(configuredIp);
     // Only when Polaris runs on the machine directly: there its own interfaces are
     // the ones a browser connects to. In a container they are docker bridges, whose
     // addresses no client can use and which change on every recreate.
@@ -276,5 +288,22 @@ export async function readLocalCaRoot(): Promise<string | null> {
         return await readFile(join(caDir(), CA_CRT), "utf8");
     } catch {
         return null;
+    }
+}
+
+/**
+ * SHA-256 of the CA root (lowercase hex of its DER), for `GET /api/instance`: a
+ * client that learns it over the usual, publicly trusted address can then accept
+ * this CA's certificates on a proven local address without the operator
+ * installing anything. Reads the existing root only - never mints one - so an
+ * install with no CA yet (or an unreadable one) publishes nothing.
+ */
+export async function localCaFingerprints(): Promise<string[]> {
+    const pem = await readLocalCaRoot();
+    if (!pem) return [];
+    try {
+        return [new X509Certificate(pem).fingerprint256.replaceAll(":", "").toLowerCase()];
+    } catch {
+        return [];
     }
 }

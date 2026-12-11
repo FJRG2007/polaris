@@ -29,7 +29,7 @@
  * the engine is asked most often, are the questions somebody opens this screen
  * with when a disk is filling or a page is slow - and neither is a counter
  * climbing. They are read once when the panel opens rather than on the poll:
- * both change over hours, and a catalogue scan every five seconds for a chart
+ * both change over hours, and a catalog scan every five seconds for a chart
  * nobody is watching change would make this panel the load it is measuring.
  */
 
@@ -38,11 +38,20 @@ import { formatBytes } from "@polaris/core";
 import { Loader2, RefreshCw } from "lucide-react";
 import { dataText, statText } from "@/lib/data/words";
 import type { DatabaseInsights } from "@/lib/data/insights";
-import { grouped } from "@/app/(app)/apps/firewall/page-parts";
+import { grouped } from "@/app/(app)/apps/firewall/grouped";
 import type { DatabaseStats, StatValue } from "@/lib/data/stats";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Card, CardBody, Select, TimeSeriesChart, cn, type TimePoint } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    Select,
+    TimeSeriesChart,
+    cn,
+    type TimePoint,
+    pollWhileVisible
+} from "@polaris/ui";
 
 /** How often a reading is taken. Fast enough to watch something happen, slow
  *  enough that the panel is not itself the load. */
@@ -129,10 +138,10 @@ export function StatsPanel() {
         // cadence. Both are cleared together, so leaving the panel mid-pair does
         // not leave a timer behind.
         const soon = setTimeout(() => void sample(), FIRST_PAIR_MS);
-        const timer = setInterval(() => void sample(), POLL_MS);
+        const stopPolling = pollWhileVisible(() => void sample(), POLL_MS);
         return () => {
             clearTimeout(soon);
-            clearInterval(timer);
+            stopPolling();
         };
     }, [sample]);
 
@@ -279,9 +288,9 @@ export function StatsPanel() {
 /**
  * A bar in a list, drawn as a share of the largest.
  *
- * Deliberately not a chart component: ten labelled bars where the label is the
+ * Deliberately not a chart component: ten labeled bars where the label is the
  * thing being measured is a list, and a list is what somebody reads down looking
- * for a name they recognise. A pie of ten tables is unreadable, and a time series
+ * for a name they recognize. A pie of ten tables is unreadable, and a time series
  * of a number that changes hourly is a flat line.
  */
 function Bar({
@@ -505,5 +514,8 @@ function format(value: number, unit: StatValue["unit"]): string {
     if (unit === "percent") return `${value.toFixed(1)}%`;
     if (unit === "ms") return `${value.toFixed(1)}ms`;
     if (!Number.isInteger(value)) return value.toFixed(2);
+    // Fixed "en-US", like the toFixed figures beside it: the panel reads the way
+    // the database's own tools print these, and one row in another notation
+    // would read as a different unit.
     return value.toLocaleString("en-US");
 }

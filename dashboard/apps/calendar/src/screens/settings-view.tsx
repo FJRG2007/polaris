@@ -25,7 +25,7 @@ import { DefaultReminders } from "./calendar-dialog";
 import * as calendarActions from "../actions/calendars";
 import * as preferenceActions from "../actions/preferences";
 import { cacheKey, unwrap, useCachedRead } from "./cached-read";
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
     Button,
     Card,
@@ -33,11 +33,12 @@ import {
     CardHeader,
     CardTitle,
     cn,
-    Input,
     Select,
     Skeleton,
     Switch,
-    useToast
+    isDirty,
+    useToast,
+    DateInput
 } from "@polaris/ui";
 import {
     SLOT_MINUTES,
@@ -93,12 +94,15 @@ function Section({ id, title, children }: { id?: string; title: string; children
     );
 }
 
-export function SettingsView() {
+/** `manager`: the reader administers this Polaris, and so has its Calendar settings. */
+export function SettingsView({ manager = false }: { manager?: boolean }) {
     const t = useCalendarT();
     const toast = useToast();
     const locale = hostUi.i18nProvider.useLocale();
     const format = hostUi.displayFormat.useDisplayFormat();
     const ids = useId();
+    // The day start the reader typed, saved once they leave the field.
+    const dayStart = useRef("");
     const preferencesRead = useCachedRead<CalendarPreferences>(
         cacheKey("preferences"),
         async () =>
@@ -200,7 +204,7 @@ export function SettingsView() {
         key:
             | "showWeekends"
             | "showWeekNumbers"
-            | "dimPast"
+            | "fadePast"
             | "showDeclined"
             | "showTasks"
             | "showDoneTasks"
@@ -270,14 +274,15 @@ export function SettingsView() {
                     />
                 </Row>
                 <Row label={t("settingsPage.dayStart")} htmlFor={`${ids}-day-start`}>
-                    <Input
+                    <DateInput
                         id={`${ids}-day-start`}
-                        type="time"
+                        mode="time"
                         className="w-28 tabular-nums"
                         defaultValue={preferences.dayStart}
-                        onBlur={(event) =>
-                            /^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value) &&
-                            void save({ dayStart: event.target.value })
+                        onValueChange={(value) => (dayStart.current = value)}
+                        onBlur={() =>
+                            /^([01]\d|2[0-3]):[0-5]\d$/.test(dayStart.current) &&
+                            void save({ dayStart: dayStart.current })
                         }
                     />
                 </Row>
@@ -298,7 +303,7 @@ export function SettingsView() {
                         ]}
                     />
                 </Row>
-                <Row label={t("settingsPage.dimPast")}>{toggle("dimPast")}</Row>
+                <Row label={t("settingsPage.fadePast")}>{toggle("fadePast")}</Row>
                 <Row label={t("settingsPage.showDeclined")}>{toggle("showDeclined")}</Row>
                 <Row label={t("settingsPage.showTasks")} hint={t("settingsPage.showTasksHint")}>
                     {toggle("showTasks")}
@@ -464,16 +469,20 @@ export function SettingsView() {
                 />
             </Section>
 
-            <Section title={t("settingsPage.everybody")}>
-                <Row
-                    label={t("settingsPage.everybodyLabel")}
-                    hint={t("settingsPage.everybodyHint")}
-                >
-                    <Button asChild size="sm" variant="outline">
-                        <Link href="/calendar/admin">{t("settingsPage.everybodyOpen")}</Link>
-                    </Button>
-                </Row>
-            </Section>
+            {manager ? (
+                <Section title={t("settingsPage.everybody")}>
+                    <Row
+                        label={t("settingsPage.everybodyLabel")}
+                        hint={t("settingsPage.everybodyHint")}
+                    >
+                        <Button asChild size="sm" variant="outline">
+                            <Link href="/admin/apps/calendar/settings">
+                                {t("settingsPage.everybodyOpen")}
+                            </Link>
+                        </Button>
+                    </Row>
+                </Section>
+            ) : null}
         </div>
     );
 }
@@ -560,13 +569,10 @@ function WorkingHoursEditor({
         Object.entries(draft).filter(([, spans]) => (spans ?? []).length > 0)
     ) as WorkingHours;
     const check = preferencesPatchSchema.safeParse({ workingHours: cleaned });
-    const dirty =
-        JSON.stringify(cleaned) !==
-        JSON.stringify(
-            Object.fromEntries(
-                Object.entries(value).filter(([, spans]) => (spans ?? []).length > 0)
-            )
-        );
+    const dirty = isDirty(
+        Object.fromEntries(Object.entries(value).filter(([, spans]) => (spans ?? []).length > 0)),
+        cleaned as Record<string, unknown>
+    );
     const blocked = !dirty
         ? t("editor.noChanges")
         : !check.success
@@ -607,8 +613,8 @@ function WorkingHoursEditor({
                                 const bad = span.from >= span.to;
                                 return (
                                     <div key={index} className="flex flex-wrap items-center gap-2">
-                                        <Input
-                                            type="time"
+                                        <DateInput
+                                            mode="time"
                                             aria-label={t("settingsPage.from")}
                                             className={cn(
                                                 "w-28 tabular-nums",
@@ -627,8 +633,8 @@ function WorkingHoursEditor({
                                             }
                                         />
                                         <span className="text-xs text-foreground-subtle">-</span>
-                                        <Input
-                                            type="time"
+                                        <DateInput
+                                            mode="time"
                                             aria-label={t("settingsPage.to")}
                                             className={cn(
                                                 "w-28 tabular-nums",
@@ -768,7 +774,7 @@ function Legend() {
         { key: "task", style: { border: `1px solid ${sample}`, borderLeftWidth: 3 } }
     ];
     return (
-        <ul className="grid gap-2 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {rows.map((row) => (
                 <li key={row.key} className="flex min-w-0 items-center gap-3">
                     <span

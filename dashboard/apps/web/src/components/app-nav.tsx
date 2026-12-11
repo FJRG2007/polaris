@@ -9,6 +9,8 @@
  *  the app carries rather than through the app itself - a member reaching Inbox
  *  inside Management - which are drawn under that subject's name and lead to it.
  *  Calling it Management would offer them a page that turns them away.
+ *  `otherwiseAppIds` are guests whose subject's app is not installed, drawn as
+ *  the subject's `otherwise` instead.
  *
  *  Chat carries a count of what is waiting, and the trigger a dot when it does.
  *  On a phone the trigger is the whole of the navigation, so without the dot a
@@ -29,18 +31,21 @@
 import Link from "next/link";
 import * as nav from "@/lib/apps";
 import { useEffect, useState } from "react";
-import { readPlace } from "@/lib/last-place";
+import { useLastPlaces } from "@/lib/last-place";
 import { usePathname } from "next/navigation";
-import { readAppUsage } from "@/lib/app-usage";
-import { ArrowUpDown, Store } from "lucide-react";
+import { readMenuUsage } from "@/lib/app-usage";
+import { ArrowUpDown, CheckCheck, Store } from "lucide-react";
 import { badgeLabel } from "@/lib/notification-badge";
+import { AppActionsMenu } from "@/components/app-actions-menu";
+import { appMuteState } from "@/lib/app-mutes";
+import { useAppMutes } from "@/components/app-mutes-context";
 import { useFavoriteApps } from "@/components/favorite-apps-context";
-import { useInstalledNav } from "@/components/use-installed-nav";
+import { useInstalledNav } from "@/components/rail-nav-seed";
 import { anythingWaiting, useAppUnread } from "@/components/app-unread";
 import { launcherOrder, type AppUsage } from "@/lib/app-launcher";
 import { AppSwitcher, DropdownMenuItem, type PolarisApp } from "@polaris/ui";
 import { ArrangeAppsDialog } from "@/components/arrange-apps-dialog";
-import { LauncherWaitingList } from "@/components/launcher-waiting";
+import { useLauncherMarks } from "@/components/launcher-waiting";
 import { useNavLabel } from "@/components/i18n/use-nav-label";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey } from "@/lib/i18n/types";
@@ -51,15 +56,17 @@ const CATEGORY_LABEL = new Map<string, string>(
 
 /** An option under the launcher's grid, drawn as an icon button. */
 const FOOTER_ICON =
-    "size-8 justify-center p-0 text-muted-foreground hover:text-foreground focus:text-foreground";
+    "size-8 justify-center p-0 text-muted-foreground hover:text-foreground focus-visible:text-foreground";
 
 export function AppNav({
     appIds,
     guestAppIds = [],
+    otherwiseAppIds = [],
     marketplace = false
 }: {
     appIds: string[];
     guestAppIds?: string[];
+    otherwiseAppIds?: string[];
     /** Whether this account can open the marketplace, for the way to more apps
      *  at the foot of the menu - Google's "More from Google", Slack's directory. */
     marketplace?: boolean;
@@ -68,16 +75,22 @@ export function AppNav({
     const t = useTranslations("nav");
     const label = useNavLabel();
     // The description an app is listed with, by its id. Every app in the
-    // catalogue has one in the `nav` namespace - the catalog test says so - and
-    // the catalogue's own English is the answer for one that does not yet.
-    const describe = (id: string, key: "description" | "guestDescription", english: string) => {
+    // catalog has one in the `nav` namespace - the catalog test says so - and
+    // the catalog's own English is the answer for one that does not yet.
+    const describe = (
+        id: string,
+        key: "description" | "guestDescription" | "otherwiseDescription",
+        english: string
+    ) => {
         const path = `apps.${id}.${key}`;
         return t.has(path) ? t(path as NamespaceKey<"nav">) : english;
     };
     const allowed = new Set(appIds);
     const asGuest = new Set(guestAppIds);
+    const asOtherwise = new Set(otherwiseAppIds);
     const waiting = useAppUnread();
-    const [places, setPlaces] = useState<Record<string, string>>({});
+    const { holds } = useAppMutes();
+    const places = useLastPlaces(nav.POLARIS_APPS);
     const [usage, setUsage] = useState<{ usage: AppUsage; at: number }>({ usage: {}, at: 0 });
     // A game server's own screens live with the installed apps, and belong to
     // Game servers. The path only says "an installed app"; whether it is a game
@@ -88,24 +101,23 @@ export function AppNav({
     // Re-read on every navigation: leaving Tasks is the moment the entry that
     // leads back into it becomes wrong, and the moment it was used once more.
     useEffect(() => {
-        const found: Record<string, string> = {};
-        for (const app of nav.POLARIS_APPS) {
-            const place = readPlace(app.id, app.href);
-            if (place) found[app.id] = place;
-        }
-        setPlaces(found);
-        setUsage({ usage: readAppUsage(), at: Date.now() });
+        setUsage(readMenuUsage());
     }, [pathname]);
 
     const apps = nav.POLARIS_APPS.filter((app) => allowed.has(app.id)).map((app) => {
         const category = CATEGORY_LABEL.get(app.category) ?? "";
-        const guest = asGuest.has(app.id) && app.guest ? app.guest : null;
+        const otherwise = asOtherwise.has(app.id) ? (app.guest?.otherwise ?? null) : null;
+        const guest = nav.guestFace(app, asGuest.has(app.id), asOtherwise.has(app.id));
         const english = guest ? guest.label : app.label;
         const entry = {
             ...app,
             label: label(english),
             description: guest
-                ? describe(app.id, "guestDescription", guest.description)
+                ? describe(
+                      app.id,
+                      otherwise ? "otherwiseDescription" : "guestDescription",
+                      guest.description
+                  )
                 : describe(app.id, "description", app.description),
             // A guest reaches the app through a subject rather than through the
             // app, so their entry leads to that subject and never to a
@@ -116,7 +128,12 @@ export function AppNav({
         // Whatever that app has waiting, whichever app it is. Naming them
         // here is what left Mail with a number and no dot beside it.
         const badge = badgeLabel(waiting[app.id] ?? 0);
-        return badge ? { ...entry, badge } : entry;
+        const muted = appMuteState(holds, app.id, new Date()).muted;
+        return {
+            ...entry,
+            ...(badge ? { badge } : {}),
+            ...(muted ? { muted: t("switcher.mutedApp") } : {})
+        };
     });
     const isGameServer = installedId !== null && installed !== null && installed.tabs.length > 0;
     const active = isGameServer
@@ -145,7 +162,7 @@ export function AppNav({
  * The menu itself, from a list of apps already resolved for this reader - one
  * grid in the reader's order (see `launcherOrder`), the search, the arranging.
  * Apart from `AppNav` so it can be drawn from any list of apps, which is how it
- * is exercised with more apps than the catalogue holds.
+ * is exercised with more apps than the catalog holds.
  */
 export function AppLauncher({
     apps,
@@ -169,6 +186,7 @@ export function AppLauncher({
     const t = useTranslations("nav");
     const { favorites, order, arrangeApps, launcherOpen, setLauncherOpen } = useFavoriteApps();
     const [arranging, setArranging] = useState(false);
+    const marks = useLauncherMarks(launcherOpen);
     const ids = launcherOrder({
         available: apps.map((app) => app.id),
         arranged: order,
@@ -193,13 +211,35 @@ export function AppLauncher({
                     more: t("switcher.more")
                 }}
                 onArrange={arrangeApps}
-                // What each app has waiting, with a way to mark it read without
-                // opening the app - see `launcher-waiting`.
-                below={<LauncherWaitingList open={launcherOpen} apps={apps} />}
+                // The count on a tile is what is waiting in it; the tile marks it
+                // read without opening the app - see `launcher-waiting`.
+                tileAction={marks.tileAction}
+                // A right click offers the same mark, and only where the tile does.
+                wrapTile={(app, tile) => (
+                    <AppActionsMenu
+                        appId={app.id}
+                        markRead={marks.markAction(app.id, app.label, true)}
+                    >
+                        {tile}
+                    </AppActionsMenu>
+                )}
                 // Icons only, so the options take one short row under the grid;
                 // the words stay as the accessible name and the hover tooltip.
                 footer={
                     <>
+                        {marks.anything ? (
+                            <DropdownMenuItem
+                                onSelect={(event) => {
+                                    event.preventDefault();
+                                    marks.markAll();
+                                }}
+                                aria-label={t("waitingList.markEverythingRead")}
+                                title={t("waitingList.markEverythingRead")}
+                                className={FOOTER_ICON}
+                            >
+                                <CheckCheck aria-hidden="true" />
+                            </DropdownMenuItem>
+                        ) : null}
                         <DropdownMenuItem
                             onSelect={() => setArranging(true)}
                             aria-label={t("switcher.arrange")}

@@ -24,6 +24,7 @@ import * as core from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useMemo, useState } from "react";
 import { CalendarClock } from "lucide-react";
+import { MORNING, plusDays, weekdayOf, type Reading } from "./reminder-times";
 import { useDisplayFormat, useDisplayPreferences } from "@/components/display-format";
 import {
     Button,
@@ -32,20 +33,10 @@ import {
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    DateInput,
+    useResetOnOpen
 } from "@polaris/ui";
-
-/** The hour "morning" means. Nine, which is what every client that offers this
- *  settled on and what an office day starts at. */
-const MORNING = 9;
-
-interface Reading {
-    year: number;
-    month: number;
-    day: number;
-    hours: number;
-    minutes: number;
-}
 
 /** `2026-09-08`, as a date input wants it. */
 function toDateValue(reading: Reading): string {
@@ -72,30 +63,14 @@ function fromFields(date: string, time: string): Reading | null {
     };
 }
 
-/** The day after this one, in the zone the reading is written in. Built through
- *  UTC so the month and the year roll over on their own rather than here. */
-function plusDays(reading: Reading, days: number): Reading {
-    const walked = new Date(Date.UTC(reading.year, reading.month - 1, reading.day + days));
-    return {
-        year: walked.getUTCFullYear(),
-        month: walked.getUTCMonth() + 1,
-        day: walked.getUTCDate(),
-        hours: reading.hours,
-        minutes: reading.minutes
-    };
-}
-
-/** Which day of the week a reading falls on, 0 for Sunday. */
-function weekdayOf(reading: Reading): number {
-    return new Date(Date.UTC(reading.year, reading.month - 1, reading.day)).getUTCDay();
-}
-
 export function ScheduleDialog({
     open,
     onOpenChange,
     onConfirm,
     busy = false,
-    error
+    error,
+    words,
+    presets = true
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -105,6 +80,18 @@ export function ScheduleDialog({
     busy?: boolean;
     /** What the server said, when it refused one this dialog thought was fine. */
     error?: string;
+    /** The dialog's own copy, for a caller choosing a time for something other
+     *  than sending - a reminder. Left out, it reads as scheduling a message. */
+    words?: {
+        readonly title: string;
+        readonly description: string;
+        readonly confirm: string;
+        readonly busy: string;
+        readonly summary: (date: string, time: string) => string;
+    };
+    /** The three quick answers above the fields. Off where the caller already
+     *  offered its own, so the same choice is not asked twice. */
+    presets?: boolean;
 }) {
     const t = useTranslations("chat");
     const format = useDisplayFormat();
@@ -126,6 +113,10 @@ export function ScheduleDialog({
 
     const [date, setDate] = useState(() => toDateValue(tomorrowMorning));
     const [time, setTime] = useState(() => toTimeValue(tomorrowMorning));
+    useResetOnOpen(open, () => {
+        setDate(() => toDateValue(tomorrowMorning));
+        setTime(() => toTimeValue(tomorrowMorning));
+    });
 
     const reading = fromFields(date, time);
     const at = reading ? core.zonedInstant(reading, timeZone) : null;
@@ -140,75 +131,94 @@ export function ScheduleDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{t("schedule.sendThisLater")}</DialogTitle>
+                    <DialogTitle>{words?.title ?? t("schedule.sendThisLater")}</DialogTitle>
                     <DialogDescription>
-                        {t("schedule.itStaysOutOfThe")}
+                        {words?.description ?? t("schedule.itStaysOutOfThe")}
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="flex flex-col gap-4">
-                    <div className="flex flex-wrap gap-2">
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={busy}
-                            onClick={() => take(new Date(Date.now() + 30 * 60 * 1000))}
-                        >
-                            {t("schedule.in30Minutes")}
-                        </Button>
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={busy}
-                            onClick={() => take(core.zonedInstant(tomorrowMorning, timeZone))}
-                        >
-                            {t("schedule.tomorrowAt", { time: format.time(core.zonedInstant(tomorrowMorning, timeZone)) })}
-                        </Button>
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={busy}
-                            onClick={() => take(core.zonedInstant(mondayMorning, timeZone))}
-                        >
-                            {t("schedule.mondayAt", { time: format.time(core.zonedInstant(mondayMorning, timeZone)) })}
-                        </Button>
-                    </div>
+                    {presets && (
+                        <div className="flex flex-wrap gap-2">
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() => take(new Date(Date.now() + 30 * 60 * 1000))}
+                            >
+                                {t("schedule.in30Minutes")}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() => take(core.zonedInstant(tomorrowMorning, timeZone))}
+                            >
+                                {t("schedule.tomorrowAt", {
+                                    time: format.time(core.zonedInstant(tomorrowMorning, timeZone))
+                                })}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() => take(core.zonedInstant(mondayMorning, timeZone))}
+                            >
+                                {t("schedule.mondayAt", {
+                                    time: format.time(core.zonedInstant(mondayMorning, timeZone))
+                                })}
+                            </Button>
+                        </div>
+                    )}
 
                     <div className="flex flex-wrap items-end gap-2">
                         <label className="flex flex-col gap-1 text-sm">
                             {t("schedule.date")}
-                            <input
-                                type="date"
+                            <DateInput
+                                mode="date"
                                 value={date}
                                 aria-label={t("schedule.date")}
                                 onChange={(event) => setDate(event.target.value)}
-                                className="rounded-md border border-border bg-field px-2 py-1.5 text-sm text-foreground hover:border-border-strong focus:border-border-strong"
                             />
                         </label>
                         <label className="flex flex-col gap-1 text-sm">
                             {t("schedule.time")}
-                            <input
-                                type="time"
+                            <DateInput
+                                mode="time"
                                 value={time}
                                 aria-label={t("schedule.time")}
                                 onChange={(event) => setTime(event.target.value)}
-                                className="rounded-md border border-border bg-field px-2 py-1.5 text-sm text-foreground hover:border-border-strong focus:border-border-strong"
                             />
                         </label>
                         <Button
-                            className="ml-auto"
+                            className="ms-auto"
                             disabled={busy || refusal !== null}
                             onClick={() => at && take(at)}
                         >
                             <CalendarClock className="size-4" />
-                            {busy ? t("schedule.scheduling") : t("schedule.schedule")}
+                            {busy
+                                ? (words?.busy ?? t("schedule.scheduling"))
+                                : (words?.confirm ?? t("schedule.schedule"))}
                         </Button>
                     </div>
 
-                    <p className={refusal || error ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
+                    <p
+                        className={
+                            refusal || error
+                                ? "text-xs text-danger"
+                                : "text-xs text-muted-foreground"
+                        }
+                    >
                         {error ??
                             refusal ??
-                            (at ? t("schedule.sendsOn", { date: format.date(at), time: format.time(at) }) : "")}
+                            (at
+                                ? words
+                                    ? words.summary(format.date(at), format.time(at))
+                                    : t("schedule.sendsOn", {
+                                          date: format.date(at),
+                                          time: format.time(at)
+                                      })
+                                : "")}
                         {!refusal && !error && timeZone !== core.AUTOMATIC_TIME_ZONE
                             ? ` ${timeZone.replace(/_/g, " ")}.`
                             : ""}

@@ -26,19 +26,30 @@ import { clientIp, clientUserAgent, hashForLog } from "@/lib/request-context";
 import { Badge } from "@polaris/ui";
 import { Messages } from "@/components/i18n/messages";
 import { getTranslations } from "@/lib/i18n/request";
+import { linkDenialMessage } from "@/lib/link-denial";
 import {
+    checkShare,
+    landWithinShare,
     logShareAccess,
     resolveShareByToken,
-    resolveWithinShare,
-    shareGeoAllowed,
-    shareIpAllowed,
     shareUnlockCookie,
-    shareUsability,
     verifyShareUnlock
 } from "@/lib/share-service";
+import type { Metadata } from "next";
+import { linkPreviewMetadata } from "@/lib/link-preview/metadata";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** What a chat app shows under a pasted link: the kind, and the name only when
+ *  anybody holding the link could open it (see `lib/link-preview`). */
+export async function generateMetadata({
+    params
+}: {
+    params: Promise<{ token: string }>;
+}): Promise<Metadata> {
+    return linkPreviewMetadata("share", (await params).token);
+}
 
 export default async function SharePage({
     params,
@@ -61,51 +72,21 @@ export default async function SharePage({
     await noteActivity(session?.session?.id);
 
     const share = await resolveShareByToken(token);
-    if (!share)
-        return (
-            <LinkUnavailable
-                signedIn={signedIn}
-                message={t("denied.notFound")}
-            />
-        );
+    if (!share) return <LinkUnavailable signedIn={signedIn} message={t("denied.notFound")} />;
 
-    const usable = shareUsability(share);
-    if (!usable.ok) {
+    // Same check as the token routes so the landing never shows a listing the
+    // download endpoints would refuse, then the fraud check.
+    const ip = await clientIp();
+    const checked = await checkShare(share, ip);
+    if (!checked.ok) {
         const message =
-            usable.reason === "expired"
-                ? t("denied.expired")
-                : usable.reason === "exhausted"
-                  ? t("denied.downloadLimit")
-                  : t("denied.revoked");
+            checked.reason === "exhausted"
+                ? t("denied.downloadLimit")
+                : await linkDenialMessage(checked.reason);
         return <LinkUnavailable signedIn={signedIn} message={message} />;
     }
-
-    // Same gate order as the token routes so the landing never shows a listing the
-    // download endpoints would refuse: IP allowlist, geo, then the fraud check.
-    const ip = await clientIp();
-    if (!shareIpAllowed(share.allowedCidrs, ip)) {
-        return (
-            <LinkUnavailable
-                signedIn={signedIn}
-                message={t("denied.network")}
-            />
-        );
-    }
-    if (!(await shareGeoAllowed(share.allowedCountries, share.allowedContinents, ip))) {
-        return (
-            <LinkUnavailable
-                signedIn={signedIn}
-                message={t("denied.location")}
-            />
-        );
-    }
     if (!(await dymoIpAllowed(ip)).allowed) {
-        return (
-            <LinkUnavailable
-                signedIn={signedIn}
-                message={t("denied.network")}
-            />
-        );
+        return <LinkUnavailable signedIn={signedIn} message={t("denied.network")} />;
     }
 
     if (share.passwordHash) {
@@ -132,32 +113,29 @@ export default async function SharePage({
     });
 
     const root = normalizeRelPath(share.path);
-    const current = resolveWithinShare(share.path, p ?? null) ?? root;
 
     // Resolve whether the current target is a file or a folder up front; the driver
-    // is only needed for this one stat - the explorer streams its own listings.
-    let isFile: boolean;
-    let fileSize = "0";
+    // is only needed for this stat - the explorer streams its own listings. A `?p`
+    // renamed or deleted since the link was copied lands on its nearest surviving
+    // ancestor; only the shared item itself being gone makes the link unavailable.
     const driver = await getDriverForConnection(share.connectionId);
+    let landing: Awaited<ReturnType<typeof landWithinShare>>;
     try {
-        const stat = await driver.stat(current);
-        isFile = stat.kind === "file";
-        if (isFile) fileSize = stat.size.toString();
-    } catch {
-        return (
-            <LinkUnavailable
-                signedIn={signedIn}
-                message={t("share.unreadable")}
-            />
-        );
+        landing = await landWithinShare(share.path, p ?? null, (path) => driver.stat(path));
     } finally {
         await driver.dispose();
     }
+    if (!landing) return <LinkUnavailable signedIn={signedIn} message={t("share.unreadable")} />;
+    const current = landing.path;
+    const isFile = landing.kind === "file";
+    const fileSize = isFile ? landing.size.toString() : "0";
 
     return (
         <PublicShell signedIn={signedIn} className="max-w-6xl">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("share.title")}</h1>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t("share.title")}
+                </h1>
                 {share.maxDownloads !== null ? (
                     <Badge variant="neutral">
                         {t("share.downloadsLeft", {
@@ -183,6 +161,7 @@ export default async function SharePage({
                         rootName={share.connection.name}
                         rootPath={root}
                         initialPath={current}
+                        initialMissing={landing.missing}
                         allowDownload={share.allowDownload}
                         allowPreview={share.allowPreview}
                         allowUpload={share.allowUpload}

@@ -1,6 +1,6 @@
 # Chat
 
-[Read in English](chat.md) - [Volver al README](../../README.es.md)
+[Read in English](chat.md) - [Volver al README](../README.es.md)
 
 Espacios con canales de texto y de voz, chats de grupo y mensajes directos,
 para todos los que tienen cuenta en tu Polaris. Las llamadas tienen su propia
@@ -20,10 +20,11 @@ sigue tu ajuste claro u oscuro. Las versiones para móvil están en
 Un espacio agrupa sus canales en categorías. La barra lateral muestra quién
 está en cada canal de voz, quién tiene el micro o el sonido silenciado, quién
 comparte pantalla (DIRECTO) y cuánto se ha llenado la sala frente a su límite.
-Los mensajes admiten reacciones con emoji estándar o propios del espacio, citan
-el mensaje al que responden y usan Markdown, con bloques de código que se
-copian con un botón. Los mensajes de voz se reproducen ahí mismo, con su onda y
-un control de velocidad.
+La lista de miembros marca a esas mismas personas con una línea "En voz" y un
+enlace directo a la sala en la que están. Los mensajes admiten reacciones con
+emoji estándar o propios del espacio, citan el mensaje al que responden y usan
+Markdown, con bloques de código que se copian con un botón. Los mensajes de voz
+se reproducen ahí mismo, con su onda y un control de velocidad.
 
 Las decoraciones de perfil, los colores de nombre y las placas aparecen allí
 donde aparece un nombre.
@@ -74,6 +75,14 @@ abajo lo desactiven.
 Conversaciones de uno a uno y de grupo, con marcas de leído y entregado. El
 panel de perfil muestra la biografía, los pronombres, los amigos y espacios en
 común, y la decoración y el banner de esa persona.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/chat-group-light-es-desktop.webp">
+  <img src="../assets/media/chat-group-dark-es-desktop.webp" alt="Una conversación de grupo de cuatro personas con sus miembros al lado">
+</picture>
+
+Una conversación de grupo muestra a sus miembros junto a los mensajes, y
+cualquiera en ella puede llamar a todo el grupo o añadir a alguien más.
 
 ## Ajustes del canal
 

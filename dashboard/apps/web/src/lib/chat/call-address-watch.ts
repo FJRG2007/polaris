@@ -9,7 +9,7 @@
  * address changes is the day every call from outside stops, and nothing anywhere
  * says so:
  *
- * - the call connects, because signalling goes through the edge on 443 with
+ * - the call connects, because signaling goes through the edge on 443 with
  *   everything else and that follows the domain;
  * - both people appear, both rings light up;
  * - and the sound is sent to an address that belongs to somebody else now, so it
@@ -38,9 +38,12 @@
 import { notify } from "@/lib/notifications/dispatch";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { prisma, VISIBLE_USER } from "@polaris/db";
+import { HostdClient } from "@polaris/hostd-client";
 import { callServer } from "@/lib/chat/call-server";
 import { detectPublicIp } from "@/lib/network-service";
 import { localDockerDriver } from "@/lib/docker-service";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { callNodeIpFile } from "@/lib/chat/call-keys";
 import { getSetting, setSetting } from "@/lib/setting-store";
 
 /** The address this line had when it was last looked at, and when it changed.
@@ -48,6 +51,8 @@ import { getSetting, setSetting } from "@/lib/setting-store";
  *  call it was learned in. */
 const SEEN = "chat.calls.publicIpSeen";
 const CHANGED_AT = "chat.calls.publicIpChangedAt";
+/** The advertised-address override the media server last restarted with. */
+const NODE_IP_APPLIED = "chat.calls.nodeIpApplied";
 
 /** The compose service the media server runs as. */
 const CALL_SERVICE = "livekit";
@@ -79,6 +84,12 @@ const NOTHING: CallAddressState = {
     cannotHeal: null
 };
 
+/** The relay's address when the media server is pointed at it, whatever the line
+ *  behind it is doing. */
+async function relayAddress(): Promise<string | null> {
+    return (await readFile(callNodeIpFile(), "utf8").catch(() => "")).trim() || null;
+}
+
 /**
  * Look, repair, and say.
  *
@@ -105,6 +116,12 @@ export async function watchCallAddress(): Promise<CallAddressState> {
         }
     }
     if (!changedAt) return { ...NOTHING, current };
+    // Callers are sent to the relay, so the line's address is not theirs to lose, and
+    // a restart would only cut every call in progress.
+    if (await relayAddress()) {
+        await setSetting(CHANGED_AT, null);
+        return { ...NOTHING, current };
+    }
 
     const endpoint = await callServer().catch(() => null);
     // A server somebody else runs is on their network, learned its address
@@ -127,7 +144,14 @@ export async function watchCallAddress(): Promise<CallAddressState> {
     // the same question every ten minutes for the life of the deployment.
     if (container.startedAt && container.startedAt > changedAt) {
         await setSetting(CHANGED_AT, null);
-        return { current, changedAt, startedAt: container.startedAt, stale: false, healed: false, cannotHeal: null };
+        return {
+            current,
+            changedAt,
+            startedAt: container.startedAt,
+            stale: false,
+            healed: false,
+            cannotHeal: null
+        };
     }
 
     const healed = await restart(container.id);
@@ -180,6 +204,40 @@ export async function repairCallAddress(): Promise<{ ok: boolean; message: strin
 }
 
 /**
+ * Point the media server at the address callers must use: the relay's while it
+ * serves, else none (it asks STUN, the direct path). Writes the file its
+ * entrypoint reads and restarts it when the answer changed, which is the only
+ * moment it reads it. Answers whether the server now advertises `ip`.
+ */
+export async function syncCallNodeIp(ip: string | null): Promise<boolean> {
+    const file = callNodeIpFile();
+    const before = (await readFile(file, "utf8").catch(() => "")).trim() || null;
+    // Applied means written and the server restarted since: a failed restart is
+    // tried again on the next pass rather than forgotten.
+    if (before === ip && ((await getSetting(NODE_IP_APPLIED)) ?? "") === (ip ?? "")) return true;
+    const endpoint = await callServer().catch(() => null);
+    // A server somebody else runs learns its own address.
+    if (!endpoint?.shipped) return false;
+    try {
+        if (ip)
+            await writeFile(
+                file,
+                `${ip}
+`,
+                { encoding: "utf8", mode: 0o644 }
+            );
+        else await rm(file, { force: true });
+    } catch {
+        // No shared volume here (the limited edition): nothing to point.
+        return false;
+    }
+    const container = await callContainer();
+    if (!container || !(await restart(container.id))) return false;
+    await setSetting(NODE_IP_APPLIED, ip ?? "");
+    return true;
+}
+
+/**
  * What the card shows about the address, without changing anything.
  *
  * Deliberately does not run the watch: a render must not restart a container,
@@ -190,7 +248,10 @@ export async function callAddressFacts(): Promise<{
     current: string | null;
     startedAt: string | null;
     stale: boolean;
+    relayed: boolean;
 }> {
+    const relay = await relayAddress();
+    if (relay) return { current: relay, startedAt: null, stale: false, relayed: true };
     const [current, changedAt] = await Promise.all([
         detectPublicIp().catch(() => null),
         getSetting(CHANGED_AT)
@@ -200,12 +261,42 @@ export async function callAddressFacts(): Promise<{
     return {
         current,
         startedAt,
-        stale: Boolean(changedAt && startedAt && startedAt <= changedAt)
+        stale: Boolean(changedAt && startedAt && startedAt <= changedAt),
+        relayed: false
     };
 }
 
+/**
+ * Restart this deployment's own media server for a reason other than the public
+ * address: it picks the one local address it offers when it starts, so a machine
+ * whose preferred address changed needs it started again (`lan-address-follow`).
+ * "absent" when there is no container to restart - the limited edition, or a
+ * server somebody else runs - which is nothing to retry.
+ */
+export async function restartCallServer(): Promise<"restarted" | "absent" | "failed"> {
+    let container: CallContainer | null;
+    try {
+        container = await findCallContainer();
+    } catch {
+        // A daemon that is down for now is a restart to try again; no daemon at
+        // all is the limited edition, which has nothing to restart.
+        return (await new HostdClient().configured()) ? "failed" : "absent";
+    }
+    if (!container) return "absent";
+    return (await restart(container.id)) ? "restarted" : "failed";
+}
+
+type CallContainer = { id: string; startedAt: string | null };
+
 /** The media server's container, if this deployment runs one. */
-async function callContainer(): Promise<{ id: string; startedAt: string | null } | null> {
+async function callContainer(): Promise<CallContainer | null> {
+    // No engine to ask. Not a fault: the limited edition has none, and this is
+    // simply a question it cannot answer.
+    return findCallContainer().catch(() => null);
+}
+
+/** Null when the engine answered without one; throws when it did not answer. */
+async function findCallContainer(): Promise<CallContainer | null> {
     let driver: ReturnType<typeof localDockerDriver> | null = null;
     try {
         driver = localDockerDriver();
@@ -214,10 +305,6 @@ async function callContainer(): Promise<{ id: string; startedAt: string | null }
         if (!found) return null;
         const detail = await driver.inspect(found.id).catch(() => null);
         return { id: found.id, startedAt: detail?.startedAt ?? null };
-    } catch {
-        // No engine to ask. Not a fault: the limited edition has none, and this
-        // is simply a question it cannot answer.
-        return null;
     } finally {
         await driver?.dispose().catch(() => undefined);
     }
@@ -274,7 +361,7 @@ async function tellAdmins(state: CallAddressState): Promise<void> {
                 level: state.healed ? "info" : "warning",
                 audience: "admins",
                 actionRequired: !state.healed,
-                href: "/admin/domains",
+                href: "/admin/domains/ports#call-ports",
                 metadata: { address: state.current, changedAt: state.changedAt }
             })
         )

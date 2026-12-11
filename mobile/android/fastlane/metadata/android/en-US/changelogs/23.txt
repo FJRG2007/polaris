@@ -1,0 +1,1 @@
+Scrolling, typing in a chat and moving a map respond faster, and a performance report can be sent from General settings.

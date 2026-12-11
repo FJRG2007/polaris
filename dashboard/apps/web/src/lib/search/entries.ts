@@ -1,5 +1,5 @@
 /**
- * What the global search can find, and how it is labelled.
+ * What the global search can find, and how it is labeled.
  *
  * Navigation entries are derived from the same registries that draw the app
  * switcher and the left rail, so a page added there becomes findable without a
@@ -30,13 +30,7 @@ import {
 import type { SearchField } from "@polaris/core/search-text";
 
 export type SearchResourceKind =
-    | "project"
-    | "service"
-    | "database"
-    | "server"
-    | "runner"
-    | "installed"
-    | "snippet";
+    "project" | "service" | "database" | "server" | "runner" | "installed" | "snippet";
 
 /** A named thing the user owns, as the search endpoint returns it. */
 export interface SearchResource {
@@ -55,6 +49,8 @@ export interface CommandEntry {
     group: string;
     href: string;
     icon: LucideIcon;
+    /** The app this entry opens, when it is an app itself; drawn with its logo. */
+    appId?: string;
     /** Second line: what the destination is, or where the resource lives. */
     context?: string;
     /** Terms that should also match, beyond the label. */
@@ -108,7 +104,8 @@ export function navigationEntries(
 ): CommandEntry[] {
     const entries: CommandEntry[] = [];
     const allowed = new Set([...appIds, "account"]);
-    const offered = (section: AppSection) => !gate || sectionOffered(section, { ...gate, isAdmin });
+    const offered = (section: AppSection) =>
+        gate ? sectionOffered(section, { ...gate, isAdmin }) : !section.desktopOnly;
     for (const app of POLARIS_APPS) {
         if (app.adminOnly && !isAdmin) continue;
         if (!allowed.has(app.id)) continue;
@@ -123,6 +120,7 @@ export function navigationEntries(
                 group: app.label,
                 href: app.href,
                 icon: app.icon,
+                appId: app.id,
                 context: app.description
             });
         }
@@ -156,6 +154,9 @@ export function navigationEntries(
         );
         if (owner && !allowed.has(owner.id)) continue;
         for (const section of subapp.sections) {
+            // A Management area's screens are an administrator's, like the
+            // app's own sections above.
+            if (section.adminOnly && !isAdmin) continue;
             if (!offered(section)) continue;
             if (entries.some((entry) => entry.href === section.href)) continue;
             entries.push({

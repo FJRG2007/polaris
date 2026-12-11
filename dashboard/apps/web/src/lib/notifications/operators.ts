@@ -16,7 +16,7 @@ import type { NotificationLevel, Permission } from "@polaris/core";
 export interface OperatorAlert {
     /** Who is told: the people allowed to act on it. */
     permission: Permission;
-    /** A catalogue event id. */
+    /** A catalog event id. */
     event: string;
     title: string;
     body: string;
@@ -30,6 +30,10 @@ export interface OperatorAlert {
     say?: (t: NamespaceTranslator<"notices">) => { title: string; body: string };
     /** Who of them is told, when the caller has already narrowed it down. */
     recipients?: readonly string[];
+    /** Kept with the notification, for whatever reads it back. */
+    metadata?: Record<string, unknown>;
+    /** An ongoing condition: one notice per recipient, rewritten while it holds. */
+    condition?: string;
 }
 
 /** Raise one alert with every recipient, never failing its caller. */
@@ -46,7 +50,9 @@ export async function notifyOperators(alert: OperatorAlert): Promise<void> {
                 href: alert.href,
                 level: alert.level,
                 audience: "admins",
-                actionRequired: alert.actionRequired
+                actionRequired: alert.actionRequired,
+                metadata: alert.metadata,
+                condition: alert.condition
             });
         })
     );

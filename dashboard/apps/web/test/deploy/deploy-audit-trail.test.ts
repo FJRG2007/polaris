@@ -64,9 +64,15 @@ const { app, create, findFirstDeployment, findUniqueDeployment, recordDeployAudi
     })
 );
 
+// Whether a deploy closes a host port is its own suite (direct-port.test.ts).
+vi.mock("@/lib/deploy/direct-port", () => ({
+    closingInFlight: async () => false,
+    mustCloseDirectPort: async () => false
+}));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_DATA_DIR: dataDir }) }));
 vi.mock("@polaris/db", () => ({
     prisma: {
+        variableGroupLink: { findMany: vi.fn(async () => []) },
         application: { findFirst: vi.fn(async () => app), findUnique: vi.fn(async () => null) },
         envVar: { findMany: vi.fn(async () => []) },
         environment: { findUnique: vi.fn(async () => null) },

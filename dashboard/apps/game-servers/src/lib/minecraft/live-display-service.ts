@@ -16,6 +16,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { installRelease } from "./server-release";
 import { host } from "@polaris/app-host";
 import { fresh } from "../fresh";
 import { liveContext } from "./live-values";
@@ -45,6 +46,7 @@ import {
     animationPeriod,
     readSidebar,
     sidebarCommands,
+    sidebarLegacy,
     sidebarOffCommands,
     sidebarRefusal,
     sidebarTexts,
@@ -84,7 +86,7 @@ interface Loop {
     roster: { at: number; value: Roster } | null;
     /** What a panel that moves by itself is drawn from between ticks: its
      *  settings and the values last read. Null when it does not move. */
-    moving: { sidebar: SidebarConfig; context: SendContext } | null;
+    moving: { sidebar: SidebarConfig; context: SendContext; legacy: boolean } | null;
     /** The timer that draws it, while there is one. */
     frames: ReturnType<typeof setInterval> | null;
     /** The frame being drawn, which a tick waits for rather than racing it. */
@@ -165,11 +167,11 @@ async function settingsOf(installedAppId: string): Promise<{
 } | null> {
     const row = await prisma.installedApp.findUnique({
         where: { id: installedAppId },
-        select: { config: true, catalogId: true, status: true }
+        select: { config: true, catalogId: true, status: true, applicationId: true, ownerId: true }
     });
     if (!row || row.status === "removed") return null;
     const config = readInstallConfig(row.config);
-    const release = typeof config.mcRelease === "string" ? config.mcRelease : null;
+    const release = await installRelease({ config, applicationId: row.applicationId, ownerId: row.ownerId });
     return {
         config,
         release,
@@ -177,8 +179,10 @@ async function settingsOf(installedAppId: string): Promise<{
     };
 }
 
-/** Send lines to the game, stopping at the first it refuses. False when the
- *  server is not running and nothing was sent. */
+/** Send lines to the game over one connection - a whole panel drawn after a
+ *  restart is dozens of them - each sent alone, up to the first it
+ *  refuses, when the batch did not go. False when the server is not running
+ *  and nothing was sent. */
 async function say(
     ownerId: string,
     installedAppId: string,
@@ -187,7 +191,7 @@ async function say(
     if (lines.length === 0) return true;
     return withServerContainer(ownerId, installedAppId, async (server) => {
         if (!server.running) return false;
-        for (const line of lines) await server.say([line]);
+        await server.sayAll(lines);
         return true;
     });
 }
@@ -257,6 +261,7 @@ async function tick(installedAppId: string, loop: Loop): Promise<void> {
         sidebar.enabled &&
         !sidebarHeld.has(installedAppId) &&
         sidebarRefusal(settings.edition, settings.release) === null;
+    const legacy = sidebarLegacy(settings.release);
 
     // Down at its moment, and taken off the screen rather than left to fade;
     // a held one it went over is back straight away.
@@ -274,7 +279,7 @@ async function tick(installedAppId: string, loop: Loop): Promise<void> {
 
     if (!pinned && !panelOn) {
         if (loop.panel) {
-            await say(loop.ownerId, installedAppId, sidebarOffCommands()).catch(() => undefined);
+            await say(loop.ownerId, installedAppId, sidebarOffCommands(legacy)).catch(() => undefined);
         }
         return stopLoop(installedAppId);
     }
@@ -333,15 +338,15 @@ async function tick(installedAppId: string, loop: Loop): Promise<void> {
             (text) => fillValues(text, context.values),
             context.lists ?? {}
         );
-        lines.push(...sidebarCommands(shown.title, shown.lines, loop.panel));
+        lines.push(...sidebarCommands(shown.title, shown.lines, loop.panel, legacy));
         panel = shown;
         loop.lastPanel = now;
     } else if (!panelOn && loop.panel) {
-        lines.push(...sidebarOffCommands());
+        lines.push(...sidebarOffCommands(legacy));
     }
     // Between reads, a panel that moves is drawn by the frame timer from these.
     const moves = panelOn && animationPeriod(sidebar) !== null;
-    loop.moving = moves ? { sidebar, context } : null;
+    loop.moving = moves ? { sidebar, context, legacy } : null;
     if (moves) startFrames(installedAppId, loop);
     else stopFrames(loop);
     if (loop.pinVersion !== version) return;
@@ -448,7 +453,7 @@ async function drawFrame(installedAppId: string, loop: Loop): Promise<void> {
         (text) => fillValues(text, moving.context.values),
         moving.context.lists ?? {}
     );
-    const commands = sidebarCommands(shown.title, shown.lines, before);
+    const commands = sidebarCommands(shown.title, shown.lines, before, moving.legacy);
     if (commands.length === 0) return;
     let sent = false;
     try {
@@ -568,7 +573,7 @@ export async function applySidebar(ownerId: string, installedAppId: string): Pro
     const sidebar = settings ? readSidebar(settings.config) : null;
     if (!sidebar?.enabled) {
         if (loop) loop.panel = null;
-        await say(ownerId, installedAppId, sidebarOffCommands());
+        await say(ownerId, installedAppId, sidebarOffCommands(sidebarLegacy(settings?.release ?? null)));
         return;
     }
     startLiveDisplay(ownerId, installedAppId);

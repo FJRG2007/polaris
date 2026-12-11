@@ -42,6 +42,9 @@ export interface ChatGameLinkView {
     readonly href: string | null;
     /** The commands answered here, for the composer's list. */
     readonly commands: readonly ChatCommandSpec[];
+    /** It shows what is said here to everybody playing - in a sealed
+     *  conversation, read by the game bridge to do it. */
+    readonly shows: boolean;
 }
 
 /**
@@ -82,9 +85,10 @@ export async function gameLinksFor(
             // an address somewhere else is a request to somewhere else.
             logo: /^\/logos\/[\w.-]+$/.test(link.logo) ? link.logo : null,
             href: (await mayOpen(link.installedAppId, link.ownerId))
-                ? `/apps/installed/${link.installedAppId}`
+                ? `/game-servers/${link.installedAppId}`
                 : null,
-            commands: link.commands
+            commands: link.commands,
+            shows: link.shows ?? false
         };
         byChannel.set(link.channelId, [...(byChannel.get(link.channelId) ?? []), view]);
     }

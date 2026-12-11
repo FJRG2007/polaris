@@ -3,7 +3,7 @@
 /**
  * The way past "not your friend yet", beside the name it is about.
  *
- * A group picker that greys somebody out for not being a friend owes the reader
+ * A group picker that grays somebody out for not being a friend owes the reader
  * the next step, and the next step is a request. Offered only when their own
  * setting would take one (`requestable`), so it is never pressed and refused.
  * Optimistic: it reads as sent the moment it is pressed, and goes back with the

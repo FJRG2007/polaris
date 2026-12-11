@@ -55,6 +55,9 @@ export interface MailThreadAnswer {
 
 const NOTHING: MailListAnswer = { threads: [], cursor: "" };
 
+/** What a list that could not be fetched says - `refusals.listNotLoaded` on screen. */
+export const LIST_NOT_LOADED = "That list could not be loaded.";
+
 /**
  * What the device kept for `id`, read once per subject and only while there is
  * nothing better on screen. Null until it has been read, and for ever when
@@ -132,7 +135,7 @@ async function fetchThread(
 
 async function readJson<T>(url: string, signal: AbortSignal | undefined): Promise<T> {
     const response = await fetch(url, { cache: "no-store", signal });
-    if (!response.ok) throw new Error("That list could not be loaded.");
+    if (!response.ok) throw new Error(LIST_NOT_LOADED);
     return (await response.json()) as T;
 }
 
@@ -160,8 +163,8 @@ export function useMailList(
     refreshing: boolean;
     failed: string | null;
 } {
-    // Read straight rather than memoised on the object: `page` is built fresh by
-    // the render above this one, so memoising on it would produce a new key every
+    // Read straight rather than memoized on the object: `page` is built fresh by
+    // the render above this one, so memoizing on it would produce a new key every
     // render and a fetch behind every one of them. The string is the identity.
     const params = mailPageParams(page).toString();
     const keptId = `${shelf}.${params}`;
@@ -177,7 +180,10 @@ export function useMailList(
         // not written back: it is older than what the device may already hold.
         async (signal: AbortSignal) => {
             const requestedAt = Date.now();
-            const fetched = await readJson<MailListAnswer>(`/api/mail/threads?${params}`, signal);
+            const fetched = await readJson<MailListAnswer>(
+                `/api/mail/threads?${params}&shelf=${encodeURIComponent(shelf)}`,
+                signal
+            );
             const answer: MailListAnswer = { ...fetched, requestedAt };
             mailCache.write("list", keptId, answer, mailbox);
             return answer;

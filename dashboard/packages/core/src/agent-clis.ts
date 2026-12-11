@@ -22,7 +22,7 @@
  *     tool allowlist, its context management - keeps working, because it is the
  *     vendor's binary doing the work rather than a re-implementation of it.
  *   - A tool Polaris has never heard of still runs, because running one is
- *     spawning a command. The catalogue below is what Polaris can be helpful
+ *     spawning a command. The catalog below is what Polaris can be helpful
  *     ABOUT, not the set of things it will consent to start.
  *
  * The entries are deliberately thin. A binary name, where the tool keeps its
@@ -31,6 +31,8 @@
  * starts the bare command and talks to it the way a person would, rather than
  * encoding a command line per vendor that would rot in a month.
  */
+
+import { AGENT_HOOK_RELAY, AIDER_NOTIFY_SCRIPT, KIRO_AGENT_NAME, hookFileAnswers, hookGroup } from "./agent-hook-files.js";
 
 /** How Polaris can tell what a running session is doing. */
 export const AGENT_OBSERVATIONS = ["hooks", "output"] as const;
@@ -83,6 +85,29 @@ export interface AgentCredential {
      * "the plan you already pay for" and "a meter starts now".
      */
     readonly subscription: boolean;
+    /**
+     * Where the tool keeps this credential itself, relative to its home, for a
+     * login that writes a file rather than handing out a string.
+     *
+     * Absent for everything read from the environment. Present, the `env` is
+     * Polaris's own name for the stored copy - no tool reads it - and a session
+     * writes the copy into this file when the home has none, so a login done
+     * once survives a home that was cleared.
+     */
+    readonly file?: string;
+    /**
+     * A login kept in a data folder of its own per account, for a tool whose
+     * vendor documents a variable that moves its whole data folder but names no
+     * credential file inside it.
+     *
+     * Present, the `env` is Polaris's own name for the stored row - no tool
+     * reads it - and the stored value is the id of that account's folder.
+     * The sign-in runs with `dir.env` pointed at the folder, so the vendor's
+     * login lands there whatever file it writes, and a session started on the
+     * account gets `dir.env` pointed at the same folder. `dir.path` is where
+     * the tool keeps its data without the variable, relative to the home.
+     */
+    readonly dir?: { readonly env: string; readonly path: string };
 }
 
 /**
@@ -97,7 +122,7 @@ export interface AgentCredential {
  * written into its own configuration before it can ask.
  *
  * These are not settings Polaris has an opinion about. They are the wizard a
- * tool walks somebody through on a fresh machine - pick a colour scheme, pick a
+ * tool walks somebody through on a fresh machine - pick a color scheme, pick a
  * login method - and on a machine nobody can see, that wizard is a session that
  * has stopped. It stopped in front of a menu that reads single keystrokes, so
  * the prompt Polaris then pasted was eaten by it rather than answered, and the
@@ -138,6 +163,24 @@ export interface AgentFirstRunAnswer {
      *  `FIRST_RUN_WORKDIR`. Left out where every answer for the file is
      *  asserted. */
     readonly json?: Readonly<Record<string, AgentFirstRunValue>>;
+    /**
+     * The whole file, for one Polaris owns outright: a hook script, or a plugin
+     * the tool loads. Written where there is no file yet or where the one there
+     * is Polaris's own (it names `POLARIS_STATE_DIR`), and never over a file
+     * somebody else wrote under the same name. Not JSON; `json` and `assert`
+     * are ignored beside it.
+     */
+    readonly text?: string;
+    /** With `text`: the file is made executable, for a tool that runs it by
+     *  path rather than through a shell. */
+    readonly executable?: boolean;
+    /**
+     * A block of lines Polaris keeps inside a file that is otherwise the
+     * person's, between `# polaris: managed hooks` and its closing line, for a
+     * file in a format the first-run program cannot parse (TOML). Replaced in
+     * place on every run; everything around it is left as it was.
+     */
+    readonly block?: string;
 }
 
 /** What an answer may be. Objects nest; everything else is a leaf, written
@@ -147,7 +190,91 @@ export type AgentFirstRunValue =
     | string
     | number
     | boolean
+    | readonly AgentFirstRunValue[]
     | { readonly [key: string]: AgentFirstRunValue };
+
+/** Seconds a hook may take before the tool gives up on it. */
+const HOOK_TIMEOUT_SECONDS = 5;
+
+/**
+ * Codex's lifecycle hooks, in `~/.codex/hooks.json`.
+ *
+ * Format and event names from Codex's hooks documentation: the same shape as
+ * Claude Code's, `session_id` and `transcript_path` on stdin, `Stop` at the end
+ * of every turn and `PermissionRequest` before an approval prompt. Hooks are on
+ * by default.
+ */
+export const CODEX_HOOK_EVENTS = [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "PermissionRequest",
+    "Stop",
+    "PostCompact",
+    "SessionEnd"
+] as const;
+
+function codexHooks(): Record<string, AgentFirstRunValue> {
+    const hooks: Record<string, AgentFirstRunValue> = {};
+    for (const event of CODEX_HOOK_EVENTS)
+        hooks[event] = [hookGroup(AGENT_HOOK_RELAY, HOOK_TIMEOUT_SECONDS)];
+    return { hooks };
+}
+
+/**
+ * Gemini CLI's hooks, in the `hooks` object of `~/.gemini/settings.json`.
+ *
+ * Event names from its hooks reference. The payload carries `session_id`,
+ * `transcript_path` and `hook_event_name` like the others; timeouts are in
+ * milliseconds here, not seconds.
+ */
+export const GEMINI_HOOK_EVENTS = [
+    "SessionStart",
+    "BeforeAgent",
+    "BeforeTool",
+    "AfterTool",
+    "AfterAgent",
+    "Notification",
+    "PreCompress",
+    "SessionEnd"
+] as const;
+
+function geminiHooks(): Record<string, AgentFirstRunValue> {
+    const extra = { name: "polaris" };
+    const hooks: Record<string, AgentFirstRunValue> = {};
+    for (const event of GEMINI_HOOK_EVENTS) {
+        const matcher = event === "BeforeTool" || event === "AfterTool" ? "*" : null;
+        hooks[event] = [hookGroup(AGENT_HOOK_RELAY, HOOK_TIMEOUT_SECONDS * 1000, { matcher, extra })];
+    }
+    return { hooks };
+}
+
+/**
+ * Copilot CLI's hooks: a file of its own under `~/.copilot/hooks/`, version 1,
+ * camelCase events and payloads (`sessionId`, `toolName`, `toolArgs`).
+ */
+export const COPILOT_HOOK_EVENTS = [
+    "sessionStart",
+    "userPromptSubmitted",
+    "preToolUse",
+    "postToolUse",
+    "permissionRequest",
+    "notification",
+    "agentStop",
+    "errorOccurred",
+    "sessionEnd"
+] as const;
+
+function copilotHooks(): Record<string, AgentFirstRunValue> {
+    const hooks: Record<string, AgentFirstRunValue> = {};
+    // Its payload does not name the event, so each registration does.
+    for (const event of COPILOT_HOOK_EVENTS) {
+        const bash = `export POLARIS_HOOK_EVENT=${event}; ${AGENT_HOOK_RELAY}`;
+        hooks[event] = [{ type: "command", bash, timeoutSec: HOOK_TIMEOUT_SECONDS }];
+    }
+    return { version: 1, hooks };
+}
 
 /**
  * The key that stands for the directory the agent is working in.
@@ -175,7 +302,7 @@ export const FIRST_RUN_WORKDIR = "{workdir}";
  * by the key, so both files need all of it - and answering a file once is one
  * read-modify-write and one line on the terminal naming the file it wrote.
  *
- * Asserted, and the difference is not a detail. A colour scheme is filled in
+ * Asserted, and the difference is not a detail. A color scheme is filled in
  * only where the file is silent, because choosing one is somebody's to do.
  * Neither of these is: they ARE the wizard, so the only thing that can have
  * answered them already is an agent that met the screen before Polaris knew to.
@@ -198,6 +325,14 @@ export const FIRST_RUN_WORKDIR = "{workdir}";
  */
 const CLAUDE_WIZARD_ANSWER: Readonly<Record<string, AgentFirstRunValue>> = {
     hasCompletedOnboarding: true,
+    // The warning a session meets when it runs with permissions bypassed, which
+    // it does whenever Polaris or Enigma set it so. Its highlighted option is
+    // "No, exit", and the first prompt is typed and entered straight onto it -
+    // so the agent quit on the person's first message, before reading it, and
+    // the session just said it had stopped. The choice to bypass was already
+    // made by whoever set the mode; this is only that screen, answered. Checked
+    // against Claude Code 2.1.257: with it the session opens on the prompt.
+    bypassPermissionsModeAccepted: true,
     projects: { [FIRST_RUN_WORKDIR]: { hasTrustDialogAccepted: true } }
 };
 
@@ -246,7 +381,7 @@ export interface AgentCli {
      * What to add to the command so the tool actually starts working.
      *
      * The one per-vendor thing this file carries, and it is here because leaving
-     * it out did not keep the catalogue clean - it produced a session that came
+     * it out did not keep the catalog clean - it produced a session that came
      * up, sat on its own "do you trust the files in this folder?" menu, and
      * reported nothing forever. From outside, that is indistinguishable from an
      * agent thinking hard, which is the worst failure this app can have.
@@ -269,6 +404,179 @@ export interface AgentCli {
      * `AgentFirstRunAnswer`.
      */
     readonly firstRun: readonly AgentFirstRunAnswer[];
+    /**
+     * Arguments that load the activity hook a `firstRun` answer wrote, for a
+     * tool that only runs an extension it is pointed at. Added to the launch
+     * only where the first run is written (not on somebody's own server).
+     */
+    readonly hookArgs?: readonly string[];
+    /**
+     * A flag the boot looks for in the tool's `--help` before it adds
+     * `hookArgs`, for a tool some builds of which refuse them: a build whose
+     * help does not list it starts without its activity hook rather than not
+     * at all. An unreadable help keeps them.
+     */
+    readonly hookProbe?: string;
+    /**
+     * The subcommand the tool's interactive session starts with, first on
+     * every launch line whatever else is added (Kiro's `chat`).
+     */
+    readonly launchArgs?: readonly string[];
+    /**
+     * The flags that run one turn without the tool's full-screen interface:
+     * the prompt on standard input, the answer printed, the process gone. A
+     * session of a tool that has them runs every prompt this way, so nothing
+     * has to be typed into a terminal or wait for one to look ready; the
+     * interface itself is still there for whoever opens it.
+     *
+     * Absent where the flags have not been checked against the tool's own
+     * documentation, and such a tool keeps its interactive terminal.
+     */
+    readonly headless?: readonly string[];
+    /**
+     * How the tool is told which model to run on, where its own documentation
+     * says so: the variable it reads or the flag it takes, and the provider in
+     * the public model index whose models it can run. Absent where nothing has
+     * been sourced; such a tool runs on whatever its own sign-in defaults to.
+     */
+    readonly model?: AgentModelSupport;
+    /**
+     * How the tool is told how hard to think, where its own documentation says
+     * so. Absent for a tool whose effort setting has not been verified; such a
+     * tool gets no effort control and runs at its own default.
+     */
+    readonly effort?: AgentEffortSupport;
+    /**
+     * The arguments that start the tool as an Agent Client Protocol server on
+     * standard input and output, as Agent Orchestrator's chat driver for it
+     * starts it. Recorded so the catalog says which tools speak ACP; a session
+     * still runs the terminal interface. Absent where the tool has no ACP mode
+     * or its arguments depend on a configuration file Polaris does not write.
+     */
+    readonly acp?: readonly string[];
+}
+
+/** An API key read from the environment, which is most of the catalog's
+ *  sign-ins. */
+function apiKey(env: string, label: string, url: string): AgentCredential {
+    return { env, label, url, howto: null, subscription: false };
+}
+
+/** A login kept in an account folder of its own (`AgentCredential.dir`). */
+function folderLogin(env: string, label: string, url: string, dirEnv: string, path: string): AgentCredential {
+    return { env, label, url, howto: null, subscription: true, dir: { env: dirEnv, path } };
+}
+
+/** The two provider keys every multi-provider tool below reads. */
+const ANTHROPIC_KEY = apiKey("ANTHROPIC_API_KEY", "Anthropic API key", "https://console.anthropic.com/settings/keys");
+const OPENAI_KEY = apiKey("OPENAI_API_KEY", "OpenAI API key", "https://platform.openai.com/api-keys");
+
+/**
+ * Effort levels a coding tool can be started at, ascending. Claude Code's own
+ * names (code.claude.com/docs/en/model-config): a level the model lacks runs at
+ * the highest one it has at or below it, so every level is safe to send.
+ */
+export const AGENT_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type AgentEffortLevel = (typeof AGENT_EFFORT_LEVELS)[number];
+
+/** See `AgentCli.effort`. */
+export interface AgentEffortSupport {
+    /** The start flag, followed by the level. */
+    readonly flag: string;
+    /** The command typed into a running session, followed by the level. */
+    readonly command: string;
+    readonly levels: readonly AgentEffortLevel[];
+    /** Where the flag and the command are documented. */
+    readonly docs: string;
+}
+
+export function isAgentEffortLevel(value: unknown): value is AgentEffortLevel {
+    return typeof value === "string" && (AGENT_EFFORT_LEVELS as readonly string[]).includes(value);
+}
+
+/** The levels this tool offers, or none for a tool with no effort control. */
+export function agentEffortLevels(cliId: string): readonly AgentEffortLevel[] {
+    return agentCliById(cliId)?.effort?.levels ?? [];
+}
+
+/** The words that start a tool at an effort level; none for a tool without
+ *  an effort flag, no level, or a level the tool does not list. */
+export function agentEffortArgs(cliId: string, level: string | null | undefined): string[] {
+    const support = agentCliById(cliId)?.effort;
+    if (!support || !level || !support.levels.includes(level as AgentEffortLevel)) return [];
+    return [support.flag, level];
+}
+
+/** Most subagents a person may let run at once, as Polar's settings offer it. */
+export const AGENT_CONCURRENCY_MAX = 20;
+/** Claude Code's size guidelines (`workflowSizeGuideline`). */
+export const WORKFLOW_SIZE_GUIDELINES = ["unrestricted", "small", "medium", "large"] as const;
+
+function concurrencyOf(max: number | null | undefined): number | null {
+    return typeof max === "number" && Number.isInteger(max) && max >= 1 && max <= AGENT_CONCURRENCY_MAX ? max : null;
+}
+
+/**
+ * The words that cap how many subagents a tool runs at once, on the setting
+ * its docs name: Codex's `agents.max_concurrent_threads_per_session`, as a
+ * `-c key=value` override (https://learn.chatgpt.com/docs/agent-configuration/subagents,
+ * https://learn.chatgpt.com/docs/developer-commands?surface=cli). None for a
+ * tool without one, or no number - the tool's own default then holds.
+ */
+export function agentConcurrencyArgs(cliId: string, max: number | null | undefined): string[] {
+    const count = concurrencyOf(max);
+    if (count === null) return [];
+    if (cliId === "codex") return ["-c", `agents.max_concurrent_threads_per_session=${count}`];
+    return [];
+}
+
+/**
+ * The same through the environment: Claude Code's
+ * `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`
+ * (https://code.claude.com/docs/en/sub-agents#concurrent-subagent-limit).
+ */
+export function agentConcurrencyEnv(cliId: string, max: number | null | undefined): Record<string, string> {
+    const count = concurrencyOf(max);
+    if (count === null) return {};
+    if (cliId === "claude") return { CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: String(count) };
+    return {};
+}
+
+/** See `AgentCli.model`. Exactly one of `env` and `flag`. */
+export interface AgentModelSupport {
+    /** The provider's id in the public model index (models.dev). */
+    readonly provider: string;
+    readonly env?: string;
+    readonly flag?: string;
+    /** Where the variable or flag is documented. */
+    readonly docs: string;
+}
+
+/**
+ * A model id that can go on a command line as it is: letters, digits and the
+ * punctuation model ids use. Anything else is refused before a session starts.
+ */
+export const SAFE_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,199}$/;
+
+/** Whether this tool can be given a model by Polaris at all. */
+export function agentTakesModel(cliId: string): boolean {
+    return Boolean(agentCliById(cliId)?.model);
+}
+
+/** The variable that tells a tool its model, or nothing for one that is
+ *  told on its command line, takes none, or was handed an unsafe id. */
+export function agentModelEnv(cliId: string, model: string | null | undefined): Record<string, string> {
+    const support = agentCliById(cliId)?.model;
+    if (!support?.env || !model || !SAFE_MODEL_ID.test(model)) return {};
+    return { [support.env]: model };
+}
+
+/** The words that tell a tool its model on its command line; none for one
+ *  told by a variable, one that takes none, or an unsafe id. */
+export function agentModelArgs(cliId: string, model: string | null | undefined): string[] {
+    const support = agentCliById(cliId)?.model;
+    if (!support?.flag || !model || !SAFE_MODEL_ID.test(model)) return [];
+    return [support.flag, model];
 }
 
 /**
@@ -315,7 +623,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         autonomyEnv: {},
         // Read off an installed Claude Code, not inferred: the flag is the one
         // its own onboarding writes when somebody finishes the wizard, and it is
-        // the one the startup path tests before showing it. The colour scheme is
+        // the one the startup path tests before showing it. The color scheme is
         // the other half of that wizard and lives in the settings file rather
         // than beside the flag, which is exactly the kind of thing that has to be
         // looked up rather than assumed.
@@ -353,7 +661,25 @@ export const AGENT_CLIS: readonly AgentCli[] = [
             // Settings were always right: they live in the configuration home
             // under their own name, which is the same path either way.
             { file: ".claude/settings.json", json: { theme: "dark" } }
-        ]
+        ],
+        // code.claude.com/docs/en/headless: `-p` reads the prompt from standard
+        // input, runs hooks from `--settings`, and shows no trust dialog.
+        headless: ["-p"],
+        model: {
+            provider: "anthropic",
+            env: "ANTHROPIC_MODEL",
+            docs: "https://code.claude.com/docs/en/model-config"
+        },
+        // code.claude.com/docs/en/model-config: `--effort <level>` at start,
+        // `/effort <level>` in a running session. Codex's
+        // `model_reasoning_effort` is left out: its levels "depend on the model
+        // and client" in OpenAI's config reference, so none is safe to offer.
+        effort: {
+            flag: "--effort",
+            command: "/effort",
+            levels: AGENT_EFFORT_LEVELS,
+            docs: "https://code.claude.com/docs/en/model-config"
+        }
     },
     {
         id: "codex",
@@ -362,9 +688,20 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         binaries: ["codex"],
         install: "npm install -g @openai/codex",
         home: ".codex",
-        observe: "output",
+        observe: "hooks",
         docs: "https://github.com/openai/codex",
         credentials: [
+            // The ChatGPT plan first, for the same reason Claude's subscription
+            // is first. `codex login --device-auth` writes it to
+            // `~/.codex/auth.json`; Polaris keeps a copy of that file.
+            {
+                env: "CODEX_CHATGPT_AUTH",
+                label: "ChatGPT plan",
+                url: "https://developers.openai.com/codex/auth",
+                howto: null,
+                subscription: true,
+                file: ".codex/auth.json"
+            },
             {
                 env: "OPENAI_API_KEY",
                 label: "OpenAI API key",
@@ -375,7 +712,14 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: ["--dangerously-bypass-approvals-and-sandbox"],
         autonomyEnv: {},
-        firstRun: []
+        // No wizard to answer - the trust question is what the autonomy flag
+        // covers - only the hooks that let Polaris see its turns.
+        firstRun: [{ file: ".codex/hooks.json", assert: codexHooks() }],
+        model: {
+            provider: "openai",
+            flag: "--model",
+            docs: "https://learn.chatgpt.com/docs/developer-commands?surface=cli"
+        }
     },
     {
         id: "opencode",
@@ -384,8 +728,9 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         binaries: ["opencode"],
         install: "npm install -g opencode-ai",
         home: ".config/opencode",
-        observe: "output",
+        observe: "hooks",
         docs: "https://opencode.ai/docs",
+        acp: ["acp"],
         credentials: [
             // Multi-provider: it reads whichever provider variables are set, so
             // either of these on its own is enough to get it started.
@@ -406,18 +751,28 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: [],
         autonomyEnv: {},
-        firstRun: []
+        firstRun: hookFileAnswers("opencode")
     },
     {
         id: "gemini",
-        label: "Gemini CLI",
+        label: "Gemini",
         vendor: "Google",
         binaries: ["gemini"],
         install: "npm install -g @google/gemini-cli",
         home: ".gemini",
-        observe: "output",
+        observe: "hooks",
         docs: "https://github.com/google-gemini/gemini-cli",
         credentials: [
+            // A Google account: the free tier or a Google AI Pro / Ultra plan.
+            // The CLI caches it in `~/.gemini/oauth_creds.json`.
+            {
+                env: "GEMINI_GOOGLE_AUTH",
+                label: "Google account",
+                url: "https://github.com/google-gemini/gemini-cli/blob/main/docs/get-started/authentication.mdx",
+                howto: null,
+                subscription: true,
+                file: ".gemini/oauth_creds.json"
+            },
             {
                 env: "GEMINI_API_KEY",
                 label: "Google AI API key",
@@ -428,18 +783,39 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: ["--yolo"],
         autonomyEnv: {},
-        firstRun: []
+        // The theme is what its first screen asks on a blank home (`ui.theme`,
+        // left alone once somebody picked one). Folder trust is off by
+        // default, so nothing to answer there.
+        firstRun: [
+            { file: ".gemini/settings.json", json: { ui: { theme: "Default" } } },
+            { file: ".gemini/settings.json", assert: geminiHooks() }
+        ],
+        model: {
+            provider: "google",
+            env: "GEMINI_MODEL",
+            docs: "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+        }
     },
     {
         id: "copilot",
-        label: "GitHub Copilot CLI",
+        label: "GitHub Copilot",
         vendor: "GitHub",
         binaries: ["copilot"],
         install: "npm install -g @github/copilot",
         home: ".copilot",
-        observe: "output",
+        observe: "hooks",
         docs: "https://docs.github.com/en/copilot/concepts/agents/about-copilot-cli",
         credentials: [
+            // `copilot login --device-code`. With no keychain in the container
+            // the CLI offers to keep the token in `~/.copilot/config.json`.
+            {
+                env: "COPILOT_DEVICE_AUTH",
+                label: "GitHub Copilot plan",
+                url: "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli",
+                howto: null,
+                subscription: true,
+                file: ".copilot/config.json"
+            },
             // Already satisfied in every session Polaris starts: the repository
             // is checked out with a GitHub App token that is exported under this
             // name, so this one never asks anybody for anything.
@@ -453,16 +829,17 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: ["--yolo"],
         autonomyEnv: {},
-        firstRun: []
+        firstRun: [{ file: ".copilot/hooks/polaris.json", assert: copilotHooks() }],
+        acp: ["--acp"]
     },
     {
         id: "cursor",
-        label: "Cursor CLI",
+        label: "Cursor",
         vendor: "Cursor",
         binaries: ["cursor-agent"],
-        install: null,
+        install: "curl -fsSL https://cursor.com/install | bash",
         home: ".cursor",
-        observe: "output",
+        observe: "hooks",
         docs: "https://cursor.com/docs/cli/overview",
         credentials: [
             {
@@ -475,16 +852,17 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: ["--yolo"],
         autonomyEnv: {},
-        firstRun: []
+        firstRun: hookFileAnswers("cursor"),
+        acp: ["acp"]
     },
     {
         id: "amp",
         label: "Amp",
         vendor: "Sourcegraph",
         binaries: ["amp"],
-        install: "npm install -g @sourcegraph/amp",
+        install: "npm install -g @ampcode/cli",
         home: ".config/amp",
-        observe: "output",
+        observe: "hooks",
         docs: "https://ampcode.com/manual",
         credentials: [
             {
@@ -497,16 +875,16 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: [],
         autonomyEnv: {},
-        firstRun: []
+        firstRun: hookFileAnswers("amp")
     },
     {
         id: "goose",
         label: "Goose",
         vendor: "Block",
         binaries: ["goose"],
-        install: null,
+        install: "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash",
         home: ".config/goose",
-        observe: "output",
+        observe: "hooks",
         docs: "https://block.github.io/goose/docs/quickstart",
         credentials: [
             {
@@ -526,7 +904,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: [],
         autonomyEnv: { GOOSE_MODE: "auto" },
-        firstRun: []
+        firstRun: hookFileAnswers("goose")
     },
     {
         id: "aider",
@@ -555,16 +933,19 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: [],
         autonomyEnv: {},
-        firstRun: []
+        // A finished reply, from its notification command; nothing says a turn
+        // started, so its terminal is read for that (`terminal-activity.ts`).
+        firstRun: hookFileAnswers("aider"),
+        hookArgs: ["--notifications", "--notifications-command", AIDER_NOTIFY_SCRIPT]
     },
     {
         id: "droid",
         label: "Droid",
         vendor: "Factory",
         binaries: ["droid"],
-        install: null,
+        install: "npm install -g droid",
         home: ".factory",
-        observe: "output",
+        observe: "hooks",
         docs: "https://docs.factory.ai/cli/getting-started/quickstart",
         credentials: [
             {
@@ -577,7 +958,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: [],
         autonomyEnv: {},
-        firstRun: []
+        firstRun: hookFileAnswers("droid")
     },
     {
         id: "qwen",
@@ -586,15 +967,16 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         binaries: ["qwen"],
         install: "npm install -g @qwen-code/qwen-code",
         home: ".qwen",
-        observe: "output",
+        observe: "hooks",
         docs: "https://github.com/QwenLM/qwen-code",
+        acp: ["--acp"],
         // It signs in through its own `/auth`, and which variable it reads for a
         // key was not something the documentation said plainly. Empty rather than
         // guessed: see the field.
         credentials: [],
         autonomyArgs: [],
         autonomyEnv: {},
-        firstRun: []
+        firstRun: hookFileAnswers("qwen")
     },
     {
         id: "crush",
@@ -603,7 +985,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         binaries: ["crush"],
         install: "npm install -g @charmland/crush",
         home: ".config/crush",
-        observe: "output",
+        observe: "hooks",
         docs: "https://github.com/charmbracelet/crush",
         credentials: [
             {
@@ -621,9 +1003,9 @@ export const AGENT_CLIS: readonly AgentCli[] = [
                 subscription: false
             }
         ],
-        autonomyArgs: [],
+        autonomyArgs: ["--yolo"],
         autonomyEnv: {},
-        firstRun: []
+        firstRun: hookFileAnswers("crush")
     },
     {
         id: "cline",
@@ -631,12 +1013,12 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         vendor: "Cline",
         binaries: ["cline"],
         install: "npm install -g cline",
-        // Not sourced. A wrong one shows up as a tool Polaris cannot configure on
-        // a machine that has it, which is worse than admitting it is unknown.
-        home: null,
-        observe: "output",
+        // Where Agent Orchestrator reads its sessions from.
+        home: ".cline",
+        observe: "hooks",
         docs: "https://github.com/cline/cline",
         credentials: [
+            apiKey("CLINE_API_KEY", "Cline API key", "https://github.com/cline/cline"),
             {
                 env: "ANTHROPIC_API_KEY",
                 label: "Anthropic API key",
@@ -652,9 +1034,9 @@ export const AGENT_CLIS: readonly AgentCli[] = [
                 subscription: false
             }
         ],
-        autonomyArgs: [],
+        autonomyArgs: ["--yolo"],
         autonomyEnv: {},
-        firstRun: []
+        firstRun: hookFileAnswers("cline")
     },
     {
         id: "openhands",
@@ -664,9 +1046,9 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         // Python rather than npm, which is why it is spelled out: the machine has
         // to have uv, and a machine that does not gets the "could not be
         // installed" refusal rather than a session that starts without it.
-        install: "pip install openhands",
-        home: null,
-        observe: "output",
+        install: "uv tool install openhands",
+        home: ".openhands",
+        observe: "hooks",
         docs: "https://docs.all-hands.dev",
         credentials: [
             {
@@ -684,9 +1066,9 @@ export const AGENT_CLIS: readonly AgentCli[] = [
                 subscription: false
             }
         ],
-        autonomyArgs: [],
+        autonomyArgs: ["--always-approve"],
         autonomyEnv: {},
-        firstRun: []
+        firstRun: hookFileAnswers("openhands")
     },
     {
         id: "openclaw",
@@ -701,15 +1083,524 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         autonomyArgs: [],
         autonomyEnv: {},
         firstRun: []
+    },
+    // The entries below come from Agent Orchestrator's adapters
+    // (github.com/OrchestratorInc/agent-orchestrator, Apache-2.0): the binary
+    // each one resolves, the installer its install plan runs, the variables its
+    // sign-in probe reads, and the flags its full-access permission mode passes.
+    // `docs/agent-catalog.md` records the source of every field and what was
+    // left out because it could not be verified.
+    {
+        id: "grok",
+        label: "Grok Build",
+        vendor: "xAI",
+        binaries: ["grok"],
+        install: "curl -fsSL https://x.ai/cli/install.sh | bash",
+        home: ".grok",
+        observe: "output",
+        docs: "https://docs.x.ai/build/overview",
+        credentials: [apiKey("XAI_API_KEY", "xAI API key", "https://docs.x.ai/build/overview")],
+        autonomyArgs: ["--permission-mode", "bypassPermissions"],
+        autonomyEnv: {},
+        firstRun: [],
+        acp: ["agent", "stdio"]
+    },
+    {
+        id: "kimi",
+        label: "Kimi Code",
+        vendor: "Moonshot AI",
+        binaries: ["kimi"],
+        install: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
+        home: ".kimi",
+        observe: "hooks",
+        docs: "https://moonshotai.github.io/kimi-code/en/",
+        credentials: [
+            apiKey("KIMI_API_KEY", "Kimi API key", "https://moonshotai.github.io/kimi-code/en/"),
+            // `KIMI_CODE_HOME` moves the data root, OAuth credentials included
+            // (moonshotai.github.io/kimi-code/en/configuration/env-vars.html),
+            // so each account signs in inside a folder of its own.
+            folderLogin(
+                "KIMI_ACCOUNT_HOME",
+                "Kimi Code account",
+                "https://moonshotai.github.io/kimi-code/en/configuration/env-vars.html",
+                "KIMI_CODE_HOME",
+                ".kimi-code"
+            )
+        ],
+        autonomyArgs: ["-y"],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("kimi"),
+        acp: ["acp"]
+    },
+    {
+        id: "pi",
+        label: "Pi",
+        vendor: "Earendil",
+        binaries: ["pi"],
+        install: "npm install -g @earendil-works/pi-coding-agent",
+        home: ".pi",
+        observe: "hooks",
+        docs: "https://github.com/earendil-works/pi",
+        credentials: [
+            ANTHROPIC_KEY,
+            OPENAI_KEY,
+            // `PI_CODING_AGENT_DIR` overrides `~/.pi/agent` (npm
+            // @earendil-works/pi-coding-agent README), so each account signs in
+            // inside a folder of its own.
+            folderLogin(
+                "PI_ACCOUNT_HOME",
+                "Pi account",
+                "https://www.npmjs.com/package/@earendil-works/pi-coding-agent",
+                "PI_CODING_AGENT_DIR",
+                ".pi/agent"
+            )
+        ],
+        // Pi has no permission prompt to skip.
+        autonomyArgs: [],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("pi"),
+        hookArgs: ["--extension", ".polaris/hooks/pi-activity.ts"],
+        hookProbe: "--extension"
+    },
+    {
+        id: "auggie",
+        label: "Auggie",
+        vendor: "Augment Code",
+        binaries: ["auggie"],
+        install: "npm install -g @augmentcode/auggie",
+        home: ".augment",
+        observe: "hooks",
+        docs: "https://docs.augmentcode.com/cli/overview",
+        credentials: [
+            // `auggie auth login --headless` signs the account in on a machine
+            // with no browser (docs.augmentcode.com/cli/setup-auggie/authentication)
+            // and keeps the session in ~/.augment/session.json, the file Agent
+            // Orchestrator's Auggie adapter reads as the login. Polaris keeps a
+            // copy of that file.
+            {
+                env: "AUGGIE_ACCOUNT_AUTH",
+                label: "Augment account",
+                url: "https://docs.augmentcode.com/cli/setup-auggie/authentication",
+                howto: null,
+                subscription: true,
+                file: ".augment/session.json"
+            }
+        ],
+        autonomyArgs: [],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("auggie")
+    },
+    {
+        id: "continue",
+        label: "Continue",
+        vendor: "Continue",
+        binaries: ["cn"],
+        install: "npm install -g @continuedev/cli",
+        home: null,
+        observe: "output",
+        docs: "https://docs.continue.dev/cli/quickstart",
+        credentials: [],
+        autonomyArgs: ["--auto"],
+        autonomyEnv: {},
+        firstRun: []
+    },
+    {
+        id: "devin",
+        label: "Devin",
+        vendor: "Cognition",
+        binaries: ["devin"],
+        install: "curl -fsSL https://cli.devin.ai/install.sh | bash",
+        home: null,
+        observe: "hooks",
+        docs: "https://docs.devin.ai/get-started/devin-intro",
+        credentials: [
+            apiKey("DEVIN_API_KEY", "Devin API key", "https://docs.devin.ai/get-started/devin-intro"),
+            // `devin auth login` keeps the token in
+            // ~/.local/share/devin/credentials.toml when XDG_DATA_HOME is unset
+            // (docs.devin.ai/cli/enterprise/devin-auth). Polaris keeps a copy of
+            // that file per account, as it does Auggie's.
+            {
+                env: "DEVIN_ACCOUNT_AUTH",
+                label: "Devin account",
+                url: "https://docs.devin.ai/cli/enterprise/devin-auth",
+                howto: null,
+                subscription: true,
+                file: ".local/share/devin/credentials.toml"
+            }
+        ],
+        autonomyArgs: ["--permission-mode", "dangerous"],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("devin")
+    },
+    {
+        id: "kiro",
+        label: "Kiro",
+        vendor: "Amazon",
+        binaries: ["kiro-cli"],
+        install: "curl -fsSL https://cli.kiro.dev/install | bash",
+        home: null,
+        observe: "hooks",
+        docs: "https://kiro.dev/docs/getting-started/installation/",
+        credentials: [apiKey("KIRO_API_KEY", "Kiro API key", "https://kiro.dev/docs/getting-started/installation/")],
+        // Agent Orchestrator starts its `chat` subcommand, with the custom agent
+        // that holds the hooks, and trusts every tool.
+        launchArgs: ["chat"],
+        autonomyArgs: ["--trust-all-tools"],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("kiro"),
+        hookArgs: ["--agent", KIRO_AGENT_NAME]
+    },
+    {
+        id: "kilocode",
+        label: "Kilo Code",
+        vendor: "Kilo Code",
+        binaries: ["kilo", "kilocode"],
+        install: "npm install -g @kilocode/cli",
+        home: null,
+        observe: "hooks",
+        docs: "https://kilo.ai/docs/code-with-ai/platforms/cli",
+        credentials: [
+            apiKey("KILO_API_KEY", "Kilo API key", "https://kilo.ai/docs/code-with-ai/platforms/cli"),
+            ANTHROPIC_KEY,
+            OPENAI_KEY
+        ],
+        // Its permissions are a configuration file, not a flag.
+        autonomyArgs: [],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("kilocode")
+    },
+    {
+        id: "vibe",
+        label: "Mistral Vibe",
+        vendor: "Mistral AI",
+        binaries: ["vibe"],
+        install: "uv tool install mistral-vibe",
+        home: ".vibe",
+        observe: "hooks",
+        docs: "https://github.com/mistralai/mistral-vibe",
+        credentials: [apiKey("MISTRAL_API_KEY", "Mistral API key", "https://github.com/mistralai/mistral-vibe")],
+        autonomyArgs: ["--trust", "--agent", "auto-approve"],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("vibe")
+    },
+    {
+        id: "muse",
+        label: "Muse Code",
+        vendor: "Meta",
+        binaries: ["muse"],
+        install: "curl -fsSL https://dev.meta.ai/install.sh | bash",
+        home: ".config/muse",
+        // Through a file of the session's own (`museSessionHooks`).
+        observe: "hooks",
+        docs: "https://ai.meta.com/llama/",
+        credentials: [apiKey("META_API_KEY", "Meta API key", "https://ai.meta.com/llama/")],
+        autonomyArgs: ["--trust-workspace", "--yolo"],
+        autonomyEnv: {},
+        firstRun: []
+    },
+    {
+        id: "agy",
+        label: "Antigravity",
+        vendor: "Google",
+        binaries: ["agy"],
+        install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+        home: null,
+        observe: "hooks",
+        docs: "https://github.com/google-antigravity/antigravity-cli",
+        // A Google account sign-in; no variable was sourced.
+        credentials: [],
+        autonomyArgs: ["--dangerously-skip-permissions"],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("agy"),
+        acp: ["acp"]
+    },
+    {
+        id: "autohand",
+        label: "Autohand",
+        vendor: "Autohand",
+        binaries: ["autohand"],
+        install: "npm install -g autohand-cli",
+        home: null,
+        observe: "hooks",
+        docs: "https://docs.autohand.ai/working-with-autohand-code/cli",
+        credentials: [
+            apiKey("AUTOHAND_API_KEY", "Autohand API key", "https://docs.autohand.ai/working-with-autohand-code/cli"),
+            ANTHROPIC_KEY,
+            OPENAI_KEY,
+            // `AUTOHAND_HOME` moves `~/.autohand`
+            // (docs.autohand.ai/working-with-autohand-code/cli-reference), so
+            // each account signs in inside a folder of its own.
+            folderLogin(
+                "AUTOHAND_ACCOUNT_HOME",
+                "Autohand account",
+                "https://docs.autohand.ai/working-with-autohand-code/cli-reference",
+                "AUTOHAND_HOME",
+                ".autohand"
+            )
+        ],
+        autonomyArgs: ["--unrestricted"],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("autohand")
+    },
+    {
+        id: "kimchi",
+        label: "Kimchi",
+        vendor: "Kimchi",
+        binaries: ["kimchi"],
+        install: "curl -fsSL https://github.com/getkimchi/kimchi/releases/latest/download/install.sh | sh",
+        home: ".config/kimchi",
+        observe: "hooks",
+        docs: "https://docs.kimchi.dev/docs/coding-getting-started",
+        credentials: [apiKey("KIMCHI_API_KEY", "Kimchi API key", "https://docs.kimchi.dev/docs/coding-getting-started")],
+        autonomyArgs: ["--yolo"],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("kimchi"),
+        acp: ["--mode", "acp"]
+    },
+    {
+        id: "prime-agent",
+        label: "Prime Agent",
+        vendor: "Prime Intellect",
+        binaries: ["prime-agent"],
+        install: "curl -fsSL https://app.primeintellect.ai/prime-agent/install.sh | sh",
+        home: ".prime",
+        observe: "hooks",
+        docs: "https://github.com/PrimeIntellect-ai/prime-agent/blob/main/packages/coding-agent/docs/quickstart.md",
+        credentials: [
+            apiKey(
+                "PRIME_API_KEY",
+                "Prime Intellect API key",
+                "https://github.com/PrimeIntellect-ai/prime-agent/blob/main/packages/coding-agent/docs/quickstart.md"
+            ),
+            ANTHROPIC_KEY,
+            OPENAI_KEY
+        ],
+        autonomyArgs: [],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("prime-agent"),
+        hookArgs: ["--extension", ".polaris/hooks/prime-agent-activity.ts"],
+        hookProbe: "--extension"
+    },
+    {
+        id: "omp",
+        label: "Oh My Pi",
+        vendor: "Oh My Pi",
+        binaries: ["omp"],
+        install: "curl -fsSL https://omp.sh/install | sh",
+        home: ".omp",
+        observe: "hooks",
+        docs: "https://github.com/can1357/oh-my-pi",
+        credentials: [],
+        autonomyArgs: [],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("omp"),
+        hookArgs: ["--extension", ".polaris/hooks/omp-activity.ts"],
+        hookProbe: "--extension",
+        acp: ["acp"]
+    },
+    {
+        id: "fx",
+        label: "fx",
+        vendor: "fx",
+        binaries: ["fx"],
+        install: "curl -fsSL https://fx.sh/setup.sh | bash",
+        home: ".fx",
+        observe: "output",
+        docs: "https://fx.sh/docs",
+        // "For a script or CI job, set `AI_GATEWAY_API_KEY`"
+        // (fx.sh/docs/getting-started/authentication). The Vercel AI Gateway
+        // keys already stored are what fills it.
+        credentials: [
+            apiKey("AI_GATEWAY_API_KEY", "Vercel AI Gateway key", "https://fx.sh/docs/getting-started/authentication")
+        ],
+        autonomyArgs: [],
+        autonomyEnv: {},
+        firstRun: []
+    },
+    {
+        id: "codewhale",
+        label: "Codewhale",
+        vendor: "Codewhale",
+        binaries: ["codewhale", "codew"],
+        // Agent Orchestrator does not install it either: the upstream
+        // instructions are not one command.
+        install: null,
+        home: ".codewhale",
+        // Through its lifecycle webhook (`codewhaleSessionConfig`).
+        observe: "hooks",
+        docs: "https://github.com/Hmbown/Codewhale",
+        credentials: [],
+        autonomyArgs: ["--yolo"],
+        autonomyEnv: {},
+        firstRun: []
+    },
+    {
+        id: "mimo-code",
+        label: "MiMo Code",
+        vendor: "Xiaomi",
+        binaries: ["mimo"],
+        install: "npm install -g @mimo-ai/cli",
+        home: null,
+        observe: "hooks",
+        docs: "https://github.com/XiaomiMiMo/MiMo-Code",
+        credentials: [],
+        autonomyArgs: ["--trust"],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("mimo-code")
+    },
+    {
+        id: "minimax-code",
+        label: "MiniMax Code",
+        vendor: "MiniMax",
+        binaries: ["mcode"],
+        install: "npm install -g @minimax-ai/code",
+        home: ".minimax",
+        observe: "output",
+        docs: "https://agent.minimax.io/docs/cli/quick-start",
+        credentials: [
+            apiKey("MINIMAX_API_KEY", "MiniMax API key", "https://agent.minimax.io/docs/cli/quick-start"),
+            ANTHROPIC_KEY,
+            OPENAI_KEY
+        ],
+        autonomyArgs: [],
+        autonomyEnv: {},
+        firstRun: []
+    },
+    {
+        id: "deepseek-harness",
+        label: "DeepSeek Harness",
+        vendor: "DeepSeek",
+        binaries: ["dsh"],
+        install: "npm install -g @deepseek-ai/dsh",
+        home: null,
+        observe: "output",
+        docs: "https://github.com/deepseek-ai/deepseek-harness",
+        credentials: [apiKey("DEEPSEEK_API_KEY", "DeepSeek API key", "https://github.com/deepseek-ai/deepseek-harness")],
+        autonomyArgs: [],
+        autonomyEnv: {},
+        firstRun: []
+    },
+    {
+        id: "command-code",
+        label: "Command Code",
+        vendor: "Command Code",
+        binaries: ["command-code", "cmd"],
+        install: "npm install -g command-code",
+        home: ".commandcode",
+        observe: "hooks",
+        docs: "https://commandcode.ai/docs/quickstart",
+        credentials: [],
+        autonomyArgs: ["--trust", "--skip-onboarding", "--yolo"],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("command-code"),
+        acp: ["acp"]
+    },
+    {
+        id: "memcode",
+        label: "memcode",
+        vendor: "memcode",
+        binaries: ["memcode"],
+        install: "curl -fsSL https://memcode.ai/install.sh | sh",
+        home: ".config/memcode",
+        observe: "hooks",
+        docs: "https://github.com/memcode-ai/memcode/releases",
+        credentials: [
+            apiKey("MEMCODE_API_TOKEN", "memcode API token", "https://github.com/memcode-ai/memcode/releases"),
+            ANTHROPIC_KEY,
+            OPENAI_KEY
+        ],
+        autonomyArgs: ["--allow-all"],
+        autonomyEnv: {},
+        firstRun: hookFileAnswers("memcode")
+    },
+    {
+        id: "hermes",
+        label: "Hermes Agent",
+        vendor: "Nous Research",
+        binaries: ["hermes"],
+        install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash",
+        home: ".hermes",
+        observe: "output",
+        docs: "https://github.com/NousResearch/hermes-agent",
+        credentials: [
+            apiKey("NOUS_API_KEY", "Nous API key", "https://github.com/NousResearch/hermes-agent"),
+            apiKey("OPENROUTER_API_KEY", "OpenRouter API key", "https://openrouter.ai/settings/keys"),
+            ANTHROPIC_KEY,
+            OPENAI_KEY
+        ],
+        autonomyArgs: ["--yolo"],
+        autonomyEnv: {},
+        firstRun: [],
+        acp: ["acp"]
+    },
+    {
+        id: "stakpak",
+        label: "Stakpak",
+        vendor: "Stakpak",
+        binaries: ["stakpak"],
+        install: "curl -fsSL https://stakpak.dev/install.sh | bash",
+        home: ".stakpak",
+        observe: "output",
+        docs: "https://github.com/stakpak/agent#installation",
+        credentials: [
+            apiKey("STAKPAK_API_KEY", "Stakpak API key", "https://github.com/stakpak/agent#installation"),
+            ANTHROPIC_KEY,
+            OPENAI_KEY
+        ],
+        // Its permissions are a profile file, not a flag.
+        autonomyArgs: [],
+        autonomyEnv: {},
+        firstRun: []
     }
 ];
 
 /** The id every session that names its own command carries. */
 export const CUSTOM_AGENT_CLI = "custom";
 
+/** Polaris's own coding agent (`polaris-agent`, the web app's
+ *  `lib/polar/native/`). Stored on a session like any CLI's id. */
+export const NATIVE_AGENT_CLI = "polaris-native";
+
+/**
+ * The native agent as the session machinery sees it: one more engine started
+ * like a CLI, with Claude Code's command line (`-p`, `--resume`,
+ * `--permission-mode`, `--effort`, `--model`) and Claude Code's hook payloads.
+ *
+ * Deliberately not in `AGENT_CLIS`: that list is the tools Polaris finds on a
+ * machine, offers on the agent screens and signs in. This one is installed by
+ * the session's own boot from this Polaris (`/api/agents/native/bundle`), signs
+ * in with the session's own token and is chosen as Polar Code's engine, so
+ * only `agentCliById` and `isKnownAgentCli` know it.
+ */
+export const NATIVE_AGENT: AgentCli = {
+    id: NATIVE_AGENT_CLI,
+    label: "Polaris",
+    vendor: "Polaris",
+    binaries: ["polaris-agent"],
+    // Fetched from this Polaris at every boot instead, so the engine is
+    // always the one the dashboard was built with.
+    install: null,
+    home: ".polaris-agent",
+    observe: "hooks",
+    docs: "",
+    // The model is called through Polaris with the session's token: there is
+    // nothing to sign in with, and empty means exactly that.
+    credentials: [],
+    autonomyArgs: ["--dangerously-skip-permissions"],
+    autonomyEnv: {},
+    firstRun: [],
+    headless: ["-p"],
+    effort: {
+        flag: "--effort",
+        command: "/effort",
+        levels: AGENT_EFFORT_LEVELS,
+        docs: ""
+    }
+};
+
 /** An entry for a tool Polaris was never told about, built from what the operator
  *  typed. It is observed from its output, because nothing is known about its
- *  configuration - and it runs exactly like a catalogued one otherwise. */
+ *  configuration - and it runs exactly like a cataloged one otherwise. */
 export function customAgentCli(command: string): AgentCli {
     const binary = command.trim().split(/\s+/)[0] ?? "";
     return {
@@ -736,7 +1627,7 @@ export function customAgentCli(command: string): AgentCli {
 /**
  * Which of a tool's credentials is actually in place, or null.
  *
- * The first one that answers, in the catalogue's own order, which is why the
+ * The first one that answers, in the catalog's own order, which is why the
  * order there is not alphabetical: a subscription is listed before the metered
  * key of the same vendor so a person holding both is reported as running on the
  * plan they already pay for.
@@ -764,15 +1655,16 @@ export function agentReadiness(cli: AgentCli, present: (env: string) => boolean)
     return credentialInPlace(cli, present) ? "ready" : "missing";
 }
 
-/** The catalogued tool with this id, or null. `custom` is deliberately not one:
+/** The cataloged tool with this id, or null. `custom` is deliberately not one:
  *  it has no fixed definition, and asking for it by id is a caller that forgot. */
 export function agentCliById(id: string): AgentCli | null {
+    if (id === NATIVE_AGENT_CLI) return NATIVE_AGENT;
     return AGENT_CLIS.find((cli) => cli.id === id) ?? null;
 }
 
 /** Whether `id` names something a session may be started with at all. */
 export function isKnownAgentCli(id: string): boolean {
-    return id === CUSTOM_AGENT_CLI || AGENT_CLIS.some((cli) => cli.id === id);
+    return id === CUSTOM_AGENT_CLI || id === NATIVE_AGENT_CLI || AGENT_CLIS.some((cli) => cli.id === id);
 }
 
 /**
@@ -793,7 +1685,7 @@ export interface AgentCliPresence {
 }
 
 /**
- * Which of the catalogued tools a machine has, given something that can look one
+ * Which of the cataloged tools a machine has, given something that can look one
  * up on it.
  *
  * The probe is passed in rather than done here so this stays pure and testable:
@@ -863,8 +1755,76 @@ export function parseAgentCliVersion(output: string): string | null {
  * Null is "nobody said", which is the only value a session created before this
  * existed can have.
  */
-export function agentRunsUnattended(place: "local" | "host", chosen: boolean | null): boolean {
+export function agentRunsUnattended(place: "local" | "host" | "computer", chosen: boolean | null): boolean {
     return chosen ?? place === "local";
+}
+
+/**
+ * How a session's agent asks before it acts, picked when it starts.
+ *
+ * - `ask`: every action that needs a permission is put to the person, on the
+ *   session and on their devices, and nothing happens until they answer.
+ * - `edits`: file edits go ahead; commands and the rest are asked.
+ * - `plan`: the agent reads and plans and changes nothing.
+ * - `full`: it acts without asking, as a session did before this existed.
+ * - `auto`: it goes ahead without asking, except for an action classified as
+ *   risky - destructive, pushing, deleting, reaching outside - which is still
+ *   asked (`classifyActionRisk` in apps/web lib/agents/action-risk.ts for
+ *   Polaris's own engine; Claude Code's own `auto` mode for Claude Code).
+ *
+ * Only Claude Code's prompt is answered from Polaris (its hook decision is
+ * Claude Code's own shape), so only Claude Code takes one; for every other tool
+ * the place and Enigma decide, exactly as before.
+ */
+export const SESSION_PERMISSION_MODES = ["ask", "edits", "plan", "full", "auto"] as const;
+export type SessionPermissionMode = (typeof SESSION_PERMISSION_MODES)[number];
+
+const CLAUDE_PERMISSION_MODES: Record<SessionPermissionMode, string> = {
+    ask: "default",
+    edits: "acceptEdits",
+    plan: "plan",
+    full: "bypassPermissions",
+    // Claude Code's own classifier-backed mode, which asks only before what
+    // it judges risky.
+    auto: "auto"
+};
+
+/**
+ * The mode a runner on somebody's computer is told. A desktop app built before
+ * `auto` existed refuses a frame naming it, so it is told `ask` instead: the
+ * safe side of the same promise (everything risky is still asked).
+ */
+export function runnerPermissionMode(mode: SessionPermissionMode): SessionPermissionMode {
+    return mode === "auto" ? "ask" : mode;
+}
+
+/** A stored mode read back, or null for one this version does not know. */
+export function sessionPermissionMode(
+    raw: string | null | undefined
+): SessionPermissionMode | null {
+    return (SESSION_PERMISSION_MODES as readonly string[]).includes(raw ?? "")
+        ? (raw as SessionPermissionMode)
+        : null;
+}
+
+/** Whether a tool takes a permission mode from Polaris. */
+export function takesPermissionMode(cliId: string): boolean {
+    // The native agent takes Claude Code's modes under Claude Code's names.
+    return cliId === "claude" || cliId === NATIVE_AGENT_CLI;
+}
+
+/**
+ * The launch flags a picked mode means, or null when there is none to apply -
+ * no mode picked, or a tool that does not take one - and the place and Enigma
+ * decide. A flag rather than a setting because flags outrank every settings
+ * file, the account's bypass included.
+ */
+export function permissionModeArgs(
+    cliId: string,
+    mode: SessionPermissionMode | null
+): readonly string[] | null {
+    if (!mode || !takesPermissionMode(cliId)) return null;
+    return ["--permission-mode", CLAUDE_PERMISSION_MODES[mode]];
 }
 
 /**
@@ -884,7 +1844,7 @@ export function agentRunsUnattended(place: "local" | "host", chosen: boolean | n
  * Polaris only writes it where nobody else did.
  */
 export function polarisAppliesAutonomy(
-    place: "local" | "host",
+    place: "local" | "host" | "computer",
     chosen: boolean | null,
     enigmaActive: boolean
 ): boolean {

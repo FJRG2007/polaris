@@ -74,7 +74,7 @@ describe("which point on a box decides where it is", () => {
     it("asks where the feet are, not where the middle is", () => {
         // Somebody standing at the near edge of the drive: their feet are in it,
         // the middle of their box is over the pavement above it. Using the
-        // centre is what reports them as being on the pavement.
+        // center is what reports them as being on the pavement.
         const person = { x1: 0.2, y1: 0.35, x2: 0.3, y2: 0.6 };
         expect(zoning.groundPoint(person)).toEqual({ x: 0.25, y: 0.6 });
         expect(zoning.zonesContaining([zone()], person, "person")).toEqual(["Drive"]);

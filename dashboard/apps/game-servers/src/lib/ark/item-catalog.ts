@@ -31,16 +31,16 @@ const items = catalog.items as readonly ArkCatalogItem[];
 const byKey = new Map(items.map((item) => [item.key, item]));
 
 /** One item, or undefined for a key this build does not know - a screen from an
- *  older deploy, or a mod's own item, which is not in the catalogue at all. */
+ *  older deploy, or a mod's own item, which is not in the catalog at all. */
 export function findArkItem(key: string): ArkCatalogItem | undefined {
     return byKey.get(key);
 }
 
-/** The whole catalogue, for the manifest the browser is served. */
+/** The whole catalog, for the manifest the browser is served. */
 export function arkItems(): readonly ArkCatalogItem[] {
     return items;
 }
 
-/** The game version the catalogue was extracted from, for the screen that says
+/** The game version the catalog was extracted from, for the screen that says
  *  where its list came from. */
 export const ARK_CATALOG_VERSION: string = catalog.version;

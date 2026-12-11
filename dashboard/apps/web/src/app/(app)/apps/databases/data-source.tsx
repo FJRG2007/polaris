@@ -71,7 +71,7 @@ export interface DataSource {
  * A saved connection, or one of the two offered without saving - on the
  * database it names, or on another of its server's when `database` is set.
  * Every read and write goes to that one, and the server checks it is a database
- * this account may open before dialling it.
+ * this account may open before dialing it.
  */
 export function connectionSource(connectionId: string, database: string | null = null): DataSource {
     return {

@@ -11,9 +11,13 @@
  * it must not appear: the room is already there, in full.
  */
 
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
+import { desktopBridge } from "@/lib/desktop-bridge";
+import { onPhoneNavigate } from "@/lib/mobile-bridge";
+import { bindRouter, navigateInApp } from "@/lib/keep-call";
 import { CallBar, CallProvider } from "@/app/(app)/chat/call-session";
+import { DesktopSharePickerHost } from "@/app/(app)/chat/desktop-share-picker";
 
 export function CallHolder({
     viewerId,
@@ -25,6 +29,15 @@ export function CallHolder({
     children: ReactNode;
 }) {
     const pathname = usePathname();
+    // The shell's router, for the screens and notices that move the page from
+    // outside React (`navigateInApp`): a client navigation keeps the call.
+    const router = useRouter();
+    useEffect(() => bindRouter((href) => router.push(href)), [router]);
+    // The desktop app's search and notices open their paths through the same
+    // router, rather than loading the address over the page and the call on it.
+    useEffect(() => desktopBridge()?.onNavigate?.((path) => navigateInApp(path)), []);
+    // The phone app's notices and answered calls, the same way.
+    useEffect(() => onPhoneNavigate((path) => navigateInApp(path)), []);
     if (!hasChat) return <>{children}</>;
 
     // The room being looked at, in either of the two shapes one has: a
@@ -36,6 +49,8 @@ export function CallHolder({
     return (
         <CallProvider viewerId={viewerId}>
             <CallBar onScreen={onScreen} />
+            {/* The desktop app's share picker, drawn wherever the call is. */}
+            <DesktopSharePickerHost />
             {children}
         </CallProvider>
     );

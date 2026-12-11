@@ -60,11 +60,6 @@
             "summary": "A database Polaris runs for one of your services.",
             "inSentence": "database"
         },
-        "minecraftWorld": {
-            "label": "Game world",
-            "summary": "A Minecraft world, archived with saving paused so it is not caught mid-write.",
-            "inSentence": "game world"
-        },
         "deployVolume": {
             "label": "Service data",
             "summary": "A volume one of your services keeps its data in.",
@@ -90,6 +85,8 @@
         "monthly": "Every 30 days"
     },
     "plans": {
+        "share": "Share access",
+        "sharedWithYou": "Shared with you",
         "intro": "A plan can be shared: put ten databases on one nightly plan and change the schedule once.",
         "new": "New plan",
         "none": "No plans yet. Without one, things are backed up only when you ask.",
@@ -163,7 +160,21 @@
         "noServers": "No servers connected yet.",
         "folder": "Folder",
         "folderHint": "Everything is written under this, so backups never share a folder with anything else.",
-        "addShort": "Add"
+        "addShort": "Add",
+        "makeDefault": "Make default",
+        "makeAsDefault": "Use it as the default",
+        "makeAsDefaultHint": "Protected things without a plan of their own send their copies here.",
+        "move": "Move copies",
+        "moveTitle": "Move copies from {name}",
+        "moveIntro": "{count, plural, one {# copy is} other {# copies are}} written to the new destination first and only then removed from here, so none is ever missing.",
+        "moveTo": "Move to",
+        "moveConfirm": "Move copies",
+        "moveNoTarget": "Add a NAS, bucket or server as a destination first.",
+        "moveStarted": "Moving {count, plural, one {# copy} other {# copies}}. Activity shows when it is done.",
+        "sameDiskTitle": "Your copies are on this server's own disk",
+        "sameDiskBody": "If that disk fails, the copies go with it. Add your NAS or another server as a destination and make it the default.",
+        "sameDiskMove": "Move them to {name}",
+        "moveAlso": "Also move the {count, plural, one {# copy} other {# copies}} on {name} here"
     },
     "keys": {
         "rotated": "New copies are sealed under the new key. Keep its recovery key too.",
@@ -185,7 +196,9 @@
         "rotateBody": "New copies are sealed under a new key. Copies already taken keep opening with the key they were sealed under.",
         "recoveryTitle": "Recovery key",
         "recoveryBody": "Opens every copy this key sealed. Keep it in a password manager, not on this machine.",
-        "theRecoveryKey": "the recovery key"
+        "theRecoveryKey": "the recovery key",
+        "addButton": "Add recovery key",
+        "cancel": "Cancel"
     },
     "activity": {
         "verbs": {
@@ -261,7 +274,6 @@
         "noRestore": "This kind cannot be put back automatically - download the copy and restore it yourself.",
         "restoreTitle": "Put this copy back?",
         "restoreBody": "The copy in {where} will be written over what is there now.",
-        "restoreWorld": "It lands as a new level beside the one being played, so nothing is lost until you switch to it.",
         "restoreDatabase": "A copy of the database as it is now is taken first and kept in this history; if that copy fails, nothing is restored.",
         "restoreReplace": "The current data is replaced.",
         "restore": "Restore",
@@ -362,6 +374,11 @@
         "exportArchive": "Archiving the export failed: {reason}",
         "exportUnpack": "Unpacking the export failed: {reason}",
         "archiveFailed": "Archiving {path} failed: {reason}",
-        "unpackFailed": "Unpacking into {path} failed: {reason}"
+        "unpackFailed": "Unpacking into {path} failed: {reason}",
+        "besideSourceDefault": "Copies beside the source cannot be the default",
+        "besideSourceMove": "Copies beside the source cannot be moved",
+        "moveSameDestination": "Choose a different destination to move the copies to",
+        "alreadyMoving": "Those copies are already being moved",
+        "nothingToMove": "That destination holds no copies to move"
     }
 }

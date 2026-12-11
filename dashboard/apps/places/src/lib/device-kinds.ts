@@ -28,9 +28,36 @@ import {
 } from "./air-kinds";
 
 import { applianceStatusText, type ApplianceView } from "./appliance-kinds";
+import {
+    applyLitter,
+    litterCommandIssue,
+    litterCommandSchema,
+    litterStatusText,
+    type LitterCommand,
+    type LitterView
+} from "./litter-kinds";
+import {
+    applyLight,
+    lightCommandIssue,
+    lightCommandSchema,
+    type LightCommand,
+    type LightSettings
+} from "./light-kinds";
+import {
+    applySwitch,
+    isSwitchSettingsKind,
+    switchCommandIssue,
+    switchCommandSchema,
+    type DeviceReach,
+    type SwitchCommand,
+    type SwitchSettings
+} from "./switch-kinds";
 
 export * from "./air-kinds";
 export * from "./appliance-kinds";
+export * from "./litter-kinds";
+export * from "./light-kinds";
+export * from "./switch-kinds";
 
 /** What a device does, which is what decides the buttons it gets. */
 export const DEVICE_KINDS = [
@@ -38,11 +65,13 @@ export const DEVICE_KINDS = [
     "opener",
     "climate",
     "air",
+    "dehumidifier",
     "switch",
     "outlet",
     "light",
     "sensor",
-    "appliance"
+    "appliance",
+    "litter"
 ] as const;
 
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
@@ -52,11 +81,13 @@ export const DEVICE_KIND_LABELS: Readonly<Record<DeviceKind, string>> = {
     opener: en("devices.kinds.opener"),
     climate: en("devices.kinds.climate"),
     air: en("devices.kinds.air"),
+    dehumidifier: en("devices.kinds.dehumidifier"),
     switch: en("devices.kinds.switch"),
     outlet: en("devices.kinds.outlet"),
     light: en("devices.kinds.light"),
     sensor: en("devices.kinds.sensor"),
-    appliance: en("devices.kinds.appliance")
+    appliance: en("devices.kinds.appliance"),
+    litter: en("devices.kinds.litter")
 };
 
 /** Devices of the same sort, listed together. A place has a handful of doors and
@@ -66,11 +97,13 @@ export const DEVICE_GROUP_LABELS: Readonly<Record<DeviceKind, string>> = {
     opener: en("devices.groups.opener"),
     climate: en("devices.groups.climate"),
     air: en("devices.groups.air"),
+    dehumidifier: en("devices.groups.dehumidifier"),
     switch: en("devices.groups.switch"),
     outlet: en("devices.groups.outlet"),
     light: en("devices.groups.light"),
     sensor: en("devices.groups.sensor"),
-    appliance: en("devices.groups.appliance")
+    appliance: en("devices.groups.appliance"),
+    litter: en("devices.groups.litter")
 };
 
 /** Whether a word off a device row is a kind this build knows. A device synced by
@@ -227,7 +260,7 @@ export type DeviceTone = "success" | "active" | "warning" | "danger" | "muted";
  * How a state should read at a glance.
  *
  * Unlocked is deliberately a warning and not a failure: a door left open is worth
- * noticing on the way past, and colouring it like a fault would make the colour
+ * noticing on the way past, and coloring it like a fault would make the color
  * meaningless by lunchtime.
  *
  * A socket that is on is neither. It is not safe and it is not wrong - it is
@@ -272,10 +305,37 @@ export const DEVICE_ACTIONS = [
     "set-fan",
     "set-option",
     "set-humidity",
-    "stop"
+    "set-brightness",
+    "set-color-temp",
+    "set-color",
+    "stop",
+    "clean",
+    "pause",
+    "resume",
+    "dump",
+    "reset-deodorizer"
 ] as const;
 
 export type DeviceAction = (typeof DEVICE_ACTIONS)[number];
+
+/**
+ * Which of a lending grant's actions one device action is: `open` for unlocking
+ * or unlatching a door, `close` for locking it, `operate` for everything a
+ * switch, a light or an air conditioner does. `stop` halts a door or a cover,
+ * so it goes with operating rather than with either direction.
+ */
+export function grantActionFor(action: DeviceAction): "open" | "close" | "operate" {
+    if (action === "unlock" || action === "unlatch") return "open";
+    if (action === "lock") return "close";
+    return "operate";
+}
+
+/** The actions a light takes from its sliders rather than from a button. */
+export const LIGHT_ACTIONS: readonly DeviceAction[] = [
+    "set-brightness",
+    "set-color-temp",
+    "set-color"
+];
 
 export const DEVICE_ACTION_LABELS: Readonly<Record<DeviceAction, string>> = {
     lock: en("devices.actions.lock"),
@@ -288,7 +348,15 @@ export const DEVICE_ACTION_LABELS: Readonly<Record<DeviceAction, string>> = {
     "set-fan": en("devices.actions.set-fan"),
     "set-option": en("devices.actions.set-option"),
     "set-humidity": en("devices.actions.set-humidity"),
-    stop: en("devices.actions.stop")
+    "set-brightness": en("devices.actions.set-brightness"),
+    "set-color-temp": en("devices.actions.set-color-temp"),
+    "set-color": en("devices.actions.set-color"),
+    stop: en("devices.actions.stop"),
+    clean: en("devices.actions.clean"),
+    pause: en("devices.actions.pause"),
+    resume: en("devices.actions.resume"),
+    dump: en("devices.actions.dump"),
+    "reset-deodorizer": en("devices.actions.reset-deodorizer")
 };
 
 /** The same actions as something a sentence can be built out of. The label on a
@@ -305,7 +373,15 @@ export const DEVICE_ACTION_VERBS: Readonly<Record<DeviceAction, string>> = {
     "set-fan": "change fan speed",
     "set-option": "change a setting",
     "set-humidity": "change humidity",
-    stop: "stop"
+    "set-brightness": "change brightness",
+    "set-color-temp": "change color temperature",
+    "set-color": "change color",
+    stop: "stop",
+    clean: "clean",
+    pause: "pause",
+    resume: "resume",
+    dump: "empty out its litter",
+    "reset-deodorizer": "reset its deodorizer"
 };
 
 /**
@@ -327,26 +403,58 @@ const KIND_ACTIONS: Readonly<Record<DeviceKind, readonly DeviceAction[]>> = {
     // A purifier is switched, then put on a preset or a fan speed; a humidifier
     // also aims at a humidity. What a unit lacks, `airCommandIssue` refuses.
     air: ["turn-on", "turn-off", "set-mode", "set-fan", "set-option", "set-humidity"],
+    // A dehumidifier is a purifier's settings aimed the other way: switched,
+    // put on a mode or a fan speed, and given the humidity to dry the room to.
+    // It is read in the same `air` document; what a unit lacks, `airCommandIssue`
+    // refuses.
+    dehumidifier: ["turn-on", "turn-off", "set-mode", "set-fan", "set-humidity"],
     switch: ["turn-on", "turn-off"],
     outlet: ["turn-on", "turn-off"],
-    light: ["turn-on", "turn-off"],
+    // A light dims, warms and colors only where the bulb can: what one lacks,
+    // `lightCommandIssue` refuses.
+    light: ["turn-on", "turn-off", "set-brightness", "set-color-temp", "set-color"],
     // A sensor is not done, it is read. Nothing to press, and a row that offered
     // something would be offering to change the weather.
     sensor: [],
     // A kitchen appliance is watched, and may be stopped from here. Nothing that
     // starts it is offered: it would be heating with nobody there to see it.
     // Whether one can be stopped at all is the unit's (`stoppable`).
-    appliance: ["stop"]
+    appliance: ["stop"],
+    // A litter box runs its cycles when told, and is set the way its app sets
+    // it. Which settings a box has is the box's (`litterCommandIssue`).
+    litter: ["clean", "pause", "resume", "dump", "reset-deodorizer", "set-option"]
 };
 
 export function actionsFor(kind: string): readonly DeviceAction[] {
     return KIND_ACTIONS[deviceKind(kind)];
 }
 
+/** Whether a kind keeps its settings in the `air` document - a purifier or
+ *  humidifier, and a dehumidifier - and so takes the same commands, controls
+ *  and automation figures. */
+export function isAirKind(kind: string): boolean {
+    const which = deviceKind(kind);
+    return which === "air" || which === "dehumidifier";
+}
+
+/**
+ * Whether a device of this kind may be told this. Its buttons, plus a switch's
+ * or a socket's settings, which are a panel of their own rather than a button:
+ * kept out of `actionsFor` so no row, card, link or automation grows a
+ * "Change a setting" button for a wall switch.
+ */
+export function acceptsAction(kind: string, action: DeviceAction): boolean {
+    return (
+        actionsFor(kind).includes(action) ||
+        (action === "set-option" && isSwitchSettingsKind(deviceKind(kind)))
+    );
+}
+
 /** Whether a kind is worked by one switch rather than a row of buttons: it has
- *  on and off and nothing else, so the control is where it is now. */
+ *  on and off and nothing else drawn as a button, so the control is where it is
+ *  now. A light's brightness and color are sliders under its switch. */
 export function isSwitchable(kind: string): boolean {
-    const actions = actionsFor(kind);
+    const actions = actionsFor(kind).filter((action) => !LIGHT_ACTIONS.includes(action));
     return actions.length === 2 && actions.includes("turn-on") && actions.includes("turn-off");
 }
 
@@ -467,7 +575,10 @@ export function needsCommand(action: DeviceAction): boolean {
         action === "set-temperature" ||
         action === "set-fan" ||
         action === "set-option" ||
-        action === "set-humidity"
+        action === "set-humidity" ||
+        action === "set-brightness" ||
+        action === "set-color-temp" ||
+        action === "set-color"
     );
 }
 
@@ -581,33 +692,64 @@ export function applyClimate(settings: ClimateSettings, command: ClimateCommand)
 
 /** One change to a device that takes a setting: an air conditioner's or a
  *  purifier's. The two share action words and differ in what they carry. */
-export type DeviceCommand = ClimateCommand | AirCommand;
+export type DeviceCommand =
+    ClimateCommand | AirCommand | LightCommand | LitterCommand | SwitchCommand;
 
 /** The shape of a setting as it arrives from anywhere, either kind's. Which kind
  *  it has to be is the device's to decide: `commandIssue` checks it again
  *  against that kind alone. */
-export const deviceCommandSchema = z.union([climateCommandSchema, airCommandSchema]);
+export const deviceCommandSchema = z.union([
+    climateCommandSchema,
+    airCommandSchema,
+    lightCommandSchema,
+    litterCommandSchema,
+    switchCommandSchema
+]);
 
 /** What a device holds that a command is checked against. */
 export interface CommandTarget {
     readonly kind: string;
     readonly climate: ClimateSettings | null;
     readonly air: AirSettings | null;
+    /** A light's; optional so a caller that never targets a light needs none. */
+    readonly light?: LightSettings | null;
+    /** A litter box's; optional like a light's. */
+    readonly litter?: LitterView | null;
+    /** A switch's or a socket's settings; optional like a light's. */
+    readonly switchSettings?: SwitchSettings | null;
 }
 
 /** The command, read as the device's own kind's, or null when it is not one. */
 export function commandFor(
     kind: string,
     command: unknown
-): { kind: "climate"; command: ClimateCommand } | { kind: "air"; command: AirCommand } | null {
+):
+    | { kind: "climate"; command: ClimateCommand }
+    | { kind: "air"; command: AirCommand }
+    | { kind: "light"; command: LightCommand }
+    | { kind: "litter"; command: LitterCommand }
+    | { kind: "switch"; command: SwitchCommand }
+    | null {
     const which = deviceKind(kind);
     if (which === "climate") {
         const parsed = climateCommandSchema.safeParse(command);
         return parsed.success ? { kind: "climate", command: parsed.data } : null;
     }
-    if (which === "air") {
+    if (isAirKind(which)) {
         const parsed = airCommandSchema.safeParse(command);
         return parsed.success ? { kind: "air", command: parsed.data } : null;
+    }
+    if (which === "light") {
+        const parsed = lightCommandSchema.safeParse(command);
+        return parsed.success ? { kind: "light", command: parsed.data } : null;
+    }
+    if (which === "litter") {
+        const parsed = litterCommandSchema.safeParse(command);
+        return parsed.success ? { kind: "litter", command: parsed.data } : null;
+    }
+    if (isSwitchSettingsKind(which)) {
+        const parsed = switchCommandSchema.safeParse(command);
+        return parsed.success ? { kind: "switch", command: parsed.data } : null;
     }
     return null;
 }
@@ -616,6 +758,12 @@ export function commandFor(
  *  climate driver is handed, so a purifier's setting can never reach it. */
 export function climateCommandOf(command: DeviceCommand | undefined): ClimateCommand | undefined {
     const parsed = climateCommandSchema.safeParse(command);
+    return parsed.success ? parsed.data : undefined;
+}
+
+/** The command as a light's, or nothing when it is not one. */
+export function lightCommandOf(command: DeviceCommand | undefined): LightCommand | undefined {
+    const parsed = lightCommandSchema.safeParse(command);
     return parsed.success ? parsed.data : undefined;
 }
 
@@ -629,6 +777,10 @@ export function airCommandOf(command: DeviceCommand | undefined): AirCommand | u
 export function commandIssue(device: CommandTarget, command: DeviceCommand): string | null {
     const read = commandFor(device.kind, command);
     if (!read) return "That device cannot be told to do that";
+    if (read.kind === "light") return lightCommandIssue(device.light ?? null, read.command);
+    if (read.kind === "litter") return litterCommandIssue(device.litter ?? null, read.command);
+    if (read.kind === "switch")
+        return switchCommandIssue(device.switchSettings ?? null, read.command);
     return read.kind === "climate"
         ? climateCommandIssue(device.climate, read.command)
         : airCommandIssue(device.air, read.command);
@@ -639,9 +791,23 @@ export function commandIssue(device: CommandTarget, command: DeviceCommand): str
 export function applyCommand(
     device: CommandTarget,
     command: DeviceCommand
-): { climate: ClimateSettings } | { air: AirSettings } | null {
+):
+    | { climate: ClimateSettings }
+    | { air: AirSettings }
+    | { light: LightSettings }
+    | { litter: LitterView }
+    | { switchSettings: SwitchSettings }
+    | null {
     const read = commandFor(device.kind, command);
     if (!read) return null;
+    if (read.kind === "light")
+        return device.light ? { light: applyLight(device.light, read.command) } : null;
+    if (read.kind === "litter")
+        return device.litter ? { litter: applyLitter(device.litter, read.command) } : null;
+    if (read.kind === "switch")
+        return device.switchSettings
+            ? { switchSettings: applySwitch(device.switchSettings, read.command) }
+            : null;
     if (read.kind === "climate")
         return device.climate ? { climate: applyClimate(device.climate, read.command) } : null;
     return device.air ? { air: applyAir(device.air, read.command) } : null;
@@ -686,11 +852,13 @@ export function badgeText(device: DeviceView, t: PlacesTranslator = en): string 
     if (kind === "appliance" && device.appliance?.status) {
         return applianceStatusText(device.appliance.status, t);
     }
+    // A litter box says what it is doing: "Cleaning" rather than "On".
+    if (kind === "litter" && device.litter) return litterStatusText(device.litter.status, t);
     if (kind === "climate" && device.state === "on" && device.climate?.mode) {
         return climateModeText(device.climate.mode, t);
     }
     // A purifier that is on says what it is running: "Sleep" rather than "On".
-    if (kind === "air" && device.state === "on" && device.air) {
+    if (isAirKind(kind) && device.state === "on" && device.air) {
         if (device.air.mode) return airModeText(device.air.mode, t);
         if (device.air.speed) return airSpeedText(device.air.speed, t);
     }
@@ -716,12 +884,19 @@ export interface DeviceView {
     readonly name: string;
     readonly zone: string;
     readonly placeId: string | null;
+    /** Which of its place's rooms it is in. Null, or absent, for none. */
+    readonly roomId?: string | null;
+    /** The labels it carries. Absent, on a view from before labels, is none. */
+    readonly labelIds?: readonly string[];
     readonly model: string;
     readonly firmware: string;
     readonly state: DeviceState;
     readonly doorState: DoorState;
     readonly batteryPercent: number | null;
     readonly batteryCritical: boolean;
+    /** Where its battery reads as low, set on this device. Null, or absent, is
+     *  its kind's line (`batteryLine` in automation-kinds). */
+    readonly batteryLowPercent?: number | null;
     readonly online: boolean;
     readonly controllable: boolean;
     /** What it last read, for a device that measures rather than does. Null for
@@ -736,11 +911,28 @@ export interface DeviceView {
     /** How a purifier or humidifier is set and what it last read. Null, or
      *  absent, for every other kind. */
     readonly air?: AirSettings | null;
+    /** How bright, warm and colored a light is, where it can be any of them. */
+    readonly light?: LightSettings | null;
     /** What a kitchen appliance is doing. Null, or absent, for every other kind. */
     readonly appliance?: ApplianceView | null;
+    /** What a litter box is doing. Null, or absent, for every other kind. */
+    readonly litter?: LitterView | null;
+    /** A switch's or a socket's settings beside on and off, where it reports
+     *  any. Null, or absent, for every other kind. */
+    readonly switchSettings?: SwitchSettings | null;
+    /** Whether it answers on this network or only through its maker's cloud.
+     *  Null, or absent, where the make has no such choice. */
+    readonly reach?: DeviceReach | null;
     /** The account it is read through, for reading that account again. Null on a
      *  device connected to nothing; absent where a view was built without it. */
     readonly accountId?: string | null;
+    /** `away` when its account stopped listing it (sold, given away, left
+     *  behind), `back` when one of this house's connections lists it again and it
+     *  waits to be restored. Either way it is off limits. Absent or null: here. */
+    readonly gone?: "away" | "back" | null;
+    /** The measures whose history is not kept (see `reading-kinds`). Absent or
+     *  empty: every measure it reports is recorded. */
+    readonly readingsOff?: readonly string[];
 }
 
 /** How something came to happen. `polaris` is the one that carries weight: it is
@@ -807,7 +999,8 @@ export function describeEvent(
         how,
         hasHow: how ? "yes" : "no"
     });
-    if (event.outcome === "ok") return line;
+    if (event.outcome === "ok")
+        return event.note ? t("devices.withNote", { line, note: note(event.note) }) : line;
     return event.note
         ? t("devices.failedBecause", { line, note: note(event.note) })
         : t("devices.failed", { line });

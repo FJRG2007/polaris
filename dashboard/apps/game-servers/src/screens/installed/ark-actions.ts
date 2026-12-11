@@ -210,7 +210,7 @@ export async function setArkExclusiveJoinAction(
             targetType: "installedApp",
             targetId: installedAppId
         });
-        revalidatePath(`/apps/installed/${installedAppId}`);
+        revalidatePath(`/game-servers/${installedAppId}`);
         return {};
     } catch (caught) {
         return {
@@ -238,7 +238,7 @@ export async function setArkJoinPasswordAction(
             targetType: "installedApp",
             targetId: installedAppId
         });
-        revalidatePath(`/apps/installed/${installedAppId}`);
+        revalidatePath(`/game-servers/${installedAppId}`);
         return {};
     } catch (caught) {
         return {
@@ -270,7 +270,7 @@ export async function setArkGameLogAction(
             targetType: "installedApp",
             targetId: installedAppId
         });
-        revalidatePath(`/apps/installed/${installedAppId}`);
+        revalidatePath(`/game-servers/${installedAppId}`);
         return {};
     } catch (caught) {
         return {
@@ -298,7 +298,7 @@ export async function setArkAdminPasswordAction(
             targetType: "installedApp",
             targetId: installedAppId
         });
-        revalidatePath(`/apps/installed/${installedAppId}`);
+        revalidatePath(`/game-servers/${installedAppId}`);
         return {};
     } catch (caught) {
         return {
@@ -317,9 +317,12 @@ export async function setArkAdminPasswordAction(
  * moderate a server was not handed its admin password, and a value that is only
  * sent when it is asked for is one a screenshot of the page does not carry.
  */
-export async function revealArkPasswordsAction(
-    installedAppId: string
-): Promise<{ joinPassword?: string | null; adminPassword?: string | null; error?: string }> {
+export async function revealArkPasswordsAction(installedAppId: string): Promise<{
+    joinPassword?: string | null;
+    adminPassword?: string | null;
+    adminReplaced?: boolean;
+    error?: string;
+}> {
     try {
         const { user, access } = await requireGameServerOwner(installedAppId);
         const passwords = await ark.revealArkPasswords(access.ownerId, installedAppId);
@@ -329,6 +332,14 @@ export async function revealArkPasswordsAction(
             targetType: "installedApp",
             targetId: installedAppId
         });
+        if (passwords.adminReplaced) {
+            await recordAudit({
+                actorId: user.id,
+                action: "games.ark.admin-password",
+                targetType: "installedApp",
+                targetId: installedAppId
+            });
+        }
         return passwords;
     } catch (caught) {
         return {
@@ -895,7 +906,7 @@ export async function restartArkServerAction(installedAppId: string): Promise<{ 
             targetType: "installedApp",
             targetId: parsed.data
         });
-        revalidatePath(`/apps/installed/${parsed.data}`);
+        revalidatePath(`/game-servers/${parsed.data}`);
         return {};
     } catch (caught) {
         return {
@@ -1174,14 +1185,14 @@ export async function findArkPlayerByUserAction(
     if (!parsed.success)
         return { error: (await gameWords("games"))("errors.typeAPolarisUsernameOr") };
     try {
-        await requireGameServer("games.moderate", installedAppId);
-        const found = await findGameIdentity(parsed.data, "steam");
+        const { user } = await requireGameServer("games.moderate", installedAppId);
+        const found = await findGameIdentity(parsed.data, "steam", user);
         if (!found) return { error: (await gameWords("games"))("errors.nobodyHereGoesByThat") };
         if (!found.identity) {
             // Somebody who plays through Epic has no Steam id at all, and ARK's
             // own list refuses anything else - so the answer is about the server
             // rather than about them, and it says which.
-            const epic = await findGameIdentity(parsed.data, "epic").catch(() => null);
+            const epic = await findGameIdentity(parsed.data, "epic", user).catch(() => null);
             if (epic?.identity) {
                 return {
                     error: (await gameWords("games"))("errors.linkedEpic", { name: found.name })

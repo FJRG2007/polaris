@@ -33,6 +33,7 @@ import * as core from "@polaris/core";
 import { getDriver } from "@/lib/storage-service";
 import { restoreTrash } from "@/lib/trash-service";
 import { moveManyToTrash } from "@/lib/trash-service";
+import { invalidateFolderSizesMany } from "@/lib/drive-folder-size";
 import { deleteDriveEntry } from "@/lib/drive-delete";
 
 /**
@@ -119,7 +120,7 @@ export async function listDriveJobs(ownerId: string): Promise<DriveJobView[]> {
  * and neither is doing anything wrong.
  *
  * The paths still pending, not the paths a job started with: what has already
- * been moved is gone from the listing anyway, and keeping it here would grey out
+ * been moved is gone from the listing anyway, and keeping it here would gray out
  * rows that no longer exist.
  */
 export async function pathsInFlight(connectionId: string): Promise<Set<string>> {
@@ -333,12 +334,14 @@ async function runBatch(
 
     // Permanent. One driver for the batch, same as the bin.
     const failures: { path: string; reason: string }[] = [];
+    const deleted: string[] = [];
     let done = 0;
     const driver = await getDriver(connectionId, ownerId);
     try {
         for (const path of paths) {
             try {
                 await deleteDriveEntry(driver, path);
+                deleted.push(path);
                 done += 1;
             } catch (caught) {
                 failures.push({
@@ -350,13 +353,18 @@ async function runBatch(
     } finally {
         await driver.dispose();
     }
+    // The folders these were in weigh less now. Without this a stored weight
+    // kept showing the space as taken until it went stale on its own.
+    await invalidateFolderSizesMany(connectionId, deleted);
     return { done, failures };
 }
 
 function readPaths(json: string): string[] {
     try {
         const parsed: unknown = JSON.parse(json);
-        return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : [];
+        return Array.isArray(parsed)
+            ? parsed.filter((entry): entry is string => typeof entry === "string")
+            : [];
     } catch {
         return [];
     }

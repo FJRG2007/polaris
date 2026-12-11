@@ -4,7 +4,7 @@
  * The Export menu, inside the real document chrome, sees the editor's exporter.
  *
  * The report: in a diagram, "Vector image (.svg)" and "Image (.png)" were always
- * greyed out. The diagram registered its exporter in the slot, but the slot only
+ * grayed out. The diagram registered its exporter in the slot, but the slot only
  * wrapped the editor below the header - and the Export menu lives in the header,
  * so it read an empty slot every time. Rendered here the way the page renders
  * it: the chrome, with an editor inside that registers.

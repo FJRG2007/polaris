@@ -7,10 +7,20 @@
 
 import type { CalendarSummary } from "../../lib/wire";
 import type { BookingPageView } from "../../lib/scheduling-wire";
-import type { BookingPageInput, BookingQuestion } from "../../lib/scheduling-schemas";
+import {
+    DEFAULT_RULES,
+    type BookingPageInput,
+    type BookingQuestion
+} from "../../lib/scheduling-schemas";
 
 /** What the form holds: the schema's input, with the slug always a string. */
-export type BookingDraft = Omit<BookingPageInput, "slug"> & { readonly slug: string };
+export type BookingDraft = Omit<BookingPageInput, "slug" | "accessCode"> & {
+    readonly slug: string;
+    /** A new access code the owner typed; "" leaves the page's as it is. */
+    readonly accessCode: string;
+    /** The page's access code is taken away on save. */
+    readonly clearCode: boolean;
+};
 
 const WORKDAY = [{ from: "09:00", to: "17:00" }] as const;
 
@@ -46,7 +56,12 @@ export function newDraft(zone: string, calendarId: string): BookingDraft {
         },
         questions: [],
         meetingLink: false,
-        enabled: true
+        enabled: true,
+        // A new page reminds the day before; pages made before reminders existed
+        // send none until their owner turns them on.
+        rules: { ...DEFAULT_RULES, reminders: [1440] },
+        accessCode: "",
+        clearCode: false
     };
 }
 
@@ -136,14 +151,19 @@ export function draftOf(page: BookingPageView): BookingDraft {
             options: [...question.options]
         })),
         meetingLink: page.meetingLink,
-        enabled: page.enabled
+        enabled: page.enabled,
+        rules: JSON.parse(JSON.stringify(page.rules)) as BookingDraft["rules"],
+        accessCode: "",
+        clearCode: false
     };
 }
 
-/** What the actions are sent: the form, without an empty slug. */
+/** What the actions are sent: the form, without an empty slug, and the access
+ *  code only when it changes. */
 export function inputOf(draft: BookingDraft): unknown {
-    const { slug, ...rest } = draft;
-    return slug.trim() ? { ...rest, slug } : rest;
+    const { slug, accessCode, clearCode, ...rest } = draft;
+    const code = clearCode ? { accessCode: "" } : accessCode.trim() ? { accessCode } : {};
+    return slug.trim() ? { ...rest, ...code, slug } : { ...rest, ...code };
 }
 
 /** Calendars a booking can be written into. */

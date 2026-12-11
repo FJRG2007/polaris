@@ -3,7 +3,7 @@
 /**
  * What a panel docked in the bottom right corner tells the rest of the screen.
  *
- * The behaviour, rather than the class strings the sibling test pins: that the
+ * The behavior, rather than the class strings the sibling test pins: that the
  * height is published the moment the panel is there, republished when it changes
  * size, and - the one that matters most - taken away again. A length left behind
  * after the composer closes is every later upload floating in the middle of an

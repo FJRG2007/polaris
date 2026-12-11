@@ -5,7 +5,7 @@
  * you move between them - drawn the way Google's launcher is: one grid of icons
  * with the name under each, no headings and no description. A description under
  * every app made the list a page to read; an icon and a name is a thing to
- * recognise, and one grid is one place to look.
+ * recognize, and one grid is one place to look.
  *
  * It has to stay that with thirty apps as much as with three, so it borrows what
  * the launchers built for many apps do:
@@ -34,9 +34,10 @@
 
 import { cn } from "../lib/cn";
 import { MenuSearch } from "../components/menu-search";
-import { ChevronDown, Lock, type LucideIcon } from "lucide-react";
+import { BellOff, ChevronDown, Lock, type LucideIcon } from "lucide-react";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import {
+    Fragment,
     useLayoutEffect,
     useRef,
     useState,
@@ -51,6 +52,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger
 } from "../components/dropdown-menu";
+import { AppLogo, hasAppLogo } from "./app-logo";
 
 export interface PolarisApp {
     readonly id: string;
@@ -64,9 +66,21 @@ export interface PolarisApp {
      *  a count, or "9+". The switcher only draws it; what counts as waiting is
      *  the app's business. */
     readonly badge?: string;
+    /** Set while the app's notifications are muted: the words that say so, as
+     *  the accessible name and tooltip of the small bell drawn on the tile. */
+    readonly muted?: string;
     /** More words the search finds this app by - its name in another language,
      *  its category. Never drawn. */
     readonly keywords?: readonly string[];
+}
+
+/** One thing a tile offers besides opening its app - marking what is waiting
+ *  in it read, for one. Drawn as a small icon button on the tile's corner. */
+export interface AppTileAction {
+    /** The accessible name and the tooltip. */
+    readonly label: string;
+    readonly icon: ReactNode;
+    readonly onSelect: () => void;
 }
 
 /** The switcher's own words. Everything else it draws is the caller's data. */
@@ -110,6 +124,7 @@ function quoted(value: string): string {
 
 const TILE = "data-launcher-tile";
 const MORE = "data-launcher-more";
+const ACTION = "data-launcher-tile-action";
 
 export function AppSwitcher({
     apps,
@@ -124,6 +139,8 @@ export function AppSwitcher({
     onOpenChange,
     footer,
     below,
+    tileAction,
+    wrapTile,
     strings = ENGLISH
 }: {
     apps: readonly PolarisApp[];
@@ -169,6 +186,11 @@ export function AppSwitcher({
      *  has waiting, for one. Menu items, walked by the arrow keys like the rest;
      *  put away while a search narrows the grid, which is a question about apps. */
     below?: ReactNode;
+    /** What a tile offers besides opening its app, if anything. Shown on hover
+     *  and focus, always on a touch screen, and reached by Tab after its tile. */
+    tileAction?: (app: PolarisApp) => AppTileAction | null;
+    /** Puts something around a tile - the host's right-click menu. */
+    wrapTile?: (app: PolarisApp, tile: ReactNode) => ReactNode;
     /** The switcher's own words, in the reader's language. English by default. */
     strings?: AppSwitcherStrings;
 }) {
@@ -195,17 +217,16 @@ export function AppSwitcher({
 
     const current = currentApp ?? apps.find((app) => app.id === currentAppId) ?? apps[0];
     if (!current) return null;
-    const CurrentIcon = current.icon;
     // An account whose role opens no app has nothing to switch to. It still needs
     // to be told where it is, but a menu that opens onto an empty list is a
     // control that does nothing - so it becomes a plain label instead.
     if (apps.length === 0) {
         return (
-            <span className="flex shrink-0 items-center gap-2 px-1.5 py-1.5 text-sm font-medium sm:px-2">
-                <span className="grid size-6 shrink-0 place-items-center rounded bg-primary/15 text-primary">
-                    <CurrentIcon className="size-4" />
+            <span className="flex min-w-0 shrink-0 items-center gap-2 px-1.5 py-1.5 text-sm font-medium sm:px-2">
+                <CurrentMark app={current} />
+                <span className="sr-only sm:not-sr-only sm:max-w-[12rem] sm:truncate" title={current.label}>
+                    {current.label}
                 </span>
-                <span className="sr-only sm:not-sr-only">{current.label}</span>
             </span>
         );
     }
@@ -304,7 +325,9 @@ export function AppSwitcher({
     function onKeyDownCapture(event: KeyboardEvent<HTMLDivElement>) {
         const target = event.target as HTMLElement;
         const root = event.currentTarget;
-        const isTile = target.hasAttribute(TILE);
+        // A tile's own action moves through the grid as its tile does.
+        const actionOf = target.getAttribute(ACTION);
+        const isTile = target.hasAttribute(TILE) || actionOf !== null;
 
         // More sits between the grid and the options under it: up goes back to
         // the last row, down on to the options.
@@ -326,7 +349,9 @@ export function AppSwitcher({
         // Tab walks every tile in reading order - a menu refuses tab otherwise.
         if (event.key === "Tab") {
             const stops = [
-                ...root.querySelectorAll<HTMLElement>(`[${TILE}]:not([data-disabled])`)
+                ...root.querySelectorAll<HTMLElement>(
+                    `[${TILE}]:not([data-disabled]), [${ACTION}]:not([data-disabled])`
+                )
             ].filter((stop) => stop === target || getComputedStyle(stop).display !== "none");
             const at = stops.indexOf(target);
             const next = stops[at + (event.shiftKey ? -1 : 1)];
@@ -338,7 +363,7 @@ export function AppSwitcher({
             return;
         }
 
-        const id = target.getAttribute(TILE) ?? "";
+        const id = actionOf ?? target.getAttribute(TILE) ?? "";
         if (event.altKey && arrangeable) {
             const by =
                 event.key === "ArrowLeft"
@@ -370,17 +395,22 @@ export function AppSwitcher({
         <DropdownMenu open={isOpen} onOpenChange={setOpen}>
             {/* On a phone the bar also carries the page's own controls, so the
                 trigger keeps its glyph and drops the app name and the chevron. */}
-            <DropdownMenuTrigger className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1.5 text-sm font-medium transition-colors hover:bg-muted sm:px-2">
-                <span className="relative grid size-6 shrink-0 place-items-center rounded bg-primary/15 text-primary">
-                    <CurrentIcon className="size-4" />
+            <DropdownMenuTrigger
+                data-tour="shell.switcher"
+                className="flex min-w-0 shrink-0 items-center gap-2 rounded-md px-1.5 py-1.5 text-sm font-medium transition-colors hover:bg-muted sm:px-2"
+            >
+                <span className="relative grid size-6 shrink-0 place-items-center">
+                    <CurrentMark app={current} />
                     {alert ? (
                         <span
                             aria-hidden="true"
-                            className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-primary ring-2 ring-surface"
+                            className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-primary ring-2 ring-surface"
                         />
                     ) : null}
                 </span>
-                <span className="sr-only sm:not-sr-only">{current.label}</span>
+                <span className="sr-only sm:not-sr-only sm:max-w-[12rem] sm:truncate" title={current.label}>
+                    {current.label}
+                </span>
                 <ChevronDown className="hidden size-4 text-muted-foreground sm:block" />
             </DropdownMenuTrigger>
             {/* Height, width and scrolling come from the menu itself, which keeps
@@ -408,25 +438,29 @@ export function AppSwitcher({
                     </p>
                 ) : null}
                 <div data-launcher-grid="" className="grid grid-cols-3 gap-1">
-                    {drawn.map((app) => (
-                        <AppTile
-                            key={app.id}
-                            app={app}
-                            active={app.id === currentAppId}
-                            Anchor={Anchor}
-                            drag={
-                                arrangeable
-                                    ? {
-                                          start: (event) => onDragStart(event, app.id),
-                                          over: (event) => onDragOver(event, app.id),
-                                          drop: onDrop,
-                                          end: onDragEnd,
-                                          lifted: dragOrder !== null && dragging.current === app.id
-                                      }
-                                    : undefined
-                            }
-                        />
-                    ))}
+                    {drawn.map((app) => {
+                        const tile = (
+                            <AppTile
+                                app={app}
+                                active={app.id === currentAppId}
+                                Anchor={Anchor}
+                                action={tileAction?.(app) ?? null}
+                                drag={
+                                    arrangeable
+                                        ? {
+                                              start: (event) => onDragStart(event, app.id),
+                                              over: (event) => onDragOver(event, app.id),
+                                              drop: onDrop,
+                                              end: onDragEnd,
+                                              lifted:
+                                                  dragOrder !== null && dragging.current === app.id
+                                          }
+                                        : undefined
+                                }
+                            />
+                        );
+                        return <Fragment key={app.id}>{wrapTile?.(app, tile) ?? tile}</Fragment>;
+                    })}
                 </div>
                 {hidden ? (
                     <DropdownMenuItem
@@ -469,8 +503,9 @@ function firstFooterItem(root: HTMLElement) {
  *  option. */
 function firstBelowItem(root: HTMLElement) {
     return (
-        root.querySelector<HTMLElement>("[data-launcher-below] [role=menuitem]:not([data-disabled])") ??
-        firstFooterItem(root)
+        root.querySelector<HTMLElement>(
+            "[data-launcher-below] [role=menuitem]:not([data-disabled])"
+        ) ?? firstFooterItem(root)
     );
 }
 
@@ -532,11 +567,13 @@ function AppTile({
     app,
     active,
     Anchor,
+    action,
     drag
 }: {
     app: PolarisApp;
     active: boolean;
     Anchor: ElementType;
+    action: AppTileAction | null;
     drag?: {
         start: (event: DragEvent<HTMLElement>) => void;
         over: (event: DragEvent<HTMLElement>) => void;
@@ -546,6 +583,7 @@ function AppTile({
     };
 }) {
     const Icon = app.icon;
+    const logo = hasAppLogo(app.id);
     return (
         <div
             className={cn("group/tile relative min-w-0", drag?.lifted && "opacity-40")}
@@ -572,15 +610,34 @@ function AppTile({
                         drag && "cursor-grab active:cursor-grabbing"
                     )}
                 >
-                    <span className="relative grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
-                        <Icon className="!size-5" />
+                    {/* A logo stands on its own, with no tile behind it: its color is
+                        what tells it apart. An app without one keeps its icon on the
+                        accent tile. */}
+                    <span
+                        className={cn(
+                            "relative grid size-10 shrink-0 place-items-center",
+                            !logo && "rounded-xl bg-primary/15 text-primary"
+                        )}
+                    >
+                        <AppLogo appId={app.id} size={34} fallback={<Icon className="!size-5" />} />
                         {app.badge ? (
-                            <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] font-medium leading-4 text-primary-foreground ring-2 ring-elevated">
+                            <span className="absolute -end-2 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] font-medium leading-4 text-primary-foreground ring-2 ring-elevated">
                                 {app.badge}
                             </span>
                         ) : null}
                         {app.locked ? (
-                            <Lock className="absolute -bottom-1 -right-1 !size-3.5 rounded-full bg-elevated p-0.5 text-muted-foreground" />
+                            <Lock className="absolute -bottom-1 -end-1 !size-3.5 rounded-full bg-elevated p-0.5 text-muted-foreground" />
+                        ) : null}
+                        {app.muted ? (
+                            <span
+                                role="img"
+                                aria-label={app.muted}
+                                title={app.muted}
+                                data-app-muted=""
+                                className="absolute -bottom-1 -start-1 grid place-items-center rounded-full bg-elevated p-0.5 text-muted-foreground"
+                            >
+                                <BellOff className="!size-2.5" aria-hidden="true" />
+                            </span>
                         ) : null}
                     </span>
                     <span
@@ -590,6 +647,37 @@ function AppTile({
                     </span>
                 </Anchor>
             </DropdownMenuItem>
+            {action ? (
+                <DropdownMenuItem
+                    {...{ [ACTION]: app.id }}
+                    aria-label={action.label}
+                    title={action.label}
+                    onSelect={(event) => {
+                        // The menu stays open: marking read is not leaving.
+                        event.preventDefault();
+                        action.onSelect();
+                    }}
+                    className="absolute start-0.5 top-0.5 size-6 justify-center rounded-full bg-elevated p-0 text-muted-foreground opacity-0 shadow-sm ring-1 ring-border transition-opacity hover:text-foreground focus-visible:text-foreground focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100 [&_svg]:!size-3.5"
+                >
+                    {action.icon}
+                </DropdownMenuItem>
+            ) : null}
         </div>
+    );
+}
+
+/** The open app's mark beside its name on the menu's trigger. */
+function CurrentMark({ app }: { app: PolarisApp }) {
+    const Icon = app.icon;
+    return (
+        <AppLogo
+            appId={app.id}
+            size={22}
+            fallback={
+                <span className="grid size-6 shrink-0 place-items-center rounded bg-primary/15 text-primary">
+                    <Icon className="size-4" />
+                </span>
+            }
+        />
     );
 }

@@ -10,15 +10,16 @@
  */
 
 import { bundleIndex } from "./store";
+import { runnableIds } from "@/lib/apps/runtime-catalog";
 import { matchRoute, type RouteParams } from "./route-match";
 import { loadedBundle, loadedBundles, type LoadedBundle } from "./loader";
 import type { AppExtension, AppSlot } from "@/lib/app-extensions/types";
 
 type RouteModule = Record<string, unknown>;
 
-/** The apps this build carries a bundle for. */
+/** The apps this build carries a bundle for, and the ones the published catalog adds that it can run. */
 export function knownApps(): string[] {
-    return Object.keys(bundleIndex()?.apps ?? {});
+    return [...new Set([...Object.keys(bundleIndex()?.apps ?? {}), ...runnableIds()])];
 }
 
 /** Each loaded app's extension. */
@@ -38,6 +39,30 @@ export function withBundleSlot(slot: AppSlot): AppSlot {
     const entry = drawn ? bundle.manifest.client[drawn.module] : undefined;
     if (!bundle || !drawn || !entry) return slot;
     return { ...slot, bundle: { src: bundleFileUrl(bundle, entry.file), name: drawn.name } };
+}
+
+/** Where one browser module of a loaded app is served, or null when it has none by that id. */
+export function bundleClientUrl(app: string, module: string): string | null {
+    const bundle = loadedBundle(app);
+    const entry = bundle?.manifest.client[module];
+    return bundle && entry ? bundleFileUrl(bundle, entry.file) : null;
+}
+
+/**
+ * Every file of the browser modules an app names in `prefetch`, chunks
+ * included, deduplicated: what a page of the app has the browser fetch at idle
+ * priority, so the next screen opened is already in its cache (BUG-0203).
+ */
+export function prefetchUrls(app: string): string[] {
+    const bundle = loadedBundle(app);
+    if (!bundle) return [];
+    const files = new Set<string>();
+    for (const module of bundle.manifest.prefetch ?? []) {
+        const entry = bundle.manifest.client[module];
+        if (!entry) continue;
+        for (const file of [entry.file, ...(entry.imports ?? [])]) files.add(file);
+    }
+    return [...files].map((file) => bundleFileUrl(bundle, file));
 }
 
 export interface AppRouteHit {

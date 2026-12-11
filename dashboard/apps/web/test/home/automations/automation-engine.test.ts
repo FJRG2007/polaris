@@ -21,7 +21,8 @@ import {
     type AutomationStore,
     type DeviceReadout,
     type Observation,
-    type RunRecord
+    type RunRecord,
+    lastSunOccurrence
 } from "@polaris-app/places/src/lib/automation-engine";
 
 const INSTALL = "install-1";
@@ -141,9 +142,18 @@ let acted: { deviceId: string; action: DeviceAction; setting?: unknown }[];
 let notified: string[];
 let faults: string[];
 let woken: number[];
+/** Firings handed to the central engine. */
+let centralFired: { automationId: string; key: string; triggerId?: string; depth: number }[];
+/** Set to make the next hand-over fail, as a dropped database connection would. */
+let centralFails = 0;
 let mayOperate: boolean;
+/** Camera privacy switched by steps, and what each switch answers. */
+let privacyCalls: { target: string; on: boolean }[];
+let privacyAnswer: { failure?: string }[];
 let refuse: Map<string, Error>;
 let engine: AutomationEngine;
+/** Which room each device is in and which floor each room is on. */
+let scope: auto.TargetScope;
 
 /** A new engine on the same store: what a restarted dashboard is. */
 function boot(): AutomationEngine {
@@ -179,12 +189,30 @@ function boot(): AutomationEngine {
                 await made.observe(INSTALL, devices.get(deviceId)!);
             }
         },
+        places: async () => scope,
         mayOperate: async () => mayOperate,
+        cameraPrivacy: async (_install, target, on) => {
+            privacyCalls.push({ target, on });
+            return privacyAnswer;
+        },
         notify: async (_automation, message) => {
             notified.push(message);
         },
         wake: (ms) => woken.push(ms),
-        log: (message) => faults.push(message)
+        log: (message) => faults.push(message),
+        central: async (record, key, cause, depth) => {
+            if (centralFails > 0) {
+                centralFails -= 1;
+                throw new Error("central went away");
+            }
+            centralFired.push({
+                automationId: record.central!.automationId,
+                key,
+                ...(cause.triggerId ? { triggerId: cause.triggerId } : {}),
+                depth
+            });
+            return true;
+        }
     });
     return made;
 }
@@ -256,8 +284,13 @@ beforeEach(() => {
     notified = [];
     faults = [];
     woken = [];
+    centralFired = [];
+    centralFails = 0;
     mayOperate = true;
+    privacyCalls = [];
+    privacyAnswer = [{}];
     refuse = new Map();
+    scope = { devices: [], rooms: [] };
     engine = boot();
 });
 
@@ -556,6 +589,337 @@ describe("a reading crossing a line", () => {
     });
 });
 
+describe("a change or a crossing that has to last", () => {
+    const sensor = (reading: string) => readout("temp", "sensor", "unknown", { reading });
+
+    it("fires a change only once it has lasted, and only for the change it names", async () => {
+        automation("held", {
+            triggers: [
+                {
+                    id: "trigheld",
+                    kind: "change",
+                    deviceId: "door",
+                    attribute: "state",
+                    from: "locked",
+                    to: "unlocked",
+                    forMinutes: 10
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "left open" }]
+        });
+        await reads(readout("door", "lock", "locked"));
+        later(MINUTE);
+        await reads(readout("door", "lock", "unlocked"));
+        // Not the moment it happens.
+        expect(store.runsOf("held")).toHaveLength(0);
+        later(9 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("held")).toHaveLength(0);
+        later(MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        later(MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        await engine.drain();
+        expect(notified).toEqual(["left open"]);
+        expect(store.runsOf("held")[0]?.cause).toMatchObject({
+            kind: "change",
+            from: "locked",
+            to: "unlocked",
+            minutes: 10
+        });
+    });
+
+    it("does not fire a change that was undone in time, or that came from elsewhere", async () => {
+        automation("held", {
+            triggers: [
+                {
+                    id: "trigheld",
+                    kind: "change",
+                    deviceId: "door",
+                    attribute: "state",
+                    from: "locked",
+                    to: "unlocked",
+                    forMinutes: 10
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "left open" }]
+        });
+        // Already unlocked when first seen: no change was seen at all.
+        await reads(readout("door", "lock", "unlocked"));
+        later(30 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        await reads(readout("door", "lock", "locked"));
+        later(MINUTE);
+        await reads(readout("door", "lock", "unlocked"));
+        later(5 * MINUTE);
+        await reads(readout("door", "lock", "locked"));
+        later(30 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("held")).toHaveLength(0);
+    });
+
+    it("fires a crossing that stayed over the line while the figure kept moving", async () => {
+        automation("hot", {
+            triggers: [
+                {
+                    id: "trighot",
+                    kind: "threshold",
+                    deviceId: "temp",
+                    direction: "above",
+                    value: 25,
+                    forMinutes: 5
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "hot" }]
+        });
+        await reads(sensor("24"));
+        later(MINUTE);
+        await reads(sensor("26"));
+        for (const next of ["27", "26.5", "28"]) {
+            later(MINUTE);
+            await reads(sensor(next));
+            await engine.evaluateSchedules(INSTALL);
+        }
+        expect(store.runsOf("hot")).toHaveLength(0);
+        later(2 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        later(MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("hot")).toHaveLength(1);
+        expect(store.runsOf("hot")[0]?.cause).toMatchObject({ from: "24", to: "28", minutes: 5 });
+    });
+
+    it("starts the wait again when the figure dips back under", async () => {
+        automation("hot", {
+            triggers: [
+                {
+                    id: "trighot",
+                    kind: "threshold",
+                    deviceId: "temp",
+                    direction: "above",
+                    value: 25,
+                    forMinutes: 5
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "hot" }]
+        });
+        await reads(sensor("24"));
+        later(MINUTE);
+        await reads(sensor("26"));
+        later(4 * MINUTE);
+        await reads(sensor("25"));
+        later(MINUTE);
+        await reads(sensor("26"));
+        later(4 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("hot")).toHaveLength(0);
+        later(MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("hot")).toHaveLength(1);
+    });
+
+    it("never fires for a figure past the line since it was first seen", async () => {
+        automation("hot", {
+            triggers: [
+                {
+                    id: "trighot",
+                    kind: "threshold",
+                    deviceId: "temp",
+                    direction: "above",
+                    value: 25,
+                    forMinutes: 5
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "hot" }]
+        });
+        await reads(sensor("30"));
+        later(MINUTE);
+        await reads(sensor("31"));
+        later(30 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("hot")).toHaveLength(0);
+    });
+
+    it("holds a reading condition only once every value for that long passed", async () => {
+        automation("muggy", {
+            conditions: {
+                match: "all",
+                groups: [
+                    {
+                        id: "group1",
+                        match: "all",
+                        items: [
+                            {
+                                id: "cond01",
+                                kind: "reading",
+                                deviceId: "temp",
+                                op: "gt",
+                                value: 25,
+                                forMinutes: 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            actions: [{ id: "stepnote", kind: "notify", message: "went" }]
+        });
+        const press = async (name: string) => {
+            await engine.runNow(store.automations.get("muggy")!, "Fixture person", name);
+            await engine.drain();
+        };
+        await reads(sensor("20"));
+        later(MINUTE);
+        await reads(sensor("26"));
+        later(5 * MINUTE);
+        await reads(sensor("27"));
+        later(4 * MINUTE);
+        await press("press-1");
+        expect(notified).toEqual([]);
+        later(MINUTE);
+        await press("press-2");
+        expect(notified).toEqual(["went"]);
+    });
+
+    it("fires a crossing held for hours while the figure moved every minute", async () => {
+        automation("hot", {
+            triggers: [
+                {
+                    id: "trighot",
+                    kind: "threshold",
+                    deviceId: "temp",
+                    direction: "above",
+                    value: 25,
+                    forMinutes: 120
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "hot" }]
+        });
+        await reads(sensor("24"));
+        later(MINUTE);
+        await reads(sensor("26"));
+        for (let index = 1; index < 120; index += 1) {
+            later(MINUTE);
+            await reads(sensor(index % 2 ? "27" : "26"));
+            await engine.evaluateSchedules(INSTALL);
+        }
+        expect(store.runsOf("hot")).toHaveLength(0);
+        later(MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("hot")).toHaveLength(1);
+        expect(store.runsOf("hot")[0]?.cause).toMatchObject({ from: "24", minutes: 120 });
+    });
+
+    it("holds a reading condition for hours while the figure moved every minute", async () => {
+        automation("muggy", {
+            conditions: {
+                match: "all",
+                groups: [
+                    {
+                        id: "group1",
+                        match: "all",
+                        items: [
+                            {
+                                id: "cond01",
+                                kind: "reading",
+                                deviceId: "temp",
+                                op: "gt",
+                                value: 25,
+                                forMinutes: 180
+                            }
+                        ]
+                    }
+                ]
+            },
+            actions: [{ id: "stepnote", kind: "notify", message: "went" }]
+        });
+        await reads(sensor("20"));
+        later(MINUTE);
+        await reads(sensor("26"));
+        for (let index = 1; index <= 180; index += 1) {
+            later(MINUTE);
+            await reads(sensor(index % 2 ? "27" : "26"));
+        }
+        await engine.runNow(store.automations.get("muggy")!, "Fixture person", "press-1");
+        await engine.drain();
+        expect(notified).toEqual(["went"]);
+    });
+
+    it("keeps only the lines an automation waits on, and only while they pass", async () => {
+        automation("hot", {
+            triggers: [
+                {
+                    id: "trighot",
+                    kind: "threshold",
+                    deviceId: "temp",
+                    direction: "above",
+                    value: 25,
+                    forMinutes: 5
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "hot" }]
+        });
+        await reads(sensor("24"));
+        for (let index = 0; index < 150; index += 1) {
+            later(MINUTE);
+            await reads(sensor(String(26 + (index % 3))));
+        }
+        expect(store.observations.get("temp")?.held).toEqual({
+            reading: { "gt:25": { since: expect.any(Date), from: "24" } }
+        });
+        later(MINUTE);
+        await reads(sensor("20"));
+        expect(store.observations.get("temp")?.held).toEqual({});
+        await reads(readout("other", "sensor", "unknown", { reading: "30" }));
+        later(MINUTE);
+        await reads(readout("other", "sensor", "unknown", { reading: "31" }));
+        expect(store.observations.get("other")?.held).toEqual({});
+    });
+});
+
+describe("a reading coming into or leaving a range", () => {
+    function ranged(direction: "between" | "outside") {
+        automation("range", {
+            triggers: [
+                {
+                    id: "trigrange",
+                    kind: "threshold",
+                    deviceId: "temp",
+                    direction,
+                    value: 18,
+                    upper: 22
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "range" }]
+        });
+    }
+    const figure = async (reading: string) => {
+        later(MINUTE);
+        await reads(readout("temp", "sensor", "unknown", { reading }));
+    };
+
+    it("fires on coming into the range, ends included, and not while it stays in", async () => {
+        ranged("between");
+        await figure("15");
+        await figure("18");
+        await figure("21");
+        expect(store.runsOf("range")).toHaveLength(1);
+        await figure("23");
+        await figure("22");
+        expect(store.runsOf("range")).toHaveLength(2);
+    });
+
+    it("fires on leaving the range, either way out", async () => {
+        ranged("outside");
+        await figure("20");
+        await figure("17");
+        await figure("16");
+        expect(store.runsOf("range")).toHaveLength(1);
+        await figure("20");
+        await figure("25");
+        expect(store.runsOf("range")).toHaveLength(2);
+    });
+});
+
 describe("conditions", () => {
     function guarded(conditions: auto.AutomationDefinition["conditions"]) {
         automation("guarded", {
@@ -641,6 +1005,56 @@ describe("conditions", () => {
         await engine.runNow(store.automations.get("guarded")!, "Fixture person", "press-1");
         await engine.drain();
         expect(notified).toEqual(["went"]);
+    });
+});
+
+describe("a reading condition over a range", () => {
+    function within(op: "between" | "outside") {
+        automation("ranged", {
+            conditions: {
+                match: "all",
+                groups: [
+                    {
+                        id: "group1",
+                        match: "all",
+                        items: [
+                            {
+                                id: "cond01",
+                                kind: "reading",
+                                deviceId: "temp",
+                                op,
+                                value: 18,
+                                upper: 24
+                            }
+                        ]
+                    }
+                ]
+            },
+            actions: [{ id: "stepnote", kind: "notify", message: "went" }]
+        });
+    }
+
+    async function pressAt(reading: string, press: string) {
+        devices.set("temp", readout("temp", "sensor", "unknown", { reading }));
+        await engine.runNow(store.automations.get("ranged")!, "Fixture person", press);
+        await engine.drain();
+    }
+
+    it("passes inside the range, both ends included", async () => {
+        within("between");
+        await pressAt("18 C", "press-1");
+        await pressAt("24 C", "press-2");
+        await pressAt("17.9 C", "press-3");
+        await pressAt("30 C", "press-4");
+        expect(notified).toEqual(["went", "went"]);
+    });
+
+    it("passes outside the range only", async () => {
+        within("outside");
+        await pressAt("21 C", "press-1");
+        await pressAt("12 C", "press-2");
+        await pressAt("25 C", "press-3");
+        expect(notified).toEqual(["went", "went"]);
     });
 });
 
@@ -1274,5 +1688,1115 @@ describe("an air purifier", () => {
             { deviceId: "air", action: "set-mode", setting: { action: "set-mode", mode: "sleep" } },
             { deviceId: "air", action: "set-fan", setting: { action: "set-fan", speed: "speed_1" } }
         ]);
+    });
+});
+
+describe("a condition held for a while", () => {
+    function held(forMinutes: number, negate = false) {
+        automation("held", {
+            conditions: {
+                match: "all",
+                groups: [
+                    {
+                        id: "group1",
+                        match: "all",
+                        items: [
+                            {
+                                id: "cond01",
+                                kind: "device",
+                                deviceId: "door",
+                                attribute: "state",
+                                is: "unlocked",
+                                negate,
+                                forMinutes
+                            }
+                        ]
+                    }
+                ]
+            },
+            actions: [{ id: "stepnote", kind: "notify", message: "held" }]
+        });
+    }
+    const press = async (key: string) => {
+        await engine.runNow(store.automations.get("held")!, "Fixture person", key);
+        await engine.drain();
+        return store.runsOf("held").at(-1)?.status;
+    };
+
+    it("passes only once the device has been that way for long enough", async () => {
+        await reads(readout("door", "lock", "unlocked"));
+        held(10);
+        later(5 * MINUTE);
+        expect(await press("press-1")).toBe("skipped");
+        later(6 * MINUTE);
+        expect(await press("press-2")).not.toBe("skipped");
+    });
+
+    it("starts counting again when the device changes", async () => {
+        await reads(readout("door", "lock", "unlocked"));
+        later(30 * MINUTE);
+        await reads(readout("door", "lock", "locked"));
+        later(MINUTE);
+        await reads(readout("door", "lock", "unlocked"));
+        held(10);
+        later(2 * MINUTE);
+        expect(await press("press-1")).toBe("skipped");
+    });
+
+    it("counts how long it has not been so, for is not", async () => {
+        await reads(readout("door", "lock", "locked"));
+        held(10, true);
+        later(11 * MINUTE);
+        expect(await press("press-1")).not.toBe("skipped");
+    });
+
+    it("does not count from an observation that has not caught up with the device", async () => {
+        await reads(readout("door", "lock", "locked"));
+        later(2 * 60 * MINUTE);
+        devices.set("door", readout("door", "lock", "unlocked"));
+        held(10);
+        expect(await press("press-1")).toBe("skipped");
+    });
+});
+
+describe("a device that stops answering", () => {
+    function silence(id: string, extra: Partial<auto.Trigger> = {}) {
+        automation("silent", {
+            triggers: [
+                {
+                    id: "trigsilent",
+                    kind: "change",
+                    deviceId: id,
+                    attribute: "online",
+                    from: "",
+                    to: "offline",
+                    ...extra
+                } as auto.Trigger
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "gone quiet" }]
+        });
+    }
+
+    it("is a change of its own, fired once", async () => {
+        silence("plug");
+        await reads(readout("plug", "outlet", "on"));
+        later(MINUTE);
+        await reads(readout("plug", "outlet", "on", { online: false }));
+        await reads(readout("plug", "outlet", "on", { online: false }));
+        expect(store.runsOf("silent")).toHaveLength(1);
+        expect(store.runsOf("silent")[0]?.cause).toMatchObject({
+            attribute: "online",
+            from: "online",
+            to: "offline"
+        });
+    });
+
+    it("keeps its last state while silent, and fires nothing it says on the way back", async () => {
+        automation("door", {
+            triggers: [
+                {
+                    id: "trigopen",
+                    kind: "change",
+                    deviceId: "lock",
+                    attribute: "door",
+                    from: "",
+                    to: "open"
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "opened" }]
+        });
+        await reads(readout("lock", "lock", "locked", { door: "closed" }));
+        later(MINUTE);
+        await reads(readout("lock", "lock", "locked", { door: "unknown", online: false }));
+        expect((await store.observation("lock"))?.door).toBe("closed");
+        later(MINUTE);
+        await reads(readout("lock", "lock", "locked", { door: "open" }));
+        expect(store.runsOf("door")).toHaveLength(0);
+        expect((await store.observation("lock"))?.door).toBe("open");
+        // From there on, a change is a change again.
+        later(MINUTE);
+        await reads(readout("lock", "lock", "locked", { door: "closed" }));
+        later(MINUTE);
+        await reads(readout("lock", "lock", "locked", { door: "open" }));
+        expect(store.runsOf("door")).toHaveLength(1);
+    });
+
+    it("fires its return to whatever waits for it", async () => {
+        silence("plug", { to: "online" });
+        await reads(readout("plug", "outlet", "on", { online: false }));
+        later(MINUTE);
+        await reads(readout("plug", "outlet", "on"));
+        expect(store.runsOf("silent")).toHaveLength(1);
+    });
+
+    it("counts a row kept before this was as answering", async () => {
+        silence("plug");
+        await reads(readout("plug", "outlet", "on"));
+        const seen = await store.observation("plug");
+        const { online: _online, onlineSince: _since, ...older } = seen!;
+        store.observations.set("plug", older);
+        later(MINUTE);
+        await reads(readout("plug", "outlet", "on", { online: false }));
+        expect(store.runsOf("silent")).toHaveLength(1);
+    });
+
+    it("can be a condition, which silence passes rather than fails", async () => {
+        automation("check", {
+            conditions: {
+                match: "all",
+                groups: [
+                    {
+                        id: "group1",
+                        match: "all",
+                        items: [
+                            {
+                                id: "cond01",
+                                kind: "device",
+                                deviceId: "plug",
+                                attribute: "online",
+                                is: "offline",
+                                negate: false
+                            }
+                        ]
+                    }
+                ]
+            },
+            actions: [{ id: "stepnote", kind: "notify", message: "still quiet" }]
+        });
+        devices.set("plug", readout("plug", "outlet", "on", { online: false }));
+        await engine.runNow(store.automations.get("check")!, "Fixture person", "press-1");
+        await engine.drain();
+        expect(notified).toEqual(["still quiet"]);
+        devices.set("plug", readout("plug", "outlet", "on"));
+        await engine.runNow(store.automations.get("check")!, "Fixture person", "press-2");
+        await engine.drain();
+        expect(store.runsOf("check").map((run) => run.status)).toContain("skipped");
+    });
+
+    it("can have to stay silent for a while", async () => {
+        automation("long", {
+            triggers: [
+                {
+                    id: "trigstays",
+                    kind: "stays",
+                    deviceId: "plug",
+                    attribute: "online",
+                    is: "offline",
+                    minutes: 10
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "down a while" }]
+        });
+        await reads(readout("plug", "outlet", "on"));
+        later(MINUTE);
+        await reads(readout("plug", "outlet", "on", { online: false }));
+        later(9 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("long")).toHaveLength(0);
+        later(MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("long")).toHaveLength(1);
+    });
+});
+
+describe("a battery running low", () => {
+    beforeEach(() => {
+        automation("battery", {
+            triggers: [
+                {
+                    id: "trigbattery",
+                    kind: "change",
+                    deviceId: "lock",
+                    attribute: "battery",
+                    from: "",
+                    to: "low"
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "battery low" }]
+        });
+    });
+
+    it("fires once when it turns low, and not on the first sight of one already low", async () => {
+        await reads(readout("lock", "lock", "locked", { battery: "low" }));
+        expect(store.runsOf("battery")).toHaveLength(0);
+        later(MINUTE);
+        await reads(readout("lock", "lock", "locked", { battery: "ok" }));
+        later(MINUTE);
+        await reads(readout("lock", "lock", "locked", { battery: "low" }));
+        await reads(readout("lock", "lock", "locked", { battery: "low" }));
+        expect(store.runsOf("battery")).toHaveLength(1);
+    });
+
+    it("learns a battery first reported later without calling it a change", async () => {
+        await reads(readout("lock", "lock", "locked"));
+        later(MINUTE);
+        await reads(readout("lock", "lock", "locked", { battery: "low" }));
+        expect(store.runsOf("battery")).toHaveLength(0);
+        expect((await store.observation("lock"))?.battery).toBe("low");
+    });
+
+    it("keeps its last word when the battery stops being reported", async () => {
+        await reads(readout("lock", "lock", "locked", { battery: "ok" }));
+        later(MINUTE);
+        await reads(readout("lock", "lock", "locked"));
+        expect((await store.observation("lock"))?.battery).toBe("ok");
+    });
+});
+
+describe("a set of devices", () => {
+    const LAMPS = ["lamp1", "lamp2", "lamp3"];
+
+    function onAny(behaviour?: auto.Behaviour, extra: Record<string, unknown> = {}) {
+        automation("set", {
+            triggers: [
+                {
+                    id: "trigset",
+                    kind: "change",
+                    deviceId: "lamp1",
+                    targets: LAMPS.map((id) => ({ kind: "device" as const, id })),
+                    ...(behaviour ? { behaviour } : {}),
+                    attribute: "state",
+                    from: "",
+                    to: "on",
+                    ...extra
+                } as auto.Trigger
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "set" }]
+        });
+    }
+
+    async function allOff() {
+        for (const id of LAMPS) await reads(readout(id, "light", "off"));
+        later(MINUTE);
+    }
+
+    it("fires for each of them by default, each change once", async () => {
+        onAny();
+        await allOff();
+        await reads(readout("lamp1", "light", "on"));
+        await reads(readout("lamp2", "light", "on"));
+        await reads(readout("lamp2", "light", "on"));
+        expect(store.runsOf("set").map((run) => run.cause.deviceId)).toEqual(["lamp1", "lamp2"]);
+    });
+
+    it("fires for the first of them only, and again once all were off", async () => {
+        onAny("first");
+        await allOff();
+        await reads(readout("lamp2", "light", "on"));
+        await reads(readout("lamp3", "light", "on"));
+        expect(store.runsOf("set")).toHaveLength(1);
+        later(MINUTE);
+        await allOff();
+        await reads(readout("lamp1", "light", "on"));
+        expect(store.runsOf("set")).toHaveLength(2);
+    });
+
+    it("fires for all of them once the last gets there, leaving out one not answering", async () => {
+        onAny("all");
+        await allOff();
+        await reads(readout("lamp3", "light", "off", { online: false }));
+        await reads(readout("lamp1", "light", "on"));
+        expect(store.runsOf("set")).toHaveLength(0);
+        await reads(readout("lamp2", "light", "on"));
+        expect(store.runsOf("set")).toHaveLength(1);
+    });
+
+    it("waits for all of them to have lasted, counted from the last", async () => {
+        onAny("all", { forMinutes: 5 });
+        await allOff();
+        for (const id of LAMPS) {
+            await reads(readout(id, "light", "on"));
+            later(2 * MINUTE);
+        }
+        // The last came on two minutes ago.
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("set")).toHaveLength(0);
+        later(3 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("set")).toHaveLength(1);
+        expect(store.runsOf("set")[0]?.cause.deviceId).toBe("lamp3");
+    });
+
+    it("does not count one gone quiet towards all of them having lasted", async () => {
+        onAny("all", { forMinutes: 5 });
+        await allOff();
+        await reads(readout("lamp1", "light", "on"));
+        await reads(readout("lamp2", "light", "on"));
+        later(MINUTE);
+        await reads(readout("lamp1", "light", "on", { online: false }));
+        later(30 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("set")).toHaveLength(0);
+    });
+
+    function quietSet(behaviour: auto.Behaviour, extra: Record<string, unknown> = {}) {
+        onAny(behaviour, { attribute: "online", to: "offline", ...extra });
+    }
+
+    it("fires for the first of them to go quiet only", async () => {
+        quietSet("first");
+        await allOff();
+        await reads(readout("lamp1", "light", "off", { online: false }));
+        await reads(readout("lamp2", "light", "off", { online: false }));
+        expect(store.runsOf("set").map((run) => run.cause.deviceId)).toEqual(["lamp1"]);
+    });
+
+    it("fires for all of them gone quiet only once the last has", async () => {
+        quietSet("all");
+        await allOff();
+        await reads(readout("lamp1", "light", "off", { online: false }));
+        await reads(readout("lamp2", "light", "off", { online: false }));
+        expect(store.runsOf("set")).toHaveLength(0);
+        await reads(readout("lamp3", "light", "off", { online: false }));
+        expect(store.runsOf("set").map((run) => run.cause.deviceId)).toEqual(["lamp3"]);
+    });
+
+    it("waits for all of them to have been quiet for long enough", async () => {
+        quietSet("all", { forMinutes: 5 });
+        await allOff();
+        await reads(readout("lamp1", "light", "off", { online: false }));
+        await reads(readout("lamp2", "light", "off", { online: false }));
+        later(30 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("set")).toHaveLength(0);
+        await reads(readout("lamp3", "light", "off", { online: false }));
+        later(5 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("set").map((run) => run.cause.deviceId)).toEqual(["lamp3"]);
+    });
+
+    it("keeps a single device's firing named as it always was", async () => {
+        automation("one", {
+            triggers: [
+                {
+                    id: "trigone",
+                    kind: "change",
+                    deviceId: "lamp1",
+                    attribute: "state",
+                    from: "",
+                    to: "on"
+                }
+            ],
+            actions: []
+        });
+        await allOff();
+        await reads(readout("lamp1", "light", "on"));
+        expect(store.runsOf("one")[0]?.firingKey).toMatch(/^change:trigone:state:\d+$/);
+    });
+
+    function setCondition(quantifier?: auto.Quantifier) {
+        automation("cond", {
+            conditions: {
+                match: "all",
+                groups: [
+                    {
+                        id: "group1",
+                        match: "all",
+                        items: [
+                            {
+                                id: "cond01",
+                                kind: "device",
+                                deviceId: "lamp1",
+                                targets: LAMPS.map((id) => ({ kind: "device" as const, id })),
+                                ...(quantifier ? { quantifier } : {}),
+                                attribute: "state",
+                                is: "on",
+                                negate: false
+                            }
+                        ]
+                    }
+                ]
+            },
+            actions: [{ id: "stepnote", kind: "notify", message: "passed" }]
+        });
+    }
+
+    async function passes(): Promise<boolean> {
+        notified = [];
+        await engine.runNow(
+            store.automations.get("cond")!,
+            "Fixture person",
+            `press-${now.getTime()}`
+        );
+        await engine.drain();
+        later(MINUTE);
+        return notified.length === 1;
+    }
+
+    it("passes a condition when any of them is, or only when all are", async () => {
+        setCondition();
+        devices.set("lamp1", readout("lamp1", "light", "off"));
+        devices.set("lamp2", readout("lamp2", "light", "on"));
+        devices.set("lamp3", readout("lamp3", "light", "off"));
+        expect(await passes()).toBe(true);
+        setCondition("all");
+        expect(await passes()).toBe(false);
+        devices.set("lamp1", readout("lamp1", "light", "on"));
+        devices.set("lamp3", readout("lamp3", "light", "on", { online: false }));
+        expect(await passes()).toBe(true);
+    });
+
+    it("fails any and passes all when none of them answers", async () => {
+        for (const id of LAMPS) devices.set(id, readout(id, "light", "on", { online: false }));
+        setCondition("any");
+        expect(await passes()).toBe(false);
+        setCondition("all");
+        expect(await passes()).toBe(true);
+    });
+
+    const SENSORS = ["temp1", "temp2"];
+    const sensor = (id: string, reading: string) => readout(id, "sensor", "unknown", { reading });
+
+    function hotSet(behaviour: auto.Behaviour) {
+        automation("hot", {
+            triggers: [
+                {
+                    id: "trighot",
+                    kind: "threshold",
+                    deviceId: "temp1",
+                    targets: SENSORS.map((id) => ({ kind: "device" as const, id })),
+                    behaviour,
+                    direction: "above",
+                    value: 25,
+                    forMinutes: 5
+                }
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "hot" }]
+        });
+    }
+
+    async function allCool() {
+        for (const id of SENSORS) await reads(sensor(id, "20"));
+        later(MINUTE);
+    }
+
+    it("fires a crossing held on any of them, once it lasted, from the device that held it", async () => {
+        hotSet("each");
+        await allCool();
+        await reads(sensor("temp2", "26"));
+        later(MINUTE);
+        await reads(sensor("temp2", "27"));
+        // Every device of the set has its line kept, not only the block's first.
+        expect(store.observations.get("temp2")?.held).toEqual({
+            reading: { "gt:25": { since: expect.any(Date), from: "20" } }
+        });
+        expect(store.observations.get("temp1")?.held ?? {}).toEqual({});
+        later(3 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("hot")).toHaveLength(0);
+        later(MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("hot")).toHaveLength(1);
+        expect(store.runsOf("hot")[0]?.cause).toMatchObject({
+            kind: "threshold",
+            deviceId: "temp2",
+            from: "20",
+            to: "27",
+            minutes: 5
+        });
+    });
+
+    it("fires a crossing held on all of them once the last has lasted", async () => {
+        hotSet("all");
+        await allCool();
+        await reads(sensor("temp1", "26"));
+        later(2 * MINUTE);
+        await reads(sensor("temp2", "26"));
+        for (const id of SENSORS) {
+            expect(store.observations.get(id)?.held).toEqual({
+                reading: { "gt:25": { since: expect.any(Date), from: "20" } }
+            });
+        }
+        // The first has lasted, the last only three minutes.
+        later(3 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("hot")).toHaveLength(0);
+        later(2 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("hot")).toHaveLength(1);
+        expect(store.runsOf("hot")[0]?.cause.deviceId).toBe("temp2");
+    });
+
+    it("does not fire a crossing on all of them while one of them never crossed", async () => {
+        hotSet("all");
+        await allCool();
+        await reads(sensor("temp1", "26"));
+        later(MINUTE);
+        await reads(sensor("temp2", "24"));
+        later(30 * MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("hot")).toHaveLength(0);
+    });
+
+    function warmCondition(quantifier: auto.Quantifier) {
+        automation("warm", {
+            conditions: {
+                match: "all",
+                groups: [
+                    {
+                        id: "group1",
+                        match: "all",
+                        items: [
+                            {
+                                id: "cond01",
+                                kind: "reading",
+                                deviceId: "temp1",
+                                targets: SENSORS.map((id) => ({ kind: "device" as const, id })),
+                                quantifier,
+                                op: "gt",
+                                value: 25,
+                                forMinutes: 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            actions: [{ id: "stepnote", kind: "notify", message: "warm" }]
+        });
+    }
+
+    async function warmPasses(): Promise<boolean> {
+        notified = [];
+        await engine.runNow(
+            store.automations.get("warm")!,
+            "Fixture person",
+            `press-${now.getTime()}`
+        );
+        await engine.drain();
+        return notified.length === 1;
+    }
+
+    it("holds a reading condition on any of them once one has been over for long enough", async () => {
+        warmCondition("any");
+        await allCool();
+        await reads(sensor("temp2", "26"));
+        // Still over, but moved: counted from the crossing, not the last value.
+        later(5 * MINUTE);
+        await reads(sensor("temp2", "27"));
+        later(4 * MINUTE);
+        expect(await warmPasses()).toBe(false);
+        later(MINUTE);
+        expect(await warmPasses()).toBe(true);
+    });
+
+    it("holds a reading condition on all of them only once each has been over for long enough", async () => {
+        warmCondition("all");
+        await allCool();
+        await reads(sensor("temp1", "26"));
+        later(5 * MINUTE);
+        await reads(sensor("temp2", "26"));
+        later(2 * MINUTE);
+        await reads(sensor("temp2", "27"));
+        later(3 * MINUTE);
+        // temp1 has lasted, temp2 only five minutes.
+        expect(await warmPasses()).toBe(false);
+        later(5 * MINUTE);
+        expect(await warmPasses()).toBe(true);
+        await reads(sensor("temp1", "24"));
+        expect(await warmPasses()).toBe(false);
+    });
+});
+
+describe("a room or a floor", () => {
+    function inRooms(entries: [string, string, string][]) {
+        scope = {
+            devices: entries.map(([id, kind, roomId]) => ({ id, kind, roomId })),
+            rooms: [
+                { id: "kitchen", floorId: "ground" },
+                { id: "hall", floorId: "ground" },
+                { id: "bedroom", floorId: "upstairs" }
+            ]
+        };
+    }
+
+    function whenOn(target: { kind: "room" | "floor"; id: string }, behaviour?: auto.Behaviour) {
+        automation("where", {
+            triggers: [
+                {
+                    id: "trigwhere",
+                    kind: "change",
+                    deviceId: "lamp1",
+                    targets: [target],
+                    ...(behaviour ? { behaviour } : {}),
+                    attribute: "state",
+                    from: "",
+                    to: "on"
+                } as auto.Trigger
+            ],
+            actions: [{ id: "stepnote", kind: "notify", message: "where" }]
+        });
+    }
+
+    it("fires for whatever is in the room now, not for the device it was saved with", async () => {
+        inRooms([
+            ["lamp1", "light", "bedroom"],
+            ["lamp2", "light", "kitchen"]
+        ]);
+        whenOn({ kind: "room", id: "kitchen" });
+        await reads(readout("lamp1", "light", "off"));
+        await reads(readout("lamp2", "light", "off"));
+        later(MINUTE);
+        await reads(readout("lamp1", "light", "on"));
+        expect(store.runsOf("where")).toHaveLength(0);
+        await reads(readout("lamp2", "light", "on"));
+        expect(store.runsOf("where").map((run) => run.cause.deviceId)).toEqual(["lamp2"]);
+    });
+
+    it("counts a device moved into the room from then on", async () => {
+        inRooms([["lamp1", "light", "bedroom"]]);
+        whenOn({ kind: "room", id: "kitchen" });
+        await reads(readout("lamp1", "light", "off"));
+        later(MINUTE);
+        inRooms([["lamp1", "light", "kitchen"]]);
+        await reads(readout("lamp1", "light", "on"));
+        expect(store.runsOf("where")).toHaveLength(1);
+    });
+
+    it("reads a floor as every room on it, and the set counts as one", async () => {
+        inRooms([
+            ["lamp1", "light", "kitchen"],
+            ["lamp2", "light", "hall"],
+            ["lamp3", "light", "bedroom"]
+        ]);
+        whenOn({ kind: "floor", id: "ground" }, "all");
+        for (const id of ["lamp1", "lamp2", "lamp3"]) await reads(readout(id, "light", "off"));
+        later(MINUTE);
+        await reads(readout("lamp1", "light", "on"));
+        await reads(readout("lamp3", "light", "on"));
+        expect(store.runsOf("where")).toHaveLength(0);
+        await reads(readout("lamp2", "light", "on"));
+        expect(store.runsOf("where")).toHaveLength(1);
+    });
+
+    it("leaves out what in the room cannot answer, and holds nothing where it is empty", async () => {
+        inRooms([
+            ["lamp1", "light", "kitchen"],
+            ["temp1", "sensor", "kitchen"]
+        ]);
+        automation("warm", {
+            triggers: [{ id: "trigmanual", kind: "manual" }],
+            conditions: {
+                match: "all",
+                groups: [
+                    {
+                        id: "grpwhere",
+                        match: "all",
+                        items: [
+                            {
+                                id: "condwhere",
+                                kind: "device",
+                                deviceId: "lamp1",
+                                targets: [{ kind: "room", id: "kitchen" }],
+                                quantifier: "all",
+                                attribute: "state",
+                                is: "on",
+                                negate: false
+                            }
+                        ]
+                    }
+                ]
+            },
+            actions: [{ id: "stepnote", kind: "notify", message: "warm" }]
+        });
+        const resolved = auto.resolveDefinition(store.automations.get("warm")!.definition, scope);
+        const condition = resolved.conditions.groups[0]!.items[0]!;
+        expect(auto.deviceTargets(condition as { deviceId: string })).toEqual(["lamp1"]);
+        scope = { devices: [], rooms: scope.rooms };
+        const empty = auto.resolveDefinition(store.automations.get("warm")!.definition, scope);
+        expect((empty.conditions.groups[0]!.items[0] as { deviceId: string }).deviceId).toBe("");
+    });
+});
+
+describe("a step on a set of devices", () => {
+    it("tells every device of the set, and fails with the one that refused", async () => {
+        for (const id of ["lamp1", "lamp2", "lamp3"]) await reads(readout(id, "light", "off"));
+        refuse.set("lamp2", new StepRefusal("That device is not answering"));
+        automation("lights", {
+            actions: [
+                {
+                    id: "stepon",
+                    kind: "device",
+                    deviceId: "lamp1",
+                    targets: ["lamp1", "lamp2", "lamp3"].map((id) => ({
+                        kind: "device" as const,
+                        id
+                    })),
+                    do: "turn-on"
+                }
+            ]
+        });
+        await engine.runNow(store.automations.get("lights")!, "Fixture person", "press-1");
+        await engine.drain();
+        expect(acted.map((each) => each.deviceId)).toEqual(["lamp1", "lamp3"]);
+        expect(store.runsOf("lights")[0]?.status).toBe("failed");
+    });
+
+    it("tells whatever is in the room when the step runs", async () => {
+        await reads(readout("lamp1", "light", "off"));
+        await reads(readout("lamp2", "light", "off"));
+        scope = {
+            devices: [
+                { id: "lamp1", kind: "light", roomId: "kitchen" },
+                { id: "lamp2", kind: "light", roomId: "hall" }
+            ],
+            rooms: [
+                { id: "kitchen", floorId: "" },
+                { id: "hall", floorId: "" }
+            ]
+        };
+        automation("kitchen", {
+            actions: [
+                {
+                    id: "stepon",
+                    kind: "device",
+                    deviceId: "lamp2",
+                    targets: [{ kind: "room", id: "kitchen" }],
+                    do: "turn-on"
+                }
+            ]
+        });
+        await engine.runNow(store.automations.get("kitchen")!, "Fixture person", "press-1");
+        await engine.drain();
+        expect(acted.map((each) => each.deviceId)).toEqual(["lamp1"]);
+    });
+
+    it("waits for any of them by default, or for all of them", async () => {
+        const doors = ["door1", "door2"];
+        for (const quantifier of ["any", "all"] as const) {
+            for (const id of doors) await reads(readout(id, "lock", "unlocked", { door: "open" }));
+            notified = [];
+            automation(`wait-${quantifier}`, {
+                actions: [
+                    {
+                        id: "stepwait",
+                        kind: "wait",
+                        deviceId: "door1",
+                        targets: doors.map((id) => ({ kind: "device" as const, id })),
+                        quantifier,
+                        attribute: "door",
+                        is: "closed",
+                        timeoutMinutes: 10,
+                        onTimeout: "stop"
+                    },
+                    { id: "stepnote", kind: "notify", message: quantifier }
+                ]
+            });
+            await engine.runNow(
+                store.automations.get(`wait-${quantifier}`)!,
+                "Fixture person",
+                `press-${quantifier}`
+            );
+            await engine.drain();
+            later(MINUTE);
+            await reads(readout("door2", "lock", "unlocked", { door: "closed" }));
+            later(2 * MINUTE);
+            await engine.drain();
+            expect(notified).toEqual(quantifier === "any" ? ["any"] : []);
+            if (quantifier === "all") {
+                await reads(readout("door1", "lock", "unlocked", { door: "closed" }));
+                later(2 * MINUTE);
+                await engine.drain();
+                expect(notified).toEqual(["all"]);
+            }
+        }
+    });
+});
+describe("the sun", () => {
+    const LONDON = { latitude: 51.51, longitude: -0.13 };
+    const sunset = {
+        id: "trigsun",
+        kind: "sun" as const,
+        event: "sunset" as const,
+        offset: { amount: 15, unit: "minutes" as const, direction: "before" as const }
+    };
+
+    it("fires once on the day at its offset, and once across a restart", async () => {
+        at("2024-06-21T12:00:00.000Z");
+        automation("dusk", { timeZone: "Europe/London", triggers: [sunset] }, { location: LONDON });
+        // Sunset in London that day is 20:21 UTC; 15 minutes before is 20:06.
+        at("2024-06-21T20:05:00.000Z");
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("dusk")).toHaveLength(0);
+
+        at("2024-06-21T20:06:40.000Z");
+        await engine.evaluateSchedules(INSTALL);
+        at("2024-06-21T20:08:00.000Z");
+        await engine.evaluateSchedules(INSTALL);
+        // A restarted process looking at the same minutes.
+        await boot().evaluateSchedules(INSTALL);
+        const runs = store.runsOf("dusk");
+        expect(runs).toHaveLength(1);
+        expect(runs[0]?.firingKey).toBe("sun:trigsun:sunset:2024-06-21");
+        expect(runs[0]?.cause).toMatchObject({
+            kind: "sun",
+            triggerId: "trigsun",
+            event: "sunset"
+        });
+
+        // Down past the catch-up window: that one is missed, never fired late.
+        at("2024-06-22T21:00:00.000Z");
+        await engine.evaluateSchedules(INSTALL);
+        expect(store.runsOf("dusk")).toHaveLength(1);
+    });
+
+    it("never fires with no location, nor where the event does not happen", async () => {
+        at("2024-06-21T12:00:00.000Z");
+        automation("nowhere", { timeZone: "Europe/London", triggers: [sunset] });
+        automation(
+            "arctic",
+            {
+                timeZone: "Europe/Oslo",
+                triggers: [{ id: "trigsun", kind: "sun", event: "sunset" }]
+            },
+            { location: { latitude: 69.65, longitude: 18.96 } }
+        );
+        for (const iso of [
+            "2024-06-21T20:07:00.000Z",
+            "2024-06-21T22:00:00.000Z",
+            "2024-06-21T23:30:00.000Z"
+        ]) {
+            at(iso);
+            await engine.evaluateSchedules(INSTALL);
+        }
+        expect(store.runsOf("nowhere")).toHaveLength(0);
+        expect(store.runsOf("arctic")).toHaveLength(0);
+        expect(
+            lastSunOccurrence(
+                { id: "x1x1", kind: "sun", event: "sunset" },
+                { latitude: 69.65, longitude: 18.96 },
+                "Europe/Oslo",
+                new Date("2024-06-21T23:00:00.000Z")
+            )
+        ).toBeNull();
+    });
+});
+
+describe("triggered by", () => {
+    it("passes only for the trigger that started the run", async () => {
+        devices.set("plug", readout("plug", "outlet", "off"));
+        const record = automation("which", {
+            triggers: [
+                { id: "trigtime", kind: "time", at: "07:00", days: [0, 1, 2, 3, 4, 5, 6] },
+                { id: "trigmanual", kind: "manual" }
+            ],
+            conditions: {
+                match: "all",
+                groups: [
+                    {
+                        id: "groupone",
+                        match: "all",
+                        items: [{ id: "condby", kind: "triggeredBy", triggerIds: ["trigtime"] }]
+                    }
+                ]
+            },
+            actions: [{ id: "stepon", kind: "device", deviceId: "plug", do: "turn-on" }]
+        });
+        const time = { kind: "time" as const, triggerId: "trigtime", at: "" };
+        const hand = { kind: "manual" as const, triggerId: "trigmanual", at: "" };
+        expect(await engine.conditionsHold(record, now, time)).toBe(true);
+        expect(await engine.conditionsHold(record, now, hand)).toBe(false);
+        expect(await engine.conditionsHold(record, now)).toBe(false);
+
+        // Run now counts as its "Run by hand" trigger, which is not picked.
+        await engine.runNow(record, "Ana", "press-1");
+        await engine.drain();
+        expect(store.runsOf("which")[0]?.cause.triggerId).toBe("trigmanual");
+        expect(store.runsOf("which")[0]?.status).toBe("skipped");
+
+        at("2026-09-30T07:00:30.000Z");
+        await engine.evaluateSchedules(INSTALL);
+        await engine.drain();
+        expect(acted).toEqual([{ deviceId: "plug", action: "turn-on" }]);
+    });
+});
+
+describe("an automation that moved to the central engine", () => {
+    const CENTRAL = { automationId: "central-1", legacyId: null };
+
+    it("has its held-for trigger decided here, and starts a central run instead of its own", async () => {
+        await reads(readout("door", "contact", "off", { door: "closed" }));
+        automation(
+            "moved",
+            {
+                triggers: [
+                    {
+                        id: "trigdoor",
+                        kind: "change",
+                        deviceId: "door",
+                        attribute: "door",
+                        from: "closed",
+                        to: "open",
+                        forMinutes: 5
+                    }
+                ],
+                actions: []
+            },
+            { central: CENTRAL }
+        );
+        await reads(readout("door", "contact", "off", { door: "open" }));
+        await engine.evaluateSchedules(INSTALL);
+        expect(centralFired).toEqual([]);
+        later(5 * MINUTE + 1000);
+        await engine.evaluateSchedules(INSTALL);
+        expect(centralFired).toEqual([
+            expect.objectContaining({ automationId: "central-1", triggerId: "trigdoor", depth: 0 })
+        ]);
+        await engine.evaluateSchedules(INSTALL);
+        later(MINUTE);
+        await engine.evaluateSchedules(INSTALL);
+        // Still held, but already handed over: not handed again while it holds.
+        expect(centralFired).toHaveLength(1);
+        expect(store.runsOf("moved")).toEqual([]);
+    });
+
+    it("hands a held firing over again after a failed hand-over, and once after a restart", async () => {
+        await reads(readout("door", "contact", "off", { door: "closed" }));
+        automation(
+            "moved",
+            {
+                triggers: [
+                    {
+                        id: "trigdoor",
+                        kind: "change",
+                        deviceId: "door",
+                        attribute: "door",
+                        from: "closed",
+                        to: "open",
+                        forMinutes: 5
+                    }
+                ],
+                actions: []
+            },
+            { central: CENTRAL }
+        );
+        await reads(readout("door", "contact", "off", { door: "open" }));
+        later(5 * MINUTE + 1000);
+        centralFails = 1;
+        await engine.evaluateSchedules(INSTALL);
+        expect(centralFired).toEqual([]);
+        await engine.evaluateSchedules(INSTALL);
+        await engine.evaluateSchedules(INSTALL);
+        expect(centralFired).toHaveLength(1);
+        // A new process remembers nothing: one more hand-over, same key, which
+        // the central engine dedupes.
+        await boot().evaluateSchedules(INSTALL);
+        expect(centralFired).toHaveLength(2);
+        expect(new Set(centralFired.map((each) => each.key)).size).toBe(1);
+    });
+
+    it("never holds back a second Run now: each press is its own firing", async () => {
+        const record = automation("moved", { triggers: [], actions: [] }, { central: CENTRAL });
+        await engine.runNow(record, "user-1", "press-1");
+        await engine.runNow(record, "user-1", "press-2");
+        expect(centralFired.map((each) => each.key)).toEqual(["manual:press-1", "manual:press-2"]);
+    });
+
+    it("fires its time of day once, as the central automation", async () => {
+        automation(
+            "moved",
+            { triggers: [{ id: "trigtime", kind: "time", at: "07:00", days: [3] }], actions: [] },
+            { central: CENTRAL }
+        );
+        at("2026-09-30T07:00:20.000Z");
+        await engine.evaluateSchedules(INSTALL);
+        await boot().evaluateSchedules(INSTALL);
+        expect(new Set(centralFired.map((each) => `${each.triggerId}:${each.key}`)).size).toBe(1);
+        expect(store.runsOf("moved")).toEqual([]);
+    });
+
+    it("Run now on a moved automation starts its central twin", async () => {
+        const record = automation(
+            "moved",
+            {},
+            { central: { automationId: "central-1", legacyId: "moved" } }
+        );
+        expect(await engine.runNow(record, "owner-1", "k1")).toBe(true);
+        expect(centralFired).toEqual([
+            expect.objectContaining({
+                automationId: "central-1",
+                key: "manual:k1",
+                triggerId: "trigmanual"
+            })
+        ]);
+        expect(store.runsOf("moved")).toEqual([]);
+    });
+
+    it("a run that was already waiting before the move still finishes here", async () => {
+        devices.set("plug", readout("plug", "outlet", "off"));
+        const record = automation("old", {
+            actions: [
+                { id: "stepwait", kind: "delay", seconds: 60 },
+                { id: "stepon", kind: "device", deviceId: "plug", do: "turn-on" }
+            ]
+        });
+        await engine.runNow(record, "owner-1", "k1");
+        await engine.drain();
+        expect(store.runsOf("old")[0]?.status).toBe("waiting");
+        // The move: the row now answers as its central twin.
+        store.automations.set("old", {
+            ...record,
+            central: { automationId: "central-1", legacyId: "old" }
+        });
+        later(61_000);
+        await engine.drain();
+        expect(store.runsOf("old")[0]?.status).toBe("succeeded");
+        expect(acted).toEqual([{ deviceId: "plug", action: "turn-on" }]);
+        expect(centralFired).toEqual([]);
+    });
+});
+
+describe("a camera privacy step", () => {
+    const ROOM = "room:0192f2a4-6c1e-7c3a-9a40-bbbbbbbbbbbb";
+
+    beforeEach(() => {
+        automation("night", {
+            triggers: [{ id: "trigtime", kind: "time", at: "07:00", days: [1, 2, 3, 4, 5] }],
+            actions: [
+                { id: "stepcam", kind: "privacy", target: ROOM, on: true },
+                { id: "stepnote", kind: "notify", message: "private" }
+            ]
+        });
+        at("2026-09-30T07:00:20.000Z");
+    });
+
+    it("switches the target and carries on", async () => {
+        await engine.evaluateSchedules(INSTALL);
+        await engine.drain();
+        expect(privacyCalls).toEqual([{ target: ROOM, on: true }]);
+        expect(notified).toEqual(["private"]);
+        expect(store.runsOf("night")[0]?.status).toBe("succeeded");
+    });
+
+    it("fails when a camera refused, and runs nothing after it", async () => {
+        privacyAnswer = [{}, { failure: "password" }];
+        await engine.evaluateSchedules(INSTALL);
+        await engine.drain();
+        expect(notified).toEqual([]);
+        expect(store.runsOf("night")[0]?.status).toBe("failed");
+    });
+
+    it("is refused once the owner may no longer control the cameras", async () => {
+        mayOperate = false;
+        await engine.evaluateSchedules(INSTALL);
+        await engine.drain();
+        expect(privacyCalls).toEqual([]);
+    });
+
+    it("refuses a target that is not one", () => {
+        const parsed = auto.actionSchema.safeParse({
+            id: "stepcam",
+            kind: "privacy",
+            target: "room:1",
+            on: true
+        });
+        expect(parsed.success).toBe(false);
+        const definition = {
+            ...auto.blankDefinition("UTC"),
+            actions: [{ id: "stepcam", kind: "privacy" as const, target: ROOM, on: true }]
+        };
+        expect(auto.actsOnDevices(definition)).toBe(true);
     });
 });

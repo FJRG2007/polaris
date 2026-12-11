@@ -10,7 +10,8 @@
  * most deployments actually reach for keep their own entries below.
  */
 
-import { SEEDED_MODEL_INTEGRATIONS, type FreeTier } from "@/lib/integrations/model-providers";
+import { SEEDED_SPEECH_INTEGRATIONS } from "@/lib/integrations/speech-providers";
+import type { FreeTier } from "@/lib/integrations/model-providers";
 
 export type { FreeTier } from "@/lib/integrations/model-providers";
 
@@ -23,12 +24,7 @@ export type { FreeTier } from "@/lib/integrations/model-providers";
  * server at Steam.
  */
 export type IntegrationCategory =
-    | "Security"
-    | "OAuth apps"
-    | "Networking"
-    | "Games"
-    | "Chat"
-    | "Models";
+    "Security" | "OAuth apps" | "Networking" | "Games" | "Chat" | "Translation" | "Models";
 
 /** The order the screen shows them in, and the line under each heading. Security
  *  first because it is the one group that is about refusing things rather than
@@ -55,7 +51,9 @@ export const INTEGRATION_CATEGORIES: ReadonlyArray<{ name: IntegrationCategory; 
         hint: "The stores and accounts a game server needs to install, update and let people in."
     },
     // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
-    { name: "Chat", hint: "What conversations and calls here can reach." }
+    { name: "Chat", hint: "What conversations and calls here can reach." },
+    // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+    { name: "Translation", hint: "The services the Translate app can send text to." }
 ];
 
 /**
@@ -68,6 +66,8 @@ export const INTEGRATION_CATEGORIES: ReadonlyArray<{ name: IntegrationCategory; 
  * to match up by eye.
  */
 export type IntegrationSetupValue =
+    | "appName"
+    | "appDescription"
     | "redirectUri"
     | "homeUrl"
     | "privacyUrl"
@@ -318,7 +318,7 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
                 label: "Fill in the consent screen",
                 url: "https://console.cloud.google.com/auth/branding",
                 help: "Google refuses to create a client until this exists. Audience: External, unless everybody here is in the same Workspace. Name the app exactly Polaris - verification compares it against the name on the home page - and give it these three URLs and the logo.",
-                values: ["homeUrl", "privacyUrl", "termsUrl", "logoUrl"]
+                values: ["appName", "homeUrl", "privacyUrl", "termsUrl", "logoUrl"]
             },
             {
                 // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
@@ -466,7 +466,7 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
                 // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
                 label: "Create a client, and register the redirect URI on it",
                 url: "https://dev.epicgames.com/portal",
-                help: "Product settings -> Clients -> New client. Policy type Custom with 'User required' ticked, which is what a client that signs a person in needs; leave every feature disabled, since Polaris only reads who authorized. Paste this into its redirect URLs.",
+                help: "Product settings -> Clients -> New client. Policy type Custom with 'User required' checked, which is what a client that signs a person in needs; leave every feature disabled, since Polaris only reads who authorized. Paste this into its redirect URLs.",
                 values: ["redirectUri"]
             },
             {
@@ -474,7 +474,7 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
                 label: "Create the application and link the client to it",
                 url: "https://dev.epicgames.com/portal",
                 help: "Product settings -> Epic Account Services. Brand settings take the name, the 128x128 logo and these URLs; Permissions needs only Basic Profile, which is always on; Linked clients has to name the client you just made, or the two never meet.",
-                values: ["homeUrl", "privacyUrl", "logoUrl"]
+                values: ["appName", "homeUrl", "privacyUrl", "logoUrl"]
             },
             {
                 // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
@@ -542,7 +542,8 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
                 // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
                 label: "Create an application",
                 url: "https://discord.com/developers/applications",
-                help: "New Application, then a name. Nothing else on the first screen matters here - Polaris does not use a bot, and a bot connected for the inbox is a different application from this one."
+                help: "New Application, then a name. Nothing else on the first screen matters here - Polaris does not use a bot, and a bot connected as a channel is a different application from this one.",
+                values: ["appName"]
             },
             {
                 // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
@@ -569,21 +570,21 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         summary: "Let people show what they are listening to, and listen along with each other.",
         description:
             // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
-            "Create an app in Spotify's developer dashboard and everyone here gets a Connect button for their own Spotify. Beside their name, people who share it then see the song they are playing, and can press Listen along to hear it on their own Spotify. Spotify only lets an app control playback for a Premium account, so Listen along says so to anybody without one; showing the song works for everybody. Spotify also requires a secure (https) address for this Polaris, and keeps an app in development mode unless it is approved: in that mode the app's owner needs Premium and only the accounts added under User Management - five at most - can link.",
+            "Create an app in Spotify's developer dashboard and everyone here gets a Connect button for their own Spotify. Beside their name, people who share it then see the song they are playing, and can press Listen along to hear it on their own Spotify. Spotify only lets an app control playback for a Premium account, so Listen along says so to anybody without one; showing the song works for everybody. Spotify also requires a secure (https) address for this Polaris, and keeps an app in development mode unless it is approved: in that mode the app's owner needs Premium and only the accounts added under User Management - five at most - can link. Past that, Last.fm shows the song for everybody with no limit.",
         docsUrl: "https://developer.spotify.com/documentation/web-api/concepts/apps",
         setupLinks: [
             {
                 // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
                 label: "Create an app",
                 url: "https://developer.spotify.com/dashboard/create",
-                help: "Any name and description. Paste the redirect URI below into Redirect URIs, and tick Web API where it asks which APIs the app uses.",
-                values: ["redirectUri", "homeUrl"]
+                help: "Copy each value below into the field of the same name - the home page URL goes in Website - and check Web API where it asks which APIs the app uses.",
+                values: ["appName", "appDescription", "homeUrl", "redirectUri"]
             },
             {
                 // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
                 label: "Add the people who will link",
                 url: "https://developer.spotify.com/dashboard",
-                help: "The app -> Settings -> User Management: each person's name and the address of their Spotify account. In development mode nobody else can link, and they are told so by Spotify rather than by Polaris."
+                help: "The app -> Settings -> User Management: each person's name and the address of their Spotify account. There is no way around this list for most deployments: Spotify only lifts it (extended quota) for registered businesses with at least 250,000 monthly users, applied for from the app's Quota extension Request tab. Anybody not on it is refused by Spotify rather than by Polaris."
             },
             {
                 // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
@@ -595,6 +596,28 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         requiresApiKey: true,
         apiKeyLabel: "Client secret",
         apiKeyHelp: "On the app's Basic Information page, under View client secret."
+    },
+    {
+        slug: "lastfm",
+        name: "Last.fm",
+        category: "Chat",
+        summary: "Show what people are listening to, for everybody, through Last.fm.",
+        description:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "Paste a Last.fm API key and anyone here can type their Last.fm username under Connected accounts. Beside their name, people who share it then see the song they are scrobbling - from Spotify or any other player connected to Last.fm. Unlike a Spotify app, it has no five-person limit and needs no Premium. Listen along opens the song in Spotify from the beginning rather than in step.",
+        docsUrl: "https://www.last.fm/api/show/user.getRecentTracks",
+        setupLinks: [
+            {
+                // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+                label: "Create an API account",
+                url: "https://www.last.fm/api/account/create",
+                help: "Any application name and description; the callback URL can stay empty. Last.fm shows the API key straight after."
+            }
+        ],
+        requiresApiKey: true,
+        apiKeyLabel: "API key",
+        apiKeyHelp:
+            "The API key Last.fm shows for the application. The shared secret is not needed."
     },
     {
         slug: "krisp",
@@ -618,13 +641,40 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         apiKeyHelp: "Whatever the filter authenticates with. Leave blank if yours needs none."
     },
     {
+        slug: "apple-push",
+        name: "Apple push",
+        category: "Chat",
+        summary: "Ring iPhones like a phone call, with the app closed.",
+        description:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "Calls already ring on Android with the app closed, and on an iPhone while the app is open. With the app closed, iOS only wakes it for a push sent through Apple, which needs a key from a paid Apple Developer account. Paste it here and a call to anybody with the iPhone app rings it like a phone call: the system's own call screen, over the lock screen, with Answer and Decline.",
+        docsUrl: "https://developer.apple.com/documentation/pushkit",
+        setupLinks: [
+            {
+                // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+                label: "Create the key",
+                url: "https://developer.apple.com/account/resources/authkeys/list",
+                help: "Certificates, Identifiers & Profiles > Keys > +, with Apple Push Notifications service (APNs) checked. Note its Key ID and download the .p8 file."
+            },
+            {
+                // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+                label: "Find your Team ID",
+                url: "https://developer.apple.com/account",
+                help: "Shown under Membership details in your Apple Developer account."
+            }
+        ],
+        requiresApiKey: true,
+        apiKeyLabel: "Key file (.p8)",
+        apiKeyHelp: "The whole .p8 file as downloaded, first and last lines included. Apple lets you download it once."
+    },
+    {
         slug: "tenor",
         name: "Tenor",
         category: "Chat",
         summary: "Search GIFs and stickers from the chat composer.",
         description:
             // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
-            "Adds a GIF and sticker search to the picker in Chat. Without it the picker still works - emoji, the pictures each person has kept, and anything sent by pasting its address - and only the search tab is missing. A chosen GIF is fetched once and stored here like any other attachment, so a conversation never asks Tenor for anything and nobody is told who read what.",
+            "Adds a GIF and sticker search to the picker in Chat. Without it the picker still works - emoji, the images each person has kept, and anything sent by pasting its address - and only the search tab is missing. A chosen GIF is fetched once and stored here like any other attachment, so a conversation never asks Tenor for anything and nobody is told who read what.",
         docsUrl: "https://developers.google.com/tenor/guides/quickstart",
         setupLinks: [
             {
@@ -637,6 +687,27 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         requiresApiKey: true,
         apiKeyLabel: "API key",
         apiKeyHelp: "A Google Cloud API key with the Tenor API enabled on its project."
+    },
+    {
+        slug: "myinstants",
+        name: "MyInstants",
+        category: "Chat",
+        summary: "A higher search allowance for the soundboard's MyInstants tab.",
+        description:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "The soundboard's MyInstants search works without a key, on an allowance of 100 searches a day for this server. A key raises it to 100 an hour. Searches go from this server, never from a browser, and a chosen sound is stored here like any upload.",
+        docsUrl: "https://www.myinstants.com/api/v1/",
+        setupLinks: [
+            {
+                // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+                label: "Ask for a key",
+                url: "https://www.myinstants.com/api/v1/",
+                help: "MyInstants hands out production keys on request; the API page says how to ask."
+            }
+        ],
+        requiresApiKey: true,
+        apiKeyLabel: "API key",
+        apiKeyHelp: "The production key MyInstants sent you."
     },
     {
         slug: "giphy",
@@ -658,6 +729,35 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         requiresApiKey: true,
         apiKeyLabel: "API key",
         apiKeyHelp: "The API key from your Giphy app, not the SDK key from a client-side example."
+    },
+    {
+        // Configured by its own dialog (provider, key, test tile) and read by
+        // lib/map-imagery.ts; the providers and their terms are in lib/map-layers.ts.
+        slug: "satellite-imagery",
+        name: "Satellite imagery",
+        category: "Chat",
+        summary: "Sharper satellite and hybrid maps for shared locations.",
+        description:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "Shared locations use free Sentinel-2 imagery, which turns soft at street level. With a MapTiler or Esri key the satellite and hybrid maps stay sharp much closer in. Tiles still come through Polaris, so the provider never sees who is looking or where, and the key never reaches a browser.",
+        docsUrl: "https://docs.maptiler.com/cloud/api/tiles/",
+        setupLinks: [
+            {
+                // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+                label: "Create a MapTiler key",
+                url: "https://cloud.maptiler.com/account/keys/",
+                help: "The free plan is enough for a small team, and asks for the MapTiler logo beside the map. Leave the key without allowed origins: tiles are requested by this server, not by a browser."
+            },
+            {
+                // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+                label: "Or create an ArcGIS API key",
+                url: "https://developers.arcgis.com/documentation/security-and-authentication/api-key-authentication/tutorials/create-an-api-key/",
+                help: "An ArcGIS Location Platform account, and an API key with the basemaps privilege. The first 2 million tiles a month are free."
+            }
+        ],
+        requiresApiKey: true,
+        apiKeyLabel: "API key",
+        apiKeyHelp: "Checked with a test tile before it is saved. Stored encrypted."
     },
     {
         slug: "cloudflare",
@@ -693,6 +793,28 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         apiKeyLabel: "Authtoken"
     },
     {
+        slug: "tailscale",
+        name: "Tailscale",
+        category: "Networking",
+        summary: "Sign Polaris in to your tailnet with an auth key instead of a link.",
+        description:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "Remote access through Tailscale signs in with a link you open. Save an auth key here and Polaris signs in with it instead, with nothing to open.",
+        docsUrl: "https://tailscale.com/kb/1085/auth-keys",
+        setupLinks: [
+            {
+                // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+                label: "Generate an auth key",
+                url: "https://login.tailscale.com/admin/settings/keys"
+            }
+        ],
+        requiresApiKey: true,
+        apiKeyLabel: "Auth key",
+        apiKeyHelp:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "Starts with tskey-auth-. A reusable key keeps working if Polaris has to sign in again."
+    },
+    {
         slug: "duckdns",
         name: "DuckDNS",
         category: "Networking",
@@ -717,17 +839,17 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on Claude models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your Anthropic account so agents can run on Claude. Polaris hands the key to a run over an authenticated call and never writes a copy into your repositories, so rotating it here takes effect everywhere at once. Usage is billed by Anthropic directly.",
         docsUrl: "https://docs.claude.com/en/api/overview",
         setupLinks: [
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             { label: "Create an API key", url: "https://console.anthropic.com/settings/keys" }
         ],
         requiresApiKey: true,
         apiKeyLabel: "API key",
         apiKeyHelp: "Starts with sk-ant-. Needs no particular scope.",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "Claude (Anthropic)", slug: "anthropic/claude-opus" }
     },
     {
@@ -736,15 +858,15 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on GPT models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your OpenAI account so agents can run on GPT models. The key is held here and handed to a run over an authenticated call, never copied into your repositories. Usage is billed by OpenAI directly.",
         docsUrl: "https://platform.openai.com/docs/api-reference",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://platform.openai.com/api-keys" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
         apiKeyHelp: "A project key works. Give it access to the models you want agents to use.",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "GPT (OpenAI)", slug: "openai/gpt-luna" }
     },
     {
@@ -753,15 +875,15 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on Gemini models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects Google AI Studio so agents can run on Gemini. The key is held here and handed to a run over an authenticated call, never copied into your repositories. Usage is billed by Google directly.",
         docsUrl: "https://ai.google.dev/gemini-api/docs",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://aistudio.google.com/apikey" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
         apiKeyHelp: "From AI Studio, not a Google Cloud service account.",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "Gemini (Google)", slug: "google/gemini-3.1-flash-lite" },
         freeTier: {
             kind: "free",
@@ -774,14 +896,14 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on Grok models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your xAI account so agents can run on Grok. The key is held here and handed to a run over an authenticated call, never copied into your repositories. Usage is billed by xAI directly.",
         docsUrl: "https://docs.x.ai/",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://console.x.ai/" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "Grok (xAI)", slug: "xai/grok" }
     },
     {
@@ -790,14 +912,14 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on DeepSeek models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your DeepSeek account so agents can run on its coding and reasoning models, which cost a fraction of the frontier ones. The key is held here and handed to a run over an authenticated call, never copied into your repositories.",
         docsUrl: "https://api-docs.deepseek.com/",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://platform.deepseek.com/api_keys" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "DeepSeek Pro", slug: "deepseek/deepseek-pro" },
         freeTier: { kind: "trial", note: "A block of tokens on signup, with no card." }
     },
@@ -807,16 +929,16 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on Kimi models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your Moonshot AI account so agents can run on Kimi. The key is held here and handed to a run over an authenticated call, never copied into your repositories. Usage is billed by Moonshot directly.",
         docsUrl: "https://platform.moonshot.ai/docs",
         setupLinks: [
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             { label: "Create an API key", url: "https://platform.moonshot.ai/console/api-keys" }
         ],
         requiresApiKey: true,
         apiKeyLabel: "API key",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "Kimi K3 (Moonshot AI)", slug: "moonshotai/kimi-k3" }
     },
     {
@@ -825,14 +947,14 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Open models, answered in a fraction of the time.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your Groq account so agents can run on the open models it serves (GPT OSS, Qwen, Llama) at speeds no other provider matches. Good for the runs where waiting costs more than the tokens do. Usage is billed by Groq directly.",
         docsUrl: "https://console.groq.com/docs/overview",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://console.groq.com/keys" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "GPT OSS 120B (Groq)", slug: "groq/openai/gpt-oss-120b" },
         freeTier: {
             kind: "free",
@@ -845,14 +967,14 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Open models on wafer-scale hardware.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your Cerebras account so agents can run on the open models it serves (GLM, GPT OSS, Gemma). Like Groq, it trades the frontier models for speed. Usage is billed by Cerebras directly.",
         docsUrl: "https://inference-docs.cerebras.ai/",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://cloud.cerebras.ai/platform/" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "GLM 4.7 (Cerebras)", slug: "cerebras/zai-glm-4.7" },
         freeTier: { kind: "free", note: "A daily token allowance with no card." }
     },
@@ -862,15 +984,15 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "One key for models from many providers.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Routes agent runs through OpenRouter, which serves models from several providers behind one credential. Useful when you want a model Polaris has no direct integration for, or one key instead of several. Usage is billed by OpenRouter directly.",
         docsUrl: "https://openrouter.ai/docs",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://openrouter.ai/settings/keys" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
         apiKeyHelp: "Starts with sk-or-. Set a spend limit on it if you want a ceiling.",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "MiniMax M2.5 (OpenRouter)", slug: "openrouter/minimax-m2.5" },
         freeTier: {
             kind: "free",
@@ -883,21 +1005,69 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents through an OpenAI-compatible gateway.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Points agent runs at an OpenAI-compatible endpoint instead of a provider key, so a run reuses whatever coding-agent subscription is already behind it rather than metering a second one. The endpoint has to be reachable from wherever runs happen: a loopback address works for runs on this box and not for runs on GitHub-hosted machines.",
         docsUrl: "https://github.com/FJRG2007/enigma",
         requiresApiKey: true,
         apiKeyLabel: "Token",
         apiKeyHelp:
             "Whatever the endpoint expects. Leave it blank if it accepts unauthenticated calls from this network.",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "Your gateway's model", slug: "openai-compatible/byok" }
     },
 
-    // The rest of the model providers, from the table that also decides what a
-    // run is handed and where a pasted key is checked. Last, so the nine above
-    // stay at the top of the picker where they are looked for.
-    ...SEEDED_MODEL_INTEGRATIONS
+    // Text translation for the Translate app, billed per character by the
+    // provider. Every request goes through the paid-request gate
+    // (`provider-pause.ts`), see `deepl.ts` and `google-translate.ts`.
+    {
+        slug: "deepl",
+        name: "DeepL", // i18n-ignore a product's own name
+        category: "Translation",
+        // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+        summary: "Translate text with DeepL.",
+        description:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "Lets the Translate app send text to DeepL with your key. Free and Pro keys both work. The key stays on this server; usage is billed by DeepL.",
+        docsUrl: "https://developers.deepl.com/docs/getting-started/intro",
+        setupLinks: [
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            { label: "Get your API key", url: "https://www.deepl.com/your-account/keys" }
+        ],
+        requiresApiKey: true,
+        // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+        apiKeyLabel: "Authentication key",
+        apiKeyHelp:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "From your DeepL account -> API keys. A key ending in :fx is a Free key."
+    },
+    {
+        slug: "google-translate",
+        name: "Google Cloud Translation", // i18n-ignore a product's own name
+        category: "Translation",
+        // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+        summary: "Translate text with Google Cloud Translation.",
+        description:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "Lets the Translate app send text to Google Cloud Translation with your API key. The key stays on this server; usage is billed by Google Cloud.",
+        docsUrl: "https://docs.cloud.google.com/translate/docs/basic/translating-text",
+        setupLinks: [
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            { label: "Create an API key", url: "https://console.cloud.google.com/apis/credentials" }
+        ],
+        requiresApiKey: true,
+        // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+        apiKeyLabel: "API key",
+        apiKeyHelp:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "Enable the Cloud Translation API on the project, then restrict the key to it."
+    },
+
+    // The rest of the model providers are not here: they are rows in the stored
+    // catalog (`provider-catalog.ts`), thousands of them, and this module ships
+    // to the browser. Screens page through them on the server.
+
+    // Keys that only turn speech into text, for Polar's dictation.
+    ...SEEDED_SPEECH_INTEGRATIONS
 ];
 
 /** Look up a catalog entry by slug. */
@@ -905,10 +1075,15 @@ export function findIntegration(slug: string): IntegrationCatalogEntry | undefin
     return INTEGRATIONS.find((entry) => entry.slug === slug);
 }
 
-/** The model providers agents run on. Their own screen, because they are a
- *  different job from connecting a service and there are more of them than of
- *  everything else put together. */
+/** The hand-written model providers. The rest of the catalog is stored, and
+ *  read on the server (`provider-catalog-snapshot.ts`). */
 export const MODEL_INTEGRATIONS = INTEGRATIONS.filter((entry) => entry.category === "Models");
+
+/** What a hand-written model provider is called, for a client component. Any
+ *  other provider's name is sent by the server with the row that needs it. */
+export function modelProviderName(slug: string): string {
+    return MODEL_INTEGRATIONS.find((entry) => entry.slug === slug)?.name ?? slug;
+}
 
 /** The rest of the marketplace. */
 export const SERVICE_INTEGRATIONS = INTEGRATIONS.filter((entry) => entry.category !== "Models");

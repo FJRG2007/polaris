@@ -14,22 +14,37 @@
  */
 
 import Link from "next/link";
+import { useMenuPaste } from "@/lib/context-menu/use-menu-paste";
 import type { DriveEntry, ListingFailure } from "./types";
+import { originalFolder, type TrashRow } from "./trash/trash-listing";
 import { FolderTree } from "./folder-tree";
-import { fileIconFor } from "./file-icons";
+import * as droppedItems from "@/lib/polar/dropped-items";
+import { ListingError } from "./listing-error";
 import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import { formatBytes } from "@polaris/core";
 import { searchItems } from "@polaris/core/search-text";
 import type { DriveAbilities } from "@/lib/drive-authz";
 import { keyboardIsBusy } from "@/lib/keyboard";
 import { ArchiveDialog } from "./archive-dialog";
-import { EntryThumbnail } from "./entry-thumbnail";
+import { EntryIcon, GridIcon } from "./grid-icon";
+import { ViewModeToggle } from "./view-toggle";
+import { crumbEntry } from "./crumb-entry";
+import { PhotoGrid, type PhotoGridHandle } from "./photo-grid";
+import { ViewerStepper, useSwipeToStep } from "./viewer-stepper";
+import { isMediaFolder, fileSteps, steppedFile } from "@/lib/drive-media";
+import { rememberViewMode, rememberedViewMode, type DriveViewMode } from "./view-mode";
+import { usePolarContext } from "@/components/polar/polar-state";
+import * as flying from "@polaris/ui/image-flight";
 import { useDriveInsights } from "./use-drive-insights";
 import { SelectionZipMenu } from "./selection-zip-menu";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { RelativeTime } from "@/components/relative-time";
-import { drawsItsOwnFrame, thumbnailKind } from "@/lib/drive-thumbnail-kind";
 import { matchShortcut, SHORTCUT_IDS } from "./shortcuts";
+import { pastedItems } from "./pasted-files";
+import { asFiles } from "@/components/file-picker/as-files";
+import type { PickedFile } from "@/components/file-picker/picked-file";
+import { FilePickerDialog } from "@/components/file-picker/file-picker-dialog";
 import { activityKey, prefetchListing } from "./listing-cache";
 import { startDownload, useDownloadsPending } from "@/lib/drive/downloads";
 import { useDisplayFormat } from "@/components/display-format";
@@ -38,9 +53,12 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { matchesStructured, NAME_SEARCH, parseSearch, PATH_SEARCH } from "./search-query";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { UserProfileDialog } from "@/components/user-profile-dialog";
-import { FilePreview, isViewable, type ViewerTarget } from "./file-viewer";
+import { driveByteUrl, FilePreview, isViewable, viewerKind, type ViewerTarget } from "./file-viewer";
+import { LARGEST as PRELOAD_LARGEST, preloadPicture } from "@/lib/drive/picture-cache";
+import * as targetRules from "./menu-targets";
+import { plainTap } from "@/lib/plain-tap";
 import { filesToItems, gatherDropItems, type UploadItem } from "@/lib/drop-items";
-import { ITEM_ICONS, ITEM_ICON_COLORS, iconColorClass, iconComponent } from "./item-icons";
+import { ITEM_ICONS, ITEM_ICON_COLORS, iconColorClass } from "./item-icons";
 import {
     FILE_CATEGORIES,
     categoryOfExtension,
@@ -84,10 +102,14 @@ import {
     ContextMenuSeparator,
     ContextMenuSubContent,
     ContextMenuSubTrigger,
+    isDirty,
     ShortcutHint,
     shortcutBindings,
     shortcutPressed,
-    useShortcutHint
+    shellScroller,
+    useShortcutHint,
+    useToast,
+    DateInput
 } from "@polaris/ui";
 import {
     ArrowDown,
@@ -115,9 +137,7 @@ import {
     Inbox,
     Info,
     KeyRound,
-    LayoutGrid,
     Link2,
-    List,
     Lock,
     Palette,
     Pencil,
@@ -130,13 +150,13 @@ import {
     SlidersHorizontal,
     Star,
     StickyNote,
-    TriangleAlert,
     Trash2,
     Upload,
     Users,
     X,
     type LucideIcon
 } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How many folders deep a path is; 0 for the root. Used to hide the crumbs
  *  above a folder that was shared, which lead somewhere the viewer is refused. */
@@ -145,7 +165,10 @@ function depthOf(path: string): number {
 }
 
 const SORT_KEYS = ["name", "created", "modified", "size"] as const;
-type SortKey = (typeof SORT_KEYS)[number];
+/** The bin's columns. Both dates of a binned item are the day it was deleted,
+ *  so where it came from and when it went take their places. */
+const TRASH_SORT_KEYS = ["name", "location", "deleted", "size"] as const;
+type SortKey = (typeof SORT_KEYS)[number] | (typeof TRASH_SORT_KEYS)[number];
 type SortDir = "asc" | "desc";
 
 type DriveT = NamespaceTranslator<"drive">;
@@ -317,6 +340,12 @@ function selectionTally(t: DriveT, entries: readonly DriveEntry[]): string {
  *  new empty set on every render. */
 const EMPTY_PATHS: ReadonlySet<string> = new Set();
 
+/** Ctrl+V (Cmd+V): the keys after which the browser fires its own paste event. */
+function isNativePaste(event: KeyboardEvent): boolean {
+    if (event.altKey || event.shiftKey) return false;
+    return (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v";
+}
+
 export function FilesView({
     connectionId,
     path,
@@ -354,7 +383,8 @@ export function FilesView({
     onScheduleDelete,
     onSaved,
     headerActions,
-    going
+    going,
+    trash
 }: {
     connectionId: string;
     path: string;
@@ -443,6 +473,21 @@ export function FilesView({
     onSaved?: () => void;
     /** Connection-level actions (Access, Open console) rendered in the toolbar, left of the panel. */
     headerActions?: ReactNode;
+    /**
+     * Draw the recycle bin instead of a folder: the same listing, with the bin's
+     * own actions in place of the explorer's. Entries are bin rows keyed by row
+     * id (`trashEntry`), and nothing here reaches `connectionId` - the bin spans
+     * every connection, so each row carries its own. An action is absent when the
+     * reader may not take it, and is then not offered.
+     */
+    trash?: {
+        rows: ReadonlyMap<string, TrashRow>;
+        /** The folder a row was deleted from, in the explorer. */
+        folderHref: (row: TrashRow) => string;
+        onRestore?: (entries: DriveEntry[]) => void;
+        onDeleteForever?: (entries: DriveEntry[]) => void;
+        onEmpty?: () => void;
+    };
 }) {
     // The keys in force for the toolbar's titles - the shared table's, so a key
     // moved in Keyboard shortcuts is the one a title names.
@@ -451,15 +496,25 @@ export function FilesView({
     const format = useDisplayFormat();
     const t = useTranslations("drive");
     const tc = useTranslations("common");
+    const tFiles = useTranslations("components");
+    const toast = useToast();
+    const menuPaste = useMenuPaste((title) => toast.show({ title }));
+    const inTrash = trash !== undefined;
+    const [picking, setPicking] = useState(false);
     const [query, setQuery] = useState("");
     // Search scope: the current folder only, or a recursive walk from here.
     // Recursive by default so a search finds nested items without an extra click.
-    const [searchScope, setSearchScope] = useState<"current" | "recursive">("recursive");
+    const [searchScope, setSearchScope] = useState<"current" | "recursive">(
+        trash ? "current" : "recursive"
+    );
     const [remoteEntries, setRemoteEntries] = useState<DriveEntry[] | null>(null);
     const [searching, setSearching] = useState(false);
     const [searchTruncated, setSearchTruncated] = useState(false);
-    const [sortKey, setSortKey] = useState<SortKey>("name");
-    const [sortDir, setSortDir] = useState<SortDir>("asc");
+    const [sortKey, setSortKey] = useState<SortKey>(trash ? "deleted" : "name");
+    const [sortDir, setSortDir] = useState<SortDir>(trash ? "desc" : "asc");
+    // Until somebody picks an order, each layout opens in its own: the photo
+    // view newest first, so its days read as a timeline, and the others by name.
+    const sortChosen = useRef(false);
 
     /**
      * What pressing a column means.
@@ -470,6 +525,7 @@ export function FilesView({
      * its own.
      */
     const chooseSort = (column: SortKey) => {
+        sortChosen.current = true;
         if (column === sortKey) {
             setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
             return;
@@ -493,6 +549,7 @@ export function FilesView({
     // Anchor for shift-range selection; keyboard cursor is tracked separately so a
     // shift+arrow can extend from a fixed anchor while the cursor keeps moving.
     const lastIndex = useRef<number | null>(null);
+    const lastClickWasTap = useRef(false);
     const cursorRef = useRef<number | null>(null);
     const gridRef = useRef<HTMLDivElement>(null);
     const [renaming, setRenaming] = useState<string | null>(null);
@@ -501,10 +558,15 @@ export function FilesView({
     // focus when the field appears; it claims focus once the menu has gone.
     const renameField = useDeferredFocus<HTMLInputElement>(renaming !== null);
     const [viewerTarget, setViewerTarget] = useState<ViewerTarget | null>(null);
+    // Where the open picture grew from, measured before the listing was hidden.
+    const [viewerFrom, setViewerFrom] = useState<flying.Box | null>(null);
+    const preview = useRef<HTMLDivElement>(null);
     const [showHidden, setShowHidden] = useState(false);
-    const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+    const [viewMode, setViewMode] = useState<DriveViewMode>("list");
     // Breadcrumb segment currently under a drag, highlighted as a move target.
     const [dropSegment, setDropSegment] = useState<string | null>(null);
+    // Breadcrumb segment whose folder menu is open.
+    const [crumbMenu, setCrumbMenu] = useState<string | null>(null);
     // Folder row/cell currently under a drag, highlighted as the drop target.
     const [dropFolder, setDropFolder] = useState<string | null>(null);
     // Folder picked for upload, awaiting an in-app confirmation (not the browser's).
@@ -542,9 +604,15 @@ export function FilesView({
     const insights = useDriveInsights(
         connectionId,
         path,
-        !loading && error === null && hasInsights,
+        !loading && error === null && hasInsights && !inTrash,
         listingRevision
     );
+
+    /** Where a bin row came from, as text to sort by. Empty outside the bin. */
+    function trashLocation(entry: DriveEntry): string {
+        const row = trash?.rows.get(entry.path);
+        return row ? `${row.connectionName}/${row.originalPath}` : "";
+    }
 
     /** Measured weight of a folder, or the plain size of a file. */
     function sizeLabel(entry: DriveEntry): string {
@@ -640,10 +708,77 @@ export function FilesView({
         pasteInto(path);
     }
 
+    /**
+     * Hold items for a paste. Their names go on the system clipboard too, the way
+     * a desktop file manager does it: a paste uploads whatever files the system
+     * clipboard holds, so a screenshot taken before this copy must not win over it.
+     */
+    function holdInClipboard(items: DriveEntry[], mode: "copy" | "cut") {
+        setClipboard({ entries: items, mode });
+        explorerIsNewest.current = true;
+        // Silent: the names are a courtesy for other apps; the copy itself is Polaris's own.
+        writeClipboardText(items.map((item) => item.name).join("\n"), { silent: true }).then(
+            () => {
+                explorerIsNewest.current = false;
+            },
+            () => undefined
+        );
+    }
+
+    /**
+     * Files chosen in the picker, into the open folder. One already on this
+     * storage is copied by the server, the way a paste is; anything else - another
+     * storage, an address - is fetched and uploaded like a file off the machine.
+     */
+    async function uploadPicked(picked: PickedFile[]) {
+        const here = picked.flatMap((one) =>
+            one.kind === "drive" && one.connectionId === connectionId ? [one] : []
+        );
+        if (here.length > 0) {
+            const now = new Date().toISOString();
+            onCopy(
+                here.map((one) => ({
+                    name: one.name,
+                    path: one.path,
+                    kind: "file",
+                    size: String(one.size),
+                    modifiedAt: now,
+                    createdAt: now
+                })),
+                path
+            );
+        }
+        const elsewhere = picked.filter(
+            (one) => one.kind !== "drive" || one.connectionId !== connectionId
+        );
+        if (elsewhere.length === 0) return;
+        const { files, failed } = await asFiles(elsewhere, {
+            unreachable: tFiles("files.fetchFailed")
+        });
+        for (const said of failed) toast.show({ title: said });
+        if (files.length > 0) onUpload(files.map((file) => ({ file, relPath: file.name })));
+    }
+
+    // Set when the paste shortcut is the browser's own paste: the paste event that
+    // follows decides between the system clipboard's files and the explorer's.
+    const pasteFromKeys = useRef(false);
+    // Set while the explorer's copy is newer than whatever the system clipboard
+    // holds - its write was refused or is not offered here - so files found on the
+    // system clipboard are older than it. Leaving the page may change that.
+    const explorerIsNewest = useRef(false);
+    useEffect(() => {
+        function onBlur() {
+            explorerIsNewest.current = false;
+        }
+        window.addEventListener("blur", onBlur);
+        return () => window.removeEventListener("blur", onBlur);
+    }, []);
+
     function openViewer(entry: DriveEntry) {
         // The preview takes over the listing area and the details panel beside it
         // describes what is open, so the file has to be the selected one.
         setSelected(new Set([entry.path]));
+        setViewerFrom(flying.visibleBox(thumbnailFor(entry.path), flying.viewportSize()));
         setViewerTarget({
             connectionId,
             path: entry.path,
@@ -651,6 +786,34 @@ export function FilesView({
             size: entry.size,
             modifiedAt: entry.modifiedAt
         });
+    }
+
+    /** Back to the listing. A picture shrinks into its thumbnail on the way,
+     *  as a copy, because the real one goes with the preview. */
+    function closeViewer() {
+        const picture = preview.current?.querySelector<HTMLImageElement>("[data-viewer-picture]");
+        const path = viewerTarget?.path;
+        const index = path ? visible.findIndex((entry) => entry.path === path) : -1;
+        // The listing has to be back on the page before it can be scrolled to
+        // the file the preview stepped to, or its thumbnail measured.
+        const reveal = () => {
+            flushSync(() => {
+                setViewerTarget(null);
+                // A finger never picked this file, the preview did, and a pick
+                // left behind would turn the next tap into another pick.
+                if (lastClickWasTap.current) setSelected(new Set());
+            });
+            if (index >= 0) scrollCursorIntoView(index);
+        };
+        if (!path || !flying.canFly(picture) || picture.offsetWidth < 1) {
+            reveal();
+            return;
+        }
+        const at = flying.boxOf(picture);
+        const copy = flying.pictureCopy(picture.currentSrc || picture.src, at);
+        reveal();
+        const into = flying.visibleBox(thumbnailFor(path), flying.viewportSize());
+        void flying.shrinkOut(copy, at, into).then(() => copy.remove());
     }
 
     /** Share the file the preview is showing. */
@@ -674,13 +837,15 @@ export function FilesView({
 
     /** Open an item: folders navigate, archives browse, other files preview. */
     function openEntry(entry: DriveEntry) {
+        // A binned item is not where its path says; it is restored, not opened.
+        if (inTrash) return;
         if (entry.kind === "dir") router.push(href(connectionId, entry.path));
         else if (/\.(zip|rar)$/i.test(entry.name)) setArchiveTarget(entry);
         else if (isViewable(entry.name)) openViewer(entry);
         else triggerDownload(connectionId, entry);
     }
 
-    /** Windows-style row click: plain selects only this, ctrl toggles, shift extends. */
+    /** Windows-style row click: plain selects only this, ctrl toggles, shift extends. A finger opens. */
     function rowClick(event: MouseEvent, index: number, entry: DriveEntry) {
         if (renaming === entry.path) return;
         // Nothing to do to a file that is already going. Ignored rather than
@@ -688,6 +853,17 @@ export function FilesView({
         // already says so.
         if (leaving.has(entry.path)) return;
         cursorRef.current = index;
+        lastClickWasTap.current = plainTap(event);
+        if (lastClickWasTap.current) {
+            // The second tap of a double tap: the first already opened it.
+            if (event.detail > 1) return;
+            // Once something is picked a tap picks, as in any phone's file
+            // manager. The bin has nothing to open, so a tap picks there too.
+            if (selectedEntries.length > 0 || inTrash) toggleOne(entry.path);
+            else openEntry(entry);
+            lastIndex.current = index;
+            return;
+        }
         if (event.shiftKey) {
             selectRange(index);
             return;
@@ -716,22 +892,34 @@ export function FilesView({
      *  End move through the list, which is the list's own and does not move. */
     function onListKeyDown(event: KeyboardEvent) {
         if (renaming) return;
+        // A key pressed in a row's menu or a dialog opened from it is theirs, not
+        // the listing's - Enter on "Move to..." also opened the selected file.
+        if (targetRules.fromOutside(event)) return;
         const pressed = (id: string) => shortcutPressed(event, id);
         const one = selectedEntries.length === 1 ? selectedEntries[0] : undefined;
         if (pressed("drive.clearSelection") && selectedEntries.length > 0) {
             event.preventDefault();
             setSelected(new Set());
             cursorRef.current = null;
-        } else if (pressed("drive.copy") && selectedEntries.length > 0) {
+        } else if (pressed("drive.copy") && !inTrash && selectedEntries.length > 0) {
             event.preventDefault();
-            setClipboard({ entries: selectedEntries, mode: "copy" });
-        } else if (pressed("drive.cut") && selectedEntries.length > 0) {
+            holdInClipboard(selectedEntries, "copy");
+        } else if (pressed("drive.cut") && !inTrash && selectedEntries.length > 0) {
             event.preventDefault();
-            setClipboard({ entries: selectedEntries, mode: "cut" });
+            holdInClipboard(selectedEntries, "cut");
+        } else if (pressed("drive.paste") && isNativePaste(event)) {
+            // Not prevented: that would cancel the paste event, and with it any
+            // files on the system clipboard.
+            pasteFromKeys.current = true;
+            window.setTimeout(() => {
+                if (!pasteFromKeys.current) return;
+                pasteFromKeys.current = false;
+                if (clipboard) paste();
+            }, 0);
         } else if (pressed("drive.paste") && clipboard) {
             event.preventDefault();
             paste();
-        } else if (pressed("general.rename") && one) {
+        } else if (pressed("general.rename") && !inTrash && one) {
             event.preventDefault();
             startRename(one);
         } else if (pressed("drive.open") && one) {
@@ -739,7 +927,8 @@ export function FilesView({
             openEntry(one);
         } else if (pressed("drive.delete") && selectedEntries.length > 0) {
             event.preventDefault();
-            (onDelete ?? onDeletePermanent)(selectedEntries);
+            if (trash) trash.onDeleteForever?.(selectedEntries);
+            else (onDelete ?? onDeletePermanent)(selectedEntries);
         } else if (event.key === "ArrowDown") {
             event.preventDefault();
             moveCursor(viewMode === "grid" ? gridColumns() : 1, event.shiftKey);
@@ -766,12 +955,14 @@ export function FilesView({
 
     /** External file drag over the listing highlights it as an upload drop zone. */
     function onUploadDragOver(event: React.DragEvent) {
+        if (inTrash || !abilities.write) return;
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
         setDragUpload(true);
     }
 
     function onUploadDrop(event: React.DragEvent) {
+        if (inTrash || !abilities.write) return;
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
         setDragUpload(false);
@@ -816,6 +1007,21 @@ export function FilesView({
         moveDraggedTo(folder.path, source);
     }
 
+    // Escape leaves the preview, whatever kind of file it shows. Listened for on
+    // the window and in the bubbling phase, so a find bar, a field or an open
+    // dialog or menu that answers Escape itself keeps it.
+    useEffect(() => {
+        if (!viewerTarget) return;
+        function onEscape(event: globalThis.KeyboardEvent) {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            if (keyboardIsBusy(event)) return;
+            event.preventDefault();
+            closeViewer();
+        }
+        window.addEventListener("keydown", onEscape);
+        return () => window.removeEventListener("keydown", onEscape);
+    });
+
     // Create and upload shortcuts. They listen on the window so they work wherever
     // the focus sits in the explorer, and stand down whenever something else owns
     // the keyboard: a text field, an inline rename, an open dialog or menu, or the
@@ -828,7 +1034,7 @@ export function FilesView({
             const shortcut = matchShortcut(event, shortcutBindings());
             if (!shortcut) return;
             if (shortcut === "new-folder" || shortcut === "new-file") {
-                if (pending) return;
+                if (pending || !abilities.write) return;
                 event.preventDefault();
                 if (shortcut === "new-folder") onNewFolder();
                 else onNewFile();
@@ -840,13 +1046,47 @@ export function FilesView({
                 onRequestFiles(path, path.split("/").pop() ?? "");
                 return;
             }
-            if (uploading) return;
+            if (uploading || !abilities.write) return;
             event.preventDefault();
             if (shortcut === "upload-folder") void pickFolder();
-            else fileInput.current?.click();
+            else setPicking(true);
         }
         window.addEventListener("keydown", onShortcut);
         return () => window.removeEventListener("keydown", onShortcut);
+    });
+
+    // Pasting files uploads them into the open folder: a screenshot, a picture
+    // copied in a browser, files copied in the system's file manager. With none
+    // on the system clipboard, the browser's paste keys paste the explorer's own
+    // clipboard instead. Stands down where the shortcuts above do, and where the
+    // person may not write.
+    /** The background menu's Paste with nothing in the explorer's clipboard: the
+     *  upload Ctrl+V does with a copied picture. */
+    async function pastePictures() {
+        const files = await menuPaste.pictures();
+        if (files && abilities.write && !inTrash) onUpload(pastedItems(files, t("filesView.pastedImage"), new Date()));
+    }
+
+    useEffect(() => {
+        function onPaste(event: ClipboardEvent) {
+            const fromKeys = pasteFromKeys.current;
+            pasteFromKeys.current = false;
+            if (renaming || viewerTarget || pendingFolder) return;
+            if (keyboardIsBusy(event)) return;
+            const files = Array.from(event.clipboardData?.files ?? []);
+            if (files.length === 0 || (fromKeys && clipboard && explorerIsNewest.current)) {
+                if (fromKeys && clipboard) {
+                    event.preventDefault();
+                    paste();
+                }
+                return;
+            }
+            if (inTrash || !abilities.write || uploading) return;
+            event.preventDefault();
+            onUpload(pastedItems(files, t("filesView.pastedImage"), new Date()));
+        }
+        window.addEventListener("paste", onPaste);
+        return () => window.removeEventListener("paste", onPaste);
     });
 
     // Selection, rename and the open preview are tied to a specific listing; drop
@@ -969,11 +1209,14 @@ export function FilesView({
                     (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) * direction
                 );
             }
-            if (sortKey === "modified") {
+            if (sortKey === "modified" || sortKey === "deleted") {
                 return (
                     (new Date(a.modifiedAt).getTime() - new Date(b.modifiedAt).getTime()) *
                     direction
                 );
+            }
+            if (sortKey === "location") {
+                return trashLocation(a).localeCompare(trashLocation(b)) * direction;
             }
             return a.name.localeCompare(b.name) * direction;
         });
@@ -990,13 +1233,21 @@ export function FilesView({
         sortDir,
         showHidden,
         starredOnly,
-        insights
+        insights,
+        trash
     ]);
 
     /** Everything that can still be acted on: what is already being removed is
      *  drawn, so it can be seen going, but is not part of a selection. */
     const selectable = visible.filter((entry) => !leaving.has(entry.path));
     const selectedEntries = selectable.filter((entry) => selected.has(entry.path));
+    usePolarContext({
+        record: { kind: "drive folder", id: path || "/" },
+        selection:
+            selectedEntries.length > 0
+                ? selectedEntries.slice(0, 20).map((entry) => entry.name)
+                : undefined
+    });
     const allSelected = selectable.length > 0 && selectedEntries.length === selectable.length;
     // How many downloads the server has not answered yet, so the button that
     // asked for one says it is working instead of looking like it missed the
@@ -1015,7 +1266,7 @@ export function FilesView({
     const searchError = useMemo(() => parseSearch(query).error, [query]);
 
     // Items marked for a cut are shown dimmed until pasted, the way a file
-    // manager greys a cut selection so it is obvious what will move.
+    // manager grays a cut selection so it is obvious what will move.
     const cutPaths = useMemo(
         () =>
             clipboard?.mode === "cut"
@@ -1074,6 +1325,8 @@ export function FilesView({
 
     /** Drag handlers shared by list rows and grid cells: drag to move, drop onto a folder. */
     function entryDragProps(entry: DriveEntry, isRenaming: boolean) {
+        // Nothing in the bin moves by dragging; it is restored where it was.
+        if (inTrash) return {};
         // A folder is a valid drop target for the current drag unless it is the
         // dragged item itself or one of its descendants (which would be a cycle).
         const droppableFor = (source: string | null): boolean =>
@@ -1092,7 +1345,21 @@ export function FilesView({
                 dragPath.current = entry.path;
                 event.dataTransfer.setData("application/x-polaris-path", entry.path);
                 event.dataTransfer.effectAllowed = "move";
-                const carried = draggedGroup(entry.path).length;
+                const group = draggedGroup(entry.path);
+                // The files among them can also be dropped on Polar. A folder
+                // is not something Polar can read.
+                droppedItems.writeDraggedItems(
+                    event.dataTransfer,
+                    group
+                        .filter((carried) => carried.kind === "file")
+                        .map((carried) => ({
+                            kind: "drive-file" as const,
+                            connectionId,
+                            path: carried.path,
+                            title: carried.name.slice(0, 255) || undefined
+                        }))
+                );
+                const carried = group.length;
                 if (carried > 1)
                     showCountDragImage(event, t("filesView.dragCount", { count: carried }));
             },
@@ -1126,7 +1393,7 @@ export function FilesView({
      * pointer was never on.
      */
     function menuTargets(entry: DriveEntry): DriveEntry[] {
-        return selected.has(entry.path) && selectedEntries.length > 1 ? selectedEntries : [entry];
+        return targetRules.menuTargets(selected, selectedEntries, entry);
     }
 
     /**
@@ -1150,13 +1417,84 @@ export function FilesView({
         if (clipboard.mode === "cut") setClipboard(null);
     }
 
+    /** The bin's row menu: put it back, see where it was, or delete it for good. */
+    function trashMenu(entry: DriveEntry) {
+        const targets = menuTargets(entry);
+        const label =
+            targets.length > 1
+                ? t("filesView.menu.itemsSelected", { count: targets.length })
+                : entry.name;
+        const row = targets.length === 1 ? trash?.rows.get(entry.path) : undefined;
+        return (
+            <ContextMenuContent onCloseAutoFocus={keepFocusOnClose}>
+                <ContextMenuLabel title={label}>{label}</ContextMenuLabel>
+                {trash?.onRestore ? (
+                    <ContextMenuItem onSelect={() => trash.onRestore?.(targets)}>
+                        <RotateCcw className="size-4" />
+                        {t("trash.restore")}
+                    </ContextMenuItem>
+                ) : null}
+                {row && trash ? (
+                    <ContextMenuItem asChild>
+                        <Link href={trash.folderHref(row)}>
+                            <FolderInput className="size-4" />
+                            {t("trash.openOriginalFolder")}
+                        </Link>
+                    </ContextMenuItem>
+                ) : null}
+                {trash?.onDeleteForever ? (
+                    <>
+                        <ContextMenuSeparator />
+                        <ContextMenuItem
+                            variant="danger"
+                            onSelect={() => trash.onDeleteForever?.(targets)}
+                        >
+                            <Trash2 className="size-4" />
+                            {t("trash.deleteForever")}
+                        </ContextMenuItem>
+                    </>
+                ) : null}
+            </ContextMenuContent>
+        );
+    }
+
+    /** Where a bin row was deleted from, linking to that folder. */
+    function trashLocationCell(entry: DriveEntry): ReactNode {
+        const row = trash?.rows.get(entry.path);
+        if (!row || !trash) return null;
+        const folder = originalFolder(row);
+        return (
+            <Link
+                href={trash.folderHref(row)}
+                draggable={false}
+                onClick={(event) => event.stopPropagation()}
+                title={`${row.connectionName}/${row.originalPath}`}
+                className="block truncate hover:text-primary hover:underline"
+            >
+                {row.connectionName} / {folder || t("trash.root")}
+            </Link>
+        );
+    }
+
+    /** Where an entry's picture comes from: a bin row's file sits in the bin
+     *  folder of its own connection. */
+    function thumbSource(entry: DriveEntry): { connectionId: string; path: string } {
+        const row = trash?.rows.get(entry.path);
+        return row
+            ? { connectionId: row.connectionId, path: row.trashPath }
+            : { connectionId, path: entry.path };
+    }
+
     /** The right-click menu for an entry, shared by the list and grid views. It
      *  covers the whole selection when the entry belongs to one, so the items that
      *  only make sense for a single thing (open, rename, notes, details) drop out.
      *  Rename puts an input where the name was, so the menu leaves focus there
      *  instead of taking it back and blurring the field away. */
-    function entryMenu(entry: DriveEntry) {
-        const targets = menuTargets(entry);
+    function entryMenu(entry: DriveEntry, alone = false) {
+        if (trash) return trashMenu(entry);
+        // `alone`: the menu of a breadcrumb segment, which is about that folder
+        // and never the selection in the listing below it.
+        const targets = alone ? [entry] : menuTargets(entry);
         const many = targets.length > 1;
         const label = many
             ? t("filesView.menu.itemsSelected", { count: targets.length })
@@ -1227,7 +1565,8 @@ export function FilesView({
                         ) : null}
                     </>
                 )}
-                {many || !abilities.write ? null : (
+                {/* Renaming happens in the row, and a segment has none. */}
+                {many || alone || !abilities.write ? null : (
                     <ContextMenuItem onSelect={() => startRename(entry)}>
                         <Pencil className="size-4" />
                         {t("filesView.menu.rename")}
@@ -1235,14 +1574,14 @@ export function FilesView({
                         <ShortcutHint id="general.rename" />
                     </ContextMenuItem>
                 )}
-                <ContextMenuItem onSelect={() => setClipboard({ entries: targets, mode: "copy" })}>
+                <ContextMenuItem onSelect={() => holdInClipboard(targets, "copy")}>
                     <Copy className="size-4" />
                     {many
                         ? t("filesView.menu.copyMany", { count: targets.length })
                         : t("filesView.menu.copy")}
                     <ShortcutHint id="drive.copy" />
                 </ContextMenuItem>
-                <ContextMenuItem onSelect={() => setClipboard({ entries: targets, mode: "cut" })}>
+                <ContextMenuItem onSelect={() => holdInClipboard(targets, "cut")}>
                     <Scissors className="size-4" />
                     {many
                         ? t("filesView.menu.cutMany", { count: targets.length })
@@ -1267,7 +1606,7 @@ export function FilesView({
                 ) : null}
                 <ContextMenuItem
                     onSelect={() =>
-                        void navigator.clipboard.writeText(
+                        void writeClipboardText(
                             targets.map((item) => item.path).join("\n")
                         )
                     }
@@ -1350,7 +1689,7 @@ export function FilesView({
                             </ContextMenuSubTrigger>
                             <ContextMenuSubContent>
                                 {onDelete ? (
-                                    <ContextMenuItem onSelect={() => onDelete(targets)}>
+                                    <ContextMenuItem variant="danger" onSelect={() => onDelete(targets)}>
                                         <Trash2 className="size-4" />
                                         {t("filesView.menu.trash")}
                                         <ShortcutHint id="drive.delete" />
@@ -1364,9 +1703,7 @@ export function FilesView({
                                     {onDelete
                                         ? t("filesView.menu.deletePermanently")
                                         : t("filesView.menu.delete")}
-                                    {onDelete ? null : (
-                                        <ShortcutHint id="drive.delete" />
-                                    )}
+                                    {onDelete ? null : <ShortcutHint id="drive.delete" />}
                                 </ContextMenuItem>
                                 {!many && entry.kind === "dir" ? (
                                     <>
@@ -1410,7 +1747,7 @@ export function FilesView({
     const singleSelectedPath =
         selectedEntries.length === 1 ? (selectedEntries[0]?.path ?? null) : null;
     useEffect(() => {
-        if (!singleSelectedPath) {
+        if (!singleSelectedPath || inTrash) {
             setActivity([]);
             return;
         }
@@ -1437,7 +1774,7 @@ export function FilesView({
                 if (!controller.signal.aborted) setActivityLoading(false);
             });
         return () => controller.abort();
-    }, [connectionId, singleSelectedPath]);
+    }, [connectionId, singleSelectedPath, inTrash]);
 
     /**
      * How far the listing has to reach for the empty space under the last file to
@@ -1452,18 +1789,20 @@ export function FilesView({
      * Measured rather than written as a fraction of the viewport, because where
      * the listing starts depends on how many lines the breadcrumb and the toolbar
      * above it wrapped onto - which changes with the window and with the path.
-     * The document position is what is measured (viewport top plus how far the
-     * page is scrolled), so the answer does not move as the page scrolls under
-     * it.
+     * The position inside the shell's scrolling area is what is measured (its
+     * top on screen plus how far that area is scrolled), so the answer does not
+     * move as the page scrolls under it.
      */
     const listingRef = useRef<HTMLDivElement>(null);
     const [listingFloor, setListingFloor] = useState(0);
     useEffect(() => {
         const measure = () => {
             const element = listingRef.current;
-            if (!element) return;
-            const top = element.getBoundingClientRect().top + window.scrollY;
-            setListingFloor(Math.max(0, Math.round(window.innerHeight - top - 16)));
+            const scroller = element ? shellScroller(element) : null;
+            if (!element || !scroller) return;
+            const top = element.getBoundingClientRect().top + scroller.scrollTop;
+            const bottom = scroller.getBoundingClientRect().bottom;
+            setListingFloor(Math.max(0, Math.round(bottom - top - 16)));
         };
         measure();
         window.addEventListener("resize", measure);
@@ -1484,8 +1823,8 @@ export function FilesView({
      * landed on the one thing that had to be instant: opening one.
      *
      * A page at a time, grown as the end of it comes into view. Not the row
-     * virtualiser the list uses, because a tile's height depends on how its name
-     * wraps and a virtualiser that guesses that wrong leaves gaps - and this is
+     * virtualizer the list uses, because a tile's height depends on how its name
+     * wraps and a virtualizer that guesses that wrong leaves gaps - and this is
      * the whole of the problem either way: what is bounded is how much exists.
      */
     const GRID_PAGE = 60;
@@ -1495,6 +1834,81 @@ export function FilesView({
         () => (viewMode === "grid" ? visible.slice(0, gridShown) : visible),
         [viewMode, visible, gridShown]
     );
+
+    /**
+     * The layout is chosen per folder: the one somebody last picked for it on
+     * this device, else the photo view for a folder that is mostly pictures and
+     * videos, else whichever of list and grid they were last using.
+     */
+    const mediaFolder = useMemo(() => !inTrash && isMediaFolder(entries), [inTrash, entries]);
+    const lastPlainView = useRef<DriveViewMode>("list");
+    const photoGrid = useRef<PhotoGridHandle>(null);
+    useEffect(() => {
+        if (loading) return;
+        const remembered = rememberedViewMode(connectionId, path);
+        setViewMode(remembered ?? (mediaFolder ? "photos" : lastPlainView.current));
+    }, [connectionId, path, loading, mediaFolder]);
+
+    useEffect(() => {
+        if (inTrash || sortChosen.current) return;
+        const photos = viewMode === "photos";
+        setSortKey(photos ? "modified" : "name");
+        setSortDir(photos ? "desc" : "asc");
+    }, [inTrash, viewMode]);
+
+    function chooseView(mode: DriveViewMode) {
+        if (mode !== "photos") lastPlainView.current = mode;
+        setViewMode(mode);
+        rememberViewMode(connectionId, path, mode);
+    }
+
+    /** Move the keyboard cursor to a listing position the photo view worked out. */
+    function moveCursorTo(index: number, extend: boolean) {
+        const start = cursorStart();
+        moveCursor(start < 0 ? (index === 0 ? 1 : -1) : index - start, extend);
+    }
+
+    /** Where the keyboard cursor is, as a position in the listing, or -1. */
+    function cursorStart(): number {
+        return (
+            cursorRef.current ??
+            lastIndex.current ??
+            (selectedEntries[0] ? visible.indexOf(selectedEntries[0]) : -1)
+        );
+    }
+
+    /** The preview's previous and next: the listing's files, in its order. */
+    function stepViewer(by: -1 | 1) {
+        const next = viewerTarget ? steppedFile(visible, viewerTarget.path, by) : null;
+        if (!next) return;
+        stepDirection.current = by;
+        const index = visible.indexOf(next);
+        cursorRef.current = index;
+        lastIndex.current = index;
+        openViewer(next);
+    }
+    const viewerSwipe = useSwipeToStep(viewerTarget?.name ?? "", stepViewer);
+
+    /** Which way the preview last stepped, so reading ahead goes that way. */
+    const stepDirection = useRef<-1 | 1>(1);
+    // The pictures a step or three away, fetched while this one is looked at,
+    // so arrowing through photos on a slow line lands on bytes already here.
+    // Three ahead in the direction of travel and one behind.
+    const viewerPath = viewerTarget?.path ?? null;
+    useEffect(() => {
+        if (!viewerPath || viewerKind(viewerPath) !== "image") return;
+        const index = visible.findIndex((entry) => entry.path === viewerPath);
+        if (index < 0) return;
+        const by = stepDirection.current;
+        for (const offset of [by, 2 * by, 3 * by, -by]) {
+            const entry = visible[index + offset];
+            if (!entry || entry.kind !== "file" || viewerKind(entry.name) !== "image") continue;
+            if (Number(entry.size) > PRELOAD_LARGEST) continue;
+            preloadPicture(
+                driveByteUrl({ connectionId, path: entry.path, name: entry.name }, true)
+            );
+        }
+    }, [viewerPath, visible, connectionId]);
 
     // A different folder, a search, or a switch away from the grid all start it
     // again: what was shown for the last set of files says nothing about this one.
@@ -1553,6 +1967,8 @@ export function FilesView({
     /** Begin a marquee when the press lands on empty space, not on a row. */
     function onMarqueeDown(event: MouseEvent) {
         if (event.button !== 0) return;
+        // A press in a row's menu arrives here too - see `fromOutside`.
+        if (targetRules.fromOutside(event)) return;
         const el = scrollRef.current;
         if (!el) return;
         // Ignore presses on the scrollbar gutter and on any row (rows handle their
@@ -1656,7 +2072,9 @@ export function FilesView({
 
     /** Bring the keyboard cursor into view in whichever layout is active. */
     function scrollCursorIntoView(index: number) {
-        if (viewMode === "grid") {
+        if (viewMode === "photos") {
+            photoGrid.current?.scrollToIndex(index);
+        } else if (viewMode === "grid") {
             (gridRef.current?.children[index] as HTMLElement | undefined)?.scrollIntoView({
                 block: "nearest"
             });
@@ -1737,13 +2155,16 @@ export function FilesView({
         else if (event.key === "Escape") setRenaming(null);
     }
 
+    const downloadLabel =
+        preparing > 0 ? t("filesView.viewer.fetching") : t("filesView.viewer.download");
+
     return (
         <>
             {viewerTarget ? (
-                <div className="flex min-w-0 flex-1 flex-col lg:pr-72">
+                <div className="flex min-w-0 flex-1 flex-col lg:pe-72">
                     <div className="mb-3 flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
-                            <Button size="sm" variant="ghost" onClick={() => setViewerTarget(null)}>
+                            <Button data-swipe-back size="sm" variant="ghost" onClick={closeViewer}>
                                 <ChevronLeft className="size-4" />
                                 {t("filesView.viewer.back")}
                             </Button>
@@ -1751,17 +2172,32 @@ export function FilesView({
                                 {viewerTarget.name}
                             </span>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                            <ViewerStepper
+                                name={viewerTarget.name}
+                                {...fileSteps(visible, viewerTarget.path)}
+                                onStep={stepViewer}
+                            />
                             {onShare ? (
-                                <Button size="sm" variant="ghost" onClick={shareViewerTarget}>
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label={t("filesView.viewer.getLink")}
+                                    title={t("filesView.viewer.getLink")}
+                                    onClick={shareViewerTarget}
+                                >
                                     <Share2 className="size-4" />
-                                    {t("filesView.viewer.getLink")}
+                                    <span className="hidden sm:inline">
+                                        {t("filesView.viewer.getLink")}
+                                    </span>
                                 </Button>
                             ) : null}
                             <Button
                                 size="sm"
                                 variant="secondary"
                                 disabled={preparing > 0}
+                                aria-label={downloadLabel}
+                                title={downloadLabel}
                                 onClick={() =>
                                     startDownload(
                                         downloadUrl(connectionId, viewerTarget.path),
@@ -1774,251 +2210,320 @@ export function FilesView({
                                 ) : (
                                     <Download className="size-4" />
                                 )}
-                                {preparing > 0
-                                    ? t("filesView.viewer.fetching")
-                                    : t("filesView.viewer.download")}
+                                <span className="hidden sm:inline">{downloadLabel}</span>
                             </Button>
                         </div>
                     </div>
-                    <div className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-lg border border-border bg-surface/40">
-                        <FilePreview target={viewerTarget} onSaved={onSaved} />
+                    <div
+                        ref={preview}
+                        {...viewerSwipe}
+                        className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-lg border border-border bg-surface/40"
+                    >
+                        <FilePreview target={viewerTarget} onSaved={onSaved} from={viewerFrom} />
                     </div>
                 </div>
             ) : null}
             <div
                 className={cn(
                     "flex min-w-0 flex-1 flex-col",
-                    selectedEntries.length === 1 && "lg:pr-72",
+                    !inTrash && selectedEntries.length === 1 && "lg:pe-72",
                     viewerTarget && "hidden"
                 )}
             >
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-muted-foreground">
-                        <Link
-                            href={href(connectionId, rootPath)}
-                            {...segmentDropProps(rootPath)}
-                            className={cn(
-                                "rounded px-1 py-0.5 hover:text-foreground",
-                                dropSegment === rootPath &&
-                                    "bg-primary/15 text-primary ring-1 ring-primary/40"
-                            )}
-                        >
-                            {/* A location of your own starts at Home. One somebody
+                {trash ? (
+                    <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                                {t("trash.trash")}
+                            </h1>
+                            <p className="text-sm text-muted-foreground">
+                                {t("trash.deletedItemsAreKeptHere")}
+                            </p>
+                        </div>
+                        {trash.onEmpty && entries.length > 0 ? (
+                            <Button
+                                size="sm"
+                                variant="danger"
+                                onClick={trash.onEmpty}
+                                disabled={pending}
+                            >
+                                <Trash2 className="size-4" />
+                                {t("trash.emptyTrash")}
+                            </Button>
+                        ) : null}
+                    </div>
+                ) : (
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-muted-foreground">
+                            {/* The crumb one up from here is where a swipe back
+                                goes on a phone (useSwipeBack). */}
+                            <Link
+                                href={href(connectionId, rootPath)}
+                                data-swipe-back={
+                                    segments.length === depthOf(rootPath) + 1 ? "" : undefined
+                                }
+                                {...segmentDropProps(rootPath)}
+                                className={cn(
+                                    "rounded px-1 py-0.5 hover:text-foreground",
+                                    dropSegment === rootPath &&
+                                        "bg-primary/15 text-primary ring-1 ring-primary/40"
+                                )}
+                            >
+                                {/* A location of your own starts at Home. One somebody
                                 shared starts at what they shared, and calling that
                                 Home would say the folder is the whole storage. */}
-                            {rootPath === ""
-                                ? t("filesView.home")
-                                : (rootPath.split("/").pop() ?? t("filesView.home"))}
-                        </Link>
-                        {segments.slice(depthOf(rootPath)).map((segment, index) => {
-                            const target = segments
-                                .slice(0, depthOf(rootPath) + index + 1)
-                                .join("/");
-                            return (
-                                <span key={target} className="flex items-center gap-1">
-                                    <ChevronRight className="size-3" />
-                                    <Link
-                                        href={href(connectionId, target)}
-                                        {...segmentDropProps(target)}
-                                        className={cn(
-                                            "truncate rounded px-1 py-0.5 hover:text-foreground",
-                                            dropSegment === target &&
-                                                "bg-primary/15 text-primary ring-1 ring-primary/40"
-                                        )}
-                                    >
-                                        {segment}
-                                    </Link>
-                                </span>
-                            );
-                        })}
-                    </div>
-                    {/* Below `sm` these are the icons alone: the row carries up to six
+                                {rootPath === ""
+                                    ? t("filesView.home")
+                                    : (rootPath.split("/").pop() ?? t("filesView.home"))}
+                            </Link>
+                            {segments.slice(depthOf(rootPath)).map((segment, index) => {
+                                const target = segments
+                                    .slice(0, depthOf(rootPath) + index + 1)
+                                    .join("/");
+                                // Right-click, the menu key or Shift+F10 on a
+                                // segment opens that folder's own row menu.
+                                return (
+                                    <span key={target} className="flex items-center gap-1">
+                                        <ChevronRight className="size-3" />
+                                        <ContextMenu
+                                            onOpenChange={(open) =>
+                                                setCrumbMenu(open ? target : null)
+                                            }
+                                        >
+                                            <ContextMenuTrigger asChild>
+                                                <Link
+                                                    href={href(connectionId, target)}
+                                                    data-swipe-back={
+                                                        depthOf(rootPath) + index + 2 ===
+                                                        segments.length
+                                                            ? ""
+                                                            : undefined
+                                                    }
+                                                    {...segmentDropProps(target)}
+                                                    className={cn(
+                                                        "truncate rounded px-1 py-0.5 hover:text-foreground",
+                                                        dropSegment === target &&
+                                                            "bg-primary/15 text-primary ring-1 ring-primary/40"
+                                                    )}
+                                                >
+                                                    {segment}
+                                                </Link>
+                                            </ContextMenuTrigger>
+                                            {/* Built only while open: it reads the
+                                                parent's cached listing. */}
+                                            {crumbMenu === target
+                                                ? entryMenu(crumbEntry(connectionId, target), true)
+                                                : null}
+                                        </ContextMenu>
+                                    </span>
+                                );
+                            })}
+                        </div>
+                        {/* Below `sm` these are the icons alone: the row carries up to six
                         actions, and their labels together are wider than a phone. */}
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
-                        {headerActions}
-                        {clipboard ? (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={paste}
-                                disabled={pending}
-                                title={t("filesView.toolbar.pasteItems", {
-                                    count: clipboard.entries.length
-                                })}
-                                aria-label={t("filesView.toolbar.pasteItems", {
-                                    count: clipboard.entries.length
-                                })}
-                            >
-                                <ClipboardPaste className="size-4" />
-                                <span className="hidden sm:inline">
-                                    {t("filesView.toolbar.pasteCount", {
-                                        count: clipboard.entries.length
-                                    })}
-                                </span>
-                            </Button>
-                        ) : null}
-                        {onSharePeopleFolder ? (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={onSharePeopleFolder}
-                                disabled={pending}
-                                title={t("filesView.toolbar.shareFolder")}
-                                aria-label={t("filesView.toolbar.shareFolder")}
-                            >
-                                <Users className="size-4" />
-                                <span className="hidden sm:inline">
-                                    {t("filesView.toolbar.share")}
-                                </span>
-                            </Button>
-                        ) : null}
-                        {onShareFolder ? (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={onShareFolder}
-                                disabled={pending}
-                                title={t("filesView.toolbar.linkFolder")}
-                                aria-label={t("filesView.toolbar.linkFolder")}
-                            >
-                                <Link2 className="size-4" />
-                            </Button>
-                        ) : null}
-                        {onRequestFiles ? (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() =>
-                                    onRequestFiles(path, segments[segments.length - 1] ?? "")
-                                }
-                                disabled={pending}
-                                title={
-                                    requestFilesKey
-                                        ? t("filesView.toolbar.requestFilesHint", { shortcut: requestFilesKey })
-                                        : t("filesView.toolbar.requestFiles")
-                                }
-                                aria-label={t("filesView.toolbar.requestFiles")}
-                            >
-                                <Inbox className="size-4" />
-                                <span className="hidden sm:inline">
-                                    {t("filesView.toolbar.requestFiles")}
-                                </span>
-                            </Button>
-                        ) : null}
-                        {abilities.write ? (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={onNewFolder}
-                                disabled={pending}
-                                title={
-                                    newFolderKey
-                                        ? t("filesView.toolbar.newFolderHint", { shortcut: newFolderKey })
-                                        : t("filesView.toolbar.newFolder")
-                                }
-                                aria-label={t("filesView.toolbar.newFolder")}
-                            >
-                                <FolderPlus className="size-4" />
-                                <span className="hidden sm:inline">
-                                    {t("filesView.toolbar.newFolder")}
-                                </span>
-                            </Button>
-                        ) : null}
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+                            {headerActions}
+                            {clipboard ? (
                                 <Button
                                     size="sm"
-                                    variant="secondary"
-                                    disabled={uploading || !abilities.write}
-                                    title={
-                                        abilities.write
-                                            ? t("filesView.toolbar.upload")
-                                            : t("filesView.toolbar.readOnly")
-                                    }
-                                    aria-label={t("filesView.toolbar.upload")}
+                                    variant="ghost"
+                                    onClick={paste}
+                                    disabled={pending}
+                                    title={t("filesView.toolbar.pasteItems", {
+                                        count: clipboard.entries.length
+                                    })}
+                                    aria-label={t("filesView.toolbar.pasteItems", {
+                                        count: clipboard.entries.length
+                                    })}
                                 >
-                                    <Upload className="size-4" />
+                                    <ClipboardPaste className="size-4" />
                                     <span className="hidden sm:inline">
-                                        {uploading
-                                            ? t("filesView.toolbar.uploading")
-                                            : t("filesView.toolbar.upload")}
+                                        {t("filesView.toolbar.pasteCount", {
+                                            count: clipboard.entries.length
+                                        })}
                                     </span>
                                 </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={() => fileInput.current?.click()}>
-                                    <Upload className="size-4" />
-                                    {t("filesView.toolbar.uploadFiles")}
-                                    <ShortcutHint id={SHORTCUT_IDS["upload-files"]} />
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => void pickFolder()}>
-                                    <FolderUp className="size-4" />
-                                    {t("filesView.toolbar.uploadFolder")}
-                                    <ShortcutHint id={SHORTCUT_IDS["upload-folder"]} />
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                        <input
-                            ref={fileInput}
-                            type="file"
-                            multiple
-                            hidden
-                            onChange={(event) => {
-                                if (event.target.files) onUpload(filesToItems(event.target.files));
-                            }}
-                        />
-                        <input
-                            ref={(element) => {
-                                folderInput.current = element;
-                                // webkitdirectory is not a standard React prop; set it directly.
-                                if (element) element.setAttribute("webkitdirectory", "");
-                            }}
-                            type="file"
-                            hidden
-                            onChange={(event) => {
-                                if (event.target.files) onUpload(filesToItems(event.target.files));
-                                if (folderInput.current) folderInput.current.value = "";
-                            }}
-                        />
+                            ) : null}
+                            {onSharePeopleFolder ? (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={onSharePeopleFolder}
+                                    disabled={pending}
+                                    title={t("filesView.toolbar.shareFolder")}
+                                    aria-label={t("filesView.toolbar.shareFolder")}
+                                >
+                                    <Users className="size-4" />
+                                    <span className="hidden sm:inline">
+                                        {t("filesView.toolbar.share")}
+                                    </span>
+                                </Button>
+                            ) : null}
+                            {onShareFolder ? (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={onShareFolder}
+                                    disabled={pending}
+                                    title={t("filesView.toolbar.linkFolder")}
+                                    aria-label={t("filesView.toolbar.linkFolder")}
+                                >
+                                    <Link2 className="size-4" />
+                                </Button>
+                            ) : null}
+                            {onRequestFiles ? (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                        onRequestFiles(path, segments[segments.length - 1] ?? "")
+                                    }
+                                    disabled={pending}
+                                    title={
+                                        requestFilesKey
+                                            ? t("filesView.toolbar.requestFilesHint", {
+                                                  shortcut: requestFilesKey
+                                              })
+                                            : t("filesView.toolbar.requestFiles")
+                                    }
+                                    aria-label={t("filesView.toolbar.requestFiles")}
+                                >
+                                    <Inbox className="size-4" />
+                                    <span className="hidden sm:inline">
+                                        {t("filesView.toolbar.requestFiles")}
+                                    </span>
+                                </Button>
+                            ) : null}
+                            {abilities.write ? (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={onNewFolder}
+                                    disabled={pending}
+                                    title={
+                                        newFolderKey
+                                            ? t("filesView.toolbar.newFolderHint", {
+                                                  shortcut: newFolderKey
+                                              })
+                                            : t("filesView.toolbar.newFolder")
+                                    }
+                                    aria-label={t("filesView.toolbar.newFolder")}
+                                >
+                                    <FolderPlus className="size-4" />
+                                    <span className="hidden sm:inline">
+                                        {t("filesView.toolbar.newFolder")}
+                                    </span>
+                                </Button>
+                            ) : null}
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        data-tour="drive.upload"
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={uploading || !abilities.write}
+                                        title={
+                                            abilities.write
+                                                ? t("filesView.toolbar.upload")
+                                                : t("filesView.toolbar.readOnly")
+                                        }
+                                        aria-label={t("filesView.toolbar.upload")}
+                                    >
+                                        <Upload className="size-4" />
+                                        <span className="hidden sm:inline">
+                                            {uploading
+                                                ? t("filesView.toolbar.uploading")
+                                                : t("filesView.toolbar.upload")}
+                                        </span>
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuItem onSelect={() => setPicking(true)}>
+                                        <Upload className="size-4" />
+                                        {t("filesView.toolbar.uploadFiles")}
+                                        <ShortcutHint id={SHORTCUT_IDS["upload-files"]} />
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={() => void pickFolder()}>
+                                        <FolderUp className="size-4" />
+                                        {t("filesView.toolbar.uploadFolder")}
+                                        <ShortcutHint id={SHORTCUT_IDS["upload-folder"]} />
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                            {picking ? (
+                                <FilePickerDialog
+                                    title={t("filesView.uploadHere")}
+                                    onPick={(picked) => void uploadPicked(picked)}
+                                    onClose={() => setPicking(false)}
+                                />
+                            ) : null}
+                            <input
+                                ref={fileInput}
+                                type="file"
+                                multiple
+                                hidden
+                                onChange={(event) => {
+                                    if (event.target.files)
+                                        onUpload(filesToItems(event.target.files));
+                                }}
+                            />
+                            <input
+                                ref={(element) => {
+                                    folderInput.current = element;
+                                    // webkitdirectory is not a standard React prop; set it directly.
+                                    if (element) element.setAttribute("webkitdirectory", "");
+                                }}
+                                type="file"
+                                hidden
+                                onChange={(event) => {
+                                    if (event.target.files)
+                                        onUpload(filesToItems(event.target.files));
+                                    if (folderInput.current) folderInput.current.value = "";
+                                }}
+                            />
+                        </div>
                     </div>
-                </div>
+                )}
 
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                     <div className="relative min-w-[12rem] flex-1">
-                        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
+                            data-tour="drive.search"
                             value={query}
                             onChange={(event) => setQuery(event.target.value)}
                             placeholder={t("filesView.search.placeholder")}
                             title={t("filesView.search.help")}
-                            className={cn("pl-8 pr-9", searchError && "border-danger")}
+                            className={cn("ps-8 pe-9", searchError && "border-danger")}
                         />
-                        <button
-                            type="button"
-                            onClick={() =>
-                                setSearchScope((prev) =>
-                                    prev === "current" ? "recursive" : "current"
-                                )
-                            }
-                            aria-label={t("filesView.search.toggleScope")}
-                            title={
-                                searchScope === "recursive"
-                                    ? t("filesView.search.recursive")
-                                    : t("filesView.search.current")
-                            }
-                            className={cn(
-                                "absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 transition-colors hover:bg-muted",
-                                searchScope === "recursive"
-                                    ? "text-primary"
-                                    : "text-muted-foreground"
-                            )}
-                        >
-                            {searchScope === "recursive" ? (
-                                <FolderTreeIcon className="size-4" />
-                            ) : (
-                                <Folder className="size-4" />
-                            )}
-                        </button>
+                        {inTrash ? null : (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setSearchScope((prev) =>
+                                        prev === "current" ? "recursive" : "current"
+                                    )
+                                }
+                                aria-label={t("filesView.search.toggleScope")}
+                                title={
+                                    searchScope === "recursive"
+                                        ? t("filesView.search.recursive")
+                                        : t("filesView.search.current")
+                                }
+                                className={cn(
+                                    "absolute end-1.5 top-1/2 -translate-y-1/2 rounded p-1 transition-colors hover:bg-muted",
+                                    searchScope === "recursive"
+                                        ? "text-primary"
+                                        : "text-muted-foreground"
+                                )}
+                            >
+                                {searchScope === "recursive" ? (
+                                    <FolderTreeIcon className="size-4" />
+                                ) : (
+                                    <Folder className="size-4" />
+                                )}
+                            </button>
+                        )}
                     </div>
                     {/* Four buttons naming the columns, beside a table whose
                         columns are already named, is the same four words twice -
@@ -2030,7 +2535,7 @@ export function FilesView({
                         The grid has no headings, so it keeps a control - one
                         menu rather than a row of buttons, since there is nothing
                         on screen for it to be redundant with. */}
-                    {viewMode === "grid" ? (
+                    {viewMode !== "list" ? (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <button
@@ -2047,7 +2552,7 @@ export function FilesView({
                                 </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="min-w-[11rem]">
-                                {SORT_KEYS.map((key) => (
+                                {(inTrash ? TRASH_SORT_KEYS : SORT_KEYS).map((key) => (
                                     <DropdownMenuItem
                                         key={key}
                                         onSelect={() => chooseSort(key)}
@@ -2055,7 +2560,7 @@ export function FilesView({
                                     >
                                         {sortLabel(t, key)}
                                         {sortKey === key ? (
-                                            <span className="ml-auto pl-6 text-[0.6875rem] text-foreground-subtle">
+                                            <span className="ms-auto ps-6 text-[0.6875rem] text-foreground-subtle">
                                                 {sortDir === "asc"
                                                     ? t("filesView.sort.ascending")
                                                     : t("filesView.sort.descending")}
@@ -2066,36 +2571,17 @@ export function FilesView({
                             </DropdownMenuContent>
                         </DropdownMenu>
                     ) : null}
-                    <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
-                        <button
-                            type="button"
-                            onClick={() => setViewMode("list")}
-                            aria-label={t("filesView.view.list")}
-                            title={t("filesView.view.list")}
-                            className={cn(
-                                "rounded p-1 transition-colors hover:bg-muted",
-                                viewMode === "list"
-                                    ? "bg-muted text-foreground"
-                                    : "text-muted-foreground"
-                            )}
-                        >
-                            <List className="size-4" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setViewMode("grid")}
-                            aria-label={t("filesView.view.grid")}
-                            title={t("filesView.view.grid")}
-                            className={cn(
-                                "rounded p-1 transition-colors hover:bg-muted",
-                                viewMode === "grid"
-                                    ? "bg-muted text-foreground"
-                                    : "text-muted-foreground"
-                            )}
-                        >
-                            <LayoutGrid className="size-4" />
-                        </button>
-                    </div>
+                    {/* Photos is offered where it means something - a folder of
+                        photos - and kept while it is the one in use. */}
+                    <ViewModeToggle
+                        mode={viewMode}
+                        modes={
+                            mediaFolder || viewMode === "photos"
+                                ? ["list", "grid", "photos"]
+                                : ["list", "grid"]
+                        }
+                        onChoose={chooseView}
+                    />
                     <Button
                         size="sm"
                         variant={hasFilters ? "secondary" : "ghost"}
@@ -2107,34 +2593,45 @@ export function FilesView({
                             <Badge variant="neutral">{categories.size + (extFilter ? 1 : 0)}</Badge>
                         ) : null}
                     </Button>
-                    <Button
-                        size="sm"
-                        variant={starredOnly ? "secondary" : "ghost"}
-                        onClick={() => setStarredOnly((prev) => !prev)}
-                        aria-label={
-                            starredOnly
-                                ? t("filesView.filters.showAll")
-                                : t("filesView.filters.starredOnly")
-                        }
-                    >
-                        <Star
-                            className={cn("size-4", starredOnly && "fill-amber-400 text-amber-400")}
-                        />
-                        {t("filesView.filters.starred")}
-                    </Button>
-                    <Button
-                        size="sm"
-                        variant={showHidden ? "secondary" : "ghost"}
-                        onClick={() => setShowHidden((prev) => !prev)}
-                        aria-label={
-                            showHidden
-                                ? t("filesView.filters.hideHidden")
-                                : t("filesView.filters.showHidden")
-                        }
-                    >
-                        {showHidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                        {t("filesView.filters.hidden")}
-                    </Button>
+                    {inTrash ? null : (
+                        <>
+                            <Button
+                                size="sm"
+                                variant={starredOnly ? "secondary" : "ghost"}
+                                onClick={() => setStarredOnly((prev) => !prev)}
+                                aria-label={
+                                    starredOnly
+                                        ? t("filesView.filters.showAll")
+                                        : t("filesView.filters.starredOnly")
+                                }
+                            >
+                                <Star
+                                    className={cn(
+                                        "size-4",
+                                        starredOnly && "fill-amber-400 text-amber-400"
+                                    )}
+                                />
+                                {t("filesView.filters.starred")}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant={showHidden ? "secondary" : "ghost"}
+                                onClick={() => setShowHidden((prev) => !prev)}
+                                aria-label={
+                                    showHidden
+                                        ? t("filesView.filters.hideHidden")
+                                        : t("filesView.filters.showHidden")
+                                }
+                            >
+                                {showHidden ? (
+                                    <EyeOff className="size-4" />
+                                ) : (
+                                    <Eye className="size-4" />
+                                )}
+                                {t("filesView.filters.hidden")}
+                            </Button>
+                        </>
+                    )}
                 </div>
 
                 {searchScope === "recursive" && query.trim() ? (
@@ -2196,18 +2693,18 @@ export function FilesView({
                             </label>
                             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                                 {t("filesView.filters.after")}
-                                <Input
+                                <DateInput
+                                    mode="date"
                                     value={dateFrom}
                                     onChange={(e) => setDateFrom(e.target.value)}
-                                    type="date"
                                 />
                             </label>
                             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                                 {t("filesView.filters.before")}
-                                <Input
+                                <DateInput
+                                    mode="date"
                                     value={dateTo}
                                     onChange={(e) => setDateTo(e.target.value)}
-                                    type="date"
                                 />
                             </label>
                         </div>
@@ -2243,64 +2740,111 @@ export function FilesView({
                 >
                     {selectedEntries.length > 0 ? (
                         <>
-                            <span className="shrink-0 font-medium">
+                            <span className="min-w-0 max-w-full shrink-0 truncate font-medium" title={t("filesView.tally.selected", { count: selectedEntries.length })}>
                                 {t("filesView.tally.selected", { count: selectedEntries.length })}
                             </span>
-                            <div className="ml-auto flex items-center gap-1">
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => downloadSelection(connectionId, selectedEntries)}
-                                    title={
-                                        preparing > 0 ? t("filesView.selection.fetching") : zipLabel
-                                    }
-                                    aria-label={
-                                        preparing > 0 ? t("filesView.selection.fetching") : zipLabel
-                                    }
-                                >
-                                    {preparing > 0 ? (
-                                        <Loader2 className="size-4 animate-spin" />
-                                    ) : (
-                                        <Download className="size-4" />
-                                    )}
-                                    <span className="hidden sm:inline">
-                                        {preparing > 0
-                                            ? t("filesView.selection.fetching")
-                                            : zipLabel}
-                                    </span>
-                                </Button>
-                                <SelectionZipMenu
-                                    connectionId={connectionId}
-                                    entries={selectedEntries}
-                                    currentPath={path}
-                                />
-                                {onShare ? (
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => onShare(selectedEntries)}
-                                        title={shareLabel}
-                                        aria-label={shareLabel}
-                                    >
-                                        <Share2 className="size-4" />
-                                        <span className="hidden sm:inline">
-                                            {t("filesView.selection.share")}
-                                        </span>
-                                    </Button>
-                                ) : null}
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => (onDelete ?? onDeletePermanent)(selectedEntries)}
-                                    disabled={pending}
-                                    title={t("filesView.selection.delete")}
-                                    aria-label={t("filesView.selection.delete")}
-                                >
-                                    <Trash2 className="size-4" />
-                                    <span className="hidden sm:inline">
-                                        {t("filesView.selection.delete")}
-                                    </span>
-                                </Button>
+                            <div className="ms-auto flex items-center gap-1">
+                                {trash ? (
+                                    <>
+                                        {trash.onRestore ? (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => trash.onRestore?.(selectedEntries)}
+                                                disabled={pending}
+                                                title={t("trash.restore")}
+                                                aria-label={t("trash.restore")}
+                                            >
+                                                <RotateCcw className="size-4" />
+                                                <span className="hidden sm:inline">
+                                                    {t("trash.restore")}
+                                                </span>
+                                            </Button>
+                                        ) : null}
+                                        {trash.onDeleteForever ? (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() =>
+                                                    trash.onDeleteForever?.(selectedEntries)
+                                                }
+                                                disabled={pending}
+                                                title={t("trash.deleteForever")}
+                                                aria-label={t("trash.deleteForever")}
+                                            >
+                                                <Trash2 className="size-4" />
+                                                <span className="hidden sm:inline">
+                                                    {t("trash.deleteForever")}
+                                                </span>
+                                            </Button>
+                                        ) : null}
+                                    </>
+                                ) : (
+                                    <>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() =>
+                                                downloadSelection(connectionId, selectedEntries)
+                                            }
+                                            title={
+                                                preparing > 0
+                                                    ? t("filesView.selection.fetching")
+                                                    : zipLabel
+                                            }
+                                            aria-label={
+                                                preparing > 0
+                                                    ? t("filesView.selection.fetching")
+                                                    : zipLabel
+                                            }
+                                        >
+                                            {preparing > 0 ? (
+                                                <Loader2 className="size-4 animate-spin" />
+                                            ) : (
+                                                <Download className="size-4" />
+                                            )}
+                                            <span className="hidden sm:inline">
+                                                {preparing > 0
+                                                    ? t("filesView.selection.fetching")
+                                                    : zipLabel}
+                                            </span>
+                                        </Button>
+                                        <SelectionZipMenu
+                                            connectionId={connectionId}
+                                            entries={selectedEntries}
+                                            currentPath={path}
+                                        />
+                                        {onShare ? (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => onShare(selectedEntries)}
+                                                title={shareLabel}
+                                                aria-label={shareLabel}
+                                            >
+                                                <Share2 className="size-4" />
+                                                <span className="hidden sm:inline">
+                                                    {t("filesView.selection.share")}
+                                                </span>
+                                            </Button>
+                                        ) : null}
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() =>
+                                                (onDelete ?? onDeletePermanent)(selectedEntries)
+                                            }
+                                            disabled={pending}
+                                            title={t("filesView.selection.delete")}
+                                            aria-label={t("filesView.selection.delete")}
+                                        >
+                                            <Trash2 className="size-4" />
+                                            <span className="hidden sm:inline">
+                                                {t("filesView.selection.delete")}
+                                            </span>
+                                        </Button>
+                                    </>
+                                )}
                                 <Button
                                     size="sm"
                                     variant="ghost"
@@ -2317,7 +2861,7 @@ export function FilesView({
                         </>
                     ) : (
                         <span className="text-xs text-muted-foreground">
-                            {t("filesView.selection.hint")}
+                            {inTrash ? t("trash.selectionHint") : t("filesView.selection.hint")}
                         </span>
                     )}
                 </div>
@@ -2338,13 +2882,29 @@ export function FilesView({
                             onDrop={onUploadDrop}
                         >
                             {loading ? (
-                                <ListingSkeleton viewMode={viewMode} />
+                                <ListingSkeleton viewMode={viewMode === "list" ? "list" : "grid"} />
                             ) : error ? (
-                                <ListingError error={error} onRetry={onRetry} />
+                                <ListingError
+                                    error={error}
+                                    onRetry={onRetry}
+                                    upHref={
+                                        depthOf(path) > depthOf(rootPath)
+                                            ? href(
+                                                  connectionId,
+                                                  path.split("/").slice(0, -1).join("/")
+                                              )
+                                            : null
+                                    }
+                                    serverHref={
+                                        connectionId.startsWith("host:")
+                                            ? `/apps/servers/${connectionId.slice("host:".length)}`
+                                            : null
+                                    }
+                                />
                             ) : (
                                 <div>
                                     {viewMode === "list" ? (
-                                        <div className="flex h-9 items-center border-b border-border text-left text-xs font-medium text-muted-foreground">
+                                        <div className="flex h-9 items-center border-b border-border text-start text-xs font-medium text-muted-foreground">
                                             <div className="flex w-9 shrink-0 items-center justify-center">
                                                 <label className="flex cursor-pointer items-center">
                                                     <Checkbox
@@ -2368,14 +2928,14 @@ export function FilesView({
                                                 className="min-w-0 flex-1 px-1"
                                             />
                                             <SortHeading
-                                                column="created"
+                                                column={inTrash ? "location" : "created"}
                                                 sortKey={sortKey}
                                                 sortDir={sortDir}
                                                 onChoose={chooseSort}
                                                 className="hidden w-44 shrink-0 px-2 lg:flex"
                                             />
                                             <SortHeading
-                                                column="modified"
+                                                column={inTrash ? "deleted" : "modified"}
                                                 sortKey={sortKey}
                                                 sortDir={sortDir}
                                                 onChoose={chooseSort}
@@ -2398,9 +2958,83 @@ export function FilesView({
                                                     ? t("filesView.empty.searching")
                                                     : t("filesView.empty.noMatchesRecursive")
                                                 : source.length === 0
-                                                  ? t("filesView.empty.folderEmpty")
+                                                  ? inTrash
+                                                      ? t("trash.theTrashIsEmpty")
+                                                      : t("filesView.empty.folderEmpty")
                                                   : t("filesView.empty.noMatches")}
                                         </p>
+                                    ) : viewMode === "photos" ? (
+                                        <PhotoGrid
+                                            handle={photoGrid}
+                                            entries={visible}
+                                            selected={selected}
+                                            cursor={cursorStart}
+                                            byDate={
+                                                sortKey === "created"
+                                                    ? "createdAt"
+                                                    : sortKey === "modified" ||
+                                                        sortKey === "deleted"
+                                                      ? "modifiedAt"
+                                                      : null
+                                            }
+                                            source={thumbSource}
+                                            icon={(entry) => (
+                                                <EntryIcon entry={entry} className="size-10" />
+                                            )}
+                                            onTileClick={rowClick}
+                                            onOpen={(entry) => {
+                                                if (renaming !== entry.path) openEntry(entry);
+                                            }}
+                                            onCursor={moveCursorTo}
+                                            wrap={(entry, index, tile) => (
+                                                <ContextMenu key={entry.path}>
+                                                    <ContextMenuTrigger asChild>
+                                                        <div
+                                                            onContextMenu={() =>
+                                                                adoptForMenu(index, entry)
+                                                            }
+                                                            {...entryDragProps(
+                                                                entry,
+                                                                renaming === entry.path
+                                                            )}
+                                                            className={cn(
+                                                                "relative shrink-0 rounded-md",
+                                                                cutPaths?.has(entry.path) &&
+                                                                    "opacity-40",
+                                                                leaving.has(entry.path) &&
+                                                                    "pointer-events-none opacity-40",
+                                                                dropFolder === entry.path &&
+                                                                    "ring-2 ring-primary"
+                                                            )}
+                                                        >
+                                                            {tile}
+                                                            {renaming === entry.path ? (
+                                                                <Input
+                                                                    ref={renameField}
+                                                                    value={renameValue}
+                                                                    onChange={(e) =>
+                                                                        setRenameValue(
+                                                                            e.target.value
+                                                                        )
+                                                                    }
+                                                                    onKeyDown={(e) =>
+                                                                        onRenameKey(e, entry)
+                                                                    }
+                                                                    onBlur={() =>
+                                                                        submitRename(entry)
+                                                                    }
+                                                                    onClick={(e) =>
+                                                                        e.stopPropagation()
+                                                                    }
+                                                                    className="absolute inset-x-1 bottom-1 h-7 w-auto py-1 text-center text-xs"
+                                                                />
+                                                            ) : null}
+                                                        </div>
+                                                    </ContextMenuTrigger>
+                                                    {entryMenu(entry)}
+                                                </ContextMenu>
+                                            )}
+                                        />
                                     ) : viewMode === "grid" ? (
                                         <div className="max-h-[65vh] overflow-auto overscroll-contain p-1">
                                             <div
@@ -2425,8 +3059,11 @@ export function FilesView({
                                                                     onContextMenu={() =>
                                                                         adoptForMenu(index, entry)
                                                                     }
-                                                                    onDoubleClick={() => {
-                                                                        if (!isRenaming)
+                                                                    onDoubleClick={(event) => {
+                                                                        if (
+                                                                            !isRenaming &&
+                                                                            !plainTap(event)
+                                                                        )
                                                                             openEntry(entry);
                                                                     }}
                                                                     {...entryDragProps(
@@ -2454,7 +3091,13 @@ export function FilesView({
                                                                     )}
                                                                 >
                                                                     <GridIcon
-                                                                        connectionId={connectionId}
+                                                                        connectionId={
+                                                                            thumbSource(entry)
+                                                                                .connectionId
+                                                                        }
+                                                                        path={
+                                                                            thumbSource(entry).path
+                                                                        }
                                                                         entry={entry}
                                                                     />
                                                                     {isRenaming ? (
@@ -2554,7 +3197,7 @@ export function FilesView({
                                             >
                                                 {marqueeRect ? (
                                                     <div
-                                                        className="pointer-events-none absolute left-0 right-0 z-10 rounded-sm border border-primary/60 bg-primary/10"
+                                                        className="pointer-events-none absolute start-0 end-0 z-10 rounded-sm border border-primary/60 bg-primary/10"
                                                         style={{
                                                             top: `${marqueeRect.top}px`,
                                                             height: `${marqueeRect.height}px`
@@ -2595,8 +3238,11 @@ export function FilesView({
                                                                                 entry
                                                                             )
                                                                         }
-                                                                        onDoubleClick={() => {
-                                                                            if (!isRenaming)
+                                                                        onDoubleClick={(event) => {
+                                                                            if (
+                                                                                !isRenaming &&
+                                                                                !plainTap(event)
+                                                                            )
                                                                                 openEntry(entry);
                                                                         }}
                                                                         {...entryDragProps(
@@ -2690,6 +3336,17 @@ export function FilesView({
                                                                                     )}
                                                                                     className="h-7 !w-auto max-w-full py-1"
                                                                                 />
+                                                                            ) : inTrash ? (
+                                                                                <span className="flex items-center gap-2">
+                                                                                    <EntryIcon
+                                                                                        entry={
+                                                                                            entry
+                                                                                        }
+                                                                                    />
+                                                                                    <span className="truncate">
+                                                                                        {entry.name}
+                                                                                    </span>
+                                                                                </span>
                                                                             ) : entry.kind ===
                                                                               "dir" ? (
                                                                                 <Link
@@ -2830,11 +3487,17 @@ export function FilesView({
                                                                             )}
                                                                         </div>
                                                                         <div className="hidden w-44 shrink-0 truncate px-2 text-muted-foreground lg:block">
-                                                                            <RelativeTime
-                                                                                iso={
-                                                                                    entry.createdAt
-                                                                                }
-                                                                            />
+                                                                            {inTrash ? (
+                                                                                trashLocationCell(
+                                                                                    entry
+                                                                                )
+                                                                            ) : (
+                                                                                <RelativeTime
+                                                                                    iso={
+                                                                                        entry.createdAt
+                                                                                    }
+                                                                                />
+                                                                            )}
                                                                         </div>
                                                                         <div className="hidden w-44 shrink-0 truncate px-2 text-muted-foreground sm:block">
                                                                             <RelativeTime
@@ -2850,7 +3513,36 @@ export function FilesView({
                                                                             {sizeLabel(entry)}
                                                                         </div>
                                                                         <div className="flex w-12 shrink-0 justify-end px-2">
-                                                                            {onShare ? (
+                                                                            {trash?.onRestore ? (
+                                                                                <Button
+                                                                                    size="icon"
+                                                                                    variant="ghost"
+                                                                                    onClick={(
+                                                                                        event
+                                                                                    ) => {
+                                                                                        event.stopPropagation();
+                                                                                        trash.onRestore?.(
+                                                                                            menuTargets(
+                                                                                                entry
+                                                                                            )
+                                                                                        );
+                                                                                    }}
+                                                                                    title={t(
+                                                                                        "trash.restoreItem",
+                                                                                        {
+                                                                                            name: entry.name
+                                                                                        }
+                                                                                    )}
+                                                                                    aria-label={t(
+                                                                                        "trash.restoreItem",
+                                                                                        {
+                                                                                            name: entry.name
+                                                                                        }
+                                                                                    )}
+                                                                                >
+                                                                                    <RotateCcw className="size-4" />
+                                                                                </Button>
+                                                                            ) : onShare ? (
                                                                                 <Button
                                                                                     size="icon"
                                                                                     variant="ghost"
@@ -2919,64 +3611,97 @@ export function FilesView({
                             ) : null}
                         </div>
                     </ContextMenuTrigger>
-                    <ContextMenuContent>
-                        <ContextMenuItem onSelect={onNewFolder}>
-                            <FolderPlus className="size-4" />
-                            {t("filesView.menu.newFolder")}
-                            <ShortcutHint id={SHORTCUT_IDS["new-folder"]} />
-                        </ContextMenuItem>
-                        <ContextMenuItem onSelect={onNewFile}>
-                            <FilePlus className="size-4" />
-                            {t("filesView.menu.newFile")}
-                            <ShortcutHint id={SHORTCUT_IDS["new-file"]} />
-                        </ContextMenuItem>
-                        <ContextMenuSeparator />
-                        <ContextMenuItem onSelect={() => fileInput.current?.click()}>
-                            <Upload className="size-4" />
-                            {t("filesView.menu.uploadFiles")}
-                            <ShortcutHint id={SHORTCUT_IDS["upload-files"]} />
-                        </ContextMenuItem>
-                        <ContextMenuItem onSelect={() => void pickFolder()}>
-                            <FolderUp className="size-4" />
-                            {t("filesView.menu.uploadFolder")}
-                            <ShortcutHint id={SHORTCUT_IDS["upload-folder"]} />
-                        </ContextMenuItem>
-                        {onSharePeopleFolder ? (
-                            <ContextMenuItem onSelect={onSharePeopleFolder}>
-                                <Users className="size-4" />
-                                {t("filesView.menu.shareFolder")}
+                    {trash ? (
+                        <ContextMenuContent>
+                            {trash.onEmpty && entries.length > 0 ? (
+                                <ContextMenuItem variant="danger" onSelect={trash.onEmpty}>
+                                    <Trash2 className="size-4" />
+                                    {t("trash.emptyTrash")}
+                                </ContextMenuItem>
+                            ) : (
+                                <ContextMenuLabel>{t("trash.trash")}</ContextMenuLabel>
+                            )}
+                        </ContextMenuContent>
+                    ) : (
+                        <ContextMenuContent>
+                            <ContextMenuItem disabled={!abilities.write} onSelect={onNewFolder}>
+                                <FolderPlus className="size-4" />
+                                {t("filesView.menu.newFolder")}
+                                <ShortcutHint id={SHORTCUT_IDS["new-folder"]} />
                             </ContextMenuItem>
-                        ) : null}
-                        {onShareFolder ? (
-                            <ContextMenuItem onSelect={onShareFolder}>
-                                <Share2 className="size-4" />
-                                {t("filesView.menu.linkFolder")}
+                            <ContextMenuItem disabled={!abilities.write} onSelect={onNewFile}>
+                                <FilePlus className="size-4" />
+                                {t("filesView.menu.newFile")}
+                                <ShortcutHint id={SHORTCUT_IDS["new-file"]} />
                             </ContextMenuItem>
-                        ) : null}
-                        {onRequestFiles ? (
+                            <ContextMenuSeparator />
                             <ContextMenuItem
-                                onSelect={() => onRequestFiles(path, path.split("/").pop() ?? "")}
+                                disabled={!abilities.write || uploading}
+                                onSelect={() => setPicking(true)}
                             >
-                                <Inbox className="size-4" />
-                                {t("filesView.menu.requestHere")}
-                                <ShortcutHint id={SHORTCUT_IDS["request-files"]} />
+                                <Upload className="size-4" />
+                                {t("filesView.menu.uploadFiles")}
+                                <ShortcutHint id={SHORTCUT_IDS["upload-files"]} />
                             </ContextMenuItem>
-                        ) : null}
-                        {clipboard ? (
-                            <ContextMenuItem onSelect={paste}>
-                                <ClipboardPaste className="size-4" />
-                                {clipboard.entries.length > 1
-                                    ? t("filesView.menu.pasteCount", {
-                                          count: clipboard.entries.length
-                                      })
-                                    : t("filesView.menu.paste")}
+                            <ContextMenuItem
+                                disabled={!abilities.write || uploading}
+                                onSelect={() => void pickFolder()}
+                            >
+                                <FolderUp className="size-4" />
+                                {t("filesView.menu.uploadFolder")}
+                                <ShortcutHint id={SHORTCUT_IDS["upload-folder"]} />
                             </ContextMenuItem>
-                        ) : null}
-                    </ContextMenuContent>
+                            {onSharePeopleFolder ? (
+                                <ContextMenuItem onSelect={onSharePeopleFolder}>
+                                    <Users className="size-4" />
+                                    {t("filesView.menu.shareFolder")}
+                                </ContextMenuItem>
+                            ) : null}
+                            {onShareFolder ? (
+                                <ContextMenuItem onSelect={onShareFolder}>
+                                    <Share2 className="size-4" />
+                                    {t("filesView.menu.linkFolder")}
+                                </ContextMenuItem>
+                            ) : null}
+                            {onRequestFiles ? (
+                                <ContextMenuItem
+                                    onSelect={() =>
+                                        onRequestFiles(path, path.split("/").pop() ?? "")
+                                    }
+                                >
+                                    <Inbox className="size-4" />
+                                    {t("filesView.menu.requestHere")}
+                                    <ShortcutHint id={SHORTCUT_IDS["request-files"]} />
+                                </ContextMenuItem>
+                            ) : null}
+                            {clipboard ? (
+                                <ContextMenuItem onSelect={paste}>
+                                    <ClipboardPaste className="size-4" />
+                                    {clipboard.entries.length > 1
+                                        ? t("filesView.menu.pasteCount", {
+                                              count: clipboard.entries.length
+                                          })
+                                        : t("filesView.menu.paste")}
+                                </ContextMenuItem>
+                            ) : (
+                                // What the paste keys do here with nothing cut or
+                                // copied in the explorer: upload a copied picture.
+                                <ContextMenuItem
+                                    disabled={!abilities.write || uploading || !!menuPaste.blockedHint}
+                                    onSelect={() => void pastePictures()}
+                                >
+                                    <ClipboardPaste className="size-4" />
+                                    {t("filesView.menu.paste")}
+                                </ContextMenuItem>
+                            )}
+                        </ContextMenuContent>
+                    )}
                 </ContextMenu>
             </div>
-            {selectedEntries.length === 1 && selectedEntries[0] ? (
-                <aside className="fixed right-0 top-14 bottom-0 z-30 hidden w-72 flex-col gap-4 overflow-auto overscroll-contain border-l border-border bg-surface/40 p-4 lg:flex">
+            {!inTrash && selectedEntries.length === 1 && selectedEntries[0] ? (
+                // Fixed to the viewport, not stuck inside the scrolling content:
+                // its top is the connection strip above the shell plus the header.
+                <aside className="fixed end-[var(--safe-end)] top-[calc(var(--connection-banner-height,0px)+var(--header-safe-top)+var(--header-height))] bottom-[var(--safe-bottom)] z-30 hidden w-72 flex-col gap-4 overflow-auto overscroll-contain border-s border-border bg-surface/40 p-4 lg:flex">
                     <div className="flex flex-col items-center gap-2 text-center">
                         {/* The file, not a mark standing for its type. This panel
                             exists to answer "which one is this", and for a
@@ -3004,7 +3729,7 @@ export function FilesView({
                     <dl className="flex flex-col gap-2 text-xs">
                         <div className="flex justify-between gap-2">
                             <dt className="text-muted-foreground">{t("filesView.panel.type")}</dt>
-                            <dd className="truncate text-right">
+                            <dd className="truncate text-end">
                                 {selectedEntries[0].kind === "dir"
                                     ? t("filesView.panel.folder")
                                     : extensionOf(selectedEntries[0].name)
@@ -3018,13 +3743,13 @@ export function FilesView({
                         </div>
                         <div className="flex justify-between gap-2">
                             <dt className="text-muted-foreground">{t("filesView.panel.size")}</dt>
-                            <dd className="text-right" title={sizeTitle(selectedEntries[0])}>
+                            <dd className="text-end" title={sizeTitle(selectedEntries[0])}>
                                 {sizeLabel(selectedEntries[0])}
                             </dd>
                         </div>
                         <div className="flex justify-between gap-2">
                             <dt className="text-muted-foreground">{t("filesView.panel.owner")}</dt>
-                            <dd className="truncate text-right">
+                            <dd className="truncate text-end">
                                 {selectedEntries[0].owner ?? t("filesView.panel.unknown")}
                             </dd>
                         </div>
@@ -3078,7 +3803,7 @@ export function FilesView({
                             variant="ghost"
                             onClick={() =>
                                 selectedEntries[0] &&
-                                void navigator.clipboard.writeText(selectedEntries[0].path)
+                                void writeClipboardText(selectedEntries[0].path)
                             }
                         >
                             <ClipboardCopy className="size-4" />
@@ -3371,7 +4096,7 @@ export function FilesView({
                                     ? sizeLabel(detailsTarget)
                                     : t("filesView.details.bytes", {
                                           size: formatBytes(BigInt(detailsTarget.size)),
-                                          bytes: Number(detailsTarget.size).toLocaleString()
+                                          bytes: Number(detailsTarget.size).toLocaleString(format.numberLocale)
                                       })}
                             </dd>
                             <dt className="text-muted-foreground">
@@ -3422,7 +4147,12 @@ export function FilesView({
                             >
                                 {t("filesView.note.remove")}
                             </Button>
-                            <Button type="submit" size="sm">
+                            <Button
+                                type="submit"
+                                size="sm"
+                                // The note it already has: nothing to save.
+                                disabled={!noteTarget || !isDirty(noteTarget.note ?? "", noteValue)}
+                            >
                                 {tc("actions.save")}
                             </Button>
                         </div>
@@ -3476,59 +4206,11 @@ export function FilesView({
     );
 }
 
-/** The box a tile's picture or icon sits in. One value, because the two are
- *  interchangeable inside a grid and a grid whose rows differ by file type is
- *  one nobody can read down. */
-const THUMBNAIL_BOX = "size-14";
-
-/**
- * A tile's picture, or its icon.
- *
- * Only a file whose name could produce one is wrapped at all, so a folder or a
- * spreadsheet costs nothing to decide - not a request, not an observer, not an
- * element. Both branches occupy the same box, so a grid of documents lines up
- * with a grid of photographs and nothing reflows when a picture arrives after
- * the icon it replaces.
- */
-function GridIcon({
-    connectionId,
-    entry,
-    className = THUMBNAIL_BOX,
-    iconClassName = "size-10"
-}: {
-    connectionId: string;
-    entry: DriveEntry;
-    /** How much room the picture gets. A tile in the grid and the details panel
-     *  want different amounts of it and nothing else about them differs. */
-    className?: string;
-    iconClassName?: string;
-}) {
-    const icon = <EntryIcon entry={entry} className={iconClassName} />;
-    // A picture the server draws, or a frame the browser draws for itself.
-    const moving = entry.kind === "file" && drawsItsOwnFrame(entry.name);
-    if (entry.kind !== "file" || (!thumbnailKind(entry.name) && !moving)) {
-        return <span className={cn(className, "flex items-center justify-center")}>{icon}</span>;
-    }
-    return (
-        <EntryThumbnail
-            connectionId={connectionId}
-            path={entry.path}
-            version={`${entry.modifiedAt}-${entry.size}`}
-            moving={moving}
-            className={className}
-        >
-            {icon}
-        </EntryThumbnail>
-    );
-}
-
-/** The icon for an entry: a user-set one, else the folder mark or the file type's. */
-function EntryIcon({ entry, className = "size-4" }: { entry: DriveEntry; className?: string }) {
-    const Custom = iconComponent(entry.icon);
-    if (Custom) return <Custom className={cn(className, iconColorClass(entry.iconColor))} />;
-    if (entry.kind === "dir") return <Folder className={cn(className, "text-primary")} />;
-    const { icon: Icon, className: color } = fileIconFor(entry.name);
-    return <Icon className={cn(className, color)} />;
+/** A file's picture on screen right now - its tile in the grid or the one in the
+ *  details panel - for its preview to grow out of and shrink back into. Drive's
+ *  thumbnails have their own address, so it is found by path, not by picture. */
+function thumbnailFor(path: string): Element | null {
+    return flying.thumbnailBy("data-drive-thumbnail", path, "img:not([data-pending])");
 }
 
 /**
@@ -3634,50 +4316,6 @@ function ListingSkeleton({ viewMode }: { viewMode: "list" | "grid" }) {
                     <div className="w-12 shrink-0" />
                 </div>
             ))}
-        </div>
-    );
-}
-
-/**
- * A folder that would not open.
- *
- * The reason, what to do about it, and - when the same request could plausibly
- * answer differently - the button that asks again. A NAS that was briefly busy
- * is the common case here and it used to cost a full page reload to find out.
- *
- * `detail` is the device's own words and comes back only for somebody who
- * administers this connection; it is drawn last and quietly, because it is the
- * line to quote when the sentence above it was not enough.
- */
-function ListingError({ error, onRetry }: { error: ListingFailure; onRetry: () => void }) {
-    const t = useTranslations("drive");
-    return (
-        <div
-            role="alert"
-            className="flex flex-col gap-2 rounded-lg border border-danger-edge bg-danger-soft p-4"
-        >
-            <div className="flex items-start gap-2.5">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" />
-                <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-danger">{error.reason}</p>
-                    {error.hint ? (
-                        <p className="mt-1 text-sm text-muted-foreground">{error.hint}</p>
-                    ) : null}
-                </div>
-            </div>
-            {error.retryable ? (
-                <div className="pl-[1.625rem]">
-                    <Button size="sm" variant="secondary" onClick={onRetry}>
-                        <RotateCcw className="size-4" />
-                        {t("filesView.retry")}
-                    </Button>
-                </div>
-            ) : null}
-            {error.detail ? (
-                <p className="break-words pl-[1.625rem] font-mono text-xs text-muted-foreground">
-                    {error.detail}
-                </p>
-            ) : null}
         </div>
     );
 }

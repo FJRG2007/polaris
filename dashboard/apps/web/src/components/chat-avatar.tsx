@@ -4,7 +4,7 @@
  * The face of a space or a conversation.
  *
  * Three answers, in order, and the point is that the first two are drawn without
- * asking anybody: the initials in the thing's own colour, then - for a group -
+ * asking anybody: the initials in the thing's own color, then - for a group -
  * the faces of the people in it, then the picture its owner uploaded, laid over
  * the top once it arrives. A list of groups is readable before any of them are
  * named and before a single request has come back.
@@ -26,11 +26,11 @@ import { Avatar, type AvatarPerson } from "@/components/avatar";
 const CELLS = 4;
 
 /**
- * The colour behind the initials.
+ * The color behind the initials.
  *
  * The same idea as an account's, and deliberately the same function shape: a
  * conversation with no picture still has to look like somebody chose it. A space
- * carries its own colour, so that one is passed in instead.
+ * carries its own color, so that one is passed in instead.
  */
 function tintFor(id: string): string {
     let hash = 0;
@@ -48,21 +48,29 @@ export function ChatAvatar({
     color,
     size = 24,
     square = false,
-    className
+    className,
+    invite,
+    picture
 }: {
     kind: "space" | "channel";
     id: string;
     name: string;
     /** Who is in it, for a conversation with no picture of its own. Empty for a
-     *  space, whose initials and colour are what it is known by. */
+     *  space, whose initials and color are what it is known by. */
     members?: readonly AvatarPerson[];
-    /** A space's own colour, when it has one. */
+    /** A space's own color, when it has one. */
     color?: string | null;
     size?: number;
     /** A rounded square rather than a circle: what a space gets, so a room and a
      *  person are told apart before either name is read. */
     square?: boolean;
     className?: string;
+    /** An invitation code into this space, for a reader who is not in it yet:
+     *  it is what lets an invite card show the space's picture. */
+    invite?: string;
+    /** A picture other than the stored one, for a preview of a change not yet
+     *  saved; null draws it with none. */
+    picture?: string | null;
 }) {
     // A transparent pixel is the answer when there is no picture and when the
     // reader is not in the thing, so a successful load is not proof of one -
@@ -86,7 +94,7 @@ export function ChatAvatar({
                 height: size,
                 fontSize: Math.max(9, Math.round(size * 0.4)),
                 backgroundColor: fill,
-                // White or black by what reads on it - a space's own colour too.
+                // White or black by what reads on it - a space's own color too.
                 color: initialsInk(fill)
             }}
         >
@@ -122,10 +130,13 @@ export function ChatAvatar({
                 </span>
             )}
 
-            {!failed && (
+            {!failed && picture !== null && (
                 // eslint-disable-next-line @next/next/no-img-element -- one small image, no loader wanted
                 <img
-                    src={chatAvatarUrl(kind, id)}
+                    src={
+                        picture ??
+                        `${chatAvatarUrl(kind, id)}${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`
+                    }
                     alt=""
                     onError={() => setFailed(true)}
                     className={cn("absolute inset-0 size-full object-cover", shape)}

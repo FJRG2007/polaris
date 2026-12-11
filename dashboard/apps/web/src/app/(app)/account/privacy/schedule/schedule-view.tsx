@@ -45,9 +45,10 @@ import {
     DialogHeader,
     DialogTitle,
     EmptyState,
-    Input,
     Select,
-    Switch
+    Switch,
+    DateInput,
+    settingType
 } from "@polaris/ui";
 
 /** What a new window starts as: hidden overnight, every day. The most common
@@ -57,8 +58,29 @@ const BLANK: core.PresenceScheduleInput = {
     days: core.EVERY_DAY,
     startMinute: 23 * 60,
     endMinute: 7 * 60,
-    enabled: true
+    enabled: true,
+    marginMinutes: 0
 };
+
+/** The margins offered, in minutes either side. 0 is the exact minute. */
+const MARGINS = [0, 5, 10, 15, 30, 60] as const;
+
+/**
+ * When this schedule next starts or ends, margin included, or null when it
+ * never will within a week. The same seeded arithmetic the server applies, so
+ * the time shown is the time it happens.
+ */
+function nextEdge(rule: core.PresenceScheduleRule, timeZone: string, now: Date): Date | null {
+    let soonest: Date | null = null;
+    for (let startedDaysAgo = 2; startedDaysAgo >= -7; startedDaysAgo--) {
+        const window = core.weeklyWindow(rule, timeZone, now, startedDaysAgo);
+        if (!window) continue;
+        for (const edge of [window.openedAt, window.closesAt]) {
+            if (edge > now && (!soonest || edge < soonest)) soonest = edge;
+        }
+    }
+    return soonest;
+}
 
 export function ScheduleView({
     schedules,
@@ -77,7 +99,10 @@ export function ScheduleView({
     const words = useScheduleWords();
     const t = useTranslations("accountPrivacy");
     const [confirm, confirmElement] = useConfirm();
-    const [editing, setEditing] = useState<{ id: string | null; draft: core.PresenceScheduleInput } | null>(null);
+    const [editing, setEditing] = useState<{
+        id: string | null;
+        draft: core.PresenceScheduleInput;
+    } | null>(null);
     const [error, setError] = useState("");
     /** What is switched on, held here so a toggle moves under the finger rather
      *  than after the server has been round. */
@@ -89,6 +114,8 @@ export function ScheduleView({
     // same on both sides. Re-read every half minute so a window that opens while
     // this screen is up says so without a reload.
     const [openId, setOpenId] = useState<string | null>(null);
+    /** Each varied schedule's next change, read on the same half-minute beat. */
+    const [edges, setEdges] = useState<Record<string, Date | null>>({});
     useEffect(() => {
         const enabledNow = () =>
             core.openWindow(
@@ -96,7 +123,17 @@ export function ScheduleView({
                 timeZone,
                 new Date()
             );
-        const read = () => setOpenId(enabledNow()?.rule.id ?? null);
+        const read = () => {
+            setOpenId(enabledNow()?.rule.id ?? null);
+            const now = new Date();
+            setEdges(
+                Object.fromEntries(
+                    schedules
+                        .filter((rule) => rule.marginMinutes > 0)
+                        .map((rule) => [rule.id, nextEdge(rule, timeZone, now)])
+                )
+            );
+        };
         read();
         const timer = setInterval(read, 30_000);
         return () => clearInterval(timer);
@@ -130,7 +167,9 @@ export function ScheduleView({
     const remove = async (rule: PresenceScheduleView) => {
         const ok = await confirm({
             title: t("schedule.deleteTitle"),
-            description: t("schedule.deleteDescription", { schedule: words.describe(rule, weekOrder) }),
+            description: t("schedule.deleteDescription", {
+                schedule: words.describe(rule, weekOrder)
+            }),
             confirmLabel: t("lists.delete"),
             danger: true
         });
@@ -145,7 +184,7 @@ export function ScheduleView({
             <Card>
                 <CardBody className="flex flex-col gap-3 p-3">
                     <div className="flex items-center justify-between gap-3">
-                        <p className="text-[0.6875rem] leading-snug text-foreground-subtle">
+                        <p className={settingType.hint}>
                             {core.scheduleZoneIsAssumed(timeZone)
                                 ? t("schedule.zone.assumed")
                                 : pinned
@@ -188,31 +227,57 @@ export function ScheduleView({
                                                 !enabled && "opacity-40"
                                             )}
                                         />
-                                        <span className={cn("min-w-[12rem] flex-1", !enabled && "opacity-60")}>
-                                            <span className="block text-[0.8125rem]">
-                                                {t(rule.endMinute <= rule.startMinute ? "schedule.rowOvernight" : "schedule.row", {
-                                                    presence: words.presence(rule.presence),
-                                                    start: core.clockTime(rule.startMinute),
-                                                    end: core.clockTime(rule.endMinute)
-                                                })}
+                                        <span
+                                            className={cn(
+                                                "min-w-[12rem] flex-1",
+                                                !enabled && "opacity-60"
+                                            )}
+                                        >
+                                            <span className={cn("block", settingType.title)}>
+                                                {t(
+                                                    rule.endMinute <= rule.startMinute
+                                                        ? "schedule.rowOvernight"
+                                                        : "schedule.row",
+                                                    {
+                                                        presence: words.presence(rule.presence),
+                                                        start: core.clockTime(rule.startMinute),
+                                                        end: core.clockTime(rule.endMinute)
+                                                    }
+                                                )}
                                             </span>
-                                            <span className="block text-[0.6875rem] leading-snug text-foreground-subtle">
+                                            <span className={cn("block", settingType.hint)}>
                                                 {words.days(rule.days, weekOrder)}
+                                                {rule.marginMinutes > 0
+                                                    ? ` - ${t("schedule.margin.row", { minutes: rule.marginMinutes })}`
+                                                    : null}
                                             </span>
+                                            {enabled && edges[rule.id] ? (
+                                                <span className={cn("block", settingType.hint)}>
+                                                    {t("schedule.margin.next", {
+                                                        time: format.dateTime(edges[rule.id]!)
+                                                    })}
+                                                </span>
+                                            ) : null}
                                         </span>
                                         {openId === rule.id && enabled ? (
-                                            <Badge variant="success">{t("schedule.runningNow")}</Badge>
+                                            <Badge variant="success">
+                                                {t("schedule.runningNow")}
+                                            </Badge>
                                         ) : null}
                                         <Switch
                                             checked={enabled}
-                                            aria-label={t("schedule.use", { schedule: words.describe(rule, weekOrder) })}
+                                            aria-label={t("schedule.use", {
+                                                schedule: words.describe(rule, weekOrder)
+                                            })}
                                             onChange={(next) => void toggle(rule, next)}
                                         />
                                         <Button
                                             size="icon"
                                             variant="ghost"
                                             title={t("lists.edit")}
-                                            aria-label={t("lists.editNamed", { name: words.describe(rule, weekOrder) })}
+                                            aria-label={t("lists.editNamed", {
+                                                name: words.describe(rule, weekOrder)
+                                            })}
                                             onClick={() => setEditing({ id: rule.id, draft: rule })}
                                         >
                                             <Pencil className="size-4" />
@@ -221,7 +286,9 @@ export function ScheduleView({
                                             size="icon"
                                             variant="ghost"
                                             title={t("lists.delete")}
-                                            aria-label={t("lists.deleteNamed", { name: words.describe(rule, weekOrder) })}
+                                            aria-label={t("lists.deleteNamed", {
+                                                name: words.describe(rule, weekOrder)
+                                            })}
                                             onClick={() => void remove(rule)}
                                         >
                                             <Trash2 className="size-4" />
@@ -232,7 +299,7 @@ export function ScheduleView({
                         </ul>
                     )}
 
-                    {error ? <p className="text-xs text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                 </CardBody>
             </Card>
 
@@ -299,12 +366,16 @@ function ScheduleDialog({
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="max-w-sm">
                 <DialogHeader>
-                    <DialogTitle>{editing ? t("schedule.editTitle") : t("schedule.new")}</DialogTitle>
+                    <DialogTitle>
+                        {editing ? t("schedule.editTitle") : t("schedule.new")}
+                    </DialogTitle>
                     <DialogDescription>{t("schedule.dialogDescription")}</DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">{t("schedule.appearAs")}</span>
+                        <span className={settingType.hint}>
+                            {t("schedule.appearAs")}
+                        </span>
                         <Select
                             value={draft.presence}
                             aria-label={t("schedule.appearAsLabel")}
@@ -318,11 +389,34 @@ function ScheduleDialog({
                         />
                     </label>
 
+                    <label className="flex flex-col gap-1">
+                        <span className={settingType.hint}>
+                            {t("schedule.margin.label")}
+                        </span>
+                        <Select
+                            value={String(draft.marginMinutes)}
+                            aria-label={t("schedule.margin.label")}
+                            options={MARGINS.map((minutes) => ({
+                                value: String(minutes),
+                                label:
+                                    minutes === 0
+                                        ? t("schedule.margin.exact")
+                                        : t("schedule.margin.option", { minutes })
+                            }))}
+                            onValueChange={(value) => change({ marginMinutes: Number(value) })}
+                        />
+                        <span className={settingType.hint}>
+                            {t("schedule.margin.hint")}
+                        </span>
+                    </label>
+
                     <div className="flex gap-2">
                         <label className="flex flex-1 flex-col gap-1">
-                            <span className="text-xs text-muted-foreground">{t("schedule.from")}</span>
-                            <Input
-                                type="time"
+                            <span className={settingType.hint}>
+                                {t("schedule.from")}
+                            </span>
+                            <DateInput
+                                mode="time"
                                 value={core.clockTime(draft.startMinute)}
                                 onChange={(event) => {
                                     const minute = core.clockMinute(event.target.value);
@@ -331,9 +425,11 @@ function ScheduleDialog({
                             />
                         </label>
                         <label className="flex flex-1 flex-col gap-1">
-                            <span className="text-xs text-muted-foreground">{t("schedule.until")}</span>
-                            <Input
-                                type="time"
+                            <span className={settingType.hint}>
+                                {t("schedule.until")}
+                            </span>
+                            <DateInput
+                                mode="time"
                                 value={core.clockTime(draft.endMinute)}
                                 onChange={(event) => {
                                     const minute = core.clockMinute(event.target.value);
@@ -344,7 +440,7 @@ function ScheduleDialog({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("schedule.onDays")} <span aria-hidden="true">*</span>
                         </span>
                         <div className="flex flex-wrap gap-1">
@@ -355,9 +451,11 @@ function ScheduleDialog({
                                         key={day}
                                         type="button"
                                         aria-pressed={on}
-                                        onClick={() => change({ days: core.toggleDay(draft.days, day) })}
+                                        onClick={() =>
+                                            change({ days: core.toggleDay(draft.days, day) })
+                                        }
                                         className={cn(
-                                            "h-8 min-w-[2.75rem] rounded-md border px-2 text-xs transition-colors duration-fast",
+                                            settingType.body, "h-8 min-w-[2.75rem] rounded-md border px-2 transition-colors duration-fast",
                                             on
                                                 ? "border-primary bg-primary text-primary-foreground"
                                                 : "border-border text-muted-foreground hover:bg-muted"
@@ -378,7 +476,7 @@ function ScheduleDialog({
                                     key={preset.label}
                                     size="sm"
                                     variant="ghost"
-                                    className="h-7 px-2 text-[0.6875rem]"
+                                    className={cn(settingType.body, "h-7 px-2")}
                                     onClick={() => change({ days: preset.days })}
                                 >
                                     {preset.label}
@@ -387,7 +485,7 @@ function ScheduleDialog({
                         </div>
                     </div>
 
-                    <p className="text-[0.6875rem] leading-snug text-foreground-subtle">
+                    <p className={settingType.hint}>
                         {problem || summarize(draft, weekOrder, t, words)}
                     </p>
                 </div>
@@ -420,12 +518,17 @@ function summarize(
     const length = core.windowLength(draft.startMinute, draft.endMinute);
     const hours = Math.floor(length / 60);
     const minutes = length % 60;
-    const spans = [hours ? `${hours}h` : "", minutes ? `${minutes}m` : ""].filter(Boolean).join(" ");
-    return t(draft.endMinute <= draft.startMinute ? "schedule.summaryOvernight" : "schedule.summaryLine", {
-        presence: words.presence(draft.presence),
-        span: spans,
-        days: words.days(draft.days, weekOrder)
-    });
+    const spans = [hours ? `${hours}h` : "", minutes ? `${minutes}m` : ""]
+        .filter(Boolean)
+        .join(" ");
+    return t(
+        draft.endMinute <= draft.startMinute ? "schedule.summaryOvernight" : "schedule.summaryLine",
+        {
+            presence: words.presence(draft.presence),
+            span: spans,
+            days: words.days(draft.days, weekOrder)
+        }
+    );
 }
 
 /** The names a schedule is described with, in the reader's language. */

@@ -4,14 +4,15 @@
  * A step that names a value nothing resolves renders as a step with a missing
  * field: the operator reads "paste the privacy policy URL", sees nothing to
  * paste, and either invents one or leaves the vendor's form empty - and both of
- * those come back months later as a failed review. The catalogue and the
+ * those come back months later as a failed review. The catalog and the
  * resolver are checked against each other here because nothing else can.
  */
 
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/connections/oauth", () => ({
-    connectionCallbackUrl: (provider: string, baseUrl: string) => `${baseUrl}/api/connections/${provider}/callback`
+    connectionCallbackUrl: (provider: string, baseUrl: string) =>
+        `${baseUrl}/api/connections/${provider}/callback`
 }));
 
 import { INTEGRATIONS } from "@/lib/integrations/registry";
@@ -20,14 +21,17 @@ import { commonSetupValues, hostnameOf, setupValuesFor } from "@/lib/integration
 const BASE = "https://polaris.example.com";
 
 describe("setup values", () => {
-    it("resolves every value the catalogue asks for", () => {
+    it("resolves every value the catalog asks for", () => {
         const common = commonSetupValues(BASE);
         for (const entry of INTEGRATIONS) {
             // The OAuth apps are the ones with a callback; the rest never ask for one.
             const values = setupValuesFor(entry.slug, common, { oauthApp: true, baseUrl: BASE });
             for (const step of entry.setupLinks ?? []) {
                 for (const kind of step.values ?? []) {
-                    expect(values[kind], `${entry.slug}: ${step.label} asks for ${kind}`).toBeTruthy();
+                    expect(
+                        values[kind],
+                        `${entry.slug}: ${step.label} asks for ${kind}`
+                    ).toBeTruthy();
                 }
             }
         }
@@ -38,7 +42,9 @@ describe("setup values", () => {
         expect(setupValuesFor("epic", common, { oauthApp: true, baseUrl: BASE }).redirectUri).toBe(
             `${BASE}/api/connections/epic/callback`
         );
-        expect(setupValuesFor("virustotal", common, { oauthApp: false, baseUrl: BASE }).redirectUri).toBeUndefined();
+        expect(
+            setupValuesFor("virustotal", common, { oauthApp: false, baseUrl: BASE }).redirectUri
+        ).toBeUndefined();
     });
 
     it("builds the public pages and the logo on this deployment's address", () => {
@@ -49,6 +55,25 @@ describe("setup values", () => {
         expect(common.privacyUrl).toBe(`${BASE}/legal/privacy`);
         expect(common.termsUrl).toBe(`${BASE}/legal/terms`);
         expect(common.logoUrl).toBe(`${BASE}/polaris-mark-128.png`);
+    });
+
+    it("hands over every field Spotify's create-app form requires", () => {
+        // Name, description, website and redirect URI are all required there, so
+        // a step that left any of them to be typed sends the operator to invent
+        // one.
+        const spotify = INTEGRATIONS.find((entry) => entry.slug === "spotify");
+        const values = setupValuesFor("spotify", commonSetupValues(BASE), {
+            oauthApp: true,
+            baseUrl: BASE
+        });
+        expect(spotify?.setupLinks?.[0]?.values).toEqual([
+            "appName",
+            "appDescription",
+            "homeUrl",
+            "redirectUri"
+        ]);
+        expect(values.appName).toBe("Polaris");
+        expect(values.appDescription).toBe("Community platform");
     });
 
     it("hands over the bare hostname for the fields that refuse a URL", () => {

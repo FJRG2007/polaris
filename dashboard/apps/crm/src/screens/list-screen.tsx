@@ -14,18 +14,32 @@
  * the server refuses it.
  */
 
+import Link from "next/link";
+import { automationsListHref } from "@polaris/core";
 import { Board } from "./board";
+import { useFavorite } from "./use-favorite";
+import { useSearchParams } from "next/navigation";
+import { csvFileName } from "../model/csv";
+import { customDef } from "../model/fields";
+import { FieldsDialog } from "./fields-dialog";
+import { CustomFieldsProvider, fieldLabel } from "./custom-fields";
 import { useCrmT } from "./i18n";
+import { useDuplicateWarning } from "./use-duplicate-warning";
 import * as views from "../model/views";
 import { useGroups } from "./use-groups";
 import { messageOf, unwrap } from "./call";
 import * as filters from "../model/filters";
 import { RecordTable } from "./record-table";
+import { RecordScreen } from "./record-screen";
+import { TrashDialog } from "./trash-dialog";
+import { ImportDialog } from "./import-dialog";
 import * as actions from "../actions/records";
 import { FilterButton } from "./filter-panel";
 import { hostUi } from "@polaris/app-host/client";
 import type { InputValue } from "../model/values";
 import { BulkEditDialog } from "./bulk-edit-dialog";
+import { MergeDialog } from "./merge-dialog";
+import { MAX_MERGE } from "../model/duplicates";
 import { GroupMenu, SortMenu } from "./arrange-menus";
 import { useViewName, ViewPicker } from "./view-picker";
 import { useRecords, type RowStore } from "./use-records";
@@ -33,14 +47,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Building2,
     Columns3,
+    Download,
+    Upload,
+    Workflow,
     Kanban,
     Pencil,
     Plus,
     Search,
+    SlidersHorizontal,
     SearchX,
     ShieldOff,
     Table2,
     Target,
+    Merge,
     Trash2,
     User,
     X
@@ -56,6 +75,7 @@ import {
 import {
     Button,
     cn,
+    Dialog,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -63,6 +83,7 @@ import {
     EmptyState,
     Input,
     SegmentedControl,
+    SheetContent,
     useToast
 } from "@polaris/ui";
 
@@ -94,9 +115,12 @@ function useDebounced<T>(value: T, delay: number): T {
 function useAppliedFilter(
     object: CrmObject,
     viewId: string | null,
-    filter: filters.ViewFilter | null
+    filter: filters.ViewFilter | null,
+    custom: readonly FieldDef[]
 ): filters.ViewFilter {
-    const key = JSON.stringify(filters.completeFilter(object, filter ?? filters.EMPTY_FILTER));
+    const key = JSON.stringify(
+        filters.completeFilter(object, filter ?? filters.EMPTY_FILTER, custom)
+    );
     const [settled, setSettled] = useState({ key, viewId });
     useEffect(() => {
         if (settled.viewId !== viewId) {
@@ -176,6 +200,7 @@ interface Layout {
 export function ListScreen({ object }: { object: CrmObject }) {
     const t = useCrmT();
     const toast = useToast();
+    const warnDuplicates = useDuplicateWarning(object);
     const format = hostUi.displayFormat.useDisplayFormat();
     const [confirm, confirmElement] = hostUi.confirmDialog.useConfirm();
     const viewName = useViewName();
@@ -195,6 +220,15 @@ export function ListScreen({ object }: { object: CrmObject }) {
     openingRef.current = opening;
     const can = opening.data?.can[object] ?? null;
     const people = opening.data?.people ?? [];
+    const rule = opening.data?.rule ?? null;
+    // An answer kept from before fields could be added carries none.
+    const addedFields = opening.data?.fields;
+    const custom = useMemo(() => (addedFields ?? []).map(customDef), [addedFields]);
+    const [fieldsOpen, setFieldsOpen] = useState(false);
+    const fieldName = (key: string) => {
+        const field = fieldOf(object, key, custom);
+        return field ? fieldLabel(t, object, field) : "";
+    };
     const allViews = useMemo(() => {
         const data = opening.data;
         if (!data) return [];
@@ -204,6 +238,26 @@ export function ListScreen({ object }: { object: CrmObject }) {
 
     const [chosenId, setChosenId] = useState<string | null>(() => rememberedView(object));
     const view = allViews.find((one) => one.id === chosenId) ?? allViews[0] ?? null;
+    const favorite = useFavorite(
+        "view",
+        object,
+        view?.id ?? null,
+        Boolean(view && opening.data?.favoriteViews?.includes(view.id))
+    );
+
+    // Opened from a pinned view (`?view=<id>`): that view, once the views are
+    // read, and the address goes back to the list's own.
+    const askedView = useSearchParams()?.get("view") ?? null;
+    useEffect(() => {
+        if (!askedView || !opening.data) return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete("view");
+        window.history.replaceState(window.history.state, "", url);
+        if (allViews.some((one) => one.id === askedView)) {
+            setChosenId(askedView);
+            rememberView(object, askedView);
+        }
+    }, [askedView, opening.data, allViews, object]);
 
     // How the view is drawn on screen. Changed here first and kept on the
     // server a moment later; a read of the views that lands while a change is
@@ -217,8 +271,12 @@ export function ListScreen({ object }: { object: CrmObject }) {
     const layout = useMemo<Layout | null>(() => {
         if (!view) return null;
         if (local && local.viewId === view.id) return local;
-        return { viewId: view.id, kind: view.kind, config: views.readConfig(object, view.config) };
-    }, [view, local, object]);
+        return {
+            viewId: view.id,
+            kind: view.kind,
+            config: views.readConfig(object, view.config, custom)
+        };
+    }, [view, local, object, custom]);
     const layoutRef = useRef(layout);
     layoutRef.current = layout;
     const config = layout?.config ?? null;
@@ -297,14 +355,14 @@ export function ListScreen({ object }: { object: CrmObject }) {
     const search = useDebounced(typed.trim(), SEARCH_DELAY_MS);
     const sorts = useMemo(() => config?.sorts ?? [], [config]);
     const readable = Boolean(can?.read);
-    const filter = useAppliedFilter(object, view?.id ?? null, config?.filter ?? null);
-    const activeFilters = config ? filters.activeRules(object, config.filter) : 0;
-    const boardBy = config && kind === "kanban" ? views.boardField(object, config) : null;
+    const filter = useAppliedFilter(object, view?.id ?? null, config?.filter ?? null, custom);
+    const activeFilters = config ? filters.activeRules(object, config.filter, custom) : 0;
+    const boardBy = config && kind === "kanban" ? views.boardField(object, config, custom) : null;
     const groupField: FieldDef | null =
         kind === "kanban"
             ? boardBy
             : config?.groupBy
-              ? (fieldOf(object, config.groupBy) ?? null)
+              ? (fieldOf(object, config.groupBy, custom) ?? null)
               : null;
     const ready = config !== null && readable;
     const flat = useRecords(object, {
@@ -354,8 +412,13 @@ export function ListScreen({ object }: { object: CrmObject }) {
     const refreshTotals = totals.refresh;
 
     const [selected, setSelected] = useState<string[]>([]);
+    /** The record open in the side panel. */
+    const [peek, setPeek] = useState<string | null>(null);
+    const [trashOpen, setTrashOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
     const [drafting, setDrafting] = useState(false);
     const [bulkOpen, setBulkOpen] = useState(false);
+    const [mergeOpen, setMergeOpen] = useState(false);
     // Chosen rows that have left the screen - trashed, or filtered away - are
     // no longer chosen.
     const rowIds = useMemo(() => new Set((store.rows ?? []).map((row) => row.id)), [store.rows]);
@@ -370,6 +433,43 @@ export function ListScreen({ object }: { object: CrmObject }) {
         (title: string, caught: unknown) => toast.show({ title, body: messageOf(caught) }),
         [toast]
     );
+
+    const [exporting, setExporting] = useState(false);
+    const exportCsv = useCallback(async () => {
+        if (!config) return;
+        setExporting(true);
+        try {
+            const columns = config.columns.filter(
+                (column) => !column.hidden && !rule?.hidden.includes(column.key)
+            );
+            const file = await unwrap(
+                () =>
+                    actions.exportRecordsAction({
+                        object,
+                        search,
+                        sorts,
+                        filter,
+                        columns: columns.map((column) => column.key)
+                    }),
+                t("errors.generic")
+            );
+            const url = URL.createObjectURL(new Blob([file.csv], { type: "text/csv" }));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = csvFileName(t(`objects.${object}.plural`), new Date());
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            toast.show({
+                title: file.truncated
+                    ? t("export.truncated", { count: file.rows })
+                    : t("export.done", { count: file.rows })
+            });
+        } catch (caught) {
+            failed(t("export.failed"), caught);
+        } finally {
+            setExporting(false);
+        }
+    }, [config, object, search, sorts, filter, t, toast, failed, rule]);
 
     // The newest edit of each cell: an older answer arriving late is not
     // allowed to overwrite a newer value.
@@ -390,8 +490,9 @@ export function ListScreen({ object }: { object: CrmObject }) {
                     }),
                 t("errors.generic")
             )
-                .then(({ record: saved }) => {
+                .then(({ record: saved, duplicates }) => {
                     if (latest.current.get(slot) !== turn) return;
+                    warnDuplicates(duplicates);
                     store.patch([
                         {
                             id: saved.id,
@@ -409,7 +510,7 @@ export function ListScreen({ object }: { object: CrmObject }) {
                     failed(t("errors.notSaved"), caught);
                 });
         },
-        [object, store, refreshTotals, failed, t]
+        [object, store, refreshTotals, failed, t, warnDuplicates]
     );
 
     const bulkEdit = useCallback(
@@ -486,17 +587,18 @@ export function ListScreen({ object }: { object: CrmObject }) {
             };
             store.prepend(temporary);
             unwrap(() => actions.createRecordAction({ object, values }), t("errors.generic"))
-                .then(({ record }) => {
+                .then(({ record, duplicates }) => {
                     store.drop([temporary.id]);
                     store.prepend(record);
                     refreshTotals();
+                    warnDuplicates(duplicates);
                 })
                 .catch((caught) => {
                     store.drop([temporary.id]);
                     failed(t("errors.notCreated"), caught);
                 });
         },
-        [object, primary.key, groupField, store, refreshTotals, failed, t]
+        [object, primary.key, groupField, store, refreshTotals, failed, t, warnDuplicates]
     );
 
     const moveCard = useCallback(
@@ -614,8 +716,11 @@ export function ListScreen({ object }: { object: CrmObject }) {
     );
 
     const columns = useMemo(
-        () => (config?.columns ?? []).filter((column) => !column.hidden),
-        [config]
+        () =>
+            (config?.columns ?? []).filter(
+                (column) => !column.hidden && !rule?.hidden.includes(column.key)
+            ),
+        [config, rule]
     );
     const setConfig = (next: Partial<views.ViewConfig>) => {
         if (!config) return;
@@ -665,7 +770,61 @@ export function ListScreen({ object }: { object: CrmObject }) {
     const canEdit = Boolean(can?.edit);
     const canDelete = Boolean(can?.delete);
     const rows = store.rows;
-    const boardable = views.groupFields(object).length > 0;
+
+    // Arrived to add one (search's "New company"): the address says so once,
+    // and the new row opens as soon as the list can take it.
+    const [wantsNew, setWantsNew] = useState(false);
+    const [boardDraft, setBoardDraft] = useState<string | null>(null);
+    useEffect(() => {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("new") !== "1") return;
+        url.searchParams.delete("new");
+        window.history.replaceState(window.history.state, "", url);
+        setWantsNew(true);
+    }, []);
+    useEffect(() => {
+        if (!wantsNew || !can || !config || !rows) return;
+        if (kind === "kanban" && !grouped.groups) return;
+        setWantsNew(false);
+        if (!canEdit) {
+            toast.show({
+                title: t("errors.notCreated"),
+                body: t("errors.forbidden", { verb: "edit", object })
+            });
+        } else if (kind === "kanban") {
+            // A new card is made in a column, so with the board's field (and
+            // the name) it needs both to be changeable.
+            const lockedKey = [boardBy?.key, primary.key].find(
+                (key) => key && rule?.readOnly.includes(key)
+            );
+            if (lockedKey) {
+                toast.show({
+                    title: t("errors.notCreated"),
+                    body: t("errors.fieldLocked", { field: fieldName(lockedKey) })
+                });
+            } else {
+                setBoardDraft(grouped.groups?.[0]?.value ?? null);
+            }
+        } else {
+            setDrafting(true);
+        }
+    }, [
+        wantsNew,
+        can,
+        config,
+        rows,
+        canEdit,
+        kind,
+        grouped.groups,
+        toast,
+        t,
+        object,
+        boardBy,
+        rule,
+        primary,
+        fieldName
+    ]);
+    const boardable = views.groupFields(object, custom).length > 0;
     const narrowed = Boolean(search) || activeFilters > 0;
     const failure = (!opening.data && opening.error) || (readable && !rows && store.error) || null;
 
@@ -712,6 +871,7 @@ export function ListScreen({ object }: { object: CrmObject }) {
                 groups={grouped.groups}
                 columns={columns}
                 canEdit={canEdit}
+                locked={rule?.readOnly}
                 people={people}
                 defaultCurrency={format.preferences.currency}
                 sorted={config.sorts.length > 0}
@@ -720,6 +880,8 @@ export function ListScreen({ object }: { object: CrmObject }) {
                 onMove={moveCard}
                 onCreate={(value, name) => create(name, { key: boardBy.key, value })}
                 onEdit={edit}
+                onOpen={setPeek}
+                draftIn={boardDraft}
             />
         );
     } else if (rows.length === 0 && !drafting && narrowed) {
@@ -759,6 +921,7 @@ export function ListScreen({ object }: { object: CrmObject }) {
     } else {
         body = (
             <RecordTable
+                locked={rule?.readOnly}
                 object={object}
                 columns={columns}
                 sorts={config.sorts}
@@ -775,9 +938,10 @@ export function ListScreen({ object }: { object: CrmObject }) {
                 onColumns={setColumns}
                 onAggregate={aggregate}
                 draft={drafting ? { onCreate: create, onCancel: () => setDrafting(false) } : null}
-                hasMore={rows.length < flat.total}
+                hasMore={flat.hasMore}
                 loadingMore={flat.loadingMore}
                 onLoadMore={flat.loadMore}
+                onOpen={setPeek}
                 grouping={
                     groupField && grouped.groups
                         ? {
@@ -795,219 +959,363 @@ export function ListScreen({ object }: { object: CrmObject }) {
     const shaping = !config || !readable;
 
     return (
-        <div data-crm-ready className="flex h-full min-h-0 flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-                <div className="mr-auto flex min-w-0 items-baseline gap-2">
-                    <h1
-                        className="truncate text-[1.0625rem] font-semibold leading-tight tracking-tight"
-                        title={title}
-                    >
-                        {title}
-                    </h1>
-                    {rows ? (
-                        <span className="shrink-0 text-[0.8125rem] tabular-nums text-muted-foreground">
-                            {format.number(store.total)}
-                        </span>
-                    ) : null}
-                    {opening.data?.shelfName ? (
-                        <span
-                            className="truncate text-[0.8125rem] text-muted-foreground"
-                            title={opening.data.shelfName}
+        <CustomFieldsProvider value={custom}>
+            <div data-crm-ready className="flex h-full min-h-0 flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="me-auto flex min-w-0 items-baseline gap-2">
+                        <h1
+                            className="truncate text-[1.0625rem] font-semibold leading-tight tracking-tight"
+                            title={title}
                         >
-                            {opening.data.shelfName}
-                        </span>
+                            {title}
+                        </h1>
+                        {rows ? (
+                            <span className="shrink-0 text-[0.8125rem] tabular-nums text-muted-foreground">
+                                {format.number(store.total)}
+                            </span>
+                        ) : null}
+                        {opening.data?.shelfName ? (
+                            <span
+                                className="truncate text-[0.8125rem] text-muted-foreground"
+                                title={opening.data.shelfName}
+                            >
+                                {opening.data.shelfName}
+                            </span>
+                        ) : null}
+                    </div>
+                    <div className="relative w-full min-w-0 sm:w-56">
+                        <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            value={typed}
+                            maxLength={200}
+                            onChange={(event) => setTyped(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Escape") setTyped("");
+                            }}
+                            placeholder={t("list.search", { object: title })}
+                            aria-label={t("list.search", { object: title })}
+                            className="h-8 ps-8"
+                            disabled={!readable}
+                        />
+                    </div>
+                    {canEdit && kind === "table" ? (
+                        <Button
+                            size="sm"
+                            onClick={() => setDrafting(true)}
+                            disabled={!config || drafting}
+                        >
+                            <Plus className="size-4" />
+                            {t(`objects.${object}.new`)}
+                        </Button>
                     ) : null}
                 </div>
-                <div className="relative w-full min-w-0 sm:w-56">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                        value={typed}
-                        maxLength={200}
-                        onChange={(event) => setTyped(event.target.value)}
-                        onKeyDown={(event) => {
-                            if (event.key === "Escape") setTyped("");
-                        }}
-                        placeholder={t("list.search", { object: title })}
-                        aria-label={t("list.search", { object: title })}
-                        className="h-8 pl-8"
-                        disabled={!readable}
-                    />
-                </div>
-                {canEdit && kind === "table" ? (
-                    <Button
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="me-auto flex min-w-0 max-w-full items-center">
+                        <ViewPicker
+                            object={object}
+                            views={allViews}
+                            current={view}
+                            canEdit={canEdit}
+                            disabled={!readable}
+                            onPick={pick}
+                            onCreate={createView}
+                            onRename={renameView}
+                            onDelete={(target) => void deleteView(target)}
+                            pinned={favorite.pinned}
+                            onTogglePin={favorite.toggle}
+                        />
+                    </div>
+                    <SegmentedControl
                         size="sm"
-                        onClick={() => setDrafting(true)}
-                        disabled={!config || drafting}
-                    >
-                        <Plus className="size-4" />
-                        {t(`objects.${object}.new`)}
-                    </Button>
-                ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-                <div className="mr-auto flex min-w-0 max-w-full items-center">
-                    <ViewPicker
-                        object={object}
-                        views={allViews}
-                        current={view}
-                        canEdit={canEdit}
-                        disabled={!readable}
-                        onPick={pick}
-                        onCreate={createView}
-                        onRename={renameView}
-                        onDelete={(target) => void deleteView(target)}
+                        value={kind}
+                        onValueChange={setKind}
+                        aria-label={t("views.layout")}
+                        options={[
+                            {
+                                value: "table",
+                                label: (
+                                    <span className="flex items-center gap-1.5">
+                                        <Table2 className="size-3.5 shrink-0" />
+                                        {t("views.kinds.table")}
+                                    </span>
+                                ),
+                                disabled: shaping
+                            },
+                            {
+                                value: "kanban",
+                                label: (
+                                    <span className="flex items-center gap-1.5">
+                                        <Kanban className="size-3.5 shrink-0" />
+                                        {t("views.kinds.kanban")}
+                                    </span>
+                                ),
+                                title: boardable ? undefined : t("views.noBoard"),
+                                disabled: shaping || !boardable
+                            }
+                        ]}
                     />
-                </div>
-                <SegmentedControl
-                    size="sm"
-                    value={kind}
-                    onValueChange={setKind}
-                    aria-label={t("views.layout")}
-                    options={[
-                        {
-                            value: "table",
-                            label: (
-                                <span className="flex items-center gap-1.5">
-                                    <Table2 className="size-3.5 shrink-0" />
-                                    {t("views.kinds.table")}
-                                </span>
-                            ),
-                            disabled: shaping
-                        },
-                        {
-                            value: "kanban",
-                            label: (
-                                <span className="flex items-center gap-1.5">
-                                    <Kanban className="size-3.5 shrink-0" />
-                                    {t("views.kinds.kanban")}
-                                </span>
-                            ),
-                            title: boardable ? undefined : t("views.noBoard"),
-                            disabled: shaping || !boardable
-                        }
-                    ]}
-                />
-                <FilterButton
-                    object={object}
-                    filter={config?.filter ?? filters.EMPTY_FILTER}
-                    people={people}
-                    disabled={shaping}
-                    onChange={(next) => setConfig({ filter: next })}
-                />
-                <SortMenu
-                    object={object}
-                    sorts={sorts}
-                    disabled={shaping}
-                    onChange={(next) => setConfig({ sorts: next })}
-                />
-                {kind === "table" || views.groupFields(object).length > 1 ? (
-                    <GroupMenu
+                    <FilterButton
                         object={object}
-                        board={kind === "kanban"}
-                        value={groupField}
+                        filter={config?.filter ?? filters.EMPTY_FILTER}
+                        people={people}
                         disabled={shaping}
-                        onChange={(key) =>
-                            setConfig(kind === "kanban" ? { boardBy: key } : { groupBy: key })
-                        }
+                        onChange={(next) => setConfig({ filter: next })}
                     />
-                ) : null}
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="outline" size="sm" disabled={shaping}>
-                            <Columns3 className="size-4" />
-                            {t("columns.fields")}
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-56">
-                        {(config?.columns ?? [])
-                            .filter((column) => column.key !== primary.key)
-                            .map((column) => (
-                                <DropdownMenuItem
-                                    key={column.key}
-                                    onSelect={(event) => {
-                                        event.preventDefault();
-                                        toggleColumn(column.key);
-                                    }}
-                                    className="gap-2"
-                                >
-                                    <span
-                                        className={cn(
-                                            "grid size-4 shrink-0 place-items-center rounded border",
-                                            column.hidden
-                                                ? "border-border-strong bg-field"
-                                                : "border-primary bg-primary text-primary-foreground"
-                                        )}
-                                        aria-hidden
-                                    >
-                                        {column.hidden ? null : (
-                                            <span className="size-1.5 rounded-sm bg-current" />
-                                        )}
-                                    </span>
-                                    <span className="truncate">
-                                        {t(
-                                            `fields.${object}.${column.key}` as Parameters<
-                                                typeof t
-                                            >[0]
-                                        )}
-                                    </span>
-                                </DropdownMenuItem>
-                            ))}
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
-
-            {body}
-
-            {selected.length > 0 && kind === "table" ? (
-                <div
-                    role="toolbar"
-                    aria-label={t("selection.toolbar")}
-                    className="flex flex-wrap items-center gap-2 self-center rounded-lg border border-border-strong bg-elevated px-3 py-2 shadow-popover"
-                >
-                    <span className="text-[0.8125rem] font-medium tabular-nums">
-                        {t("selection.count", { count: selected.length })}
-                    </span>
-                    {canEdit ? (
-                        <Button size="sm" variant="ghost" onClick={() => setBulkOpen(true)}>
-                            <Pencil className="size-4" />
-                            {t("selection.edit")}
+                    <SortMenu
+                        object={object}
+                        sorts={sorts}
+                        disabled={shaping}
+                        onChange={(next) => setConfig({ sorts: next })}
+                    />
+                    {can?.edit ? (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={shaping}
+                            onClick={() => setFieldsOpen(true)}
+                            title={t("customFields.manage")}
+                            aria-label={t("customFields.manage")}
+                        >
+                            <SlidersHorizontal className="size-4" />
+                            <span className="hidden sm:inline">{t("customFields.manage")}</span>
                         </Button>
                     ) : null}
-                    {canDelete ? (
+                    {kind === "table" || views.groupFields(object, custom).length > 1 ? (
+                        <GroupMenu
+                            object={object}
+                            board={kind === "kanban"}
+                            value={groupField}
+                            disabled={shaping}
+                            onChange={(key) =>
+                                setConfig(kind === "kanban" ? { boardBy: key } : { groupBy: key })
+                            }
+                        />
+                    ) : null}
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={shaping}
+                                title={t("columns.fields")}
+                                aria-label={t("columns.fields")}
+                            >
+                                <Columns3 className="size-4" />
+                                <span className="hidden sm:inline">{t("columns.fields")}</span>
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                            {(config?.columns ?? [])
+                                .filter((column) => column.key !== primary.key)
+                                .map((column) => (
+                                    <DropdownMenuItem
+                                        key={column.key}
+                                        onSelect={(event) => {
+                                            event.preventDefault();
+                                            toggleColumn(column.key);
+                                        }}
+                                        className="gap-2"
+                                    >
+                                        <span
+                                            className={cn(
+                                                "grid size-4 shrink-0 place-items-center rounded border",
+                                                column.hidden
+                                                    ? "border-border-strong bg-field"
+                                                    : "border-primary bg-primary text-primary-foreground"
+                                            )}
+                                            aria-hidden
+                                        >
+                                            {column.hidden ? null : (
+                                                <span className="size-1.5 rounded-sm bg-current" />
+                                            )}
+                                        </span>
+                                        <span className="truncate">{fieldName(column.key)}</span>
+                                    </DropdownMenuItem>
+                                ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={shaping || exporting}
+                        onClick={() => void exportCsv()}
+                        title={t("export.hint")}
+                        aria-label={t("export.button")}
+                    >
+                        <Download className="size-4" />
+                        <span className="hidden sm:inline">{t("export.button")}</span>
+                    </Button>
+                    {canEdit ? (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setImportOpen(true)}
+                            title={t("import.hint")}
+                            aria-label={t("import.button")}
+                        >
+                            <Upload className="size-4" />
+                            <span className="hidden sm:inline">{t("import.button")}</span>
+                        </Button>
+                    ) : null}
+                    {canEdit ? (
+                        <Button variant="ghost" size="sm" asChild>
+                            <Link
+                                href={automationsListHref("crm", object)}
+                                aria-label={t("workflows.button")}
+                                title={t("workflows.hint")}
+                            >
+                                <Workflow className="size-4" />
+                            </Link>
+                        </Button>
+                    ) : null}
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={!readable}
+                        onClick={() => setTrashOpen(true)}
+                        aria-label={t("trashView.title")}
+                        title={t("trashView.title")}
+                    >
+                        <Trash2 className="size-4" />
+                    </Button>
+                </div>
+
+                {body}
+
+                {selected.length > 0 && kind === "table" ? (
+                    <div
+                        role="toolbar"
+                        aria-label={t("selection.toolbar")}
+                        className="flex flex-wrap items-center gap-2 self-center rounded-lg border border-border-strong bg-elevated px-3 py-2 shadow-popover"
+                    >
+                        <span className="text-[0.8125rem] font-medium tabular-nums">
+                            {t("selection.count", { count: selected.length })}
+                        </span>
+                        {canEdit ? (
+                            <Button size="sm" variant="ghost" onClick={() => setBulkOpen(true)}>
+                                <Pencil className="size-4" />
+                                {t("selection.edit")}
+                            </Button>
+                        ) : null}
+                        {canEdit &&
+                        canDelete &&
+                        selected.length >= 2 &&
+                        selected.length <= MAX_MERGE ? (
+                            <Button size="sm" variant="ghost" onClick={() => setMergeOpen(true)}>
+                                <Merge className="size-4" />
+                                {t("merge.button")}
+                            </Button>
+                        ) : null}
+                        {canDelete ? (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-danger"
+                                onClick={() => void trash()}
+                            >
+                                <Trash2 className="size-4" />
+                                {t("selection.trash")}
+                            </Button>
+                        ) : null}
                         <Button
                             size="sm"
                             variant="ghost"
-                            className="text-danger"
-                            onClick={() => void trash()}
+                            onClick={() => setSelected([])}
+                            aria-label={t("selection.clear")}
+                            title={t("selection.clear")}
                         >
-                            <Trash2 className="size-4" />
-                            {t("selection.trash")}
+                            <X className="size-4" />
                         </Button>
-                    ) : null}
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setSelected([])}
-                        aria-label={t("selection.clear")}
-                        title={t("selection.clear")}
-                    >
-                        <X className="size-4" />
-                    </Button>
-                </div>
-            ) : null}
+                    </div>
+                ) : null}
 
-            {bulkOpen ? (
-                <BulkEditDialog
+                {mergeOpen ? (
+                    <MergeDialog
+                        object={object}
+                        records={(store.rows ?? []).filter((row) => selected.includes(row.id))}
+                        onMerged={(record, trashed) => {
+                            setMergeOpen(false);
+                            setSelected([]);
+                            store.drop(trashed);
+                            store.patch([{ id: record.id, values: record.values }]);
+                            refreshTotals();
+                        }}
+                        onClose={() => setMergeOpen(false)}
+                    />
+                ) : null}
+                {bulkOpen ? (
+                    <BulkEditDialog
+                        object={object}
+                        count={selected.length}
+                        people={people}
+                        defaultCurrency={format.preferences.currency}
+                        onApply={bulkEdit}
+                        onClose={() => setBulkOpen(false)}
+                    />
+                ) : null}
+                {fieldsOpen ? (
+                    <FieldsDialog
+                        object={object}
+                        fields={addedFields ?? []}
+                        canDelete={Boolean(can?.delete)}
+                        onChanged={() => opening.refresh()}
+                        onCreated={(field) => {
+                            // A field just added shows in the view it was added from.
+                            if (config) {
+                                const def = customDef(field);
+                                setConfig({
+                                    columns: [
+                                        ...config.columns.filter((one) => one.key !== def.key),
+                                        {
+                                            key: def.key,
+                                            width: def.width,
+                                            hidden: false,
+                                            aggregate: null
+                                        }
+                                    ]
+                                });
+                            }
+                            opening.refresh();
+                        }}
+                        onClose={() => setFieldsOpen(false)}
+                    />
+                ) : null}
+                {confirmElement}
+                <ImportDialog
                     object={object}
-                    count={selected.length}
-                    people={people}
-                    defaultCurrency={format.preferences.currency}
-                    onApply={bulkEdit}
-                    onClose={() => setBulkOpen(false)}
+                    open={importOpen}
+                    onClose={() => setImportOpen(false)}
+                    onImported={() => {
+                        store.refresh();
+                        refreshTotals();
+                    }}
                 />
-            ) : null}
-            {confirmElement}
-        </div>
+                <TrashDialog
+                    object={object}
+                    open={trashOpen}
+                    canDelete={canDelete}
+                    confirm={confirm}
+                    onClose={() => setTrashOpen(false)}
+                    onRestored={() => {
+                        store.refresh();
+                        refreshTotals();
+                    }}
+                />
+                <Dialog open={peek !== null} onOpenChange={(open) => !open && setPeek(null)}>
+                    <SheetContent aria-describedby={undefined} className="p-4 sm:p-4 sm:w-[38rem]">
+                        {peek ? (
+                            <RecordScreen
+                                key={peek}
+                                object={object}
+                                id={peek}
+                                panel
+                                onSaved={(record) => store.put([record])}
+                            />
+                        ) : null}
+                    </SheetContent>
+                </Dialog>
+            </div>
+        </CustomFieldsProvider>
     );
 }

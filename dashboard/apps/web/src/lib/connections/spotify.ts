@@ -28,6 +28,7 @@
 import { z } from "zod";
 import { refusalMessage } from "./refusal";
 import { oauthClientFor } from "./oauth-app";
+import { ownOAuthApp, pickOAuthClient } from "./own-oauth-app";
 import type { ConnectionCredential } from "./store";
 
 export const SPOTIFY_PROVIDER = "spotify";
@@ -36,7 +37,11 @@ const AUTHORIZE = "https://accounts.spotify.com/authorize";
 const TOKEN = "https://accounts.spotify.com/api/token";
 const API = "https://api.spotify.com/v1";
 
-const SCOPES = ["user-read-currently-playing", "user-read-playback-state", "user-modify-playback-state"];
+const SCOPES = [
+    "user-read-currently-playing",
+    "user-read-playback-state",
+    "user-modify-playback-state"
+];
 
 /** What a link has to carry to be worth anything, so one granted before this
  *  list grew is spotted and its owner asked to authorize again. */
@@ -56,6 +61,48 @@ export interface SpotifyOAuthClient {
 /** The application an operator registered, or null when this deployment has none. */
 export function getSpotifyOAuthClient(): Promise<SpotifyOAuthClient | null> {
     return oauthClientFor(SPOTIFY_PROVIDER);
+}
+
+/**
+ * The application one person's Spotify speaks through: the one that issued
+ * their link when there is a link, otherwise the deployment's. Null when there
+ * is none.
+ */
+export async function spotifyClientFor(
+    userId: string,
+    credential?: ConnectionCredential | null
+): Promise<SpotifyOAuthClient | null> {
+    const [own, deployment] = await Promise.all([
+        ownOAuthApp(userId, SPOTIFY_PROVIDER),
+        getSpotifyOAuthClient()
+    ]);
+    return pickOAuthClient({
+        own,
+        deployment,
+        issuedTo: credential?.clientId
+    });
+}
+
+/**
+ * Whether Spotify accepts this client id and secret, asked with the client
+ * credentials grant, which needs nothing but the pair:
+ * https://developer.spotify.com/documentation/web-api/tutorials/client-credentials-flow
+ * A refusal is false; anything else (a timeout, a 5xx) throws, so a blip is not
+ * mistaken for a wrong secret.
+ */
+export async function verifySpotifyClient(client: SpotifyOAuthClient): Promise<boolean> {
+    const response = await fetch(TOKEN, {
+        method: "POST",
+        headers: {
+            "content-type": "application/x-www-form-urlencoded",
+            authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`
+        },
+        body: new URLSearchParams({ grant_type: "client_credentials" }),
+        signal: AbortSignal.timeout(TIMEOUT_MS)
+    });
+    if (response.ok) return true;
+    if (response.status === 400 || response.status === 401) return false;
+    throw new Error(await refusalMessage(response, "Spotify could not check the app"));
 }
 
 /**
@@ -122,7 +169,7 @@ async function postToken(
     if (!response.ok) {
         if (grant.grant_type === "refresh_token") {
             if (response.status === 429) throw new SpotifyRateLimited(retryAfter(response));
-            // Only a refresh token Spotify no longer honours is this link's
+            // Only a refresh token Spotify no longer honors is this link's
             // problem. `invalid_client` is the operator's - a secret rotated on
             // the Integrations screen - and shelving every account and telling
             // each person to link again would send them to fix the wrong thing.
@@ -142,11 +189,13 @@ async function postToken(
 
 function credentialFrom(
     token: z.infer<typeof tokenSchema>,
+    clientId: string,
     previous?: ConnectionCredential
 ): ConnectionCredential {
     const refreshToken = token.refresh_token ?? previous?.refreshToken;
     return {
         accessToken: token.access_token,
+        clientId,
         ...(refreshToken ? { refreshToken } : {}),
         ...(token.expires_in ? { expiresAt: Date.now() + token.expires_in * 1000 } : {})
     };
@@ -167,8 +216,19 @@ export async function exchangeSpotifyCode(
         headers: { authorization: `Bearer ${token.access_token}` },
         signal: AbortSignal.timeout(TIMEOUT_MS)
     });
+    // A development-mode app gets a 403 here for every account that is not on
+    // its User Management list, and for all of them while its owner has no
+    // Premium. Said as that, because "403" is all Spotify gives and the fix is
+    // on Spotify's dashboard, not here.
+    if (response.status === 403) {
+        throw new Error(
+            "Spotify refused this account (403). It only lets an app in development mode link the accounts added under the app's Settings -> User Management, and only while the app's owner has Spotify Premium."
+        );
+    }
     if (!response.ok) {
-        throw new Error(await refusalMessage(response, "Spotify would not say which account authorized"));
+        throw new Error(
+            await refusalMessage(response, "Spotify would not say which account authorized")
+        );
     }
     const user = userSchema.parse(await response.json());
     return {
@@ -179,7 +239,7 @@ export async function exchangeSpotifyCode(
         // proof of one anyway.
         email: null,
         scope: token.scope ?? SCOPES.join(" "),
-        credential: credentialFrom(token)
+        credential: credentialFrom(token, client.clientId)
     };
 }
 
@@ -205,14 +265,19 @@ export async function spotifyAccessToken(
     client: SpotifyOAuthClient,
     credential: ConnectionCredential
 ): Promise<{ accessToken: string; refreshed: ConnectionCredential | null } | null> {
-    const fresh = credential.expiresAt === undefined || credential.expiresAt - REFRESH_MARGIN_MS > Date.now();
-    if (credential.accessToken && fresh) return { accessToken: credential.accessToken, refreshed: null };
+    const fresh =
+        credential.expiresAt === undefined || credential.expiresAt - REFRESH_MARGIN_MS > Date.now();
+    if (credential.accessToken && fresh)
+        return { accessToken: credential.accessToken, refreshed: null };
     if (!credential.refreshToken) return null;
     const token = await postToken(client, {
         grant_type: "refresh_token",
         refresh_token: credential.refreshToken
     });
-    return { accessToken: token.access_token, refreshed: credentialFrom(token, credential) };
+    return {
+        accessToken: token.access_token,
+        refreshed: credentialFrom(token, client.clientId, credential)
+    };
 }
 
 /** Spotify asked to be left alone, for this long. */
@@ -299,7 +364,8 @@ export async function readSpotifyPlaying(accessToken: string): Promise<SpotifyTr
     if (response.status === 204) return null;
     if (response.status === 429) throw new SpotifyRateLimited(retryAfter(response));
     if (response.status === 401) throw new SpotifyUnauthorized();
-    if (!response.ok) throw new Error(await refusalMessage(response, "Spotify would not say what is playing"));
+    if (!response.ok)
+        throw new Error(await refusalMessage(response, "Spotify would not say what is playing"));
     const text = await response.text();
     if (!text.trim()) return null;
     const parsed = playingSchema.safeParse(JSON.parse(text));
@@ -337,7 +403,11 @@ const DEVICE_SENTENCE =
     "Open Spotify on your phone or computer and play anything for a second, then try again. Spotify only plays on a device that is on.";
 
 const playerErrorSchema = z.object({
-    error: z.object({ status: z.number().optional(), message: z.string().optional(), reason: z.string().optional() })
+    error: z.object({
+        status: z.number().optional(),
+        message: z.string().optional(),
+        reason: z.string().optional()
+    })
 });
 
 /** Turn a refused player request into the sentence its owner is shown. */
@@ -367,7 +437,11 @@ export async function playerRefusal(response: Response): Promise<SpotifyPlayerRe
 }
 
 /** Play one track from a position on the account's active device. */
-export async function spotifyPlay(accessToken: string, uri: string, positionMs: number): Promise<void> {
+export async function spotifyPlay(
+    accessToken: string,
+    uri: string,
+    positionMs: number
+): Promise<void> {
     const response = await fetch(`${API}/me/player/play`, {
         method: "PUT",
         headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
@@ -393,4 +467,95 @@ export async function spotifyPause(accessToken: string): Promise<void> {
     // Already paused answers 403 on some clients; that is the state wanted.
     if (response.status === 403) return;
     throw await playerRefusal(response);
+}
+const searchSchema = z.object({
+    tracks: z
+        .object({
+            items: z
+                .array(z.object({ album: z.object({ images: z.array(imageSchema).default([]) }).optional() }))
+                .default([])
+        })
+        .optional()
+});
+
+const appTokenSchema = z.object({ access_token: z.string().min(1), expires_in: z.number().optional() });
+
+/** The deployment app's own token, for lookups that belong to no person. */
+let appToken: { value: string; until: number; } | null = null;
+/** Covers already looked up, `null` for a song Spotify did not know. */
+const coverCache = new Map<string, { url: string | null; until: number; }>();
+const COVER_CACHE_MAX = 500;
+const COVER_HIT_MS = 24 * 60 * 60_000;
+const COVER_MISS_MS = 10 * 60_000;
+let coversPausedUntil = 0;
+
+/** Forget the token, the covers and any pause, for a test. */
+export function resetSpotifyCovers(): void {
+    appToken = null;
+    coverCache.clear();
+    coversPausedUntil = 0;
+}
+
+async function appAccessToken(client: SpotifyOAuthClient, now: number): Promise<string | null> {
+    if (appToken && appToken.until > now) return appToken.value;
+    const response = await fetch(TOKEN, {
+        method: "POST",
+        headers: {
+            "content-type": "application/x-www-form-urlencoded",
+            authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`
+        },
+        body: new URLSearchParams({ grant_type: "client_credentials" }),
+        signal: AbortSignal.timeout(TIMEOUT_MS)
+    });
+    if (!response.ok) return null;
+    const parsed = appTokenSchema.safeParse(await response.json().catch(() => null));
+    if (!parsed.success) return null;
+    appToken = {
+        value: parsed.data.access_token,
+        until: now + (parsed.data.expires_in ?? 3600) * 1000 - REFRESH_MARGIN_MS
+    };
+    return appToken.value;
+}
+
+/**
+ * The cover of a song known only by its title and artist - what the desktop app
+ * and Last.fm report - found with the deployment's own Spotify app, no account
+ * needed. Null when there is no app connected, Spotify does not know the song or
+ * is unreachable; the card then shows its mark instead. Remembered per song, and
+ * a rate limit pauses every lookup for as long as Spotify asked.
+ */
+export async function findSpotifyCover(
+    title: string,
+    artist: string,
+    now: number = Date.now()
+): Promise<string | null> {
+    const key = `${artist.toLowerCase()}|${title.toLowerCase()}`;
+    const known = coverCache.get(key);
+    if (known && known.until > now) return known.url;
+    if (coversPausedUntil > now) return null;
+    try {
+        const client = await getSpotifyOAuthClient();
+        if (!client) return null;
+        const token = await appAccessToken(client, now);
+        if (!token) return null;
+        const query = `track:${title.replace(/"/g, " ")} artist:${artist.replace(/"/g, " ")}`;
+        const search = new URLSearchParams({ q: query, type: "track", limit: "1" });
+        const response = await fetch(`${API}/search?${search}`, {
+            headers: { authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(TIMEOUT_MS)
+        });
+        if (response.status === 429) {
+            coversPausedUntil = now + retryAfter(response);
+            return null;
+        }
+        if (response.status === 401) appToken = null;
+        if (!response.ok) return null;
+        const parsed = searchSchema.safeParse(await response.json().catch(() => null));
+        const url = parsed.success ? cover(parsed.data.tracks?.items[0]?.album?.images ?? []) : null;
+        if (coverCache.size >= COVER_CACHE_MAX) coverCache.delete(coverCache.keys().next().value as string);
+        coverCache.set(key, { url, until: now + (url ? COVER_HIT_MS : COVER_MISS_MS) });
+        return url;
+    } catch {
+        return null;
+    }
 }

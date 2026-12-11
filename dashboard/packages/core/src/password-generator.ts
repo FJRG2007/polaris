@@ -82,7 +82,7 @@ function alphabet(source: string, avoidAmbiguous: boolean): string {
  * One number below `ceiling`, every value equally likely.
  *
  * Draws again rather than taking a remainder: values in the final, short stretch
- * of the 32-bit range are discarded, so nothing in the alphabet is favoured. The
+ * of the 32-bit range are discarded, so nothing in the alphabet is favored. The
  * loop ends - each draw has at least a 50% chance of being inside the range for
  * any ceiling this is called with.
  */
@@ -152,7 +152,7 @@ export function passwordEntropyBits(wanted: Partial<PasswordWanted> = {}): numbe
  * Null rather than a thrown error or a quiet substitution: "twelve characters, at
  * least eight digits and eight symbols" is a contradiction somebody typed, and
  * the answer is to say so on the form rather than to hand back something that
- * does not honour it.
+ * does not honor it.
  */
 export function generatePassword(wanted: Partial<PasswordWanted> = {}): string | null {
     const want = { ...PASSWORD_DEFAULTS, ...wanted };

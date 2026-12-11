@@ -8,7 +8,7 @@
  * is not a call, it is a notice. Whoever is reading a log or a task board has to
  * be told, which is what every messenger does and what Polaris did not.
  *
- * It rings, once, for as long as a telephone would. The sound is synthesised
+ * It rings, once, for as long as a telephone would. The sound is synthesized
  * rather than fetched - see `call-sounds` - so it needs no asset and no network,
  * and it is refused rather than played on a tab the reader has never touched,
  * which is every browser's rule and not one worth fighting.
@@ -34,20 +34,24 @@
  */
 
 import { whereLine } from "@/lib/chat/call-place";
+import { callersMet } from "@/lib/chat/missed-call";
 import Link from "next/link";
 import { Avatar } from "./avatar";
+import { avatarUrl } from "@/lib/avatar-url";
 import { Button } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useSessionScope } from "./session-scope";
+import { useDoNotDisturb } from "./do-not-disturb";
 import { claimForDevice } from "@/lib/device-once";
 import { noticeAllowed } from "@/lib/notifications/browser-notices";
 import { useHeldCall } from "@/app/(app)/chat/call-hold";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useChatStream } from "@/app/(app)/chat/use-chat-stream";
 import {
     answersMissedCall,
     leavesMissedCall,
     ringDecision,
+    ringsToStop,
     roomAfter,
     type RingRoom
 } from "@/lib/chat/ring-decision";
@@ -58,10 +62,13 @@ import {
     tabIsWatched,
     type NoticeStanding
 } from "@/lib/desktop-notify";
-import { askCallElsewhere } from "@/lib/chat/call-elsewhere-request";
+import { askRingState } from "@/lib/chat/call-elsewhere-request";
+import { declineCall } from "@/app/(app)/chat/call-requests";
+import { publishCardRings, shownStages, stageShown, subscribeStages } from "@/lib/chat/call-stage";
 import { BellOff, Phone, PhoneMissed, PhoneOff, X } from "lucide-react";
 import { openPeerChannel, type PeerChannel } from "@/lib/shared-stream";
-import { RING_FOR_MS, playCallSound, startRinging, willBeHeard } from "@/lib/call-sounds";
+import { RING_FOR_MS, willBeHeard } from "@/lib/call-sounds";
+import { playCue, startCueRing } from "@/lib/call-cues";
 import { CALLS_CHANNEL, callTabMessageSchema, type CallTabMessage } from "@/lib/chat/call-tabs";
 
 /** How often a ringing telephone checks whether it was answered somewhere else.
@@ -92,7 +99,7 @@ interface Ringing {
      *  every case except a person pressing the button. */
     readonly name: string;
     /** Their account, for the face on the card. A name on its own is read; a
-     *  face is recognised, which is the whole of what somebody deciding whether
+     *  face is recognized, which is the whole of what somebody deciding whether
      *  to answer is doing. */
     readonly userId: string;
     /** The group it rings in; absent for a one-to-one. */
@@ -337,9 +344,11 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
         let stopped = false;
 
         async function ask(): Promise<void> {
-            const elsewhere = await askCallElsewhere();
-            if (stopped || !elsewhere) return;
-            settle(elsewhere.meetingId);
+            const state = await askRingState();
+            if (stopped || !state) return;
+            // Answered on another device, or declined on one whose frame this
+            // tab never heard: either way it stops ringing here.
+            for (const meetingId of ringsToStop(state, live.current)) settle(meetingId);
         }
 
         function onVisible(): void {
@@ -359,11 +368,28 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
     useChatStream(
         useCallback(
             (frame) => {
+                // Declined on another of this person's devices: the desk, the
+                // phone and every tab stop ringing together.
+                if (frame.kind === "call-settled") {
+                    settle(frame.meetingId);
+                    return;
+                }
                 if (frame.kind !== "call") return;
                 // Called back, joined, or rung again, on any device: the missed
                 // call from that conversation is answered. Every tab and every
                 // device hears the frame, so none of them needs telling.
                 if (answersMissedCall(frame, viewerId)) clearMissed(frame.channelId, false);
+                // Sitting in a call with whoever rang answers their missed call
+                // too, in whichever conversation the call is: calling them from
+                // a group, or them joining yours, is having talked to them.
+                const met = callersMet(frame.seated, viewerId);
+                if (met.length > 0) {
+                    setMissed((current) =>
+                        current.some((one) => met.includes(one.userId))
+                            ? current.filter((one) => !met.includes(one.userId))
+                            : current
+                    );
+                }
                 // Who is in the room, before anything is decided about it: the
                 // decision below cannot see this, and it is what tells a call
                 // nobody answered from one somebody else did.
@@ -446,8 +472,12 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
      * opened halfway through does not join in, and it is remembered here so that
      * a re-render deciding to ring the same call again asks nobody a second time.
      */
-    const sounding =
-        showing.find((entry) => !silenced.includes(entry.meetingId))?.meetingId ?? null;
+    // In do not disturb the card is still drawn and still answers; only the
+    // ring and the notice outside the window are held back.
+    const quiet = useDoNotDisturb();
+    const sounding = quiet
+        ? null
+        : (showing.find((entry) => !silenced.includes(entry.meetingId))?.meetingId ?? null);
     /**
      * Which tab of this device answers for a call: its sound AND its notice.
      *
@@ -477,7 +507,7 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
         let stop: (() => void) | null = null;
         let dropped = false;
         void alertClaim(sounding).then((ours) => {
-            if (ours && !dropped) stop = startRinging("ring");
+            if (ours && !dropped) stop = startCueRing("ring");
         });
         return () => {
             dropped = true;
@@ -519,6 +549,8 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
             // operating system's notice is the same interruption in another
             // form, and somebody who has just silenced one has said so.
             if (silenced.includes(entry.meetingId)) continue;
+            // Do not disturb: seen in the app, not raised over everything else.
+            if (quiet) continue;
             // Marked before the claim, the audio and the permission prompt
             // resolve, so a second frame does not raise a second notice for the
             // same call.
@@ -539,6 +571,7 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                         : t("calls.answerHere"),
                     tag: `call:${entry.meetingId}`,
                     href: `/chat/c/${entry.channelId}`,
+                    ...(entry.userId ? { icon: avatarUrl(entry.userId) } : {}),
                     insistent: true,
                     // The one notice in Polaris that may ring - and only where
                     // the ring itself cannot be heard, which is the whole reason
@@ -567,7 +600,7 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
         for (const meetingId of mine.current.keys()) {
             if (!live.has(meetingId)) mine.current.delete(meetingId);
         }
-    }, [alertClaim, showing, silenced]);
+    }, [alertClaim, showing, silenced, quiet]);
 
     // Nothing outlives the screen: a notice left behind by a page that has gone
     // is one nobody can dismiss from inside Polaris.
@@ -593,7 +626,33 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
         return () => clearInterval(timer);
     }, [ringing.length, missedOut]);
 
-    if (showing.length === 0 && missed.length === 0) return null;
+    /**
+     * The calls whose conversation is on screen with its call stage up.
+     *
+     * The stage is the same prompt, drawn where the call is, so the card steps
+     * aside for it there - and only there. Everything else about the ringing
+     * stays: the sound, the notice, and the card the moment the stage goes.
+     */
+    useSyncExternalStore(subscribeStages, shownStages, () => "");
+
+    // And what is ringing, for the stage of a conversation opened after the
+    // ring arrived. Cleared when this goes, so nothing rings on from it.
+    useEffect(() => {
+        publishCardRings(
+            showing.map((entry) => ({
+                meetingId: entry.meetingId,
+                channelId: entry.channelId,
+                callerId: entry.userId,
+                name: entry.name,
+                at: entry.at,
+                silenced: silenced.includes(entry.meetingId)
+            }))
+        );
+    });
+    useEffect(() => () => publishCardRings([]), []);
+    const cards = showing.filter((entry) => !stageShown(entry.meetingId));
+
+    if (cards.length === 0 && missed.length === 0) return null;
 
     return (
         <div className="flex flex-col gap-2">
@@ -628,7 +687,7 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                     {index === 0 && standing === "askable" ? (
                         <button
                             type="button"
-                            className="text-left text-xs text-primary hover:underline"
+                            className="text-start text-xs text-primary hover:underline"
                             onClick={() =>
                                 void mayNotify().finally(() => setStanding(noticeStanding()))
                             }
@@ -676,7 +735,7 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                     </span>
                 </div>
             ))}
-            {showing.map((entry) => (
+            {cards.map((entry) => (
                 <div
                     key={entry.meetingId}
                     role="alert"
@@ -729,16 +788,18 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                         </Button>
                         <Button
                             size="sm"
-                            variant="danger"
+                            variant="hangUp"
                             aria-label={t("calls.decline")}
                             title={t("calls.decline")}
                             onClick={() => {
-                                // Declined here and nowhere else: the caller is
-                                // not told, because a missed call and a refused
-                                // one look the same from the other end and
-                                // Polaris has no business saying which it was.
-                                playCallSound("hangUp");
+                                // Declined on every device of this account, and
+                                // nowhere else: the caller is not told, because a
+                                // missed call and a refused one look the same
+                                // from the other end and Polaris has no business
+                                // saying which it was.
+                                playCue("hangUp");
                                 settle(entry.meetingId);
+                                void declineCall(entry.meetingId).catch(() => undefined);
                             }}
                         >
                             <PhoneOff className="size-4" />

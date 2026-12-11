@@ -15,7 +15,11 @@ const cached = vi.fn();
 const fetchIcon = vi.fn();
 const rateLimit = vi.fn(async () => ({ ok: true }));
 
-vi.mock("@/lib/vault/icons", () => ({ cachedSiteIcon: cached, fetchSiteIcon: fetchIcon }));
+vi.mock("@/lib/site-logo/fetch", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/site-logo/fetch")>()),
+    heldSiteLogo: cached,
+    findSiteLogo: fetchIcon
+}));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit }));
 vi.mock("@/lib/request-context", () => ({
     clientIp: async () => "203.0.113.7",
@@ -33,7 +37,7 @@ vi.mock("@/lib/vault/auth", () => ({
 
 const misc = await import("../../src/lib/vault/api/misc");
 
-const ICON = { bytes: Buffer.from([1, 2, 3]), contentType: "image/png" };
+const ICON = { bytes: new Uint8Array([1, 2, 3]), type: "image/png" };
 
 function context(domain = "example.com") {
     return {
@@ -75,6 +79,26 @@ describe("icon", () => {
         expect((await misc.icon(context())).status).toBe(200);
         expect(rateLimit).toHaveBeenCalledTimes(1);
         expect(fetchIcon).toHaveBeenCalledWith("example.com");
+    });
+
+    it("asks for the host a client names, however it writes it", async () => {
+        cached.mockReturnValue(undefined);
+        fetchIcon.mockResolvedValue(ICON);
+        await misc.icon(context("WWW.Brand.example"));
+        expect(fetchIcon).toHaveBeenCalledWith("www.brand.example");
+    });
+
+    it("never goes out for an address or a name on the local network", async () => {
+        for (const domain of ["192.168.1.1", "nas.lan", "printer"]) {
+            expect((await misc.icon(context(domain))).status).toBe(404);
+        }
+        expect(cached).not.toHaveBeenCalled();
+        expect(fetchIcon).not.toHaveBeenCalled();
+    });
+
+    it("refuses an SVG, which not every client can draw", async () => {
+        cached.mockReturnValue({ bytes: new Uint8Array([60]), type: "image/svg+xml" });
+        expect((await misc.icon(context())).status).toBe(404);
     });
 
     it("turns a caller away rather than going out again once it has run out", async () => {

@@ -28,7 +28,7 @@
  * The name is read twice over because Discord has two account eras. A migrated
  * account has a unique `username` and shows a `global_name` on top of it; an old
  * one has neither and is spelled `name#1234`. Both have to end up as something a
- * person recognises beside their own link.
+ * person recognizes beside their own link.
  */
 
 import { z } from "zod";
@@ -137,7 +137,7 @@ const userSchema = z.object({
 });
 
 /** One server, as `/users/@me/guilds` returns it. Only the fields worth having:
- *  the id is the identity, the rest is what a person would recognise it by. */
+ *  the id is the identity, the rest is what a person would recognize it by. */
 const guildSchema = z.object({
     id: z.string().min(1),
     name: z.string().optional(),
@@ -167,7 +167,7 @@ export interface DiscordAuthorization {
  * What to call this account.
  *
  * `global_name` is the display name Discord itself shows and the one somebody
- * will recognise. Failing that the handle, which on a pre-2023 account is only
+ * will recognize. Failing that the handle, which on a pre-2023 account is only
  * unique with its four digits after it - `#0` is what a migrated account carries
  * there and is not part of anybody's name.
  */

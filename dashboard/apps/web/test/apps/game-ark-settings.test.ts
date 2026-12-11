@@ -30,7 +30,7 @@ const setting = (key: string) => {
     return found;
 };
 
-describe("the catalogue", () => {
+describe("the catalog", () => {
     it("has no two settings under one key", () => {
         const keys = ARK_SETTINGS.map((entry) => entry.key);
         expect(new Set(keys).size).toBe(keys.length);

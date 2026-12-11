@@ -26,14 +26,17 @@ import { formatAge, STALE_AFTER_MS } from "../freshness";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLiveResource } from "@/components/use-live-resource";
+import { CONSUMPTION_METRICS, MetricsHistory } from "@/components/metrics-history";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { containerAction, removeContainerAction } from "../actions";
 import { containerStateLabel } from "../container-words";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
+import { LogViewer } from "@/components/log-viewer";
 import { TerminalPanel } from "@/app/(app)/apps/deploy/terminal-panel";
 import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 import {
+    ProductMark,
     Badge,
     Button,
     Card,
@@ -42,6 +45,7 @@ import {
     ScrollRow,
     Skeleton,
     TimeSeriesChart,
+    useToast,
     type TimePoint
 } from "@polaris/ui";
 import type {
@@ -70,6 +74,7 @@ import {
     TerminalSquare,
     Trash2
 } from "lucide-react";
+import * as polls from "../containers-polls";
 
 export type ContainerTab = "details" | "logs" | "files" | "console";
 
@@ -82,6 +87,10 @@ const TABS: Array<{ id: ContainerTab; icon: ReactNode }> = [
     { id: "files", icon: <Folder className="size-4" /> },
     { id: "console", icon: <TerminalSquare className="size-4" /> }
 ];
+
+/** What a container's stored history charts. Storage is left out: what a
+ *  container writes lands on its volumes, which are measured on their own. */
+const HISTORY_METRICS = CONSUMPTION_METRICS.filter((metric) => metric.key !== "disk");
 
 const REFRESH_MS = 5000;
 /** How much history the charts hold: ten minutes at one sample every five
@@ -124,6 +133,7 @@ export function ContainerView({
     const router = useRouter();
     const [confirm, confirmDialog] = useConfirm();
     const [pending, startTransition] = useTransition();
+    const toast = useToast();
     const [tab, setTab] = useState<ContainerTab>(initialTab);
     const [samples, setSamples] = useState<Sample[]>([]);
     const [actionError, setActionError] = useState<string | null>(null);
@@ -222,6 +232,7 @@ export function ContainerView({
         startTransition(async () => {
             const result = await containerAction(connection.id, containerRef, action);
             if (result.error) setActionError(result.error);
+            if (result.queued) toast.show({ title: t("queued.title"), body: t("queued.body") });
             reloadDetail();
         });
     }
@@ -257,7 +268,7 @@ export function ContainerView({
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                    <Link
+                    <Link data-swipe-back
                         href={listHref}
                         className="mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                     >
@@ -271,7 +282,9 @@ export function ContainerView({
                             {detail?.name || containerRef}
                         </h1>
                         {detail ? (
-                            <Badge variant={running ? "success" : "neutral"}>{containerStateLabel(t, state)}</Badge>
+                            <Badge variant={running ? "success" : "neutral"}>
+                                {containerStateLabel(t, state)}
+                            </Badge>
                         ) : (
                             <Skeleton className="h-5 w-16 rounded-full" />
                         )}
@@ -360,7 +373,11 @@ export function ContainerView({
                     icon={<Cpu className="size-4" />}
                     label={t("columns.cpu")}
                     value={latest ? `${latest.cpuPercent}%` : running ? null : "-"}
-                    hint={host ? t("detail.hostCores", { count: host.overview.ncpu }) : t("detail.ofHostCores")}
+                    hint={
+                        host
+                            ? t("detail.hostCores", { count: host.overview.ncpu })
+                            : t("detail.ofHostCores")
+                    }
                     age={latestAge}
                 />
                 <Stat
@@ -369,7 +386,10 @@ export function ContainerView({
                     value={latest ? formatBytes(latest.memUsage) : running ? null : "-"}
                     hint={
                         latest && latest.memLimit > 0
-                            ? t("detail.memShare", { percent: latest.memPercent, limit: formatBytes(latest.memLimit) })
+                            ? t("detail.memShare", {
+                                  percent: latest.memPercent,
+                                  limit: formatBytes(latest.memLimit)
+                              })
                             : t("detail.noLimit")
                     }
                     age={latestAge}
@@ -377,22 +397,58 @@ export function ContainerView({
                 <Stat
                     icon={<Network className="size-4" />}
                     label={t("detail.network")}
-                    value={latest ? t("detail.in", { size: formatBytes(latest.netRx) }) : running ? null : "-"}
-                    hint={latest ? t("detail.out", { size: formatBytes(latest.netTx) }) : t("detail.sinceStart")}
+                    value={
+                        latest
+                            ? t("detail.in", { size: formatBytes(latest.netRx) })
+                            : running
+                              ? null
+                              : "-"
+                    }
+                    hint={
+                        latest
+                            ? t("detail.out", { size: formatBytes(latest.netTx) })
+                            : t("detail.sinceStart")
+                    }
                     age={latestAge}
                 />
                 <Stat
                     icon={<HardDrive className="size-4" />}
                     label={t("detail.disk")}
-                    value={latest ? t("detail.read", { size: formatBytes(latest.blockRead) }) : running ? null : "-"}
-                    hint={latest ? t("detail.written", { size: formatBytes(latest.blockWrite) }) : t("detail.sinceStart")}
+                    value={
+                        latest
+                            ? t("detail.read", { size: formatBytes(latest.blockRead) })
+                            : running
+                              ? null
+                              : "-"
+                    }
+                    hint={
+                        latest
+                            ? t("detail.written", { size: formatBytes(latest.blockWrite) })
+                            : t("detail.sinceStart")
+                    }
                     age={latestAge}
                 />
             </div>
 
-            {running ? <Usage samples={samples} /> : null}
+            {/* The machines the collector measures keep a minute-by-minute history
+                of every container on them, so the chart covers the range picked
+                rather than the seconds this page has been open - and still has
+                something to say about a container that has stopped. A connection
+                it does not measure only has what this page watches. */}
+            {connection.local || connection.host ? (
+                <Card>
+                    <CardBody>
+                        <MetricsHistory
+                            endpoint={`/api/containers/history?${query}`}
+                            metrics={HISTORY_METRICS}
+                        />
+                    </CardBody>
+                </Card>
+            ) : running ? (
+                <Usage samples={samples} />
+            ) : null}
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <RunsOn connection={connection} host={host} networks={detail?.networks ?? null} />
                 <Storage detail={detail} sizes={sizes} />
             </div>
@@ -407,7 +463,7 @@ export function ContainerView({
                             aria-selected={tab === entry.id}
                             onClick={() => setTab(entry.id)}
                             className={cn(
-                                "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-muted",
+                                "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-muted",
                                 tab === entry.id ? "bg-muted font-medium" : "text-muted-foreground"
                             )}
                         >
@@ -419,7 +475,9 @@ export function ContainerView({
                 <CardBody className="min-h-[24rem]">
                     {tab === "details" ? <DetailsTab detail={detail} /> : null}
                     {tab === "logs" ? <LogsTab query={query} /> : null}
-                    {tab === "files" ? <FilesTab query={query} /> : null}
+                    {tab === "files" ? (
+                        <FilesTab query={query} connectionId={connection.id} detail={detail} />
+                    ) : null}
                     {tab === "console" ? (
                         <ConsoleTab
                             connectionId={connection.id}
@@ -461,12 +519,15 @@ function Usage({ samples }: { samples: Sample[] }) {
         v: sample.usage.memUsage,
         note:
             sample.usage.memLimit > 0
-                ? t("overview.ofValue", { used: formatBytes(sample.usage.memUsage), total: formatBytes(sample.usage.memLimit) })
+                ? t("overview.ofValue", {
+                      used: formatBytes(sample.usage.memUsage),
+                      total: formatBytes(sample.usage.memLimit)
+                  })
                 : formatBytes(sample.usage.memUsage)
     }));
 
     return (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>
                 <CardBody>
                     <TimeSeriesChart
@@ -538,7 +599,10 @@ function RunsOn({
                     </Field>
                     <Field label={t("runsOn.machine")}>
                         {host ? (
-                            t("runsOn.machineValue", { count: host.overview.ncpu, memory: formatBytes(host.overview.memTotal) })
+                            t("runsOn.machineValue", {
+                                count: host.overview.ncpu,
+                                memory: formatBytes(host.overview.memTotal)
+                            })
                         ) : (
                             <Skeleton className="h-4 w-32" />
                         )}
@@ -706,7 +770,9 @@ function LogsTab({ query }: { query: string }) {
     return (
         <div className="flex h-full flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">{t("logs.last", { count: tail })}</span>
+                <span className="text-xs text-muted-foreground">
+                    {t("logs.last", { count: tail })}
+                </span>
                 <div className="flex items-center gap-1">
                     <Button
                         size="sm"
@@ -731,17 +797,59 @@ function LogsTab({ query }: { query: string }) {
             {logs === null && !error ? (
                 <Skeleton className="h-64 w-full" />
             ) : (
-                <pre className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-md bg-[#0b0e14] p-3 text-xs leading-relaxed text-[#c9d1d9]">
-                    {logs?.trim() ? logs : t("logs.empty")}
-                </pre>
+                <LogViewer
+                    log={logs?.trim() ? logs : ""}
+                    name="container"
+                    searchable
+                    emptyText={t("logs.empty")}
+                    className="h-[26rem]"
+                />
             )}
         </div>
     );
 }
 
-function FilesTab({ query }: { query: string }) {
+function FilesTab({
+    query,
+    connectionId,
+    detail
+}: {
+    query: string;
+    connectionId: string;
+    /** For the name and mounts "Open in Drive" is worked out from; null until read. */
+    detail: ContainerDetailData | null;
+}) {
     const t = useTranslations("containers");
     const [path, setPath] = useState("/");
+    const [driveHref, setDriveHref] = useState<string | null>(null);
+
+    // Where this folder opens in Drive, for this viewer - or no button at all.
+    // Keyed on the mounts' text, not the array: the live detail is re-read every
+    // few seconds and a fresh array of the same mounts must not ask again.
+    const containerName = detail?.name ?? null;
+    const mountsKey = JSON.stringify(
+        (detail?.mounts ?? []).map(({ source, destination }) => ({ source, destination }))
+    );
+    useEffect(() => {
+        if (!containerName) return;
+        let cancelled = false;
+        void polls
+            .containerDriveLink({
+                connectionId,
+                containerName,
+                path,
+                mounts: JSON.parse(mountsKey) as unknown
+            })
+            .then((href) => {
+                if (!cancelled) setDriveHref(href);
+            })
+            .catch(() => {
+                if (!cancelled) setDriveHref(null);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [connectionId, containerName, mountsKey, path]);
     const [entries, setEntries] = useState<Array<{ name: string; isDir: boolean }> | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -771,23 +879,38 @@ function FilesTab({ query }: { query: string }) {
 
     return (
         <div className="flex h-full flex-col gap-2">
-            <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label={t("files.breadcrumb")}>
-                <button type="button" className="hover:underline" onClick={() => setPath("/")}>
-                    /
-                </button>
-                {segments.map((segment, index) => (
-                    <span key={`${segment}-${index}`} className="flex items-center gap-1">
-                        <ChevronRight className="size-3 text-muted-foreground" />
-                        <button
-                            type="button"
-                            className="hover:underline"
-                            onClick={() => setPath(`/${segments.slice(0, index + 1).join("/")}`)}
-                        >
-                            {segment}
-                        </button>
-                    </span>
-                ))}
-            </nav>
+            <div className="flex items-start gap-2">
+                <nav
+                    className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm"
+                    aria-label={t("files.breadcrumb")}
+                >
+                    <button type="button" className="hover:underline" onClick={() => setPath("/")}>
+                        /
+                    </button>
+                    {segments.map((segment, index) => (
+                        <span key={`${segment}-${index}`} className="flex items-center gap-1">
+                            <ChevronRight className="size-3 text-muted-foreground" />
+                            <button
+                                type="button"
+                                className="hover:underline"
+                                onClick={() =>
+                                    setPath(`/${segments.slice(0, index + 1).join("/")}`)
+                                }
+                            >
+                                {segment}
+                            </button>
+                        </span>
+                    ))}
+                </nav>
+                {driveHref ? (
+                    <Button size="sm" variant="secondary" asChild className="shrink-0">
+                        <Link href={driveHref}>
+                            <ProductMark app="drive" />
+                            {t("files.openInDrive")}
+                        </Link>
+                    </Button>
+                ) : null}
+            </div>
             {error ? <Notice tone="danger">{error}</Notice> : null}
             {entries === null ? (
                 <div className="space-y-1">
@@ -796,9 +919,7 @@ function FilesTab({ query }: { query: string }) {
                     ))}
                 </div>
             ) : entries.length === 0 && !error ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">
-                    {t("files.empty")}
-                </p>
+                <p className="py-8 text-center text-sm text-muted-foreground">{t("files.empty")}</p>
             ) : (
                 <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-md border border-border">
                     {entries.map((entry) => {
@@ -813,7 +934,7 @@ function FilesTab({ query }: { query: string }) {
                                         <Folder className="size-4 shrink-0 text-muted-foreground" />
                                         <button
                                             type="button"
-                                            className="flex-1 truncate text-left hover:underline"
+                                            className="flex-1 truncate text-start hover:underline"
                                             onClick={() => setPath(full)}
                                             title={entry.name}
                                         >
@@ -875,11 +996,7 @@ function ConsoleTab({
         );
     }
     if (!canAttach) {
-        return (
-            <Notice tone="muted">
-                {t("console.noSession")}
-            </Notice>
-        );
+        return <Notice tone="muted">{t("console.noSession")}</Notice>;
     }
     return (
         <TerminalPanel
@@ -969,7 +1086,10 @@ async function fetchJson<T>(
         const response = await fetch(url);
         const payload = (await response.json()) as T & { error?: string };
         if (!response.ok || payload.error) {
-            return { ok: false, error: payload.error ?? t("errors.requestFailed", { status: response.status }) };
+            return {
+                ok: false,
+                error: payload.error ?? t("errors.requestFailed", { status: response.status })
+            };
         }
         return { ok: true, data: payload };
     } catch {

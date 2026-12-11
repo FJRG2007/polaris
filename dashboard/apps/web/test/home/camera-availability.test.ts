@@ -9,7 +9,7 @@
  * The two things worth pinning are the wording and the waiting. The wording,
  * because the count is the whole diagnosis: everything at a place going at once
  * is the building - the power, the switch, the uplink - and one camera going
- * while its neighbours keep answering is that camera, which is the case somebody
+ * while its neighbors keep answering is that camera, which is the case somebody
  * should get out of bed for. The waiting, because an alert that fires on a
  * camera rebooting for a firmware check is one nobody reads on the night it
  * mattered.
@@ -20,6 +20,11 @@ import { notificationEvent, resolveRule } from "@polaris/core";
 import { ALERT_KINDS, alertRuleInputSchema } from "@polaris-app/places/src/lib/schemas";
 import { OFFLINE_GRACE_MS, quietSince } from "@polaris-app/places/src/lib/availability";
 import { outageHeadline, outageLength } from "@polaris-app/places/src/lib/reachability";
+import { registerPackageIntegrations } from "../helpers/app-integrations";
+
+// The Places, Calendar and Hospitality kinds are the apps' own (`polaris.integrations`),
+// registered the way a server with their bundles loaded has them.
+registerPackageIntegrations();
 
 describe("how an outage is worded", () => {
     it("names the building when everything there went at once", () => {
@@ -28,7 +33,7 @@ describe("how an outage is worded", () => {
         );
     });
 
-    it("says a camera is the odd one out when its neighbours are fine", () => {
+    it("says a camera is the odd one out when its neighbors are fine", () => {
         // The sentence that separates a power cut from a cut cable, which is the
         // only part of the diagnosis that is knowable from here.
         expect(outageHeadline("Front door", "Home", 1, 4)).toBe(

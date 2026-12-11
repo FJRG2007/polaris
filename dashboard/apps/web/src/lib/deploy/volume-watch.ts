@@ -27,19 +27,21 @@ import * as deployReleases from "./releases";
 import type { RuntimePorts } from "@polaris/deploy";
 import { getPorts, type TargetRow } from "./runtime";
 import { resolveMountTarget } from "@/lib/storage-service";
-import { notifyVolumeHealth, type VolumeHealth } from "@/lib/notifications/volume-events";
+import { nasBinding } from "./nas-binding";
+import {
+    notifyVolumeHealth,
+    openVolumeOutage,
+    type VolumeCause,
+    type VolumeHealth
+} from "@/lib/notifications/volume-events";
+import { DeviceNotConfirmed } from "@/lib/storage-whereabouts/follow";
+import { diagnoseShare, mountSourceHost, sharingPort, type ShareCause } from "@/lib/storage/share-reach";
 
 const FIRST_PASS_MS = 90_000;
 const WATCH_INTERVAL_MS = 3 * 60_000;
 /** A NAS that is off holds a mount call for as long as the kernel's connect
  *  retries take; the pass moves on rather than waiting it out. */
 const MOUNT_WAIT_MS = 60_000;
-const LOOK_WAIT_MS = 20_000;
-
-/** What a path on a mount that died answers, in the words of the tools inside a
- *  container (coreutils and busybox) and of the kernel. */
-const DEAD_MOUNT =
-    /host is down|stale file handle|transport endpoint is not connected|input\/output error|no such device|ehostdown|estale|enotconn/i;
 
 interface Watched {
     id: string;
@@ -51,8 +53,11 @@ interface Watched {
 }
 
 /** Services told their volumes are down, with what was said, so the outage is one
- *  notice and its end is another. In this process only. */
+ *  notice and its end is another. Seeded from the bell the first time a service
+ *  is judged in this process (`recall`), so a restart does not say it again. */
 const told = new Map<string, Exclude<VolumeHealth, "back" | "reconnected">>();
+/** Services whose open outage has been read back from the bell in this process. */
+const recalled = new Set<string>();
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let inFlight: Promise<void> | null = null;
@@ -118,6 +123,7 @@ async function pass(): Promise<void> {
     // watched, and whatever was said about it is over.
     const ids = new Set(watched.map((app) => app.id));
     for (const id of told.keys()) if (!ids.has(id)) told.delete(id);
+    for (const id of recalled) if (!ids.has(id)) recalled.delete(id);
 }
 
 async function watchedServices(): Promise<Watched[]> {
@@ -161,7 +167,12 @@ async function watchedServices(): Promise<Watched[]> {
 async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void> {
     // The shares first: a service cannot have its volumes while the share under
     // them is not mounted, and mounting it again restarts everybody bound to it.
-    const unreachable = new Map<string, string>();
+    /** Shares that did not answer, with why when that could be told. */
+    const unreachable = new Map<string, ShareCause | null>();
+    /** Shares whose device answers but is not the one their password belongs to,
+     *  with what it calls itself. Not "unreachable": the mount already made can
+     *  still be reading, and the device is right there. */
+    const unconfirmed = new Map<string, string>();
     /** Services the share step restarted, each already told it was reconnected. */
     const restarted = new Set<string>();
     const shares = new Set(apps.flatMap((app) => app.volumes.map((volume) => volume.connectionId)));
@@ -171,8 +182,9 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
     // keep attached - and every pass would otherwise read as a NAS that is away.
     if (machine === null && !getCapabilities().nativeMounts) return;
     for (const connectionId of shares) {
+        let mount: Awaited<ReturnType<typeof resolveMountTarget>> = null;
         try {
-            const mount = await resolveMountTarget(connectionId, apps[0]!.ownerId);
+            mount = await resolveMountTarget(connectionId, apps[0]!.ownerId);
             // A kind the host does not mount itself: nothing here to keep attached.
             if (!mount) continue;
             const created = await withTimeout(
@@ -185,17 +197,36 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
                 for (const id of await restartAppsOnShare(connectionId, machine)) restarted.add(id);
             }
         } catch (error) {
-            unreachable.set(connectionId, error instanceof Error ? error.message : String(error));
+            if (error instanceof DeviceNotConfirmed && error.refusal !== "silent") {
+                unconfirmed.set(connectionId, error.label ?? error.address ?? "");
+                continue;
+            }
+            unreachable.set(connectionId, mount ? await causeOf(mount, machine) : null);
         }
     }
 
     for (const app of apps) {
         const lost = app.volumes.filter((volume) => unreachable.has(volume.connectionId));
         if (lost.length > 0) {
-            await say(app, "unreachable", lost);
+            const causes = lost.map((volume) => unreachable.get(volume.connectionId) ?? null);
+            // One cause only when every lost share agrees on it.
+            const cause = causes.every((each) => each === causes[0]) ? causes[0]! : null;
+            await say(app, "unreachable", lost, cause);
             continue;
         }
         const container = deployReleases.serviceRef(app.projectSlug, app.slug, app.id).name;
+        const refused = app.volumes.filter((volume) => unconfirmed.has(volume.connectionId));
+        if (refused.length > 0) {
+            // The mount made before is still the device's: while it reads, the
+            // service has its files and nothing is down. Once it does not, the
+            // reason is the device that will not be signed in to, said as that.
+            if (await answers(ports, container, app)) await settle(app);
+            else {
+                const device = unconfirmed.get(refused[0]!.connectionId) || null;
+                await say(app, "unreachable", refused, "not-confirmed", device);
+            }
+            continue;
+        }
         if (await answers(ports, container, app)) {
             // Restarted onto the share a moment ago, which said so already.
             if (restarted.has(app.id)) told.delete(app.id);
@@ -222,37 +253,66 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
 }
 
 /**
- * Whether the service's NAS volumes answer from inside it. Only a dead mount's own
- * answer counts against it: a container that is stopped, or an image with no `ls`
- * in it, says nothing about the volumes and is taken as fine.
+ * Whether the service's NAS volumes are on the share and answer, from inside it.
+ * A dead mount fails it, and so does a volume that is not on a network filesystem
+ * at all - a service started while the share was not mounted writes into a folder
+ * on the machine's own disk, which nothing else would ever notice. A container
+ * that is stopped, or an image that cannot be asked, says nothing about the
+ * volumes and is taken as fine.
  */
 async function answers(ports: RuntimePorts, container: string, app: Watched): Promise<boolean> {
-    try {
-        const result = await withTimeout(
-            ports.runIn(container, ["ls", "-d", ...app.volumes.map((volume) => volume.mountPath)]),
-            LOOK_WAIT_MS,
-            "the service did not answer in time"
-        );
-        return !(result.code !== 0 && DEAD_MOUNT.test(result.output));
-    } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return !DEAD_MOUNT.test(message);
-    }
+    const binding = await nasBinding(
+        ports,
+        container,
+        app.volumes.map((volume) => volume.mountPath)
+    );
+    return binding === "share" || binding === "unknown";
+}
+
+/**
+ * Why a share would not mount: its file sharing refused, or the device is not
+ * there. Asked from here, so only for a share mounted on the machine Polaris runs
+ * on - from another machine's network the answer here would say nothing about
+ * that one's. Never throws; null is "could not tell".
+ */
+async function causeOf(
+    mount: { kind: string; source: string },
+    machine: string | null
+): Promise<ShareCause | null> {
+    if (machine !== null) return null;
+    const host = mountSourceHost(mount.kind, mount.source);
+    const port = sharingPort(mount.kind);
+    if (!host || port === null) return null;
+    return diagnoseShare(host, port).catch(() => null);
 }
 
 /** Say a service's volumes are down, once for as long as they stay that way. */
 async function say(
     app: Watched,
     health: "unreachable" | "detached",
-    volumes: Watched["volumes"]
+    volumes: Watched["volumes"],
+    cause: VolumeCause | null = null,
+    device: string | null = null
 ): Promise<void> {
+    await recall(app.id);
     if (told.get(app.id) === health) return;
     told.set(app.id, health);
-    await notifyVolumeHealth(subjectOf(app, volumes), health);
+    await notifyVolumeHealth({ ...subjectOf(app, volumes), cause, device }, health);
+}
+
+/** Read back, once per service per process, an outage the bell still holds
+ *  open: one said before a restart is not said again, and its end still is. */
+async function recall(applicationId: string): Promise<void> {
+    if (recalled.has(applicationId)) return;
+    recalled.add(applicationId);
+    if (told.has(applicationId)) return;
+    const open = await openVolumeOutage(applicationId);
+    if (open) told.set(applicationId, open);
 }
 
 /** The volumes answer: if they had been said to be down, say they are back. */
 async function settle(app: Watched): Promise<void> {
+    await recall(app.id);
     if (!told.has(app.id)) return;
     told.delete(app.id);
     await notifyVolumeHealth(subjectOf(app, app.volumes), "back");

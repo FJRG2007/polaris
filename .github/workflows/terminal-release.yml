@@ -1,0 +1,371 @@
+name: terminal release
+
+# Polaris Terminal installers, attached to the GitHub release of a
+# `terminal-v*` tag (Rook's release.yml, run from clients/terminal/). Push a tag, run
+# this by hand, or let terminal-auto-release.yml cut one.
+#
+# The tag is `terminal-v0.YYYY.MM.DD.HH.MM.oss_NN`. The bundle scripts embed the
+# version that follows the `terminal-` prefix, which is the shape
+# `ParsedVersion` reads.
+#
+# The release is created as a DRAFT, every platform uploads its installer to
+# the draft, and it is published once all three installers are on it - by the
+# platform job that uploads the last one (.github/scripts/terminal-publish.sh),
+# with the `publish` job as the check that it happened. Each platform used to publish the release itself as it
+# finished, so the release was public - the newest on the Downloads page, the
+# newest the in-app updater saw - half an hour before the Windows installer
+# existed (docs/bugs/BUG-0135). A platform that fails leaves the release a
+# draft, nobody is offered it, and the run is red; `publish_partial` on a
+# manual run is the only way to publish it without that platform.
+on:
+  push:
+    tags: ["terminal-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build and publish (e.g. terminal-v0.2026.11.24.10.00.oss_00)
+        required: true
+      publish_partial:
+        description: Publish even if a platform's installer is missing (the others still get the update)
+        type: boolean
+        default: false
+
+# One queue for every tag, and the release already building is left to finish.
+# A per-tag group let three releases (19.10, 20.10, 23.30) build side by side
+# for hours, each holding a macOS runner, for installers only the newest would
+# be offered. Now a newer tag waits behind the running one, and an even newer
+# one replaces it while it waits (GitHub keeps one pending run per group): the
+# newest wins, and nothing that has started uploading is cancelled. A replaced
+# tag stays a draft, or never gets one, and is superseded by the next release.
+concurrency:
+  group: terminal-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  draft:
+    name: Draft the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.value }}
+    steps:
+      - name: Resolve release tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG" in
+            terminal-v*) ;;
+            *) echo "::error::$TAG is not a terminal-v* tag"; exit 1 ;;
+          esac
+          echo "value=$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.tag.outputs.value }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      # The notes name only what changed the terminal since its last release:
+      # GitHub's generated notes start from the newest tag of any product and
+      # listed every pull request in the repository (docs/bugs/BUG-0287).
+      - name: Write the release notes
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          previous=$(git describe --tags --abbrev=0 --match 'terminal-v*' "$TAG^" 2>/dev/null || true)
+          range=${previous:+$previous..}$TAG
+          git log --first-parent --format='%s' "$range" -- clients/terminal .github/workflows/terminal.yml .github/workflows/terminal-release.yml '.github/actions/terminal-*' \
+            | sed -E 's/^🔧 chore\(merge\): //' | { grep -vE '^Merge |chore\(merge\): main into' || true; } | sed 's/^/- /' > "$RUNNER_TEMP/changes.md"
+          {
+            echo "## What's changed"
+            if [ -s "$RUNNER_TEMP/changes.md" ]; then cat "$RUNNER_TEMP/changes.md"; else echo "- A rebuild with no change to the terminal itself."; fi
+            if [ -n "$previous" ]; then echo; echo "**Full changelog:** https://github.com/$REPO/compare/$previous...$TAG"; fi
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      # A draft is visible only to the repository's editors: the Downloads page
+      # and the in-app updater never see it until the publish job below says so.
+      # A release that already exists (a re-run) is left as it is.
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft --jq '"exists, draft: \(.isDraft)"'; then
+            exit 0
+          fi
+          gh release create "$TAG" --draft --verify-tag --notes-file "$RUNNER_TEMP/notes.md" \
+            --title "$TAG" --latest=false
+
+  build:
+    name: ${{ matrix.name }}
+    needs: draft
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    permissions:
+      contents: write
+    strategy:
+      # One platform failing should not deny the others their artifact.
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows
+            name: Windows installer (x64)
+            runner: windows-latest
+            artifact: polaris-terminal-windows-x64
+          - os: macos
+            name: macOS disk image
+            runner: macos-latest
+            artifact: polaris-terminal-macos
+          - os: linux
+            name: Linux AppImage
+            runner: ubuntu-latest
+            artifact: polaris-terminal-linux-x86_64
+    defaults:
+      run:
+        shell: bash
+        working-directory: clients/terminal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG" in
+            terminal-v*) ;;
+            *) echo "::error::$TAG is not a terminal-v* tag"; exit 1 ;;
+          esac
+          echo "value=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#terminal-}" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/terminal-prepare-environment
+        with:
+          target_os: ${{ matrix.os }}
+          install_release_deps: 'true'
+          # Kept to this workflow: CI's release-profile job only runs
+          # `cargo check`, so what it caches has no codegen behind it.
+          cache_key: ${{ matrix.os }}-rlto
+
+      - name: Install Inno Setup
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          # ISCC is not on PATH after install, and it lands in one of two places
+          # depending on whether the package installs per-machine or per-user.
+          $iscc = Get-ChildItem -Path @(
+              "${env:ProgramFiles(x86)}",
+              "$env:ProgramFiles",
+              "$env:LOCALAPPDATA\Programs"
+            ) -Filter ISCC.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup' }
+          $iscc.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Install create-dmg (macOS)
+        if: matrix.os == 'macos'
+        run: brew install create-dmg
+
+      - name: Install linuxdeploy (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          ./script/linux/install_linuxdeploy
+          if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
+      # Every packaging tool is asked for up front, so a missing one fails in
+      # seconds instead of after thirty minutes of compiling.
+      - name: Check the packaging tools are present
+        run: |
+          set -euo pipefail
+          # A counter and not an array: macOS's bash 3.2 treats an empty array
+          # under `set -u` as unbound.
+          missing=0
+          require() {
+            if ! command -v "$1" >/dev/null 2>&1; then
+              echo "::error::missing packaging tool: $1 - $2"
+              missing=1
+            fi
+          }
+          # A cargo subcommand is found in $CARGO_HOME/bin as well as on PATH.
+          require_cargo() {
+            home="${CARGO_HOME:-$HOME/.cargo}"
+            home="${home//\\//}"
+            if command -v "cargo-$1" >/dev/null 2>&1 \
+              || [ -x "$home/bin/cargo-$1" ] \
+              || [ -x "$home/bin/cargo-$1.exe" ]; then
+              return
+            fi
+            echo "::error::missing packaging tool: cargo $1 - $2"
+            missing=1
+          }
+          case "${{ matrix.os }}" in
+            windows)
+              require ISCC 'Inno Setup, builds the .exe installer'
+              require_cargo about 'generates THIRD_PARTY_LICENSES.txt'
+              ;;
+            macos)
+              require create-dmg 'lays out the .dmg'
+              require_cargo bundle 'packages the .app that becomes the .dmg'
+              require_cargo about 'generates THIRD_PARTY_LICENSES.txt'
+              ;;
+            linux)
+              require linuxdeploy 'builds the AppImage'
+              require_cargo about 'generates THIRD_PARTY_LICENSES.txt'
+              ;;
+          esac
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+      # Nothing here is code-signed: no Apple or Windows certificate is held for
+      # the terminal yet, so both platforms warn on first run.
+      - name: Build installer (Windows)
+        id: bundle_windows
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          .\script\windows\bundle.ps1 `
+            -CHANNEL oss `
+            -ARCH x64 `
+            -RELEASE_TAG ${{ steps.tag.outputs.version }}
+
+      - name: Build disk image (macOS)
+        if: matrix.os == 'macos'
+        env:
+          GIT_RELEASE_TAG: ${{ steps.tag.outputs.version }}
+        run: ./script/macos/bundle --channel oss --nosign
+
+      - name: Build AppImage (Linux)
+        if: matrix.os == 'linux'
+        env:
+          GIT_RELEASE_TAG: ${{ steps.tag.outputs.version }}
+        run: ./script/linux/bundle --channel oss --packages appimage
+
+      - name: Locate artifacts
+        id: artifacts
+        run: |
+          # Spelled out rather than `**`, which needs bash 4's globstar. Two
+          # depths because the bundle scripts insert the target triple when
+          # cross-compiling. The path is relative to the repository root, which
+          # is what the upload steps below resolve against.
+          case "${{ matrix.os }}" in
+            windows) pattern='script/windows/Output/*.exe' ;;
+            macos)   pattern='target/*/bundle/osx/*.dmg target/*/*/bundle/osx/*.dmg' ;;
+            linux)   pattern='target/*/bundle/linux/*.AppImage target/*/*/bundle/linux/*.AppImage' ;;
+          esac
+          # shellcheck disable=SC2086
+          found=$(ls -1 $pattern 2>/dev/null | head -1 || true)
+          if [ -z "$found" ]; then
+            echo "::error::no artifact matched $pattern"
+            find target script/windows/Output -maxdepth 6 \
+              \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) 2>/dev/null || true
+            exit 1
+          fi
+          echo "path=clients/terminal/$found" >> "$GITHUB_OUTPUT"
+          echo "Found clients/terminal/$found"
+
+      # Nothing is uploaded or published unless the installed app starts and
+      # stays up with no panic (script/windows/launch-smoke.ps1).
+      - name: Launch smoke test (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        env:
+          INSTALLER: ${{ github.workspace }}/${{ steps.artifacts.outputs.path }}
+        run: .\script\windows\launch-smoke.ps1 -INSTALLER "$env:INSTALLER"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ steps.artifacts.outputs.path }}
+          archive: false
+
+      # Onto the draft, never publishing it: the publish job does that once
+      # every platform's installer is there.
+      - name: Upload to the draft release
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.tag.outputs.value }}
+          FILE: ${{ steps.artifacts.outputs.path }}
+        run: gh release upload "$TAG" "$FILE" --clobber
+
+      # The platform that uploads the last installer publishes the release here,
+      # on the runner it already holds. A separate job for it waited 25 minutes
+      # for an ubuntu runner after all three installers were up. A tag cut before
+      # this script existed leaves it to `publish`.
+      - name: Publish the release if every installer is on it
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          if [ -f .github/scripts/terminal-publish.sh ]; then
+            bash .github/scripts/terminal-publish.sh "$TAG" when-complete
+          else
+            echo "This tag predates .github/scripts/terminal-publish.sh; the publish job publishes it."
+          fi
+
+      # The symbols of the exact binary in the installer, as a workflow artifact
+      # (nobody installing needs them). After the publish step and unable to
+      # fail the job, so it can never keep the installer out of the release.
+      - name: Keep the Windows symbols
+        if: matrix.os == 'windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: polaris-terminal-pdb-${{ steps.tag.outputs.value }}
+          path: |
+            ${{ steps.bundle_windows.outputs.pdb_file_path }}
+            clients/terminal/target/x86_64-pc-windows-msvc/rlto/*.pdb
+          if-no-files-found: warn
+          retention-days: 90
+
+  publish:
+    name: Publish the release
+    needs: [draft, build]
+    # Run after a failed platform too, to say which installer is missing - but
+    # never after the run was cancelled, or with no draft to publish. When every
+    # platform succeeded, the last one has already published the release and
+    # this only confirms it (and that Latest did not move), so the release never
+    # waits for this job's runner.
+    if: ${{ !cancelled() && needs.draft.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # The workflow's own commit, for the script: a tag cut before it existed
+      # has none.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check every installer is on the release, then publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          PARTIAL: ${{ inputs.publish_partial || false }}
+        run: bash .github/scripts/terminal-publish.sh "$TAG" final "$PARTIAL"

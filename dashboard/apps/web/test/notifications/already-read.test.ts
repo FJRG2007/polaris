@@ -10,6 +10,11 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { recordPresence, resetPresence } from "../../src/lib/notifications/presence";
+import { registerPackageIntegrations } from "../helpers/app-integrations";
+
+// The Places, Calendar and Hospitality kinds are the apps' own (`polaris.integrations`),
+// registered the way a server with their bundles loaded has them.
+registerPackageIntegrations();
 
 const created = vi.fn(async () => {});
 const deliveries: Array<{ kind: string; status: string; detail: string | null }> = [];
@@ -17,8 +22,16 @@ const deliveries: Array<{ kind: string; status: string; detail: string | null }>
 vi.mock("@polaris/db", () => ({
     prisma: {
         notificationDelivery: {
-            create: async ({ data }: { data: { kind: string; status: string; detail: string | null } }) => {
-                deliveries.push({ kind: data.kind, status: data.status, detail: data.detail ?? null });
+            create: async ({
+                data
+            }: {
+                data: { kind: string; status: string; detail: string | null };
+            }) => {
+                deliveries.push({
+                    kind: data.kind,
+                    status: data.status,
+                    detail: data.detail ?? null
+                });
                 return data;
             }
         },
@@ -26,14 +39,18 @@ vi.mock("@polaris/db", () => ({
         userEmail: { findFirst: async () => null }
     }
 }));
-vi.mock("@/lib/notification-service", () => ({ createNotification: (input: unknown) => created(input as never) }));
+vi.mock("@/lib/notification-service", () => ({
+    createNotification: (input: unknown) => created(input as never)
+}));
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.test" }));
 vi.mock("@/lib/auth-mail", () => ({ sendAuthEmail: async () => ({}) }));
 vi.mock("../../src/lib/notifications/preferences", () => ({
     // The bell on, mail off: this is about the in-app record and nothing else.
     getNotificationPreferences: async () => ({
         "deploy.failed": { inapp: true, email: false, destinations: [] },
-        "account.security": { inapp: true, email: false, destinations: [] }
+        "account.security": { inapp: true, email: false, destinations: [] },
+        "places.automation": { inapp: true, email: false, destinations: [] },
+        "automations.message": { inapp: true, email: false, destinations: [] }
     })
 }));
 vi.mock("../../src/lib/notifications/destinations", () => ({
@@ -42,6 +59,9 @@ vi.mock("../../src/lib/notifications/destinations", () => ({
     resolveDestination: async () => null
 }));
 vi.mock("../../src/lib/notifications/webhook-sender", () => ({ sendWebhook: async () => ({}) }));
+vi.mock("../../src/lib/notifications/outbound-hooks", () => ({
+    queueOutboundHooks: async () => {}
+}));
 vi.mock("../../src/lib/notifications/sms-service", () => ({ sendSms: async () => ({}) }));
 
 const { notify } = await import("../../src/lib/notifications/dispatch");
@@ -105,7 +125,12 @@ describe("raising an alert at somebody watching the page", () => {
 
     it("leaves an alert with no page to be on unread", async () => {
         recordPresence(USER, TAB, "/apps/deploy/p1");
-        await notify({ userId: USER, event: "deploy.failed", title: "Deploy failed", body: "exit 1" });
+        await notify({
+            userId: USER,
+            event: "deploy.failed",
+            title: "Deploy failed",
+            body: "exit 1"
+        });
         expect(written().read).toBe(false);
     });
 
@@ -121,4 +146,19 @@ describe("raising an alert at somebody watching the page", () => {
         });
         expect(written().read).toBe(false);
     });
+
+    // Regression: pressing Test on a "tell somebody" step, with the automation's
+    // editor open, wrote the bell row already read - the editor is the page the
+    // message links to - so the step said sent and nothing ever showed up.
+    it.each(["places.automation", "automations.message"])(
+        "leaves %s unread for somebody in the automation's editor",
+        async (event) => {
+            const href = "/automations/01a14fd8-6e33-7fd3-ae7a-2b24c85d734b";
+            recordPresence(USER, TAB, href);
+            await notify({ userId: USER, event, title: "Automation: Door", href });
+
+            expect(written().read).toBe(false);
+            expect(deliveries.find((row) => row.kind === "inapp")?.detail).toBeNull();
+        }
+    );
 });

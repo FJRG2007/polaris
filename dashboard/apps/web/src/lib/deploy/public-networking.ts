@@ -20,7 +20,7 @@ import { currentReleaseRef } from "./releases";
 import { getPublicIp } from "@/lib/domain-service";
 import { isPrivateIp, isWildcardHostname } from "@polaris/core";
 import { listDeployZones } from "@/lib/domain-zones";
-import { detectPublicIp } from "@/lib/network-service";
+import { acceptedAddresses, publishableAddress, publishedPortAddress } from "@/lib/serving-address";
 import { resolve4, resolve6, resolveCname, resolveSoa } from "node:dns/promises";
 import { checkZoneSubdomain, containerPortOf, syncAppRoutes } from "@/lib/deploy-service";
 import * as net from "./public-net";
@@ -358,6 +358,8 @@ export interface DomainReading {
         readonly daysLeft: number | null;
         readonly supplied: boolean;
     } | null;
+    /** The same name's address on the operator's tailnet, when remote access is on. */
+    readonly tailnet?: string | null;
 }
 
 async function lookup(hostname: string): Promise<{ addresses: string[]; cnames: string[] }> {
@@ -439,16 +441,17 @@ export async function domainReadings(
 ): Promise<DomainReading[]> {
     const app = await ownedApp(applicationId, ownerId);
     const remote = app.target.kind !== "local" ? (app.target.host?.address?.trim() ?? null) : null;
-    const expectedIp =
-        remote && /^[\d.]+$|:/.test(remote)
-            ? remote
-            : remote
-              ? null
-              : await detectPublicIp().catch(() => null);
+    const remoteIp = remote && /^[\d.]+$|:/.test(remote) ? remote : null;
+    const [accepted, adviceIp] = remote
+        ? [remoteIp ? [remoteIp] : [], remoteIp]
+        : await Promise.all([
+              acceptedAddresses().catch(() => []),
+              publishableAddress().catch(() => null)
+          ]);
     const own = app.domains
         .filter((domain) => domain.kind === "auto" || domain.kind === "random")
         .map((domain) => domain.hostname)
-        .filter((hostname) => !hostname.endsWith(".plr.local"));
+        .filter((hostname) => !/\.plr(?:-\d+)?\.local$/.test(hostname));
     const managed = await prisma.managedCertificate.findMany({
         where: {
             domain: {
@@ -461,7 +464,12 @@ export async function domainReadings(
     });
     const now = Date.now();
     const domains = app.domains.filter((domain) => domain.enabled).slice(0, DETAIL_LIMIT);
-    return Promise.all(
+    // Read outside the per-domain cache: it changes when remote access does, not
+    // when DNS does.
+    const tailnet = await import("@/lib/tailscale/tailscale-service")
+        .then((module) => module.tailnetAppUrls())
+        .catch(() => new Map<string, string>());
+    const readings = await Promise.all(
         domains.map((domain) =>
             cached(`reading:${domain.id}:${domain.hostname}`, async (): Promise<DomainReading> => {
                 const wildcard = isWildcardHostname(domain.hostname);
@@ -479,15 +487,21 @@ export async function domainReadings(
                     const cnameTarget = own[0];
                     if (cnameTarget && !apex)
                         records.push({ type: "CNAME", name: domain.hostname, value: cnameTarget });
-                    if (expectedIp) {
+                    if (adviceIp) {
                         records.push({
-                            type: expectedIp.includes(":") ? "AAAA" : "A",
+                            type: adviceIp.includes(":") ? "AAAA" : "A",
                             name: domain.hostname,
-                            value: expectedIp
+                            value: adviceIp
                         });
                     }
                     dns = {
-                        verdict: net.dnsVerdict(reading, { ip: expectedIp, cnameTargets: own }),
+                        verdict: net.dnsVerdict(reading, {
+                            ip:
+                                accepted.find((ip) => reading.addresses.includes(ip)) ??
+                                accepted[0] ??
+                                null,
+                            cnameTargets: own
+                        }),
                         addresses: reading.addresses,
                         cnames: reading.cnames,
                         records,
@@ -549,6 +563,10 @@ export async function domainReadings(
             })
         )
     );
+    return readings.map((reading) => ({
+        ...reading,
+        tailnet: tailnet.get(reading.hostname.toLowerCase()) ?? null
+    }));
 }
 
 /** A service's TCP proxies and where they are reached from. */
@@ -570,7 +588,7 @@ async function hostsFor(
         return { publicHost: address, lanHost: null };
     }
     const [publicHost, lanHost] = await Promise.all([
-        detectPublicIp().catch(() => null),
+        publishedPortAddress().catch(() => null),
         getPublicIp().catch(() => null)
     ]);
     return { publicHost, lanHost: lanHost && lanHost !== publicHost ? lanHost : null };

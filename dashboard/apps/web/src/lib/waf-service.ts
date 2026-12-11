@@ -14,19 +14,24 @@
  * into the dashboard's own edge route rather than an app's.
  */
 
+import * as restorePoints from "@/lib/restore-points/service";
 import { prisma } from "@polaris/db";
+import { parsePrivateAccess } from "@/lib/deploy/private-domain";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import {
     cleanFrameAncestors,
     FRAME_ANCESTORS_MAX,
+    FRAME_RULES_MAX,
     instanceDefaultWafPresets,
     polarisDefaultWafPresets,
     WAF_SCOPE_ORDER,
     wafCustomRuleSchema,
+    wafFrameRuleSchema,
     wafRuleInputSchema,
     wafPrincipalGrantSchema,
     type ResolvedWaf,
     type WafCustomRule,
+    type WafFrameRule,
     type WafPrincipalGrant,
     type WafRuleInput,
     type WafScopeType
@@ -106,6 +111,21 @@ function parseCustomRules(json: string): WafCustomRule[] {
     }
 }
 
+/** Conditional framing rules as stored, validated on read for the reason the custom
+ *  rules are: each one's sites end up in a response header. */
+function parseFrameRules(json: string): WafFrameRule[] {
+    try {
+        const parsed: unknown = JSON.parse(json);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.flatMap((entry) => {
+            const rule = wafFrameRuleSchema.safeParse(entry);
+            return rule.success ? [rule.data] : [];
+        });
+    } catch {
+        return [];
+    }
+}
+
 interface RuleRow {
     readonly scopeType: string;
     readonly ipAllowlist: string;
@@ -119,6 +139,7 @@ interface RuleRow {
     readonly emailObfuscation: boolean;
     readonly frameProtection: boolean;
     readonly frameAncestors: string;
+    readonly frameRules: string;
     readonly presets: string;
     readonly rules: string;
 }
@@ -137,6 +158,7 @@ const RULE_SELECT = {
     emailObfuscation: true,
     frameProtection: true,
     frameAncestors: true,
+    frameRules: true,
     presets: true,
     rules: true
 } as const;
@@ -163,6 +185,8 @@ function mergeRules(rows: readonly RuleRow[]): ResolvedWaf {
     // Who may frame the scope anyway: a union, so a site one scope trusts to embed it
     // stays trusted below it. Meaningless once any scope switches protection off.
     const frameAncestors = new Set<string>();
+    // Conditional framing: concatenated like the custom rules, broadest scope first.
+    const frameRules: WafFrameRule[] = [];
     for (const row of ordered) {
         const allow = parseList(row.ipAllowlist);
         if (allow.length > 0) allowLists.push(allow);
@@ -188,6 +212,7 @@ function mergeRules(rows: readonly RuleRow[]): ResolvedWaf {
         if (!row.frameProtection) frameProtection = false;
         for (const origin of cleanFrameAncestors(parseList(row.frameAncestors)))
             frameAncestors.add(origin);
+        frameRules.push(...parseFrameRules(row.frameRules));
         // Concatenated, not merged: a rule set is ordered and first-match-wins, so a
         // broader scope's rules have to be offered the request first - otherwise a
         // project could write an `allow` that overrides an instance-wide block.
@@ -205,6 +230,7 @@ function mergeRules(rows: readonly RuleRow[]): ResolvedWaf {
         emailObfuscation,
         frameProtection,
         frameAncestors: [...frameAncestors].slice(0, FRAME_ANCESTORS_MAX),
+        frameRules: frameRules.slice(0, FRAME_RULES_MAX),
         presets: [...presets],
         rules
     };
@@ -229,6 +255,7 @@ const EMPTY_WAF: ResolvedWaf = {
     emailObfuscation: true,
     frameProtection: true,
     frameAncestors: [],
+    frameRules: [],
     presets: [],
     rules: []
 };
@@ -247,6 +274,7 @@ const DEFAULT_GLOBAL_ROW: RuleRow = {
     emailObfuscation: true,
     frameProtection: true,
     frameAncestors: "[]",
+    frameRules: "[]",
     presets: JSON.stringify(defaultPresets("global")),
     rules: "[]"
 };
@@ -469,6 +497,8 @@ export interface WafRuleView {
     readonly frameProtection: boolean;
     /** Sites this scope alone allows to frame it. */
     readonly frameAncestors: string[];
+    /** This scope's own conditional framing rules. */
+    readonly frameRules: WafFrameRule[];
     /** Managed rule packs enabled on this scope alone - not the union it inherits. */
     readonly presets: string[];
     readonly rules: WafCustomRule[];
@@ -481,7 +511,7 @@ export interface WafRuleView {
  * `system.manage` (not the member-held `deploy.manage`) - so ownership always passes
  * here for them.
  */
-async function assertScopeOwner(
+export async function assertScopeOwner(
     ownerId: string,
     scopeType: WafScopeType,
     scopeId: string
@@ -543,6 +573,7 @@ export async function getWafRule(
             emailObfuscation: true,
             frameProtection: true,
             frameAncestors: true,
+            frameRules: true,
             presets: true,
             rules: true
         }
@@ -564,6 +595,7 @@ export async function getWafRule(
             emailObfuscation: true,
             frameProtection: true,
             frameAncestors: [],
+            frameRules: [],
             presets: defaultPresets(scopeType),
             rules: []
         };
@@ -580,6 +612,7 @@ export async function getWafRule(
         emailObfuscation: row.emailObfuscation,
         frameProtection: row.frameProtection,
         frameAncestors: cleanFrameAncestors(parseList(row.frameAncestors)),
+        frameRules: parseFrameRules(row.frameRules),
         presets: parseList(row.presets),
         rules: parseCustomRules(row.rules)
     };
@@ -690,6 +723,180 @@ export async function getWafInherited(
     };
 }
 
+/** Where a service under a scope gets its login from, when it is not this scope. */
+export type WafLoginSource =
+    "application" | "environment" | "project" | "server" | "server-group" | "private";
+
+/** A service under this scope that already sits behind a Polaris login. */
+export interface WafLoginBelow {
+    readonly id: string;
+    readonly name: string;
+    readonly via: WafLoginSource;
+    /** Whether the caller owns it, and so can open its own rules. */
+    readonly owned: boolean;
+}
+
+/** How many services under a scope already require a login, and the first of them. */
+export interface WafLoginBelowView {
+    readonly count: number;
+    readonly services: WafLoginBelow[];
+}
+
+/** The scopes strictly narrower than each one, which is where a login this scope does
+ *  not show can still be switched on. */
+const NARROWER: Record<WafScopeType, readonly WafScopeType[]> = {
+    polaris: [],
+    global: ["server-group", "server", "project", "environment", "application"],
+    "server-group": ["server", "project", "environment", "application"],
+    server: ["project", "environment", "application"],
+    project: ["environment", "application"],
+    environment: ["application"],
+    application: []
+};
+
+/** Services named in the list, and read per query. A scope wider than this is an
+ *  instance where the names would not fit on the page anyway; every service is still
+ *  read, so the count stays right. */
+const BELOW_MAX = 500;
+
+/**
+ * The services under this scope that already require a Polaris login although this
+ * scope does not: a narrower rule turned it on, or one of their addresses was made
+ * private. Without it a project whose every service demands a login reads "Off" on
+ * its own row, which is true of the project's rule and false of every request.
+ */
+export async function getWafLoginBelow(
+    ownerId: string,
+    scopeType: WafScopeType,
+    scopeId: string
+): Promise<WafLoginBelowView> {
+    await assertScopeOwner(ownerId, scopeType, scopeId);
+    if (scopeType === "polaris") return { count: 0, services: [] };
+
+    const hostIds =
+        scopeType === "server-group"
+            ? (
+                  await prisma.hostGroupMember.findMany({
+                      where: { groupId: scopeId },
+                      select: { hostId: true }
+                  })
+              ).map((row) => row.hostId)
+            : scopeType === "server"
+              ? [scopeId]
+              : null;
+    const where =
+        scopeType === "application"
+            ? { id: scopeId }
+            : scopeType === "environment"
+              ? { environmentId: scopeId }
+              : scopeType === "project"
+                ? { environment: { projectId: scopeId } }
+                : hostIds
+                  ? { target: { hostId: { in: hostIds } } }
+                  : {};
+
+    const services: WafLoginBelow[] = [];
+    let count = 0;
+    let cursor: string | undefined;
+    for (;;) {
+        const apps = await prisma.application.findMany({
+            where,
+            select: {
+                id: true,
+                name: true,
+                environmentId: true,
+                environment: {
+                    select: { projectId: true, project: { select: { ownerId: true } } }
+                },
+                target: { select: { hostId: true } },
+                domains: {
+                    where: { privateAccess: { not: null } },
+                    select: { privateAccess: true }
+                }
+            },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+            take: BELOW_MAX,
+            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
+        });
+        if (apps.length === 0) break;
+        const found = await loginBelowIn(ownerId, scopeType, apps);
+        count += found.length;
+        services.push(...found.slice(0, BELOW_MAX - services.length));
+        if (apps.length < BELOW_MAX) break;
+        cursor = apps[apps.length - 1]!.id;
+    }
+    return { count, services };
+}
+
+/** Which of these services, all under the scope, a narrower rule or a private address
+ *  puts behind a login. */
+async function loginBelowIn(
+    ownerId: string,
+    scopeType: WafScopeType,
+    apps: readonly {
+        id: string;
+        name: string;
+        environmentId: string;
+        environment: { projectId: string; project: { ownerId: string } };
+        target: { hostId: string | null };
+        domains: { privateAccess: string | null }[];
+    }[]
+): Promise<WafLoginBelow[]> {
+    const groups =
+        scopeType === "global"
+            ? await groupsOfHosts(
+                  apps.flatMap((app) => (app.target.hostId ? [app.target.hostId] : []))
+              )
+            : new Map<string, string[]>();
+    const idsOf: Record<WafScopeType, string[]> = {
+        polaris: [],
+        global: [],
+        "server-group": [...new Set([...groups.values()].flat())],
+        server: [...new Set(apps.flatMap((app) => (app.target.hostId ? [app.target.hostId] : [])))],
+        project: [...new Set(apps.map((app) => app.environment.projectId))],
+        environment: [...new Set(apps.map((app) => app.environmentId))],
+        application: apps.map((app) => app.id)
+    };
+    const narrower = NARROWER[scopeType];
+    const rows =
+        narrower.length === 0
+            ? []
+            : await prisma.wafRule.findMany({
+                  where: {
+                      requireLogin: true,
+                      OR: narrower.map((type) => ({
+                          scopeType: type,
+                          scopeId: { in: idsOf[type] }
+                      }))
+                  },
+                  select: { scopeType: true, scopeId: true }
+              });
+    const on = new Set(rows.map((row) => `${row.scopeType}:${row.scopeId}`));
+
+    return apps.flatMap((app): WafLoginBelow[] => {
+        const hostId = app.target.hostId;
+        const owned = app.environment.project.ownerId === ownerId;
+        // Narrowest first: the rule somebody would open to change it is the closest one.
+        const candidates: [Exclude<WafLoginSource, "private">, string | null][] = [
+            ["application", app.id],
+            ["environment", app.environmentId],
+            ["project", app.environment.projectId],
+            ["server", hostId],
+            ...(groups.get(hostId ?? "") ?? []).map((id): ["server-group", string] => [
+                "server-group",
+                id
+            ])
+        ];
+        const found = candidates.find(
+            ([type, id]) => id !== null && narrower.includes(type) && on.has(`${type}:${id}`)
+        );
+        if (found) return [{ id: app.id, name: app.name, via: found[0], owned }];
+        return app.domains.some((domain) => parsePrivateAccess(domain.privateAccess))
+            ? [{ id: app.id, name: app.name, via: "private", owned }]
+            : [];
+    });
+}
+
 /** Set once the dashboard's scope has been brought up to the full pack list, so it is
  *  brought up exactly once and an operator who then switches something off keeps it
  *  switched off. */
@@ -744,6 +951,11 @@ export async function setWafRule(
 ): Promise<void> {
     await assertScopeOwner(ownerId, scopeType, scopeId);
     const parsed = wafRuleInputSchema.parse(input);
+    await restorePoints.capture(
+        "firewall",
+        restorePoints.restoreKeys.firewall(scopeType, scopeId),
+        { actorId: ownerId }
+    );
     // "Empty" is the state a never-configured scope is in, not merely a falsy one: the
     // injection checks and email obfuscation are ON when nothing has been saved, so a
     // scope that switches any of them OFF is carrying a decision and its row has to
@@ -761,7 +973,8 @@ export async function setWafRule(
         parsed.xssProtection &&
         parsed.emailObfuscation &&
         parsed.frameProtection &&
-        parsed.frameAncestors.length === 0;
+        parsed.frameAncestors.length === 0 &&
+        parsed.frameRules.length === 0;
     // An instance scope keeps its row even when empty: absence there means "never
     // configured" and re-applies the default packs, so deleting it would silently
     // undo an operator who had just switched every one of them off.
@@ -781,6 +994,7 @@ export async function setWafRule(
         emailObfuscation: parsed.emailObfuscation,
         frameProtection: parsed.frameProtection,
         frameAncestors: JSON.stringify(parsed.frameAncestors),
+        frameRules: JSON.stringify(parsed.frameRules),
         presets: JSON.stringify(parsed.presets),
         rules: JSON.stringify(parsed.rules)
     };

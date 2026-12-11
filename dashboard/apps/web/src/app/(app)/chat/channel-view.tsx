@@ -21,33 +21,53 @@
  * did not read them.
  */
 
+import dynamic from "next/dynamic";
+import { usePolarDrafts } from "./polar-draft";
+import { useAppCommands } from "./use-app-commands";
+import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import * as actions from "./actions";
+import { sendPoll } from "./send-poll";
+import { TypingLine } from "./typing-line";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { spokenWait } from "@/lib/chat/durations";
 import * as core from "@polaris/core";
 import { Composer } from "./composer";
-import { CallRoom } from "./call-room";
+import { knownPeopleOf } from "./known-people";
 import { SidePane } from "./side-pane";
 import { threadRootFor } from "./links";
+import { jumpToMessage, type FoundWindow, type JumpOutcome } from "./jump";
 import { useChat } from "./chat-context";
 import * as calls from "./meeting-actions";
+import * as callRequests from "./call-requests";
 import { channelDraftKey } from "./drafts";
 import { posterFor } from "./video-poster";
 import { ThreadPanel } from "./thread-panel";
 import { SearchPanel } from "./search-panel";
 import { MessageList } from "./message-list";
 import { useComposerEmoji, useSpaceEmojiScope } from "./space-emoji";
-import { runAction } from "@/lib/run-action";
+import { actionFailureText, runAction } from "@/lib/run-action";
+import { useMessageDelete } from "./delete-message";
 import { useCallHold } from "./call-session";
+import { readActivityCard } from "./activity-card-actions";
+import { requestActivityJoin } from "./activity-join";
 import { useCallHidden } from "./call-hidden";
 import { CallRosterList } from "./call-roster";
 import type { PollDraft } from "./poll-dialog";
-import { draftMessage } from "./draft-message";
-import { ScheduledBar } from "./scheduled-bar";
-import { ChannelHeader } from "./channel-header";
+import { draftMessage, stillPending } from "./draft-message";
+import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
+import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
+import { ChatKeyNotice } from "./chat-key-notice";
+import { SealedNotice } from "./sealed-notice";
+import { useSealedChatActive } from "./sealed-active";
+import { handSealed, joinSealedOnOpen, onSealedOpened, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { readableUpTo, unreadSealed } from "./sealed-receipts";
+import { openedScheduled, resealDue } from "./sealed-scheduled";
+import { ChannelHeader, PanelSearch } from "./channel-header";
+import { useWideScreen } from "./use-wide-screen";
 import { DirectProfile } from "./direct-profile";
 import { ForwardDialog } from "./forward-dialog";
 import { CALL_CHAT_PANE } from "./use-chat-pane";
+import { usePhone } from "@/components/use-phone";
 import { useChatStream, type ChatFrame } from "./use-chat-stream";
 import { useVoiceSettings } from "./voice-settings";
 import { useCloseOnEscape } from "./close-on-escape";
@@ -58,17 +78,29 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { useAttention } from "@/components/use-attention";
 import { closeDesktopNotice } from "@/lib/desktop-notify";
 import type { ChatMessageView } from "@/lib/chat/messages";
+import { MAX_REREAD } from "@/lib/chat/reread-limit";
+import { applyChanged, changedTargets, inBatches } from "./message-changes";
 import type { ChatChannelView } from "@/lib/chat/chat-service";
 import { sendFile, type Sent } from "@/components/transfers/move-file";
-import type { SendOutcome, SendProgress } from "./outgoing";
+import type { SendOutcome, SendProgress, SendTrack } from "./outgoing";
+import { measureMedia } from "./media-measure";
+import { discardUpload, notUploadedSaid, sendSealedWithFiles, sendWithFiles } from "./send-with-files";
+import { useOutgoing } from "./outgoing";
+import { outgoingMessage, unlandedOutgoing, withSending } from "./outgoing-message";
+import { writeMediaShape } from "@/lib/chat/media-shape";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CallPreview, CallPreviewLine } from "./call-preview";
-import { plainExcerpt } from "@/components/rich-text/excerpt";
+import { CallStage } from "./call-stage";
+import { useRingingHere } from "./use-ringing-here";
+import { stageMode } from "@/lib/chat/call-stage";
+import type { RosterModeration } from "./call-moderation-menu";
 import type { ScheduledMessageView } from "@/lib/chat/scheduled";
 import type { KeptPick } from "@/components/file-picker/as-files";
 import { ChannelMembers, useMembersPanel } from "./members-panel";
+import { liveTypists, withTypist, withoutWriters } from "./typing-everywhere";
+import { ChatPrivacySection, type ChatRulesChange } from "./chat-privacy-section";
 import { unblockPersonAction } from "@/app/(app)/account/privacy/actions";
-import { callBandHeight, callBandLimit, type CallPlace } from "./call-band";
+import { callBandHeight, callBandLimit, callBandSize, type CallPlace } from "./call-band";
 import {
     forgetPaneSize,
     onLayoutReset,
@@ -76,29 +108,104 @@ import {
     savePaneSize,
     storedPaneSize
 } from "./pane-preferences";
-import { ArrowDown, Loader2, MessageCircle, Mic, Video, Volume2 } from "lucide-react";
+import { AlertCircle, ArrowDown, Info, Loader2, MessageCircle, Mic, ShieldCheck, Video, Volume2 } from "lucide-react";
 import { keepReading, readingPosition, type ReadingPosition } from "./reading-position";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PublishContext } from "./publish-context";
+import { LocationDialog } from "./location-dialog";
+import * as vanishActions from "./vanish-actions";
+import type { VanishDuration } from "@/lib/chat/vanish-rules";
 import {
-    Button,
-    ConfirmDeleteDialog,
-    EmptyState,
-    ResizeHandle,
-    Skeleton,
-    cn,
-    useToast
-} from "@polaris/ui";
+    DeleteChatDialog,
+    HideMessage,
+    ProposalBar,
+    useDirectRules,
+    useDropExpired,
+    useHide
+} from "./vanish-controls";
+import { Button, DropdownMenuItem, EmptyState, ResizeHandle, Switch, cn, useToast } from "@polaris/ui";
+import { ConversationSkeleton, MessagesSkeleton } from "./messages-skeleton";
 import { PersonCardProvider } from "./person-card";
 import { PinLengthDialog, PinnedBar, PinsDialog, usePins } from "./pins-ui";
 import { AgeGate } from "./age-gate";
+import { LockedGate, useChatLock } from "./lock-dialogs";
+import { forgetUnlockProof, unlockProofFor } from "./lock-session";
+import type { SharedKind } from "./conversation-info";
+import { useUnlockKeepAlive } from "./lock-keepalive";
+import { placed } from "./ring-back";
+import { fetchLiveCall } from "./chat-polls";
+import { liveWithoutDeparted, useDepartures } from "./call-departures";
+import { usePolarContext } from "@/components/polar/polar-state";
+import * as polls from "./chat-reads";
+import * as chatCache from "@/lib/chat/offline/chat-cache";
+import * as reads from "./message-reads";
+import * as signals from "./chat-signals";
+import * as outbox from "./outbox";
+import { reactedByMe } from "./sealed-reactions";
+import * as readMarks from "@/lib/chat/read-marks";
+import { prefetchMedia } from "./media-download";
+import { OutdatedAppGate } from "./outdated-app-gate";
+import { isChatChange, newClientKey, withChanges, withReaction, type ChatQueued, type OutboxEntry } from "@/lib/chat/offline/outbox";
+import { mayStartThread } from "@/lib/chat/thread-rules";
+import { SpaceModerationProvider, useSpaceModerationState } from "@/lib/chat/space-moderation-client";
+import { SpaceModerationBanner } from "./space-moderation-setting";
+
+/** Loaded only when a forum is opened: most channels never need it, and it
+ *  brings the forum's server actions along. */
+const ForumView = dynamic(() => import("./forum-view").then((module) => module.ForumView));
+
+/**
+ * The call's own screen, which most opens of a conversation never draw. Loaded
+ * apart so it is not in the JavaScript a phone parses before the first message
+ * (BUG-0238), and fetched while the conversation sits idle - see
+ * `usePreloadCallRoom` - so pressing Join does not wait for it.
+ */
+const loadCallRoom = () => import("./call-room");
+const CallRoom = dynamic(() => loadCallRoom().then((module) => module.CallRoom), { loading: () => null });
+
+/** How long after the conversation is drawn the call screen is fetched anyway,
+ *  where the browser never reports an idle moment. */
+const CALL_ROOM_PRELOAD_MS = 1500;
+
+/**
+ * Fetch the call screen once the conversation has been drawn and the page is
+ * quiet, where calls are possible here. Idle rather than at once: it is never
+ * worth slowing the first paint for a call nobody has asked for yet.
+ */
+function usePreloadCallRoom(wanted: boolean): void {
+    useEffect(() => {
+        if (!wanted) return;
+        const load = () => void loadCallRoom().catch(() => undefined);
+        if (typeof window.requestIdleCallback === "function") {
+            const id = window.requestIdleCallback(load, { timeout: CALL_ROOM_PRELOAD_MS * 2 });
+            return () => window.cancelIdleCallback(id);
+        }
+        const timer = window.setTimeout(load, CALL_ROOM_PRELOAD_MS);
+        return () => window.clearTimeout(timer);
+    }, [wanted]);
+}
 
 /** How close to the bottom still counts as "following along". A few pixels of
  *  slack, because a trackpad rarely lands exactly on zero. */
 const AT_BOTTOM_SLACK = 60;
 
-/** How long a typing indicator stays up after the last frame about it. Just
- *  longer than the interval the composer sends them at. */
-const TYPING_TTL_MS = 4000;
+/** How often a call drawn from outside is asked about again. Half the window
+ *  the server gives a quiet browser before it lets the seat go, so somebody who
+ *  left without hanging up is gone from here within one window and a half. */
+const LIVE_CALL_RECHECK_MS = 15_000;
+
+/** How soon a message still drawn as sending reads the conversation again. */
+const PENDING_RECHECK_MS = 5_000;
+
+/** The longest wait between two of those reads. Each one that finds nothing
+ *  waits twice as long as the last, up to this: a draft that never settles - a
+ *  message deleted or expired before it was read back - used to read the
+ *  conversation every five seconds for as long as the tab stayed open. */
+const PENDING_RECHECK_MAX_MS = 60_000;
+
+/** How long a run of read and delivery frames is gathered before the ticks
+ *  under this reader's messages are asked for once for all of them. */
+const RECEIPTS_SETTLE_MS = 400;
 
 /** Somebody who is mid-something in the box, and when they last said so. */
 interface Typist {
@@ -108,10 +215,12 @@ interface Typist {
     readonly at: number;
 }
 
-/** How many pages back a jump to a search hit will walk. Fifty messages a page,
- *  so this reaches a long way without letting one click pull a year of a busy
- *  channel into the browser. */
-const JUMP_PAGES = 20;
+/** What the reader is told when a link has no message to land on, by reason. */
+const JUMP_MISSING = {
+    deleted: "channelView.jumpDeleted",
+    unreadable: "channelView.jumpUnreadable",
+    missing: "channelView.jumpMissing"
+} as const satisfies Record<Extract<JumpOutcome, { kind: "missing" }>["reason"], string>;
 
 /** How long the message a search led to stays lit. */
 const HIGHLIGHT_MS = 2500;
@@ -170,33 +279,9 @@ function readingOlder(element: HTMLElement): boolean {
  *  while everything late finishes arriving. */
 const SETTLE_MS = 1200;
 
-/**
- * What the server said about a file it would not take.
- *
- * The upload route answers with a sentence for the sender - "that is bigger than
- * 200 MB", "files cannot be sent here" - and it is the only thing worth showing:
- * the alternative is "that could not be sent" over a refusal that said exactly
- * what to do about it.
- */
-function refusal(body: string): string | null {
-    if (!body) return null;
-    try {
-        const parsed: unknown = JSON.parse(body);
-        const said = (parsed as { error?: unknown }).error;
-        return typeof said === "string" && said ? said : null;
-    } catch {
-        return null;
-    }
-}
-
-/** Take a staged file back off the storage, for a send that failed after some of
- *  its files had already gone up. Best effort: the sweep is behind it. */
-async function discardUpload(channelId: string, id: string): Promise<void> {
-    if (!id) return;
-    await fetch(`/api/chat/channels/${channelId}/uploads?id=${encodeURIComponent(id)}`, {
-        method: "DELETE"
-    }).catch(() => undefined);
-}
+/** The conversation's info beside it - a little wider than the profile it
+ *  replaces, since its rows carry a value on the right. */
+const INFO_PANE = { min: 280, max: 520, fallback: 340 };
 
 export function ChannelView({
     channelId,
@@ -208,13 +293,39 @@ export function ChannelView({
     messageId?: string | null;
 }) {
     const t = useTranslations("chat");
+    const appCommands = useAppCommands();
     const router = useRouter();
     const params = useSearchParams();
-    const { viewerId, viewerName, channels, spaces, loaded, refresh, rulesFor, may, callsOff } =
+    const { viewerId, viewerName, channels, spaces, loaded, refresh, rulesFor, directThreads, may, callsOff } =
         useChat();
+    usePreloadCallRoom(may.call && !callsOff);
     const [unblocking, setUnblocking] = useState(false);
-    const [messages, setMessages] = useState<readonly ChatMessageView[] | null>(null);
+    // What this page already holds of the conversation, drawn on the first
+    // frame of a switch rather than after a database read or a round trip.
+    // Never one the rail says is behind the chat lock.
+    const [messages, setMessages] = useState<readonly ChatMessageView[] | null>(() =>
+        channels.find((entry) => entry.id === channelId)?.locked === true
+            ? null
+            : chatCache.cachedMessagesNow(channelId)
+    );
+    // Who @ offers before any search answers: the members this screen was
+    // handed and the authors of what it is showing (`knownPeopleOf`).
+    const knownPeople = useMemo(
+        () =>
+            knownPeopleOf({
+                viewerId,
+                members: channels.find((entry) => entry.id === channelId)?.others ?? [],
+                authors: messages ?? []
+            }),
+        [viewerId, channels, channelId, messages]
+    );
+    // Polar's answers being written, at the end - see `polar-draft.ts`.
+    const { rows: drafting, onFrame: onDraftFrame } = usePolarDrafts(channelId, null, messages);
     const [pending, setPending] = useState<readonly ChatMessageView[]>([]);
+    /** What this device could not send here, waiting for a retry or a delete. */
+    const [unsent, setUnsent] = useState<readonly OutboxEntry[]>([]);
+    // Edits, reactions and deletes kept on this device until the server takes them.
+    const changes = outbox.useChatChanges(channelId);
     const [olderThan, setOlderThan] = useState<string | null>(null);
     const [loadingOlder, setLoadingOlder] = useState(false);
     // Whether there is a page below the window too, which there is only after
@@ -223,13 +334,30 @@ export function ChannelView({
     const [error, setError] = useState("");
     const [thread, setThread] = useState<ChatMessageView | null>(null);
     const [searching, setSearching] = useState(false);
+    // Whether the profile or the roster opens as a column beside the
+    // conversation, the same question they ask themselves: when it does, the
+    // search box sits at its top, as in Discord, instead of among the buttons.
+    const wide = useWideScreen();
+    /** What the header's search box sent, and a count so the same words typed
+     *  twice still open a fresh search. */
+    const [searchSeed, setSearchSeed] = useState<{
+        term: string;
+        token: number;
+        has?: SharedKind;
+    }>({ term: "", token: 0 });
     const members = useMembersPanel();
+    // The conversation's info, beside it on a computer - see `ChannelHeader`,
+    // which draws the page into `infoSlot`. On a phone it is a page of its own.
+    const [infoOpen, setInfoOpen] = useState(false);
+    const [infoSlot, setInfoSlot] = useState<HTMLElement | null>(null);
+    const phone = usePhone();
+    // Another conversation opens with its messages, not the last one's info.
+    useEffect(() => setInfoOpen(false), [channelId]);
     const [highlight, setHighlight] = useState<string | null>(null);
     // The same, for a message a link led to that turned out to be a reply: it is
     // pointed at inside the thread panel rather than in the channel.
     const [threadHighlight, setThreadHighlight] = useState<string | null>(null);
     const [editing, setEditing] = useState<ChatMessageView | null>(null);
-    const [deleting, setDeleting] = useState<ChatMessageView | null>(null);
     const [replyingTo, setReplyingTo] = useState<ChatMessageView | null>(null);
     /** Every press of Reply, counted. The composer puts the caret in the box on
      *  the press rather than on the message changing - see `replyAt` there. */
@@ -255,6 +383,9 @@ export function ChannelView({
      *  mentions and the text alone cannot tell them apart. */
     const [inserting, setInserting] = useState<{ token: number; text: string } | null>(null);
     const [typists, setTypists] = useState<readonly Typist[]>([]);
+    /** When each typist's latest frame came, kept out of state so a repeat
+     *  frame does not redraw the conversation. */
+    const typedAt = useRef(new Map<string, number>());
     // How much arrived below somebody who is reading further up. They are not
     // dragged to it - that is the one thing a chat must not do to somebody
     // mid-sentence - but they are told, and one press takes them there.
@@ -266,7 +397,15 @@ export function ChannelView({
      *  added - leaves them on it instead of moving the text under their eyes. */
     const readingAt = useRef<ReadingPosition | null>(null);
     const measuring = useRef(false);
-    const [live, setLive] = useState<calls.LiveCall | null>(null);
+    const [heldLive, setLive] = useState<calls.LiveCall | null>(null);
+    // The call as the server last said, without the reader once they hang up
+    // from here: the preview drawn in the call's place must not show them in
+    // it until the leave comes back round - see `call-departures`.
+    const gone = useDepartures();
+    const live = useMemo(
+        () => liveWithoutDeparted(channelId, heldLive, gone),
+        [channelId, heldLive, gone]
+    );
     /**
      * Whether this reader has put the running call away.
      *
@@ -282,6 +421,9 @@ export function ChannelView({
     // their camera opened for them.
     const { call, session, enter, leave: leaveCall, withVideo } = useCallHold();
     const inCall = session?.channelId === channelId ? session.meetingId : null;
+    // Whether the call here is ringing at this reader, for the stage over the
+    // messages - see `call-stage`.
+    const ringingHere = useRingingHere(channelId, viewerId, inCall);
     // Joining a room while already in a call replaces the call, which is the one
     // thing here nobody can undo. Whether to ask first is this browser's own
     // setting - see `voice-settings`.
@@ -343,6 +485,16 @@ export function ChannelView({
      *  rather than guessed at. */
     const bandBox = useRef<HTMLDivElement>(null);
     const scroller = useRef<HTMLDivElement>(null);
+    // Messages with files on their way from this conversation's box, drawn at
+    // the bottom of it as they go - the same scope the box keeps them under.
+    const outgoing = useOutgoing(channelDraftKey(channelId));
+    const outgoingCount = outgoing.length;
+    useEffect(() => {
+        // A message just sent is where the sender is looking.
+        if (outgoingCount === 0 || !following.current) return;
+        const list = scroller.current;
+        if (list) list.scrollTop = list.scrollHeight;
+    }, [outgoingCount]);
     // The end of the list, scrolled to rather than computed. `scrollTop =
     // scrollHeight` is arithmetic over a height that is still changing; an
     // element at the bottom is the bottom whatever the height turns out to be,
@@ -360,6 +512,7 @@ export function ChannelView({
     // channel would stay bold until the next message turned up.
     const attending = useAttention(() => catchUpMarkRef.current?.(true));
     const dismissToast = useToast().dismiss;
+    const showToast = useToast().show;
     // How long the list insists on the bottom after a conversation opens.
     // Everything that lands late - pictures, link cards, players, a font - grows
     // it, and the browser's own scroll anchoring moves the position while that
@@ -367,9 +520,12 @@ export function ChannelView({
     // not count as them choosing to read further up.
     const settling = useRef(0);
     const marked = useRef("");
+    // Put back to unread on purpose from this screen: not being read until a new
+    // message is, however the reader is sitting at the bottom of it.
+    const heldBack = useRef(false);
     // Which message each optimistic draft turned into. Reconciling on the id the
     // server gave back rather than on the text is what keeps two people saying
-    // "ok" from cancelling each other's draft off the screen.
+    // "ok" from canceling each other's draft off the screen.
     const drafts = useRef(0);
     const sent = useRef(new Map<string, string>());
     // The same cursors as `olderThan` and `newerThan`, kept as refs because a
@@ -381,12 +537,20 @@ export function ChannelView({
     // fetches below do arithmetic on the window - what to keep, what to let go
     // of, which id to ask from next - and a state value read inside an awaited
     // function is the one from before the await.
-    const held = useRef<readonly ChatMessageView[]>([]);
-    // Set just before a page is added above the window, so the layout effect
-    // below can put the reader back where they were reading: prepending changes
-    // the height of everything above them, and without this the conversation
-    // jumps by exactly one page every time it loads one.
-    const anchor = useRef<number | null>(null);
+    const held = useRef<readonly ChatMessageView[]>(messages ?? []);
+    /** The conversation whose window came from the server rather than from
+     *  what this device kept, so a late read of the copy never covers it. */
+    const freshFor = useRef<string | null>(null);
+    // Set just before a page is added to the window or let go of, so the layout
+    // effect below can put the reader back on the line they were reading:
+    // prepending changes the height of everything above them, and without this
+    // the conversation jumps by exactly one page every time it loads one.
+    //
+    // A line rather than the list's height. A fetch that adds a page at one end
+    // trims the other, and a height difference counts both: putting the reader
+    // back by it moved them by exactly the part that was let go of, which is
+    // the conversation scrolling up into older messages on its own.
+    const anchor = useRef<ReadingPosition | null>(null);
     // One fetch at a time in each direction. A trackpad fires scroll events far
     // faster than a round trip.
     const fetching = useRef(false);
@@ -416,7 +580,12 @@ export function ChannelView({
             (described?.id === channelId ? described : null),
         [channels, channelId, described]
     );
+    // For the read on the way out, which runs after this render's values are gone.
+    const lastMessageAt = useRef<string | null>(null);
+    lastMessageAt.current = channel?.lastMessageAt ?? null;
     const spaceId = channel?.spaceId ?? null;
+    // The space's signed moderation rules, checked on this device (docs/chat-e2ee-moderation.md).
+    const moderationState = useSpaceModerationState(viewerId, spaceId, channelId);
     const emojiScope = useSpaceEmojiScope(
         spaceId,
         spaces.find((space) => space.id === spaceId)?.name ?? ""
@@ -440,7 +609,10 @@ export function ChannelView({
             ? `#${channel.name}`
             : channel.name
         : "Call";
-    const canPost = channel ? !channel.archived : true;
+    usePolarContext(
+        channel ? { record: { kind: "chat channel", id: channelId, name: callTitle } } : null
+    );
+    const canPost = channel ? !channel.archived && channel.maySend : true;
 
     /**
      * Pick the conversation up again from a message.
@@ -453,6 +625,10 @@ export function ChannelView({
      * while the list is at the bottom.
      */
     const markUnread = async (message: ChatMessageView) => {
+        heldBack.current = true;
+        // "Later" ends the opening: nothing still landing marks it read on the way in.
+        firstPass.current = false;
+        readMarks.forgetReadMark(channelId);
         const result = await runAction(
             () => actions.markUnreadAction({ channelId, messageId: message.id }),
             setError
@@ -476,11 +652,33 @@ export function ChannelView({
     // has arrived there is no channel to ask about, and the defaults are the
     // permissive ones, so nothing is briefly refused that would be allowed.
     const rules = channel ? rulesFor(channel) : core.DEFAULT_CHAT_RULES;
+    // Threads in a direct message or group are the administrator's switch; the
+    // send path asks the same question.
+    const channelKind = channel?.kind ?? "";
+    const channelSpace = channel?.spaceId ?? null;
+    const threadAllowed = useCallback(
+        (message: ChatMessageView) =>
+            mayStartThread({ kind: channelKind, spaceId: channelSpace }, directThreads, message.replyCount),
+        [channelKind, channelSpace, directThreads]
+    );
+    // Asked with the message on screen, or straight away with Shift held - the
+    // line becomes a tombstone at once and comes back if the server refuses.
+    const { request: deleteMessage, dialog: deleteDialog } = useMessageDelete({
+        setMessages,
+        setError,
+        leavesTrace: rules.deleteLeavesTrace,
+        emoji: emojiScope,
+        onDone: () => router.refresh()
+    });
 
     // Everything about this screen is about one id; a different one is a
     // different conversation and none of the previous state belongs to it.
     useEffect(() => {
-        setMessages(null);
+        // What this page already holds of it, or the skeleton when nothing.
+        const kept = lockedRef.current === true ? null : chatCache.cachedMessagesNow(channelId);
+        held.current = kept ?? [];
+        setMessages(kept);
+        freshFor.current = null;
         setPending([]);
         setThread(null);
         setEditing(null);
@@ -488,6 +686,7 @@ export function ChannelView({
         setForwarding(null);
         setError("");
         marked.current = "";
+        heldBack.current = false;
         following.current = true;
         olderThanRef.current = null;
         newerThanRef.current = null;
@@ -501,21 +700,27 @@ export function ChannelView({
     // something happens in the channel - starting one posts nothing, so the
     // question has to be asked rather than inferred from the messages.
     const checkCall = useCallback(() => {
-        void calls
-            .liveCallAction(channelId)
-            .then(setLive)
-            .catch(() => setLive(null));
+        // A failed ask leaves the call drawn as it was: reading it as "no call"
+        // took the Join button away from everybody outside it after an update.
+        void fetchLiveCall(channelId).then((found) => {
+            if (found !== undefined) setLive(found);
+        });
     }, [channelId]);
 
+    // A moderator acts on a call from outside it as from inside: right-click a
+    // face to mute, deafen or disconnect it. The server asks again either way.
+    const rosterModeration: RosterModeration = {
+        moderates: canModerate,
+        viewerId,
+        stage: channel?.stage ?? false,
+        onDone: checkCall
+    };
+
     /** Drop everything the server has now confirmed, so a message is never on
-     *  screen twice. */
-    const settle = useCallback((arrived: readonly ChatMessageView[]) => {
-        setPending((current) =>
-            current.filter((entry) => {
-                const real = sent.current.get(entry.id);
-                return !real || !arrived.some((message) => message.id === real);
-            })
-        );
+     *  screen twice. `echoes` when `arrived` is new to this screen, so a draft
+     *  is settled by its own echo even before its send has answered. */
+    const settle = useCallback((arrived: readonly ChatMessageView[], echoes = false) => {
+        setPending((current) => stillPending(current, arrived, sent.current, echoes));
     }, []);
 
     /**
@@ -534,6 +739,10 @@ export function ChannelView({
         setTimeout(() => catchUpAgain.current(), 0);
     }, []);
 
+    /** The conversation is behind the reader's chat lock and this tab has not
+     *  been given the code for it. */
+    const [needsCode, setNeedsCode] = useState(false);
+
     /** The window, written in one place so the fetches below can do their
      *  arithmetic on what is actually on screen without waiting for a render. */
     const show = useCallback((next: readonly ChatMessageView[]) => {
@@ -541,17 +750,43 @@ export function ChannelView({
         setMessages(next);
     }, []);
 
+    /** Reads for this conversation, let go of the moment it is left: an answer
+     *  for the previous one is of no use to the next. */
+    const reading = useRef<AbortController | null>(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        reading.current = controller;
+        return () => controller.abort();
+    }, [channelId]);
+
+    /** The newest read of the live end, settled or not. A jump waits on it:
+     *  until it is in, the window is this device's copy, which predates the
+     *  message a notice is about. */
+    const newestRead = useRef<Promise<void>>(Promise.resolve());
+
     /** Back to the live end of the conversation: the newest page and nothing
      *  else. What opening a channel does. */
-    const load = useCallback(async () => {
-        const result = await actions.readChannelAction(channelId);
+    const readNewest = useCallback(async () => {
+        const result = await reads.readNewestPage(channelId, unlockProofFor(channelId), reading.current?.signal);
+        if (!result) return;
         if (result.channel) setDescribed(result.channel);
+        // Behind the reader's chat lock, and this tab holds no good proof for
+        // it: the gate asks for the code instead of showing a refusal.
+        if (result.error && result.channel?.locked) {
+            forgetUnlockProof(channelId);
+            chatCache.forgetCachedMessages(channelId);
+            setNeedsCode(true);
+            show([]);
+            return;
+        }
+        setNeedsCode(false);
         if (result.error) {
             setError(result.error);
             show([]);
             return;
         }
         const page = result.page?.messages ?? [];
+        freshFor.current = channelId;
         following.current = true;
         settling.current = Date.now() + SETTLE_MS;
         setUnseen(0);
@@ -563,15 +798,162 @@ export function ChannelView({
         settle(page);
     }, [channelId, settle, show]);
 
+    const load = useCallback((): Promise<void> => {
+        const run = readNewest();
+        newestRead.current = run;
+        return run;
+    }, [readNewest]);
+
+    // What this device kept of the conversation, drawn while the server is
+    // asked - and all there is to read when there is no network. Never for one
+    // behind the chat lock: those are not kept, and one locked since is dropped.
+    const lockedRef = useRef<boolean | null>(null);
+    // Held in a ref so the outbox subscription below lives as long as the
+    // conversation, not as long as one render's callbacks.
+    const onOutboxSent = useRef(() => undefined as void);
+    onOutboxSent.current = () => {
+        settle(held.current);
+        void load();
+        refresh();
+    };
+    // The outbox: what was written here and not yet taken by the server, drawn
+    // as waiting after a reload, and settled by its own echo once it is sent.
+    useEffect(() => {
+        let cancelled = false;
+        const reread = (): void => {
+            void outbox.readOutbox(channelId).then((entries) => {
+                if (cancelled) return;
+                const waiting = new Map<string, OutboxEntry>(
+                    entries
+                        .filter((entry) => entry.state === "pending")
+                        .map((entry) => [`outbox:${entry.key}`, entry] as const)
+                );
+                setPending((current) => {
+                    const known = new Set(current.map((entry) => entry.id));
+                    const kept = current.filter(
+                        (entry) =>
+                            !entry.id.startsWith("outbox:") ||
+                            waiting.has(entry.id) ||
+                            sent.current.has(entry.id)
+                    );
+                    const added = [...waiting].flatMap(([id, entry]) =>
+                        known.has(id)
+                            ? []
+                            : [
+                                  draftMessage({
+                                      id,
+                                      channelId,
+                                      authorId: viewerId,
+                                      authorName: viewerName,
+                                      body: entry.body,
+                                      createdAt: entry.createdAt
+                                  })
+                              ]
+                    );
+                    return added.length === 0 && kept.length === current.length
+                        ? current
+                        : [...kept, ...added];
+                });
+                const failed = entries.filter((entry) => entry.state === "failed");
+                setUnsent((current) => (current.length === 0 && failed.length === 0 ? current : failed));
+            });
+        };
+        reread();
+        const stop = outbox.subscribeOutbox((event) => {
+            if (event && event.channelId !== channelId) return;
+            if (event && "sent" in event) {
+                sent.current.set(`outbox:${event.key}`, event.sent);
+                onOutboxSent.current();
+                return;
+            }
+            reread();
+        });
+        return () => {
+            cancelled = true;
+            stop();
+        };
+    }, [channelId, viewerId, viewerName]);
+    lockedRef.current = channel ? channel.locked : null;
+    useEffect(() => {
+        let cancelled = false;
+        void chatCache.readCachedMessages(channelId).then((kept) => {
+            if (cancelled || !kept || kept.length === 0) return;
+            if (freshFor.current === channelId || lockedRef.current === true) return;
+            show(kept);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [channelId, show]);
+
     useEffect(() => {
         void load();
     }, [load]);
+
+    // The newest window, kept as it changes - a load or a message the stream
+    // brought - but only the live end of a conversation the server answered,
+    // and never one behind the lock.
+    useEffect(() => {
+        if (!messages || freshFor.current !== channelId) return;
+        if (newerThanRef.current !== null || lockedRef.current !== false) return;
+        chatCache.writeCachedMessages(channelId, messages);
+        // Their photos (and, by the reader's setting, videos and documents)
+        // fetched ahead, so the copy above has its pictures offline too.
+        prefetchMedia(chatCache.keptMessages(messages));
+    }, [messages, channelId]);
+
+    // Locked while it is open - from the row's menu here, or in another tab and
+    // brought in by the list - and this tab was never handed the code for it:
+    // the gate goes over it at once rather than at the next reload, and what was
+    // on screen, a thread or a search included, goes with it. A lock taken off
+    // while the gate is up opens it again.
+    const lockedNow = channel ? channel.locked : null;
+    useEffect(() => {
+        if (lockedNow === true) chatCache.forgetCachedMessages(channelId);
+        if (lockedNow === true && !needsCode && !unlockProofFor(channelId)) {
+            setNeedsCode(true);
+            setThread(null);
+            setSearching(false);
+            show([]);
+        } else if (lockedNow === false && needsCode) {
+            void load();
+        }
+    }, [lockedNow, needsCode, channelId, load, show]);
+
+    // Open behind the code: kept open while the reader uses it, for as long as
+    // they chose, and closed behind the gate again once that runs out.
+    const unlockMinutes = useChatLock().state.unlockMinutes;
+    useUnlockKeepAlive({
+        channelId,
+        open: lockedNow === true && !needsCode,
+        minutes: unlockMinutes,
+        onExpired: () => {
+            setNeedsCode(true);
+            setThread(null);
+            setSearching(false);
+            show([]);
+        }
+    });
 
     // After the messages, on purpose. A browser runs server actions one at a
     // time, in the order they were asked for, so whichever of these two
     // effects is declared first is the one the other waits behind - and the
     // messages are what somebody opening a conversation is waiting to read.
     useEffect(checkCall, [checkCall]);
+
+    // A call drawn from outside is asked about again while it is drawn. Hanging
+    // up sends a frame; a browser that went away without hanging up - a closed
+    // tab, a dropped network, the last person out of a group - sends nothing,
+    // and its seat is only let go of by a request that sweeps the room. Nothing
+    // made one, so that person sat in the call, beside a Join button, until the
+    // page was reloaded. Only while there is a call to draw and this browser is
+    // not in it: inside, the call's own roster is what is on screen.
+    const liveMeetingId = live?.meetingId ?? null;
+    useEffect(() => {
+        if (!liveMeetingId || inCall) return;
+        const timer = setInterval(checkCall, LIVE_CALL_RECHECK_MS);
+        return () => clearInterval(timer);
+    }, [liveMeetingId, inCall, checkCall]);
 
     /**
      * Pull in the page above the oldest message on screen, and let go of as much
@@ -596,10 +978,12 @@ export function ChannelView({
         fetching.current = true;
         setLoadingOlder(true);
 
-        const result = await actions.readChannelAction(channelId, cursor);
+        const result = await reads
+            .readOlderPage(channelId, cursor, unlockProofFor(channelId), reading.current?.signal)
+            .catch(() => undefined);
         setLoadingOlder(false);
         release();
-        if (!result.page) return false;
+        if (!result?.page) return false;
 
         olderThanRef.current = result.page.olderThan;
         setOlderThan(result.page.olderThan);
@@ -608,7 +992,7 @@ export function ChannelView({
         // where they were reading: prepending a page changes the height of
         // everything above, and without this the conversation jumps by exactly
         // one page every time it loads one.
-        anchor.current = scroller.current?.scrollHeight ?? null;
+        anchor.current = scroller.current ? readingPosition(scroller.current) : null;
 
         const window = [...result.page.messages, ...held.current];
         if (window.length > MAX_WINDOW && !following.current) {
@@ -634,16 +1018,19 @@ export function ChannelView({
         if (!cursor || fetching.current) return;
         fetching.current = true;
 
-        const result = await actions.readSinceAction(channelId, cursor);
+        const result = await reads
+            .readSincePage(channelId, cursor, unlockProofFor(channelId), reading.current?.signal)
+            .catch(() => undefined);
+        if (result) handSealed(channelId, result.sealed);
         release();
-        if (!result.page) return;
+        if (!result?.page) return;
 
         newerThanRef.current = result.page.newerThan;
         setNewerThan(result.page.newerThan);
 
         const window = [...held.current, ...result.page.messages];
         if (window.length > MAX_WINDOW) {
-            anchor.current = scroller.current?.scrollHeight ?? null;
+            anchor.current = scroller.current ? readingPosition(scroller.current) : null;
             const kept = window.slice(window.length - MAX_WINDOW);
             olderThanRef.current = kept[0]?.id ?? null;
             setOlderThan(olderThanRef.current);
@@ -681,16 +1068,20 @@ export function ChannelView({
         }
 
         fetching.current = true;
-        const result = await actions.readSinceAction(channelId, newest);
+        const result = await reads
+            .readSincePage(channelId, newest, unlockProofFor(channelId), reading.current?.signal)
+            .catch(() => undefined);
+        if (result) handSealed(channelId, result.sealed);
         release();
         const known = new Set(held.current.map((message) => message.id));
-        const arrived = (result.page?.messages ?? []).filter((message) => !known.has(message.id));
+        const arrived = (result?.page?.messages ?? []).filter((message) => !known.has(message.id));
         if (arrived.length === 0) return;
 
         // Below the fold for somebody reading further up. Counted rather than
         // scrolled to, and shown as a press at the bottom of the list.
         if (!following.current) setUnseen((current) => current + arrived.length);
 
+        setTypists((current) => withoutWriters(current, arrived));
         const window = [...held.current, ...arrived];
         if (window.length > MAX_WINDOW && following.current) {
             // Following along, so the top is what gives: the reader is at the
@@ -702,7 +1093,7 @@ export function ChannelView({
         } else {
             show(window);
         }
-        settle(arrived);
+        settle(arrived, true);
     }, [channelId, load, release, settle, show]);
 
     // How `release` reaches back into the catch-up without the two defining each
@@ -710,13 +1101,65 @@ export function ChannelView({
     // conversation changed.
     catchUpAgain.current = () => void catchUp();
 
+    /**
+     * A message still drawn as sending is asked about until it is not.
+     *
+     * It settles on its own echo from the stream or on the send's answer, and a
+     * window that was not in front - the desktop app minimized to the tray, a
+     * tab behind another - could miss both: the frame arrived while the one
+     * fetch slot was held or the connection was being handed between tabs, and
+     * the reload after the send answered was the router's to run whenever it
+     * got round to it. The draft then sat on "sending" until the conversation
+     * was opened again, for a message everybody else had already read. So while
+     * any draft is waiting, the newest messages are read again on a timer and
+     * the moment the window comes back, and what they hold settles it.
+     */
+    const waiting = pending.length > 0;
+    useEffect(() => {
+        if (!waiting) return;
+        // Sooner again whenever the reader comes back, later each time a read
+        // finds nothing, and never while the tab is hidden: coming back, or
+        // focusing the window, reads at once, which is the moment it matters.
+        let wait = PENDING_RECHECK_MS;
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const schedule = () => {
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(tick, wait);
+        };
+        const recheck = () => {
+            settle(held.current);
+            void catchUp();
+        };
+        const tick = () => {
+            timer = null;
+            if (document.visibilityState === "hidden") return;
+            recheck();
+            wait = Math.min(wait * 2, PENDING_RECHECK_MAX_MS);
+            schedule();
+        };
+        const onReturn = () => {
+            if (document.visibilityState !== "visible") return;
+            wait = PENDING_RECHECK_MS;
+            recheck();
+            schedule();
+        };
+        schedule();
+        document.addEventListener("visibilitychange", onReturn);
+        window.addEventListener("focus", onReturn);
+        return () => {
+            if (timer) clearTimeout(timer);
+            document.removeEventListener("visibilitychange", onReturn);
+            window.removeEventListener("focus", onReturn);
+        };
+    }, [waiting, catchUp, settle]);
+
     /** Scroll to a message that is already drawn, and light it. */
     const landOn = useCallback((messageId: string): boolean => {
         const element = document.getElementById(`message-${messageId}`);
         if (!element) return false;
         // The newest message - what a message notice nearly always points at -
         // is where the conversation opens anyway: at the bottom, following it.
-        // Centred instead, the list stopped following, and whatever loaded under
+        // Centered instead, the list stopped following, and whatever loaded under
         // it afterwards (a picture, a link's preview) pushed the view up past
         // the bottom it should have stayed at.
         if (!newerThanRef.current && held.current[held.current.length - 1]?.id === messageId) {
@@ -758,43 +1201,87 @@ export function ChannelView({
      *
      * Answers whether it opened one.
      */
-    const openThreadOf = useCallback(async (messageId: string): Promise<boolean> => {
-        const result = await actions.readThreadAction(messageId);
-        const root = threadRootFor(result.messages ?? [], messageId);
-        if (!root) return false;
-        setThread(root);
-        setThreadHighlight(messageId);
-        setTimeout(() => setThreadHighlight(null), HIGHLIGHT_MS);
-        return true;
-    }, []);
+    const openThreadOf = useCallback(
+        async (messageId: string): Promise<boolean> => {
+            const result = await actions.readThreadAction(messageId, unlockProofFor(channelId));
+            const root = threadRootFor(result.messages ?? [], messageId);
+            if (!root) return false;
+            setThread(root);
+            setThreadHighlight(messageId);
+            setTimeout(() => setThreadHighlight(null), HIGHLIGHT_MS);
+            return true;
+        },
+        [channelId]
+    );
 
     /**
-     * Scroll to a message, fetching backwards until it is there.
+     * The window swapped for the one around a message a link points at: the
+     * target, half a page either side, and the cursors to carry on from in both
+     * directions - the history above it as the reader scrolls up, the rest of
+     * the conversation below it as they scroll down, and the jump to the present
+     * for as long as there is more below.
+     */
+    const showAround = useCallback(
+        (around: FoundWindow) => {
+            following.current = false;
+            settling.current = 0;
+            anchor.current = null;
+            setUnseen(0);
+            olderThanRef.current = around.olderThan;
+            newerThanRef.current = around.newerThan;
+            setOlderThan(around.olderThan);
+            setNewerThan(around.newerThan);
+            show(around.messages);
+            settle(around.messages);
+        },
+        [settle, show]
+    );
+
+    // The sentence a jump last put up, so landing somewhere afterwards takes
+    // that one down and leaves any other alone.
+    const jumpError = useRef("");
+
+    /**
+     * Scroll to a message, however far back it is.
      *
-     * A search hit is usually older than the screenful the channel opened on, so
-     * "scroll to it" means "load until it exists". Bounded, because a hit from
-     * two years ago would otherwise walk the whole conversation into the browser
-     * one page at a time.
-     *
-     * Each pass waits for a frame before it looks. A page that has just been
-     * fetched is state until React has drawn it, and this used to look before
-     * that: the walk stopped the moment a fetch said there was nothing further
-     * above, without ever searching the page it had just brought in. Which is
-     * how a link to a message sitting on screen answered that it was further
-     * back than this could reach.
+     * Waits for the server's window first: the screen opens on what this device
+     * kept, which is older than the message a notice was just about, and looking
+     * there told the reader a message was out of reach a moment before it was
+     * drawn under the error. A message the window does not hold is read with
+     * the page around it in one request - no walk back through every page in
+     * between - and the only failure shown is the server's own reason.
      */
     const jumpTo = useCallback(
         async (messageId: string) => {
-            for (let attempt = 0; attempt < JUMP_PAGES; attempt += 1) {
-                await drawn();
-                if (landOn(messageId)) return;
-                if (!olderThanRef.current) break;
-                await loadOlder();
+            const outcome = await jumpToMessage(messageId, {
+                fresh: () => newestRead.current,
+                drawn,
+                landOn,
+                readAround: (target) =>
+                    actions
+                        .readAroundAction({
+                            channelId,
+                            messageId: target,
+                            proof: unlockProofFor(channelId)
+                        })
+                        .catch(() => ({ error: "" })),
+                showWindow: showAround,
+                openThread: openThreadOf
+            });
+            if (outcome.kind === "landed" || outcome.kind === "thread") {
+                const shown = jumpError.current;
+                jumpError.current = "";
+                if (shown) setError((current) => (current === shown ? "" : current));
+                return;
             }
-            if (await openThreadOf(messageId)) return;
-            setError("That message is further back than this can reach.");
+            const text =
+                outcome.kind === "failed"
+                    ? outcome.error || t("channelView.jumpFailed")
+                    : t(JUMP_MISSING[outcome.reason]);
+            jumpError.current = text;
+            setError(text);
         },
-        [landOn, loadOlder, openThreadOf]
+        [channelId, landOn, openThreadOf, showAround, t]
     );
 
     /**
@@ -808,13 +1295,22 @@ export function ChannelView({
     const answering = params.get("answer");
     const answered = useRef<string | null>(null);
     useEffect(() => {
-        if (!answering || answered.current === answering) return;
+        // Cleared once the address is: the next call answered on this same
+        // screen (the phone app opens it in place now) is acted on too.
+        if (!answering) {
+            answered.current = null;
+            return;
+        }
+        if (answered.current === answering) return;
         answered.current = answering;
         router.replace(`/chat/c/${channelId}`, { scroll: false });
-        void runAction(() => calls.startCallAction(channelId), setError).then((result) => {
+        void runAction(() => callRequests.startCall(channelId), setError).then((result) => {
             if (result?.error) setError(result.error);
             if (result?.meetingId) {
-                enter({ meetingId: result.meetingId, channelId, title: callTitle }, false);
+                enter(
+                    { meetingId: result.meetingId, channelId, title: callTitle, ...placed(result) },
+                    false
+                );
             }
             checkCall();
         });
@@ -834,15 +1330,17 @@ export function ChannelView({
      * does not put the bar back over an empty box.
      */
     const quoting = params.get("quote");
+    const quotedFrom = params.get("from");
     const quoted = useRef<string | null>(null);
     useEffect(() => {
         if (!quoting || quoted.current === quoting) return;
         quoted.current = quoting;
         router.replace(`/chat/c/${channelId}`, { scroll: false });
-        void runAction(() => actions.carriedMessageAction(quoting), setError).then((result) => {
+        const proof = quotedFrom ? unlockProofFor(quotedFrom) : null;
+        void runAction(() => polls.carriedMessage(quoting, proof), setError).then((result) => {
             if (result?.carried) setCarried(result.carried);
         });
-    }, [channelId, quoting, router]);
+    }, [channelId, quoting, quotedFrom, router]);
 
     // Leaving the conversation drops it. What is on the bar is about this box in
     // this room; carrying it to the next one would offer to answer a stranger's
@@ -873,8 +1371,8 @@ export function ChannelView({
     }, [messages, replyingTo]);
 
     // A link straight to a message. Waits for the first page rather than racing
-    // it: the message may well be on it, and walking backwards from an empty
-    // list would ask for pages that are already on the way.
+    // it: the message may well be on it, and the jump itself waits on the
+    // server's page too, since what is drawn first is this device's copy.
     //
     // And waits for the channel, which arrives from the rail's own fetch. Until
     // it does this screen is a skeleton with no list in it, so a jump that
@@ -940,7 +1438,7 @@ export function ChannelView({
             .slice(-core.MAX_CHAT_RECEIPTS);
         if (waiting.length === 0) return;
 
-        const { receipts } = await actions.receiptsAction({ channelId, messageIds: waiting });
+        const { receipts } = await polls.receipts({ channelId, messageIds: waiting });
         if (Object.keys(receipts).length === 0) return;
         setMessages(
             (current) =>
@@ -950,6 +1448,100 @@ export function ChannelView({
         );
     }, [channelId, viewerId]);
 
+    /**
+     * The ticks asked for once per run of frames rather than once per frame.
+     *
+     * Every member's read and every device's delivery is a frame, and each one
+     * asked again while any of this reader's messages was short of "read" - in
+     * a group where one member never reads, that was a server action per frame
+     * from every open tab, for ever. A run is gathered for a moment, one read is
+     * on the wire at a time, and frames that come during it owe one more.
+     */
+    const receiptsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const receiptsAsking = useRef(false);
+    const receiptsOwed = useRef(false);
+    const askReceipts = useCallback(() => {
+        if (receiptsAsking.current) {
+            receiptsOwed.current = true;
+            return;
+        }
+        if (receiptsTimer.current) return;
+        receiptsTimer.current = setTimeout(() => {
+            receiptsTimer.current = null;
+            receiptsOwed.current = false;
+            receiptsAsking.current = true;
+            void freshenReceipts()
+                .catch(() => undefined)
+                .finally(() => {
+                    receiptsAsking.current = false;
+                    if (receiptsOwed.current) askReceiptsAgain.current();
+                });
+        }, RECEIPTS_SETTLE_MS);
+    }, [freshenReceipts]);
+    const askReceiptsAgain = useRef(askReceipts);
+    askReceiptsAgain.current = askReceipts;
+    useEffect(
+        () => () => {
+            if (receiptsTimer.current) clearTimeout(receiptsTimer.current);
+            receiptsTimer.current = null;
+            receiptsOwed.current = false;
+        },
+        [channelId]
+    );
+
+    /**
+     * Messages already on screen that somebody else edited, reacted to or
+     * deleted, read again and swapped in where they are.
+     *
+     * The catch-up cannot do this: it asks for what is newer than the newest
+     * message held, and a changed message is not newer - which is how a
+     * deletion stayed on every other screen until it was reloaded. One that
+     * does not come back is gone, and leaves; a cursor that pointed at it moves
+     * to its neighbor, or the next page would be asked from an id that no
+     * longer exists.
+     */
+    const freshenChanged = useCallback(
+        async (named: readonly string[]) => {
+            const asked = changedTargets(held.current, named);
+            if (asked.length === 0) return;
+            const results = await Promise.all(
+                inBatches(asked, MAX_REREAD).map((messageIds) =>
+                    polls.reread({
+                        channelId,
+                        messageIds,
+                        proof: unlockProofFor(channelId)
+                    })
+                )
+            );
+            const fresh: ChatMessageView[] = [];
+            for (const result of results) {
+                if (!result.messages) return;
+                fresh.push(...result.messages);
+            }
+            // Polar's answer to a "Try again" is its earlier message rewritten;
+            // a reaction or an edit to somebody's message says nothing about
+            // whether they are typing, so only an agent's change stops it.
+            setTypists((current) => withoutWriters(current, fresh.filter((message) => message.fromAgent)));
+            const next = applyChanged(held.current, asked, fresh);
+            if (next === held.current) return;
+            if (next.length === 0) {
+                void load();
+                return;
+            }
+            const ids = new Set(next.map((message) => message.id));
+            if (olderThanRef.current && !ids.has(olderThanRef.current)) {
+                olderThanRef.current = next[0]?.id ?? null;
+                setOlderThan(olderThanRef.current);
+            }
+            if (newerThanRef.current && !ids.has(newerThanRef.current)) {
+                newerThanRef.current = next[next.length - 1]?.id ?? null;
+                setNewerThan(newerThanRef.current);
+            }
+            show(next);
+        },
+        [channelId, load, show]
+    );
+
     /** Where the pins hear about this conversation's frames - see `usePins`,
      *  which is set up further down and fills this in. */
     const pinFrames = useRef<(frame: ChatFrame) => void>(() => {});
@@ -958,19 +1550,23 @@ export function ChannelView({
         useCallback(
             (frame) => {
                 if (frame.kind === "posted" && frame.channels.includes(channelId)) {
-                    void catchUp();
+                    const named = frame.changed?.[channelId];
+                    if (named) void freshenChanged(named).catch(() => undefined).finally(() => void catchUp());
+                    else void catchUp();
                     checkCall();
                 }
                 pinFrames.current(frame);
                 // Somebody caught up in here. Their own screens take a count
                 // down; this one moves the ticks under its own messages, which
                 // used to sit on "sent" until the conversation was reopened.
+                // A device of theirs picking the messages up moves them too,
+                // from one tick to two.
                 if (
-                    frame.kind === "read" &&
+                    (frame.kind === "read" || frame.kind === "delivered") &&
                     frame.channelId === channelId &&
                     frame.userId !== viewerId
                 ) {
-                    void freshenReceipts();
+                    askReceipts();
                 }
                 // The count beside the call button, kept honest. Nothing is
                 // posted when somebody joins or leaves a call, so before this
@@ -992,19 +1588,25 @@ export function ChannelView({
                         checkCall();
                     }
                 }
+                onDraftFrame(frame);
                 if (frame.kind === "typing" && frame.channelId === channelId) {
-                    setTypists((current) => [
-                        ...current.filter((entry) => entry.userId !== frame.userId),
-                        {
-                            userId: frame.userId,
-                            name: frame.name,
-                            activity: frame.activity ?? "typing",
-                            at: Date.now()
-                        }
-                    ]);
+                    // The same list while they keep typing: only the time
+                    // moves, and that lives in a ref the expiry reads.
+                    setTypists((current) =>
+                        withTypist(
+                            current,
+                            {
+                                userId: frame.userId,
+                                name: frame.name,
+                                activity: frame.activity ?? "typing",
+                                at: Date.now()
+                            },
+                            typedAt.current
+                        )
+                    );
                 }
             },
-            [channelId, catchUp, checkCall]
+            [channelId, askReceipts, catchUp, checkCall, freshenChanged, onDraftFrame]
         )
     );
 
@@ -1014,8 +1616,9 @@ export function ChannelView({
     useEffect(() => {
         if (typists.length === 0) return;
         const timer = setInterval(() => {
-            const cutoff = Date.now() - TYPING_TTL_MS;
-            setTypists((current) => current.filter((entry) => entry.at > cutoff));
+            // The same list when nobody expired: a new one every second would
+            // redraw this whole screen for as long as somebody kept typing.
+            setTypists((current) => liveTypists(current, typedAt.current, Date.now()));
         }, 1000);
         return () => clearInterval(timer);
     }, [typists.length]);
@@ -1060,7 +1663,7 @@ export function ChannelView({
             // privately ends up looking exactly like answering anything else, which
             // is the whole point: a dialog with a box of its own was a second way to
             // write a message, and people already know the first one.
-            router.push(`/chat/c/${result.id}?quote=${message.id}`);
+            router.push(`/chat/c/${result.id}?quote=${message.id}&from=${message.channelId}`);
         },
         [router]
     );
@@ -1105,7 +1708,7 @@ export function ChannelView({
         if (channel.kind !== "voice" || callsOff || session) return;
 
         setJoining(true);
-        void runAction(() => calls.startCallAction(channelId), setError).then((result) => {
+        void runAction(() => callRequests.startCall(channelId), setError).then((result) => {
             setJoining(false);
             if (!result) return;
             // Said, not swallowed: a full voice room or a person who takes no calls
@@ -1120,12 +1723,73 @@ export function ChannelView({
             }
             // Without a camera, whoever they are: a voice channel is voice, and
             // the camera is one press away inside it.
-            enter({ meetingId: result.meetingId, channelId, title: callTitle }, false);
+            enter(
+                { meetingId: result.meetingId, channelId, title: callTitle, ...placed(result) },
+                false
+            );
             checkCall();
         });
     }, [callTitle, callsOff, channel, channelId, checkCall, enter, pressed, router, session]);
 
-    const shown = useMemo(() => [...(messages ?? []), ...pending], [messages, pending]);
+    // Joining a game from its card or an invitation: into this conversation's
+    // call first, through the call's own checks, then the game is handed to the
+    // call to claim a seat in - see `activity-join`. Never walks out of another
+    // call: the card says so instead.
+    const activityAsked = params.get("activity");
+    const activityTaken = useRef<string | null>(null);
+    useEffect(() => {
+        if (!activityAsked || !channel || activityTaken.current === activityAsked) return;
+        activityTaken.current = activityAsked;
+        router.replace(`/chat/c/${channelId}`, { scroll: false });
+        void readActivityCard(activityAsked)
+            .then((found) => {
+                if (!found || found.channelId !== channelId || found.refusal) return;
+                // A lobby has no call to start: its own page.
+                if (found.meetingId === null) {
+                    router.push(found.href);
+                    return;
+                }
+                if (callsOff) return;
+                const meetingId = found.meetingId;
+                if (session) {
+                    if (session.meetingId === meetingId) requestActivityJoin(meetingId, found.game);
+                    return;
+                }
+                setJoining(true);
+                void runAction(() => callRequests.startCall(channelId), setError).then((result) => {
+                    setJoining(false);
+                    if (!result) return;
+                    if (result.error) {
+                        setError(result.error);
+                        return;
+                    }
+                    if (!result.meetingId) return;
+                    requestActivityJoin(result.meetingId, found.game);
+                    enter(
+                        {
+                            meetingId: result.meetingId,
+                            channelId,
+                            title: callTitle,
+                            ...placed(result)
+                        },
+                        false
+                    );
+                    checkCall();
+                });
+            })
+            .catch(() => undefined);
+    }, [activityAsked, callTitle, callsOff, channel, channelId, checkCall, enter, router, session]);
+
+    // Messages with files on their way are rows of the conversation too, in the
+    // order they were sent - see `outgoingMessage`.
+    const shown = useMemo(() => {
+        const stored = messages ?? [];
+        const going = unlandedOutgoing(outgoing, stored).map((one) =>
+            outgoingMessage(one, { channelId, authorId: viewerId, authorName: viewerName })
+        );
+        return withSending(withChanges(stored, changes), [...pending, ...going]);
+    }, [messages, changes, pending, outgoing, channelId, viewerId, viewerName]);
+    const rows = useMemo(() => (drafting.length ? [...shown, ...drafting] : shown), [shown, drafting]);
 
     /** Put the newest message on screen. */
     const stick = useCallback(() => {
@@ -1153,13 +1817,15 @@ export function ChannelView({
         const element = scroller.current;
         if (!element) return;
         if (anchor.current !== null) {
-            element.scrollTop += element.scrollHeight - anchor.current;
+            keepReading(element, anchor.current);
             anchor.current = null;
-            readingAt.current = readingPosition(element);
-        } else if (following.current) stick();
-        else readingAt.current = keepReading(element, readingAt.current);
+            readingAt.current = following.current ? null : readingPosition(element);
+        } else if (following.current) {
+            stick();
+            readingAt.current = null;
+        } else readingAt.current = keepReading(element, readingAt.current);
         setAway(readingOlder(element));
-    }, [shown, stick]);
+    }, [rows, stick]);
 
     /**
      * Stay at the bottom while the conversation is still settling.
@@ -1227,7 +1893,7 @@ export function ChannelView({
         (deliberate = false) => {
             if (!following.current) return;
             // Being at the live end is not the same as reading it. A tab in the
-            // background, a minimised window, or a browser with something on top of it
+            // background, a minimized window, or a browser with something on top of it
             // is a conversation nobody is looking at - and marking those messages read
             // loses them twice over, because the notification that would have said so is
             // suppressed for exactly the same reason. See `components/use-attention`.
@@ -1241,10 +1907,16 @@ export function ChannelView({
             // A tab opened in the background has not been read either, however
             // it was opened: nobody can be reading a page that is not shown.
             if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-            const newest = held.current[held.current.length - 1];
+            // Never past a sealed message this device has not shown: "seen" means it was read (BUG-0102, BUG-0127).
+            const newest = readableUpTo(held.current, unreadSealed(viewerId, sealedUnreadHere));
             if (!newest || marked.current === newest.id) return;
             marked.current = newest.id;
-            void actions.markReadAction({ channelId, messageId: newest.id });
+            heldBack.current = false;
+            // Read on this tab now - the rail, the badge and the tab icon drop it
+            // in the same frame - and on the server in the background, through a
+            // plain request rather than an action, which would wait in line behind
+            // whatever this screen is loading or sending. See `lib/chat/read-marks`.
+            readMarks.markRead(channelId, newest.id, newest.createdAt);
             // What announced these messages while nobody was looking has been
             // answered now, and a notice left behind would send the reader back
             // to something they have just read.
@@ -1254,10 +1926,30 @@ export function ChannelView({
             // tell "nothing to mark yet" apart from "marked".
             return true;
         },
-        [channelId, dismissToast]
+        [channelId, dismissToast, viewerId]
     );
 
     catchUpMarkRef.current = catchUpMark;
+
+    /**
+     * Being read right now: at the newest line, in a tab that is shown and in
+     * front, and not put back to unread from here. Asked whenever a count is
+     * drawn, so a message landing here while it is true is never counted at all
+     * - whether the rail's answer or the messages arrive first. The same
+     * conditions `catchUpMark` reads by, which is what marks it a moment later.
+     */
+    useEffect(
+        () =>
+            readMarks.watchReading(
+                channelId,
+                () =>
+                    !heldBack.current &&
+                    following.current &&
+                    attending.current === true &&
+                    document.visibilityState !== "hidden"
+            ),
+        [channelId, attending]
+    );
 
     /**
      * The first pass is somebody opening this conversation, and every pass after it
@@ -1275,13 +1967,80 @@ export function ChannelView({
     // against theirs rather than shadowing it.
     const firstPass = useRef(true);
     useEffect(() => {
-        // Spent when it marks something, not when it merely runs. This effect fires
-        // once on mount before a single message has arrived, and a pass with nothing
-        // to mark would use up the exemption there - leaving the real first mark, the
-        // messages landing a tick later, arguing with `hasFocus` in a tab somebody
-        // had just opened on purpose.
-        if (catchUpMark(firstPass.current)) firstPass.current = false;
-    }, [messages, catchUpMark]);
+        firstPass.current = true;
+    }, [channelId]);
+
+    /**
+     * A pass over what is on screen, still counted as the opening until the
+     * server's own window has been marked through (BUG-0310).
+     *
+     * Not spent on the first mark: a conversation opens on this device's copy of
+     * it, and the newer messages the server's window brings a moment later are
+     * part of the same opening. Spending it on the copy left those to prove
+     * attention - which the WebView of the Android app never did - and the
+     * sender's ticks stopped at delivered for a message on the reader's screen.
+     * Nor on a pass held back at a sealed row still opening: the row opening
+     * calls this again (`onSealedOpened`), and that is still the opening too.
+     */
+    const passOnOpening = useCallback(() => {
+        // Asked before the pass too: a message landing after the window was marked
+        // through is not part of the opening, and has to prove attention.
+        const spend = () => {
+            if (!firstPass.current || freshFor.current !== channelId) return;
+            const readable = readableUpTo(held.current, unreadSealed(viewerId, sealedUnreadHere));
+            if (readable ? marked.current === readable.id : held.current.length === 0) firstPass.current = false;
+        };
+        spend();
+        catchUpMark(firstPass.current);
+        spend();
+    }, [catchUpMark, channelId, viewerId]);
+
+    useEffect(() => {
+        passOnOpening();
+    }, [messages, passOnOpening]);
+
+    // A sealed row's words landing changes nothing this screen holds, so the read
+    // it held back is sent from here, late rows (a key arriving) included.
+    useEffect(
+        () =>
+            onSealedOpened((opened) => {
+                if (opened === channelId) passOnOpening();
+            }),
+        [channelId, passOnOpening]
+    );
+
+    const messagesLoaded = useRef(false);
+    useEffect(() => {
+        messagesLoaded.current = messages !== null;
+    }, [messages]);
+
+    /**
+     * Leaving before the opening pass could mark anything.
+     *
+     * That pass waits for the messages, and opening a conversation and going
+     * straight back - to see who it was, or because the preview said it all - is
+     * over before they land. The rail kept it bold, and "I opened it and it did
+     * not go read" is how that was reported. Opening it was the reader deciding to
+     * read it, so leaving still catches the whole conversation up - unless the
+     * page was hidden the whole time, which nobody reads.
+     */
+    useEffect(
+        () => () => {
+            if (messagesLoaded.current) return;
+            if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+            const undo = readMarks.readThrough([
+                { id: channelId, lastMessageAt: lastMessageAt.current }
+            ]);
+            void signals
+                .markChannelsRead({ channelIds: [channelId] })
+                .then((result) => {
+                    if (result.error) undo();
+                })
+                .catch(undo);
+            closeDesktopNotice(`message:${channelId}`);
+        },
+        [channelId]
+    );
 
     /** The room's pins, the message being given a length, and the list. */
     const pins = usePins(channelId);
@@ -1357,10 +2116,17 @@ export function ChannelView({
      * changed it, or because the hour came and the message became an ordinary
      * message, which arrives on the stream like any other.
      */
-    const [scheduled, setScheduled] = useState<readonly ScheduledMessageView[]>([]);
+    const [scheduled, setScheduled] = useState<readonly ScheduledShown[]>([]);
     const loadScheduled = useCallback(async () => {
         const result = await actions.listScheduledAction(channelId);
-        setScheduled(result.scheduled ?? []);
+        let rows: readonly ScheduledMessageView[] = result.scheduled ?? [];
+        // A sealed one whose conversation rekeyed waits for a device of its
+        // writer to seal it again: this one, now, when it can. Once per read,
+        // and the list read again only when something was actually sealed.
+        if (sealedChatActive() && (await resealDue(channelId, rows)) > 0) {
+            rows = (await actions.listScheduledAction(channelId)).scheduled ?? rows;
+        }
+        setScheduled(await openedScheduled(channelId, rows));
     }, [channelId]);
 
     useEffect(() => {
@@ -1381,11 +2147,38 @@ export function ChannelView({
         files: readonly File[]
     ): Promise<{ error?: string }> => {
         const answering = replyingTo?.id ?? null;
-        if (files.length > 0) {
+        let seals: boolean;
+        try {
+            seals = await sealsSendsIn(channelId);
+        } catch {
+            // Not knowing whether it seals is never a reason to write it in the clear.
+            return { error: t("errors.notSent") };
+        }
+        if (seals) {
+            // Sealed here, now, and only the seal waits on the server: the plain
+            // action and route are never the door for a conversation that seals.
+            const answered = await sendSealedWithFiles({
+                channelId,
+                body,
+                files,
+                sendAt,
+                fields: answering ? { replyToId: answering } : {},
+                notUploaded,
+                notSent: t("errors.notSent")
+            });
+            if (answered !== "sent") return { error: answered.error ?? t("errors.notSent") };
+        } else if (files.length > 0) {
             // Uploaded first, exactly as a message sent now is: the bytes have to be
             // on the storage before the hour comes, and streaming them is what lets
             // somebody schedule a recording rather than a screenshot.
             const uploaded: string[] = [];
+            // The still and the shape of each picture or video, worked out while
+            // the bytes go, so the message arrives at its final size when the
+            // hour comes, exactly as one sent now does.
+            const stills = files.map((file) => posterFor(file).catch(() => null));
+            const shapes = files.map((file, at) =>
+                stills[at]!.then((still) => measureMedia(file, still)).catch(() => null)
+            );
             for (const file of files) {
                 const query = new URLSearchParams({ name: file.name });
                 const sent = await sendFile(
@@ -1405,8 +2198,10 @@ export function ChannelView({
             form.set("sendAt", sendAt);
             if (answering) form.set("replyToId", answering);
             form.set("uploads", JSON.stringify(uploaded));
-            for (const file of files) {
-                const still = await posterFor(file).catch(() => null);
+            const measured = await Promise.all(shapes);
+            if (measured.some(Boolean)) form.set("media", JSON.stringify(measured.map(writeMediaShape)));
+            for (const pending of stills) {
+                const still = await pending;
                 form.append("posters", still ?? new Blob([], { type: "image/jpeg" }));
             }
             const response = await fetch(`/api/chat/channels/${channelId}/scheduled`, {
@@ -1442,19 +2237,19 @@ export function ChannelView({
     /**
      * Ask a question with answers under it.
      *
-     * The bar the composer is showing is honoured the same way a scheduled
-     * message honours it, and comes down only once the poll has actually gone:
+     * The bar the composer is showing is honored the same way a scheduled
+     * message honors it, and comes down only once the poll has actually gone:
      * the dialog stays open on a refusal, and clearing the reply under it would
      * leave somebody looking at an error with the thing they were answering
      * already forgotten.
      */
+    const [locating, setLocating] = useState(false);
     const createPoll = async (draft: PollDraft): Promise<{ error?: string }> => {
         following.current = true;
-        const result = await actions.createPollAction({
-            channelId,
-            ...draft,
-            replyToId: replyingTo?.id ?? null
-        });
+        const result = await sendPoll(
+            { channelId, ...draft, replyToId: replyingTo?.id ?? null },
+            t("errors.pollNotSent")
+        );
         if (result.error) return { error: result.error };
         setReplyingTo(null);
         setCarried(null);
@@ -1470,13 +2265,12 @@ export function ChannelView({
      * limit, the rule - and otherwise what this tab saw happen: the connection
      * dropped, or every byte went and no answer ever came back.
      */
-    const notUploaded = (sent: Sent, name: string): string => {
-        const said = refusal(sent.body);
-        if (said) return said;
-        if (sent.problem === "noAnswer") return t("channelView.fileNoAnswer", { name });
-        if (sent.problem === "dropped") return t("channelView.fileDropped", { name });
-        return t("channelView.fileNotSent", { name });
-    };
+    const notUploaded = (sent: Sent, name: string): string =>
+        notUploadedSaid(sent, {
+            noAnswer: t("channelView.fileNoAnswer", { name }),
+            dropped: t("channelView.fileDropped", { name }),
+            notSent: t("channelView.fileNotSent", { name })
+        });
 
     const send = async (
         body: string,
@@ -1484,106 +2278,45 @@ export function ChannelView({
         sounds: readonly RecordedSound[] = [],
         spoilers: readonly number[] = [],
         fromDrive: readonly KeptPick[] = [],
-        report?: (progress: SendProgress) => void
+        report?: (progress: SendProgress) => void,
+        translation?: core.ChatSentTranslation,
+        viewOnce: readonly ViewOnceChoice[] = [],
+        track?: SendTrack
     ): Promise<SendOutcome> => {
         if (files.length > 0 || fromDrive.length > 0) {
             following.current = true;
+            catchUpMark(true);
 
-            // The files go first, one request each, streamed straight to the
-            // storage with a bar on screen for each - see
-            // `components/transfers`. The message that follows names what was
-            // written rather than carrying it, which is what lets a file be
-            // measured in gigabytes instead of in what one request may hold.
-            const uploaded: string[] = [];
-            for (const [at, file] of files.entries()) {
-                const query = new URLSearchParams({ name: file.name });
-                // Covered is chosen before the upload, because that is when the
-                // sender marked it.
-                if (spoilers.includes(at)) query.set("spoiler", "1");
-                const sent = await sendFile(
-                    `/api/chat/channels/${channelId}/uploads?${query.toString()}`,
-                    file,
-                    {
-                        onProgress: (moved, total) =>
-                            report?.({ file: at, files: files.length, moved, total })
-                    }
-                );
-                if (!sent.ok) {
-                    // Nothing was sent, so nothing is left behind: the files that
-                    // did go up are taken off the storage rather than waiting for
-                    // the sweep. The message is not sent without them - the
-                    // composer keeps it, with this reason on it and a retry.
-                    await Promise.all(uploaded.map((id) => discardUpload(channelId, id)));
-                    return { error: notUploaded(sent, file.name) };
-                }
-                const staged: unknown = JSON.parse(sent.body || "{}");
-                uploaded.push(String((staged as { id?: unknown }).id ?? ""));
-            }
-
-            const form = new FormData();
-            form.set("body", body);
-            if (replyingTo) form.set("replyToId", replyingTo.id);
-            // Which of them arrive covered, by position. Sent only when there
-            // are any, which is nearly never - an empty field on every message
-            // in Polaris to say "none" is a field nobody needed.
-            if (spoilers.length > 0) form.set("spoilers", spoilers.join(","));
-            if (uploaded.length > 0) form.set("uploads", JSON.stringify(uploaded));
-            // A still per video, in the same order as the files that were just
-            // uploaded, with an empty one standing in for everything that is not
-            // a video - so the two lists line up on the other side without
-            // either of them carrying an index. It rides the message because it
-            // is kilobytes. Taken here rather than on the server: the bytes are
-            // already in this browser, and the alternative is a transcoder on
-            // the machine Polaris runs on.
-            for (const file of files) {
-                const still = await posterFor(file).catch(() => null);
-                form.append("posters", still ?? new Blob([], { type: "image/jpeg" }));
-            }
-            // How long each recording is and what it looks like, measured while
-            // it was made. Sent as one field in file order rather than one per
-            // file, so a message with no recording in it sends nothing.
-            if (sounds.length > 0) form.set("sounds", JSON.stringify(sounds));
-            // The files that are staying where they are: where to find each one
-            // and nothing else. What happens to them - copied into the
-            // conversation or pointed at - is the instance's setting, answered on
-            // the other side. Nothing about them is read in this browser, which
-            // is the whole point: a file in Drive is not downloaded here so it
-            // can be uploaded back.
-            if (fromDrive.length > 0) {
-                form.set(
-                    "borrowed",
-                    JSON.stringify(fromDrive.map((one) => ({ c: one.connectionId, p: one.path })))
-                );
-            }
-            setReplyingTo(null);
-            const response = await fetch(`/api/chat/channels/${channelId}/messages`, {
-                method: "POST",
-                body: form
-            }).catch(() => null);
-            if (!response?.ok) {
-                const answer: unknown = await response?.json().catch(() => null);
-                // The files that went up are this message's; a retry stages them
-                // again, so these would only wait for the sweep.
-                await Promise.all(uploaded.map((id) => discardUpload(channelId, id)));
-                return {
-                    error:
-                        typeof answer === "object" && answer !== null && "error" in answer
-                            ? String((answer as { error: unknown }).error)
-                            : t("errors.notSent")
-                };
-            }
+            // The files go first and the message names them - see `sendWithFiles`.
+            const answered = await sendWithFiles({
+                channelId,
+                body,
+                files,
+                sounds,
+                spoilers,
+                fromDrive,
+                viewOnce,
+                translation,
+                report,
+                track,
+                fields: replyingTo ? { replyToId: replyingTo.id } : {},
+                notUploaded,
+                notSent: t("errors.notSent"),
+                beforePost: () => setReplyingTo(null)
+            });
+            if (answered !== "sent") return answered;
             await load();
             refresh();
             return;
         }
-        await sendText(body);
+        await sendText(body, translation);
     };
 
     /**
      * What the composer's bar is pointing at, taken and put down.
      *
      * The bar means "the next thing sent answers this", and until now only
-     * typing honoured it: a GIF or a saved picture chosen from the picker sent
+     * typing honored it: a GIF or a saved picture chosen from the picker sent
      * itself as an unrelated message and left the bar standing, so the note
      * typed after it answered something the reader believed they had already
      * replied to.
@@ -1604,9 +2337,10 @@ export function ChannelView({
         return answering;
     };
 
-    const sendText = async (body: string) => {
+    const sendText = async (body: string, translation?: core.ChatSentTranslation) => {
+        const key = newClientKey();
         const draft = draftMessage({
-            id: `pending:${++drafts.current}`,
+            id: !replyingTo && carried ? `pending:${++drafts.current}` : `outbox:${key}`,
             channelId,
             authorId: viewerId,
             authorName: viewerName,
@@ -1614,23 +2348,59 @@ export function ChannelView({
         });
         setPending((current) => [...current, draft]);
         following.current = true;
+        // Answering is having read what was answered: everything on screen is
+        // read now, here and on the server, ahead of the message itself. The
+        // send moves the server's mark past it too, but says so to nobody.
+        catchUpMark(true);
 
         const answering = replyingTo?.id ?? null;
         // A message said in another room cannot be a reply here - a reply belongs
         // to the conversation its parent is in - so it goes the way forwarding
         // goes: quoted, with what was typed as the note on top. The bar above the
         // box reads as a reply either way, which is the only part anybody sees.
-        const elsewhere = !replyingTo && carried ? carried.message.id : null;
+        const elsewhere = !replyingTo && carried ? carried.message : null;
         // Cleared before the round trip: the bar is about what is being written,
         // and the message has left.
         setReplyingTo(null);
         setCarried(null);
 
+        if (!elsewhere) {
+            // Kept on this device first: written offline, or with a request that
+            // fails, it survives a reload and goes, in order, when it can.
+            if (await outbox.enqueue({ key, channelId, body, replyToId: answering, translation })) {
+                outbox.flushOutbox();
+                return;
+            }
+            // Nowhere to keep it (a private window, a WebView without IndexedDB,
+            // a full disk): sent at once, with the same key, as it always was.
+            const direct = await runAction(
+                () => outbox.sendNow({ key, channelId, body, replyToId: answering, translation }),
+                setError
+            );
+            if (direct?.error || !direct?.id) {
+                setPending((current) => current.filter((entry) => entry.id !== draft.id));
+                return;
+            }
+            sent.current.set(draft.id, direct.id);
+            settle(held.current);
+            await load();
+            refresh();
+            return;
+        }
+
         const result = await runAction(
             () =>
                 elsewhere
-                    ? actions.forwardAction({ messageId: elsewhere, channelId, note: body })
-                    : actions.sendAction({ channelId, body, replyToId: answering }),
+                    ? actions.forwardAction(
+                          {
+                              messageId: elsewhere.id,
+                              channelId,
+                              note: body,
+                              translation
+                          },
+                          unlockProofFor(elsewhere.channelId)
+                      )
+                    : actions.sendAction({ channelId, body, replyToId: answering, translation }),
             setError
         );
         if (result?.error || !result?.id) {
@@ -1638,6 +2408,10 @@ export function ChannelView({
             return;
         }
         sent.current.set(draft.id, result.id);
+        // The message may be on screen already: the stream brings it the moment
+        // it is stored, often before this answer. Settled now rather than after
+        // the reload below, which is one more round trip that can be slow.
+        settle(held.current);
         await load();
         refresh();
     };
@@ -1652,19 +2426,7 @@ export function ChannelView({
      * one row.
      */
     const patchReaction = (messageId: string, emoji: string, mine: boolean) => {
-        const apply = (entry: ChatMessageView): ChatMessageView => {
-            const existing = entry.reactions.find((entry) => entry.emoji === emoji);
-            if ((existing?.mine ?? false) === mine) return entry;
-            if (!existing)
-                return { ...entry, reactions: [...entry.reactions, { emoji, count: 1, mine }] };
-            const count = existing.count + (mine ? 1 : -1);
-            return {
-                ...entry,
-                reactions: entry.reactions
-                    .map((entry) => (entry.emoji === emoji ? { ...entry, count, mine } : entry))
-                    .filter((entry) => entry.count > 0)
-            };
-        };
+        const apply = (entry: ChatMessageView): ChatMessageView => withReaction(entry, emoji, mine);
         setMessages(
             (current) =>
                 current?.map((entry) => (entry.id === messageId ? apply(entry) : entry)) ?? current
@@ -1672,15 +2434,21 @@ export function ChannelView({
     };
 
     const react = async (messageId: string, emoji: string) => {
-        const before =
-            held.current
-                .find((entry) => entry.id === messageId)
-                ?.reactions.find((entry) => entry.emoji === emoji)?.mine ?? false;
+        // As drawn: a reaction still waiting on this device counts as pressed, and
+        // one in the reader's sealed set (which the plain row does not carry) is theirs.
+        const before = reactedByMe(
+            withChanges(held.current, changes).find((entry) => entry.id === messageId),
+            emoji
+        );
         // Said deterministically rather than as a nudge up or down, so putting
         // it back is the same call with the other answer.
         patchReaction(messageId, emoji, !before);
-        const result = await runAction(() => actions.reactAction({ messageId, emoji }), setError);
-        patchReaction(messageId, emoji, result?.on ?? before);
+        // Kept on this device when Polaris does not answer, and drawn as pressed
+        // with the clock until it is sent.
+        const result = await outbox.changeMessage({ op: "react", channelId, messageId, emoji, on: !before }, setError);
+        if (result && "queued" in result) return;
+        if (result && "error" in result) setError(result.error || actionFailureText());
+        patchReaction(messageId, emoji, result && "on" in result && result.on !== undefined ? result.on : before);
     };
 
     /** Change one message on screen, for the things that happen to one message
@@ -1784,34 +2552,238 @@ export function ChannelView({
     /** What the divider says it is at, which has to be the height on screen: the
      *  drawn one until somebody has decided, and never past the ceiling - a stored
      *  height from a taller window is not the height this one is showing. */
-    const bandSize = Math.min(
-        Math.max(bandHeight ?? bandDrawn?.height ?? BAND.fallback, BAND.min),
-        bandLimit
+    const bandSize = callBandSize(bandHeight, bandDrawn?.height ?? null, bandLimit, BAND);
+
+    // Disappearing messages, delete for me and deleting the chat - only where
+    // the conversation has those rules: a direct message, or a group outside
+    // any space.
+    const direct = Boolean(
+        channel && !channel.spaceId && (channel.kind === "dm" || channel.kind === "group")
     );
+    const vanish = useDirectRules(channelId, direct);
+    const hideMessage = useHide(setMessages, setError);
+    useDropExpired(messages, setMessages);
+    const [deletingChat, setDeletingChat] = useState(false);
+    // Every change of the rules is announced by a line Polaris writes into
+    // the chat, so a new one is when the rules are worth asking again - not
+    // every message that arrives.
+    const lastNotice = useMemo(() => {
+        for (let index = (messages?.length ?? 0) - 1; index >= 0; index--) {
+            const message = messages?.[index];
+            if (message?.kind === "system") return `${channelId}:${message.id}`;
+        }
+        return null;
+    }, [messages, channelId]);
+    const seenNotice = useRef<string | null>(null);
+    const reloadRules = vanish.reload;
+    useEffect(() => {
+        const was = seenNotice.current;
+        seenNotice.current = lastNotice;
+        // The first look at a conversation is the load the rules already made.
+        if (!lastNotice || !was || !was.startsWith(`${channelId}:`) || was === lastNotice) return;
+        void reloadRules();
+    }, [lastNotice, channelId, reloadRules]);
+
+    const setTimer = (seconds: VanishDuration) => {
+        const before = vanish.rules;
+        if (!before) return;
+        // In the open mode it takes effect at once; in the agreement mode it is
+        // a proposal, which the bar under the messages shows once it is made.
+        if (!before.mayChange) return;
+        if (!before.proposes) vanish.setRules({ ...before, vanishAfter: seconds });
+        void runAction(() => vanishActions.setVanishTimerAction(channelId, seconds), setError).then(
+            (result) => {
+                if (!result || result.error) {
+                    if (result?.error) setError(result.error);
+                    vanish.setRules(before);
+                    return;
+                }
+                void reloadRules();
+            }
+        );
+    };
+    const allowDeleteForAll = (allowed: boolean) => {
+        const current = vanish.rules;
+        if (!current) return;
+        void runAction(
+            () =>
+                vanishActions.proposeRulesAction(channelId, {
+                    vanishAfter: current.vanishAfter,
+                    deleteForAll: allowed
+                }),
+            setError
+        ).then((result) => {
+            if (result?.error) setError(result.error);
+            void reloadRules();
+        });
+    };
+    /** A change from the privacy section. Shown at once where it applies at
+     *  once, and put back with the reason on a refusal; a proposal shows once
+     *  the server has it. */
+    const changeRules = (change: ChatRulesChange) => {
+        const before = vanish.rules;
+        if (!before || !before.mayChange) return;
+        if (!before.proposes) vanish.setRules({ ...before, ...change });
+        void runAction(() => vanishActions.changeRulesAction(channelId, change), setError).then(
+            (result) => {
+                if (!result || result.error) {
+                    if (result?.error) setError(result.error);
+                    vanish.setRules(before);
+                    return;
+                }
+                void reloadRules();
+            }
+        );
+    };
+    /** Link previews for this conversation: shown at once, put back on refusal. */
+    const setLinkPreviews = (on: boolean) => {
+        const before = vanish.rules;
+        if (!before || !before.mayChange) return;
+        vanish.setRules({ ...before, linkPreviews: on });
+        void runAction(() => vanishActions.setLinkPreviewsAction(channelId, on), setError).then(
+            (result) => {
+                if (!result || result.error) {
+                    if (result?.error) setError(result.error);
+                    vanish.setRules(before);
+                }
+            }
+        );
+    };
+    const withdrawProposal = async (proposalId: string) => {
+        const before = vanish.rules;
+        if (before) vanish.setRules({ ...before, proposal: null });
+        const result = await runAction(
+            () => vanishActions.withdrawProposalAction(proposalId),
+            setError
+        );
+        if (!result || result.error) {
+            if (result?.error) setError(result.error);
+            vanish.setRules(before);
+            return;
+        }
+        void reloadRules();
+    };
+    const answerProposal = async (proposalId: string, accept: boolean) => {
+        const before = vanish.rules;
+        // The bar goes at once; it comes back with the reason on a refusal.
+        if (before) vanish.setRules({ ...before, proposal: null });
+        const result = await runAction(
+            () => vanishActions.answerProposalAction(proposalId, accept),
+            setError
+        );
+        if (!result || result.error) {
+            if (result?.error) setError(result.error);
+            vanish.setRules(before);
+            return;
+        }
+        void reloadRules();
+    };
+    // Advanced chat privacy, flipped at once and put back on a refusal. The
+    // server refuses Polar, downloads and forwards by the stored value; this
+    // only draws it.
+    const [shieldedPending, setShieldedPending] = useState<boolean | null>(null);
+    const shielded = shieldedPending ?? channel?.advancedPrivacy ?? false;
+    useEffect(() => setShieldedPending(null), [channel?.advancedPrivacy]);
+    // Sealed here: what is said never reaches the server in words, so Polar
+    // and app commands are off, as with advanced chat privacy - the rule the
+    // server refuses by (`lib/chat/apps-off.ts`). Not knowing counts as sealed.
+    const [sealedHere, setSealedHere] = useState(false);
+    // Read as a store: sealed chat is switched on after this screen first renders (BUG-0295), and asked
+    // again once it is: mounted with the chat provider, this effect ran before the provider's and was
+    // answered "not sealed" for good, with no missing-key line and no join (BUG-0232).
+    const sealedActive = useSealedChatActive();
+    useEffect(() => {
+        let live = true;
+        sealsSendsIn(channelId).then(
+            (sealed) => {
+                if (live) setSealedHere(sealed);
+                // A device new to the conversation joins it now, not at its first send (BUG-0232).
+                if (sealed) void joinSealedOnOpen(channelId);
+            },
+            () => live && setSealedHere(true)
+        );
+        return () => {
+            live = false;
+        };
+    }, [channelId, sealedActive]);
+    const appsOff = sealedHere
+        ? t("errors.sealedChatNoApps")
+        : shielded
+          ? t("errors.privateChatNoApps")
+          : undefined;
+    const shield = async (on: boolean) => {
+        setShieldedPending(on);
+        const result = await runAction(
+            () => actions.setAdvancedPrivacyAction({ channelId, on }),
+            setError
+        );
+        if (!result || result.error) {
+            if (result?.error) setError(result.error);
+            setShieldedPending(null);
+            return;
+        }
+        refresh();
+    };
+    const privacySection =
+        direct && vanish.rules ? (
+            <>
+            <ChatPrivacySection
+                rules={vanish.rules}
+                proposerName={
+                    channel?.others.find((person) => person.id === vanish.rules?.proposal?.proposedById)
+                        ?.name ?? viewerName
+                }
+                onChange={changeRules}
+                onAnswer={answerProposal}
+                onWithdraw={withdrawProposal}
+            />
+            <div className="flex items-start gap-3 rounded-lg border border-border px-3 py-3">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{t("channelView.advancedPrivacy")}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {t("channelView.advancedPrivacyHint")}
+                    </p>
+                </div>
+                <Switch
+                    checked={shielded}
+                    onChange={(checked) => void shield(checked)}
+                    aria-label={t("channelView.advancedPrivacy")}
+                />
+            </div>
+            </>
+        ) : null;
+    /** Empties the screen at once and puts it back on a refusal, which the
+     *  dialog then shows. */
+    const deleteChat = async (everybody: boolean): Promise<string | null> => {
+        const before = messages;
+        let failure: string | null = null;
+        setMessages([]);
+        const result = await runAction(
+            () =>
+                everybody
+                    ? vanishActions.deleteChatForAllAction(channelId)
+                    : vanishActions.clearChatAction(channelId),
+            (message) => {
+                failure = message;
+            }
+        );
+        const refusal = result ? (result.error ?? null) : (failure ?? "");
+        if (refusal !== null) {
+            setMessages(before);
+            return refusal || t("vanish.deleteFailed");
+        }
+        void load();
+        refresh();
+        return null;
+    };
 
     // Waiting rather than refused while the list has not arrived: a first page
     // that lands before it is the ordinary way in from a link, and saying the
     // conversation is not theirs until the list catches up was a refusal that
     // flashed on every such open.
     if (!channel && (messages === null || !loaded)) {
-        return (
-            <div className="flex flex-1 flex-col">
-                <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-4">
-                    <Skeleton className="h-4 w-40" />
-                </div>
-                <div className="flex flex-1 flex-col justify-end gap-3 p-4" aria-hidden="true">
-                    {[0, 1, 2, 3].map((row) => (
-                        <div key={row} className="flex gap-2">
-                            <Skeleton className="size-7 rounded-full" />
-                            <div className="flex flex-1 flex-col gap-1">
-                                <Skeleton className="h-3 w-32" />
-                                <Skeleton className="h-3 w-2/3" />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        );
+        return <ConversationSkeleton />;
     }
 
     if (!channel) {
@@ -1836,7 +2808,8 @@ export function ChannelView({
      * other with neither of them tall enough to read.
      */
     const conversation = (
-        <>
+        <SpaceModerationProvider value={moderationState}>
+        <HideMessage.Provider value={hideMessage}>
             <div
                 ref={scroller}
                 onScroll={(event) => {
@@ -1848,6 +2821,11 @@ export function ChannelView({
                     // somebody deciding to read further up.
                     if (below < AT_BOTTOM_SLACK) {
                         following.current = true;
+                        // Nobody is reading a line while following the end. A
+                        // line remembered from before - the list has grown and
+                        // been trimmed under it since - would be put back the
+                        // moment they scroll, and jump them up by the difference.
+                        readingAt.current = null;
                         // Back at the live end, so nothing is waiting below
                         // and everything on screen has now been seen.
                         setUnseen(0);
@@ -1889,29 +2867,37 @@ export function ChannelView({
                     </p>
                 )}
 
+                {/* The start of the conversation says it is sealed, as WhatsApp's
+                    first line does - only once there is nothing older to load. */}
+                {channel && messages !== null && !olderThan && rows.length > 0 ? (
+                    <SealedNotice channelId={channel.id} peer={channel.kind === "dm" ? (channel.others[0] ?? null) : null} />
+                ) : null}
                 {messages === null ? (
-                    <div className="flex flex-col gap-3 p-4" aria-hidden="true">
-                        {[0, 1, 2].map((row) => (
-                            <Skeleton key={row} className="h-8 w-2/3" />
-                        ))}
-                    </div>
-                ) : shown.length === 0 ? (
-                    <div className="flex h-full items-center justify-center p-6">
+                    <MessagesSkeleton className="h-full" />
+                ) : rows.length === 0 ? (
+                    <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
+                        {channel ? (
+                            <SealedNotice channelId={channel.id} peer={channel.kind === "dm" ? (channel.others[0] ?? null) : null} />
+                        ) : null}
                         <EmptyState
                             title={t("channelView.nothingHereYet")}
                             description={t("channelView.saySomethingEverybodyInThis")}
                         />
                     </div>
                 ) : (
+                    <PublishContext.Provider value={Boolean(channel && canModerate && core.isAnnouncementChannel(channel))}>
                     <MessageList
                         emoji={emojiScope}
-                        messages={shown}
+                        messages={rows}
+                        outgoing={outgoing}
+                        liveTranslation={channel?.translation}
                         coverMedia={channel?.contentMode === "spoiler"}
                         viewerId={viewerId}
                         canPost={canPost}
                         canModerate={canModerate}
                         highlightId={highlight}
                         onOpenThread={setThread}
+                        threadAllowed={threadAllowed}
                         onReact={react}
                         onStar={star}
                         pinnedIds={pins.ids}
@@ -1929,7 +2915,7 @@ export function ChannelView({
                         }
                         onForward={setForwarding}
                         onEdit={setEditing}
-                        onDelete={setDeleting}
+                        onDelete={deleteMessage}
                         // The same box the roster's menu writes into, so a name
                         // mentioned from the messages lands where one mentioned
                         // from the column does.
@@ -1940,6 +2926,7 @@ export function ChannelView({
                             }))
                         }
                     />
+                    </PublishContext.Provider>
                 )}
 
                 {/* The way back, for somebody who has read a long way up.
@@ -2023,6 +3010,26 @@ export function ChannelView({
                 </p>
             )}
 
+            {direct && vanish.rules?.proposal && (
+                <ProposalBar
+                    onWithdraw={withdrawProposal}
+                    rules={vanish.rules}
+                    proposerName={
+                        channel.others.find(
+                            (person) => person.id === vanish.rules?.proposal?.proposedById
+                        )?.name ?? viewerName
+                    }
+                    onAnswer={answerProposal}
+                />
+            )}
+            {channel.kind === "dm" && channel.others[0] && sealedActive && (
+                <KeyChangeBar channelId={channel.id} viewerId={viewerId} peer={channel.others[0]} />
+            )}
+            {sealedActive && channel.kind === "group" && channel.others.length > 0 && (
+                <GroupKeyChangeBar channelId={channel.id} viewerId={viewerId} members={channel.others} />
+            )}
+            {sealedActive && <KeyLogNotice viewerId={viewerId} />}
+            {sealedActive && <ChatKeyNotice channelId={channel.id} sealed={sealedHere} />}
             {error && (
                 <p role="alert" className="px-4 pb-1 text-xs text-danger">
                     {error}
@@ -2048,13 +3055,16 @@ export function ChannelView({
                     </Button>
                 </div>
             ) : (
-                <>
+                <OutdatedAppGate>
                     {/* Above the box rather than in the room: what is waiting is
                         not a message yet, and the only person it concerns is the
                         one who wrote it. Nothing at all when nothing is. */}
                     <ScheduledBar
                         scheduled={scheduled}
                         onSendNow={async (id) => {
+                            // Sealed again first when its keys moved on, or the server
+                            // would only set it aside again.
+                            if (sealedChatActive()) await resealDue(channelId, scheduled.filter((entry) => entry.id === id));
                             const result = await actions.sendScheduledNowAction(id);
                             if (result.error) setError(result.error);
                             await loadScheduled();
@@ -2067,20 +3077,62 @@ export function ChannelView({
                             await loadScheduled();
                         }}
                     />
+                    {(unsent.length > 0 || changes.some((change) => change.state === "failed")) && (
+                        <div
+                            role="status"
+                            className="flex flex-col gap-1 border-t border-border px-4 py-2 text-xs"
+                        >
+                            {[...unsent, ...changes.filter((change) => change.state === "failed")].map((entry: ChatQueued) => (
+                                <div key={entry.key} className="flex min-w-0 items-center gap-2">
+                                    <AlertCircle className="size-3.5 shrink-0 text-danger" />
+                                    <span
+                                        className="min-w-0 flex-1 truncate"
+                                        title={entry.reason || ("body" in entry ? entry.body : undefined)}
+                                    >
+                                        {!isChatChange(entry)
+                                            ? t("outbox.notSent", { excerpt: entry.body })
+                                            : entry.op === "edit"
+                                              ? t("outbox.editNotSent", { excerpt: entry.body })
+                                              : entry.op === "react"
+                                                ? t("outbox.reactionNotSent", { emoji: entry.emoji })
+                                                : t("outbox.deleteNotSent")}
+                                    </span>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => void outbox.retry(entry)}
+                                    >
+                                        {t("outbox.retry")}
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => void outbox.discard(entry.key)}
+                                    >
+                                        {t("outbox.discard")}
+                                    </Button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    <SpaceModerationBanner />
                     <Composer
                         channelId={channelId}
+                        knownPeople={knownPeople}
                         emoji={composerEmoji}
+                        outgoingInConversation
                         // The chat's own announcement, handed in: the box is also
                         // the one under a task, where there is nobody to tell.
-                        onTyping={(kind) => void actions.typingAction(channelId, kind)}
+                        onTyping={(kind) => signals.sendTyping(channelId, kind)}
                         // Kept for next time. A conversation is still here
                         // tomorrow, whether it is a channel, a group or one
                         // person - see `drafts`.
                         draftKey={channelDraftKey(channelId)}
                         roomMentions={channel.mayMentionRoom}
-                        // `/online` and the rest, where a game server is linked.
-                        commands={channel.gameLinks
-                            .flatMap((link) => link.commands)
+                        // `/polar`, `/task`, and `/online` and the rest where a game server is linked.
+                        // Neither `/polar` nor `/task` nor `@polar` where apps are off.
+                        appsOff={appsOff}
+                        commands={[...(appsOff ? [] : appCommands), ...channel.gameLinks.flatMap((link) => link.commands)]
                             .filter(
                                 (command, at, all) =>
                                     all.findIndex((one) => one.name === command.name) === at
@@ -2096,7 +3148,9 @@ export function ChannelView({
                                               ? `#${channel.name}`
                                               : channel.name
                                   })
-                                : t("channelView.thisConversationIsArchived")
+                                : channel.archived
+                                  ? t("channelView.thisConversationIsArchived")
+                                  : t("channelView.onlyAdminsSend")
                         }
                         editing={editing}
                         replyingTo={replyingTo ?? carried?.message ?? null}
@@ -2111,9 +3165,12 @@ export function ChannelView({
                         }}
                         onCancelEdit={() => setEditing(null)}
                         onSend={send}
+                        translateOutgoing={channel.translation?.outgoing ?? null}
                         canShareFromDrive
+                        canViewOnce
                         onSchedule={scheduleMessage}
                         onPoll={createPoll}
+                        onLocation={() => setLocating(true)}
                         onMedia={async (address) => {
                             following.current = true;
                             // The picture answers whatever the bar was pointing at, and
@@ -2145,17 +3202,61 @@ export function ChannelView({
                             }
                         }}
                         onSaveEdit={async (messageId, body) => {
-                            const result = await runAction(
-                                () => actions.editAction({ messageId, body }),
-                                setError
-                            );
+                            const target = editing?.id === messageId ? editing : messages?.find((entry) => entry.id === messageId);
+                            // Kept on this device when Polaris does not answer, and drawn
+                            // as edited with the clock until it is sent; a sealed one is
+                            // sealed again when it goes, its words sealed here meanwhile.
+                            if (target?.sealed) {
+                                // Shown at once (its opened copy, never the row's stored
+                                // body); put back if refused.
+                                setEditing(null);
+                                const was = target.edited;
+                                patchMessage(messageId, { edited: true });
+                                const result = await outbox.changeMessage(
+                                    {
+                                        op: "edit",
+                                        channelId,
+                                        messageId,
+                                        body,
+                                        sealed: true,
+                                        ...(target.sealedEditedAt ? { editedAt: target.sealedEditedAt } : {})
+                                    },
+                                    () => setError(t("errors.sealedEditFailed"))
+                                );
+                                if (result && "queued" in result) return;
+                                if (result && "sealedEditedAt" in result && result.sealedEditedAt) {
+                                    patchMessage(messageId, { sealedEditedAt: result.sealedEditedAt });
+                                    return;
+                                }
+                                patchMessage(messageId, { edited: was });
+                                if (result && "error" in result) setError(result.error || t("errors.sealedEditFailed"));
+                                return;
+                            }
+                            const result = await outbox.changeMessage({ op: "edit", channelId, messageId, body }, setError);
                             setEditing(null);
-                            if (!result?.error) patchMessage(messageId, { body, edited: true });
+                            if (result && "error" in result) setError(result.error || actionFailureText());
+                            else if (result && !("queued" in result)) patchMessage(messageId, { body, edited: true });
                         }}
                     />
-                </>
+                    {locating ? (
+                        <LocationDialog
+                            open
+                            onOpenChange={setLocating}
+                            channelId={channelId}
+                            replyToId={replyingTo?.id ?? null}
+                            onSent={() => {
+                                following.current = true;
+                                setReplyingTo(null);
+                                setCarried(null);
+                                void load();
+                                refresh();
+                            }}
+                        />
+                    ) : null}
+                </OutdatedAppGate>
             )}
-        </>
+        </HideMessage.Provider>
+        </SpaceModerationProvider>
     );
 
     /**
@@ -2170,7 +3271,24 @@ export function ChannelView({
         channel.contentMode === "age" &&
         !channel.ageConfirmed &&
         ageConfirmedHere !== channelId;
-    const shownConversation = gated ? (
+    const shownConversation = needsCode ? (
+        <LockedGate
+            key={channelId}
+            channelId={channelId}
+            onUnlocked={() => {
+                setNeedsCode(false);
+                setError("");
+                void load();
+                void pins.reload();
+            }}
+            onReset={() => {
+                refresh();
+                setError("");
+                void load();
+                void pins.reload();
+            }}
+        />
+    ) : gated ? (
         <AgeGate
             channelId={channelId}
             channelName={channel.name}
@@ -2182,6 +3300,14 @@ export function ChannelView({
                 void pins.reload();
             }}
         />
+    ) : core.isForumKind(channel.kind) ? (
+        // A forum is its list of posts; a post opens in the thread panel.
+        <ForumView
+            channelId={channelId}
+            media={core.isMediaKind(channel.kind)}
+            canPost={canPost}
+            onOpenPost={setThread}
+        />
     ) : (
         conversation
     );
@@ -2192,7 +3318,7 @@ export function ChannelView({
         // says what went wrong and one that appears to do nothing: an action
         // that throws rather than returning an error would otherwise reject into
         // nowhere, and pressing Join would be silence.
-        const result = await runAction(() => calls.startCallAction(channelId), setError);
+        const result = await runAction(() => callRequests.startCall(channelId), setError);
         if (!result) return;
         // Said, not swallowed: a full voice room or a person who takes no calls
         // is a refusal the reader has to be able to read.
@@ -2201,11 +3327,68 @@ export function ChannelView({
             return;
         }
         if (result.meetingId) {
-            enter({ meetingId: result.meetingId, channelId, title: callTitle }, withVideo);
+            enter(
+                { meetingId: result.meetingId, channelId, title: callTitle, ...placed(result) },
+                withVideo
+            );
+            // Rung without a sound: they see the call, and the caller is told
+            // why it may go unanswered.
+            if (result.inDoNotDisturb) {
+                showToast({
+                    key: `call-dnd:${channelId}`,
+                    title: t("callDoNotDisturb", { name: callTitle }),
+                    body: t("callDoNotDisturbBody")
+                });
+            }
         } else setError("That call could not be joined. Try again.");
         checkCall();
     }
 
+    /** Words typed into a search box open the search with them in it; the bare
+     *  icon (a phone's) is a switch. */
+    function searchFor(term: string) {
+        if (!term) {
+            setSearchSeed((current) => ({ term: "", token: current.token }));
+            setSearching((current) => !current);
+            return;
+        }
+        setSearchSeed((current) => ({ term, token: current.token + 1 }));
+        setSearching(true);
+    }
+
+    /** What has been shared here, one kind at a time: the search, narrowed. */
+    function showShared(has: SharedKind): void {
+        setSearchSeed((current) => ({ term: "", has, token: current.token + 1 }));
+        setSearching(true);
+    }
+
+    /** The profile or the roster is a column on the right, so the box goes on
+     *  top of it. A voice room has neither, and a thread or a search takes
+     *  that column's place. */
+    const panelSearch =
+        wide &&
+        members.open &&
+        !voiceRoom &&
+        !thread &&
+        !searching &&
+        (channel.kind !== "dm" || channel.others[0] != null);
+    const besideSearch = panelSearch ? (
+        <PanelSearch channelName={channel.name} onSearch={searchFor} />
+    ) : undefined;
+
+    const stage = stageMode({
+        kind: channel.kind,
+        mayCall: may.call,
+        inCall: inCall !== null,
+        ring: ringingHere.ring,
+        live
+    });
+    // The stage takes the place of the preview. Put away, it is the folded
+    // line, ringing or not - and the corner card rings again.
+    const stageOwns = stage !== "none" && live !== null && !hidden;
+
+    // Not beside a voice room, whose row already holds the call and its chat.
+    const infoBeside = infoOpen && !phone && !thread && !searching && !voiceRoom;
     const view = (
         <div
             className={cn(
@@ -2231,17 +3414,63 @@ export function ChannelView({
                     onChanged={refresh}
                     call={live}
                     onStartCall={startCall}
-                    onSearch={() => setSearching((current) => !current)}
+                    onSearch={searchFor}
+                    onShared={showShared}
+                    searchInPanel={panelSearch}
                     onPins={() => setPinsOpen(true)}
                     // In a conversation with a roster this opens it; in a
                     // one-to-one it opens the other person, which is what the
                     // column beside a direct message is for. Not in a voice
                     // room: the call already shows who is in it, and the chat
                     // beside it is too narrow to share with a roster.
-                    onMembers={voiceRoom ? undefined : members.toggle}
+                    onMembers={
+                        voiceRoom
+                            ? undefined
+                            : () => {
+                                  // The info stands where the roster goes:
+                                  // asking for the roster puts it away.
+                                  if (infoBeside) {
+                                      setInfoOpen(false);
+                                      members.setOpen(true);
+                                  } else members.toggle();
+                              }
+                    }
+                    membersOpen={members.open && !thread && !searching && !infoBeside}
+                    info={
+                        voiceRoom
+                            ? undefined
+                            : { open: infoOpen, onOpenChange: setInfoOpen, slot: infoSlot }
+                    }
+                    vanish={
+                        direct && vanish.rules
+                            ? {
+                                  rules: vanish.rules,
+                                  onTimer: setTimer,
+                                  onAllowDelete: allowDeleteForAll,
+                                  onLinkPreviews: setLinkPreviews,
+                                  onDeleteChat: () => setDeletingChat(true),
+                                  privacy: privacySection
+                              }
+                            : undefined
+                    }
                 />
+                {direct && vanish.rules && (
+                    <DeleteChatDialog
+                        open={deletingChat}
+                        onOpenChange={setDeletingChat}
+                        name={channel.name}
+                        rules={vanish.rules}
+                        onDelete={deleteChat}
+                    />
+                )}
 
-                <PinnedBar pins={pins.pins} onJump={jumpHere} onShowAll={() => setPinsOpen(true)} />
+                {!needsCode && (
+                    <PinnedBar
+                        pins={pins.pins}
+                        onJump={jumpHere}
+                        onShowAll={() => setPinsOpen(true)}
+                    />
+                )}
 
                 {/* A voice channel is a room AND a record: the one place a
                     group is most likely to want to drop a link used to be the
@@ -2254,8 +3483,37 @@ export function ChannelView({
                     who is in it and who is muted, the way a voice room lists
                     them, with the way in beside it. Nothing of the call itself
                     reaches this browser until it joins. */}
+                {/* A one-to-one or a group draws the call as a stage over the
+                    messages: the faces, the caller ringing, and the ways in.
+                    Hidden, it is the same line as anywhere else. */}
+                {stageOwns && live ? (
+                    <CallStage
+                        meetingId={live.meetingId}
+                        people={live.people}
+                        count={live.count}
+                        caller={
+                            stage === "ringing" && ringingHere.ring
+                                ? { id: ringingHere.ring.callerId, name: ringingHere.ring.name }
+                                : null
+                        }
+                        canJoin={!callsOff}
+                        busy={joining}
+                        onJoin={(video) => void startCall(video)}
+                        onDecline={() => {
+                            ringingHere.decline();
+                            // The call goes on without this reader: it folds
+                            // into the line, still one press from joining.
+                            setHidden(true);
+                        }}
+                        silenced={ringingHere.silenced}
+                        onSilence={ringingHere.silence}
+                        onHide={() => setHidden(true)}
+                        moderation={rosterModeration}
+                    />
+                ) : null}
                 {may.call &&
                     channel.kind !== "voice" &&
+                    !stageOwns &&
                     !inCall &&
                     live &&
                     live.people.length > 0 &&
@@ -2275,6 +3533,7 @@ export function ChannelView({
                             busy={joining}
                             onJoin={(video) => void startCall(video)}
                             onHide={() => setHidden(true)}
+                            moderation={rosterModeration}
                         />
                     ))}
 
@@ -2283,6 +3542,7 @@ export function ChannelView({
                         name={channel.name}
                         count={live?.count ?? 0}
                         people={live?.people ?? []}
+                        moderation={rosterModeration}
                         off={callsOff}
                         busy={joining}
                         onJoin={async (video) => {
@@ -2299,8 +3559,11 @@ export function ChannelView({
                                 });
                                 if (!sure) return;
                             }
-                            void runAction(() => calls.startCallAction(channelId), setError).then(
+                            // Said while it happens, so the button is not pressed twice.
+                            setJoining(true);
+                            void runAction(() => callRequests.startCall(channelId), setError).then(
                                 (result) => {
+                                    setJoining(false);
                                     if (!result) return;
                                     // Said, not swallowed: a full voice room or a person who takes no calls
                                     // is a refusal the reader has to be able to read.
@@ -2313,7 +3576,8 @@ export function ChannelView({
                                             {
                                                 meetingId: result.meetingId,
                                                 channelId,
-                                                title: callTitle
+                                                title: callTitle,
+                                                ...placed(result)
                                             },
                                             video
                                         );
@@ -2351,6 +3615,17 @@ export function ChannelView({
                             // the call moves into a new group instead.
                             mayInvite={channel.kind === "dm" || channel.mayInvite}
                             mayRecord={channel.kind === "dm" || channel.kind === "group"}
+                            // The conversation's details - its privacy, its
+                            // timer, deleting it - from the call's menu too: on
+                            // a phone the call covers the header that opens them.
+                            moreItems={
+                                voiceRoom ? undefined : (
+                                    <DropdownMenuItem onSelect={() => setInfoOpen(true)}>
+                                        <Info className="size-4" />
+                                        {t("info.title")}
+                                    </DropdownMenuItem>
+                                )
+                            }
                             onStage={setStaged}
                             expanded={expanded}
                             onExpand={
@@ -2415,7 +3690,7 @@ export function ChannelView({
                     beside="lg"
                     label={t("channelView.voiceChannelChatWidth")}
                     className={cn(
-                        "border-t border-border lg:border-l lg:border-t-0",
+                        "border-t border-border lg:border-s lg:border-t-0",
                         (thread || searching) && "hidden md:flex"
                     )}
                 >
@@ -2426,7 +3701,16 @@ export function ChannelView({
             {/* One side panel at a time on the right, and the roster is the one
                 that yields: a thread and a search are things somebody is doing,
                 the roster is something that is there. */}
-            {channel.kind === "dm" && !thread && !searching && (
+            {/* The conversation's info, drawn into this slot by the header.
+                It stands where the roster goes, and yields to a thread or a
+                search the same way. */}
+            {infoBeside && (
+                <SidePane pane="info" bounds={INFO_PANE} label={t("info.width")}>
+                    <div ref={setInfoSlot} className="flex min-h-0 flex-1 flex-col" />
+                </SidePane>
+            )}
+
+            {channel.kind === "dm" && !thread && !searching && !infoBeside && (
                 <DirectProfile
                     person={channel.others[0] ?? null}
                     channel={channel}
@@ -2435,10 +3719,11 @@ export function ChannelView({
                     onMention={(text) =>
                         setInserting((current) => ({ token: (current?.token ?? 0) + 1, text }))
                     }
+                    search={besideSearch}
                 />
             )}
 
-            {channel.kind !== "dm" && !voiceRoom && !thread && !searching && (
+            {channel.kind !== "dm" && !voiceRoom && !thread && !searching && !infoBeside && (
                 <ChannelMembers
                     channel={channel}
                     open={members.open}
@@ -2446,13 +3731,17 @@ export function ChannelView({
                     onMention={(text) =>
                         setInserting((current) => ({ token: (current?.token ?? 0) + 1, text }))
                     }
+                    search={besideSearch}
                 />
             )}
 
             {searching && !thread && (
                 <SearchPanel
+                    key={searchSeed.token}
                     channelId={channelId}
                     channelName={channel.name}
+                    initialTerm={searchSeed.term}
+                    initialHas={searchSeed.has}
                     onClose={() => setSearching(false)}
                     onOpen={(hit) => {
                         // A hit in another conversation is a navigation; one in
@@ -2477,6 +3766,7 @@ export function ChannelView({
                     canPost={canPost}
                     canModerate={canModerate}
                     roomMentions={channel.mayMentionRoom}
+                    translation={channel.translation}
                     highlightId={threadHighlight}
                     onClose={() => setThread(null)}
                     onChanged={() => void catchUp()}
@@ -2492,6 +3782,8 @@ export function ChannelView({
             <PinsDialog
                 open={pinsOpen}
                 onOpenChange={setPinsOpen}
+                channelId={channelId}
+                viewerId={viewerId}
                 pins={pins.pins}
                 mayPin={channel.mayPin}
                 onJump={jumpHere}
@@ -2509,62 +3801,7 @@ export function ChannelView({
                 onSent={refresh}
             />
 
-            <ConfirmDeleteDialog
-                open={deleting !== null}
-                onOpenChange={(open) => !open && setDeleting(null)}
-                name={deleting ? plainExcerpt(deleting.body, 40) : ""}
-                kind="message"
-                requireTyping={false}
-                title={t("channelView.deleteMessage")}
-                question={t.rich("channelView.deleteQuestion", {
-                    name: deleting ? plainExcerpt(deleting.body, 40) : "",
-                    strong: (chunks) => (
-                        <span key="name" className="font-medium text-foreground">
-                            {chunks}
-                        </span>
-                    )
-                })}
-                description={
-                    rules.deleteLeavesTrace || (deleting?.replyCount ?? 0) > 0
-                        ? t("channelView.itLeavesALineSaying")
-                        : t("channelView.itGoesWithoutTraceAlong")
-                }
-                confirmLabel={t("channelView.deleteMessage")}
-                onConfirm={async () => {
-                    if (deleting) {
-                        const result = await runAction(
-                            () => actions.deleteMessageAction(deleting.id),
-                            setError
-                        );
-                        // The tombstone, exactly as the server draws one: the
-                        // line stays and says so, because a conversation whose
-                        // replies suddenly answer nothing is worse than one that
-                        // admits something was taken back.
-                        if (!result?.error) {
-                            patchMessage(deleting.id, {
-                                body: "",
-                                deleted: true,
-                                reactions: [],
-                                attachments: [],
-                                // Everything the body was carrying goes with
-                                // it. The server resolves all four from the
-                                // text, and a tombstone has no text - so a
-                                // voice room card, a link preview or a forward
-                                // left on screen is this browser showing what
-                                // the message said after it was taken back,
-                                // until somebody reloads.
-                                references: [],
-                                link: null,
-                                preview: null,
-                                previewPending: false,
-                                forwardable: false
-                            });
-                        }
-                    }
-                    setDeleting(null);
-                    router.refresh();
-                }}
-            />
+            {deleteDialog}
             {confirmElement}
         </div>
     );
@@ -2597,7 +3834,8 @@ function VoiceStrip({
     people,
     onJoin,
     off,
-    busy = false
+    busy = false,
+    moderation
 }: {
     name: string;
     count: number;
@@ -2611,12 +3849,13 @@ function VoiceStrip({
      *  second to open, with a Join button still sitting there, is a room people
      *  press twice. */
     busy?: boolean;
+    moderation?: RosterModeration;
 }) {
     const t = useTranslations("chat");
     return (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-2">
             <Volume2 className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-sm">
+            <span className="min-w-0 flex-[1_1_16rem] truncate text-sm">
                 <span className="font-medium">{name}</span>
                 <span className="text-muted-foreground">
                     {t("channelView.roomCount", { count })}
@@ -2631,7 +3870,7 @@ function VoiceStrip({
                 </span>
             ) : (
                 <>
-                    <Button size="xs" onClick={() => void onJoin(false)}>
+                    <Button className="ms-auto" size="xs" onClick={() => void onJoin(false)}>
                         <Mic className="size-3.5" />
                         {t("channelView.join")}
                     </Button>
@@ -2646,7 +3885,11 @@ function VoiceStrip({
                 // so it is the row the rest of Polaris uses - see
                 // `CallRosterList`.
                 <div className="basis-full max-h-40 overflow-y-auto overscroll-contain">
-                    <CallRosterList people={people} label={t("channelView.inRoom", { name })} />
+                    <CallRosterList
+                        people={people}
+                        label={t("channelView.inRoom", { name })}
+                        moderation={moderation}
+                    />
                 </div>
             )}
         </div>
@@ -2688,45 +3931,6 @@ function SlowmodeLine({ seconds, lastSentAt }: { seconds: number; lastSentAt: st
     return (
         <p className="px-4 pb-1 text-xs text-muted-foreground">
             {t("channelView.slowMode", { wait: t(wait.key, wait.params) })}
-        </p>
-    );
-}
-
-/**
- * Who is composing right now, and which way.
- *
- * Names rather than "somebody", because in a channel of twelve that is the only
- * version of this line that helps. And recording said as recording: half a
- * minute of nothing from the other side, with no dots because nobody is typing,
- * is indistinguishable from having been left mid-conversation.
- *
- * When the two are mixed the recording wins the sentence. It is the one with a
- * reason to be waited for.
- */
-function TypingLine({ typists, viewerId }: { typists: readonly Typist[]; viewerId: string }) {
-    const t = useTranslations("chat");
-    const others = typists.filter((entry) => entry.userId !== viewerId);
-    if (others.length === 0) return <div className="h-4" aria-hidden="true" />;
-
-    const recording = others.filter((entry) => entry.activity === "recording");
-    const shown = recording.length > 0 ? recording : others;
-    const doing = recording.length > 0 ? "recording" : "typing";
-
-    const names =
-        shown.length === 1
-            ? t(`typing.${doing}One`, { name: shown[0]!.name })
-            : shown.length === 2
-              ? t(`typing.${doing}Two`, { first: shown[0]!.name, second: shown[1]!.name })
-              : t(`typing.${doing}Many`);
-
-    return (
-        <p aria-live="polite" className="h-4 px-4 text-[0.6875rem] text-muted-foreground">
-            {names}
-            <span aria-hidden="true" className="typing-dots">
-                <span>.</span>
-                <span>.</span>
-                <span>.</span>
-            </span>
         </p>
     );
 }

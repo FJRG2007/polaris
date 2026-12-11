@@ -20,6 +20,7 @@ interface Row {
 let authorizations: Row[] = [];
 let users: Row[] = [];
 let held: string[] = [];
+let blocked: Row[] = [];
 const minted: { userId: string; input: Row; kind?: string; client?: Row }[] = [];
 const revoked: { userId: string; id: string }[] = [];
 
@@ -66,6 +67,10 @@ vi.mock("@polaris/db", () => ({
         user: {
             findUnique: async ({ where }: { where: Row }) =>
                 users.find((row) => row["id"] === where["id"]) ?? null
+        },
+        blockedDevice: {
+            findUnique: async ({ where }: { where: { userId_deviceKey: Row } }) =>
+                blocked.find((row) => match(row, where.userId_deviceKey)) ?? null
         }
     }
 }));
@@ -86,8 +91,8 @@ vi.mock("@polaris/auth", () => ({
     }
 }));
 
-vi.mock("@/lib/cli/sessions", () => ({
-    revokeCliSession: async (userId: string, id: string) => {
+vi.mock("@/lib/device-sessions/sessions", () => ({
+    revokeDeviceSession: async (userId: string, id: string) => {
         revoked.push({ userId, id });
         return true;
     }
@@ -95,6 +100,8 @@ vi.mock("@/lib/cli/sessions", () => ({
 
 const { answerCliSignIn, claimCliSignIn, cliOs, describeCliSignIn, endCliSignIn, openCliSignIn } =
     await import("@/lib/cli/sign-in");
+
+const { deviceKeyFor } = await import("@/lib/device-sessions/device-key");
 
 const fixedRandom = (size: number) => new Uint8Array(size).fill(3);
 
@@ -120,8 +127,155 @@ beforeEach(() => {
         }
     ];
     held = ["deploy.read", "deploy.manage", "drive.read"];
+    blocked = [];
     minted.length = 0;
     revoked.length = 0;
+});
+
+describe("a TV's request", () => {
+    const TV = { ...REQUEST, deviceName: "Sample TV", scopes: [], kind: "tv" as const };
+
+    it("names Companion for a deck sign-in Companion made, so Sessions lists it as such", async () => {
+        const made: Record<string, unknown>[] = [];
+        for (const agent of [
+            "polaris-companion/1.2.0 (linux; x64; node 22.11.0)",
+            "polaris-streamdeck/0.9.0 (win32; x64; node 24.0.0)"
+        ]) {
+            const opened = await openCliSignIn(
+                { ...REQUEST, deviceName: "DRAGON", requestUserAgent: agent, kind: "streamdeck" },
+                (size) => crypto.getRandomValues(new Uint8Array(size))
+            );
+            await answerCliSignIn({
+                userId: ADA,
+                userCode: opened!.userCode,
+                approve: true,
+                kind: "streamdeck"
+            });
+            expect(await claimCliSignIn(opened!.deviceCode)).toMatchObject({ status: "approved" });
+            made.push(minted.at(-1)!.input);
+        }
+        expect(made.map((input) => [input["name"], input["description"]])).toEqual([
+            ["Companion - DRAGON", "Connected from the Companion module."],
+            ["Stream Deck - DRAGON", "Connected from the Stream Deck plugin."]
+        ]);
+        expect(minted.map((key) => key.kind)).toEqual(["streamdeck", "streamdeck"]);
+    });
+
+    it("mints a key of its own kind that carries no scope", async () => {
+        const opened = await openCliSignIn(TV, fixedRandom);
+        await answerCliSignIn({
+            userId: ADA,
+            userCode: opened!.userCode,
+            approve: true,
+            kind: "tv"
+        });
+        const claimed = await claimCliSignIn(opened!.deviceCode);
+        expect(claimed).toMatchObject({ status: "approved", scopes: [] });
+        expect(minted).toHaveLength(1);
+        expect(minted[0]).toMatchObject({ userId: ADA, kind: "tv" });
+        expect(minted[0]?.input["scopes"]).toEqual([]);
+        expect(minted[0]?.input["name"]).toBe("TV - Sample TV");
+    });
+
+    it("drops any scope stored on the row", async () => {
+        const opened = await openCliSignIn({ ...TV, scopes: ["deploy.read"] }, fixedRandom);
+        await answerCliSignIn({
+            userId: ADA,
+            userCode: opened!.userCode,
+            approve: true,
+            kind: "tv"
+        });
+        expect(await claimCliSignIn(opened!.deviceCode)).toMatchObject({ scopes: [] });
+        expect(minted[0]?.input["scopes"]).toEqual([]);
+    });
+
+    it("is not found on another kind's screen", async () => {
+        const opened = await openCliSignIn(TV, fixedRandom);
+        expect(await describeCliSignIn(opened!.userCode)).toBeNull();
+        expect(await describeCliSignIn(opened!.userCode, new Date(), "tv")).toMatchObject({
+            kind: "tv",
+            scopes: []
+        });
+    });
+});
+
+describe("Polaris Terminal's request", () => {
+    const TERMINAL = {
+        ...REQUEST,
+        deviceName: "ada-desktop",
+        clientVersion: "0.2026.11.23.10.00.oss_00",
+        scopes: ["polar.use", "polar.spend"] as const,
+        requestUserAgent: "polaris-terminal/0.2026.11.23 (win32; x64)",
+        kind: "terminal" as const
+    };
+
+    async function approved(scopes: readonly string[] = TERMINAL.scopes) {
+        const opened = await openCliSignIn({ ...TERMINAL, scopes: scopes as never }, fixedRandom);
+        await answerCliSignIn({
+            userId: ADA,
+            userCode: opened!.userCode,
+            approve: true,
+            kind: "terminal"
+        });
+        return claimCliSignIn(opened!.deviceCode);
+    }
+
+    it("mints a terminal key carrying the Polar scopes the account holds", async () => {
+        held = ["polar.use", "polar.spend", "deploy.read"];
+        expect(await approved()).toMatchObject({
+            status: "approved",
+            scopes: ["polar.use", "polar.spend"]
+        });
+        expect(minted[0]).toMatchObject({ userId: ADA, kind: "terminal" });
+        expect(minted[0]!.input).toMatchObject({
+            name: "Terminal - ada-desktop",
+            description: "Signed in from Polaris Terminal.",
+            environment: "production",
+            scopes: ["polar.use", "polar.spend"],
+            expiresInDays: 365
+        });
+        expect(minted[0]!.client).toMatchObject({ os: "Windows" });
+    });
+
+    it("narrows to what the account holds, and still signs in without polar.spend", async () => {
+        held = ["polar.use"];
+        expect(await approved()).toMatchObject({ status: "approved", scopes: ["polar.use"] });
+    });
+
+    it("hands over nothing to an account that cannot use Polar", async () => {
+        held = ["deploy.read", "deploy.manage"];
+        expect(await approved()).toEqual({ status: "denied" });
+        expect(minted).toHaveLength(0);
+    });
+
+    it("drops scopes that are not the terminal's, even if stored on the row", async () => {
+        held = ["polar.use", "deploy.manage"];
+        expect(await approved(["polar.use", "deploy.manage"])).toMatchObject({
+            status: "approved",
+            scopes: ["polar.use"]
+        });
+    });
+
+    it("is found only on the terminal's own screen, and answered only from it", async () => {
+        const opened = await openCliSignIn(TERMINAL, fixedRandom);
+        expect(await describeCliSignIn(opened!.userCode)).toBeNull();
+        expect(await describeCliSignIn(opened!.userCode, new Date(), "streamdeck")).toBeNull();
+        expect(await describeCliSignIn(opened!.userCode, new Date(), "terminal")).toMatchObject({
+            kind: "terminal",
+            os: "Windows",
+            scopes: ["polar.use", "polar.spend"]
+        });
+        expect(
+            await answerCliSignIn({ userId: ADA, userCode: opened!.userCode, approve: true })
+        ).toBe(false);
+    });
+
+    it("signs out only a terminal key, and a CLI sign-out leaves it alone", async () => {
+        const key = { keyId: "key-9", userId: ADA, kind: "terminal" };
+        expect(await endCliSignIn(key)).toBe(false);
+        expect(await endCliSignIn({ ...key, kind: "cli" }, "terminal")).toBe(false);
+        expect(await endCliSignIn(key, "terminal")).toBe(true);
+    });
 });
 
 describe("opening a request", () => {
@@ -178,11 +332,16 @@ describe("collecting it", () => {
         });
         expect(minted[0]).toMatchObject({ userId: ADA, kind: "cli" });
         // What the sessions screen lists it by.
+        // A client that reports no device (every CLI before it did) still signs
+        // in, and its key carries no device: it is listed on its own.
         expect(minted[0]!.client).toEqual({
             name: "ada-laptop",
             os: "macOS",
             version: "0.4.6",
-            ip: "203.0.113.4"
+            ip: "203.0.113.4",
+            deviceKey: null,
+            osVersion: null,
+            host: "polaris.example"
         });
         expect(minted[0]!.input).toMatchObject({
             name: "CLI - ada-laptop",
@@ -258,5 +417,38 @@ describe("signing out", () => {
 it("names the system from the CLI's user-agent, and from a browser's otherwise", () => {
     expect(cliOs("polaris-cli/0.4.6 (win32; x64; node 22.0.0)")).toBe("Windows");
     expect(cliOs("polaris-cli/0.4.6 (linux; arm64; node 22.0.0)")).toBe("Linux");
+    expect(cliOs("polaris-streamdeck/0.1.0 (darwin; arm64; node 24.0.0)")).toBe("macOS");
+    expect(cliOs("polaris-companion/0.1.0 (linux; x64; node 22.20.0)")).toBe("Linux");
     expect(cliOs("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("macOS");
+});
+
+describe("a sign-in that reports its device", () => {
+    const DEVICE = "d".repeat(64);
+    const withDevice = { ...REQUEST, deviceId: DEVICE, deviceOsVersion: "macOS 15.1" };
+
+    it("carries a per-account key, never the claimed id itself", async () => {
+        const opened = await openCliSignIn(withDevice, fixedRandom);
+        await answerCliSignIn({ userId: ADA, userCode: opened!.userCode, approve: true });
+        expect(await claimCliSignIn(opened!.deviceCode)).toMatchObject({ status: "approved" });
+        const key = deviceKeyFor(ADA, DEVICE);
+        expect(key).toMatch(/^[a-f0-9]{64}$/);
+        expect(key).not.toBe(DEVICE);
+        expect(deviceKeyFor("22222222-2222-4222-8222-222222222222", DEVICE)).not.toBe(key);
+        expect(minted[0]!.client).toMatchObject({ deviceKey: key, osVersion: "macOS 15.1" });
+    });
+
+    it("is refused once approved when its owner blocked the device", async () => {
+        blocked = [{ userId: ADA, deviceKey: deviceKeyFor(ADA, DEVICE) }];
+        const opened = await openCliSignIn(withDevice, fixedRandom);
+        await answerCliSignIn({ userId: ADA, userCode: opened!.userCode, approve: true });
+        expect(await claimCliSignIn(opened!.deviceCode)).toEqual({ status: "denied" });
+        expect(minted).toHaveLength(0);
+    });
+
+    it("does not reach another account's block", async () => {
+        blocked = [{ userId: "22222222-2222-4222-8222-222222222222", deviceKey: deviceKeyFor(ADA, DEVICE) }];
+        const opened = await openCliSignIn(withDevice, fixedRandom);
+        await answerCliSignIn({ userId: ADA, userCode: opened!.userCode, approve: true });
+        expect(await claimCliSignIn(opened!.deviceCode)).toMatchObject({ status: "approved" });
+    });
 });

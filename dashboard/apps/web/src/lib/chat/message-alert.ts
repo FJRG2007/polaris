@@ -8,7 +8,7 @@
  *
  * The one case that stays silent is the conversation open in front of a reader
  * who is attending to it: the line is already on their screen. The same
- * conversation left open in a background tab, a minimised window, or behind
+ * conversation left open in a background tab, a minimized window, or behind
  * another program is a message nobody has seen, and it is announced like any
  * other - it used to be skipped because the address matched, which is how a
  * message arrived with no sound and no notice at all.
@@ -21,6 +21,9 @@ export interface ArrivalContext {
     readonly attended: boolean;
     /** Whether the reader has message sounds switched on. */
     readonly soundOn: boolean;
+    /** Whether the reader is in do not disturb: the card still shows, with no
+     *  sound and no notice outside the window. */
+    readonly doNotDisturb?: boolean;
 }
 
 export interface ArrivalAlert {
@@ -38,8 +41,8 @@ export function arrivalAlert(context: ArrivalContext): ArrivalAlert {
     if (context.inThatChat && context.attended) return QUIET;
     return {
         toast: !context.inThatChat,
-        sound: context.soundOn,
-        desktop: !context.attended
+        sound: context.soundOn && !context.doNotDisturb,
+        desktop: !context.attended && !context.doNotDisturb
     };
 }
 

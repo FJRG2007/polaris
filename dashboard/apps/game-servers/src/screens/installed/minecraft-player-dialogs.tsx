@@ -15,6 +15,7 @@
  * is not something a one-shot read shared with the others could do.
  */
 
+import { addressShown, type AddressWhere } from "../../lib/minecraft/address-label";
 import * as actions from "./minecraft-actions";
 import { useGameText, useSchemaText } from "../game-text";
 import type { GameKey } from "../../../messages";
@@ -63,13 +64,14 @@ const { AccountInput } = hostUi.accountInput;
 
 /** Which of the forms is open, or none. */
 export type PlayerDialog =
-    | "teleport"
     | "timeout"
     | "inventory"
+    | "skin"
     | "location"
     | "history"
     | "access"
-    | "experience";
+    | "experience"
+    | "importInventory";
 
 /**
  * Changing what experience a player has.
@@ -177,18 +179,21 @@ const COORDINATES =
 /** A Java account name, which a teleport destination may also be. */
 const PLAYER_NAME = /^[A-Za-z0-9_]{1,16}$/;
 
-export function TeleportDialog({
+/**
+ * Sending a player somewhere: to whoever else is on, or to three coordinates.
+ * Part of the coordinates screen rather than a door of its own, so looking where
+ * somebody is never moves them - only the button here does.
+ */
+function TeleportForm({
     player,
     others,
     pending,
-    onClose,
     onTeleport
 }: {
     player: string;
     /** Everyone else on right now, since "to whoever" is the common case. */
     others: readonly string[];
     pending: boolean;
-    onClose: () => void;
     onTeleport: (destination: string) => void;
 }) {
     const t = useGameText("minecraft");
@@ -198,20 +203,25 @@ export function TeleportDialog({
     const error = value.length > 0 && !valid ? t("players.teleportTargetRule") : null;
 
     return (
-        <PlayerFormDialog
-            title={t("players.teleportNamed", { name: player })}
-            description={t("players.toAnotherPlayerWhoIs")}
-            onClose={onClose}
-            pending={pending}
-            ready={valid && !pending}
-            confirmLabel={t("players.teleport")}
-            onConfirm={() => onTeleport(value)}
+        <form
+            className="flex flex-col gap-2 border-t border-border pt-3"
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (valid && !pending) onTeleport(value);
+            }}
         >
+            <div>
+                <p className="text-sm font-medium">
+                    {t("players.teleportNamed", { name: player })}
+                </p>
+                <p className="text-xs text-muted-foreground">{t("players.toAnotherPlayerWhoIs")}</p>
+            </div>
             {others.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                     {others.map((name) => (
                         <Button
                             key={name}
+                            type="button"
                             size="sm"
                             variant="secondary"
                             onClick={() => setDestination(name)}
@@ -222,15 +232,25 @@ export function TeleportDialog({
                 </div>
             )}
             <PlayerFormField label={t("players.playerOrCoordinates")} error={error}>
-                <Input
-                    autoFocus
-                    value={destination}
-                    spellCheck={false}
-                    placeholder={t("players.aliceOr10064220")}
-                    onChange={(event) => setDestination(event.target.value)}
-                />
+                <div className="flex min-w-0 gap-2">
+                    <Input
+                        value={destination}
+                        spellCheck={false}
+                        placeholder={t("players.aliceOr10064220")}
+                        className="min-w-0 flex-1"
+                        onChange={(event) => setDestination(event.target.value)}
+                    />
+                    <Button type="submit" disabled={!valid || pending}>
+                        {pending ? (
+                            <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                            <Locate className="size-4" />
+                        )}
+                        {t("players.teleport")}
+                    </Button>
+                </div>
             </PlayerFormField>
-        </PlayerFormDialog>
+        </form>
     );
 }
 
@@ -253,6 +273,7 @@ export function InventoryDialog({
     player,
     canEdit,
     others,
+    online,
     onClose,
     onChanged
 }: {
@@ -263,6 +284,8 @@ export function InventoryDialog({
     canEdit: boolean;
     /** Everybody else who is on right now, for sending stacks to. */
     others: readonly string[];
+    /** Whether they are on the server now, as the screen behind sees it. */
+    online?: boolean;
     onClose: () => void;
     /** The screen behind lists what is waiting to reach this player too, so a
      *  write that lands in that queue has to ask it to read the list again. */
@@ -285,6 +308,7 @@ export function InventoryDialog({
                     player={player}
                     editable={canEdit}
                     others={others}
+                    online={online}
                     onChanged={onChanged}
                 />
                 <DialogFooter>
@@ -298,7 +322,8 @@ export function InventoryDialog({
 }
 
 /**
- * Where a player is, and the coordinates in a form worth pasting.
+ * Where a player is, and the coordinates in a form worth pasting - and, below
+ * them, where to send them, for whoever may teleport.
  *
  * Read on demand rather than shown in the table: every reading is a command sent
  * to the running server, and one per player per poll would be a moderation screen
@@ -307,10 +332,17 @@ export function InventoryDialog({
 export function LocationDialog({
     installedAppId,
     player,
+    teleport,
     onClose
 }: {
     installedAppId: string;
     player: string;
+    /** The way to move them, or undefined where that is not offered. */
+    teleport?: {
+        readonly others: readonly string[];
+        readonly pending: boolean;
+        readonly onTeleport: (destination: string) => void;
+    };
     onClose: () => void;
 }) {
     const t = useGameText("minecraft");
@@ -332,6 +364,16 @@ export function LocationDialog({
             error={error}
             onRefresh={refresh}
             onClose={onClose}
+            after={
+                teleport && (
+                    <TeleportForm
+                        player={player}
+                        others={teleport.others}
+                        pending={teleport.pending}
+                        onTeleport={teleport.onTeleport}
+                    />
+                )
+            }
         >
             {position && <Coordinates player={player} position={position} />}
         </Reading>
@@ -433,6 +475,7 @@ function Reading({
     loading,
     error,
     children,
+    after,
     onRefresh,
     onClose
 }: {
@@ -446,6 +489,8 @@ function Reading({
     error: string | null;
     /** The reading itself, or nothing when there was none. */
     children: React.ReactNode;
+    /** Shown under the reading whatever state it is in. */
+    after?: React.ReactNode;
     onRefresh: () => void;
     onClose: () => void;
 }) {
@@ -474,6 +519,7 @@ function Reading({
                         {empty}
                     </p>
                 )}
+                {after}
                 <DialogFooter>
                     <Button variant="secondary" onClick={onRefresh} disabled={loading}>
                         <RefreshCw className={loading ? "size-4 animate-spin" : "size-4"} />
@@ -653,9 +699,12 @@ export function PlayerAccessDialog({
     onLookUp,
     onLink,
     onUnlink,
-    onInvite
+    onInvite,
+    where
 }: {
     edition: MinecraftEdition;
+    /** What a reference to one of their addresses reads as. */
+    where?: AddressWhere;
     /** The player being edited, or null to register somebody new. */
     player: {
         username: string;
@@ -683,20 +732,24 @@ export function PlayerAccessDialog({
         error?: string;
     }>;
     /** Tie the player to a Polaris account. `followSignIns` false keeps the
-     *  addresses typed for them; `address` and `note` are then saved with it. */
+     *  addresses typed for them; `address` and `note` are then saved with it.
+     *  The caller closes the dialog once the link is made and says on its own
+     *  page who was told; a refusal comes back through `error`. */
     onLink?: (input: {
         username: string;
         userId: string;
         followSignIns: boolean;
         address?: string;
         note?: string;
-    }) => void;
+    }) => Promise<void>;
     /** Untie a linked player. */
     onUnlink?: (username: string) => void;
     /** Invite somebody with no Polaris account, so the one they make is tied to
-     *  this player. */
+     *  this player. An email that turned out to have an account is linked on the
+     *  spot (`linked`), and the caller closes the dialog as it does for a link. */
     onInvite?: (input: { username: string; email: string; followSignIns: boolean }) => Promise<{
         linked?: true;
+        told?: "chat" | "notification" | null;
         invite?: { url?: string; sendError?: string };
         error?: string;
     }>;
@@ -729,12 +782,9 @@ export function PlayerAccessDialog({
     const [suggested, setSuggested] = useState<readonly string[]>([]);
     const [addressesHidden, setAddressesHidden] = useState(false);
     const [inviting, startInviting] = useTransition();
-    const [invited, setInvited] = useState<{
-        email: string;
-        url?: string;
-        sendError?: string;
-    } | null>(null);
+    const [invited, setInvited] = useState<{ email: string; url: string } | null>(null);
     const [inviteError, setInviteError] = useState<string | null>(null);
+    const [saving, startSaving] = useTransition();
 
     /** Fill the name in from a Polaris account, spelled the way Mojang spells it. */
     function lookUp(query: string): void {
@@ -789,6 +839,14 @@ export function PlayerAccessDialog({
     // What the addresses have to be for the form to be complete: nothing when
     // they will follow sign-ins, otherwise a new one or one already registered.
     const addressesReady = isAddressRule(rule) || (rule.length === 0 && editing && hasAddresses);
+    // An edit that adds an address they already have and leaves the note as it
+    // was would save exactly what is stored.
+    const unchanged =
+        editing &&
+        !following &&
+        !linking &&
+        !noteChanged &&
+        (rule.length === 0 || player.addresses.includes(rule));
     const ready = following
         ? true
         : linking
@@ -831,13 +889,20 @@ export function PlayerAccessDialog({
                 setInviteError(result.error);
                 return;
             }
-            if (result.linked) {
-                onClose();
+            // Linked on the spot: the caller has closed the dialog already.
+            if (result.linked) return;
+            // Polaris sends no email: without the link there is nothing to share.
+            if (!result.invite?.url) {
+                setInviteError(t("players.inviteNoLink"));
                 return;
             }
-            setInvited({ email: inviteEmail, ...result.invite });
+            setInvited({ email: inviteEmail, url: result.invite.url });
         });
     }
+
+    // Nothing left to do but hand over the invite and close. The link itself is
+    // all that is drawn then: the form it came from is not asked again.
+    const finished = invited !== null;
 
     return (
         <PlayerFormDialog
@@ -862,7 +927,7 @@ export function PlayerAccessDialog({
                         : t("players.aPlayerIsLetIn")
             }
             confirmLabel={
-                following || invited
+                following || finished
                     ? t("players.done")
                     : linking
                       ? t("players.link")
@@ -870,26 +935,29 @@ export function PlayerAccessDialog({
                         ? t("players.save")
                         : t("players.addPlayer")
             }
-            ready={ready || invited !== null}
-            pending={pending || inviting}
+            ready={ready || finished}
+            unchanged={unchanged && !finished}
+            pending={pending || saving || (inviting && !finished)}
             error={error}
             onClose={onClose}
             onConfirm={() => {
-                if (following || invited) {
+                if (following || finished) {
                     onClose();
                     return;
                 }
                 if (linking && account && onLink) {
-                    onLink({
-                        username: name,
-                        userId: account.userId,
-                        followSignIns: followsNow,
-                        ...(followsNow
-                            ? {}
-                            : {
-                                  address: rule.length > 0 ? rule : (player?.addresses[0] ?? ""),
-                                  note: note.trim()
-                              })
+                    startSaving(async () => {
+                        await onLink({
+                            username: name,
+                            userId: account.userId,
+                            followSignIns: followsNow,
+                            ...(followsNow
+                                ? {}
+                                : {
+                                      address: rule.length > 0 ? rule : (player?.addresses[0] ?? ""),
+                                      note: note.trim()
+                                  })
+                        });
                     });
                     return;
                 }
@@ -900,297 +968,288 @@ export function PlayerAccessDialog({
                 });
             }}
         >
-            {!linkedTo && onLookUp && (
-                <PlayerFormField
-                    label={
-                        editing
-                            ? t("players.theirPolarisAccount")
-                            : t("players.somebodyWithAPolarisAccount")
-                    }
-                    error={lookUpError}
-                    hint={
-                        editing
-                            ? t("players.anyAccountWhateverItIs")
-                            : t("players.ifTheyHaveLinkedMinecraft")
-                    }
-                >
-                    <div className="flex items-center gap-1">
-                        <AccountInput
-                            autoFocus={!editing}
-                            value={person}
-                            onValueChange={(value) => {
-                                setPerson(value);
-                                setInvited(null);
-                            }}
-                            // Choosing somebody off the list is the errand, so it
-                            // is not also worth a button press. A name that was
-                            // typed rather than picked still is.
-                            onPick={(picked) => lookUp(picked.username || picked.email)}
-                            onEnter={() => lookUp(person)}
-                            placeholder={t("players.pauOrPauExampleCom")}
-                            aria-label={t("players.polarisUsernameOrEmailAddress")}
-                        />
-                        <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => lookUp(person)}
-                            disabled={looking || person.trim().length === 0}
-                            aria-label={t("players.findTheirPolarisAccount")}
-                            title={t("players.findTheirPolarisAccount")}
-                        >
-                            {looking ? (
-                                <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                                <UserSearch className="size-4" />
-                            )}
-                        </Button>
-                    </div>
-                    {canInvite && !invited && (
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                disabled={inviting}
-                                onClick={invite}
-                            >
-                                {inviting && <Loader2 className="size-3.5 animate-spin" />}
-                                {t("players.inviteEmail", { email: inviteEmail })}
-                            </Button>
-                            <span className="text-xs text-muted-foreground">
-                                {t("players.tiedTo", { name })}
-                            </span>
-                        </div>
-                    )}
-                    {addressesHidden && (
-                        <p className="pt-1 text-xs text-muted-foreground">
-                            {t("players.thisPolarisDoesNotShow")}
-                        </p>
-                    )}
-                    {inviteError && <p className="pt-1 text-xs text-danger">{inviteError}</p>}
-                    {invited && (
-                        <div className="flex flex-col gap-1 pt-1 text-xs text-muted-foreground">
-                            <span>
-                                {invited.sendError
-                                    ? t("players.inviteFailed", {
-                                          email: invited.email,
-                                          reason: invited.sendError
-                                      })
-                                    : invited.url
-                                      ? t("players.inviteLink", { email: invited.email, name })
-                                      : t("players.invited", { email: invited.email, name })}
-                            </span>
-                            {invited.url && (
-                                <span className="flex items-center gap-1">
-                                    <code className="min-w-0 truncate rounded bg-muted px-1.5 py-0.5">
-                                        {invited.url}
-                                    </code>
-                                    <CopyButton
-                                        value={invited.url}
-                                        label={t("players.theInviteLink")}
-                                    />
-                                </span>
-                            )}
-                        </div>
-                    )}
-                </PlayerFormField>
-            )}
-
-            {linking && account && edition === "java" && (
-                <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                        {t("players.whereCanJoin", { name: account.name })}
+            {invited && (
+                <div role="status" className="flex flex-col gap-1 text-xs text-muted-foreground">
+                    <span>{t("players.inviteLink", { email: invited.email, name })}</span>
+                    <span className="flex items-center gap-1">
+                        <code className="min-w-0 truncate rounded bg-muted px-1.5 py-0.5">
+                            {invited.url}
+                        </code>
+                        <CopyButton value={invited.url} label={t("players.theInviteLink")} />
                     </span>
-                    <div
-                        className="flex flex-wrap gap-1"
-                        role="radiogroup"
-                        aria-label={t("players.whereTheyCanJoinFrom")}
-                    >
-                        <Button
-                            type="button"
-                            size="sm"
-                            role="radio"
-                            aria-checked={follow}
-                            variant={follow ? "secondary" : "ghost"}
-                            onClick={() => setFollow(true)}
-                        >
-                            {t("players.whereverTheyAreSignedIn")}
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            role="radio"
-                            aria-checked={!follow}
-                            variant={follow ? "ghost" : "secondary"}
-                            onClick={() => setFollow(false)}
-                        >
-                            {editing && hasAddresses
-                                ? t("players.keepTheseAddresses")
-                                : t("players.aFixedAddress")}
-                        </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                        {follow
-                            ? `${t("players.followsHint", { name: account.name })}${editing && hasAddresses ? t("players.typedGo") : ""}`
-                            : t("players.linkedHint", { name: account.name })}
-                    </p>
                 </div>
             )}
 
-            <PlayerFormField
-                label={edition === "bedrock" ? t("players.gamertag") : t("players.username")}
-                error={nameInvalid ? t("players.thatIsNotAUsername") : null}
-                hint={
-                    !editing && account && noMinecraft
-                        ? t("players.noMinecraft", { name: account.name })
-                        : !editing && account && typedName !== null && username.trim() === typedName
-                          ? t("players.typedBy", { name: account.name })
-                          : undefined
-                }
-            >
-                <Input
-                    value={editing ? player.username : username}
-                    onChange={(event) => setUsername(event.target.value)}
-                    placeholder={
-                        edition === "bedrock" ? t("players.gamertag") : t("players.username")
-                    }
-                    disabled={editing}
-                    aria-label={t("players.player")}
-                />
-            </PlayerFormField>
-
-            {linkedTo && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                    <span className="text-xs text-muted-foreground">
-                        {!following
-                            ? t("players.linkedTo", { name: linkedTo.name })
-                            : player?.addresses.length
-                              ? t("players.followsSignIns", { name: linkedTo.name })
-                              : t("players.notSignedIn", {
-                                    account: schemaText(linkedTo.name) ?? "",
-                                    player: player?.username ?? ""
-                                })}
-                    </span>
-                    {onUnlink && player && (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="text-danger hover:text-danger"
-                            disabled={pending}
-                            onClick={() => onUnlink(player.username)}
+            {!invited && (
+                <>
+                    {!linkedTo && onLookUp && (
+                        <PlayerFormField
+                            label={
+                                editing
+                                    ? t("players.theirPolarisAccount")
+                                    : t("players.somebodyWithAPolarisAccount")
+                            }
+                            error={lookUpError}
+                            hint={
+                                editing
+                                    ? t("players.anyAccountWhateverItIs")
+                                    : t("players.ifTheyHaveLinkedMinecraft")
+                            }
                         >
-                            {t("players.unlink")}
-                        </Button>
-                    )}
-                </div>
-            )}
-
-            {editing && player.addresses.length > 0 && !(linking && followsNow) && (
-                <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                        {following ? t("players.signedInFrom") : t("players.addressesTheyPlayFrom")}
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                        {player.addresses.map((held) => (
-                            <span
-                                key={held}
-                                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs"
-                            >
-                                {held}
-                                {onRemoveAddress && !following && (
-                                    <button
-                                        type="button"
-                                        disabled={pending}
-                                        aria-label={t("players.removeAddressFrom", {
-                                            address: held,
-                                            name: player.username
-                                        })}
-                                        title={t("players.removeNamed", { name: held })}
-                                        className="text-muted-foreground hover:text-danger disabled:opacity-50"
-                                        onClick={() => onRemoveAddress(held)}
-                                    >
-                                        <X className="size-3" />
-                                    </button>
-                                )}
-                            </span>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {!following && !(linking && followsNow) && (
-                <PlayerFormField
-                    label={
-                        editing ? t("players.anotherAddress") : t("players.addressTheyConnectFrom")
-                    }
-                    error={addressInvalid ? t("players.thatIsNotAnAddress") : null}
-                    hint={
-                        detectFailed
-                            ? t("players.polarisCouldNotReadThe")
-                            : editing
-                              ? t("players.leaveItEmptyToChange")
-                              : undefined
-                    }
-                >
-                    <div className="flex items-center gap-1">
-                        <Input
-                            autoFocus={editing && Boolean(linkedTo)}
-                            value={address}
-                            onChange={(event) => setAddress(event.target.value)}
-                            placeholder={t("players.20301139203")}
-                            aria-label={t("players.addressTheyConnectFrom")}
-                        />
-                        <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            onClick={detect}
-                            disabled={pending || detecting}
-                            aria-label={t("players.useTheAddressYouAre")}
-                            title={t("players.useTheAddressYouAre")}
-                        >
-                            {detecting ? (
-                                <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                                <Locate className="size-4" />
-                            )}
-                        </Button>
-                    </div>
-                    {/* Where that account signs in to Polaris from. The operator doing
-                    this is on their own line, so the detect button beside the
-                    field is the wrong address for everybody but themselves. */}
-                    {offer.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1 pt-1">
-                            <span className="text-xs text-muted-foreground">
-                                {t("players.theySignInFrom")}
-                            </span>
-                            {offer.map((known) => (
-                                <button
-                                    key={known}
+                            <div className="flex items-center gap-1">
+                                <AccountInput
+                                    autoFocus={!editing}
+                                    value={person}
+                                    onValueChange={(value) => {
+                                        setPerson(value);
+                                        setInvited(null);
+                                    }}
+                                    // Choosing somebody off the list is the errand, so it
+                                    // is not also worth a button press. A name that was
+                                    // typed rather than picked still is.
+                                    onPick={(picked) => lookUp(picked.username || picked.email)}
+                                    onEnter={() => lookUp(person)}
+                                    placeholder={t("players.pauOrPauExampleCom")}
+                                    aria-label={t("players.polarisUsernameOrEmailAddress")}
+                                />
+                                <Button
                                     type="button"
-                                    className="rounded-md border border-border px-2 py-0.5 font-mono text-xs hover:bg-muted"
-                                    onClick={() => setAddress(known)}
+                                    size="icon"
+                                    variant="ghost"
+                                    onClick={() => lookUp(person)}
+                                    disabled={looking || person.trim().length === 0}
+                                    aria-label={t("players.findTheirPolarisAccount")}
+                                    title={t("players.findTheirPolarisAccount")}
                                 >
-                                    {known}
-                                </button>
-                            ))}
+                                    {looking ? (
+                                        <Loader2 className="size-4 animate-spin" />
+                                    ) : (
+                                        <UserSearch className="size-4" />
+                                    )}
+                                </Button>
+                            </div>
+                            {canInvite && (
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={inviting}
+                                        onClick={invite}
+                                    >
+                                        {inviting && <Loader2 className="size-3.5 animate-spin" />}
+                                        {t("players.inviteEmail", { email: inviteEmail })}
+                                    </Button>
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("players.tiedTo", { name })}
+                                    </span>
+                                </div>
+                            )}
+                            {addressesHidden && (
+                                <p className="pt-1 text-xs text-muted-foreground">
+                                    {t("players.thisPolarisDoesNotShow")}
+                                </p>
+                            )}
+                            {inviteError && <p className="pt-1 text-xs text-danger">{inviteError}</p>}
+                        </PlayerFormField>
+                    )}
+
+                    {linking && account && edition === "java" && (
+                        <div className="flex flex-col gap-1.5">
+                            <span className="text-xs text-muted-foreground">
+                                {t("players.whereCanJoin", { name: account.name })}
+                            </span>
+                            <div
+                                className="flex flex-wrap gap-1"
+                                role="radiogroup"
+                                aria-label={t("players.whereTheyCanJoinFrom")}
+                            >
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    role="radio"
+                                    aria-checked={follow}
+                                    variant={follow ? "secondary" : "ghost"}
+                                    onClick={() => setFollow(true)}
+                                >
+                                    {t("players.whereverTheyAreSignedIn")}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    role="radio"
+                                    aria-checked={!follow}
+                                    variant={follow ? "ghost" : "secondary"}
+                                    onClick={() => setFollow(false)}
+                                >
+                                    {editing && hasAddresses
+                                        ? t("players.keepTheseAddresses")
+                                        : t("players.aFixedAddress")}
+                                </Button>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                {follow
+                                    ? `${t("players.followsHint", { name: account.name })}${editing && hasAddresses ? t("players.typedGo") : ""}`
+                                    : t("players.linkedHint", { name: account.name })}
+                            </p>
                         </div>
                     )}
-                </PlayerFormField>
-            )}
 
-            {!following && !(linking && followsNow) && (
-                <PlayerFormField label={t("players.note")} hint={t("players.whoThisIsForWhoever")}>
-                    <Input
-                        value={note}
-                        onChange={(event) => setNote(event.target.value)}
-                        placeholder={t("players.whoThisIs")}
-                        maxLength={120}
-                        aria-label={t("players.note")}
-                    />
-                </PlayerFormField>
+                    <PlayerFormField
+                        label={edition === "bedrock" ? t("players.gamertag") : t("players.username")}
+                        error={nameInvalid ? t("players.thatIsNotAUsername") : null}
+                        hint={
+                            !editing && account && noMinecraft
+                                ? t("players.noMinecraft", { name: account.name })
+                                : !editing && account && typedName !== null && username.trim() === typedName
+                                  ? t("players.typedBy", { name: account.name })
+                                  : undefined
+                        }
+                    >
+                        <Input
+                            value={editing ? player.username : username}
+                            onChange={(event) => setUsername(event.target.value)}
+                            placeholder={
+                                edition === "bedrock" ? t("players.gamertag") : t("players.username")
+                            }
+                            disabled={editing}
+                            aria-label={t("players.player")}
+                        />
+                    </PlayerFormField>
+
+                    {linkedTo && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                            <span className="text-xs text-muted-foreground">
+                                {!following
+                                    ? t("players.linkedTo", { name: linkedTo.name })
+                                    : player?.addresses.length
+                                      ? t("players.followsSignIns", { name: linkedTo.name })
+                                      : t("players.notSignedIn", {
+                                            account: schemaText(linkedTo.name) ?? "",
+                                            player: player?.username ?? ""
+                                        })}
+                            </span>
+                            {onUnlink && player && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    className="text-danger hover:text-danger"
+                                    disabled={pending}
+                                    onClick={() => onUnlink(player.username)}
+                                >
+                                    {t("players.unlink")}
+                                </Button>
+                            )}
+                        </div>
+                    )}
+
+                    {editing && player.addresses.length > 0 && !(linking && followsNow) && (
+                        <div className="flex flex-col gap-1.5">
+                            <span className="text-xs text-muted-foreground">
+                                {following ? t("players.signedInFrom") : t("players.addressesTheyPlayFrom")}
+                            </span>
+                            <div className="flex flex-wrap gap-1">
+                                {player.addresses.map((held) => (
+                                    <span
+                                        key={held}
+                                        className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs"
+                                    >
+                                        {addressShown(held, (ref) => t("playersTab.addressRef", { ref }), where)}
+                                        {onRemoveAddress && !following && (
+                                            <button
+                                                type="button"
+                                                disabled={pending}
+                                                aria-label={t("players.removeAddressFrom", {
+                                                    address: addressShown(held, (ref) => t("playersTab.addressRef", { ref }), where),
+                                                    name: player.username
+                                                })}
+                                                title={t("players.removeNamed", { name: addressShown(held, (ref) => t("playersTab.addressRef", { ref }), where) })}
+                                                className="text-muted-foreground hover:text-danger disabled:opacity-50"
+                                                onClick={() => onRemoveAddress(held)}
+                                            >
+                                                <X className="size-3" />
+                                            </button>
+                                        )}
+                                    </span>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {!following && !(linking && followsNow) && (
+                        <PlayerFormField
+                            label={
+                                editing ? t("players.anotherAddress") : t("players.addressTheyConnectFrom")
+                            }
+                            error={addressInvalid ? t("players.thatIsNotAnAddress") : null}
+                            hint={
+                                detectFailed
+                                    ? t("players.polarisCouldNotReadThe")
+                                    : editing
+                                      ? t("players.leaveItEmptyToChange")
+                                      : undefined
+                            }
+                        >
+                            <div className="flex items-center gap-1">
+                                <Input
+                                    autoFocus={editing && Boolean(linkedTo)}
+                                    value={address}
+                                    onChange={(event) => setAddress(event.target.value)}
+                                    placeholder={t("players.20301139203")}
+                                    aria-label={t("players.addressTheyConnectFrom")}
+                                />
+                                <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    onClick={detect}
+                                    disabled={pending || detecting}
+                                    aria-label={t("players.useTheAddressYouAre")}
+                                    title={t("players.useTheAddressYouAre")}
+                                >
+                                    {detecting ? (
+                                        <Loader2 className="size-4 animate-spin" />
+                                    ) : (
+                                        <Locate className="size-4" />
+                                    )}
+                                </Button>
+                            </div>
+                            {/* Where that account signs in to Polaris from. The operator doing
+                            this is on their own line, so the detect button beside the
+                            field is the wrong address for everybody but themselves. */}
+                            {offer.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1 pt-1">
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("players.theySignInFrom")}
+                                    </span>
+                                    {offer.map((known) => (
+                                        <button
+                                            key={known}
+                                            type="button"
+                                            className="rounded-md border border-border px-2 py-0.5 font-mono text-xs hover:bg-muted"
+                                            onClick={() => setAddress(known)}
+                                        >
+                                            {known}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </PlayerFormField>
+                    )}
+
+                    {!following && !(linking && followsNow) && (
+                        <PlayerFormField label={t("players.note")} hint={t("players.whoThisIsForWhoever")}>
+                            <Input
+                                value={note}
+                                onChange={(event) => setNote(event.target.value)}
+                                placeholder={t("players.whoThisIs")}
+                                maxLength={120}
+                                aria-label={t("players.note")}
+                            />
+                        </PlayerFormField>
+                    )}
+                </>
             )}
         </PlayerFormDialog>
     );
@@ -1212,7 +1271,7 @@ export function DisconnectLabel({
     const t = useGameText("minecraft");
     const said = reason.raw ? t("disconnect.serverSaid", { raw: reason.raw }) : undefined;
     return (
-        <span className="ml-1.5 text-xs text-muted-foreground" title={said}>
+        <span className="ms-1.5 text-xs text-muted-foreground" title={said}>
             - {t(`disconnect.reasons.${reason.kind}`)}
             {said && detailed ? (
                 <span className="block break-words [overflow-wrap:anywhere]">{said}</span>

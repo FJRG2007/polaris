@@ -16,6 +16,8 @@ import { Avatar } from "@/components/avatar";
 import { HeadphoneOff, MicOff } from "lucide-react";
 import type { VoicePresence } from "@/lib/chat/meetings";
 import { PersonName, PersonRow } from "@/components/person-name";
+import { usePersonPress } from "@/components/person-press";
+import { SeatMenu, type RosterModeration } from "./call-moderation-menu";
 
 type Seated = Pick<VoicePresence, "muted" | "deafened"> &
     Partial<Pick<VoicePresence, "serverMuted" | "serverDeafened">>;
@@ -51,26 +53,29 @@ export function LiveBadge({ className }: { className?: string }) {
 }
 
 /** The same mark as icons after a name, for a row too small to badge a face. */
-export function VoiceStateIcons({ person }: { person: Seated }) {
+export function VoiceStateIcons({ person, className }: { person: Seated; className?: string }) {
+    const t = useTranslations("chat");
     // A moderator's mark outranks the person's own, and is drawn in the danger
-    // colour the way every voice client draws it: it is the one they cannot
+    // color the way every voice client draws it: it is the one they cannot
     // take off themselves.
     if (person.serverDeafened || person.serverMuted) {
         const Icon = person.serverDeafened ? HeadphoneOff : MicOff;
-        const words = person.serverDeafened ? "Deafened by a moderator" : "Muted by a moderator";
+        const words = person.serverDeafened
+            ? t("roster.deafenedByModerator")
+            : t("roster.mutedByModerator");
         return (
-            <span role="img" aria-label={words} title={words} className="ml-auto shrink-0">
-                <Icon className="size-3 text-danger" />
+            <span role="img" aria-label={words} title={words} className="ms-auto shrink-0">
+                <Icon className={cn("size-3 text-danger", className)} />
             </span>
         );
     }
     const badge = callBadgeOf(person);
     if (!badge) return null;
     const Icon = badge === "deafened" ? HeadphoneOff : MicOff;
-    const words = badge === "deafened" ? "Not listening" : "Microphone off";
+    const words = badge === "deafened" ? t("roster.notListening") : t("roster.microphoneOff");
     return (
-        <span role="img" aria-label={words} title={words} className="ml-auto shrink-0">
-            <Icon className="size-3 text-muted-foreground" />
+        <span role="img" aria-label={words} title={words} className="ms-auto shrink-0">
+            <Icon className={cn("size-3 text-muted-foreground", className)} />
         </span>
     );
 }
@@ -122,36 +127,65 @@ export function CallRoster({ people }: { people: readonly VoicePresence[] }) {
  */
 export function CallRosterList({
     people,
-    label = "In this room"
+    label = "In this room",
+    moderation
 }: {
     people: readonly VoicePresence[];
     /** What the list is called, for anybody who cannot see it. */
     label?: string;
+    /** A moderator's right-click on a row, for a room the reader is not in. */
+    moderation?: RosterModeration;
 }) {
+    const t = useTranslations("chat");
+    // Pressing somebody in the room opens their card, as their name does on a
+    // message. A guest has no account and so no card: their row stays a row.
+    const press = usePersonPress();
     if (people.length === 0) return null;
     return (
         <ul aria-label={label} className="flex min-w-0 flex-col gap-0.5">
             {people.map((person) => (
-                <PersonRow
-                    as="li"
-                    key={person.id}
-                    personId={person.userId}
-                    plate="never"
-                    className="flex min-w-0 items-center gap-2 rounded px-1 py-0.5 text-sm"
-                    title={person.name}
-                >
-                    <Avatar
-                        size={24}
-                        // A guest has no account, so no picture to ask for: the
-                        // initials of the name they gave.
-                        person={{ id: person.userId, name: person.name }}
-                    />
-                    <span className="min-w-0 flex-1 truncate">
-                        <PersonName id={person.userId} name={person.name} />
-                    </span>
-                    {person.streaming && <LiveBadge />}
-                    <VoiceStateIcons person={person} />
-                </PersonRow>
+                <SeatMenu key={person.id} person={person} moderation={moderation}>
+                    <PersonRow
+                        as="li"
+                        personId={person.userId}
+                        plate="never"
+                        className="flex min-w-0 items-center gap-2 rounded px-1 py-0.5 text-sm"
+                        title={person.name}
+                    >
+                        {press && person.userId ? (
+                            <button
+                                type="button"
+                                title={t("messageList.viewProfile", { name: person.name })}
+                                onClick={(event) =>
+                                    press(
+                                        { id: person.userId!, name: person.name },
+                                        event.currentTarget
+                                    )
+                                }
+                                className="flex min-w-0 flex-1 items-center gap-2 rounded text-start hover:underline focus-visible:underline"
+                            >
+                                <Avatar size={24} person={{ id: person.userId, name: person.name }} />
+                                <span className="min-w-0 flex-1 truncate">
+                                    <PersonName id={person.userId} name={person.name} />
+                                </span>
+                            </button>
+                        ) : (
+                            <>
+                                <Avatar
+                                    size={24}
+                                    // A guest has no account, so no picture to ask for: the
+                                    // initials of the name they gave.
+                                    person={{ id: person.userId, name: person.name }}
+                                />
+                                <span className="min-w-0 flex-1 truncate">
+                                    <PersonName id={person.userId} name={person.name} />
+                                </span>
+                            </>
+                        )}
+                        {person.streaming && <LiveBadge />}
+                        <VoiceStateIcons person={person} />
+                    </PersonRow>
+                </SeatMenu>
             ))}
         </ul>
     );

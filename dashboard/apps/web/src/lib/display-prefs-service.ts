@@ -8,11 +8,14 @@
  */
 
 import { cache } from "react";
+import { headers } from "next/headers";
 import { prisma } from "@polaris/db";
 import {
     AUTOMATIC_TIME_ZONE,
     DISPLAY_DEFAULTS,
+    effectiveRegion,
     effectiveTimeZone,
+    parseAcceptLanguage,
     isTextSize,
     isThemeId,
     isTimeZone,
@@ -29,10 +32,10 @@ import {
 import { getSetting, setSetting } from "./setting-store";
 import { resolveSession } from "./session";
 import { getLocale } from "./i18n/request";
-import { getUserLocale } from "./i18n/locale-service";
+import { forgetDeploymentLocale, getUserLocale, PLATFORM_DISPLAY_KEY } from "./i18n/locale-service";
 
 /** The Setting key holding the deployment-wide defaults. */
-const PLATFORM_KEY = "display.defaults";
+const PLATFORM_KEY = PLATFORM_DISPLAY_KEY;
 
 /** Whether an account may choose its own theme. Its own key rather than a field
  *  in the defaults blob: it is a policy about who decides, not a format. */
@@ -78,6 +81,24 @@ export async function getReportedTimeZone(userId: string): Promise<string | null
 }
 
 /**
+ * The languages the browser making this request lists, most wanted first - the
+ * list it exposes as `navigator.languages`, sent as `Accept-Language`.
+ *
+ * Only for the person making the request: resolving somebody else's formats (a
+ * notification sent while another account's request is being served) must not
+ * borrow this browser's. Empty outside a request - a background job has no
+ * browser - and on any failure, since a region is not worth failing a page over.
+ */
+const requestBrowserLanguages = cache(async (userId: string | null): Promise<string[]> => {
+    try {
+        if (userId && (await resolveSession())?.id !== userId) return [];
+        return parseAcceptLanguage((await headers()).get("accept-language")).map((range) => range.tag);
+    } catch {
+        return [];
+    }
+});
+
+/**
  * The effective set for a user: built-in defaults, then what their language
  * implies, then platform, then their own.
  *
@@ -90,20 +111,32 @@ export async function getReportedTimeZone(userId: string): Promise<string | null
  * device's, and every one of these callers is on the server, where there is no
  * device - so without it a date rendered into a page and a status schedule
  * deciding whether somebody is hidden both quietly used the deployment's clock.
+ *
+ * A region left on "automatic" is resolved here too, so the page is rendered
+ * with the same "12,50 €" the browser would work out and hydration has nothing
+ * to correct: the zone (the chosen one, or the one its browser reported), then
+ * the browser's language list when this is its own request, then the language.
  */
 export async function resolveDisplayPreferencesFor(
     userId: string | null,
     locale?: Locale
 ): Promise<DisplayPreferences> {
-    const [platform, account, language] = await Promise.all([
+    const [platform, account, language, browserLanguages] = await Promise.all([
         getPlatformDisplayPreferences(),
         userId ? readAccountDisplay(userId) : Promise.resolve(NOTHING_HELD),
-        locale ?? (userId ? getUserLocale(userId) : undefined)
+        locale ?? (userId ? getUserLocale(userId) : undefined),
+        requestBrowserLanguages(userId)
     ]);
     const resolved = resolveDisplayPreferences(platform, account.preferences, language);
+    const timeZone = effectiveTimeZone(resolved.timeZone, account.deviceTimeZone);
     return {
         ...resolved,
-        timeZone: effectiveTimeZone(resolved.timeZone, account.deviceTimeZone)
+        timeZone,
+        region: effectiveRegion(resolved.region, {
+            languages: browserLanguages,
+            timeZone: timeZone === AUTOMATIC_TIME_ZONE ? null : timeZone,
+            language: resolved.language
+        })
     };
 }
 
@@ -113,7 +146,7 @@ export async function resolveDisplayPreferencesFor(
  * Reported rather than asked for: the alternative is a screen telling somebody
  * to go and pick a timezone before their own schedule works, which is a setup
  * step for something the browser already knows. Refused unless it is a zone this
- * runtime recognises, because it arrives from one.
+ * runtime recognizes, because it arrives from one.
  *
  * Returns whether anything changed, so the caller can leave the page alone when
  * nothing did - which is every load after the first.
@@ -177,6 +210,8 @@ export async function savePlatformDisplayPreferences(
     preferences: DisplayPreferences
 ): Promise<void> {
     await setSetting(PLATFORM_KEY, stringifyDisplayPreferences(preferences));
+    // The default language is among them, and it is kept in memory elsewhere.
+    forgetDeploymentLocale();
 }
 
 /**

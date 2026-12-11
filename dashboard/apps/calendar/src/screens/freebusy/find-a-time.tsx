@@ -33,7 +33,7 @@ import {
 /** Days of suggestions asked for at once, from the day on screen. */
 const SUGGEST_DAYS = 7;
 
-/** Hours labelled along the top of the grid. */
+/** Hours labeled along the top of the grid. */
 const HOUR_MARKS = [0, 3, 6, 9, 12, 15, 18, 21];
 
 function percent(instant: number, from: number, span: number): number {
@@ -203,7 +203,7 @@ export function FindATime({
                     <span className="text-[13px] font-medium">
                         {formatDay(day, locale, { weekday: "long", day: "numeric", month: "long" })}
                     </span>
-                    <span className="ml-auto flex items-center gap-3 text-xs text-foreground-subtle">
+                    <span className="ms-auto flex items-center gap-3 text-xs text-foreground-subtle">
                         <span className="flex items-center gap-1">
                             <span
                                 aria-hidden

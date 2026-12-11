@@ -8,7 +8,7 @@
  * publishing and plumbing: every field here is a decision about what a colleague
  * sees, and every field there is a decision about how Polaris reaches you. They
  * were one form, which meant the consequence of a field changed halfway down it
- * with nothing but a line of grey text to say so.
+ * with nothing but a line of gray text to say so.
  *
  * This page keeps the address it always had, so the "your profile" links across
  * the product - the one on the public page, the one after confirming an email -
@@ -20,6 +20,7 @@
  * views.
  */
 
+import { cn, settingType } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { prisma } from "@polaris/db";
@@ -46,7 +47,11 @@ export const dynamic = "force-dynamic";
 
 /** How long until the handle may change again, the way `usernameCooldownRemaining`
  *  in @polaris/core says it, in the reader's language. */
-function cooldownLeft(allowedAt: Date, now: Date, t: NamespaceTranslator<"accountSecurity">): string {
+function cooldownLeft(
+    allowedAt: Date,
+    now: Date,
+    t: NamespaceTranslator<"accountSecurity">
+): string {
     const left = allowedAt.getTime() - now.getTime();
     const minutes = Math.ceil(left / 60_000);
     if (minutes < 60) return t("duration.minutes", { count: minutes });
@@ -106,9 +111,11 @@ export default async function AccountPage() {
 
     return (
         <div className="mx-auto flex max-w-2xl flex-col gap-4">
-            <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("profile.page.title")}</h1>
-                <p className="text-sm text-muted-foreground">{t("profile.page.intro")}</p>
+            <div data-tour="settings.profile">
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t("profile.page.title")}
+                </h1>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{t("profile.page.intro")}</p>
             </div>
             <ProfileView
                 name={user?.name ?? session.name}

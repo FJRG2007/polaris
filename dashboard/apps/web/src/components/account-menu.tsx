@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { cn } from "@polaris/ui";
+import { cn, DateInput } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { signOut } from "@/lib/auth-client";
 import { Avatar } from "@/components/avatar";
@@ -10,11 +10,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useDisplayFormat } from "@/components/display-format";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { usePresenceRefresh } from "@/components/presence-store";
-import { AccountSwitcherDialog } from "@/components/device-accounts";
+import { useDesktopBridge } from "@/components/desktop-app";
+import * as phoneApp from "@/lib/mobile-bridge";
+import { usePresence, usePresenceRefresh } from "@/components/presence-store";
+import { openTourList } from "@/lib/tours/target";
 import { PRESENCE_CHOICE_DOTS } from "@/components/presence-dots";
+import { usePhone } from "@/components/use-phone";
+import { AccountSheet } from "@/components/account-sheet";
+import type { SectionGate } from "@/lib/apps";
+import { setAccountSheetOpen } from "@/components/account-sheet-state";
 import {
-    presenceNowAction,
     setPresenceAction,
     setStatusAction,
     type PresenceNow
@@ -24,11 +29,12 @@ import {
     Download,
     CalendarClock,
     Check,
-    Link2,
+    Compass,
     LogOut,
     MessageSquareText,
     UserCog,
-    Users
+    Users,
+    AppWindow
 } from "lucide-react";
 import {
     MAX_STATUS,
@@ -38,6 +44,7 @@ import {
     MAX_WINDOW_MS,
     windowEndsAt,
     presenceInForce,
+    autoPresenceWord,
     statusInForce,
     AUTOMATIC_TIME_ZONE,
     type DisplayFormat,
@@ -62,9 +69,11 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
     Input,
+    isDirty,
     Select,
     useToast
 } from "@polaris/ui";
+import * as polls from "./shared-polls";
 
 /**
  * How close two presses on the face have to be to count as one gesture.
@@ -114,7 +123,8 @@ export function AccountMenu({
     presenceScheduled,
     presenceNextChange,
     status,
-    statusUntil
+    statusUntil,
+    gate
 }: {
     id: string;
     name: string;
@@ -137,18 +147,22 @@ export function AccountMenu({
     status: string;
     /** When that line clears, or null for "until I clear it". */
     statusUntil: string | null;
+    /** What this account can open, for which screens of My account the phone's
+     *  account screen offers - the rail's own rule. */
+    gate?: SectionGate;
 }) {
     const router = useRouter();
     const t = useTranslations("nav");
+    const tTours = useTranslations("tours");
     const tc = useTranslations("common");
+    const desktop = useDesktopBridge();
     const toast = useToast();
     const format = useDisplayFormat();
     const refreshPresence = usePresenceRefresh();
     const [open, setOpen] = useState(false);
-    /** Whether the list of accounts on this browser is open. */
-    const [switching, setSwitching] = useState(false);
+    const phone = usePhone();
     /**
-     * When this face was last pressed, for recognising the second press of a
+     * When this face was last pressed, for recognizing the second press of a
      * double without the browser's help.
      *
      * `dblclick` cannot do it here. A browser fires that event only when both
@@ -243,6 +257,27 @@ export function AccountMenu({
      * finer than anybody notices and coarser than anything this costs.
      */
     const now = useNow(30_000);
+    /**
+     * What automatic status is saying about this account - on a call, in a
+     * meeting - from the same store every face is drawn from, so it clears when
+     * the call or the meeting does without this menu having to be told.
+     */
+    const automatic = usePresence(id)?.auto ?? null;
+    const automaticLine = automatic
+        ? [
+              t(`account.automatic.${autoPresenceWord(automatic)}`),
+              automatic.until && automatic.title
+                  ? t("account.automatic.untilTitle", {
+                        time: endLabel(automatic.until, format),
+                        title: automatic.title
+                    })
+                  : automatic.until
+                    ? t("account.until", { time: endLabel(automatic.until, format) })
+                    : ""
+          ]
+              .filter(Boolean)
+              .join(" - ")
+        : "";
     // Through the rule itself rather than a comparison written out again here.
     // It is a pure function for exactly this reason: the dot beside a face, the
     // screen that writes a schedule and this picker have to agree about when a
@@ -304,7 +339,8 @@ export function AccountMenu({
         if (now - askedAt.current < ASK_AGAIN_MS) return;
         askedAt.current = now;
         refreshPresence();
-        void presenceNowAction()
+        void polls
+            .presenceNow()
             .then(settle)
             .catch(() => undefined);
     }, [overdue, now]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -318,6 +354,16 @@ export function AccountMenu({
         clearsAt !== null && !badMoment
             ? { until: new Date(clearsAt).toISOString() }
             : { minutes: clears };
+    // The line and the moment it clears exactly as the dialog opened on them.
+    // A length picked from the list is always a change: it counts from now.
+    const statusUnchanged = !isDirty(
+        {
+            line: shownStatus,
+            clears: null as number | null,
+            clearsAt: shownStatusUntil ? localInput(new Date(shownStatusUntil)) : null
+        },
+        { line, clears, clearsAt }
+    );
 
     /** Store the line, or take it off. An empty one is the same request as
      *  pressing Clear, which is why there is only one path out of here. */
@@ -371,6 +417,35 @@ export function AccountMenu({
         refreshPresence();
     };
 
+    function editStatus() {
+        setLine(shownStatus);
+        // Reopened on what is already set: a status standing until it is
+        // cleared should not offer to start expiring because the dialog was
+        // opened again, and one that does expire says the moment it was
+        // actually set to rather than the offered length nearest to it.
+        setClears(null);
+        setClearsAt(shownStatusUntil ? localInput(new Date(shownStatusUntil)) : null);
+        setWriting(true);
+    }
+
+    // An app that manages its hosts in Settings > This app opens them there;
+    // an older one has only its own hosts window.
+    const openHosts = desktop?.appSettings?.hosts
+        ? () => router.push("/account/app/hosts")
+        : desktop?.openServers
+          ? () => void desktop.openServers?.()
+          : undefined;
+
+    // Read after mount: the phone app's bridge only exists in the browser.
+    const [appSettings, setAppSettings] = useState(false);
+    useEffect(() => setAppSettings(phoneApp.hasAppSettings()), []);
+    // An app that draws its settings in Settings > This app opens them there;
+    // an older one has only its own screen.
+    const openAppSettings = () => {
+        if (phoneApp.hasPhoneAppSettings()) router.push("/account/app/general");
+        else phoneApp.openAppSettings();
+    };
+
     async function onSignOut() {
         // Only this account: any other signed in on this browser takes over.
         const refused = await signOut();
@@ -383,8 +458,16 @@ export function AccountMenu({
             modal menu takes the pointer away from everything behind it, its own
             trigger included, so the second press of a double never reaches the
             face it was aimed at. */}
-            <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+            {/* On a phone the face opens the account screen instead (see
+            AccountSheet): the menu never opens there, and whatever would have
+            opened it opens that. */}
+            <DropdownMenu
+                open={open && !phone}
+                onOpenChange={(next) => (phone && next ? setAccountSheetOpen(true) : setOpen(next))}
+                modal={false}
+            >
                 <DropdownMenuTrigger
+                    data-tour="shell.account"
                     aria-label={t("account.trigger")}
                     title={t("account.triggerHint")}
                     // Straight there. Your own face is the way to your own account
@@ -397,7 +480,7 @@ export function AccountMenu({
                         // through `onContextMenu` below, and letting it count
                         // towards a double would take somebody to their account
                         // for pressing twice with two different buttons.
-                        if (event.button !== 0) return;
+                        if (event.button !== 0 || phone) return;
                         const now = Date.now();
                         const quick = now - lastPress.current <= DOUBLE_PRESS_MS;
                         // Cleared on the press that completes a gesture, so three
@@ -413,7 +496,8 @@ export function AccountMenu({
                     // reach for - so it opens that one instead of the browser's.
                     onContextMenu={(event) => {
                         event.preventDefault();
-                        setOpen(true);
+                        if (phone) setAccountSheetOpen(true);
+                        else setOpen(true);
                     }}
                     className="rounded-full "
                 >
@@ -432,6 +516,11 @@ export function AccountMenu({
                             {name}
                         </span>
                         <span className="block truncate">{email}</span>
+                        {automaticLine && (
+                            <span className="mt-1 block truncate" title={automaticLine}>
+                                {automaticLine}
+                            </span>
+                        )}
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     {/* Where the status lives in every application that has one: on
@@ -549,21 +638,7 @@ export function AccountMenu({
                     {/* Under the four dots and above everything else, because it is
                     the same question one answer further on: the dot says whether
                     to expect a reply and this says why. */}
-                    <DropdownMenuItem
-                        onSelect={() => {
-                            setLine(shownStatus);
-                            // Reopened on what is already set: a status standing
-                            // until it is cleared should not offer to start
-                            // expiring because the dialog was opened again, and one
-                            // that does expire says the moment it was actually set
-                            // to rather than the offered length nearest to it.
-                            setClears(null);
-                            setClearsAt(
-                                shownStatusUntil ? localInput(new Date(shownStatusUntil)) : null
-                            );
-                            setWriting(true);
-                        }}
-                    >
+                    <DropdownMenuItem onSelect={editStatus}>
                         <MessageSquareText className="size-4" />
                         <span className="min-w-0 truncate">
                             {shownStatus || t("account.setStatus")}
@@ -592,27 +667,52 @@ export function AccountMenu({
                             {t("account.getApps")}
                         </Link>
                     </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                        <Link href="/drive/shared-links">
-                            <Link2 className="size-4" />
-                            {t("account.sharedLinks")}
-                        </Link>
+                    <DropdownMenuItem onSelect={openTourList}>
+                        <Compass className="size-4" />
+                        {tTours("menu")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    {/* Where Discord keeps it: beside signing out, since both are
-                    about which account this browser is. */}
-                    <DropdownMenuItem onSelect={() => setSwitching(true)}>
-                        <Users className="size-4" />
-                        {t("account.switchAccounts")}
+                    {/* Switching accounts moved to the shelf switch beside the
+                        app switcher, where who you are working as is chosen. */}
+                    <DropdownMenuItem asChild>
+                        <Link href="/account/friends">
+                            <Users className="size-4" />
+                            {t("account.friends")}
+                        </Link>
                     </DropdownMenuItem>
+                    {openHosts ? (
+                        <DropdownMenuItem onSelect={openHosts}>
+                            <AppWindow className="size-4" />
+                            {t("account.servers")}
+                        </DropdownMenuItem>
+                    ) : null}
+                    {appSettings ? (
+                        <DropdownMenuItem onSelect={openAppSettings}>
+                            <AppWindow className="size-4" />
+                            {t("account.appSettings")}
+                        </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuItem onSelect={onSignOut}>
                         <LogOut className="size-4" />
                         {t("account.signOut")}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
-
-            <AccountSwitcherDialog open={switching} onOpenChange={setSwitching} />
+            <AccountSheet
+                person={{ id, name }}
+                email={email}
+                detail={automaticLine}
+                presence={PRESENCE_CHOICES.map((choice) => ({ choice, label: presenceLabel(choice, t) }))}
+                shownChoice={shownChoice}
+                onChoose={(choice) => void choose(choice)}
+                status={shownStatus}
+                onStatus={editStatus}
+                onTours={openTourList}
+                onServers={openHosts}
+                onAppSettings={appSettings ? openAppSettings : undefined}
+                onSignOut={() => void onSignOut()}
+                gate={gate}
+            />
 
             {/* The exact end of a chosen state. Its own dialog rather than a field
             in the menu, because a menu that has to stay open while somebody
@@ -627,9 +727,9 @@ export function AccountMenu({
                         </DialogTitle>
                         <DialogDescription>{t("account.timing.description")}</DialogDescription>
                     </DialogHeader>
-                    <Input
+                    <DateInput
+                        mode="datetime"
                         autoFocus
-                        type="datetime-local"
                         value={moment}
                         min={localInput(new Date())}
                         aria-label={t("account.timing.moment")}
@@ -669,7 +769,7 @@ export function AccountMenu({
                             placeholder={t("account.status.placeholder")}
                             onChange={(event) => setLine(event.target.value)}
                             onKeyDown={(event) => {
-                                if (event.key === "Enter" && !badMoment) {
+                                if (event.key === "Enter" && !badMoment && !statusUnchanged) {
                                     void saveStatus(line, statusWindow);
                                 }
                             }}
@@ -701,8 +801,8 @@ export function AccountMenu({
                             />
                         </label>
                         {clearsAt !== null ? (
-                            <Input
-                                type="datetime-local"
+                            <DateInput
+                                mode="datetime"
                                 value={clearsAt}
                                 min={localInput(new Date())}
                                 aria-label={t("account.status.clearsAt")}
@@ -724,7 +824,7 @@ export function AccountMenu({
                             </Button>
                         )}
                         <Button
-                            disabled={saving}
+                            disabled={saving || statusUnchanged}
                             aria-disabled={Boolean(badMoment)}
                             onClick={() => !badMoment && void saveStatus(line, statusWindow)}
                         >

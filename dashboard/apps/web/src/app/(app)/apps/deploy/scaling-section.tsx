@@ -22,7 +22,8 @@ import { useKeptSnapshot } from "@/components/use-live-resource";
 import { dropSnapshots, writeSnapshot } from "@/lib/snapshot-cache";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { ServiceScalingView } from "@/lib/deploy/scaling-service";
-import { saveServiceScalingAction, serviceScalingAction } from "./scaling-actions";
+import { saveServiceScalingAction } from "./scaling-actions";
+import * as polls from "./deploy-polls";
 
 interface Draft {
     replicas: string;
@@ -116,7 +117,7 @@ export function ScalingSection({
     const [view, setView] = useState<ServiceScalingView | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
     // The settings as last stored: every save sends the whole set, so a card
-    // sends its own fields over these and never a neighbour's unsaved edit.
+    // sends its own fields over these and never a neighbor's unsaved edit.
     const [base, setBase] = useState<Draft | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [errors, setErrors] = useState<Partial<Record<ScalingCard, string | null>>>({});
@@ -142,18 +143,21 @@ export function ScalingSection({
 
     useEffect(() => {
         let active = true;
-        void serviceScalingAction(applicationId).then((result) => {
-            if (!active) return;
-            const fresh = result.scaling;
-            if (fresh) {
-                answered.current = applicationId;
-                writeSnapshot(cacheKey, fresh);
-                setView((current) => (current ? mergeUnchanged(current, fresh) : fresh));
-                setDraft(draftOf(fresh));
-                setBase(draftOf(fresh));
-                setKept(false);
-            } else setError(result.error ?? t("scaling.unreadable"));
-        });
+        void polls.serviceScaling(applicationId).then(
+            (result) => {
+                if (!active) return;
+                const fresh = result.scaling;
+                if (fresh) {
+                    answered.current = applicationId;
+                    writeSnapshot(cacheKey, fresh);
+                    setView((current) => (current ? mergeUnchanged(current, fresh) : fresh));
+                    setDraft(draftOf(fresh));
+                    setBase(draftOf(fresh));
+                    setKept(false);
+                } else setError(result.error ?? t("scaling.unreadable"));
+            },
+            () => active && setError(t("scaling.unreadable"))
+        );
         return () => {
             active = false;
         };
@@ -180,13 +184,13 @@ export function ScalingSection({
     // A failed read shows only why, as it did before anything was kept.
     if (!draft || !view || !base || !checks || (kept && error)) {
         return error ? (
-            <CardError title={t("scaling.copies")} message={error} />
+            <CardError entry="replicas" title={t("scaling.copies")} message={error} />
         ) : (
             <>
-                <CardSkeleton title={t("scaling.copies")} />
-                <CardSkeleton title={t("scaling.sleep")} rows={1} />
-                <CardSkeleton title={t("scaling.resources")} rows={1} />
-                <CardSkeleton title={t("scaling.balancing")} rows={1} />
+                <CardSkeleton entry="replicas" title={t("scaling.copies")} />
+                <CardSkeleton entry="sleep" title={t("scaling.sleep")} rows={1} />
+                <CardSkeleton entry="resources" title={t("scaling.resources")} rows={1} />
+                <CardSkeleton entry="balancing" title={t("scaling.balancing")} rows={1} />
             </>
         );
     }
@@ -241,6 +245,7 @@ export function ScalingSection({
     return (
         <>
             <SettingsCard
+                entry="replicas"
                 title={t("scaling.copies")}
                 description={t("scaling.copiesHint", { max: core.REPLICAS_MAX })}
                 footer={bar("copies")}
@@ -355,6 +360,7 @@ export function ScalingSection({
             </SettingsCard>
 
             <SettingsCard
+                entry="sleep"
                 title={t("scaling.sleep")}
                 description={t("scaling.sleepShort")}
                 badge={
@@ -396,6 +402,7 @@ export function ScalingSection({
             </SettingsCard>
 
             <SettingsCard
+                entry="resources"
                 title={t("scaling.resources")}
                 description={t("scaling.resourcesHint")}
                 footer={bar("resources")}
@@ -430,6 +437,7 @@ export function ScalingSection({
             </SettingsCard>
 
             <SettingsCard
+                entry="balancing"
                 title={t("scaling.balancing")}
                 description={t("scaling.balancingShort")}
                 footer={bar("balancing")}

@@ -117,7 +117,7 @@ describe("writing a file the edge watches", () => {
 
     it("waits out a rename that was refused rather than losing the routes", async () => {
         // Two writers landing on one file at the same moment is ordinary here, and
-        // a filesystem that refuses the second rename instead of serialising it
+        // a filesystem that refuses the second rename instead of serializing it
         // would otherwise tell that caller its routes did not land when the bytes
         // were already written. Windows does exactly this, which is where the
         // intermittent EPERM in this suite came from.
@@ -139,6 +139,39 @@ describe("writing a file the edge watches", () => {
         await expect(write("polaris-hopeless.yml", "http: never\n")).rejects.toThrow(/EPERM/);
         // And the temporary file goes with it: a directory the edge reads must not
         // collect one of those per failure.
+        expect(await leftovers()).toEqual([]);
+    });
+
+    it("leaves a file that already holds the same content untouched", async () => {
+        // During an update two dashboards republish the same routes; the edge must
+        // not be handed a reload for a file that did not change.
+        const write = await writer();
+        const file = "polaris-same.yml";
+        await write(file, "http: same\n");
+        control.renames = 0;
+        control.written = [];
+
+        await write(file, "http: same\n");
+
+        expect(control.written).toEqual([]);
+        expect(control.renames).toBe(0);
+        expect(await readFile(join(dynamic, file), "utf8")).toBe("http: same\n");
+
+        await write(file, "http: changed\n");
+        expect(control.renames).toBe(1);
+        expect(await readFile(join(dynamic, file), "utf8")).toBe("http: changed\n");
+    });
+
+    it("rewrites an unchanged file when forced, so an edge that missed it reads it again", async () => {
+        const write = await writer();
+        const file = "polaris-forced.yml";
+        await write(file, "http: same\n");
+        control.renames = 0;
+
+        await write(file, "http: same\n", { force: true });
+
+        expect(control.renames).toBe(1);
+        expect(await readFile(join(dynamic, file), "utf8")).toBe("http: same\n");
         expect(await leftovers()).toEqual([]);
     });
 

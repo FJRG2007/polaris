@@ -5,7 +5,7 @@
  *
  * Two things it has to get right are both about not surprising anybody: a copy
  * is the default and the other option is written as what it DOES rather than as
- * a verb, and a name that cannot receive is shown greyed rather than removed
+ * a verb, and a name that cannot receive is shown grayed rather than removed
  * from the list - a name missing teaches nobody anything, one that is there and
  * refused is a question with an answer.
  */
@@ -26,6 +26,11 @@ vi.mock("@/app/(app)/drive/transfer-actions", () => ({
     transferOrgsAction: (...args: unknown[]) => transferOrgsAction(...args)
 }));
 
+// The proof a move asks for is its own screen's business: here the gate passes the action straight through.
+vi.mock("@/components/use-step-up-gate", () => ({
+    useStepUpGate: () => ({ run: <T,>(attempt: () => Promise<T>) => attempt(), cancel: () => {}, dialog: null, panel: null, pending: false })
+}));
+
 afterEach(cleanup);
 
 beforeEach(() => {
@@ -41,7 +46,7 @@ beforeEach(() => {
 });
 
 describe("sending a file", () => {
-    it("shows somebody who cannot receive as greyed rather than gone, with the reason", async () => {
+    it("shows somebody who cannot receive as grayed rather than gone, with the reason", async () => {
         const user = userEvent.setup();
         render(
             <SendDialog

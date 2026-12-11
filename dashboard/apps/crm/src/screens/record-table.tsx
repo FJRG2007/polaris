@@ -13,12 +13,17 @@
  */
 
 import { useCrmT } from "./i18n";
+import { useCustomFields, fieldLabel, optionLabel } from "./custom-fields";
 import { TotalCell } from "./totals-row";
 import { CellPicker } from "./cell-picker";
 import type { Total } from "../lib/totals";
 import { editorFor } from "./cell-editors";
 import { HeaderCell } from "./table-header";
-import { ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { recordHref } from "../model/related";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { morePages } from "./use-records";
 import type { RowGroup } from "./use-groups";
 import { CellDisplay, OptionChip } from "./cell-display";
 import type { InputValue } from "../model/values";
@@ -37,6 +42,39 @@ import {
 
 /** The tick box column's width, and so where the name column is pinned. */
 const BOX_WIDTH = 36;
+
+/** Every row is this tall (`h-9`), so the rows off screen are measured, not drawn. */
+const ROW_HEIGHT = 36;
+
+/** From how many rows the table draws only the ones in sight: a list scrolled
+ *  thousands of rows down keeps a page or two of rows in the document. */
+const VIRTUAL_FROM = 120;
+
+/** What `openInPanel` reads of a press. */
+interface Press {
+    readonly button: number;
+    readonly metaKey: boolean;
+    readonly ctrlKey: boolean;
+    readonly shiftKey: boolean;
+    readonly altKey: boolean;
+    preventDefault(): void;
+}
+
+/**
+ * A plain press on a record's link opens it in the side panel when the list
+ * has one; a press with a modifier, or a middle press, is left to the browser
+ * so the page still opens in a new tab.
+ */
+export function openInPanel(
+    event: Press,
+    id: string,
+    onOpen: ((id: string) => void) | undefined
+): void {
+    if (!onOpen || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onOpen(id);
+}
 
 export interface TableProps {
     readonly object: CrmObject;
@@ -61,6 +99,8 @@ export interface TableProps {
     ) => void;
     readonly onSort: (key: string, direction: "asc" | "desc" | null) => void;
     readonly onColumns: (columns: ViewColumn[]) => void;
+    /** Fields the reader's role may see but not change. */
+    readonly locked?: readonly string[];
     readonly onAggregate: (key: string, aggregate: Aggregate | null) => void;
     /** A new record's name, typed into the row at the top; null when there is
      *  no such row open. */
@@ -71,6 +111,8 @@ export interface TableProps {
     readonly hasMore: boolean;
     readonly loadingMore: boolean;
     readonly onLoadMore: () => void;
+    /** Open a record in the side panel; without it the name links to its page. */
+    readonly onOpen?: (id: string) => void;
     /** The rows in sections, one per choice of `groupField`; `rows` is then
      *  every row of every section, in order. */
     readonly grouping?: {
@@ -95,6 +137,7 @@ function fromField(event: KeyboardEvent): boolean {
 export function RecordTable(props: TableProps) {
     const { object, columns, rows, canEdit, selected, onSelect } = props;
     const t = useCrmT();
+    const custom = useCustomFields();
     const [editing, setEditing] = useState<Editing | null>(null);
     const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
     const grouping = props.grouping ?? null;
@@ -108,10 +151,31 @@ export function RecordTable(props: TableProps) {
     const fields = useMemo(
         () =>
             columns
-                .map((column) => ({ column, field: fieldOf(object, column.key)! }))
+                .map((column) => {
+                    const field = fieldOf(object, column.key, custom)!;
+                    return {
+                        column,
+                        field:
+                            field && props.locked?.includes(field.key)
+                                ? { ...field, readOnly: true }
+                                : field
+                    };
+                })
                 .filter((one) => one.field),
-        [columns, object]
+        [columns, object, props.locked]
     );
+    const virtual = !grouping && rows.length >= VIRTUAL_FROM;
+    // The heading row, and the new record's row when one is being typed, sit
+    // above the first row in the scrolled box.
+    const above = ROW_HEIGHT * (props.draft ? 2 : 1);
+    const rowWindow = useVirtualizer({
+        count: rows.length,
+        getScrollElement: () => scroller.current,
+        estimateSize: () => ROW_HEIGHT,
+        scrollMargin: above,
+        overscan: 16,
+        enabled: virtual
+    });
     const primary = primaryField(object);
     const allChosen =
         order.length > 0 &&
@@ -170,9 +234,9 @@ export function RecordTable(props: TableProps) {
                 key={field.key}
                 style={{ left: pinned(field) }}
                 tabIndex={canEdit && !field.readOnly ? 0 : -1}
-                aria-label={t(`fields.${object}.${field.key}` as Parameters<typeof t>[0])}
+                aria-label={fieldLabel(t, object, field)}
                 className={cn(
-                    "relative h-9 border-b border-r border-border p-0 text-[0.8125rem]",
+                    "relative h-9 border-b border-e border-border p-0 text-[0.8125rem]",
                     field.primary &&
                         "sticky z-[5] bg-card font-medium group-hover/row:bg-card-hover",
                     canEdit &&
@@ -196,6 +260,20 @@ export function RecordTable(props: TableProps) {
             >
                 <div className="flex h-9 min-w-0 items-center overflow-hidden px-2.5">
                     <CellDisplay object={object} field={field} value={value} />
+                    {field.primary && !record.id.startsWith("draft:") ? (
+                        <Link
+                            href={recordHref(object, record.id)}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                openInPanel(event, record.id, props.onOpen);
+                            }}
+                            aria-label={t("record.open")}
+                            title={t("record.open")}
+                            className="ms-auto grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover/row:opacity-100"
+                        >
+                            <ArrowUpRight className="size-3.5" />
+                        </Link>
+                    ) : null}
                 </div>
                 {Editor ? (
                     <Editor
@@ -239,7 +317,7 @@ export function RecordTable(props: TableProps) {
                     pending && "pointer-events-none opacity-60"
                 )}
             >
-                <td className="sticky left-0 z-[5] h-9 border-b border-r border-border bg-card p-0 group-hover/row:bg-card-hover">
+                <td className="sticky start-0 z-[5] h-9 border-b border-e border-border bg-card p-0 group-hover/row:bg-card-hover">
                     <span className="flex h-9 items-center justify-center">
                         <Checkbox
                             checked={chosen}
@@ -259,8 +337,30 @@ export function RecordTable(props: TableProps) {
         );
     };
 
-    const groupLabel = (field: FieldDef, value: string) =>
-        t(`options.${object}.${field.key}.${value}` as Parameters<typeof t>[0]);
+    /** The rows in sight, with the height of the ones above and below kept as
+     *  two empty rows so the scroll bar and the sticky headings stay true. */
+    const windowed = () => {
+        const items = rowWindow.getVirtualItems();
+        const before = (items[0]?.start ?? above) - above;
+        const after = rowWindow.getTotalSize() - ((items[items.length - 1]?.end ?? above) - above);
+        return (
+            <>
+                {before > 0 ? (
+                    <tr aria-hidden style={{ height: before }}>
+                        <td colSpan={fields.length + 1} className="p-0" />
+                    </tr>
+                ) : null}
+                {items.map((item) => row(rows[item.index]!))}
+                {after > 0 ? (
+                    <tr aria-hidden style={{ height: after }}>
+                        <td colSpan={fields.length + 1} className="p-0" />
+                    </tr>
+                ) : null}
+            </>
+        );
+    };
+
+    const groupLabel = (field: FieldDef, value: string) => optionLabel(t, object, field, value);
 
     const DraftEditor = props.draft ? editorFor(primary) : null;
     const totalWidth = BOX_WIDTH + fields.reduce((sum, { column }) => sum + column.width, 0);
@@ -287,7 +387,7 @@ export function RecordTable(props: TableProps) {
                     <tr>
                         <th
                             scope="col"
-                            className="sticky left-0 top-0 z-20 h-9 border-b border-r border-border bg-card p-0"
+                            className="sticky start-0 top-0 z-20 h-9 border-b border-e border-border bg-card p-0"
                         >
                             <span className="flex h-9 items-center justify-center">
                                 <Checkbox
@@ -319,10 +419,10 @@ export function RecordTable(props: TableProps) {
                 <tbody>
                     {props.draft && DraftEditor ? (
                         <tr>
-                            <td className="sticky left-0 z-[5] h-9 border-b border-r border-border bg-card" />
+                            <td className="sticky start-0 z-[5] h-9 border-b border-e border-border bg-card" />
                             <td
                                 style={{ left: `${BOX_WIDTH}px` }}
-                                className="sticky z-30 h-9 border-b border-r border-border bg-card p-0"
+                                className="sticky z-30 h-9 border-b border-e border-border bg-card p-0"
                             >
                                 <DraftEditor
                                     field={primary}
@@ -359,7 +459,7 @@ export function RecordTable(props: TableProps) {
                                                           return next;
                                                       })
                                                   }
-                                                  className="sticky left-0 flex h-9 max-w-[min(100%,24rem)] items-center gap-2 px-2.5 text-[0.8125rem]"
+                                                  className="sticky start-0 flex h-9 max-w-[min(100%,24rem)] items-center gap-2 px-2.5 text-[0.8125rem]"
                                               >
                                                   <ChevronRight
                                                       className={cn(
@@ -379,7 +479,7 @@ export function RecordTable(props: TableProps) {
                                           </td>
                                       </tr>
                                       {closed ? null : group.rows.map(row)}
-                                      {!closed && group.rows.length < group.total ? (
+                                      {!closed && morePages(group) ? (
                                           <tr>
                                               <td
                                                   colSpan={fields.length + 1}
@@ -391,7 +491,7 @@ export function RecordTable(props: TableProps) {
                                                       onClick={() =>
                                                           grouping.onLoadMore(group.value)
                                                       }
-                                                      className="sticky left-0 flex h-9 items-center px-3 text-[0.8125rem] text-muted-foreground hover:text-foreground disabled:opacity-60"
+                                                      className="sticky start-0 flex h-9 items-center px-3 text-[0.8125rem] text-muted-foreground hover:text-foreground disabled:opacity-60"
                                                   >
                                                       {grouping.loadingGroup === group.value
                                                           ? t("list.loadingMore")
@@ -406,7 +506,9 @@ export function RecordTable(props: TableProps) {
                                   </Fragment>
                               );
                           })
-                        : rows.map(row)}
+                        : virtual
+                          ? windowed()
+                          : rows.map(row)}
                     <tr ref={sentinel} aria-hidden>
                         <td colSpan={fields.length + 1} className="h-px p-0">
                             {loadingMore ? (
@@ -419,7 +521,7 @@ export function RecordTable(props: TableProps) {
                 </tbody>
                 <tfoot className="group/foot">
                     <tr>
-                        <td className="sticky bottom-0 left-0 z-20 border-r border-t border-border bg-card" />
+                        <td className="sticky bottom-0 start-0 z-20 border-e border-t border-border bg-card" />
                         {fields.map(({ column, field }) => (
                             <TotalCell
                                 key={column.key}

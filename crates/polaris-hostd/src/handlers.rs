@@ -12,12 +12,16 @@ use std::sync::Mutex;
 
 use serde::Deserialize;
 
+use crate::addresses;
 use crate::config::Config;
 use crate::deploy::{self, DeploySpec};
 use crate::docker;
+use crate::gpu;
+use crate::host_security;
 use crate::http::{Request, Response};
 use crate::networks;
 use crate::security::{self, PathError};
+use crate::ups;
 
 /// Body cap for control endpoints (JSON). `fs` PUT is streamed and not bound by
 /// this. 16 MiB is far more than any control payload needs while still refusing
@@ -70,9 +74,29 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // network of their own, and runs the forwarder that answers port 80 for
         // it. A dashboard newer than this daemon leaves both out until it updates.
         "privateNames": config.docker_socket.exists(),
+        // Creates `polaris-net-i...` networks `--internal` and attaches only the
+        // dashboard to them, so a Code session whose environment limits its
+        // network can be sealed behind its egress proxy. A dashboard refuses to
+        // start such a session beside a daemon that does not say this.
+        "sealedNetworks": config.docker_socket.exists(),
+        // Takes `on-failure:N` (1-100) as a restart policy, so a service stops
+        // being retried after N failures. A dashboard newer than this daemon
+        // sends plain `on-failure`, retried without a count, until it updates.
+        "countedRestart": true,
+        // Takes `devices` (`/dev/dri`, its render nodes, `/dev/kfd`) and
+        // `groupAdd` on a service, so llama.cpp's Vulkan and ROCm builds reach
+        // an AMD or Intel card. A dashboard newer than this daemon runs such a
+        // model on the processor until it updates.
+        "gpuDevices": true,
+        // Passes a Dockerfile build its target stage and ARG values
+        // (`X-Polaris-Target`, `X-Polaris-Build-Args`). An older daemon ignores
+        // both headers, so a dashboard refuses such a build there instead.
+        "buildOptions": true,
         "kubernetes": kubernetes,
         "systemd": path_exists("/run/systemd/system"),
         "autoUpdate": config.auto_update,
+        // `/v1/ups` can find and drive a UPS: NUT is installed on first use.
+        "ups": ups::nut_available(),
     })
 }
 
@@ -262,6 +286,19 @@ pub fn dispatch<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         ("POST", "/v1/deploy/volume/wipe") => deploy_volume_wipe(req, body),
         ("POST", "/v1/deploy/networks/reconcile") => deploy_networks_reconcile(state, req, body),
         ("POST", "/v1/deploy/networks/cut") => deploy_networks_cut(state, req, body),
+        ("POST", "/v1/deploy/dirs") => deploy_dirs_list(state),
+        ("POST", "/v1/deploy/dirs/remove") => deploy_dirs_remove(state, req, body),
+        ("POST", "/v1/host/security") => host_security_run(req, body),
+        ("GET", "/v1/host/gpu") => host_gpu(),
+        ("GET", "/v1/host/addresses") => host_addresses(),
+        ("GET", "/v1/ups") => ups_list(),
+        ("POST", "/v1/ups/snmp") => ups_snmp(req, body),
+        ("POST", "/v1/ups/snmp/set") => ups_snmp_set(req, body),
+        ("POST", "/v1/ups/command") => ups_command(req, body),
+        ("POST", "/v1/ups/set") => ups_set(req, body),
+        ("POST", "/v1/ups/netserver") => ups_netserver(req, body),
+        ("POST", "/v1/host/poweroff") => host_poweroff(req, body),
+        ("POST", "/v1/host/security/image") => host_security_image(req, body),
         ("DELETE", _) if path.starts_with("/v1/mounts/") => {
             mount_delete(state, &path["/v1/mounts/".len()..])
         }
@@ -390,7 +427,11 @@ fn deploy_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response
     }
     // Private networks the spec names are created here, because compose refuses to
     // join one another project created (see `networks`).
-    if let Err(msg) = networks::ensure(&spec.networks, false) {
+    if let Err(msg) = networks::ensure(
+        &spec.networks,
+        false,
+        networks::is_connector_project(&spec.project),
+    ) {
         return Response::text(502, "Bad Gateway", &msg);
     }
     let yaml = deploy::render_compose(&spec, &state.config);
@@ -486,6 +527,57 @@ fn deploy_networks_cut<R: Read>(state: &AppState, req: &Request, body: &mut R) -
     }
 }
 
+/// The application compose directories under the deploy root (see `deploy_dirs`).
+fn deploy_dirs_list(state: &AppState) -> Response {
+    match crate::deploy_dirs::list(&state.config.deploy_root) {
+        Ok(projects) => Response::json(200, "OK", &serde_json::json!({ "projects": projects })),
+        // No deploy root yet is no directories, not a failure.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Response::json(200, "OK", &serde_json::json!({ "projects": [] }))
+        }
+        Err(_) => Response::text(502, "Bad Gateway", "could not read the deploy directory"),
+    }
+}
+
+/// One application compose directory to remove.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DirRemoveRequest {
+    project: String,
+}
+
+/// Remove one application compose directory the dashboard named.
+fn deploy_dirs_remove<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let request: DirRemoveRequest = match serde_json::from_slice(&raw) {
+        Ok(r) => r,
+        Err(_) => return Response::bad_request("invalid remove request"),
+    };
+    if !crate::deploy_dirs::is_app_project(&request.project) {
+        return Response::bad_request("invalid project name");
+    }
+    // A directory a container still belongs to is a live install's, not a
+    // leftover; and an engine that will not say is not permission either.
+    match crate::deploy_dirs::project_in_use(&request.project) {
+        Some(false) => {}
+        Some(true) => return Response::text(409, "Conflict", "project still has containers"),
+        None => {
+            return Response::text(
+                502,
+                "Bad Gateway",
+                "could not check the project's containers",
+            )
+        }
+    }
+    match crate::deploy_dirs::remove(&state.config.deploy_root, &request.project) {
+        Ok(removed) => Response::json(200, "OK", &serde_json::json!({ "removed": removed })),
+        Err(msg) => Response::text(502, "Bad Gateway", &msg),
+    }
+}
+
 /// Deploy a validated spec onto a swarm via `docker stack deploy`, streaming
 /// output. Same structured spec as compose up; replicas are honored by swarm.
 fn deploy_stack_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response {
@@ -500,7 +592,11 @@ fn deploy_stack_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Re
     if let Err(msg) = deploy::validate_spec(&spec, &state.config) {
         return Response::bad_request(&msg);
     }
-    if let Err(msg) = networks::ensure(&spec.networks, true) {
+    if let Err(msg) = networks::ensure(
+        &spec.networks,
+        true,
+        networks::is_connector_project(&spec.project),
+    ) {
         return Response::text(502, "Bad Gateway", &msg);
     }
     let yaml = deploy::render_compose(&spec, &state.config);
@@ -743,6 +839,16 @@ fn deploy_build<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         return Response::bad_request("invalid X-Polaris-Root");
     }
 
+    // A Dockerfile build's target stage and ARG values. Read and refused before
+    // the context is taken in, so a bad one costs nothing to send back.
+    let options = match deploy::parse_build_options(
+        req.header("x-polaris-target").unwrap_or(""),
+        req.header("x-polaris-build-args").unwrap_or(""),
+    ) {
+        Ok(options) => options,
+        Err(message) => return Response::bad_request(&message),
+    };
+
     // Stream the tar context to a private file under the deploy root, bounded.
     let build_dir = state.config.deploy_root.join("_build");
     if std::fs::create_dir_all(&build_dir).is_err() {
@@ -797,7 +903,7 @@ fn deploy_build<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
     };
     // The tar file can be removed now; the child holds an open descriptor.
     let _ = std::fs::remove_file(&tar_path);
-    match deploy::build(tag, dockerfile, reopened) {
+    match deploy::build(tag, dockerfile, &options, reopened) {
         Ok(reader) => stream_response(reader),
         Err(_) => Response::text(502, "Bad Gateway", "could not start the build"),
     }
@@ -1262,6 +1368,352 @@ fn deploy_volume_wipe<R: Read>(req: &Request, body: &mut R) -> Response {
     }
 }
 
+/// Run one host-level security action (the hardening audit or the automatic
+/// updates switch) and answer what it printed. The body names the action and
+/// nothing else; the command is fixed in `host_security`. 409 while another is
+/// still running.
+fn host_security_run<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let request: host_security::HostSecurityRequest = match serde_json::from_slice(&raw) {
+        Ok(r) => r,
+        Err(_) => return Response::bad_request("invalid host security request"),
+    };
+    let Some(arguments) = request.arguments() else {
+        return Response::bad_request("invalid host security request");
+    };
+    match host_security::run(request.action, &arguments) {
+        Ok(Ok(run)) => Response::json(
+            200,
+            "OK",
+            &serde_json::json!({ "exitCode": run.exit_code, "output": run.output }),
+        ),
+        Ok(Err(host_security::RunError::Busy)) => {
+            Response::text(409, "Conflict", "another host scan is still running")
+        }
+        Ok(Err(host_security::RunError::TimedOut)) => Response::text(
+            504,
+            "Gateway Timeout",
+            "the host scan took too long and was stopped",
+        ),
+        Err(_) => Response::text(502, "Bad Gateway", "could not start the host scan"),
+    }
+}
+
+/// The addresses on the host's own interfaces, so the dashboard - which only
+/// sees its docker bridge - can tell a server that holds its public address
+/// from one behind a router.
+fn host_addresses() -> Response {
+    match addresses::read() {
+        Some(list) => Response::json(200, "OK", &serde_json::json!({ "addresses": list })),
+        None => Response::text(502, "Bad Gateway", "could not read the host's addresses"),
+    }
+}
+
+/// What the host's NVIDIA cards are doing, as the script's own lines for the
+/// dashboard to parse. `present: false` on a host without the driver, which is
+/// answered from memory and starts nothing.
+fn host_gpu() -> Response {
+    if !gpu::has_nvidia() {
+        return Response::json(200, "OK", &serde_json::json!({ "present": false }));
+    }
+    match gpu::read() {
+        Ok(Ok(output)) => Response::json(
+            200,
+            "OK",
+            &serde_json::json!({ "present": true, "output": output }),
+        ),
+        Ok(Err(gpu::GpuError::Busy)) => {
+            Response::text(409, "Conflict", "a GPU reading is still running")
+        }
+        Ok(Err(gpu::GpuError::TimedOut)) => {
+            Response::text(504, "Gateway Timeout", "the GPU reading took too long")
+        }
+        Err(_) => Response::text(502, "Bad Gateway", "could not read the GPU"),
+    }
+}
+
+/// Every UPS on this host's USB bus with its NUT variables. `available: false`
+/// from an image that can neither run NUT nor install it, so the dashboard can
+/// say an update adds it.
+fn ups_list() -> Response {
+    if !ups::nut_available() {
+        return Response::json(
+            200,
+            "OK",
+            &serde_json::json!({ "available": false, "devices": [] }),
+        );
+    }
+    match ups::list_usb(std::path::Path::new("/sys/bus/usb/devices")) {
+        Ok(found) => {
+            let devices: Vec<serde_json::Value> = found
+                .into_iter()
+                .map(|(device, reading)| match reading {
+                    Ok(r) => serde_json::json!({ "device": device, "vars": r.vars, "commands": r.commands }),
+                    Err(e) => serde_json::json!({ "device": device, "error": e }),
+                })
+                .collect();
+            Response::json(
+                200,
+                "OK",
+                &serde_json::json!({ "available": true, "devices": devices }),
+            )
+        }
+        Err(e) => {
+            eprintln!("polaris-hostd: ups supervision failed: {e}");
+            Response::text(502, "Bad Gateway", "could not start the UPS service")
+        }
+    }
+}
+
+/// The reading of an SNMP UPS, its driver started here on first ask.
+fn ups_snmp<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let Ok(source) = serde_json::from_slice::<ups::SnmpSource>(&raw) else {
+        return Response::bad_request("invalid SNMP source");
+    };
+    if let Err(why) = source.validate() {
+        return Response::bad_request(why);
+    }
+    if !ups::nut_available() {
+        return Response::json(200, "OK", &serde_json::json!({ "available": false }));
+    }
+    let name = source.name();
+    match ups::read_snmp(source) {
+        Ok(Ok(r)) => Response::json(
+            200,
+            "OK",
+            &serde_json::json!({ "available": true, "id": name, "vars": r.vars, "commands": r.commands }),
+        ),
+        Ok(Err(e)) => Response::json(
+            200,
+            "OK",
+            &serde_json::json!({ "available": true, "id": name, "error": e }),
+        ),
+        Err(e) => {
+            eprintln!("polaris-hostd: snmp ups supervision failed: {e}");
+            Response::text(502, "Bad Gateway", "could not start the UPS service")
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpsSnmpSetRequest {
+    sources: Vec<ups::SnmpSource>,
+}
+
+/// Most SNMP UPSes one daemon drives; the dashboard keeps at most 200 UPSes.
+const MAX_SNMP_SOURCES: usize = 200;
+
+/// Every SNMP UPS this daemon should drive; any other is stopped and forgotten.
+fn ups_snmp_set<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let Ok(request) = serde_json::from_slice::<UpsSnmpSetRequest>(&raw) else {
+        return Response::bad_request("invalid SNMP sources");
+    };
+    if request.sources.len() > MAX_SNMP_SOURCES {
+        return Response::bad_request("too many SNMP sources");
+    }
+    for source in &request.sources {
+        if let Err(why) = source.validate() {
+            return Response::bad_request(why);
+        }
+    }
+    if !ups::nut_available() {
+        return Response::json(200, "OK", &serde_json::json!({ "available": false }));
+    }
+    match ups::set_snmp(request.sources) {
+        Ok(()) => Response::json(200, "OK", &serde_json::json!({ "available": true })),
+        Err(e) => {
+            eprintln!("polaris-hostd: snmp ups supervision failed: {e}");
+            Response::text(502, "Bad Gateway", "could not start the UPS service")
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpsCommandRequest {
+    id: String,
+    command: String,
+}
+
+/// Run one allow-listed instant command on a UPS this daemon drives.
+fn ups_command<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let Ok(request) = serde_json::from_slice::<UpsCommandRequest>(&raw) else {
+        return Response::bad_request("invalid UPS command");
+    };
+    match ups::command(&request.id, &request.command) {
+        Ok(()) => Response::json(200, "OK", &serde_json::json!({ "ok": true })),
+        Err(why) => Response::json(200, "OK", &serde_json::json!({ "ok": false, "error": why })),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpsSetRequest {
+    id: String,
+    var: String,
+    value: String,
+}
+
+/// Set one variable the UPS lists as writable.
+fn ups_set<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let Ok(request) = serde_json::from_slice::<UpsSetRequest>(&raw) else {
+        return Response::bad_request("invalid UPS variable");
+    };
+    match ups::set_var(&request.id, &request.var, &request.value) {
+        Ok(()) => Response::json(200, "OK", &serde_json::json!({ "ok": true })),
+        Err(why) => Response::json(200, "OK", &serde_json::json!({ "ok": false, "error": why })),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpsNetserverRequest {
+    /// Null stops offering the UPS service to the network.
+    netserver: Option<ups::Netserver>,
+}
+
+/// Offer the UPSes this daemon drives to other machines' `upsmon`, or stop.
+fn ups_netserver<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let Ok(request) = serde_json::from_slice::<UpsNetserverRequest>(&raw) else {
+        return Response::bad_request("invalid UPS network setting");
+    };
+    if !ups::nut_available() {
+        return Response::json(200, "OK", &serde_json::json!({ "available": false }));
+    }
+    match ups::set_netserver(request.netserver) {
+        Ok(changed) => Response::json(
+            200,
+            "OK",
+            &serde_json::json!({ "available": true, "ok": true, "changed": changed }),
+        ),
+        Err(why) => Response::json(
+            200,
+            "OK",
+            &serde_json::json!({ "available": true, "ok": false, "error": why }),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PowerOffRequest {
+    /// Must be exactly true: a typo or an empty body never powers a host off.
+    confirm: bool,
+}
+
+/// Power this host off cleanly, for a UPS whose battery is running out.
+fn host_poweroff<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    match serde_json::from_slice::<PowerOffRequest>(&raw) {
+        Ok(PowerOffRequest { confirm: true }) => {}
+        _ => return Response::bad_request("invalid power-off request"),
+    }
+    match ups::power_off() {
+        Ok(()) => Response::json(202, "Accepted", &serde_json::json!({ "status": "started" })),
+        Err(_) => Response::text(502, "Bad Gateway", "could not start the power-off"),
+    }
+}
+
+/// Export an image built here into a short-lived `polaris-secscan-image-*`
+/// volume for a scan to read, or remove that volume. Only that volume name
+/// shape and a plain image reference are accepted; the commands are fixed.
+fn host_security_image<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let request: host_security::ImageExportRequest = match serde_json::from_slice(&raw) {
+        Ok(r) => r,
+        Err(_) => return Response::bad_request("invalid image export request"),
+    };
+    if request.action == host_security::ExportAction::List {
+        return match host_security::list_exports() {
+            Some(volumes) => Response::json(200, "OK", &serde_json::json!({ "volumes": volumes })),
+            None => Response::text(502, "Bad Gateway", "could not list export volumes"),
+        };
+    }
+    if !host_security::valid_export_volume(&request.volume) {
+        return Response::bad_request("invalid export volume");
+    }
+    match request.action {
+        host_security::ExportAction::List => unreachable!("answered above"),
+        host_security::ExportAction::Remove => {
+            if host_security::remove_export(&request.volume) {
+                Response::json(200, "OK", &serde_json::json!({ "removed": true }))
+            } else {
+                Response::text(502, "Bad Gateway", "could not remove the export volume")
+            }
+        }
+        host_security::ExportAction::Packages => {
+            match host_security::export_packages(&request.volume) {
+                Ok(()) => Response::json(200, "OK", &serde_json::json!({ "copied": true })),
+                Err(host_security::ExportError::Busy) => {
+                    Response::text(409, "Conflict", "another host scan is still running")
+                }
+                Err(host_security::ExportError::TimedOut) => Response::text(
+                    504,
+                    "Gateway Timeout",
+                    "the package copy took too long and was stopped",
+                ),
+                Err(_) => Response::text(502, "Bad Gateway", "could not copy the package database"),
+            }
+        }
+        host_security::ExportAction::Export => {
+            let image = match request.image.as_deref() {
+                Some(image) if host_security::valid_export_image(image) => image,
+                _ => return Response::bad_request("invalid image reference"),
+            };
+            match host_security::export_image(image, &request.volume) {
+                Ok(size) => Response::json(200, "OK", &serde_json::json!({ "size": size })),
+                Err(host_security::ExportError::Busy) => {
+                    Response::text(409, "Conflict", "another host scan is still running")
+                }
+                Err(host_security::ExportError::NoImage) => {
+                    Response::text(404, "Not Found", "no such image on this host")
+                }
+                Err(host_security::ExportError::NoRoom) => {
+                    Response::text(507, "Insufficient Storage", "not enough free disk")
+                }
+                Err(host_security::ExportError::TimedOut) => Response::text(
+                    504,
+                    "Gateway Timeout",
+                    "the image export took too long and was stopped",
+                ),
+                Err(host_security::ExportError::Failed) => {
+                    Response::text(502, "Bad Gateway", "could not export the image")
+                }
+            }
+        }
+    }
+}
+
 /// Map a path-resolution error to a safe 403/400 response.
 fn path_error_response(err: PathError) -> Response {
     match err {
@@ -1431,8 +1883,6 @@ enum MountError {
 /// reboot) and act on it - a boot reconcile restarts the apps bound to it.
 #[cfg(unix)]
 fn run_mount(request: &MountRequest, target: &std::path::Path) -> Result<bool, MountError> {
-    use std::process::Command;
-
     // Idempotent: a live mountpoint is already what the caller wants. Re-mounting
     // would stack mounts (SMB) or fail; deploys call this on every redeploy.
     //
@@ -1443,6 +1893,7 @@ fn run_mount(request: &MountRequest, target: &std::path::Path) -> Result<bool, M
     // lands on `create_dir_all` below, far from the cause.
     if is_mountpoint(target) {
         if mount_answers(target) {
+            apply_missing_flags(request, target);
             return Ok(false);
         }
         force_unmount(target)?;
@@ -1456,14 +1907,43 @@ fn run_mount(request: &MountRequest, target: &std::path::Path) -> Result<bool, M
             "could not create the mount point".to_string(),
         ));
     }
+    let output = mount_command(request, target, false)?;
+    if output.status.success() {
+        return Ok(true);
+    }
+    Err(MountError::Failed(format!(
+        "mounting {} failed: {}",
+        request.source,
+        command_message(&output)
+    )))
+}
+
+/// Run `mount` for `request` onto `target`, or `-o remount` it in place.
+#[cfg(unix)]
+fn mount_command(
+    request: &MountRequest,
+    target: &std::path::Path,
+    remount: bool,
+) -> Result<std::process::Output, MountError> {
+    use std::process::Command;
+
     let fstype = match request.kind {
         MountKind::Smb => "cifs",
         MountKind::Nfs => "nfs",
     };
+    // `mount.cifs` is not in the image (its libraries carry open advisories and
+    // most hosts never mount SMB); it is installed here the first time a share
+    // needs it, which every container start repeats from the kept cache.
+    if request.kind == MountKind::Smb {
+        crate::packages::ensure(crate::packages::Tool::Cifs).map_err(MountError::Failed)?;
+    }
     // For CIFS credentials, write a 0600 credentials file on the daemon's tmpfs and
     // pass `credentials=<file>` - so the password never shows in `ps`/argv or the
     // mount table. Removed right after the mount call (the kernel keeps the session).
     let mut opts: Vec<String> = Vec::new();
+    if remount {
+        opts.push("remount".to_string());
+    }
     let mut creds_file: Option<std::path::PathBuf> = None;
     if let (MountKind::Smb, Some(user), Some(pass)) =
         (&request.kind, &request.username, &request.password)
@@ -1495,18 +1975,102 @@ fn run_mount(request: &MountRequest, target: &std::path::Path) -> Result<bool, M
     if let Some(path) = creds_file {
         let _ = std::fs::remove_file(path);
     }
-    match output {
-        Ok(output) if output.status.success() => Ok(true),
-        Ok(output) => Err(MountError::Failed(format!(
-            "mounting {} failed: {}",
-            request.source,
-            command_message(&output)
-        ))),
-        Err(error) => {
-            eprintln!("could not run mount for {}: {error}", request.source);
-            Err(MountError::Failed("could not run mount".to_string()))
-        }
+    output.map_err(|error| {
+        eprintln!("could not run mount for {}: {error}", request.source);
+        MountError::Failed("could not run mount".to_string())
+    })
+}
+
+/// Re-apply, in place, the flags a live mount was asked for but does not carry.
+///
+/// A share mounted before Polaris asked for a flag keeps the options it was
+/// mounted with until something mounts it again, and nothing does while it
+/// answers. `mfsymlinks` is the one that made this matter: a share mounted
+/// without it refuses every link with "Not supported", so a game server's world
+/// could not move to the NAS until the machine restarted. A remount changes the
+/// superblock every container's bind of the share sees, without detaching it.
+///
+/// Tried once per share and option set for the daemon's lifetime: a flag the
+/// filesystem accepts but never lists would otherwise remount on every call. A
+/// remount the kernel refuses leaves the mount as it was, and is only logged:
+/// the share still works for everything but the missing flag.
+#[cfg(unix)]
+fn apply_missing_flags(request: &MountRequest, target: &std::path::Path) {
+    let Some(options) = request.options.as_deref() else {
+        return;
+    };
+    let Ok(table) = std::fs::read_to_string("/proc/self/mountinfo") else {
+        return;
+    };
+    let Some(shown) = mountinfo_options(&table, &target.to_string_lossy()) else {
+        return;
+    };
+    let missing = missing_flags(options, &shown);
+    if missing.is_empty() || !first_remount(&request.id, options) {
+        return;
     }
+    match mount_command(request, target, true) {
+        Ok(output) if output.status.success() => {
+            eprintln!("remounted {} to apply {}", request.id, missing.join(","))
+        }
+        Ok(output) => eprintln!(
+            "remounting {} to apply {} failed: {}",
+            request.id,
+            missing.join(","),
+            command_message(&output)
+        ),
+        Err(_) => {}
+    }
+}
+
+/// Whether this is the first remount of share `id` with `options`.
+#[cfg(unix)]
+fn first_remount(id: &str, options: &str) -> bool {
+    use std::collections::HashSet;
+    use std::sync::OnceLock;
+    static TRIED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    TRIED
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(format!("{id}\n{options}"))
+}
+
+/// The options a `/proc/self/mountinfo` table shows for mount point `point`: the
+/// per-mount ones and the filesystem's own, after the `-` separator. The last
+/// line wins, since that is the mount stacked on top. None when it is not listed.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn mountinfo_options(table: &str, point: &str) -> Option<Vec<String>> {
+    table
+        .lines()
+        .rev()
+        .map(|line| line.split(' ').collect::<Vec<_>>())
+        .find(|fields| fields.get(4).map(|f| f.replace("\\040", " ")).as_deref() == Some(point))
+        .map(|fields| {
+            let separator = fields.iter().position(|field| *field == "-");
+            let own = separator.and_then(|at| fields.get(at + 3)).copied();
+            [fields.get(5).copied(), own]
+                .into_iter()
+                .flatten()
+                .flat_map(|list| list.split(','))
+                .map(str::to_string)
+                .collect()
+        })
+}
+
+/// The bare flags (options without a value, like `mfsymlinks`) in a requested
+/// option string that a mount's `shown` options do not carry. Valued options are
+/// left out: the kernel prints many of them in another form than the one asked
+/// for, or not at all, and none of them is what a missing feature hangs on.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn missing_flags(requested: &str, shown: &[String]) -> Vec<String> {
+    requested
+        .split(',')
+        .map(str::trim)
+        .filter(|option| !option.is_empty() && !option.contains('='))
+        .filter(|option| !shown.iter().any(|have| have == option))
+        .map(str::to_string)
+        .collect()
 }
 
 /// What a failed `mount`/`umount` said, as one line fit to show an operator.
@@ -1540,7 +2104,7 @@ fn command_message(output: &std::process::Output) -> String {
 /// without holding the deploy open to reach it.
 ///
 /// The probe thread is left to finish on its own. It is parked in the kernel and
-/// cannot be cancelled; it costs one thread until the filesystem gives up, which
+/// cannot be canceled; it costs one thread until the filesystem gives up, which
 /// is the price of not waiting for it.
 #[cfg(unix)]
 fn mount_answers(target: &std::path::Path) -> bool {
@@ -1611,7 +2175,7 @@ fn force_unmount(target: &std::path::Path) -> Result<(), MountError> {
 ///
 /// Read from the mount table rather than by comparing device numbers with the
 /// parent: a mount whose server is gone cannot be stat'ed at all, and that is
-/// exactly the mount this has to recognise. The device comparison stays as the
+/// exactly the mount this has to recognize. The device comparison stays as the
 /// fallback for a unix host without procfs.
 #[cfg(unix)]
 fn is_mountpoint(path: &std::path::Path) -> bool {
@@ -1777,7 +2341,7 @@ mod tests {
         assert!(parsed.options.is_none());
     }
 
-    /// A dead mount is unreadable, so it can only be recognised from the mount
+    /// A dead mount is unreadable, so it can only be recognized from the mount
     /// table - the case that made every redeploy fail on a NAS that had gone away.
     #[cfg(unix)]
     #[test]
@@ -1792,6 +2356,30 @@ mod tests {
         // A path under a mount point is not itself one.
         assert!(!mountinfo_lists(table, "/mnt/polaris/nas-1/sub"));
         assert!(!mountinfo_lists(table, "/mnt/polaris"));
+    }
+
+    /// A share mounted before `mfsymlinks` was asked for is remounted with it,
+    /// and one that already has every flag is left alone.
+    #[test]
+    fn a_live_mount_missing_a_requested_flag_is_found() {
+        let table = concat!(
+            "31 30 0:29 / /mnt/polaris/nas-1 rw,relatime - cifs //nas/share rw,vers=3.0,uid=0,nobrl\n",
+            "32 30 0:30 / /mnt/polaris/nas-2 rw,relatime - cifs //nas/other rw,vers=3.0,nobrl,mfsymlinks\n"
+        );
+        let requested = "vers=3.0,uid=0,gid=0,file_mode=0666,dir_mode=0777,nobrl,mfsymlinks";
+        let old = mountinfo_options(table, "/mnt/polaris/nas-1").unwrap();
+        assert_eq!(missing_flags(requested, &old), vec!["mfsymlinks"]);
+        let current = mountinfo_options(table, "/mnt/polaris/nas-2").unwrap();
+        assert!(missing_flags(requested, &current).is_empty());
+        assert!(mountinfo_options(table, "/mnt/polaris/nas-3").is_none());
+        // Per-mount options count too, and stacked mounts read as the top one.
+        let stacked = concat!(
+            "31 30 0:29 / /mnt/x rw - cifs //a/b rw\n",
+            "33 31 0:31 / /mnt/x ro,noatime - nfs a:/b rw,hard\n"
+        );
+        let top = mountinfo_options(stacked, "/mnt/x").unwrap();
+        assert!(missing_flags("noatime,hard", &top).is_empty());
+        assert_eq!(missing_flags("soft", &top), vec!["soft"]);
     }
 
     #[cfg(unix)]
@@ -1873,6 +2461,10 @@ mod tests {
         assert!(caps["docker"].is_boolean());
         assert!(caps["systemd"].is_boolean());
         assert!(caps["privateNetworks"].is_boolean());
+        assert!(caps["sealedNetworks"].is_boolean());
         assert!(caps["privateNames"].is_boolean());
+        assert_eq!(caps["countedRestart"], true);
+        assert_eq!(caps["gpuDevices"], true);
+        assert_eq!(caps["buildOptions"], true);
     }
 }

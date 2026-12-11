@@ -2,9 +2,9 @@
 
 Polaris is looked at for hours at a time by somebody who is trying to find out
 whether something is broken. Everything below follows from that: the surfaces are
-quiet, the density is high, and colour is spent only where it carries meaning.
+quiet, the density is high, and color is spent only where it carries meaning.
 
-Everything here is a token. If a screen needs a colour, a radius, a shadow or a
+Everything here is a token. If a screen needs a color, a radius, a shadow or a
 duration that is not in this file, the answer is almost always one of the ones
 that is.
 
@@ -47,7 +47,7 @@ Three steps, and they are not interchangeable:
 | `text-foreground-subtle` | The hint under it, a group heading, a resting icon. |
 
 Two steps is what makes a dense screen unreadable: a table row has a value, a
-label and a timestamp, and painting the last two the same grey means the eye has
+label and a timestamp, and painting the last two the same gray means the eye has
 to read all three to find one.
 
 ### Radius
@@ -60,12 +60,12 @@ Nothing is a capsule except an avatar, a switch, and a scrollbar thumb.
 ### Motion
 
 One easing curve (`--ease`) and two durations: `duration-fast` (120ms) for a
-hover or a colour change, `duration` (180ms) for something that moves or
+hover or a color change, `duration` (180ms) for something that moves or
 appears. Nothing has a duration of its own, nothing bounces, and nothing scales
 under the cursor. `prefers-reduced-motion` switches all of it off in one rule in
 `tokens.css`.
 
-## Colour
+## Color
 
 The neutrals carry a faint cool cast and almost no saturation. A hue washed
 across every surface is the difference between an interface that looks designed
@@ -116,6 +116,19 @@ a class because the tables that most needed it were the ones whose `<thead>`
 carried no class to add to, and its specificity is low enough that any utility
 on the cell still wins - a right-aligned heading keeps its alignment.
 
+A list table has one column that gives - the name, carrying `w-full max-w-0` -
+and from `lg` up that column has a 12rem floor, set once in `tokens.css` for
+every heading with those two classes. Without it the other columns took their
+full width first and the name column was left a few pixels wide, its badges cut
+to "Tem..." and stacked one per line. With it a table that genuinely does not
+fit scrolls, which is the rule for wide tables anyway. Columns arrive at the
+widths where they fit beside that floor (`lg`, `xl`, `2xl`), and what is not
+drawn yet is folded under the name. A row that spans columns (a group heading)
+never uses a `colSpan` counted for the widest layout: below it, the extra span
+adds an empty column of its own that the table hands width to. Give it one cell
+per column instead, hidden at the same widths. A status cell is two lines at
+most, neither of which wraps: the badge and why, then when.
+
 ## Controls
 
 Heights come from one scale: 24px (`xs`), 28px (`sm`), 32px (`md`, the default),
@@ -125,6 +138,43 @@ is its own token rather than an alpha of the page background, which is a recess
 on the dark theme and invisible on the light one - there the page is 97% and the
 card over it is white. A filled button carries a hairline top edge, which is
 what stops a solid fill from reading as a rectangle pasted onto the page.
+
+A page's Save, Discard or Create bar is `FloatingSaveBar` from `@polaris/ui`: a
+floating card clear of the window's edges, never a full-width strip glued to
+the bottom. It is sticky, so scrolled to the end it sits under the last field
+rather than over it. `apps/web/test/design/floating-save-bar.test.tsx` refuses a
+hand-written one.
+
+## Tab strips
+
+A row of tabs or segments is read on a phone too, and at 360px eight labels do
+not fit side by side. The UPS screen in Places showed what happens when a strip
+shares the width out anyway: every option was `min-w-0 flex-1 truncate`, so each
+got an eighth of the row and came out as "O...", "E...", "P..." - a row nobody
+could read. Underline strips drawn as a plain `flex` row failed the other way:
+the last tabs ran off the side of the screen, or a two-word label broke onto
+two lines. The write-up is
+`docs/bugs/tab-strips-crushed-their-labels-on-a-phone.md`.
+
+- **A set of options is `SegmentedControl`** from `@polaris/ui`. It is a
+  `ScrollRow`: on a wide screen its options share the width (`flex-1
+  basis-auto`) as before; when they do not fit, the track scrolls sideways
+  (wheel, faded ends) and keeps the chosen option in view.
+- **An underline strip or any other hand-drawn tab row is a `ScrollRow`** - or
+  at least `overflow-x-auto`, or a row that wraps - and every tab in it is
+  `shrink-0 whitespace-nowrap`. A tab is never narrower than its label.
+- `ScrollRow` brings the chosen child into view by itself: whichever child
+  carries `aria-current`, `aria-selected="true"` or `aria-checked="true"`. Mark
+  the open tab with one of those and nothing else is needed.
+- A label is never cut to make a strip fit. Truncating is for a name in a list
+  row, not for one of a handful of choices that all have to be readable.
+- A strip does not need its own `overflow-x-auto` wrapper around a
+  `SegmentedControl`; the control already scrolls.
+
+`apps/web/test/design/tab-strips.test.tsx` renders `SegmentedControl` and fails
+if it loses the scroll or lets an option shrink, and scans every app for a
+`tablist`, a `role="tab"`, an underline tab or a hand-drawn option that is
+`flex-1 truncate` in a row that neither scrolls nor wraps.
 
 ## Empty states
 
@@ -146,6 +196,14 @@ focusable element through a zero-specificity `:where()` rule. A component must
 not restate it, and must not disable it. It is keyboard-only
 (`:focus-visible`): a mouse press already told the user what it hit.
 
+A text field is the exception: browsers treat a click into an `input`,
+`select` or `textarea` as `:focus-visible` too, since typing is about to
+follow. A second, more specific rule after the general one draws that ring on
+the field's own edge (`outline-offset: -1px`) instead of outside it, so it
+never reads as a second box around the field and a toolbar or card that clips
+its overflow cannot cut it in half. Checkboxes, radios and the other
+non-typing input types keep the outside ring.
+
 ## Where it lives
 
 ```
@@ -154,8 +212,10 @@ packages/ui/src/tailwind-preset.ts  the tokens as Tailwind scales
 packages/ui/src/components/         the primitives built on them
 packages/ui/src/shell/              the application chrome
 packages/ui/src/automation/         the automation editor every app shares: the WHEN / IF /
-                                     THEN form, the diagram, and the graph model under both
-                                     (Places' automations, Mail's filters)
+                                     THEN form, the diagram, the graph model under both, and
+                                     the rule list / run log pieces (`rules.tsx`) a screen
+                                     draws its rules and their run history with (Places'
+                                     automations, Mail's filters, CRM's workflows)
 apps/web/src/app/globals.css        the webfonts, the Overview grid, syntax highlighting,
                                      React Flow's base styles for apps that draw diagrams
 apps/web/src/fonts/                 the typeface, and its licence
@@ -165,5 +225,5 @@ apps/web/src/fonts/                 the typeface, and its licence
 
 Reuse before adding. A new token is justified when a value is needed in more
 than one place and means the same thing in both; a value used once belongs in
-the component that uses it. A new colour is almost never justified - if a screen
-wants a fifth status colour, the question is usually whether it has five states.
+the component that uses it. A new color is almost never justified - if a screen
+wants a fifth status color, the question is usually whether it has five states.

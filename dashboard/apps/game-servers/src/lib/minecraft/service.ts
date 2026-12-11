@@ -18,6 +18,7 @@ import * as parse from "./parse";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { inRconTurn } from "./rcon-turn";
+import { RCON_NO_ANSWER, rconSessionPool, type RconChannel } from "./rcon-session";
 import { keyedTurns } from "../turns";
 import { liveContext } from "./live-values";
 import { gameMessage } from "../game-message";
@@ -27,7 +28,7 @@ import type { AppHostTypes } from "@polaris/app-host";
 import { readContainerFile } from "../container-files";
 import { gameOfServer, withTimeout } from "@polaris/core";
 import { readsPlayerList, readsServer } from "./text-vars";
-import { sayEachReplies, sayEachScript } from "./say-each";
+import { sayEachInput, sayEachReplies } from "./say-each";
 import {
     hiddenFromPending,
     hiddenFromPendingArgv,
@@ -84,6 +85,21 @@ const CONSOLE_ANSWER_MS = 700;
  */
 const COMMAND_TIMEOUT_MS = 15_000;
 
+/**
+ * The servers' kept RCON connections (`rcon-session`): one per running Java
+ * server, shared by every caller in this process, at most `max` of them. Closed
+ * after a minute nobody asked anything - a panel polls well inside that, so a
+ * watched server keeps its connection and an unwatched one gives it back - and,
+ * when one will not open, tried again after a wait that doubles to half a minute,
+ * with commands sent one connection each in the meantime, as they always were.
+ */
+const rconSessions = rconSessionPool({
+    max: 64,
+    idleMs: 60_000,
+    backoffMs: 1_000,
+    backoffMaxMs: 30_000
+});
+
 /** More words than any command the panel builds, and far fewer than a list
  *  somebody assembled. */
 const MAX_COMMAND_ARGUMENTS = 24;
@@ -139,6 +155,8 @@ export interface MinecraftRoster {
 /** The install, its application and the target it runs on. */
 export interface MinecraftInstall {
     readonly installedAppId: string;
+    /** Whose it is: the account its machine is reached as. */
+    readonly ownerId: string;
     /** What Polaris calls the server: the value of `{server.name}`. */
     readonly name: string;
     readonly applicationId: string;
@@ -200,7 +218,7 @@ async function loadInstall(ownerId: string, installedAppId: string): Promise<Min
         include: { environment: { include: { project: true } }, target: true }
     });
     if (!app) throw new Error(gameMessage("games", "lib.deploymentGone"));
-    return installFrom(install, app, await currentReleaseRef(app));
+    return installFrom(install, app, await currentReleaseRef(app), ownerId);
 }
 
 /**
@@ -236,7 +254,7 @@ export async function resolveInstalls(
             const app = appOf.get(install.applicationId);
             if (!app) return null;
             try {
-                return installFrom(install, app, await currentReleaseRef(app));
+                return installFrom(install, app, await currentReleaseRef(app), ownerId);
             } catch {
                 return null;
             }
@@ -266,7 +284,8 @@ function installFrom(
         desiredState: string;
         target: MinecraftInstall["target"];
     },
-    release: { name: string; portSubject: string }
+    release: { name: string; portSubject: string },
+    ownerId: string
 ): MinecraftInstall {
     let hostPort: number | null = null;
     try {
@@ -286,6 +305,7 @@ function installFrom(
     }
     return {
         installedAppId: install.id,
+        ownerId,
         name: install.name,
         applicationId: app.id,
         container: release.name,
@@ -569,6 +589,145 @@ async function sendGameCommand(
     return sendOneCommand(ports, install, given);
 }
 
+/**
+ * The console tool, started once in the server's container and left running:
+ * one RCON connection for as long as it lives (`rcon-session`). Plain pipes,
+ * never a terminal - on one it would edit lines instead of reading them - and
+ * its complaints on the same stream as its answers, where the session reads
+ * them. Only where the machine's exec can be asked for pipes; elsewhere this
+ * refuses and every command goes one connection at a time, as before.
+ */
+async function openRconChannel(install: MinecraftInstall): Promise<RconChannel> {
+    const ports = await getPorts(install.target, install.ownerId);
+    try {
+        if (!canHoldSession(install, ports)) {
+            throw new Error("this machine cannot hold a console session");
+        }
+        const exec = await ports.exec({
+            container: install.container,
+            cmd: ["sh", "-c", "exec rcon-cli 2>&1"],
+            tty: false
+        });
+        return {
+            stream: exec.stream,
+            close: async () => {
+                await exec.close().catch(() => undefined);
+                await ports.dispose();
+            }
+        };
+    } catch (error) {
+        await ports.dispose().catch(() => undefined);
+        throw error;
+    }
+}
+
+/**
+ * Whether these ports can run the console tool on pipes. The local daemon always
+ * could (it creates an exec with the terminal asked for); a machine reached any
+ * other way says so itself (`execPipes`), and one that does not - a Polaris older
+ * than this - is asked one connection per command, as it was.
+ */
+function canHoldSession(install: MinecraftInstall, ports: RuntimePorts): boolean {
+    if (typeof ports.exec !== "function") return false;
+    return ports.execPipes === true || install.target.kind === "local" || !install.target.hostId;
+}
+
+/** What a session is opened against; a server moved to a new container or
+ *  machine gets a new one. */
+function sessionSignature(install: MinecraftInstall): string {
+    return [install.container, install.target.id, install.ownerId].join("|");
+}
+
+/**
+ * One command line over the server's kept RCON connection, answered exactly as a
+ * one-shot `rcon-cli` prints it. Null when there is no session to send it over -
+ * the caller then sends it the old way. A server Polaris means to be stopped has
+ * its session ended rather than used.
+ */
+async function overSession(
+    install: MinecraftInstall,
+    ports: RuntimePorts,
+    line: string
+): Promise<string | null> {
+    if (!install.running) {
+        rconSessions.close(install.installedAppId);
+        return null;
+    }
+    if (!canHoldSession(install, ports)) return null;
+    try {
+        return await rconSessions.ask(
+            install.installedAppId,
+            sessionSignature(install),
+            () => openRconChannel(install),
+            line,
+            COMMAND_TIMEOUT_MS
+        );
+    } catch (error) {
+        // The game may have taken it, so it is not sent again; the connection is
+        // already gone and the next command opens a fresh one.
+        throw new Error(
+            error instanceof Error && error.message === RCON_NO_ANSWER
+                ? gameMessage("games", "lib.noAnswerInTime")
+                : gameMessage("games", "lib.notAcceptingCommands")
+        );
+    }
+}
+
+/**
+ * Several lines over the session, each one's answer in order - null for one that
+ * failed, which the caller sends again on its own. Null for the whole when there
+ * was no session for the first of them.
+ */
+async function overSessionEach(
+    install: MinecraftInstall,
+    ports: RuntimePorts,
+    lines: readonly string[]
+): Promise<(string | null)[] | null> {
+    const answers: (string | null)[] = [];
+    for (const line of lines) {
+        let answer: string | null;
+        try {
+            answer = await overSession(install, ports, line);
+            // Nothing was sent yet: the whole goes the old way.
+            if (answer === null && answers.length === 0) return null;
+        } catch {
+            answer = null;
+        }
+        answers.push(answer);
+    }
+    return answers;
+}
+
+/** Lines one RCON turn sends before it lets someone else's turn go. */
+const SESSION_SLICE = 16;
+
+/**
+ * `overSessionEach` in turns of `SESSION_SLICE` lines, so a pass that sends
+ * hundreds of them lets a bag read or a typed command in between rather than
+ * holding the server until the last line (BUG-0355). Each slice stays whole -
+ * its answers are read before anything else is sent.
+ *
+ * The answers for the lines the session took, in order. Shorter than `lines`
+ * when the session was gone at the start of a slice; the caller sends the rest
+ * the old way.
+ */
+async function overSessionSlices(
+    install: MinecraftInstall,
+    ports: RuntimePorts,
+    lines: readonly string[]
+): Promise<(string | null)[]> {
+    const answers: (string | null)[] = [];
+    for (let start = 0; start < lines.length; start += SESSION_SLICE) {
+        const slice = lines.slice(start, start + SESSION_SLICE);
+        const kept = await inRconTurn(install.installedAppId, () =>
+            overSessionEach(install, ports, slice)
+        );
+        if (kept === null) break;
+        answers.push(...kept);
+    }
+    return answers;
+}
+
 async function sendOneCommand(
     ports: RuntimePorts,
     install: MinecraftInstall,
@@ -576,8 +735,20 @@ async function sendOneCommand(
 ): Promise<string> {
     const argv = forThePlayersIn(install, given);
     assertSafeCommand(argv);
-    const command =
-        install.edition === "bedrock" ? ["send-command", ...argv] : ["rcon-cli", ...argv];
+    if (install.edition === "java") {
+        const answer = await inRconTurn(install.installedAppId, () =>
+            overSession(install, ports, argv.join(" "))
+        );
+        if (answer !== null) return answer;
+    }
+    // rcon-cli reads anything that starts with a dash as one of its own flags, so a
+    // negative coordinate (`tp Steve -555 23 252`) failed with "unknown shorthand
+    // flag" before it reached the game. `--` ends its flags; it is only added when
+    // an argument needs it, so every other command runs exactly as before.
+    const rcon = argv.some((argument) => argument.startsWith("-"))
+        ? ["rcon-cli", "--", ...argv]
+        : ["rcon-cli", ...argv];
+    const command = install.edition === "bedrock" ? ["send-command", ...argv] : rcon;
     const result = await inRconTurn(install.installedAppId, () =>
         withTimeout(
             ports.runIn(install.container, command),
@@ -648,6 +819,13 @@ export interface ServerContainer {
      */
     readFile(path: string): Promise<ReadableStream<Uint8Array>>;
     /**
+     * A read-only command's whole output (`ls stat cat tar find test du`),
+     * streamed, which `run` cuts at 16 KiB. On the local host it answers while
+     * the server is stopped as well. Absent where the machine has no such
+     * route; callers fall back to `run`.
+     */
+    readOut?(argv: readonly string[]): Promise<ReadableStream<Uint8Array>>;
+    /**
      * Run the world optimizer against this server's files, with the server down.
      *
      * Not a use of `run`: that is a command inside a container that is up, and the
@@ -701,6 +879,9 @@ function containerOn(install: MinecraftInstall, ports: RuntimePorts): ServerCont
         sayAll: (lines) => sendGameLines(ports, install, lines),
         sayEach: (commands) => sendGameCommands(ports, install, commands),
         readFile: (path) => ports.readFile(install.container, path),
+        ...(ports.readCommand
+            ? { readOut: (argv: readonly string[]) => ports.readCommand!(install.container, argv) }
+            : {}),
         trimWorld: ports.trimWorld
             ? (script, options) => ports.trimWorld!(install.container, script, options)
             : null
@@ -708,7 +889,7 @@ function containerOn(install: MinecraftInstall, ports: RuntimePorts): ServerCont
 }
 
 /**
- * Several commands and their answers, one trip into the container per batch.
+ * Several commands and their answers, over one RCON connection per batch.
  *
  * Java only: Bedrock's console answers nowhere a command can read back, so it
  * takes them one at a time. In one RCON turn, so nothing else's answer lands in
@@ -723,24 +904,64 @@ async function sendGameCommands(
     const commands = given.map((argv) => forThePlayersIn(install, argv));
     for (const argv of commands) assertSafeCommand(argv);
     if (commands.length === 0) return [];
-    if (install.edition !== "java") {
-        const answers: (string | null)[] = [];
-        for (const argv of commands)
+    const answers: (string | null)[] = [];
+    if (install.edition === "java") {
+        const kept = await overSessionSlices(
+            install,
+            ports,
+            commands.map((argv) => argv.join(" "))
+        );
+        answers.push(...kept.map((answer) => answer?.replace(/\n+$/, "") ?? null));
+        if (answers.length === commands.length) return answers;
+    }
+    // What the session did not take - all of it, or the rest after it went away.
+    const rest = commands.slice(answers.length);
+    if (install.edition !== "java" || sayEachInput(rest) === null) {
+        for (const argv of rest)
             answers.push(await sendGameCommand(ports, install, argv).catch(() => null));
         return answers;
     }
-    const result = await inRconTurn(install.installedAppId, () =>
-        withTimeout(
-            ports.runIn(install.container, ["sh", "-c", sayEachScript(commands)]),
-            COMMAND_TIMEOUT_MS * 2,
-            gameMessage("games", "lib.noAnswerInTime")
-        )
-    );
-    return sayEachReplies(result.output, commands.length);
+    for (const batch of batchesOf(rest, (argv) => argv.join(" "))) {
+        const result = await inRconTurn(install.installedAppId, () =>
+            withTimeout(
+                ports.runIn(install.container, ["sh", "-c", piped(sayEachInput(batch)!)]),
+                COMMAND_TIMEOUT_MS * 2,
+                gameMessage("games", "lib.noAnswerInTime")
+            )
+        );
+        answers.push(...sayEachReplies(result.output, batch.length));
+    }
+    return answers;
 }
 
 /** Room for one batch in a command's arguments, in base64 characters. */
 const BATCH_MAX = 12_000;
+
+/** `items` cut into batches whose lines fit in one command's arguments. */
+function batchesOf<T>(items: readonly T[], lineOf: (item: T) => string): T[][] {
+    const batches: T[][] = [];
+    let current: T[] = [];
+    let bytes = 0;
+    for (const item of items) {
+        const size = Buffer.byteLength(lineOf(item)) + 1;
+        if (current.length > 0 && (bytes + size) * 1.4 > BATCH_MAX) {
+            batches.push(current);
+            current = [];
+            bytes = 0;
+        }
+        current.push(item);
+        bytes += size;
+    }
+    if (current.length > 0) batches.push(current);
+    return batches;
+}
+
+/** The shell line that hands `input` to the console tool as one session, its
+ *  complaints along with its answers. */
+function piped(input: string): string {
+    const encoded = Buffer.from(input, "utf8").toString("base64");
+    return `printf %s ${encoded} | base64 -d | rcon-cli 2>&1`;
+}
 
 async function sendGameLines(
     ports: RuntimePorts,
@@ -755,26 +976,17 @@ async function sendGameLines(
         for (const line of lines) await sendOneCommand(ports, install, [line]);
         return;
     }
-    const batches: string[][] = [];
-    let current: string[] = [];
-    for (const line of lines) {
-        const size = Buffer.byteLength([...current, line].join("\n")) * 1.4;
-        if (current.length > 0 && size > BATCH_MAX) {
-            batches.push(current);
-            current = [];
-        }
-        current.push(line);
+    const kept = await overSessionSlices(install, ports, lines);
+    // One the session did not answer is sent again on its own, as a batch the
+    // console tool refused is.
+    for (const [index, answer] of kept.entries()) {
+        if (answer === null) await sendOneCommand(ports, install, [lines[index]!]);
     }
-    if (current.length > 0) batches.push(current);
-    for (const batch of batches) {
-        const encoded = Buffer.from(`${batch.join("\n")}\n`, "utf8").toString("base64");
+    if (kept.length === lines.length) return;
+    for (const batch of batchesOf(lines.slice(kept.length), (line) => line)) {
         const result = await inRconTurn(install.installedAppId, () =>
             withTimeout(
-                ports.runIn(install.container, [
-                    "sh",
-                    "-c",
-                    `printf %s ${encoded} | base64 -d | rcon-cli`
-                ]),
+                ports.runIn(install.container, ["sh", "-c", piped(`${batch.join("\n")}\n`)]),
                 COMMAND_TIMEOUT_MS,
                 gameMessage("games", "lib.noAnswerInTime")
             )
@@ -793,7 +1005,7 @@ async function sendGameLines(
  * daemon's refusal for a container that is not up names a hash nobody has seen,
  * so that one is replaced.
  */
-function containerFailure(output: string, failure: string): string {
+export function containerFailure(output: string, failure: string): string {
     const said = output.trim();
     if (said.length === 0 || /is not running|no such container/i.test(said)) {
         return gameMessage("games", "lib.startFirst", { failure });
@@ -1221,9 +1433,9 @@ const MAX_LEVEL_READS = 40;
  * one they are on right now - a level read out of a player file is whatever it was
  * when they last logged out.
  *
- * One shell inside the container rather than one exec per player: on a registered
- * machine each exec is its own SSH handshake, and a full server would be twenty of
- * them for one column. A player who is not standing on the server answers with a
+ * Every player over one RCON connection rather than one exec per player: on a
+ * registered machine each exec is its own SSH handshake, and a full server would
+ * be twenty of them for one column. A player who is not standing on the server answers with a
  * refusal and is absent from the result, which is the honest answer for somebody
  * who left while the screen was open.
  *
@@ -1240,6 +1452,15 @@ export async function getPlayerLevels(
     if (wanted.length === 0) return {};
     return withServerContainer(ownerId, installedAppId, async (server) => {
         if (server.edition !== "java") return {};
+        // Over one connection (`sayEach`); a player whose answer did not arrive
+        // is absent, as one who left is.
+        const answers = server.sayEach
+            ? await server.sayEach(wanted.map((name) => ["data", "get", "entity", name, "XpLevel"]))
+            : null;
+        if (answers) {
+            const said = answers.filter((answer): answer is string => answer !== null);
+            return Object.fromEntries(parse.parsePlayerLevels(said.join("\n"), wanted));
+        }
         const script = wanted.map((name) => `rcon-cli data get entity ${name} XpLevel`).join("; ");
         const result = await server.run(["sh", "-c", script]);
         return Object.fromEntries(parse.parsePlayerLevels(result.output, wanted));
@@ -1302,7 +1523,7 @@ export async function readPlayerLog(ownerId: string, installedAppId: string): Pr
 /** Where each server's log was last read to, and what it held (see `player-log`). */
 const playerLogs = new Map<string, PlayerLogState>();
 /** One read of a server's log at a time, so two readers never start from the same cursor. */
-const inPlayerLogTurn = keyedTurns();
+const inPlayerLogTurn = keyedTurns(2 * 60_000);
 
 /** Every join and leave the server's log still holds, oldest first. */
 export async function getPlayerSessions(

@@ -149,24 +149,32 @@ wait_ready() {
     return 1
 }
 
-# Move the dashboard onto the pulled image without dropping a request: start the new
-# container beside the running one, wait for it to pass its healthcheck, then retire
-# the old one. Traefik routes both while they overlap (identical labels, one
-# load-balanced service), so requests keep being served throughout.
+# Move a service onto its new image or definition without dropping a request: start
+# the new container beside the running one, wait for it to pass its healthcheck, then
+# retire the old one. While they overlap both are reachable - the dashboard through
+# the edge's labels (identical on both, one load-balanced service), the edge guard
+# through the network alias both containers carry - so requests keep being served
+# throughout.
 #
-# The new container applies pending migrations on boot, while the old one is still
+# The new dashboard applies pending migrations on boot, while the old one is still
 # serving - which is why migrations have to stay readable by the previous build for
 # the few seconds an update overlaps. For that same window both builds run their
 # background evaluators; those are database-guarded, so the overlap is idle work
 # rather than divergence.
-roll_dashboard() {
-    image="$1"
+#
+# $1 the service, $2 the image reference it should run, $3 what to call it in the
+# log. Returns 1, with the previous container still serving, when the new one never
+# became healthy.
+roll_over() {
+    svc="$1"
+    image="$2"
+    label="$3"
     target=$(image_id "$image")
-    old=$($compose ps -q web 2>/dev/null | tr '\n' ' ')
+    old=$($compose ps -q "$svc" 2>/dev/null | tr '\n' ' ')
 
     if [ -z "$(printf '%s' "$old" | tr -d ' ')" ]; then
-        log "the dashboard is not running; starting it"
-        $compose up -d web
+        log "the $label is not running; starting it"
+        $compose up -d --no-deps "$svc"
         return 0
     fi
 
@@ -183,31 +191,38 @@ roll_dashboard() {
     # and will hand back the hash of the definition on disk right now. They have to
     # agree. A compose too old to be asked gives an empty answer and the rollover simply
     # happens, which is the harmless direction to be wrong in.
-    want=$(compose_hash web)
+    want=$(compose_hash "$svc")
     have=$(container_hash "$first")
     if [ -n "$target" ] && [ "$(container_image "$first")" = "$target" ] && [ -n "$want" ] && [ "$want" = "$have" ]; then
-        log "the dashboard already runs the published image and this release's wiring; nothing to roll over"
+        log "the $label already runs the published image and this release's wiring; nothing to roll over"
         return 0
     fi
     if [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ]; then
-        log "the dashboard's container was not created from the definition on disk; recreating it"
+        log "the $label's container was not created from the definition on disk; recreating it"
     fi
 
-    log "starting the new dashboard alongside the running one"
-    $compose up -d --no-deps --no-recreate --scale web=2 web
+    log "starting the new $label alongside the running one"
+    $compose up -d --no-deps --no-recreate --scale "$svc=2" "$svc"
 
     new=""
-    for id in $($compose ps -q web 2>/dev/null); do
+    for id in $($compose ps -q "$svc" 2>/dev/null); do
         case " $old " in
             *" $id "*) continue ;;
         esac
         new="$id"
     done
     if [ -z "$new" ]; then
-        err "could not start a second dashboard container; falling back to an in-place restart"
-        $compose up -d --no-deps web
+        err "could not start a second $label container; falling back to an in-place restart"
+        recreate_in_place "$svc"
         return 0
     fi
+
+    # Compose gives the new container the networks the compose file names. The
+    # private networks of deployed environments are joined later, by the daemon,
+    # so without this the new one could not reach a service whose port is closed
+    # until the next network reconcile - which is minutes of that service being
+    # routed and not reached, after the old container that could reach it is gone.
+    connect_networks "$(container_networks "$first")" "$new"
 
     # Both containers are routed by the edge while they overlap, and the edge drops a
     # router whose definition differs between them ("Router defined multiple times
@@ -215,7 +230,7 @@ roll_dashboard() {
     # rollover instead of serving it from either container. So when a release changes
     # those labels, the previous container goes first and the gap is the price.
     if [ "$(edge_labels "$first")" != "$(edge_labels "$new")" ]; then
-        log "this release changes how the edge routes the dashboard; retiring the previous container first"
+        log "this release changes how the edge routes the $label; retiring the previous container first"
         for id in $old; do
             retire "$id"
         done
@@ -224,7 +239,7 @@ roll_dashboard() {
 
     log "waiting for it to pass its healthcheck (up to ${READY_TIMEOUT}s)"
     if ! wait_ready "$new"; then
-        err "the new dashboard did not become healthy; keeping the current one and rolling back"
+        err "the new $label did not become healthy; keeping the current one and rolling back"
         err "logs from the build that failed to start:"
         docker logs --tail 40 "$new" 2>&1 || true
         docker rm -f "$new" >/dev/null 2>&1 || true
@@ -232,12 +247,108 @@ roll_dashboard() {
     fi
 
     if [ -n "$(printf '%s' "$old" | tr -d ' ')" ]; then
-        log "the new dashboard is serving; retiring the previous one"
+        log "the new $label is serving; retiring the previous one"
         for id in $old; do
             retire "$id"
         done
     fi
     return 0
+}
+
+roll_dashboard() {
+    roll_over web "$1" dashboard
+}
+
+# The networks a container is attached to, one per line.
+container_networks() {
+    docker inspect --format '{{range $name, $net := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$1" 2>/dev/null || true
+}
+
+# Attach container $2 to every deployed environment's private network in the list
+# $1 it is not on yet - the `polaris-net-` ones the daemon attaches the stack to
+# after it starts. Every other network is the compose file's to decide: one a
+# release took a service off stays off. A network that has gone since the list was
+# read is nothing to restore.
+connect_networks() {
+    joined=" $(container_networks "$2" | tr '\n' ' ') "
+    for net in $1; do
+        case "$net" in polaris-net-*) ;; *) continue ;; esac
+        case "$joined" in *" $net "*) continue ;; esac
+        docker network connect "$net" "$2" >/dev/null 2>&1 || true
+    done
+}
+
+# Recreate a service's container in place, keeping the networks the previous one
+# had been attached to after it started (see `connect_networks`).
+recreate_in_place() {
+    svc="$1"
+    before=$($compose ps -q "$svc" 2>/dev/null | head -n1)
+    nets=$([ -n "$before" ] && container_networks "$before" || true)
+    # shellcheck disable=SC2086 # deliberate word splitting: a build flag
+    $compose up -d --no-deps ${build_flag:-} "$svc" || { err "$svc could not be updated"; return 1; }
+    after=$($compose ps -q "$svc" 2>/dev/null | head -n1)
+    [ -n "$after" ] && [ -n "$nets" ] && connect_networks "$nets" "$after"
+    return 0
+}
+
+# How each supporting service can be replaced, which decides what an update may do
+# to it. Anything named in neither list is in no request path (hostd, mdns) and is
+# recreated in place.
+#
+# ROLLING_SERVICES are started beside the running container and retire it once
+# healthy (`roll_over`), so replacing them costs no request. The edge guard is
+# one: the edge asks it about every guarded request and serves rewritten pages and
+# the vacant page through it, and an in-place recreate failed requests on deployed
+# apps on every update.
+ROLLING_SERVICES="edge-guard"
+
+# SINGLE_INSTANCE_SERVICES cannot be doubled: one database, one owner of ports 80
+# and 443 or 25565, one media server on the host's network. Replacing one is an
+# interruption however it is done, so an update replaces it only when the release
+# changed its definition - which cannot be put off, because the dashboard of the
+# same release may depend on that change - and never merely because the moving tag
+# it was created from (`traefik:v3.7`, `postgres:16-alpine3.24`) was patched upstream.
+# Such a patch is pulled, named in the update log, and goes in with the next
+# release that changes that service. A restart does not apply it: a container
+# keeps the image it was created from.
+SINGLE_INSTANCE_SERVICES="postgres traefik livekit mc-router caddy"
+
+# HANDOFF_SERVICES run on the dashboard's image but take their code from a volume
+# the dashboard refreshes on every boot, and move new work onto it themselves. The
+# remote desktop gateway is one: every open browser desktop session is a socket
+# held by that container, so recreating it drops all of them. A newer dashboard
+# image is therefore never a reason to replace it - the code arrives without that
+# - and it is not pulled separately, because its image is the one the dashboard
+# step has just pulled or built (on a source build a pull would overwrite the
+# local build). It is started when it has no container, which is how an install
+# that predates it gets one, and recreated only when the release changes its
+# definition.
+HANDOFF_SERVICES="desktop-gateway"
+
+# Whether $1 is a word of the list $2.
+in_list() {
+    case " $2 " in
+        *" $1 "*) return 0 ;;
+    esac
+    return 1
+}
+
+# Replace one supporting service the cheapest way it allows. $2 is the image
+# reference its running container was created from, which a rollover compares
+# the new container against.
+replace_service() {
+    svc="$1"
+    ref="$2"
+    if in_list "$svc" "$ROLLING_SERVICES"; then
+        if [ -n "${build_flag:-}" ]; then
+            # Built first, so the rollover starts the new build rather than the last.
+            $compose build "$svc" || err "$svc could not be built; rolling over to what is here"
+        fi
+        roll_over "$svc" "$ref" "$svc" \
+            || err "$svc: the new container did not become healthy; the previous one is still serving"
+        return 0
+    fi
+    recreate_in_place "$svc" || true
 }
 
 # Bring one supporting service onto this release, or leave it alone.
@@ -260,9 +371,12 @@ roll_dashboard() {
 #     release had added.
 #   - Its IMAGE, as the reference the running container was created from resolves
 #     to right now, after the pull above. `livekit/livekit-server:v1.13` and
-#     `traefik:v3.6` are moving tags: upstream rewrites them with patches, and
-#     that is how a patch is meant to arrive. When one has genuinely moved, the
-#     service is recreated; when it has not, it is left running.
+#     `traefik:v3.7` are moving tags: upstream rewrites them with patches. When
+#     one has genuinely moved, a service that can roll over or is in no request
+#     path is replaced; one of SINGLE_INSTANCE_SERVICES is left running, because
+#     an update must not interrupt what it carries for a patch nobody asked for.
+#
+# How a service is replaced once it has to be is `replace_service`'s answer.
 #
 # Anything this cannot answer falls back to recreating, which is the harmless
 # direction to be wrong in - except for an image it cannot resolve at all, where
@@ -281,33 +395,59 @@ roll_service() {
         return 0
     fi
 
+    ref=$(container_ref "$id")
     want=$(compose_hash "$svc")
     have=$(container_hash "$id")
     if [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ]; then
         log "$svc: this release changes how it is wired; recreating it"
-        # shellcheck disable=SC2086 # deliberate word splitting: a build flag
-        $compose up -d --no-deps $build_flag "$svc" || err "$svc could not be updated"
+        replace_service "$svc" "$ref"
         return 0
     fi
     if [ -z "$want" ] || [ -z "$have" ]; then
         log "$svc: cannot tell what it was created from; letting compose decide"
-        # shellcheck disable=SC2086 # deliberate word splitting: a build flag
-        $compose up -d --no-deps $build_flag "$svc" || err "$svc could not be updated"
+        replace_service "$svc" "$ref"
         return 0
     fi
 
-    ref=$(container_ref "$id")
     running=$(container_image "$id")
     current=$([ -n "$ref" ] && image_id "$ref" || true)
     if [ -n "$current" ] && [ -n "$running" ] && [ "$current" != "$running" ]; then
+        if in_list "$svc" "$SINGLE_INSTANCE_SERVICES"; then
+            log "$svc: a newer ${ref} was published; not applied now, because replacing $svc interrupts it - it goes in with the next release that changes $svc"
+            return 0
+        fi
+        if in_list "$svc" "$HANDOFF_SERVICES"; then
+            log "$svc: a newer ${ref} is here; leaving it running, because its code arrives on its volume and replacing it would drop its open sessions"
+            return 0
+        fi
         log "$svc: a newer ${ref} was published; recreating it"
-        # shellcheck disable=SC2086 # deliberate word splitting: a build flag
-        $compose up -d --no-deps $build_flag "$svc" || err "$svc could not be updated"
+        replace_service "$svc" "$ref"
         return 0
     fi
 
     log "$svc: unchanged; leaving it running"
     return 0
+}
+
+# Earlier releases wrote `http: {}` for an edge file with no routes. Traefik refuses
+# that file, and from 3.7 one refused file means it loads none of the directory - so
+# each one is rewritten to a comment, through the dashboard that is still running,
+# before the supporting services (the edge among them) are recreated. The new
+# dashboard does the same at boot; this closes the gap until it is up.
+repair_edge_files() {
+    web=$($compose ps -q web 2>/dev/null | head -n1)
+    [ -n "$web" ] || return 0
+    # shellcheck disable=SC2016 # expanded by the shell inside the container
+    fixed=$(docker exec "$web" sh -c '
+        dir="${POLARIS_TRAEFIK_DYNAMIC_DIR:-/dynamic}"
+        for f in "$dir"/*.yml "$dir"/*.yaml; do
+            [ -f "$f" ] || continue
+            grep -qvE "^[[:space:]]*(#.*)?$|^[[:space:]]*(http|tcp|udp|tls):[[:space:]]*\{[[:space:]]*\}[[:space:]]*$" "$f" && continue
+            grep -qE "^[[:space:]]*(http|tcp|udp|tls):" "$f" || continue
+            t="$f.$$.tmp"
+            printf "# No routes.\n" > "$t" && mv "$t" "$f" && echo "${f##*/}"
+        done' 2>/dev/null) || { err "could not check the edge files for empty sections; continuing"; return 0; }
+    [ -z "$fixed" ] || log "rewrote empty edge files: $(printf '%s' "$fixed" | tr '\n' ' ')"
 }
 
 # The definition compose would create a service from right now, as the same hash it
@@ -354,12 +494,13 @@ retire() {
 
 # Put a deployment checkout that will not fast-forward back onto its branch.
 #
-# Only reached on a published deployment, where this checkout holds no work of its
-# own: it is a copy of the release, and the operator has never been asked to open
-# it. Left behind, it is not a cosmetic problem - the compose file, the settings
-# template and this script all live here, so a release that adds a service would
-# never create it and the dashboard would go on offering a feature that was never
-# installed.
+# Reached on a published deployment and on a source build alike: either way this
+# checkout holds no work of its own, is a copy of the release, and the operator
+# has never been asked to open it. Left behind, it is not a cosmetic problem - the
+# compose file, the settings template and this script all live here, so a release
+# that adds a service would never create it and the dashboard would go on
+# offering a feature that was never installed; on a source build it also means
+# nothing new to build.
 #
 # A tree that was edited here is what froze the checkout in the first place, so
 # refusing to touch one would decline the very case this exists for, and would say
@@ -405,6 +546,30 @@ keep_checkout() {
     return 0
 }
 
+# Free kilobytes on the filesystem holding a path, or nothing when df cannot say.
+# The checkout is bind-mounted from the host, so this is the host's disk - the
+# one Docker and the database live on in a standard install.
+free_kb() {
+    df -Pk "$1" 2>/dev/null | awk 'NR==2 {print $4}'
+}
+
+# Whether there is room to fetch an update without starving the database.
+#
+# An update pulled a 1.7 GB dashboard image onto a disk at 97%, the database's
+# next checkpoint could not be written ("No space left on device"), and it went
+# down with every screen behind it. So below MIN_FREE_KB nothing is fetched and
+# the update stops with nothing changed. Nothing is pruned from here: that goes
+# through the dashboard's image-store lock (see the test), and its Free up space
+# is what the message sends the reader to.
+MIN_FREE_KB=$(( ${POLARIS_UPDATE_MIN_FREE_GB:-5} * 1024 * 1024 ))
+room_to_update() {
+    free=$(free_kb "$1")
+    case "$free" in ''|*[!0-9]*) return 0 ;; esac
+    [ "$free" -ge "$MIN_FREE_KB" ] && return 0
+    err "not enough free disk space to update safely: $((free / 1024 / 1024)) GB free, $((MIN_FREE_KB / 1024 / 1024)) GB needed so the database keeps room to write. Use Free up space on this server in Servers, then update again; nothing has been changed"
+    return 1
+}
+
 main() {
     need docker "install Docker Engine: https://docs.docker.com/engine/install/"
     compose="$(compose_cmd)"
@@ -417,10 +582,12 @@ main() {
     # live in the checkout rather than in any image, so a release that changes how
     # the deployment is wired only reaches it through here.
     #
-    # Which is why a checkout that cannot be advanced is only reported on an image
-    # update and goes on with what CI published, but is fatal on a source build:
-    # there, the checkout IS the update, and building an unchanged one would report
-    # success having installed nothing.
+    # Which is why a checkout that cannot be advanced is realigned onto upstream
+    # (`realign_checkout`) rather than left behind, on either kind of deployment.
+    # One that still cannot be realigned is only reported on an image update, which
+    # goes on with what CI published, but is fatal on a source build: there, the
+    # checkout IS the update, and building an unchanged one would report success
+    # having installed nothing.
     if git -C "$dash_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         log "syncing the deployment files"
         before=$(git -C "$dash_dir" rev-parse HEAD 2>/dev/null || true)
@@ -433,12 +600,18 @@ main() {
         # reported below as a single line; a pull that fails still explains itself on
         # stderr, which is the part an operator needs.
         if ! git -C "$dash_dir" pull --ff-only --quiet; then
-            if [ "$source" = "build" ]; then
-                err "could not fast-forward the checkout, and this deployment builds its own image"
-                err "resolve the checkout at $repo_root, or switch Settings back to the published build"
-                exit 1
+            # A source build realigns too: upstream history that was rewritten can
+            # never be fast-forwarded, and failing here would strand the deployment
+            # on a checkout nobody can repair from the dashboard. Whatever this
+            # checkout held is kept under its own ref first, as on an image update.
+            if ! realign_checkout; then
+                if [ "$source" = "build" ]; then
+                    err "could not fast-forward the checkout, and this deployment builds its own image"
+                    err "resolve the checkout at $repo_root, or switch Settings back to the published build"
+                    exit 1
+                fi
+                err "could not fast-forward the checkout; continuing with the published images"
             fi
-            realign_checkout || err "could not fast-forward the checkout; continuing with the published images"
         fi
         after=$(git -C "$dash_dir" rev-parse HEAD 2>/dev/null || true)
         if [ -n "$after" ] && [ "$before" != "$after" ]; then
@@ -500,6 +673,8 @@ main() {
     tag=$(sed -n 's/^POLARIS_IMAGE_TAG=//p' .env | head -n1)
     web_image="${WEB_IMAGE_REPO}:${tag:-latest}"
 
+    room_to_update "$dash_dir" || exit 1
+
     # The dashboard image is the update, however it is obtained. Either way it is
     # done on its own first and stops the run when it fails - otherwise the rollover
     # would find the image unchanged, correctly report nothing to do, and read as an
@@ -521,7 +696,23 @@ main() {
         fi
     else
         log "pulling the published dashboard image"
-        if ! docker pull "$web_image"; then
+        # Up to three tries. A prune elsewhere on the host (a deploy's tidy, the
+        # disk sweep) can take a layer while it is being stored, which fails the
+        # pull with `commit failed: rename .../ingest/... no such file or
+        # directory` though the image is fine; the layers already stored stay,
+        # so a retry fetches only what was lost.
+        pulled=0
+        for attempt in 1 2 3; do
+            if docker pull "$web_image"; then
+                pulled=1
+                break
+            fi
+            if [ "$attempt" -lt 3 ]; then
+                log "the pull failed (try ${attempt} of 3); trying again"
+                sleep 5
+            fi
+        done
+        if [ "$pulled" -ne 1 ]; then
             err "could not fetch ${web_image}; nothing has been changed"
             exit 1
         fi
@@ -535,11 +726,16 @@ main() {
     # The supporting images, best-effort: one the registry cannot serve right now
     # must not abort an update whose point has already been fetched or built. The
     # dashboard is excluded by name - it has just been dealt with, and on a source
-    # build pulling it would fetch the very image the build replaced.
+    # build pulling it would fetch the very image the build replaced. The same
+    # goes for HANDOFF_SERVICES, which run on that image.
     if [ -n "$(printf '%s' "$others" | tr -d ' ')" ]; then
         log "pulling the supporting images"
+        pulled=""
+        for service in $others; do
+            in_list "$service" "$HANDOFF_SERVICES" || pulled="$pulled $service"
+        done
         # shellcheck disable=SC2086 # deliberate word splitting: a service list
-        $compose pull $others || err "some supporting images could not be pulled; continuing with what is here"
+        [ -z "$pulled" ] || $compose pull $pulled || err "some supporting images could not be pulled; continuing with what is here"
 
         # On a source build the checkout IS the update, so the sidecars have to be
         # rebuilt from it as well. Without this, compose keeps whatever image it built
@@ -556,6 +752,8 @@ main() {
         # silently: this says which container is being replaced and why, which is
         # the difference between an update that can be read afterwards and one
         # that has to be inferred from what broke.
+        repair_edge_files
+
         log "updating the supporting services"
         for service in $others; do
             roll_service "$service"
@@ -591,6 +789,7 @@ main() {
 
     log "rolling the dashboard over to the new build"
     if ! roll_dashboard "$web_image"; then
+        repair_edge_files
         err "the update did not complete; the previous dashboard is still serving"
         exit 1
     fi

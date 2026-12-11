@@ -27,6 +27,7 @@ import { listUserEmails } from "@polaris/auth";
 import { addressesFrom, asJson } from "./json";
 import { recordAudit } from "@/lib/audit-service";
 import { timedPatternTest } from "./pattern-test";
+import { blockedArrival, countBlockCaught } from "./blocked-arrival";
 
 /** Why a filter could not be saved, in the words the screen says it in. Thrown
  *  rather than returned, the way every other refusal here is. */
@@ -99,6 +100,9 @@ function toRule(row: {
 /** Everything a rule needs to know about a message. The body is the plain text
  *  only, and only what has already been fetched: a rule that matched on a body
  *  would otherwise download every arriving message to decide. */
+/** How many of a message's attachments a filter looks at. */
+const ATTACHMENTS_LOOKED_AT = 50;
+
 const SUBJECT_COLUMNS = {
     subject: true,
     snippet: true,
@@ -109,31 +113,68 @@ const SUBJECT_COLUMNS = {
     fromJson: true,
     toJson: true,
     ccJson: true,
-    headers: true
+    replyToJson: true,
+    headers: true,
+    sentAt: true,
+    seen: true,
+    flagged: true,
+    // Bounded: a filter on an attachment name is one comparison per file, and
+    // a message with hundreds of parts must not cost hundreds.
+    attachments: {
+        where: { inline: false },
+        select: { name: true, contentType: true },
+        take: ATTACHMENTS_LOOKED_AT
+    }
 } as const;
 
-async function subjectFor(messageId: string): Promise<core.MailRuleSubject | null> {
+async function subjectFor(
+    messageId: string,
+    me: readonly string[]
+): Promise<core.MailRuleSubject | null> {
     const message = await prisma.mailMessage.findUnique({
         where: { id: messageId },
         select: SUBJECT_COLUMNS
     });
     if (!message) return null;
-    return asSubject(message);
+    return asSubject(message, me);
+}
+
+/**
+ * The addresses a mailbox is written to at: its own and each address it sends
+ * as. What "addressed to me" looks for, read once per pass.
+ */
+export async function mailboxAddresses(accountId: string): Promise<string[]> {
+    const account = await prisma.mailAccount.findUnique({
+        where: { id: accountId },
+        select: { address: true, identities: { select: { address: true }, take: 50 } }
+    });
+    if (!account) return [];
+    return [account.address ?? "", ...(account.identities ?? []).map((one) => one.address)]
+        .map((one) => one.trim().toLowerCase())
+        .filter(Boolean);
 }
 
 /** A message row, as a rule reads it. */
-function asSubject(message: {
-    subject: string;
-    snippet: string;
-    bodyText: string | null;
-    listId: string;
-    hasAttachments: boolean;
-    size: number;
-    fromJson: unknown;
-    toJson: unknown;
-    ccJson: unknown;
-    headers?: unknown;
-}): core.MailRuleSubject {
+export function asSubject(
+    message: {
+        subject: string;
+        snippet: string;
+        bodyText: string | null;
+        listId: string;
+        hasAttachments: boolean;
+        size: number;
+        fromJson: unknown;
+        toJson: unknown;
+        ccJson: unknown;
+        replyToJson?: unknown;
+        headers?: unknown;
+        sentAt?: Date;
+        seen?: boolean;
+        flagged?: boolean;
+        attachments?: readonly { name: string; contentType: string }[];
+    },
+    me: readonly string[] = []
+): core.MailRuleSubject {
     const headers =
         message.headers && typeof message.headers === "object" && !Array.isArray(message.headers)
             ? (message.headers as Record<string, unknown>)
@@ -147,7 +188,14 @@ function asSubject(message: {
         listId: message.listId,
         hasAttachments: message.hasAttachments,
         size: message.size,
-        headers
+        headers,
+        replyTo: addressesFrom(message.replyToJson),
+        attachments: message.attachments ?? [],
+        ...(message.sentAt ? { sentAt: message.sentAt.getTime() } : {}),
+        now: Date.now(),
+        seen: message.seen === true,
+        flagged: message.flagged === true,
+        me
     };
 }
 
@@ -167,8 +215,22 @@ export interface RuleOutcome {
  */
 export async function applyRulesToMessage(
     accountId: string,
-    messageId: string
+    messageId: string,
+    /** The start of the text the sync already read for the preview. A row has
+     *  no body until somebody opens it, and the stored snippet is one line, so
+     *  without this "the message text contains" saw only that line. */
+    preview = ""
 ): Promise<RuleOutcome> {
+    // A blocked sender first: a block is the owner's last word on everything
+    // from that address or domain, so no filter runs after it.
+    const block = await blockedArrival(accountId, messageId);
+    if (block) {
+        const actions: core.MailRuleAction[] = [{ kind: block.action }];
+        await performActions(accountId, messageId, actions);
+        await countBlockCaught(block.id);
+        return { actions, applied: true };
+    }
+
     const rows = await prisma.mailRule.findMany({
         where: { accountId, enabled: true },
         orderBy: { position: "asc" },
@@ -176,8 +238,10 @@ export async function applyRulesToMessage(
     });
     if (rows.length === 0) return { actions: [], applied: false };
 
-    const subject = await subjectFor(messageId);
-    if (!subject) return { actions: [], applied: false };
+    const stored = await subjectFor(messageId, await mailboxAddresses(accountId));
+    if (!stored) return { actions: [], applied: false };
+    const read = preview ? core.snippetFrom(preview, core.MAIL_FILTER_LIMITS.patternText) : "";
+    const subject = read.length > stored.text.length ? { ...stored, text: read } : stored;
 
     const outcome = core.mailFiltersFor(rows.map(toRule), subject, timedPatternTest);
     if (outcome.matched.length === 0) return { actions: [], applied: false };
@@ -212,6 +276,10 @@ export async function filterHeaderNames(accountId: string, limit = 16): Promise<
             for (const item of group.items) {
                 const name = (item.header ?? "").trim().toLowerCase();
                 if (item.kind === "header" && core.MAIL_HEADER_NAME.test(name)) names.add(name);
+                // The score a server's spam filter writes is in a header of its
+                // own, which nothing else here asks for.
+                if (item.kind === "spam-score")
+                    for (const header of core.MAIL_SPAM_SCORE_HEADERS) names.add(header);
             }
         }
     }
@@ -228,7 +296,7 @@ export async function filterHeaderNames(accountId: string, limit = 16): Promise<
  * that breaks on the day somebody reorders an import.
  *
  * Each action is tried on its own. One that fails - the mail server refused the
- * move, the mailbox has no folder recognised as its Trash - is logged and the
+ * move, the mailbox has no folder recognized as its Trash - is logged and the
  * rest still run. It used to throw out of the sync that delivered the message:
  * the pass stopped there, the mailbox was marked unreachable, and because the
  * message was already stored the next pass saw it as old and never judged it
@@ -292,7 +360,7 @@ async function performAction(
                         headerId: await headerIdOf(messageId)
                     }
                 })
-                // Already labelled is not a failure: a rule re-run over a
+                // Already labeled is not a failure: a rule re-run over a
                 // mailbox must be able to do nothing.
                 .catch(() => undefined);
             break;
@@ -315,6 +383,13 @@ async function performAction(
             break;
         case "forward":
             await forwardMessage(accountId, messageId, action.to);
+            break;
+        case "important":
+            await actOnMessages(userId, [messageId], "important");
+            break;
+        case "never-spam":
+            // Nothing to do to the message: the sync reads this step off the
+            // outcome and leaves it out of the junk filter (see `sync.ts`).
             break;
         case "mute":
             await prisma.mailMessage
@@ -625,8 +700,8 @@ interface FilterInput {
     readonly name: string;
     readonly enabled: boolean;
     readonly definition: core.MailFilterDefinition;
-    /** Sent by older screens and kept for them; whether a save runs over the
-     *  inbox is now the switch's (see `saveFilter`). */
+    /** Whether the save also runs it over the mail already in the inbox: the
+     *  editor's switch, confirmed with the count it would touch. */
     readonly applyToExisting?: boolean;
 }
 
@@ -640,13 +715,15 @@ export async function saveRule(
 }
 
 /**
- * Save a filter, and apply one switched on to the mail already in the inbox.
+ * Save a filter, and - when asked - apply it to the mail already in the inbox.
  *
- * Saving a filter that is on is somebody saying "do this to my mail", and the
- * mail already there is part of it - so the run is not a choice to make. Only
- * this filter: running every one again would do again what the others did. Its
- * forward steps are left out of that run (see `applyRuleToInbox`). `applied` is
- * how many it caught, or null when it is off or the run is still going.
+ * The editor asks with a switch that is on by default and confirms it with the
+ * number of messages it would touch, the way Gmail's "also apply to matching
+ * conversations" does: a filter that trashes mail must not empty an inbox
+ * without saying how much. Only this filter: running every one again would do
+ * again what the others did. Its forward steps are left out of that run (see
+ * `applyRuleToInbox`). `applied` is how many it caught, or null when it is off,
+ * was not asked to run, or the run is still going.
  */
 export async function saveFilter(
     userId: string,
@@ -693,7 +770,7 @@ export async function saveFilter(
         metadata: { accountId, enabled: rule.enabled }
     });
 
-    if (!rule.enabled) return { id, applied: null };
+    if (!rule.enabled || rule.applyToExisting !== true) return { id, applied: null };
     // Waited on only so long: it can move thousands of messages and nobody
     // should watch a spinner for it, so a long one finishes behind the answer.
     const run = runOverInbox(accountId, id);
@@ -833,20 +910,33 @@ export async function applyRuleToInbox(
     });
     if (!row) return 0;
     const rule = toRule(row);
+    const matched = await applyDefinitionToInbox(accountId, rule.definition, limit);
+    if (matched > 0) {
+        await prisma.mailRule.update({
+            where: { id: rule.id },
+            data: { matchCount: { increment: matched }, lastRunAt: new Date() }
+        });
+    }
+    return matched;
+}
+
+/** The same run for a definition that is not a saved filter - a block, which
+ *  clears out what its sender already sent. How many it acted on. */
+export async function applyDefinitionToInbox(
+    accountId: string,
+    definition: core.MailFilterDefinition,
+    limit = EXISTING_LIMIT
+): Promise<number> {
     // Never forwarded: mail already here has had its chance to be sent on when it
     // arrived, and a run that can be started again would send it again each time.
     const actions = core
-        .mailFilterActions(rule.definition)
+        .mailFilterActions(definition)
         .filter((action) => action.kind !== "forward");
     if (actions.length === 0) return 0;
     // The inbox by id, so the pages below walk the folder's own sent-date index.
-    const inbox = (
-        await prisma.mailFolder.findMany({
-            where: { accountId, role: "inbox" },
-            select: { id: true }
-        })
-    ).map((folder) => folder.id);
+    const inbox = await inboxFolders(accountId);
     if (inbox.length === 0) return 0;
+    const me = await mailboxAddresses(accountId);
     let matched = 0;
     let cursor: string | undefined;
     for (let read = 0; read < limit; read += EXISTING_PAGE) {
@@ -861,7 +951,7 @@ export async function applyRuleToInbox(
         cursor = page.at(-1)!.id;
         for (const message of page) {
             // Whether it is switched on is not asked: this run was asked for.
-            if (!core.mailFilterMatches(rule.definition, asSubject(message), timedPatternTest))
+            if (!core.mailFilterMatches(definition, asSubject(message, me), timedPatternTest))
                 continue;
             await performActions(accountId, message.id, actions).catch((caught) =>
                 console.error(caught)
@@ -870,15 +960,114 @@ export async function applyRuleToInbox(
         }
         if (page.length < EXISTING_PAGE) break;
     }
-    if (matched > 0) {
-        await prisma.mailRule.update({
-            where: { id: rule.id },
-            data: { matchCount: { increment: matched }, lastRunAt: new Date() }
-        });
-    }
     return matched;
 }
 
+async function inboxFolders(accountId: string): Promise<string[]> {
+    return (
+        await prisma.mailFolder.findMany({
+            where: { accountId, role: "inbox" },
+            select: { id: true }
+        })
+    ).map((folder) => folder.id);
+}
+/** What the editor's side panel shows of a filter being written: which mail
+ *  already in the inbox it would catch. */
+export interface FilterPreview {
+    /** How many of the messages looked at it matched. */
+    readonly matched: number;
+    /** How many messages were looked at, newest first. */
+    readonly scanned: number;
+    /** Whether that reached the end of the inbox. */
+    readonly complete: boolean;
+    readonly sample: readonly {
+        readonly id: string;
+        readonly threadId: string;
+        readonly subject: string;
+        readonly from: core.MailAddress | null;
+        readonly sentAt: string;
+    }[];
+    /** Where the next page of matches starts, or null when this was the last. */
+    readonly next: string | null;
+}
+
+/** How many inbox messages one preview page reads, and how many matches it
+ *  names. */
+export const PREVIEW_LIMIT = 1000;
+export const PREVIEW_SAMPLE = 20;
+
+/**
+ * Which messages already in the inbox a filter would catch, without doing
+ * anything to them. Asked for as the filter is typed, so it is bounded: a
+ * thousand messages per page, newest first, walked on the folder's sent-date
+ * index a few hundred at a time with only the columns a filter looks at - never
+ * the whole mailbox. `after` continues from where the last page stopped, so
+ * "Show more" reaches older mail a page at a time.
+ *
+ * The conditions are judged here rather than in SQL because they compare
+ * folded text (accents and capitals away, spacing evened out), patterns and
+ * people stored as JSON - none of which a column index answers without missing
+ * mail the filter itself would catch.
+ */
+export async function previewFilter(
+    userId: string,
+    accountId: string,
+    definition: core.MailFilterDefinition,
+    after: string | null = null
+): Promise<FilterPreview> {
+    await ownedAccount(userId, accountId);
+    const inbox = await inboxFolders(accountId);
+    if (inbox.length === 0)
+        return { matched: 0, scanned: 0, complete: true, sample: [], next: null };
+    const me = await mailboxAddresses(accountId);
+    const sample: FilterPreview["sample"][number][] = [];
+    let matched = 0;
+    let scanned = 0;
+    let complete = false;
+    let cursor: string | undefined = after ?? undefined;
+    // Where to pick up when this page names all it can: the last match named,
+    // so the next page starts right after it and nothing is named twice.
+    let resumeAt: string | null = null;
+    while (scanned < PREVIEW_LIMIT) {
+        const page = await prisma.mailMessage.findMany({
+            where: { folderId: { in: inbox } },
+            select: { id: true, threadId: true, ...SUBJECT_COLUMNS },
+            orderBy: [{ sentAt: "desc" }, { id: "desc" }],
+            take: Math.min(EXISTING_PAGE, PREVIEW_LIMIT - scanned),
+            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
+        });
+        scanned += page.length;
+        if (page.length === 0) {
+            complete = true;
+            break;
+        }
+        cursor = page.at(-1)!.id;
+        for (const message of page) {
+            if (!core.mailFilterMatches(definition, asSubject(message, me), timedPatternTest))
+                continue;
+            matched += 1;
+            if (sample.length < PREVIEW_SAMPLE) {
+                sample.push({
+                    id: message.id,
+                    threadId: message.threadId,
+                    subject: message.subject,
+                    from: addressesFrom(message.fromJson)[0] ?? null,
+                    sentAt: message.sentAt.toISOString()
+                });
+                if (sample.length === PREVIEW_SAMPLE) resumeAt = message.id;
+            }
+        }
+        if (page.length < EXISTING_PAGE) {
+            complete = true;
+            break;
+        }
+    }
+    // More to show when matches were left unnamed, or when the window ran out
+    // before the inbox did.
+    const next =
+        matched > sample.length && resumeAt ? resumeAt : complete ? null : (cursor ?? null);
+    return { matched, scanned, complete, sample, next };
+}
 export async function deleteRule(userId: string, accountId: string, ruleId: string): Promise<void> {
     await ownedAccount(userId, accountId);
     const removed = await prisma.mailRule.deleteMany({ where: { id: ruleId, accountId } });

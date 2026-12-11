@@ -21,7 +21,9 @@
  * standing between a service and a missing mount.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { FilesPanel } from "./files-panel";
+import { SIDE_PANEL } from "./side-panel";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useRouter } from "next/navigation";
@@ -43,7 +45,8 @@ import {
     DialogContent,
     DialogTitle,
     Switch,
-    cn
+    cn,
+    ScrollRow
 } from "@polaris/ui";
 import {
     Database,
@@ -56,6 +59,7 @@ import {
     Trash2,
     TriangleAlert
 } from "lucide-react";
+import * as polls from "./deploy-polls";
 
 const TABS = ["Metrics", "Files", "Settings"] as const;
 export type VolumeTab = (typeof TABS)[number];
@@ -149,14 +153,17 @@ export function VolumeDetailDialog({
         setTab(openOn);
         let active = true;
 
-        void volumeDetailAction(volumeId).then((result) => {
-            if (!active) return;
-            if (result.error || !result.volume) {
-                setError(result.error ?? t("volume.loadFailed"));
-                return;
-            }
-            setData({ volume: result.volume, canManage: result.canManage ?? false });
-        });
+        void polls.volumeDetail(volumeId).then(
+            (result) => {
+                if (!active) return;
+                if (result.error || !result.volume) {
+                    setError(result.error ?? t("volume.loadFailed"));
+                    return;
+                }
+                setData({ volume: result.volume, canManage: result.canManage ?? false });
+            },
+            () => active && setError(t("volume.loadFailed"))
+        );
 
         // Measured alongside, not after: the panel is already on screen and
         // usable while this is still walking the volume - and it shows the last
@@ -203,8 +210,10 @@ export function VolumeDetailDialog({
     return (
         <Dialog open={volumeId !== null} onOpenChange={onOpenChange}>
             <DialogContent
+                data-service-panel=""
                 className={cn(
-                    "left-auto right-0 top-0 flex h-full max-h-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none rounded-l-xl border-y-0 border-r-0 p-0 data-[state=open]:slide-in-from-right-4",
+                    SIDE_PANEL,
+                    "gap-0 p-0",
                     full
                         ? "w-full max-w-none"
                         : "w-full max-w-none sm:w-[820px] sm:max-w-[calc(100vw-2rem)]"
@@ -221,7 +230,10 @@ export function VolumeDetailDialog({
                         {volume && (
                             <p className="truncate text-xs text-muted-foreground">
                                 {volume.applicationName
-                                    ? t("volume.mountedIn", { service: volume.applicationName, path: volume.mountPath })
+                                    ? t("volume.mountedIn", {
+                                          service: volume.applicationName,
+                                          path: volume.mountPath
+                                      })
                                     : t("volume.mountedAt", { path: volume.mountPath })}
                             </p>
                         )}
@@ -231,13 +243,13 @@ export function VolumeDetailDialog({
                         onClick={() => setFull((value) => !value)}
                         title={full ? t("volume.exitFullScreen") : t("volume.fullScreen")}
                         aria-label={full ? t("volume.exitFullScreen") : t("volume.fullScreen")}
-                        className="mr-8 shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="me-8 shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
                     </button>
                 </div>
 
-                <div className="flex items-center gap-1 border-b border-border/60 px-5 text-sm">
+                <ScrollRow className="no-scrollbar flex items-center gap-1 border-b border-border/60 px-5 text-sm">
                     {TABS.map((entry) => (
                         <button
                             key={entry}
@@ -245,7 +257,7 @@ export function VolumeDetailDialog({
                             onClick={() => setTab(entry)}
                             aria-current={tab === entry ? "page" : undefined}
                             className={cn(
-                                "-mb-px whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
+                                "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
                                 tab === entry
                                     ? "border-primary text-foreground"
                                     : "border-transparent text-muted-foreground hover:text-foreground"
@@ -254,16 +266,12 @@ export function VolumeDetailDialog({
                             {t(TAB_LABEL[entry])}
                         </button>
                     ))}
-                </div>
+                </ScrollRow>
 
                 <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">
                     {error && <p className="text-sm text-danger">{error}</p>}
 
-                    {!volume && !error && (
-                        <div className="flex items-center justify-center py-12 text-muted-foreground">
-                            <Loader2 className="size-5 animate-spin" />
-                        </div>
-                    )}
+                    {!volume && !error && <RowSkeletons count={4} />}
 
                     {volume && tab === "Metrics" && <MetricsTab volume={volume} usage={usage} />}
                     {volume && tab === "Files" && <FilesTab volume={volume} />}
@@ -303,7 +311,12 @@ function toEditVolume(volume: VolumeDetail): EditVolume {
 function FilesTab({ volume }: { volume: VolumeDetail }) {
     const t = useTranslations("deployData");
     if (!volume.applicationId) {
-        return <Notice title={t("volume.files.unattachedTitle")} body={t("volume.files.unattachedBody")} />;
+        return (
+            <Notice
+                title={t("volume.files.unattachedTitle")}
+                body={t("volume.files.unattachedBody")}
+            />
+        );
     }
     if (!volume.serviceRunning) {
         return (
@@ -321,7 +334,10 @@ function FilesTab({ volume }: { volume: VolumeDetail }) {
             <FilesPanel applicationId={volume.applicationId} root={volume.mountPath} />
             <p className="text-xs text-muted-foreground">
                 {volume.applicationName
-                    ? t("volume.files.readInside", { service: volume.applicationName, path: volume.mountPath })
+                    ? t("volume.files.readInside", {
+                          service: volume.applicationName,
+                          path: volume.mountPath
+                      })
                     : t("volume.files.readInsideService", { path: volume.mountPath })}
             </p>
         </div>
@@ -343,7 +359,7 @@ function MetricsTab({ volume, usage }: { volume: VolumeDetail; usage: Usage }) {
     const usedBytes = usage.bytes;
     return (
         <div className="flex flex-col gap-4">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Stat
                     label={t("volume.metrics.inUse")}
                     // The last size stands while a fresh measurement runs: a number
@@ -368,11 +384,19 @@ function MetricsTab({ volume, usage }: { volume: VolumeDetail; usage: Usage }) {
                                 : t("volume.metrics.noCap")
                     }
                 />
-                <Stat label={t("volume.metrics.kind")} value={kindLabel(volume, t)} hint={volume.source} />
+                <Stat
+                    label={t("volume.metrics.kind")}
+                    value={kindLabel(volume, t)}
+                    hint={volume.source}
+                />
                 <Stat
                     label={t("volume.server")}
                     value={volume.serverName}
-                    hint={volume.serverKind === "local" ? t("volume.metrics.thisHost") : t("volume.metrics.remote")}
+                    hint={
+                        volume.serverKind === "local"
+                            ? t("volume.metrics.thisHost")
+                            : t("volume.metrics.remote")
+                    }
                 />
             </div>
 
@@ -383,9 +407,7 @@ function MetricsTab({ volume, usage }: { volume: VolumeDetail; usage: Usage }) {
                     live={`/api/deploy/volumes/${volume.id}/metrics/stream`}
                     metrics={volumeMetrics(t)}
                 />
-                <p className="mt-1 text-xs text-muted-foreground">
-                    {t("volume.metrics.gaps")}
-                </p>
+                <p className="mt-1 text-xs text-muted-foreground">{t("volume.metrics.gaps")}</p>
             </div>
         </div>
     );
@@ -450,9 +472,7 @@ function SettingsTab({
     // A service that mounts a volume has a path it expects to exist. Removing the
     // last thing providing it is a decision about the service, not about the
     // volume, so it is refused here and pointed at the service instead.
-    const blockedReason = !volume.applicationId
-        ? t("volume.settings.unattached")
-        : null;
+    const blockedReason = !volume.applicationId ? t("volume.settings.unattached") : null;
 
     // The mount is editable in place, not through a dialog on top of the panel -
     // but only when it has a service to be mounted in, since that is what the
@@ -491,10 +511,7 @@ function SettingsTab({
 
     return (
         <div className="flex flex-col gap-5">
-            <Section
-                title={t("volume.settings.mount")}
-                hint={t("volume.settings.mountHint")}
-            >
+            <Section title={t("volume.settings.mount")} hint={t("volume.settings.mountHint")}>
                 {editable ? (
                     <VolumeForm
                         applicationId={volume.applicationId ?? ""}
@@ -528,10 +545,7 @@ function SettingsTab({
                 )}
             </Section>
 
-            <Section
-                title={t("volume.settings.region")}
-                hint={t("volume.settings.regionHint")}
-            >
+            <Section title={t("volume.settings.region")} hint={t("volume.settings.regionHint")}>
                 <Rows>
                     <Row
                         label={t("volume.server")}
@@ -551,7 +565,9 @@ function SettingsTab({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="min-w-0">
                                 <p className="text-sm">{t("volume.settings.wipe")}</p>
-                                <p className="text-xs text-muted-foreground">{t("volume.settings.wipeHint")}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {t("volume.settings.wipeHint")}
+                                </p>
                             </div>
                             <Button
                                 variant="danger"
@@ -571,7 +587,9 @@ function SettingsTab({
                         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-danger-edge pt-3">
                             <div className="min-w-0">
                                 <p className="text-sm">{t("volume.settings.delete")}</p>
-                                <p className="text-xs text-muted-foreground">{t("volume.settings.deleteHint")}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {t("volume.settings.deleteHint")}
+                                </p>
                             </div>
                             <Button variant="danger" size="sm" onClick={() => setDeleting(true)}>
                                 <Trash2 className="size-4" /> {t("volume.settings.deleteButton")}
@@ -612,7 +630,9 @@ function SettingsTab({
                 <label className="flex items-start justify-between gap-3 rounded-md border border-border/60 p-3">
                     <span className="min-w-0">
                         <span className="block text-sm">{t("volume.settings.destroyData")}</span>
-                        <span className="block text-xs text-muted-foreground">{t("volume.settings.destroyDataHint")}</span>
+                        <span className="block text-xs text-muted-foreground">
+                            {t("volume.settings.destroyDataHint")}
+                        </span>
                     </span>
                     <Switch
                         checked={wipeOnDelete}

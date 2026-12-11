@@ -50,7 +50,7 @@ export interface MailSendCheck {
     readonly waiting: boolean;
 }
 
-/** The subject of the message. Recognisable in a mailbox - somebody will find
+/** The subject of the message. Recognizable in a mailbox - somebody will find
  *  it there and wonder what it is - and it says who sent it and why. */
 const CHECK_SUBJECT = "Polaris delivery check";
 

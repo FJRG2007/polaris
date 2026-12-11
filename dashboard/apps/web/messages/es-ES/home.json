@@ -28,7 +28,10 @@
         "moveDown": "Bajar",
         "width": "Ancho",
         "clearHistory": "Borrar historial",
-        "hide": "Ocultar"
+        "hide": "Ocultar",
+        "removeCard": "Quitar tarjeta",
+        "removed": "Tarjeta quitada: {name}. Recupérala desde Personalizar.",
+        "undo": "Deshacer"
     },
     "sizes": {
         "sm": "Estrecha",
@@ -74,7 +77,7 @@
             "description": "Todas las apps que puede abrir esta cuenta."
         },
         "games": {
-            "label": "Juegos",
+            "label": "Hosting juegos",
             "description": "Qué servidores tuyos están en marcha y lo llenos que están."
         },
         "calendar": {
@@ -88,6 +91,18 @@
         "activity": {
             "label": "Actividad reciente",
             "description": "Lo que se ha hecho con tu cuenta, y desde dónde."
+        },
+        "polar": {
+            "label": "Polar",
+            "description": "Haz una pregunta desde aquí sin salir de Overview."
+        },
+        "dnsBlocker": {
+            "label": "Filtro de red",
+            "description": "Las consultas de las últimas 24 horas en tu red y cuántas se han bloqueado."
+        },
+        "mail": {
+            "label": "Correo",
+            "description": "Lo que tienes sin leer en tus bandejas, lo último primero."
         }
     },
     "picker": {
@@ -159,7 +174,9 @@
         "count": "<big>{running}</big><rest> de {total, plural, one {# servidor en marcha} other {# servidores en marcha}}</rest>",
         "slots": "{count} plazas",
         "up": "En marcha",
-        "stopped": "Parado"
+        "stopped": "Parado",
+        "playersTitle": "{online} de {max} jugadores dentro",
+        "onlineTitle": "{online, plural, one {# jugador} other {# jugadores}} dentro"
     },
     "calendar": {
         "unavailable": "No se pudieron leer tus calendarios ahora.",
@@ -176,6 +193,10 @@
         "overdue": " - {count, plural, one {# atrasada} other {# atrasadas}}",
         "dueToday": " - {count, plural, one {# vence hoy} other {# vencen hoy}}"
     },
+    "polarCard": {
+        "placeholder": "Pregunta a Polar",
+        "send": "Preguntar"
+    },
     "appCards": {
         "section": "De tus apps",
         "add": "Añadir",
@@ -189,10 +210,33 @@
         "remove": "Quitar tarjeta",
         "gone": "La app de esta tarjeta no está disponible ahora mismo.",
         "readFailed": "No se ha podido leer esta tarjeta. Lo volverá a intentar.",
+        "denied": "Ya no tienes acceso a lo que muestra esta tarjeta.",
         "cannotDo": "No se ha podido hacer.",
         "empty": "Todavía no hay nada que mostrar.",
         "pick": "Elegir qué mostrar",
-        "increase": "Subir {label} en {name}",
-        "decrease": "Bajar {label} en {name}"
+        "setting": "{label} en {name}"
+    },
+    "dnsBlocker": {
+        "unavailable": "No se ha podido leer Filtro de red ahora mismo.",
+        "off": "El bloqueo está apagado y todavía no se filtra nada.",
+        "open": "Abrir Filtro de red",
+        "active": "Bloqueando",
+        "paused": "En pausa",
+        "pausedFor": "En pausa {minutes} min",
+        "pause": "Pausar 15 min",
+        "pauseHint": "Dejar pasar todas las consultas 15 minutos",
+        "resume": "Reanudar",
+        "queries": "Consultas, últimas 24 h",
+        "blocked": "Bloqueadas",
+        "share": "Parte bloqueada",
+        "permitted": "Permitidas"
+    },
+    "mail": {
+        "unavailable": "No se ha podido leer tu correo ahora mismo.",
+        "empty": "No tienes nada sin leer.",
+        "open": "Abrir Correo",
+        "unread": "<big>{count}</big><rest> sin leer</rest>",
+        "noSubject": "(sin asunto)",
+        "unknownSender": "Sin remitente"
     }
 }

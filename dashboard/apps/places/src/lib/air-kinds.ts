@@ -1,5 +1,5 @@
 /**
- * Air purifiers and humidifiers: what they can be set to, what they measure and
+ * Air purifiers, humidifiers and dehumidifiers: what they can be set to, what they measure and
  * how worn their filters are.
  *
  * Its own kind rather than an air conditioner with fewer buttons. An air
@@ -45,13 +45,22 @@ export const AIR_MODES = [
     "natural",
     "ventilation",
     "eco",
-    "pet_hair"
+    "pet_hair",
+    // A dehumidifier's, in midea-local's words for the a1 modes
+    // (`MideaA1Device._default_modes`): dry to a set humidity, run without
+    // stopping, dry laundry, dry shoes, and run quietly.
+    "manual",
+    "continuous",
+    "clothes_dry",
+    "shoes_dry",
+    "silent"
 ] as const;
 export type AirMode = (typeof AIR_MODES)[number];
 
 /** The fan speeds a unit can be put on, in no particular order: a unit lists
  *  its own, slowest first, and that order is the one drawn. */
 export const AIR_SPEEDS = [
+    "lowest",
     "sleep",
     "night",
     "gentle",
@@ -70,7 +79,9 @@ export const AIR_SPEEDS = [
     "speed_10",
     "speed_11",
     "speed_12",
-    "turbo"
+    "turbo",
+    // Left to the unit, as a dehumidifier offers it.
+    "auto"
 ] as const;
 export type AirSpeed = (typeof AIR_SPEEDS)[number];
 
@@ -99,7 +110,7 @@ export type FilterState = (typeof FILTER_STATES)[number];
 
 /** What a unit measures about the room. Each is optional: a humidifier has no
  *  particle sensor, and an old purifier no thermometer. `gas` is the level of
- *  gases and odours (VOCs) the units with a gas sensor report, 1 to 4. */
+ *  gases and odors (VOCs) the units with a gas sensor report, 1 to 4. */
 export const AIR_MEASURES = ["pm25", "allergen", "gas", "humidity", "temperature"] as const;
 export type AirMeasure = (typeof AIR_MEASURES)[number];
 
@@ -165,7 +176,10 @@ export const airSettingsSchema = z.object({
         humidity: percent.optional(),
         temperature: z.number().finite().min(-50).max(100).optional()
     }),
-    filters: z.array(filterSchema).max(MAX_FILTERS)
+    filters: z.array(filterSchema).max(MAX_FILTERS),
+    /** A dehumidifier whose water tank is full, which stops it until it is
+     *  emptied. Absent on a unit that does not say. */
+    tankFull: z.boolean().optional()
 });
 
 export type AirSettings = z.infer<typeof airSettingsSchema>;
@@ -268,7 +282,7 @@ const PM25_BANDS: readonly (readonly [number, AirQualityLevel])[] = [
 
 /**
  * Philips' Indoor Allergen Index bands, for a unit that reports the index and
- * no PM2.5: 1-3 Good, 4-6 Fair, 7-9 Poor, 10-12 Very poor - the four colours of
+ * no PM2.5: 1-3 Good, 4-6 Fair, 7-9 Poor, 10-12 Very poor - the four colors of
  * the air-quality light in Philips' own manuals (Series 1000 AC1711: blue,
  * blue-purple, purple-red, red). Its scale has no Moderate and no Extremely
  * poor, so those are never said from it.
@@ -289,8 +303,8 @@ function banded(
 }
 
 /**
- * Philips' gas level, for a unit with a gas (VOC and odour) sensor: L1 Good, L2
- * Fair, L3 Poor, L4 Very poor - the four colours of the air-quality light in
+ * Philips' gas level, for a unit with a gas (VOC and odor) sensor: L1 Good, L2
+ * Fair, L3 Poor, L4 Very poor - the four colors of the air-quality light in
  * the PureProtect Pro 4200 manual (AC4220/AC4221: blue, blue-purple,
  * purple-red, red). Like the allergen index, its scale has no Moderate and no
  * Extremely poor.

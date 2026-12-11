@@ -1,5 +1,5 @@
 /*
- * The popup, in Polaris's own colours.
+ * The popup, in Polaris's own colors.
  *
  * The values are copied from `packages/ui/src/styles/tokens.css` rather than
  * imported, and that is the whole trick here: pulling the design system in would
@@ -11,7 +11,7 @@
  * arrives through `prefers-color-scheme` because a popup has no theme switcher
  * of its own to read.
  *
- * Colours are HSL channels, as in the dashboard, so a fill can be composed with
+ * Colors are HSL channels, as in the dashboard, so a fill can be composed with
  * an alpha - `hsl(var(--danger) / 0.14)` - instead of a second hard-coded value
  * drifting away from the first.
  */
@@ -37,7 +37,7 @@
     --primary: 258 82% 62%;
     --primary-foreground: 0 0% 100%;
 
-    /* A status is four parts, as in the tokens file: the bare colour for an icon
+    /* A status is four parts, as in the tokens file: the bare color for an icon
        or a ring, `ink` for text on the panel, and `solid` with its `foreground`
        for a filled button. Text is never drawn in one of them over another. */
     --danger: 356 68% 57%;
@@ -89,6 +89,14 @@
     box-sizing: border-box;
 }
 
+/* Form controls take the popup's type, never the browser's own default for them. */
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
+
 body {
     margin: 0;
     width: 360px;
@@ -135,9 +143,9 @@ main {
 }
 
 /*
- * The scrollbar, in the popup's own colours.
+ * The scrollbar, in the popup's own colors.
  *
- * Left to the browser it was the operating system's: a wide grey trough against
+ * Left to the browser it was the operating system's: a wide gray trough against
  * a dark panel, which is the one part of this that looked like it belonged to
  * something else. The thumb is drawn with a border in the panel's own background
  * rather than with padding, which is the only way to inset it in WebKit.
@@ -199,6 +207,25 @@ h2 {
     font-size: 12px;
 }
 
+/* What the address field's live check says: waiting, a Polaris, or not one. */
+.check {
+    margin: 8px 16px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.check.wait {
+    color: hsl(var(--muted-foreground));
+}
+
+.check.good {
+    color: hsl(var(--success));
+}
+
+.check.bad {
+    color: hsl(var(--danger-ink));
+}
+
 /* A build newer than this one: the only thing the popup says on its own. Above
    whichever screen is showing, including the locked one - being out of date is
    worth knowing before the master password, not after it. */
@@ -210,7 +237,7 @@ h2 {
 
 .notice a {
     /* The violet alone is under 4.5:1 on the dark panel, so the words keep the
-       text colour and the brand marks them as a link. */
+       text color and the brand marks them as a link. */
     color: hsl(var(--foreground));
     text-decoration-color: hsl(var(--primary));
     text-underline-offset: 2px;
@@ -226,18 +253,8 @@ input {
     font: inherit;
 }
 
-select {
-    padding: 4px 6px;
-    border: 1px solid hsl(var(--border));
-    border-radius: var(--radius);
-    background: hsl(var(--field));
-    color: inherit;
-    font: inherit;
-    font-size: 12px;
-}
-
 input:focus-visible,
-select:focus-visible,
+.picker-list:focus-visible,
 button:focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 1px;
@@ -272,6 +289,18 @@ button.ghost:hover:not(:disabled) {
     border-color: hsl(var(--border-strong));
 }
 
+button.link {
+    flex-shrink: 0;
+    padding: 0;
+    background: transparent;
+    color: hsl(var(--foreground));
+    font-size: inherit;
+    font-weight: inherit;
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--primary));
+    text-underline-offset: 2px;
+}
+
 /*
  * The search box, which stays where it is.
  *
@@ -302,6 +331,32 @@ li {
     gap: 8px;
     padding: 8px 16px;
     border-bottom: 1px solid hsl(var(--border));
+}
+
+/* The square beside a login: the site's logo, or its letters. One size for every
+   row so the names beside them start on one edge. */
+.site-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--surface));
+    color: hsl(var(--muted-foreground));
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    user-select: none;
+}
+
+.site-logo img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
 }
 
 /*
@@ -392,6 +447,27 @@ li {
 .field.empty {
     cursor: default;
     background: transparent;
+}
+
+/* The password line and the eye that shows it, side by side. */
+.secret {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.secret.revealed .shown {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+button.icon.small {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    border-color: transparent;
 }
 
 .shown {
@@ -599,7 +675,7 @@ button.icon .copy-mark {
     gap: 4px;
 }
 
-/* A kind of character, on or off. On is the brand colour, so the set in use
+/* A kind of character, on or off. On is the brand color, so the set in use
    reads at a glance rather than by checking each box. */
 button.chip {
     padding: 3px 9px;
@@ -706,7 +782,7 @@ button.chip[aria-disabled="true"] {
  *
  * The question somebody has while looking at six digits is whether there is time
  * to type them, which is a shape rather than a number - so the arc is the answer
- * and the digit inside it is for anybody who would rather read one. The colour
+ * and the digit inside it is for anybody who would rather read one. The color
  * walks green to amber to red as that answer changes.
  */
 .ring {
@@ -755,7 +831,7 @@ button.chip[aria-disabled="true"] {
 }
 
 /* A value just copied: the copy mark becomes a check that pops in, the same
-   acknowledgement Polaris's copy buttons give. */
+   acknowledgment Polaris's copy buttons give. */
 .copy-mark.done {
     opacity: 1;
     color: hsl(var(--success));
@@ -1161,7 +1237,7 @@ button.copied {
     padding: 1px 6px;
     border-radius: 999px;
     background: hsl(var(--primary) / 0.16);
-    /* The text colour on the tint, as a pressed chip has it: violet on violet is
+    /* The text color on the tint, as a pressed chip has it: violet on violet is
        under 3:1 on the dark menu. */
     color: hsl(var(--foreground));
     font-size: 11px;
@@ -1202,8 +1278,87 @@ button.copied {
     overflow-wrap: anywhere;
 }
 
-.problem.inline {
+.add-name {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.problem.inline,
+.add-server .check {
     margin: 0;
+}
+
+/* Moving the hosts list: six buttons that wrap, and the QR or paste under them. */
+.transfer-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 10px 8px;
+    min-width: 0;
+}
+
+.transfer-body > p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.transfer-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.transfer-acts > button[aria-pressed="true"] {
+    color: hsl(var(--foreground));
+    border-color: hsl(var(--border-strong));
+    background: hsl(var(--elevated));
+}
+
+.host-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+}
+
+.host-qr svg {
+    width: 220px;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius);
+}
+
+textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background: hsl(var(--field));
+    color: inherit;
+    resize: vertical;
+    overflow-wrap: anywhere;
+}
+
+.scan-page {
+    gap: 10px;
+    padding: 16px;
+}
+
+.scan-page h1 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.scan-video {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius);
+    background: #000000;
 }
 
 button[aria-disabled="true"] {
@@ -1246,8 +1401,7 @@ button.danger {
     margin: 0;
 }
 
-/* The update line: the command, which scrolls sideways inside its own box
-   rather than widening the popup, and its copy button. */
+/* The update line: what is out, and the button that starts it. */
 .notice p {
     margin: 0 0 6px;
 }
@@ -1256,25 +1410,758 @@ button.danger {
     margin-bottom: 6px;
 }
 
-.install-line {
+/* A newer version out, said once: the words, and the cross that closes it. */
+.notice-update {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.notice-body {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.notice-dismiss {
+    flex-shrink: 0;
+    line-height: 1;
+}
+
+/* How to pin Polaris, while it is not on the toolbar: the line that says why in
+   the text color, and the steps under it in the muted one. */
+.pin-hint .pin-hint-title {
+    margin-bottom: 2px;
+    color: hsl(var(--foreground));
+    font-weight: 500;
+}
+
+/* Download, the extensions page and what changed: wraps rather than widening. */
+.notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-bottom: 6px;
+}
+
+.notice a.notice-download {
+    padding: 4px 10px;
+    border-radius: var(--radius);
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    font-weight: 500;
+    text-decoration: none;
+}
+
+/* The steps again, under the version line, once the notice was dismissed. */
+.version-steps {
+    border-top: 1px solid hsl(var(--border));
+    border-bottom: 0;
+}
+
+/* Which version this is, and whether a newer one is out, at the foot of every
+   screen. Wraps rather than widening the popup. */
+.version-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    margin: 0;
+    padding: 8px 16px;
+    border-top: 1px solid hsl(var(--border));
+    color: hsl(var(--muted-foreground));
+    font-size: 11px;
+}
+
+.version-check {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    min-width: 0;
+}
+
+.version-check button {
+    padding: 0 6px;
+    font-size: inherit;
+}
+
+.version-line a {
+    color: hsl(var(--foreground));
+    text-decoration-color: hsl(var(--primary));
+    text-underline-offset: 2px;
+}
+
+/* The popup's own dropdown (picker.tsx), styled as the field it replaced. */
+.picker {
+    position: relative;
+    min-width: 0;
+}
+
+button.picker-button {
     display: flex;
     align-items: center;
     gap: 6px;
-}
-
-.install-line code {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-x: auto;
+    max-width: 100%;
     padding: 4px 6px;
     border: 1px solid hsl(var(--border));
-    border-radius: var(--radius);
     background: hsl(var(--field));
-    font-family: var(--font-mono);
-    font-size: 11px;
-    white-space: pre;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 400;
 }
 
-.install-line button.icon {
+.picker-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.picker-list {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 20;
+    min-width: 100%;
+    max-height: 200px;
+    margin: 0;
+    padding: 4px;
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid hsl(var(--border-strong));
+    border-radius: var(--radius);
+    background: hsl(var(--elevated));
+    box-shadow: 0 8px 24px hsl(0 0% 0% / 0.35);
+}
+
+.picker-list.up {
+    top: auto;
+    bottom: calc(100% + 4px);
+}
+
+.picker-list [role="option"] {
+    padding: 5px 8px;
+    border-radius: calc(var(--radius) - 2px);
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.picker-list [role="option"].active {
+    background: hsl(var(--border));
+}
+
+.picker-list [role="option"][aria-selected="true"] {
+    box-shadow: inset 2px 0 0 hsl(var(--primary));
+    font-weight: 600;
+}
+
+.picker-list [role="option"][aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Settings: the shortcuts list drawn as Polaris's account page draws it - a
+   box per group, a row per action, the keys as caps at the end. Each section is
+   a heading and a body; the body holds the popup's 16px gutter, the same as the
+   heading's, so nothing under a heading touches the popup's edge. */
+.settings {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 16px;
+}
+.settings-section {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.settings-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 0 16px;
+}
+.settings-body p,
+.settings-body .problem {
+    margin: 0;
+}
+.settings-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+/* The character-kind chips are monospace on purpose; a choice in Settings is words. */
+button.chip.choice {
+    font-family: var(--font-sans);
+}
+.sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.sheet-group {
+    min-width: 0;
+}
+.sheet-title {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+.sheet-box {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+}
+.sheet-box.skeleton {
+    height: 76px;
+    background: hsl(var(--elevated));
+}
+.sheet-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+    min-width: 0;
+    padding: 6px 12px;
+    font-size: 13px;
+    border-bottom: 1px solid hsl(var(--border));
+}
+.sheet-row:last-child {
+    border-bottom: 0;
+}
+.sheet-label {
+    display: flex;
+    flex: 1 1 140px;
+    flex-direction: column;
+    min-width: 0;
+}
+.sheet-name {
+    overflow-wrap: anywhere;
+}
+.sheet-keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+}
+.key-caps {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+}
+.key-cap {
+    display: inline-flex;
+    min-width: 20px;
+    height: 20px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5px;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    color: hsl(var(--foreground));
+    background: hsl(var(--elevated));
+    border: 1px solid hsl(var(--border-strong));
+    border-bottom-width: 2px;
+    border-radius: 4px;
+}
+.setting {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+/*
+ * The VPN screen: the state and its one action on top, the servers under it.
+ * Every name truncates on one line with the whole of it in a title: a server's
+ * name or city has no length worth trusting, and the popup has 360 pixels.
+ */
+.vpn-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 12px 16px 4px;
+    padding: 14px;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background: hsl(var(--card));
     flex: none;
+}
+
+.vpn-hero[data-state="on"] {
+    border-color: hsl(var(--success) / 0.45);
+    background: hsl(var(--success) / 0.06);
+}
+
+.vpn-status {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.vpn-status-text,
+.vpn-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.vpn-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: hsl(var(--muted-foreground));
+}
+
+.vpn-hero[data-state="on"] .vpn-state {
+    color: hsl(var(--success));
+}
+
+.vpn-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    flex: none;
+    border-radius: 999px;
+    background: hsl(var(--subtle-foreground));
+    vertical-align: middle;
+}
+
+.vpn-state .vpn-dot {
+    margin-right: 0;
+}
+
+.section-sub .vpn-dot,
+.vpn-hero[data-state="on"] .vpn-dot {
+    background: hsl(var(--success));
+}
+
+.vpn-hero[data-state="connecting"] .vpn-dot {
+    background: hsl(var(--warning));
+    animation: vpn-pulse 1.2s ease-in-out infinite;
+}
+
+.vpn-where,
+.vpn-server,
+.vpn-since,
+.vpn-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vpn-where {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+/* Off, the line is a sentence rather than a name, so it wraps instead. */
+.vpn-hero[data-state="off"] .vpn-where {
+    font-size: 13px;
+    font-weight: 400;
+    white-space: normal;
+}
+
+.vpn-shield {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: var(--radius);
+    background: hsl(var(--elevated));
+    color: hsl(var(--muted-foreground));
+}
+
+.vpn-shield svg,
+.vpn-flag.globe svg,
+.vpn-random svg,
+.vpn-expand svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.vpn-flag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 18px;
+    flex: none;
+    border-radius: 3px;
+    object-fit: cover;
+    box-shadow: 0 0 0 1px hsl(var(--border-strong));
+}
+
+.vpn-flag.large {
+    width: 40px;
+    height: 30px;
+    border-radius: 4px;
+}
+
+.vpn-flag.globe {
+    box-shadow: none;
+    color: hsl(var(--muted-foreground));
+}
+
+.section-mark.on {
+    background: hsl(var(--success) / 0.12);
+}
+
+.vpn-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.vpn-main {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 10px 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vpn-main.off {
+    background: transparent;
+    color: hsl(var(--foreground));
+    border: 1px solid hsl(var(--border-strong));
+}
+
+.vpn-main.off:hover {
+    border-color: hsl(var(--danger-ink));
+    color: hsl(var(--danger-ink));
+}
+
+.vpn-random {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    max-width: 45%;
+    padding: 8px 10px;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.vpn-change {
+    align-self: flex-start;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vpn-spinner {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    border: 2px solid hsl(var(--primary-foreground) / 0.4);
+    border-top-color: hsl(var(--primary-foreground));
+    border-radius: 999px;
+    animation: vpn-spin 0.8s linear infinite;
+}
+
+.vpn-note {
+    margin: 0;
+    color: hsl(var(--muted-foreground));
+    overflow-wrap: anywhere;
+}
+
+.vpn-error {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid hsl(var(--danger) / 0.45);
+    border-radius: var(--radius);
+    background: hsl(var(--danger) / 0.08);
+    color: hsl(var(--danger-ink));
+    overflow-wrap: anywhere;
+}
+
+/* Another extension holds the proxy: a warning, not a failure, with what fixes it. */
+.vpn-conflict {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid hsl(var(--warning) / 0.5);
+    border-radius: var(--radius);
+    background: hsl(var(--warning) / 0.08);
+    overflow-wrap: anywhere;
+}
+
+.vpn-conflict-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-self: stretch;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.vpn-conflict-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.vpn-conflict-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    object-fit: contain;
+}
+
+span.vpn-conflict-icon svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: hsl(var(--muted-foreground));
+    stroke-width: 1.6;
+}
+
+.vpn-conflict-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vpn-conflict-row button {
+    flex: none;
+}
+
+.vpn-conflict-error {
+    color: hsl(var(--danger-ink));
+}
+
+.vpn > .vpn-error {
+    margin: 12px 16px;
+}
+
+.vpn-empty {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 16px;
+    overflow-wrap: anywhere;
+}
+
+.vpn-setting {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px 16px 16px;
+    overflow-wrap: anywhere;
+}
+
+.vpn-search {
+    padding: 8px 16px 2px;
+    flex: none;
+}
+
+.vpn-country-row,
+.vpn-server-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+}
+
+.vpn-country {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 0 8px 0 0;
+}
+
+.vpn-pick {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 9px 16px;
+    border-radius: 0;
+    background: transparent;
+    color: hsl(var(--foreground));
+    font-weight: 400;
+    text-align: left;
+}
+
+.vpn-pick:hover:not([aria-disabled]),
+.vpn-pick:focus-visible {
+    background: hsl(var(--elevated));
+}
+
+.vpn-pick[aria-disabled] {
+    cursor: default;
+}
+
+.vpn-pick[aria-disabled]:not([aria-current]) .vpn-text > .vpn-name:first-child {
+    color: hsl(var(--muted-foreground));
+}
+
+.vpn-expand {
+    flex: none;
+}
+
+.vpn-cities {
+    border-top: 1px solid hsl(var(--border));
+    background: hsl(var(--surface));
+}
+
+.vpn-cities .vpn-server-row:last-child {
+    border-bottom: 0;
+}
+
+.vpn-cities .vpn-pick {
+    padding-left: 50px;
+}
+
+.vpn-reason {
+    overflow-wrap: anywhere;
+}
+
+.badge.muted {
+    background: hsl(var(--elevated));
+    color: hsl(var(--muted-foreground));
+}
+
+.vpn-bone {
+    display: block;
+    border-radius: 4px;
+    background: hsl(var(--elevated));
+    animation: vpn-pulse 1.4s ease-in-out infinite;
+}
+
+.vpn-bone.flag {
+    width: 40px;
+    height: 30px;
+    flex: none;
+}
+
+.vpn-bone.flag-small {
+    width: 24px;
+    height: 18px;
+    flex: none;
+}
+
+.vpn-bone.line {
+    width: 60%;
+    height: 10px;
+    margin: 3px 0;
+}
+
+.vpn-bone.short {
+    width: 35%;
+}
+
+.vpn-bone.button {
+    height: 38px;
+    border-radius: var(--radius);
+}
+
+.vpn-bone.field {
+    height: 36px;
+    border-radius: var(--radius);
+}
+
+.vpn-bone-row {
+    gap: 10px;
+    padding: 10px 16px;
+    border-bottom: 1px solid hsl(var(--border));
+}
+
+@keyframes vpn-pulse {
+    50% {
+        opacity: 0.45;
+    }
+}
+
+@keyframes vpn-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vpn-bone,
+    .vpn-spinner,
+    .vpn-hero[data-state="connecting"] .vpn-dot {
+        animation: none;
+    }
+}
+
+/* The server in use has a domain now: a line and the button that moves it there. */
+.domain-offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 0 0 8px;
+}
+
+.domain-offer p {
+    flex: 1 1 10rem;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Polaris's tooltip for a `title` (`@polaris/ui/title-tooltips`), in place of the browser's box. */
+.polaris-tooltip {
+    position: fixed;
+    z-index: 2147483000;
+    pointer-events: none;
+    max-width: min(20rem, calc(100vw - 1rem));
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    border: 1px solid hsl(var(--border-strong));
+    border-radius: calc(var(--radius) - 2px);
+    background: hsl(var(--elevated));
+    color: hsl(var(--foreground));
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 1.35;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.18);
+}
+
+.polaris-tooltip[hidden] {
+    display: none;
 }

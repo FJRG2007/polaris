@@ -341,7 +341,7 @@ describe("what is offered", () => {
 });
 
 describe("enchantmentSetSchema", () => {
-    it("normalises ids", () => {
+    it("normalizes ids", () => {
         const parsed = enchantmentSetSchema.parse({
             enchantments: [{ id: " Sharpness ", level: 5 }]
         });

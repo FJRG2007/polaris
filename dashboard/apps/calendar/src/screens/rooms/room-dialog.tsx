@@ -22,7 +22,8 @@ import {
     Input,
     SegmentedControl,
     Textarea,
-    cn
+    cn,
+    isDirty
 } from "@polaris/ui";
 
 interface Draft {
@@ -69,9 +70,9 @@ export function RoomDialog({
     const [feature, setFeature] = useState("");
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
-    const initial = JSON.stringify(draftOf(room));
+    const initial = draftOf(room);
     const parsed = roomInputSchema.safeParse(inputOf(draft));
-    const dirty = JSON.stringify(draft) !== initial;
+    const dirty = isDirty(initial, draft);
     const issueFor = (field: string) => {
         if (parsed.success) return null;
         const issues = parsed.error.issues.filter((issue) => issue.path[0] === field);
@@ -214,7 +215,7 @@ export function RoomDialog({
                                 {draft.features.map((entry) => (
                                     <span
                                         key={entry}
-                                        className="inline-flex items-center gap-1 rounded border border-border bg-field py-0.5 pl-2 pr-0.5 text-xs"
+                                        className="inline-flex items-center gap-1 rounded border border-border bg-field py-0.5 ps-2 pe-0.5 text-xs"
                                     >
                                         {entry}
                                         <button

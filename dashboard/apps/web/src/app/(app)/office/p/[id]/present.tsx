@@ -14,7 +14,7 @@ import * as core from "@polaris/core";
 import * as deck from "@/lib/office/deck";
 import * as motion from "@/lib/office/slide-motion";
 import { ShowStage, STILL, useShowPlan, type SlideMotion } from "./show-stage";
-import { Button, cn, matchShortcut } from "@polaris/ui";
+import { Button, clearWindowControls, cn, matchShortcut, windowControlsBand } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChevronLeft, ChevronRight, Maximize, Minimize, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
@@ -208,10 +208,12 @@ export function Present({
                 if (event.button === 0) next();
             }}
             className={cn(
-                "fixed inset-0 z-50 flex touch-none select-none flex-col bg-black text-white outline-none",
+                clearWindowControls("fixed inset-0 z-50"),
+                "flex safe-p-0 touch-none select-none flex-col bg-black text-white outline-none",
                 !controls && "cursor-none"
             )}
         >
+            <div aria-hidden className={windowControlsBand("bg-black")} />
             <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
                 {ended ? (
                     <div className="flex flex-col items-center gap-2 text-center">
@@ -240,7 +242,7 @@ export function Present({
                 // a press on the slide.
                 onClick={(event) => event.stopPropagation()}
                 className={cn(
-                    "absolute bottom-3 left-3 flex items-center gap-1 rounded-lg bg-black/70 p-1 transition-opacity",
+                    "absolute bottom-3 start-3 flex items-center gap-1 rounded-lg bg-black/70 p-1 transition-opacity",
                     controls ? "opacity-100" : "pointer-events-none opacity-0"
                 )}
             >

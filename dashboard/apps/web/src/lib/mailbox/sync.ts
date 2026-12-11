@@ -37,17 +37,21 @@ import { applyRulesToMessage, filterHeaderNames } from "./rules";
 import { heldFlags } from "./pending-flags";
 import { MailAuthError } from "./credentials";
 import { addressesFrom, asJson } from "./json";
-import { recordAccountState } from "./accounts";
-import { confirmedGone, missingFromWindow, nextCursor } from "./folder-window";
+import { recordAccountAttempt, recordAccountState } from "./accounts";
+import { missingFromWindow, nextCursor } from "./folder-window";
+import { reconcileDeletions } from "./reconcile-deletions";
+import { forgetRemoved, removedFrom, withoutRemoved } from "./removed-uids";
+import { readUntilLanded } from "./settle-landing";
 import { getSetting } from "@/lib/setting-store";
 import { recordCredentialRefusal } from "./refused";
 import { recordSubscription } from "./subscriptions";
 import { fileJudgedJunk, judgeArrival } from "./spam";
+import { importingNow, isLiveArrival } from "./dymo-spam";
 import { MailUnreachableError, withImap } from "./imap";
 import { readShape, type MessageShape } from "./structure";
 import { reconcileAttachments } from "./attachment-rows";
 import { WATCHED_POLL_SECONDS, watchedReaders } from "./watch";
-import { mayTryMailbox, REFUSED_RETRY_MIN_MS } from "./refusals";
+import { failureIsNews, mayTryMailbox, REFUSED_RETRY_MIN_MS } from "./refusals";
 import type { ImapFlow, MessageAddressObject, MessageEnvelopeObject } from "imapflow";
 
 /** How many messages of a folder are held. Four hundred is roughly two years of
@@ -123,7 +127,12 @@ export async function syncAccount(
     // scheduled pass still finishes before the screen redraws.
     const running = passes().get(accountId);
     if (running) return running;
+    // Taken now rather than when the chain gets there: a folder catch-up that
+    // starts after this pass waits for the pass, and one this pass waited for
+    // in turn would be the two waiting on each other.
+    const folderRuns = folderRunsOf(accountId);
     const pass = settleOlder(accountId)
+        .then(() => Promise.allSettled(folderRuns))
         .then(() => onePass(accountId, options.force === true))
         .finally(() => passes().delete(accountId));
     passes().set(accountId, pass);
@@ -151,6 +160,17 @@ async function onePass(accountId: string, force: boolean): Promise<void> {
     // and that is worse than any amount of mail arriving late.
     if (!mayTryMailbox(account, { force })) return;
 
+    // Where the pass was when it failed, for the log line: "Socket timeout" on
+    // its own does not say whether it was the login, the folder list or one
+    // folder's fetch that the server sat on.
+    const started = Date.now();
+    let step = "connecting";
+    // Whether this pass changed anything a screen draws. Most passes change
+    // nothing - a mailbox watched every twenty seconds is mostly a mailbox where
+    // nothing arrived - and a frame announcing that sent every open tab of the
+    // person back to recount its unread mail and ask what arrived, several
+    // times a minute per tab, for an answer identical to the last one.
+    let moved = false;
     try {
         // Read before the pass rather than during it, so every folder decides
         // against the same line. Mail arriving in the meantime is newer than the
@@ -159,31 +179,40 @@ async function onePass(accountId: string, force: boolean): Promise<void> {
         // reads the edge again, settles it.
         const edge = await bodyWindowEdge(account.id);
         await withImap(account, async (client) => {
-            await syncFolders(client, account.id);
+            step = "listing folders";
+            if (await syncFolders(client, account.id)) moved = true;
             const folders = await prisma.mailFolder.findMany({
                 where: { accountId: account.id }
             });
             folders.sort((left, right) => syncRank(left.role) - syncRank(right.role));
             for (const folder of folders) {
                 if (!worthSyncing(folder)) continue;
-                await syncFolder(client, account, folder, edge);
+                step = `folder ${folder.role}`;
+                if (await syncFolder(client, account, folder, edge)) moved = true;
             }
         });
         // After the connection is closed, because this is database work and
         // holding somebody else's IMAP session open through it buys nothing.
         if (edge) await pruneBodies(account.id, edge);
         await recordAccountState(accountId, "ok");
+        // Back from refused or unreachable is news to the rail; ok again is not.
+        if (account.state !== "ok") moved = true;
     } catch (caught) {
         const auth = caught instanceof MailAuthError;
         // A refusal is said to the owner once and spaces the next try out; see
         // `refused.ts`. Anything else is a retry on the ordinary interval.
-        if (auth) await recordCredentialRefusal(accountId, caught.message);
-        // Unreachable while refused says nothing about the credential, so it
-        // stays refused: flipping to unreachable and back would announce the
-        // same refusal a second time.
-        else if (account.state === "auth") {
-            await recordCredentialRefusal(accountId, account.stateDetail);
-        } else await recordAccountState(accountId, "unreachable");
+        if (auth || failureIsNews(account)) moved = true;
+        if (auth) {
+            await recordCredentialRefusal(accountId, caught.message, {
+                grantRefused: caught.grantRefused
+            });
+        } else if (account.state === "auth") {
+            // Unreachable while refused says nothing about the credential, so it
+            // stays refused: flipping to unreachable and back would announce the
+            // same refusal a second time.
+            await recordAccountAttempt(accountId);
+        } else if (failureIsNews(account)) await recordAccountState(accountId, "unreachable");
+        else await recordAccountAttempt(accountId);
         if (!auth) {
             // The server's own words are useful once, in the log. They name hosts
             // and internal paths, so they never reach the screen.
@@ -196,6 +225,122 @@ async function onePass(accountId: string, force: boolean): Promise<void> {
             // happened. What the server said is on `detail`.
             console.warn(
                 "mail sync failed",
+                accountId,
+                `${step} after ${Math.round((Date.now() - started) / 1000)}s:`,
+                caught instanceof MailUnreachableError
+                    ? caught.detail || caught.message
+                    : caught instanceof Error
+                      ? caught.message
+                      : caught
+            );
+        }
+    }
+    if (moved) publishMail({ accountId, kind: "folders", actorId: account.userId });
+}
+
+/**
+ * One folder brought up to date now, on a connection of its own.
+ *
+ * For the inbox listener (`idle.ts`): the server has just said the folder moved,
+ * and a whole pass over every folder to find one message is what made new mail
+ * take as long as it did. It is the same `syncFolder` a pass runs, so the rules,
+ * the junk filter, the away reply and the live frame happen exactly as they
+ * would have - just sooner.
+ *
+ * Kept out of the way of a pass: it waits for one already running (which may
+ * have read this folder before the mail landed), and a pass that starts after it
+ * waits for it in turn - two sessions storing the same rows at once is how a
+ * rule runs twice. A burst of notices while it runs is one more catch-up, not
+ * one each, and none at all when a pass is queued behind it, since that pass
+ * reads the folder anyway.
+ *
+ * Never throws, and never moves the account's own state or its `lastSyncAt`:
+ * those describe whole passes, and the schedule reads them.
+ */
+export function syncFolderNow(accountId: string, folderId: string): Promise<void> {
+    const running = folderPasses().get(folderId);
+    if (running) {
+        running.again = true;
+        return running.run;
+    }
+    // Both taken now, for the reason `syncAccount` takes its own: whatever
+    // starts after this waits for it, and waiting for that in turn would be the
+    // two waiting on each other.
+    const ahead = passes().get(accountId);
+    const older = settleOlder(accountId);
+    const entry: FolderPass = { accountId, again: false, run: Promise.resolve() };
+    entry.run = (async () => {
+        if (ahead) await ahead.catch(() => undefined);
+        await older;
+        do {
+            entry.again = false;
+            await oneFolderPass(accountId, folderId);
+            // A pass that exists now was started after this one and is waiting
+            // for it, and it reads this folder too.
+        } while (entry.again && !passes().has(accountId));
+    })().finally(() => folderPasses().delete(folderId));
+    folderPasses().set(folderId, entry);
+    return entry.run;
+}
+
+interface FolderPass {
+    readonly accountId: string;
+    /** Set when the server spoke again while this one was running. */
+    again: boolean;
+    run: Promise<void>;
+}
+
+const FOLDER_PASSES = Symbol.for("polaris.mail.folder-passes");
+
+function folderPasses(): Map<string, FolderPass> {
+    const held = globalThis as { [FOLDER_PASSES]?: Map<string, FolderPass> };
+    held[FOLDER_PASSES] ??= new Map();
+    return held[FOLDER_PASSES];
+}
+
+function folderRunsOf(accountId: string): Promise<void>[] {
+    return [...folderPasses().values()]
+        .filter((entry) => entry.accountId === accountId)
+        .map((entry) => entry.run);
+}
+
+async function oneFolderPass(accountId: string, folderId: string): Promise<void> {
+    const account = await prisma.mailAccount.findUnique({
+        where: { id: accountId },
+        select: ACCOUNT_COLUMNS
+    });
+    // A refused credential is retried by the passes on their backoff, never on
+    // a notice from the server.
+    if (!account || account.state === "auth") return;
+    try {
+        await withImap(account, async (client) => {
+            await catchUpFolder(client, accountId, folderId);
+            const folder = await prisma.mailFolder.findUnique({
+                where: { id: folderId },
+                select: { path: true }
+            });
+            if (!folder) return;
+            // The rail's number is the server's own figure, which a pass reads
+            // with the folder list. One folder's worth of it, so the count beside
+            // the inbox moves with the message that arrived in it.
+            const status = await client.status(folder.path, { unseen: true });
+            if (typeof status.unseen === "number") {
+                await prisma.mailFolder.update({
+                    where: { id: folderId },
+                    data: { unread: status.unseen }
+                });
+            }
+        });
+    } catch (caught) {
+        // The same answer a pass gives a refusal, so the listener and the
+        // passes stop offering the credential together.
+        if (caught instanceof MailAuthError) {
+            await recordCredentialRefusal(accountId, caught.message, {
+                grantRefused: caught.grantRefused
+            }).catch(() => undefined);
+        } else {
+            console.warn(
+                "mail folder catch-up failed",
                 accountId,
                 caught instanceof MailUnreachableError
                     ? caught.detail || caught.message
@@ -221,9 +366,12 @@ async function onePass(accountId: string, force: boolean): Promise<void> {
  * finds its way back by the message's own header id when the message reappears
  * somewhere else.
  */
-async function syncFolders(client: ImapFlow, accountId: string): Promise<void> {
+/** Brings the folder list and its counts up to date, and says whether any of
+ *  it moved - what decides whether the pass is worth a frame to the open tabs. */
+async function syncFolders(client: ImapFlow, accountId: string): Promise<boolean> {
     const listed = await client.list({ statusQuery: { messages: true, unseen: true } });
     const seen = new Set<string>();
+    let moved = false;
 
     for (const entry of listed) {
         // A folder that cannot hold messages is a heading in somebody's tree,
@@ -237,7 +385,17 @@ async function syncFolders(client: ImapFlow, accountId: string): Promise<void> {
         );
         const existing = await prisma.mailFolder.findUnique({
             where: { accountId_path: { accountId, path: entry.path } },
-            select: { id: true, subscribed: true, roleLocked: true }
+            select: {
+                id: true,
+                subscribed: true,
+                roleLocked: true,
+                delimiter: true,
+                name: true,
+                role: true,
+                roleFlagged: true,
+                total: true,
+                unread: true
+            }
         });
         const data = {
             delimiter: entry.delimiter || "/",
@@ -250,8 +408,10 @@ async function syncFolders(client: ImapFlow, accountId: string): Promise<void> {
             unread: entry.status?.unseen ?? 0
         };
         if (existing) {
+            if (folderMoved(existing, data)) moved = true;
             await prisma.mailFolder.update({ where: { id: existing.id }, data });
         } else {
+            moved = true;
             await prisma.mailFolder.create({
                 data: {
                     accountId,
@@ -267,15 +427,48 @@ async function syncFolders(client: ImapFlow, accountId: string): Promise<void> {
         }
     }
 
-    await settleDuplicateRoles(accountId);
+    if (await settleDuplicateRoles(accountId)) moved = true;
 
     const gone = await prisma.mailFolder.findMany({
         where: { accountId, path: { notIn: [...seen] } },
         select: { id: true }
     });
     if (gone.length > 0) {
+        moved = true;
         await prisma.mailFolder.deleteMany({ where: { id: { in: gone.map((row) => row.id) } } });
     }
+    return moved;
+}
+
+/** Whether what the server just listed for a folder differs from what is held
+ *  for it. Only the fields a pass writes are compared; a role its owner locked
+ *  is not written, so it is not compared either. */
+export function folderMoved(
+    held: {
+        readonly delimiter: string;
+        readonly name: string;
+        readonly role: string;
+        readonly roleFlagged: boolean;
+        readonly total: number;
+        readonly unread: number;
+    },
+    listed: {
+        readonly delimiter: string;
+        readonly name: string;
+        readonly role?: string;
+        readonly roleFlagged?: boolean;
+        readonly total: number;
+        readonly unread: number;
+    }
+): boolean {
+    return (
+        held.delimiter !== listed.delimiter ||
+        held.name !== listed.name ||
+        held.total !== listed.total ||
+        held.unread !== listed.unread ||
+        (listed.role !== undefined && held.role !== listed.role) ||
+        (listed.roleFlagged !== undefined && held.roleFlagged !== listed.roleFlagged)
+    );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -309,7 +502,10 @@ const importantFrom = core.importantAfterSync;
 export async function catchUpFolder(
     client: ImapFlow,
     accountId: string,
-    folderId: string
+    folderId: string,
+    /** Uids a move just said it gave messages here: read again, a moment apart,
+     *  until they are stored - see `settle-landing`. */
+    arrived: readonly number[] = []
 ): Promise<void> {
     const [account, folder] = await Promise.all([
         prisma.mailAccount.findUnique({ where: { id: accountId }, select: ACCOUNT_COLUMNS }),
@@ -319,7 +515,27 @@ export async function catchUpFolder(
     // The window is read here too: this runs right after a move, on the
     // destination folder, and the message that was just filed is the newest
     // thing in it - so it is inside the window and its body comes down with it.
-    await syncFolder(client, account, folder, await bodyWindowEdge(accountId));
+    const edge = await bodyWindowEdge(accountId);
+    if (arrived.length === 0) {
+        await syncFolder(client, account, folder, edge);
+        return;
+    }
+    await readUntilLanded(arrived, async (attempt) => {
+        // Again: ask the session what it holds now, and read from the cursor
+        // the last read stored, not the one this started with.
+        if (attempt > 0) await client.noop();
+        const current =
+            attempt === 0
+                ? folder
+                : await prisma.mailFolder.findUnique({ where: { id: folderId } });
+        if (!current) return new Set(arrived);
+        await syncFolder(client, account, current, edge);
+        const stored = await prisma.mailMessage.findMany({
+            where: { folderId, uid: { in: arrived.map((uid) => BigInt(uid)) } },
+            select: { uid: true }
+        });
+        return new Set(stored.map((row) => Number(row.uid)));
+    });
 }
 
 /** How many older messages one reach for the bottom of a list brings down. */
@@ -334,8 +550,10 @@ const OLDER_BATCH = 200;
 export async function fetchOlder(accountId: string, folderId: string): Promise<boolean> {
     const running = olderRuns().get(folderId);
     if (running) return running.run;
-    const run = (passes().get(accountId) ?? Promise.resolve())
-        .catch(() => undefined)
+    const run = Promise.allSettled([
+        passes().get(accountId) ?? Promise.resolve(),
+        folderPasses().get(folderId)?.run ?? Promise.resolve()
+    ])
         .then(() => fetchOlderNow(accountId, folderId))
         .finally(() => olderRuns().delete(folderId));
     olderRuns().set(folderId, { accountId, run });
@@ -432,17 +650,48 @@ export async function reachForOlder(
     return settled.some((result) => result.status === "fulfilled" && result.value);
 }
 
+/**
+ * Whether any folder a list reads from holds less here than its server does -
+ * read from the database alone, so a list can say "there is more" without
+ * opening a connection. `reachForOlder` is what then goes and gets it.
+ */
+export async function olderOnServer(
+    accountIds: readonly string[],
+    narrow: { folderId: string | null; role: string | null }
+): Promise<boolean> {
+    if (accountIds.length === 0 || (!narrow.folderId && !narrow.role)) return false;
+    const folders = await prisma.mailFolder.findMany({
+        where: {
+            accountId: { in: [...accountIds] },
+            ...(narrow.folderId ? { id: narrow.folderId } : {}),
+            ...(narrow.role ? { role: narrow.role } : {})
+        },
+        select: { id: true, total: true }
+    });
+    if (folders.length === 0) return false;
+    const held = await prisma.mailMessage.groupBy({
+        by: ["folderId"],
+        where: { folderId: { in: folders.map((folder) => folder.id) } },
+        _count: { _all: true }
+    });
+    const counted = new Map(held.map((row) => [row.folderId, row._count._all]));
+    return folders.some(
+        (folder) =>
+            (counted.get(folder.id) ?? 0) + (unstored.get(folder.id)?.size ?? 0) < folder.total
+    );
+}
+
 async function syncFolder(
     client: ImapFlow,
     account: AccountRow,
     folder: FolderRow,
     /** Where the body window ends for this mailbox, forwarded to `warmBodies`. */
     edge: Date | null
-): Promise<void> {
+): Promise<boolean> {
     const lock = await client.getMailboxLock(folder.path, { readOnly: true });
     try {
         const mailbox = client.mailbox;
-        if (!mailbox || typeof mailbox === "boolean") return;
+        if (!mailbox || typeof mailbox === "boolean") return false;
 
         // The one thing that silently corrupts a mail cache. A server may reissue
         // uids from one after a restore, and every uid held here would then point
@@ -452,6 +701,7 @@ async function syncFolder(
         if (validityMoved) {
             await prisma.mailMessage.deleteMany({ where: { folderId: folder.id } });
             unstored.delete(folder.id);
+            forgetRemoved(folder.id);
         }
 
         const known = validityMoved ? null : folder.uidNext;
@@ -464,19 +714,31 @@ async function syncFolder(
         const arrived = known
             ? await fetchSince(client, known, extraHeaders)
             : await fetchNewest(client, mailbox.exists, extraHeaders);
-        if (arrived.length > 0) await storeMessages(client, account, folder, arrived);
+        // `known` is null on a folder's first sync and after its uids were
+        // reissued: what that stores arrived long ago, so it is never "live".
+        if (arrived.length > 0)
+            await storeMessages(client, account, folder, arrived, true, known !== null);
         const cursor = nextCursor(
             seenNext,
             arrived.map((message) => message.uid)
         );
 
         // What has arrived, and a few of whatever is still only a headline.
-        await warmBodies(client, account, folder, edge);
+        let moved = validityMoved || arrived.length > 0;
+        if ((await warmBodies(client, account, folder, edge)) > 0) moved = true;
 
         if (!validityMoved) {
-            await reconcileFlags(client, folder, mailbox.highestModseq ?? null);
-            await reconcileDeletions(client, folder);
-            await refillWindow(client, account, folder, mailbox.exists, extraHeaders, cursor);
+            const flagged = await reconcileFlags(client, folder, mailbox.highestModseq ?? null);
+            const dropped = await reconcileDeletions(client, folder);
+            const refilled = await refillWindow(
+                client,
+                account,
+                folder,
+                mailbox.exists,
+                extraHeaders,
+                cursor
+            );
+            if (flagged + dropped + refilled > 0) moved = true;
         }
 
         await prisma.mailFolder.update({
@@ -489,6 +751,7 @@ async function syncFolder(
                 lastSyncAt: new Date()
             }
         });
+        return moved;
     } finally {
         lock.release();
     }
@@ -519,13 +782,16 @@ const QUERY = {
         "list-id",
         "list-unsubscribe",
         "list-unsubscribe-post",
+        // Where a reply to all goes on a mailing list - see `answer-headers`.
+        "list-post",
+        "mail-followup-to",
         "disposition-notification-to",
         "return-receipt-to",
         "authentication-results",
         "auto-submitted",
         "precedence",
         // What a forward stamps on its copy. Fetched because it is the only way
-        // a message that has been round once can be recognised on the way back
+        // a message that has been round once can be recognized on the way back
         // in - without it the loop guard in `rules.ts` reads a header nothing
         // ever stored, and two mailboxes pointed at each other fill both
         // servers overnight.
@@ -628,13 +894,31 @@ async function storeMessages(
     fetched: readonly Fetched[],
     /** False for mail put back into the window (`refillWindow`): it is not
      *  arriving, so no rule, junk filter or away reply may act on it. */
-    arrivals = true
+    arrivals = true,
+    /** True only when the folder already had a cursor before this pass, so
+     *  what it stores is mail that arrived since (see `isLiveArrival`). */
+    hadCursor = false
 ): Promise<number> {
+    // A uid Polaris moved or deleted out of this folder while the pass was
+    // reading it is gone for good - uids are never reused - however stale this
+    // session's view of the folder is. See `removed-uids`.
+    fetched = withoutRemoved(folder.id, fetched);
+    if (fetched.length === 0) return 0;
     const snippets = await fetchSnippets(client, fetched);
     /** What the junk filter said to file, gathered rather than acted on one at a
      *  time: filing opens a connection, and this function is already inside one. */
     const judged: string[] = [];
     let stored = 0;
+    /** Asked once a page: nobody listening is the common case, and costs one read. */
+    const toAutomations =
+        arrivals &&
+        folder.role === "inbox" &&
+        // Loaded when it runs: the automations engine pulls in session and auth.
+        (await import("@/lib/automations/app-events")
+            .then(({ anyListening }) => anyListening("mail.received"))
+            .catch(() => false));
+    /** When each of these went into the trash, for the auto-empty. */
+    const trashedAt = folder.role === "trash" ? await trashMoments(account.id, fetched) : null;
 
     for (const message of fetched) {
         const envelope = message.envelope;
@@ -700,6 +984,7 @@ async function storeMessages(
                 // put an accent, and a resync is the one moment the good line
                 // can replace it for good.
                 snippet,
+                reaction: message.structure.reaction ? core.mailReactionFrom(snippet) : "",
                 category,
                 categoryVersion: core.MAIL_CATEGORY_VERSION
             },
@@ -718,6 +1003,7 @@ async function storeMessages(
                 ccJson: asJson(cc),
                 replyToJson: asJson(addresses(envelope?.replyTo)),
                 snippet,
+                reaction: message.structure.reaction ? core.mailReactionFrom(snippet) : "",
                 category,
                 categoryVersion: core.MAIL_CATEGORY_VERSION,
                 sentAt,
@@ -729,10 +1015,11 @@ async function storeMessages(
                 draft: message.flags.has("\\Draft"),
                 deleted: message.flags.has("\\Deleted"),
                 important: message.flags.has(IMPORTANT),
+                ...(trashedAt ? { trashedAt: trashedAt.get(shape.messageId) ?? new Date() } : {}),
                 hasAttachments: message.structure.hasAttachments,
                 wantsReceipt: Boolean(
                     message.headers["disposition-notification-to"] ??
-                        message.headers["return-receipt-to"]
+                    message.headers["return-receipt-to"]
                 ),
                 headers: message.headers,
                 attachments: {
@@ -769,7 +1056,14 @@ async function storeMessages(
                 });
             }
             if (folder.role === "inbox") {
-                await applyRulesToMessage(account.id, row.id);
+                const filtered = await applyRulesToMessage(
+                    account.id,
+                    row.id,
+                    snippets.get(message.uid) ?? ""
+                );
+                // A filter that said "never send this to spam" is the owner's
+                // word on it, so the junk filter does not get a second one.
+                const neverSpam = filtered.actions.some((step) => step.kind === "never-spam");
                 // After the rules and before the away reply. After, because a
                 // rule is a decision its owner made and a second opinion about
                 // it would at best agree - and a message a rule has already
@@ -779,14 +1073,36 @@ async function storeMessages(
                 // With the part that was already read for the preview: the
                 // filter's links and its account wording are in the body, and a
                 // row has no body until somebody opens the message.
-                if (await judgeArrival(account.id, row.id, snippets.get(message.uid) ?? ""))
+                const live = isLiveArrival({
+                    hadCursor,
+                    seen: message.flags.has("\\Seen"),
+                    receivedAt: message.internalDate ?? null,
+                    importing: importingNow(account.id)
+                });
+                if (
+                    !neverSpam &&
+                    (await judgeArrival(account.id, row.id, snippets.get(message.uid) ?? "", live))
+                )
                     judged.push(row.id);
                 // The away reply reads the folder itself, so a message about to
                 // be filed as junk is still in the inbox here - it is filed at
                 // the end of the pass. Answering junk with an out-of-office is
                 // how a mailbox confirms to a sender that the address is real,
                 // so the two are ordered rather than left to chance.
-                else await replyIfAway(account.id, row.id);
+                else {
+                    await replyIfAway(account.id, row.id);
+                    // Junk starts no automation, for the reason it gets no away reply.
+                    if (toAutomations)
+                        await (
+                            await import("@/lib/automations/mail-events")
+                        ).announceMail({
+                            messageId: row.id,
+                            account,
+                            from,
+                            subject: shape.subject,
+                            snippet
+                        });
+                }
             }
         }
     }
@@ -822,10 +1138,43 @@ const TEXT_PREVIEW_BYTES = 4096;
  * An HTML part does not start with its words: it starts with a `<head>`, and a
  * marketing template's head is a stylesheet. One lender's approval notice has
  * 13.6 KB of it before `<body>`, so the 4 KB slice a plain part gets was all
- * CSS, the preview came out empty, and with no preview the categoriser had only
+ * CSS, the preview came out empty, and with no preview the categorizer had only
  * the subject to go on. Only messages whose plain part was silent pay for this.
  */
 const HTML_PREVIEW_BYTES = 65536;
+
+/** How old a trash note may be and still date the row it belongs to. */
+const TRASH_NOTE_TRUST_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When each of these messages entered the trash, by Message-Id: the note a move
+ * into the trash wrote (`MailTrashOrigin`) where there is one. A message put in
+ * the trash by another client has none and counts from the moment it is first
+ * seen here, the direction in which the auto-empty waits rather than destroys.
+ *
+ * A note is believed only while it is young. The row normally lands seconds
+ * after the move; an old note can belong to an earlier trip to the trash - put
+ * back from a phone, which leaves the note behind, and binned again weeks later
+ * - and dating the new trip from the old one would destroy it early.
+ */
+async function trashMoments(
+    accountId: string,
+    fetched: readonly Fetched[]
+): Promise<Map<string, Date>> {
+    const ids = [
+        ...new Set(fetched.map((message) => core.bareMessageId(message.envelope?.messageId ?? "")))
+    ].filter(Boolean);
+    if (ids.length === 0) return new Map();
+    const notes = await prisma.mailTrashOrigin.findMany({
+        where: {
+            accountId,
+            messageId: { in: ids },
+            at: { gte: new Date(Date.now() - TRASH_NOTE_TRUST_MS) }
+        },
+        select: { messageId: true, at: true }
+    });
+    return new Map(notes.map((note) => [note.messageId, note.at]));
+}
 
 /** The first few kilobytes of each message's text part, for the line under the
  *  subject. A message with no text part gets none, which is what a picture-only
@@ -1019,8 +1368,8 @@ async function warmBodies(
     /** The oldest message worth holding whole, or null while the whole mailbox
      *  fits inside the window. */
     edge: Date | null
-): Promise<void> {
-    if (!BODY_ROLES.has(folder.role)) return;
+): Promise<number> {
+    if (!BODY_ROLES.has(folder.role)) return 0;
     const waiting = await prisma.mailMessage.findMany({
         where: {
             folderId: folder.id,
@@ -1045,7 +1394,7 @@ async function warmBodies(
             headers: true
         }
     });
-    if (waiting.length === 0) return;
+    if (waiting.length === 0) return 0;
 
     const uids = waiting.map((message) => Number(message.uid));
     const owners: BodyOwner[] = [];
@@ -1060,9 +1409,10 @@ async function warmBodies(
     } catch {
         // A server that will not describe these messages will be asked again on
         // the next pass, and they open the old way in the meantime.
-        return;
+        return 0;
     }
-    if (owners.length === 0) return;
+    if (owners.length === 0) return 0;
+    let warmed = 0;
 
     const text = new Map<number, string>();
     const html = new Map<number, string>();
@@ -1086,6 +1436,7 @@ async function warmBodies(
             where: { id: message.id },
             data: { bodyText: body.text, bodyHtml: body.html }
         });
+        warmed += 1;
         // The one moment a message's footer can be read - the same registration
         // opening one used to do, now that opening one usually finds the body
         // already here. Plenty of mail that is unmistakably a mailing list
@@ -1101,6 +1452,7 @@ async function warmBodies(
             counts: false
         }).catch(() => undefined);
     }
+    return warmed;
 }
 
 /**
@@ -1223,6 +1575,29 @@ async function threadFor(accountId: string, envelope: core.MailEnvelope): Promis
     return created.id;
 }
 
+/** The largest number the size column holds. Nothing real reaches it; a
+ *  conversation that did would otherwise fail the whole recount. */
+const MAX_THREAD_SIZE = 2_147_483_647;
+
+/** How many conversations one recount reads in each of its two halves. */
+const REFRESH_BATCH = 500;
+
+/** What a recount reads of a conversation and may rewrite. */
+const THREAD_SUMMARY = {
+    id: true,
+    subject: true,
+    participants: true,
+    messageCount: true,
+    unreadCount: true,
+    starred: true,
+    important: true,
+    hasAttachments: true,
+    size: true,
+    snippet: true,
+    firstMessageAt: true,
+    lastMessageAt: true
+} as const;
+
 /**
  * Bring every conversation's summary back in line with the messages in it.
  *
@@ -1231,71 +1606,168 @@ async function threadFor(accountId: string, envelope: core.MailEnvelope): Promis
  * and a list of fifty conversations would otherwise be fifty aggregate queries.
  * Run once at the end of a page rather than per message, so a page of thirty
  * replies to one conversation costs one recount.
+ *
+ * Two halves: the newest conversations by what they hold, and every other one
+ * whose counts or newest date no longer match its messages (`driftedThreadIds`).
+ * The first half alone missed the case that matters most - a reply arriving in a
+ * conversation older than the newest five hundred. Its row still held the old
+ * date, so it was never among the newest, so it was never recounted: the inbox
+ * counted the unread message while the list drew the conversation as read, weeks
+ * down the page, and Mail said "Inbox 1" over a list with nothing new in it.
  */
-/** The largest number the size column holds. Nothing real reaches it; a
- *  conversation that did would otherwise fail the whole recount. */
-const MAX_THREAD_SIZE = 2_147_483_647;
-
 export async function refreshThreads(accountId: string): Promise<void> {
-    const stale = await prisma.mailThread.findMany({
+    // A handful of reads and the writes that change something, rather than a
+    // read and a write per conversation: this runs after every page a sync
+    // stores, and one at a time it was a thousand round trips for a mailbox of
+    // five hundred conversations, nearly all of them rewriting what they held.
+    const newest = await prisma.mailThread.findMany({
         where: { accountId },
-        select: { id: true },
+        select: THREAD_SUMMARY,
         orderBy: { lastMessageAt: "desc" },
-        take: 500
+        take: REFRESH_BATCH
     });
-    for (const thread of stale) {
-        const messages = await prisma.mailMessage.findMany({
-            where: { threadId: thread.id },
-            select: {
-                seen: true,
-                flagged: true,
-                important: true,
-                sentAt: true,
-                snippet: true,
-                subject: true,
-                fromJson: true,
-                toJson: true,
-                hasAttachments: true,
-                size: true
-            },
-            orderBy: { sentAt: "asc" }
-        });
-        if (messages.length === 0) {
-            await prisma.mailThread.delete({ where: { id: thread.id } }).catch(() => undefined);
-            continue;
-        }
+    if (newest.length === 0) return;
+    // Fewer than a batch is every conversation the mailbox has: nothing is left
+    // outside the first half to drift.
+    const drifted =
+        newest.length < REFRESH_BATCH
+            ? []
+            : await driftedThreadIds(accountId, new Set(newest.map((thread) => thread.id)));
+    const threads =
+        drifted.length === 0
+            ? newest
+            : [
+                  ...newest,
+                  ...(await prisma.mailThread.findMany({
+                      where: { id: { in: drifted } },
+                      select: THREAD_SUMMARY
+                  }))
+              ];
+    const rows = await prisma.mailMessage.findMany({
+        where: { threadId: { in: threads.map((thread) => thread.id) } },
+        select: {
+            threadId: true,
+            seen: true,
+            flagged: true,
+            important: true,
+            sentAt: true,
+            snippet: true,
+            subject: true,
+            fromJson: true,
+            toJson: true,
+            hasAttachments: true,
+            size: true
+        },
+        orderBy: { sentAt: "asc" }
+    });
+    const byThread = new Map<string, typeof rows>();
+    for (const row of rows) {
+        if (!row.threadId) continue;
+        const list = byThread.get(row.threadId) ?? [];
+        list.push(row);
+        byThread.set(row.threadId, list);
+    }
+
+    const empty: string[] = [];
+    for (const thread of threads) {
+        const messages = byThread.get(thread.id) ?? [];
         const newest = messages.at(-1);
         const oldest = messages[0];
-        if (!newest || !oldest) continue;
+        if (!newest || !oldest) {
+            empty.push(thread.id);
+            continue;
+        }
         const participants = core.dedupeAddresses(
             messages.flatMap((message) => [
                 ...addressesFrom(message.fromJson),
                 ...addressesFrom(message.toJson)
             ])
         );
+        const next = {
+            subject: oldest.subject,
+            messageCount: messages.length,
+            unreadCount: messages.filter((message) => !message.seen).length,
+            starred: messages.some((message) => message.flagged),
+            important: messages.some((message) => message.important),
+            hasAttachments: messages.some((message) => message.hasAttachments),
+            // What the server said each message weighs, added up. A message
+            // whose size the server never gave counts as nothing, which is
+            // the honest answer: nought is what is known about it.
+            size: Math.min(
+                messages.reduce((total, message) => total + message.size, 0),
+                MAX_THREAD_SIZE
+            ),
+            snippet: newest.snippet,
+            firstMessageAt: oldest.sentAt,
+            lastMessageAt: newest.sentAt
+        };
+        const unchanged =
+            JSON.stringify(thread.participants) === JSON.stringify(participants) &&
+            (Object.keys(next) as (keyof typeof next)[]).every((key) => {
+                const before = thread[key];
+                const after = next[key];
+                return before instanceof Date && after instanceof Date
+                    ? before.getTime() === after.getTime()
+                    : before === after;
+            });
+        if (unchanged) continue;
         await prisma.mailThread.update({
             where: { id: thread.id },
-            data: {
-                subject: oldest.subject,
-                participants: asJson(participants),
-                messageCount: messages.length,
-                unreadCount: messages.filter((message) => !message.seen).length,
-                starred: messages.some((message) => message.flagged),
-                important: messages.some((message) => message.important),
-                hasAttachments: messages.some((message) => message.hasAttachments),
-                // What the server said each message weighs, added up. A message
-                // whose size the server never gave counts as nothing, which is
-                // the honest answer: nought is what is known about it.
-                size: Math.min(
-                    messages.reduce((total, message) => total + message.size, 0),
-                    MAX_THREAD_SIZE
-                ),
-                snippet: newest.snippet,
-                firstMessageAt: oldest.sentAt,
-                lastMessageAt: newest.sentAt
-            }
+            data: { ...next, participants: asJson(participants) }
         });
     }
+    if (empty.length > 0)
+        await prisma.mailThread.deleteMany({ where: { id: { in: empty } } }).catch(() => undefined);
+}
+
+/**
+ * The conversations outside `skip` whose held counts or newest date disagree
+ * with the messages actually in them, newest first and at most one batch, so a
+ * mailbox with a long backlog of them converges over a few passes instead of
+ * reading every message it holds in one.
+ *
+ * Three aggregate reads, each one row per conversation: what the row says, how
+ * many messages and the newest of them, and how many are unread. A conversation
+ * no message points at any more is drifted too, and the recount deletes it.
+ */
+async function driftedThreadIds(accountId: string, skip: ReadonlySet<string>): Promise<string[]> {
+    const held = await prisma.mailThread.findMany({
+        where: { accountId },
+        select: { id: true, messageCount: true, unreadCount: true, lastMessageAt: true }
+    });
+    const others = held.filter((thread) => !skip.has(thread.id));
+    if (others.length === 0) return [];
+    const totals = await prisma.mailMessage.groupBy({
+        by: ["threadId"],
+        where: { accountId },
+        _count: { _all: true },
+        _max: { sentAt: true }
+    });
+    const unread = await prisma.mailMessage.groupBy({
+        by: ["threadId"],
+        where: { accountId, seen: false },
+        _count: { _all: true }
+    });
+    const totalOf = new Map(totals.map((row) => [row.threadId, row]));
+    const unreadOf = new Map(unread.map((row) => [row.threadId, row._count._all]));
+
+    const drifted: { id: string; at: number }[] = [];
+    for (const thread of others) {
+        const total = totalOf.get(thread.id);
+        const at = total?._max.sentAt?.getTime() ?? 0;
+        if (
+            !total ||
+            total._count._all !== thread.messageCount ||
+            (unreadOf.get(thread.id) ?? 0) !== thread.unreadCount ||
+            at !== thread.lastMessageAt.getTime()
+        ) {
+            drifted.push({ id: thread.id, at });
+        }
+    }
+    return drifted
+        .sort((left, right) => right.at - left.at)
+        .slice(0, REFRESH_BATCH)
+        .map((thread) => thread.id);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1314,7 +1786,7 @@ export async function reconcileFlags(
     client: ImapFlow,
     folder: FolderRow,
     highestModseq: bigint | null
-): Promise<void> {
+): Promise<number> {
     const held = await prisma.mailMessage.findMany({
         where: { folderId: folder.id },
         select: {
@@ -1328,7 +1800,7 @@ export async function reconcileFlags(
         orderBy: { uid: "desc" },
         take: WINDOW
     });
-    if (held.length === 0) return;
+    if (held.length === 0) return 0;
 
     const changed = new Map<number, Set<string>>();
     const uids = held.map((row) => Number(row.uid));
@@ -1348,13 +1820,14 @@ export async function reconcileFlags(
             changed.set(message.uid, message.flags ?? new Set<string>());
         }
     } catch {
-        return;
+        return 0;
     }
 
     // Seen on any message here, the keyword is the folder saying it keeps them.
     const keywords = folder.keywords || [...changed.values()].some((flags) => flags.has(IMPORTANT));
     if (keywords && !folder.keywords) await learnKeywords(folder.id);
 
+    let updated = 0;
     for (const row of held) {
         const flags = changed.get(Number(row.uid));
         if (!flags) continue;
@@ -1378,61 +1851,14 @@ export async function reconcileFlags(
             where: { id: row.id },
             data: { seen, flagged, answered, important }
         });
+        updated += 1;
     }
+    return updated;
 }
 
 /** Remember that a folder keeps keywords, so the next pass believes its silence. */
 async function learnKeywords(folderId: string): Promise<void> {
     await prisma.mailFolder.update({ where: { id: folderId }, data: { keywords: true } });
-}
-
-/**
- * Messages that are no longer there.
- *
- * A uid search over the folder is one command and answers with numbers only, so
- * it is cheap enough to run every pass. Without it a message deleted from a
- * phone stays in this list for ever, which is the single most common complaint
- * about a mail client that caches.
- */
-async function reconcileDeletions(client: ImapFlow, folder: FolderRow): Promise<void> {
-    const held = await prisma.mailMessage.findMany({
-        where: { folderId: folder.id },
-        select: { id: true, uid: true },
-        orderBy: { uid: "desc" },
-        take: WINDOW
-    });
-    if (held.length === 0) return;
-
-    const first = held[0];
-    if (!first) return;
-    const lowest = held.reduce((low, row) => (row.uid < low ? row.uid : low), first.uid);
-    let present: number[] | false;
-    try {
-        present = await client.search({ uid: `${lowest}:*` }, { uid: true });
-    } catch {
-        return;
-    }
-    if (present === false) return;
-    const alive = new Set(present);
-    const candidates = held.filter((row) => !alive.has(Number(row.uid)));
-    if (candidates.length === 0) return;
-
-    // A second opinion before anything is dropped: a fetch of exactly those
-    // uids, a different command from the search. A search answered short would
-    // otherwise empty the cache, and a dropped row is behind the cursor - no
-    // later pass fetches it again.
-    const stillThere = new Set<number>();
-    try {
-        const uids = candidates.map((row) => Number(row.uid)).join(",");
-        for await (const message of client.fetch(uids, { uid: true }, { uid: true })) {
-            stillThere.add(message.uid);
-        }
-    } catch {
-        return;
-    }
-    const gone = confirmedGone(candidates, stillThere).map((row) => row.id);
-    if (gone.length === 0) return;
-    await prisma.mailMessage.deleteMany({ where: { id: { in: gone } } });
 }
 
 /**
@@ -1455,8 +1881,8 @@ async function refillWindow(
     /** Where the arrivals pass reads from next: nothing at or past it is put
      *  back here, because it has not arrived yet. */
     cursor: number
-): Promise<void> {
-    if (exists === 0) return;
+): Promise<number> {
+    if (exists === 0) return 0;
     const from = Math.max(1, exists - WINDOW + 1);
     const listed: number[] = [];
     try {
@@ -1464,9 +1890,9 @@ async function refillWindow(
             listed.push(message.uid);
         }
     } catch {
-        return;
+        return 0;
     }
-    if (listed.length === 0) return;
+    if (listed.length === 0) return 0;
     const lowest = listed.reduce((low, uid) => (uid < low ? uid : low), listed[0] ?? 0);
     const held = await prisma.mailMessage.findMany({
         where: { folderId: folder.id, uid: { gte: BigInt(lowest) } },
@@ -1475,11 +1901,17 @@ async function refillWindow(
     const listedSet = new Set(listed);
     const skipped = [...(unstored.get(folder.id) ?? [])].filter((uid) => listedSet.has(uid));
     unstored.set(folder.id, new Set(skipped));
-    const known = new Set([...held.map((row) => Number(row.uid)), ...skipped]);
+    const known = new Set([
+        ...held.map((row) => Number(row.uid)),
+        ...skipped,
+        // Listed only because this session has not been told they left.
+        ...removedFrom(folder.id)
+    ]);
     const missing = missingFromWindow(listed, known, WINDOW, cursor);
-    if (missing.length === 0) return;
+    if (missing.length === 0) return 0;
     const fetched = await collect(client, missing.join(","), { uid: true }, extraHeaders);
-    if (fetched.length > 0) await storeMessages(client, account, folder, fetched, false);
+    if (fetched.length === 0) return 0;
+    return storeMessages(client, account, folder, fetched, false);
 }
 
 /**
@@ -1506,8 +1938,10 @@ export async function accountsToSync(): Promise<string[]> {
             userId: true,
             pollSeconds: true,
             state: true,
+            auth: true,
             lastSyncAt: true,
             lastOkAt: true,
+            refusedSince: true,
             createdAt: true
         },
         orderBy: { lastSyncAt: { sort: "asc", nulls: "first" } },
@@ -1546,7 +1980,7 @@ export async function accountsToSync(): Promise<string[]> {
  * ordinary folder it is - it exists on the server, and hiding it would be
  * pretending otherwise - and a role somebody chose themselves is never touched.
  */
-async function settleDuplicateRoles(accountId: string): Promise<void> {
+async function settleDuplicateRoles(accountId: string): Promise<boolean> {
     const rows = await prisma.mailFolder.findMany({
         where: { accountId, role: { not: "none" }, roleLocked: false },
         select: { id: true, role: true, roleFlagged: true }
@@ -1555,6 +1989,7 @@ async function settleDuplicateRoles(accountId: string): Promise<void> {
     const losing = rows
         .filter((row) => !row.roleFlagged && flagged.has(row.role))
         .map((row) => row.id);
-    if (losing.length === 0) return;
+    if (losing.length === 0) return false;
     await prisma.mailFolder.updateMany({ where: { id: { in: losing } }, data: { role: "none" } });
+    return true;
 }

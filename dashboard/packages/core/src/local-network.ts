@@ -1,7 +1,7 @@
 /**
  * Telling "the same network as Polaris" from "somewhere on the internet".
  *
- * It matters because of what a wrong answer costs. A server standing two metres
+ * It matters because of what a wrong answer costs. A server standing two meters
  * away, on the same switch, can be reached through its public name - out to the
  * router, back in through the port forward, and every byte of a file transfer
  * makes that trip twice. It works, so nothing looks wrong; it is simply slower
@@ -22,6 +22,46 @@
  * stops being the same question as "is it near me" and the prefix comparison
  * that works here would be wrong there.
  */
+
+import { parseMac, sameMac } from "./mac-address.js";
+
+/** A thing's place on this network, as far as anybody can tell. */
+export interface LanDetails {
+    readonly address: string | null;
+    readonly mac: string | null;
+}
+
+/** A stored host without the scheme, port or path somebody may have kept on it. */
+function bareHost(stored: string): string {
+    const host = stored.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/[/?#].*$/, "");
+    const bracketed = /^\[([^\]]*)\](?::\d+)?$/.exec(host);
+    if (bracketed) return bracketed[1] ?? "";
+    return host.split(":").length === 2 ? host.replace(/:\d+$/, "") : host;
+}
+
+/**
+ * What a stored address says, against the host's neighbor table. A field may
+ * hold a MAC instead of an address, which is then looked up the other way round.
+ * Only a local address has a hardware address worth showing: the table's entry
+ * for anything else is the router's. Null when nothing is stored.
+ */
+export function lanDetails(
+    stored: string | null | undefined,
+    table: ReadonlyMap<string, string>,
+    knownMac: string | null = null
+): LanDetails | null {
+    const value = stored?.trim();
+    if (!value) return null;
+    const given = parseMac(value);
+    if (given) {
+        const found = [...table].find(([, mac]) => sameMac(mac, given));
+        return { address: found?.[0] ?? null, mac: given };
+    }
+    const address = bareHost(value);
+    if (!address) return null;
+    const mac = isLocalAddress(address) ? parseMac(table.get(address) ?? knownMac) : null;
+    return { address, mac };
+}
 
 /** Whether an address is in one of the three ranges a home or office network is
  *  built out of. */

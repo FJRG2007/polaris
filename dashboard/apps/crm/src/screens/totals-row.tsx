@@ -7,6 +7,7 @@
  */
 
 import { useCrmT } from "./i18n";
+import { fieldLabel } from "./custom-fields";
 import { Check } from "lucide-react";
 import type { Total } from "../lib/totals";
 import { hostUi } from "@polaris/app-host/client";
@@ -27,23 +28,26 @@ import {
 export function totalText(
     field: FieldDef,
     total: Total,
-    format: DisplayFormat,
-    locale: string
+    format: DisplayFormat
 ): string {
     if (total.aggregate === "earliest" || total.aggregate === "latest") {
         if (!total.date) return "";
         return field.kind === "date" ? formatDay(total.date, format) : format.dateTime(total.date);
     }
     if (total.money) {
-        return total.money.map((money) => formatMoney(money, locale)).join(" + ");
+        return total.money.map((money) => formatMoney(money, format.numberLocale)).join(" + ");
     }
     if (total.value === null) return "";
     if (total.aggregate === "percentEmpty" || total.aggregate === "percentNotEmpty") {
         return `${format.number(Math.round(total.value * 10) / 10)}%`;
     }
-    const shown = format.number(
-        total.aggregate === "avg" ? Math.round(total.value * 100) / 100 : total.value
-    );
+    const value = total.aggregate === "avg" ? Math.round(total.value * 100) / 100 : total.value;
+    // A sum or an average of an amount reads in its currency; a count does not.
+    const counted = total.aggregate.startsWith("count");
+    const shown =
+        field.kind === "money" && !counted
+            ? formatMoney({ amount: value, currency: field.options?.[0] ?? "" }, format.numberLocale)
+            : format.number(value);
     return total.capped ? `${shown}+` : shown;
 }
 
@@ -67,15 +71,14 @@ export function TotalCell({
 }) {
     const t = useCrmT();
     const format = hostUi.displayFormat.useDisplayFormat();
-    const locale = hostUi.i18nProvider.useLocale();
-    const label = t(`fields.${object}.${field.key}` as Parameters<typeof t>[0]);
-    const text = column.aggregate && total ? totalText(field, total, format, locale) : "";
+    const label = fieldLabel(t, object, field);
+    const text = column.aggregate && total ? totalText(field, total, format) : "";
 
     const face = (
         <span className="flex h-8 w-full min-w-0 items-center justify-end gap-1.5 px-2.5 text-[0.75rem]">
             {column.aggregate ? (
                 <>
-                    <span className="shrink-0 text-muted-foreground">
+                    <span className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground" title={t(`aggregates.short.${column.aggregate}`)}>
                         {t(`aggregates.short.${column.aggregate}`)}
                     </span>
                     <span
@@ -86,7 +89,7 @@ export function TotalCell({
                     </span>
                 </>
             ) : canChange ? (
-                <span className="text-foreground-subtle opacity-0 transition-opacity group-hover/foot:opacity-100">
+                <span className="text-foreground-subtle transition-opacity md:opacity-0 md:group-hover/foot:opacity-100">
                     {t("aggregates.add")}
                 </span>
             ) : null}
@@ -97,7 +100,7 @@ export function TotalCell({
         <td
             style={{ left: sticky }}
             className={cn(
-                "sticky bottom-0 border-r border-t border-border bg-card p-0",
+                "sticky bottom-0 border-e border-t border-border bg-card p-0",
                 sticky ? "z-20" : "z-10"
             )}
         >

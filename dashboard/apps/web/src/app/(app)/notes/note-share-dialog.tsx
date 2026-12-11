@@ -17,10 +17,17 @@ import * as actions from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
-import { Globe, Link2, Lock } from "lucide-react";
+import { Globe, Link2 } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
 import type { NoteShareView } from "@/lib/notes/share-service";
-import { AccessRulesEditor, EMPTY_ACCESS_RULES } from "@/components/access-rules-editor";
+import {
+    LinkAdvancedFields,
+    EMPTY_LINK_ADVANCED,
+    linkGuardFields,
+    linkHoursIncomplete,
+    linkPeopleLimits,
+    type LinkAdvancedValue
+} from "@/components/link-advanced-fields";
 import {
     Button,
     Dialog,
@@ -28,9 +35,10 @@ import {
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    Input,
+    isDirty,
     Switch
 } from "@polaris/ui";
+import * as polls from "./notes-polls";
 
 /** A date the browser's date field can hold, from a stored instant. */
 function asDateField(iso: string | null): string {
@@ -58,29 +66,29 @@ export function NoteShareDialog({
     // The settings being edited. Held apart from `share` so a half-typed
     // password is never what the screen reports as the link's state.
     const [includeChildren, setIncludeChildren] = useState(true);
-    const [password, setPassword] = useState("");
-    const [maxViews, setMaxViews] = useState("");
-    const [expires, setExpires] = useState("");
-    const [rules, setRules] = useState(EMPTY_ACCESS_RULES);
+    const [advanced, setAdvanced] = useState<LinkAdvancedValue>(EMPTY_LINK_ADVANCED);
+    const { password, maxUses: maxViews, expiresAt: expires } = advanced;
 
     useEffect(() => {
         if (!open) return;
         let alive = true;
         setLoading(true);
-        void actions.noteShareAction(noteId).then(async (result) => {
+        void polls.noteShare(noteId).then(async (result) => {
             if (!alive) return;
             if (result.error) setError(result.error);
             const found = result.share ?? null;
             setShare(found);
             if (found) {
                 setIncludeChildren(found.includeChildren);
-                setMaxViews(found.maxViews === null ? "" : String(found.maxViews));
-                setExpires(asDateField(found.expiresAt));
-                setRules({
-                    groupIds: [],
+                setAdvanced({
+                    ...EMPTY_LINK_ADVANCED,
+                    password: "",
+                    maxUses: found.maxViews === null ? "" : String(found.maxViews),
+                    expiresAt: asDateField(found.expiresAt),
                     allowedCidrs: [...found.allowedCidrs],
                     allowedCountries: [...found.allowedCountries],
-                    allowedContinents: [...found.allowedContinents]
+                    allowedContinents: [...found.allowedContinents],
+                    ...linkGuardFields(found.guards)
                 });
                 const link = await actions.revealNoteShareAction(noteId);
                 if (alive && link.url) setUrl(link.url);
@@ -92,6 +100,35 @@ export function NoteShareDialog({
         };
     }, [open, noteId]);
 
+    // The link as it is already published: a new password is the one thing that
+    // cannot be read back, so typing one is always a change.
+    const unchanged =
+        share !== null &&
+        !password &&
+        !isDirty(
+            {
+                includeChildren: share.includeChildren,
+                maxViews: share.maxViews,
+                expires: asDateField(share.expiresAt),
+                allowedCidrs: share.allowedCidrs,
+                allowedCountries: share.allowedCountries,
+                allowedContinents: share.allowedContinents,
+                people: linkPeopleLimits({
+                    ...EMPTY_LINK_ADVANCED,
+                    ...linkGuardFields(share.guards)
+                })
+            },
+            {
+                includeChildren,
+                maxViews,
+                expires,
+                allowedCidrs: advanced.allowedCidrs,
+                allowedCountries: advanced.allowedCountries,
+                allowedContinents: advanced.allowedContinents,
+                people: linkPeopleLimits(advanced)
+            }
+        );
+
     async function save(): Promise<void> {
         setBusy(true);
         const result = await runAction(
@@ -101,16 +138,17 @@ export function NoteShareDialog({
                     ...(password ? { password } : {}),
                     ...(maxViews ? { maxViews: Number(maxViews) } : { clearMaxViews: true }),
                     ...(expires ? { expiresAt: expires } : { clearExpiry: true }),
-                    allowedCidrs: rules.allowedCidrs,
-                    allowedCountries: rules.allowedCountries,
-                    allowedContinents: rules.allowedContinents
+                    allowedCidrs: advanced.allowedCidrs,
+                    allowedCountries: advanced.allowedCountries,
+                    allowedContinents: advanced.allowedContinents,
+                    ...linkPeopleLimits(advanced)
                 }),
             setError
         );
         setBusy(false);
         if (result?.share) {
             setShare(result.share);
-            setPassword("");
+            setAdvanced((current) => ({ ...current, password: "" }));
             if (result.url) setUrl(result.url);
         }
     }
@@ -122,7 +160,7 @@ export function NoteShareDialog({
         if (!result?.error) {
             setShare(null);
             setUrl("");
-            setPassword("");
+            setAdvanced(EMPTY_LINK_ADVANCED);
         }
     }
 
@@ -178,56 +216,28 @@ export function NoteShareDialog({
                                 {t("share.children")}
                             </label>
 
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="flex flex-col gap-1">
-                                    <span className="text-xs text-muted-foreground">
-                                        <Lock className="mr-1 inline size-3" />
-                                        {share.hasPassword ? t("share.replacePassword") : t("share.password")}
-                                    </span>
-                                    {/* enigma:allow-no-breach-check enigma:allow-identity-password -
-                                        this is the link's own passphrase, not a credential: it
-                                        authenticates nobody, there is no account behind it to
-                                        compare against, and guesses at it are limited per link
-                                        per address in `unlockNoteShareAction`. */}
-                                    <Input
-                                        type="password"
-                                        value={password}
-                                        placeholder={share.hasPassword ? t("share.passwordSet") : t("share.passwordNone")}
-                                        autoComplete="new-password"
-                                        onChange={(event) => setPassword(event.target.value)}
-                                    />
-                                </div>
-                                <div className="flex flex-col gap-1">
-                                    <span className="text-xs text-muted-foreground">{t("share.expires")}</span>
-                                    <Input
-                                        type="date"
-                                        value={expires}
-                                        onChange={(event) => setExpires(event.target.value)}
-                                    />
-                                </div>
-                                <div className="flex flex-col gap-1">
-                                    <span className="text-xs text-muted-foreground">
-                                        {t("share.opens", { count: share.viewCount })}
-                                    </span>
-                                    <Input
-                                        type="number"
-                                        min={1}
-                                        value={maxViews}
-                                        placeholder={t("share.noLimit")}
-                                        onChange={(event) => setMaxViews(event.target.value)}
-                                    />
-                                </div>
-                            </div>
-
-                            <AccessRulesEditor value={rules} groups={[]} showGroups={false} onChange={setRules} />
+                            <LinkAdvancedFields
+                                value={advanced}
+                                onChange={setAdvanced}
+                                usesLabel={t("share.opens", { count: share.viewCount })}
+                                passwordSet={share.hasPassword}
+                                idPrefix="note-share"
+                            />
 
                             {error && <p className="text-sm text-danger">{error}</p>}
 
                             <div className="flex items-center justify-between gap-2">
-                                <Button variant="ghost" disabled={busy} onClick={() => void unpublish()}>
+                                <Button
+                                    variant="ghost"
+                                    disabled={busy}
+                                    onClick={() => void unpublish()}
+                                >
                                     {t("share.stop")}
                                 </Button>
-                                <Button disabled={busy} onClick={() => void save()}>
+                                <Button
+                                    disabled={busy || unchanged || linkHoursIncomplete(advanced)}
+                                    onClick={() => void save()}
+                                >
                                     {t("share.save")}
                                 </Button>
                             </div>

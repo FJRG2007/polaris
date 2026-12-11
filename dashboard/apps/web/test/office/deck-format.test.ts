@@ -2,7 +2,7 @@
  * What a slide's boxes look like and where they sit in the stack.
  *
  * Pinned around the things that go wrong without anybody noticing at first: a
- * box written by an older editor drawn differently after an update, a colour
+ * box written by an older editor drawn differently after an update, a color
  * from a hostile writer reaching a style, a line that changes direction when
  * one of its ends is pulled past the other, and a box brought to the front that
  * is not drawn on top.
@@ -47,7 +47,7 @@ describe("a box written before formatting existed", () => {
         expect(box.fill).toBe(deck.SHAPE_FILL);
     });
 
-    it("never lets anything but a colour reach a style", () => {
+    it("never lets anything but a color reach a style", () => {
         const box = deck.readBox({
             id: "x",
             kind: "shape",
@@ -81,7 +81,7 @@ describe("font sizes", () => {
 });
 
 describe("new shapes", () => {
-    it("are square as seen, centred, and filled", () => {
+    it("are square as seen, centered, and filled", () => {
         const box = deck.newBox("shape", "s", "ellipse");
         expect(box.w * deck.SLIDE_RATIO).toBeCloseTo(box.h);
         expect(box.x + box.w / 2).toBeCloseTo(0.5);
@@ -194,7 +194,7 @@ describe("the stack", () => {
 });
 
 describe("a picture as it is inserted", () => {
-    it("keeps its proportions as seen, centred, within the slide", () => {
+    it("keeps its proportions as seen, centered, within the slide", () => {
         const wide = deck.imageFrame(1920, 1080);
         expect(wide.w).toBeCloseTo(0.6);
         expect(wide.h).toBeCloseTo(0.6);
@@ -232,7 +232,7 @@ describe("formatting on the clipboard", () => {
         expect(JSON.parse(written).boxes[0].src).toBe("data:image/png;base64,AAAA");
     });
 
-    it("refuses a colour that is not one", () => {
+    it("refuses a color that is not one", () => {
         const written = JSON.parse(deck.writeClipboard([deck.newBox("text", "a")])) as {
             boxes: Record<string, unknown>[];
         };

@@ -22,7 +22,18 @@ import { hostUi } from "@polaris/app-host/client";
 import { type GameText, useGameText, useSchemaText } from "../game-text";
 import { PlayerIconAction, PlayersTable } from "../../components/game-players-table";
 import { useEffect, useMemo, useRef, useState, useTransition, type ComponentProps } from "react";
-import { Badge, Button, Card, CardBody, Input, Select, Skeleton, Switch, cn } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    Input,
+    Select,
+    Skeleton,
+    Switch,
+    cn,
+    isDirty
+} from "@polaris/ui";
 import {
     BAN_HITS_MIN,
     CONFIRM_HITS,
@@ -225,7 +236,7 @@ export function MinecraftXray({
             ? t(message.slice("minecraft:".length) as GameKey<"minecraft">)
             : (message ?? t("xray.checkSettings"));
     }, [draft, t]);
-    const dirty = view !== null && JSON.stringify(draft) !== JSON.stringify(view.settings);
+    const dirty = view !== null && isDirty(view.settings, draft);
 
     const { suspects, incidents } = useMemo(
         () =>
@@ -347,7 +358,7 @@ export function MinecraftXray({
                         <Skeleton className="h-24 w-full" />
                     ) : !loaded ? null : (
                         <>
-                            <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <label className="flex flex-col gap-1 text-sm">
                                     <span className="font-medium">
                                         {t("xray.honeypotsAroundEachPlayer")}
@@ -417,7 +428,7 @@ export function MinecraftXray({
                             )}
 
                             {draft.action === "warn-and-ban" && (
-                                <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                     <label className="flex flex-col gap-1 text-sm">
                                         <span className="font-medium">
                                             {t("xray.banAfterThisManyHoneypots")}
@@ -592,7 +603,7 @@ export function MinecraftXray({
                                 <td className="hidden px-3 py-2 align-top text-xs text-muted-foreground md:table-cell">
                                     {suspect.lastAt ? display.dateTime(suspect.lastAt) : "-"}
                                 </td>
-                                <td className="px-3 py-2 text-right align-top">
+                                <td className="px-3 py-2 text-end align-top">
                                     {(suspect.hits > 0 ||
                                         suspect.flights + suspect.teleports > 0) && (
                                         <PlayerIconAction

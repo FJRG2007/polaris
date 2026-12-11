@@ -57,7 +57,7 @@ export interface RosterChange {
  * enough to tell two of them apart - and the id is printed on the same line.
  *
  * Where there is no id - Minecraft, and every visit recorded before the id was
- * kept - names are matched without case, because how a name is capitalised is the
+ * kept - names are matched without case, because how a name is capitalized is the
  * server's business and not always the same answer twice: a roster that comes back
  * differently cased would otherwise read as everybody leaving and immediately
  * rejoining. The name as it arrives is what gets stored, so the newest spelling is

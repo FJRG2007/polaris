@@ -5,7 +5,7 @@
  *
  * Written as questions somebody can answer without knowing what the setting is
  * called: not "auto-advance", but what should happen after you file one. Each is
- * a real behaviour that existed before this screen did, with the old constant as
+ * a real behavior that existed before this screen did, with the old constant as
  * its default - so nothing changes for anybody who never opens this.
  *
  * The reading layout sits here too, and says out loud that it is remembered for
@@ -18,13 +18,14 @@
 
 import * as core from "@polaris/core";
 import { refusalOf } from "@/app/(app)/mail/refusal";
-import { Button, Select, useToast } from "@polaris/ui";
+import { Button, cn, Select, settingType, useToast } from "@polaris/ui";
 import { useMailLayout } from "@/app/(app)/mail/use-mail-layout";
 import { setMailPreferencesAction } from "@/app/(app)/mail/actions";
 import { useEffect, useState, type ReactNode } from "react";
 import { useBusy } from "@/app/(app)/mail/use-busy";
 import { mailOptionLabel } from "@/app/(app)/mail/option-label";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { desktopBridge } from "@/lib/desktop-bridge";
 
 export function GeneralView({ preferences }: { preferences: core.MailPreferences }) {
     const toast = useToast();
@@ -150,7 +151,7 @@ export function GeneralView({ preferences }: { preferences: core.MailPreferences
                     {saving ? t("shortcuts.saving") : tc("actions.save")}
                 </Button>
                 {changed ? (
-                    <span className="text-[12px] text-muted-foreground">{t("shortcuts.unsaved")}</span>
+                    <span className={settingType.hint}>{t("shortcuts.unsaved")}</span>
                 ) : null}
             </div>
 
@@ -193,9 +194,37 @@ function MailtoHandler() {
     const toast = useToast();
     const t = useTranslations("mailSettings");
     const [supported, setSupported] = useState<boolean | null>(null);
+    // Inside the desktop app the browser's handler does not exist; on Windows
+    // the app is one of the system's mail apps instead, picked in Settings.
+    const [desktop, setDesktop] = useState<"windows" | "other" | null>(null);
     useEffect(() => {
+        const bridge = desktopBridge();
+        if (bridge) {
+            setDesktop(bridge.platform === "win32" && bridge.openMailDefaults ? "windows" : "other");
+            setSupported(false);
+            return;
+        }
         setSupported(typeof navigator !== "undefined" && "registerProtocolHandler" in navigator);
     }, []);
+
+    if (desktop === "windows") {
+        return (
+            <Field label={t("general.mailto")} hint={t("general.mailtoWindowsHint")}>
+                <Button
+                    variant="secondary"
+                    onClick={() => {
+                        void desktopBridge()
+                            ?.openMailDefaults?.()
+                            .then((opened) => {
+                                if (!opened) toast.show({ title: t("general.mailtoWindowsFailed") });
+                            });
+                    }}
+                >
+                    {t("general.mailtoWindowsButton")}
+                </Button>
+            </Field>
+        );
+    }
 
     return (
         <Field
@@ -203,8 +232,8 @@ function MailtoHandler() {
             hint={t("general.mailtoHint")}
         >
             {supported === false ? (
-                <p className="text-[13px] text-muted-foreground">
-                    {t("general.mailtoUnsupported")}
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("general.mailtoUnsupported", { surface: desktop ? "app" : "browser" })}
                 </p>
             ) : (
                 <Button
@@ -221,7 +250,7 @@ function MailtoHandler() {
                             // Refused outright - most often because this page is
                             // not served over https, which a handler requires.
                             toast.show({
-                                title: t("general.mailtoRefused")
+                                title: t("general.mailtoRefused", { surface: "browser" })
                             });
                         }
                     }}
@@ -244,9 +273,9 @@ function MailtoHandler() {
 function Field({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
     return (
         <div className="space-y-1">
-            <span className="block text-[13px] font-medium">{label}</span>
+            <span className={cn(settingType.body, "block font-medium")}>{label}</span>
             <div className="max-w-sm">{children}</div>
-            <p className="text-[12px] text-muted-foreground">{hint}</p>
+            <p className={settingType.hint}>{hint}</p>
         </div>
     );
 }

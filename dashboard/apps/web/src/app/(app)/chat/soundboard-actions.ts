@@ -12,6 +12,7 @@
  */
 
 import * as rules from "@/lib/chat/soundboard";
+import { soundSourceSchema } from "@/lib/chat/myinstants";
 import { requirePermission } from "@/lib/session";
 import { guardChat } from "@/lib/chat/chat-guard";
 import { getTranslations } from "@/lib/i18n/request";
@@ -23,27 +24,29 @@ async function actor(): Promise<{ id: string }> {
     return { id: user.id };
 }
 
-/** What the picker in this call offers this seat. */
-export async function callSoundboardAction(
-    meetingId: unknown
-): Promise<{ board?: soundboard.CallSoundboard; error?: string }> {
-    const t = await getTranslations("chat");
-    const id = rules.soundPlaySchema.shape.meetingId.safeParse(meetingId);
-    if (!id.success) return { error: t("errors.notInCall") };
-    const seat = await resolveSeat(id.data);
-    if (!seat) return { error: t("errors.notInCall") };
-    const result = await guardChat(() => soundboard.callSoundboard(seat));
-    return result.error ? { error: result.error } : { board: result.value };
-}
-
-/** Play one sound into the call. */
-export async function playSoundAction(input: unknown): Promise<{ error?: string }> {
+/** Play one sound into the call. `alone` is a play nobody else is connected to
+ *  hear, handed back for this browser to sound itself. */
+export async function playSoundAction(
+    input: unknown
+): Promise<{ error?: string; alone?: rules.SoundPlayed }> {
     const t = await getTranslations("chat");
     const parsed = rules.soundPlaySchema.safeParse(input);
     if (!parsed.success) return { error: t("errors.soundGone") };
     const seat = await resolveSeat(parsed.data.meetingId);
     if (!seat) return { error: t("errors.notInCall") };
     const result = await guardChat(() => soundboard.playSound(seat, parsed.data.sound));
+    if (result.error) return { error: result.error };
+    return result.value ? { alone: result.value } : {};
+}
+
+/** Stop the sound this seat played, for everybody in the call. */
+export async function stopSoundAction(meetingId: unknown): Promise<{ error?: string }> {
+    const t = await getTranslations("chat");
+    const id = rules.soundPlaySchema.shape.meetingId.safeParse(meetingId);
+    if (!id.success) return { error: t("errors.notInCall") };
+    const seat = await resolveSeat(id.data);
+    if (!seat) return { error: t("errors.notInCall") };
+    const result = await guardChat(() => soundboard.stopSound(seat));
     return result.error ? { error: result.error } : {};
 }
 
@@ -120,13 +123,21 @@ export async function uploadSoundAction(
         if (issue?.path[0] === "volume") return { error: t("errors.notDone") };
         return { error: t("errors.notInSpace") };
     }
+    // An imported sound carries where it came from; the address is only ever
+    // kept in its canonical MyInstants form, never as the browser sent it.
+    const sourceUrl = form.get("sourceUrl");
+    const source =
+        typeof sourceUrl === "string" && sourceUrl
+            ? soundSourceSchema.safeParse({ sourceUrl, sourceTitle: form.get("sourceTitle") ?? "" })
+            : null;
+    if (source && !source.success) return { error: t("errors.notDone") };
     const file = form.get("file");
     if (!(file instanceof Blob)) return { error: t("errors.soundFileEmpty") };
     // The ceiling before the bytes are read, so a hand-made request cannot make
     // the server hold more than one sound's worth.
     if (file.size > rules.SOUND_MAX_BYTES) return { error: t("errors.soundFileSize") };
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const result = await guardChat(() => soundboard.uploadSound(me, { ...fields.data, bytes }));
+    const result = await guardChat(() => soundboard.uploadSound(me, { ...fields.data, bytes, source: source?.data ?? null }));
     return result.error ? { error: result.error } : { sound: result.value };
 }
 

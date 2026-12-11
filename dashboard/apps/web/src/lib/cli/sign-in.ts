@@ -21,12 +21,29 @@
  */
 
 import { prisma } from "@polaris/db";
+import { deviceKeyFor, isDeviceBlocked } from "@/lib/device-sessions/device-key";
 import { generateToken, hashToken } from "@polaris/core/tokens";
 import { CLI_TOKEN_DAYS, isCliScope, type CliScope } from "./scopes";
+import { TV_TOKEN_DAYS } from "@/lib/tv/scopes";
+import { DECK_TOKEN_DAYS, isDeckScope, type DeckScope } from "@/lib/deck/scopes";
+import { TERMINAL_TOKEN_DAYS, isTerminalScope, type TerminalScope } from "@/lib/terminal/scopes";
 import { createApiKey, scopesAvailableTo } from "@polaris/auth";
-import { revokeCliSession } from "./sessions";
+import { revokeDeviceSession } from "@/lib/device-sessions/sessions";
+import { COMPANION_KEY_DESCRIPTION } from "@/lib/device-sessions/kinds";
 import { AUTHORIZATION_POLL_MS, AUTHORIZATION_TTL_MS, newUserCode } from "@/lib/device-code";
 import { createApiKeySchema, describeClient, parseStringList, stringifyList } from "@polaris/core";
+
+/**
+ * What is asking. The Stream Deck plugin connects through this same grant: the
+ * same short code, the same approval and the same kind of key, with its own
+ * closed list of scopes and its own approval screen. A request only ever turns
+ * up on the screen of its own kind. Polaris Terminal does the same with its own
+ * scopes and screen.
+ */
+export type SignInKind = "cli" | "streamdeck" | "tv" | "terminal";
+
+/** A scope any kind of client may ask for. */
+export type SignInScope = CliScope | DeckScope | TerminalScope;
 
 /** What the CLI is handed when it asks. */
 export interface OpenedCliSignIn {
@@ -42,7 +59,12 @@ export interface OpenedCliSignIn {
 export interface CliSignInRequest {
     readonly deviceName: string;
     readonly clientVersion: string | null;
-    readonly scopes: readonly CliScope[];
+    /** The hashed machine id and system version it reported; null from older clients. */
+    readonly deviceId?: string | null;
+    readonly deviceOsVersion?: string | null;
+    readonly scopes: readonly SignInScope[];
+    /** "cli" when it does not say, which is every caller from before the deck. */
+    readonly kind?: SignInKind;
     readonly requestIp: string | null;
     readonly requestUserAgent: string | null;
     readonly requestHost: string | null;
@@ -56,7 +78,8 @@ export interface PendingCliSignIn {
     readonly clientVersion: string | null;
     /** The system its user-agent names, or "Unknown OS". */
     readonly os: string;
-    readonly scopes: readonly CliScope[];
+    readonly kind: SignInKind;
+    readonly scopes: readonly SignInScope[];
     readonly requestIp: string | null;
     readonly host: string | null;
     readonly requestedAt: string;
@@ -88,19 +111,59 @@ function isUniqueViolation(caught: unknown): boolean {
 /** The scopes a stored request asked for, with anything that is not a CLI scope
  *  dropped - the column is written only by `openCliSignIn`, but it is read back
  *  as data. */
-function storedScopes(raw: string): CliScope[] {
-    return parseStringList(raw).filter(isCliScope);
+function storedScopes(raw: string, kind: SignInKind = "cli"): SignInScope[] {
+    const list = parseStringList(raw);
+    if (kind === "tv") return [];
+    if (kind === "terminal") return list.filter(isTerminalScope);
+    return kind === "streamdeck" ? list.filter(isDeckScope) : list.filter(isCliScope);
+}
+
+/**
+ * What a key minted for each kind is called and how long it lasts. The name and
+ * description are stored with the key and shown on the API keys screen as
+ * written, so they are not translated.
+ */
+const SIGN_IN_KEYS: Record<
+    SignInKind,
+    { readonly name: string; readonly description: string; readonly days: number }
+> = {
+    // i18n-ignore the name and description of a key, in the list its owner reads
+    cli: { name: "CLI", description: "Signed in with plr login.", days: CLI_TOKEN_DAYS },
+    streamdeck: {
+        // i18n-ignore the name of a key, in the list its owner reads
+        name: "Stream Deck",
+        // i18n-ignore stored with the key; the list shows it as written
+        description: "Connected from the Stream Deck plugin.",
+        days: DECK_TOKEN_DAYS
+    },
+    // i18n-ignore the name and description of a key, in the list its owner reads
+    tv: { name: "TV", description: "Connected from Polaris TV.", days: TV_TOKEN_DAYS },
+    terminal: {
+        // i18n-ignore the name of a key, in the list its owner reads
+        name: "Terminal",
+        // i18n-ignore stored with the key; the list shows it as written
+        description: "Signed in from Polaris Terminal.",
+        days: TERMINAL_TOKEN_DAYS
+    }
+};
+
+/** The kind a stored row names. A row from before the column read as "cli". */
+function storedKind(raw: unknown): SignInKind {
+    return raw === "streamdeck" || raw === "tv" || raw === "terminal" ? raw : "cli";
 }
 
 /**
  * The OS a CLI's user-agent names. The CLI sends
- * `polaris-cli/<version> (<platform>; <arch>; node <version>)`, which no browser
- * parser recognises, so it is read here; anything else goes to the shared parser.
+ * `polaris-cli/<version> (<platform>; <arch>; node <version>)` - the Stream Deck
+ * plugin says the same as `polaris-streamdeck/`, the Companion module as
+ * `polaris-companion/`, Polaris Terminal as `polaris-terminal/` - which no browser
+ * parser recognizes, so it is read here; anything else goes to the shared parser.
  */
 export function cliOs(userAgent: string | null): string {
-    const platform = /^polaris-cli\/\S+ \((win32|darwin|linux|freebsd|openbsd)\b/.exec(
-        userAgent ?? ""
-    )?.[1];
+    const platform =
+        /^polaris-(?:cli|streamdeck|companion|terminal)\/\S+ \((win32|darwin|linux|freebsd|openbsd)\b/.exec(
+            userAgent ?? ""
+        )?.[1];
     if (platform === "win32") return "Windows";
     if (platform === "darwin") return "macOS";
     if (platform === "linux") return "Linux";
@@ -135,7 +198,10 @@ export async function openCliSignIn(
                     status: "pending",
                     deviceName: input.deviceName,
                     clientVersion: input.clientVersion,
+                    deviceId: input.deviceId ?? null,
+                    deviceOsVersion: input.deviceOsVersion ?? null,
                     scopes: stringifyList([...input.scopes]),
+                    kind: input.kind ?? "cli",
                     requestIp: input.requestIp,
                     requestUserAgent: input.requestUserAgent,
                     requestHost: input.requestHost,
@@ -155,16 +221,21 @@ export async function openCliSignIn(
  *  short enough to guess at. */
 export async function describeCliSignIn(
     userCode: string,
-    now = new Date()
+    now = new Date(),
+    kind: SignInKind = "cli"
 ): Promise<PendingCliSignIn | null> {
     const row = await prisma.cliAuthorization.findUnique({ where: { userCode } });
     if (!row || row.status !== "pending" || row.expiresAt <= now) return null;
+    // A deck's code typed on the CLI's screen, or the other way round, is the
+    // same "nothing waiting" as a code that was never issued.
+    if (storedKind(row.kind) !== kind) return null;
     return {
         userCode: row.userCode,
         device: row.deviceName,
         clientVersion: row.clientVersion,
         os: cliOs(row.requestUserAgent),
-        scopes: storedScopes(row.scopes),
+        kind,
+        scopes: storedScopes(row.scopes, kind),
         requestIp: row.requestIp,
         host: row.requestHost,
         requestedAt: row.createdAt.toISOString(),
@@ -178,9 +249,15 @@ export async function answerCliSignIn(input: {
     readonly userId: string;
     readonly userCode: string;
     readonly approve: boolean;
+    readonly kind?: SignInKind;
 }): Promise<boolean> {
     const answered = await prisma.cliAuthorization.updateMany({
-        where: { userCode: input.userCode, status: "pending", expiresAt: { gt: new Date() } },
+        where: {
+            userCode: input.userCode,
+            status: "pending",
+            expiresAt: { gt: new Date() },
+            kind: input.kind ?? "cli"
+        },
         data: { status: input.approve ? "approved" : "denied", userId: input.userId }
     });
     return answered.count > 0;
@@ -231,36 +308,49 @@ export async function claimCliSignIn(
         }
     });
     if (!account || account.bannedAt || account.disabledAt) return { status: "denied" };
+    // A device its owner blocked is refused here, after the approval: the code
+    // was answered, but the key is never minted.
+    const deviceKey = deviceKeyFor(account.id, row.deviceId);
+    if (await isDeviceBlocked(account.id, deviceKey)) return { status: "denied" };
 
     const held = new Set<string>(await scopesAvailableTo(account.id, account.isAdmin));
-    const scopes = storedScopes(row.scopes).filter((scope) => held.has(scope));
-    if (scopes.length === 0) return { status: "denied" };
+    const kind = storedKind(row.kind);
+    // Companion signs in through the deck's flow; its user-agent is the one
+    // thing that tells the two apart, and the sessions screen names it from this.
+    const companion =
+        kind === "streamdeck" && /^polaris-companion\//.test(row.requestUserAgent ?? "");
+    const scopes = storedScopes(row.scopes, kind).filter((scope) => held.has(scope));
+    // A TV's key carries no scope at all: it reaches /api/tv and nothing else.
+    if (scopes.length === 0 && kind !== "tv") return { status: "denied" };
 
     // The schema supplies every default a key needs; the scopes are then put
     // back to exactly the ones the approval screen listed. The schema would
     // widen them with what each one implies (deploy.manage implies the game
     // server scopes), and a key must not carry anything the person saying yes
     // was not shown.
+    const label = SIGN_IN_KEYS[kind];
     const input = {
         ...createApiKeySchema.parse({
-            // i18n-ignore the name of a key, in the list its owner reads
-            name: `CLI - ${row.deviceName}`.slice(0, 60),
-            // i18n-ignore stored with the key; the list shows it as written
-            description: "Signed in with plr login.",
-            environment: "development",
-            scopes,
-            expiresInDays: CLI_TOKEN_DAYS
+            name: `${companion ? "Companion" : label.name} - ${row.deviceName}`.slice(0, 60),
+            description: companion ? COMPANION_KEY_DESCRIPTION : label.description,
+            environment: kind === "cli" ? "development" : "production",
+            // Only to pass the form's own rule; the line after this puts back the real list.
+            scopes: kind === "tv" ? ["deploy.read"] : scopes,
+            expiresInDays: label.days
         }),
         scopes
     };
     const created = await createApiKey(account.id, input, {
-        kind: "cli",
+        kind,
         // What the sessions screen shows for this sign-in.
         client: {
             name: row.deviceName,
             os: cliOs(row.requestUserAgent),
             version: row.clientVersion,
-            ip: row.requestIp
+            ip: row.requestIp,
+            deviceKey,
+            osVersion: row.deviceOsVersion ?? null,
+            host: row.requestHost
         }
     });
     return {
@@ -275,15 +365,19 @@ export async function claimCliSignIn(
 /**
  * End the sign-in a CLI is presenting, which is what `plr logout` asks for.
  *
- * Only a key of kind "cli": a key made on the API keys screen and handed to the
- * CLI through `POLARIS_TOKEN` is very likely wired into something else as well,
- * and logging out of a terminal must not break a deploy pipeline.
+ * Only a key of the asking client's own kind ("cli" unless Polaris Terminal
+ * signs itself out): a key made on the API keys screen and handed to the CLI
+ * through `POLARIS_TOKEN` is very likely wired into something else as well, and
+ * logging out of a terminal must not break a deploy pipeline.
  */
-export async function endCliSignIn(principal: {
-    readonly keyId: string;
-    readonly userId: string;
-    readonly kind: string;
-}): Promise<boolean> {
-    if (principal.kind !== "cli") return false;
-    return revokeCliSession(principal.userId, principal.keyId);
+export async function endCliSignIn(
+    principal: {
+        readonly keyId: string;
+        readonly userId: string;
+        readonly kind: string;
+    },
+    kind: "cli" | "terminal" = "cli"
+): Promise<boolean> {
+    if (principal.kind !== kind) return false;
+    return revokeDeviceSession(principal.userId, principal.keyId);
 }

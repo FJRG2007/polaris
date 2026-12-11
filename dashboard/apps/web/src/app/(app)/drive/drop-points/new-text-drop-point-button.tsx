@@ -13,7 +13,14 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useState, type FormEvent } from "react";
-import { GeoPicker } from "@/components/geo-picker";
+import {
+    LinkAdvancedFields,
+    EMPTY_LINK_ADVANCED,
+    linkHoursIncomplete,
+    linkSchedule,
+    linkStart,
+    type LinkAdvancedValue
+} from "@/components/link-advanced-fields";
 import { AccountInput } from "@/components/account-input";
 import { DEFAULT_TEXT_REQUEST_MAX_LENGTH } from "@polaris/core";
 import { createTextRequestAction } from "./text-request-actions";
@@ -26,8 +33,11 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Textarea
+    Textarea,
+    Checkbox,
+    useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** Split a comma or space separated field into its entries. */
 function entries(value: string): string[] {
@@ -47,8 +57,14 @@ export function NewTextDropPointButton() {
     const [copied, setCopied] = useState(false);
     const [requireLogin, setRequireLogin] = useState(false);
     const [allowSealed, setAllowSealed] = useState(false);
-    const [countries, setCountries] = useState<string[]>([]);
-    const [continents, setContinents] = useState<string[]>([]);
+    const [advanced, setAdvanced] = useState<LinkAdvancedValue>(EMPTY_LINK_ADVANCED);
+    useResetOnOpen(open, () => {
+        setError(null);
+        setUrl(null);
+        setRequireLogin(false);
+        setAllowSealed(false);
+        setAdvanced(EMPTY_LINK_ADVANCED);
+    });
 
     function reset(): void {
         setUrl(null);
@@ -56,8 +72,7 @@ export function NewTextDropPointButton() {
         setCopied(false);
         setRequireLogin(false);
         setAllowSealed(false);
-        setCountries([]);
-        setContinents([]);
+        setAdvanced(EMPTY_LINK_ADVANCED);
     }
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -65,8 +80,8 @@ export function NewTextDropPointButton() {
         const form = new FormData(event.currentTarget);
         const maxLength = String(form.get("maxLength") ?? "").trim();
         const maxSubmissions = String(form.get("maxSubmissions") ?? "").trim();
-        const expiresAt = String(form.get("expiresAt") ?? "").trim();
-        const password = String(form.get("password") ?? "").trim();
+        const expiresAt = advanced.expiresAt;
+        const password = advanced.password.trim();
 
         setPending(true);
         setError(null);
@@ -79,9 +94,11 @@ export function NewTextDropPointButton() {
             maxLength: maxLength ? Number(maxLength) : DEFAULT_TEXT_REQUEST_MAX_LENGTH,
             maxSubmissions: maxSubmissions ? Number(maxSubmissions) : undefined,
             allowedUsers: entries(String(form.get("allowedUsers") ?? "")),
-            allowedCidrs: entries(String(form.get("allowedCidrs") ?? "")),
-            allowedCountries: countries,
-            allowedContinents: continents,
+            allowedCidrs: advanced.allowedCidrs,
+            allowedCountries: advanced.allowedCountries,
+            allowedContinents: advanced.allowedContinents,
+            startsAt: linkStart(advanced.startsAt)?.toISOString(),
+            schedule: linkSchedule(advanced),
             expiresAt: expiresAt || undefined
         });
         setPending(false);
@@ -117,9 +134,7 @@ export function NewTextDropPointButton() {
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>{t("newText.askSomebodyForText")}</DialogTitle>
-                        <DialogDescription>
-                            {t("newText.theyGetAPageTo")}
-                        </DialogDescription>
+                        <DialogDescription>{t("newText.theyGetAPageTo")}</DialogDescription>
                     </DialogHeader>
 
                     {url ? (
@@ -136,7 +151,7 @@ export function NewTextDropPointButton() {
                                     title={t("newText.copyTheLink")}
                                     aria-label={t("newText.copyTheLink")}
                                     onClick={async () => {
-                                        await navigator.clipboard.writeText(url);
+                                        await writeClipboardText(url);
                                         setCopied(true);
                                     }}
                                 >
@@ -157,10 +172,7 @@ export function NewTextDropPointButton() {
                         <form onSubmit={onSubmit} className="flex flex-col gap-3">
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("newText.title")}
-                                <Input
-                                    name="title"
-                                    placeholder={t("newText.namedForYouIfYou")}
-                                />
+                                <Input name="title" placeholder={t("newText.namedForYouIfYou")} />
                             </label>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("newText.whatToSend")}
@@ -190,25 +202,8 @@ export function NewTextDropPointButton() {
                                     />
                                 </label>
                             </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                <label className="flex flex-col gap-1 text-sm">
-                                    {t("newText.passwordOptional")}
-                                    <Input
-                                        name="password"
-                                        type="password"
-                                        placeholder={t("newText.noPassword")}
-                                        autoComplete="off"
-                                    />
-                                </label>
-                                <label className="flex flex-col gap-1 text-sm">
-                                    {t("newText.closes")}
-                                    <Input name="expiresAt" type="date" />
-                                </label>
-                            </div>
                             <label className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className="size-4"
+                                <Checkbox
                                     checked={requireLogin}
                                     onChange={(event) => setRequireLogin(event.target.checked)}
                                 />
@@ -227,9 +222,8 @@ export function NewTextDropPointButton() {
                                 </span>
                             </label>
                             <label className="flex items-start gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className="mt-0.5 size-4"
+                                <Checkbox
+                                    className="mt-0.5"
                                     checked={allowSealed}
                                     onChange={(event) => setAllowSealed(event.target.checked)}
                                 />
@@ -240,26 +234,20 @@ export function NewTextDropPointButton() {
                                     </span>
                                 </span>
                             </label>
-                            <label className="flex flex-col gap-1 text-sm">
-                                {t("newText.restrictToIpsRangesOptional")}
-                                <Input
-                                    name="allowedCidrs"
-                                    placeholder={t("newText.eG2030113")}
-                                    autoComplete="off"
-                                />
-                            </label>
-                            <div className="flex flex-col gap-1 text-sm">
-                                {t("newText.restrictByLocationOptional")}
-                                <GeoPicker
-                                    countries={countries}
-                                    continents={continents}
-                                    onCountries={setCountries}
-                                    onContinents={setContinents}
-                                />
-                            </div>
+                            {/* The cap is its own field above; sign-in and the
+                                account list have theirs. */}
+                            <LinkAdvancedFields
+                                value={advanced}
+                                onChange={setAdvanced}
+                                omit={["uses", "signin", "people"]}
+                                idPrefix="text-drop-point"
+                            />
                             {error ? <p className="text-sm text-danger">{error}</p> : null}
                             <div className="mt-1 flex justify-end">
-                                <Button type="submit" disabled={pending}>
+                                <Button
+                                    type="submit"
+                                    disabled={pending || linkHoursIncomplete(advanced)}
+                                >
                                     {pending ? <Loader2 className="size-4 animate-spin" /> : null}
                                     {t("newText.createTheLink")}
                                 </Button>

@@ -25,8 +25,11 @@ import { runAction } from "@/lib/run-action";
 import { IntegrationLogo } from "@/components/logos";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useConnectionsHref } from "@/components/use-connections-href";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as actions from "@/app/(app)/apps/deploy/external-actions";
+import * as polls from "@/app/(app)/apps/deploy/deploy-polls";
+import { useUnmountSignal } from "@/lib/poll-fetch";
 import type { ProviderChoice } from "@/lib/deploy/providers/contract";
 import type { ExternalServiceView } from "@/lib/deploy/external-services";
 import {
@@ -120,6 +123,7 @@ export function ElsewhereView({
 }) {
     const router = useRouter();
     const t = useTranslations("deploy");
+    const connectionsLink = useConnectionsHref();
     const format = useDisplayFormat();
     const [services, setServices] = useState(initial);
     const [adding, setAdding] = useState(false);
@@ -134,9 +138,10 @@ export function ElsewhereView({
         );
     }, []);
 
+    const signal = useUnmountSignal();
     const refresh = useCallback(
         async (id: string) => {
-            const result = await actions.refreshExternalServiceAction(projectId, id);
+            const result = await polls.externalServiceStatus(projectId, id, signal());
             if (result.service) settle(result.service);
         },
         [projectId, settle]
@@ -229,9 +234,7 @@ export function ElsewhereView({
                     description={t("elsewhere.noAccountHint")}
                     action={
                         <Button size="sm" asChild>
-                            <Link href="/account/connections">
-                                {t("elsewhere.connectedAccounts")}
-                            </Link>
+                            <Link href={connectionsLink}>{t("elsewhere.connectedAccounts")}</Link>
                         </Button>
                     }
                 />
@@ -535,7 +538,9 @@ function AddDialog({
         setChosen("");
         setChild("");
         void (async () => {
-            const result = await actions.listProviderChoicesAction(account);
+            const result = await polls
+                .providerChoices(account)
+                .catch(() => ({ error: t("move.choicesFailed"), choices: [] }));
             if (cancelled) return;
             if (result.error) setError(result.error);
             setChoices(result.choices ?? []);
@@ -670,7 +675,7 @@ function AddDialog({
                         </label>
                     )}
 
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label className="flex flex-col gap-1.5">
                             <span className="text-xs text-muted-foreground">
                                 {t("move.home.nameHere")}

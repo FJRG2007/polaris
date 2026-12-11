@@ -5,6 +5,7 @@
  */
 
 import { pitrWindow } from "./pitr";
+import { provisionFailure } from "../data-cloud/errors";
 import { prisma } from "@polaris/db";
 import { listOperations, DatabaseOperationError } from "./ops";
 import {
@@ -24,7 +25,9 @@ export async function databaseOverview(databaseId: string, ownerId: string) {
     if (!row) throw new DatabaseOperationError("That database is not there any more.");
     const engine = row.engine as ManagedEngine;
     const hosted = row.parentId !== null;
-    const dedicated = !hosted && !row.recoveryBase;
+    // In a cloud: no container, so nothing below that acts on one applies.
+    const cloud = row.provider !== "";
+    const dedicated = !hosted && !cloud && !row.recoveryBase;
     // Moved by a dump and a reload, which a cluster cannot take (`upgradable`).
     const upgradable = dedicated && !row.clusterMasters;
     const topology = resolveTopology(row);
@@ -46,7 +49,14 @@ export async function databaseOverview(databaseId: string, ownerId: string) {
         engine,
         version: row.version,
         status: row.status,
-        deployed: Boolean(row.containerName),
+        deployed: cloud ? row.status === "running" : Boolean(row.containerName),
+        // Where it lives when that is a cloud, and why creating it there failed.
+        cloud: cloud
+            ? {
+                  provider: row.provider,
+                  failure: row.status === "failed" ? provisionFailure(row.providerError) : null
+              }
+            : null,
         // The last provision, when it failed, so the panel can say why.
         failedDeploymentId: lastDeploy?.status === "failed" ? lastDeploy.id : null,
         hosted,
@@ -68,7 +78,7 @@ export async function databaseOverview(databaseId: string, ownerId: string) {
                   }
                 : null,
         redis:
-            engine === "redis" && !hosted
+            engine === "redis" && !hosted && !cloud
                 ? {
                       mode: row.mode,
                       maxMemoryMb: row.maxMemoryMb,
@@ -82,7 +92,7 @@ export async function databaseOverview(databaseId: string, ownerId: string) {
         // Laid out over several containers: what it is, and each member by name
         // and role. How each is doing is read on demand (`databaseMembers`).
         topology:
-            !hosted && topology.kind !== "single"
+            !hosted && !cloud && topology.kind !== "single"
                 ? {
                       kind: topology.kind,
                       label: topologyLabel(topology),
@@ -94,7 +104,7 @@ export async function databaseOverview(databaseId: string, ownerId: string) {
                   }
                 : null,
         // A hosted database runs in its parent's container, so the parent's limits are its own.
-        limits: hosted ? null : { cpus: row.cpuLimit, memoryMb: row.memoryLimitMb },
+        limits: hosted || cloud ? null : { cpus: row.cpuLimit, memoryMb: row.memoryLimitMb },
         pitr: engine === "postgres" && dedicated ? await pitrWindow(databaseId, ownerId) : null,
         recovery: row.recoveryTarget
             ? { from: recoveredFrom?.name ?? null, target: row.recoveryTarget.toISOString() }
@@ -107,7 +117,11 @@ export type DatabaseOverview = Awaited<ReturnType<typeof databaseOverview>>;
 
 /** The managed databases whose data could be copied into this one: the same
  *  engine (MySQL and MariaDB load each other's dumps), deployed, not itself. */
-export async function copySources(databaseId: string, ownerId: string) {
+export async function copySources(
+    databaseId: string,
+    ownerId: string,
+    environmentIds: readonly string[] | null = null
+) {
     const row = await prisma.managedDatabase.findFirst({
         where: { id: databaseId, environment: { project: { ownerId } } },
         select: { engine: true, environment: { select: { projectId: true } } }
@@ -115,10 +129,12 @@ export async function copySources(databaseId: string, ownerId: string) {
     if (!row) throw new DatabaseOperationError("That database is not there any more.");
     const engines =
         row.engine === "mysql" || row.engine === "mariadb" ? ["mysql", "mariadb"] : [row.engine];
-    // The same project: access was checked for it, and for nothing wider.
+    // The same project, and only the environments the reader can reach in it:
+    // access was checked for those, and for nothing wider.
     const rows = await prisma.managedDatabase.findMany({
         where: {
             id: { not: databaseId },
+            ...(environmentIds ? { environmentId: { in: [...environmentIds] } } : {}),
             engine: { in: engines },
             // A cluster cannot be dumped as one database (see `copyInto`).
             clusterMasters: null,

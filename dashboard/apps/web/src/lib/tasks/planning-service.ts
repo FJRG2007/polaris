@@ -188,22 +188,50 @@ export async function setTaskSprint(
     await prisma.task.update({ where: { id: taskId }, data: { sprintId } });
 }
 
+const BURNDOWN_FIELDS = {
+    startDate: true,
+    endDate: true,
+    tasks: {
+        select: { points: true, completedAt: true, status: { select: { type: true } } }
+    }
+} as const;
+
 /** The burndown for one sprint, ready to chart. */
 export async function sprintBurndown(
     sprintId: string,
-    now = new Date()
+    now = new Date(),
+    zone?: string
 ): Promise<core.BurndownPoint[]> {
     const sprint = await prisma.taskSprint.findUnique({
         where: { id: sprintId },
-        select: {
-            startDate: true,
-            endDate: true,
-            tasks: {
-                select: { points: true, completedAt: true, status: { select: { type: true } } }
-            }
-        }
+        select: BURNDOWN_FIELDS
     });
-    if (!sprint) return [];
+    return sprint ? burndownOf(sprint, now, zone) : [];
+}
+
+/** The burndowns of several sprints, keyed by sprint, in one read. */
+export async function sprintBurndowns(
+    sprintIds: readonly string[],
+    now = new Date(),
+    zone?: string
+): Promise<Record<string, core.BurndownPoint[]>> {
+    if (sprintIds.length === 0) return {};
+    const sprints = await prisma.taskSprint.findMany({
+        where: { id: { in: [...sprintIds] } },
+        select: { id: true, ...BURNDOWN_FIELDS }
+    });
+    return Object.fromEntries(sprints.map((sprint) => [sprint.id, burndownOf(sprint, now, zone)]));
+}
+
+function burndownOf(
+    sprint: {
+        startDate: Date;
+        endDate: Date;
+        tasks: { points: number | null; completedAt: Date | null; status: { type: string } | null }[];
+    },
+    now: Date,
+    zone: string | undefined
+): core.BurndownPoint[] {
     return core.burndown(
         {
             start: sprint.startDate,
@@ -214,7 +242,8 @@ export async function sprintBurndown(
                 statusType: (task.status?.type as core.TaskStatusType) ?? "open"
             }))
         },
-        now
+        now,
+        zone
     );
 }
 

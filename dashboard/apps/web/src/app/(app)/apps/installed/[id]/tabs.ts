@@ -1,7 +1,7 @@
 /**
  * A game server's screens, as data.
  *
- * Each one is a real path (`/apps/installed/<id>/console`) rather than a piece of
+ * Each one is a real path (`/game-servers/<id>/console`) rather than a piece of
  * client state, so a screen can be reloaded, bookmarked and sent to somebody -
  * an operator who reloads while reading the console should land back on the
  * console, not on the overview.
@@ -47,7 +47,7 @@ const EVERY_GAME: readonly GameId[] = ["minecraft", "ark", "fivem"];
 export const GAME_TABS: readonly GameTab[] = [
     { slug: "", label: "Overview", permission: "games.read", games: EVERY_GAME }, // i18n-ignore
     { slug: "console", label: "Console", permission: "games.console", games: EVERY_GAME }, // i18n-ignore
-    // Titles, a line in the chat and a sound, written with colours rather than
+    // Titles, a line in the chat and a sound, written with colors rather than
     // typed as JSON into the console. The same grant, since it is the server
     // talking to everybody on it; Minecraft only, the one game with titles.
     { slug: "announce", label: "Announce", permission: "games.console", games: ["minecraft"] }, // i18n-ignore
@@ -68,6 +68,7 @@ export const GAME_TABS: readonly GameTab[] = [
     // same grant as events, since they talk to everybody and hand out items.
     { slug: "challenges", label: "Challenges", permission: "games.console", games: ["minecraft"] }, // i18n-ignore
     { slug: "players", label: "Players", permission: "games.read", games: EVERY_GAME }, // i18n-ignore
+    { slug: "ranks", label: "Ranks", permission: "games.console", games: ["minecraft"] }, // i18n-ignore
     { slug: "world", label: "World", permission: "games.manage", games: ["minecraft"] }, // i18n-ignore
     { slug: "rules", label: "Rules", permission: "games.read", games: EVERY_GAME }, // i18n-ignore
     {
@@ -90,6 +91,42 @@ export const GAME_TABS: readonly GameTab[] = [
     { slug: "schedule", label: "Schedule", permission: "games.manage", games: EVERY_GAME }, // i18n-ignore
     { slug: "settings", label: "Settings", permission: "games.manage", games: EVERY_GAME } // i18n-ignore
 ];
+
+/**
+ * The settings a viewer who may not manage the server is sent: what the
+ * screens they can open read, and nothing else. The whole list is the
+ * Settings and Security tabs' (games.manage); the overview and the connect
+ * card above every tab show these, and no other screen a reader reaches is
+ * handed the settings at all - their own data comes from their own actions.
+ *
+ * Minecraft: the software and version (connect card, login build check) and
+ * the overview's difficulty, mode, slots, memory and message of the day.
+ * ARK: the map and session (connect card) and the overview's slots, mods and
+ * crossplay. FiveM and Hytale take none.
+ */
+export const OVERVIEW_SETTING_KEYS: ReadonlySet<string> = new Set([
+    "TYPE",
+    "VERSION",
+    "DIFFICULTY",
+    "MODE",
+    "MAX_PLAYERS",
+    "MEMORY",
+    "MOTD",
+    "SERVER_MAP",
+    "SESSION_NAME",
+    "GAME_MOD_IDS",
+    "ENABLE_CROSSPLAY"
+]);
+
+/** The settings this viewer is sent: all of them to a manager, the overview's otherwise. */
+export function settingsForViewer<Setting extends { readonly key: string }>(
+    settings: readonly Setting[],
+    canManage: boolean
+): Setting[] {
+    return canManage
+        ? [...settings]
+        : settings.filter((setting) => OVERVIEW_SETTING_KEYS.has(setting.key));
+}
 
 /** What this game calls one screen. */
 export function gameTabLabel(tab: GameTab, game: GameId | null): string {
@@ -126,5 +163,5 @@ export function canOpenGameTab(
 
 /** Where a screen lives, so every link is built the same way. */
 export function gameTabHref(installedAppId: string, slug: string): string {
-    return slug ? `/apps/installed/${installedAppId}/${slug}` : `/apps/installed/${installedAppId}`;
+    return slug ? `/game-servers/${installedAppId}/${slug}` : `/game-servers/${installedAppId}`;
 }

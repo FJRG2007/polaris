@@ -21,8 +21,11 @@ vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
 vi.mock("@/lib/session", () => ({
     requirePermission: async () => ({ id: "u1", isAdmin: false }),
+    requireUser: async () => ({ id: "u1", isAdmin: false }),
+    sessionCan: async () => true,
     userHasManage: async () => false
 }));
+vi.mock("@/lib/access/grants", () => ({ grantedSubjects: async () => new Map() }));
 vi.mock("@/lib/deploy-service", () => ({
     listProjectScopes: async () => [],
     visibleApplication: (...args: unknown[]) => visibleApplication(...(args as []))
@@ -40,7 +43,7 @@ vi.mock("@/lib/analytics-service", () => ({
     ensureAnalyticsSite: async () => ({ id: "site-1" })
 }));
 
-const actions = await import("../../src/app/(app)/apps/analytics/actions");
+const actions = await import("../../src/app/(app)/analytics/actions");
 
 beforeEach(() => {
     vi.clearAllMocks();

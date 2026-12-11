@@ -11,7 +11,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@polaris/app-host/client", () => ({
     hostUi: {
-        i18nProvider: { useLocale: () => "en-US" },
+        i18nProvider: { useClient: () => "browser", useLocale: () => "en-US" },
         liveRead: { useKeptSnapshot: () => undefined },
         snapshotCache: { readSnapshot: () => null, writeSnapshot: () => undefined }
     }
@@ -24,7 +24,7 @@ const halloween = await import("@polaris-app/game-servers/src/lib/minecraft/seas
 
 afterEach(cleanup);
 
-/** A stand-in for the card's amount picker: a labelled number. */
+/** A stand-in for the card's amount picker: a labeled number. */
 function Choice({ id, label, value }: { id: string; label: string; value: number }) {
     return (
         <output id={id} aria-label={label}>

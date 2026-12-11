@@ -21,6 +21,7 @@
  *     still holds. An invite must not be a way to hand out reach you have lost.
  */
 
+import { resolveNamedAccount } from "@/lib/people-search";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { recordAudit } from "@/lib/audit-service";
@@ -35,6 +36,7 @@ import {
     sharingRightsFor
 } from "@/lib/apps/install-access";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { announceGameServerAccess } from "@/lib/chat/game-server-card-post";
 
 /** How many people one account may bring in per hour, per server. */
 const SHARE_LIMIT = 10;
@@ -202,10 +204,9 @@ export async function shareInstall(input: ShareInstallInput): Promise<ShareInsta
     // Passing it on is only ever passed on by somebody who holds it.
     const canShare = input.canShare && (user.isAdmin || access.isOwner || rights.mayPassOn);
 
-    const target = await prisma.user.findFirst({
-        where: { OR: [{ email: identifier }, { username: identifier }] },
-        select: { id: true, name: true }
-    });
+    // An account the sharer may not find by what they typed is a stranger here,
+    // exactly like no account, so the answer says nothing about whether it exists.
+    const target = await resolveNamedAccount(user, identifier);
     const verdict = await canDelegateShare({
         isAdmin: user.isAdmin,
         mayPassOn: rights.mayPassOn,
@@ -242,6 +243,14 @@ export async function shareInstall(input: ShareInstallInput): Promise<ShareInsta
                 canShare,
                 expiresAt: expiresAt?.toISOString() ?? null
             }
+        });
+        // The card with the address and how to join, in a message from the sharer.
+        await announceGameServerAccess({
+            sharer: { id: user.id, name: user.name },
+            targetId: target.id,
+            ownerId: access.ownerId,
+            installedAppId: input.installedAppId,
+            serverName: access.install.name
         });
         return { granted: true };
     }

@@ -14,7 +14,8 @@ import { rateLimit } from "@/lib/rate-limit-service";
 import { configResponse } from "@/lib/vault/api/identity";
 import { type VaultContext } from "@/lib/vault/api/router";
 import { clientIp, hashForLog } from "@/lib/request-context";
-import { cachedSiteIcon, fetchSiteIcon } from "@/lib/vault/icons";
+import { siteHost } from "@polaris/core/site-host";
+import { findSiteLogo, heldSiteLogo, logoResponse } from "@/lib/site-logo/fetch";
 
 /** The Polaris version reported to clients, read once at module load. */
 const VERSION = process.env.npm_package_version ?? "2026.8.0";
@@ -49,40 +50,37 @@ export async function domains(): Promise<Response> {
 /**
  * A website's icon, for the list a client draws.
  *
- * Fetched and cached by Polaris rather than proxied to Bitwarden's service,
- * which is the point: a client asking a third party for an icon per saved login
- * is a client telling a third party which sites somebody has accounts on.
+ * Found by Polaris's shared site-logo service rather than proxied to
+ * Bitwarden's, which is the point: a client asking a third party for an icon per
+ * saved login is a client telling a third party which sites somebody has
+ * accounts on. The same service draws the logos in the web vault and in Mail, so
+ * a site has one logo everywhere and one cached answer.
  *
  * Reachable without a token, like everything else clients ask before they have
  * one, and the only one of those that answers by making a request of its own -
  * so it caps how often it will do that for one address. What is capped is the
- * going out, not the answering: a domain already in the cache is served either
- * way, and a caller that has run out is told to come back rather than handed a
- * missing icon it would remember as missing.
+ * going out, not the answering: a host already known is served either way, and
+ * a caller that has run out is told to come back rather than handed a missing
+ * icon it would remember as missing.
+ *
+ * Raster only. The clients draw these with native image views as well as in
+ * browsers, and not every one of those draws an SVG.
  */
 export async function icon(context: VaultContext): Promise<Response> {
-    const domain = context.params.domain ?? "";
-    let icon = cachedSiteIcon(domain);
+    const host = siteHost(context.params.domain ?? "");
+    if (!host) return vaultError("Not found", 404);
+    let icon = heldSiteLogo(host);
     if (icon === undefined) {
         const limitKey = `vault-icon:${hashForLog(await clientIp()) ?? "unknown"}`;
         if (!(await rateLimit(limitKey, ICON_LIMIT, ICON_WINDOW_MS)).ok) {
             return vaultError("Too many icon lookups. Try again in a few minutes.", 429);
         }
-        icon = await fetchSiteIcon(domain);
+        icon = await findSiteLogo(host).catch(() => null);
     }
-    if (!icon) return vaultError("Not found", 404);
-    return new Response(new Uint8Array(icon.bytes), {
-        headers: {
-            "content-type": icon.contentType,
-            // Long, because a favicon does not move and the alternative is a
-            // request per site on every vault open.
-            "cache-control": "public, max-age=86400, immutable",
-            // Somebody else's bytes on this origin: never sniffed into a page and
-            // never able to run anything if opened directly.
-            "x-content-type-options": "nosniff",
-            "content-security-policy": "default-src 'none'; sandbox"
-        }
-    });
+    if (!icon || icon.type.includes("svg")) return vaultError("Not found", 404);
+    // Long, because a favicon does not move and the alternative is a request
+    // per site on every vault open.
+    return logoResponse(icon, "public, max-age=86400, immutable");
 }
 
 /**

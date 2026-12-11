@@ -26,6 +26,7 @@
 
 import { linesSince } from "./text";
 import { prisma } from "@polaris/db";
+import { polarisProjectIds } from "@/lib/deploy/managed-projects";
 import { open } from "node:fs/promises";
 import { DeployApiRefusal } from "./refusal";
 import type { Permission } from "@polaris/core";
@@ -47,6 +48,7 @@ import {
     revealEnvVar,
     setEnvVar,
     setEnvVars,
+    SealedVariableError,
     type EnvScope,
     type EnvVarView
 } from "@/lib/env-var-service";
@@ -308,7 +310,15 @@ async function mapBounded<T, R>(
  *  reach in each - an environment the access is limited away from is left out. */
 export async function listProjects(caller: DeployCaller): Promise<ProjectLine[]> {
     requireScope(caller, "deploy.read");
-    const ids = (await visibleProjectIds(caller.userId))
+    // The projects Polaris runs for its own apps are not listed, the same as on
+    // the Deploy screen; their services stay reachable by id for what already
+    // names them.
+    const [visible, hidden] = await Promise.all([
+        visibleProjectIds(caller.userId),
+        polarisProjectIds()
+    ]);
+    const ids = visible
+        .filter((id) => !hidden.has(id))
         .filter((id) => !caller.projectId || id === caller.projectId)
         .slice(0, MAX_PROJECTS);
     if (ids.length === 0) return [];
@@ -328,6 +338,7 @@ export async function listProjects(caller: DeployCaller): Promise<ProjectLine[]>
                     slug: true,
                     isDefault: true,
                     applications: {
+                        where: { binnedAt: null },
                         orderBy: { createdAt: "asc" },
                         select: { id: true, name: true, slug: true, currentDeploymentId: true }
                     }
@@ -404,7 +415,7 @@ export interface DomainLine {
     readonly health: string;
 }
 
-/** Only the source fields a caller needs to recognise the service by. The stored
+/** Only the source fields a caller needs to recognize the service by. The stored
  *  config is read field by field rather than passed through, so nothing that is
  *  ever added to it reaches a key by default, and a repository URL comes without
  *  the credentials it may carry. An unreadable config has none of these. */
@@ -794,7 +805,7 @@ async function variableScopeAccess(
     caller: DeployCaller,
     scope: VariableScope,
     capability: ProjectCapability
-): Promise<{ access: ProjectAccess; envScope: EnvScope; scopeId: string }> {
+): Promise<{ access: ProjectAccess; envScope: Exclude<EnvScope, "group">; scopeId: string }> {
     if (scope.kind === "service") {
         const { access, applicationId } = await resolveService(caller, scope.ref, capability);
         return { access, envScope: "application", scopeId: applicationId };
@@ -909,7 +920,7 @@ function requireRedeploy(access: ProjectAccess, redeploy: boolean): void {
  *  the dashboard: those already deployed redeploy in the background. */
 function applyVariables(
     caller: DeployCaller,
-    envScope: EnvScope,
+    envScope: Exclude<EnvScope, "group">,
     scopeId: string,
     ownerId: string,
     redeploy: boolean
@@ -997,9 +1008,10 @@ async function variableAccess(
     caller: DeployCaller,
     variableId: string,
     capability: ProjectCapability
-): Promise<{ access: ProjectAccess; envScope: EnvScope; scopeId: string }> {
+): Promise<{ access: ProjectAccess; envScope: Exclude<EnvScope, "group">; scopeId: string }> {
     const located = await envVarScope(variableId);
-    if (!located) throw new DeployApiRefusal(404, "Not found");
+    // A variable group is not reachable through this surface.
+    if (!located || located.scope === "group") throw new DeployApiRefusal(404, "Not found");
     return variableScopeAccess(
         caller,
         located.scope === "application"
@@ -1057,7 +1069,8 @@ async function removeVariable(
             ? { activity: { applicationId: removed.scopeId, action: "variable-removed" } }
             : {})
     });
-    applyVariables(caller, removed.scope, removed.scopeId, access.ownerId, redeploy);
+    if (removed.scope !== "group")
+        applyVariables(caller, removed.scope, removed.scopeId, access.ownerId, redeploy);
     return { redeployed: redeploy };
 }
 
@@ -1083,7 +1096,12 @@ export async function revealVariable(
         where: { id: variableId },
         select: { key: true }
     });
-    const value = await revealEnvVar(variableId, access.ownerId);
+    // A sealed variable is never read back, by anyone: say so as a refusal the
+    // caller can act on, not as a failure of the instance.
+    const value = await revealEnvVar(variableId, access.ownerId).catch((caught: unknown) => {
+        if (caught instanceof SealedVariableError) throw new DeployApiRefusal(403, caught.message);
+        throw caught;
+    });
     await recordChange(caller, {
         action: "deploy.variable.reveal",
         targetType: envScope,

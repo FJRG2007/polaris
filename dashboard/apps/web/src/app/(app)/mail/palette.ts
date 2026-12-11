@@ -1,5 +1,5 @@
 /**
- * The colours Mail tells things apart by: a mailbox's dot, a folder's icon.
+ * The colors Mail tells things apart by: a mailbox's dot, a folder's icon.
  *
  * Eight, and swatches rather than a picker. A menu with an input in it is a menu
  * that steals the input focus the moment it opens - see the note in
@@ -22,10 +22,10 @@ export const MAIL_PALETTE: readonly { hex: string; name: string }[] = [
 ];
 
 /**
- * The colours a mailbox is told apart by when its owner has not chosen one.
+ * The colors a mailbox is told apart by when its owner has not chosen one.
  *
  * Derived from the address rather than from the row's position, so a mailbox
- * keeps its colour when another is added above it - a rail whose colours shuffle
+ * keeps its color when another is added above it - a rail whose colors shuffle
  * on every change is a rail nobody learns.
  */
 const ACCOUNT_COLORS = MAIL_PALETTE.map((swatch) => swatch.hex);
@@ -39,17 +39,17 @@ function colorFor(seed: string): string {
 }
 
 /**
- * A colour per mailbox, and never the same one twice.
+ * A color per mailbox, and never the same one twice.
  *
- * The hash above is what keeps a mailbox's colour still when another is added
- * above it, and on its own it is not enough: eight colours and two addresses
- * collide about one time in eight. Two mailboxes sharing a colour is the whole
+ * The hash above is what keeps a mailbox's color still when another is added
+ * above it, and on its own it is not enough: eight colors and two addresses
+ * collide about one time in eight. Two mailboxes sharing a color is the whole
  * feature not working - a row in a merged list is supposed to say which mailbox
  * it came from, and then it does not.
  *
- * So a collision walks forward to the first colour nobody has. The ones somebody
+ * So a collision walks forward to the first color nobody has. The ones somebody
  * chose are claimed first and the rest are walked in the rail's own order, so
- * the answer does not depend on who asks: a mailbox given a colour keeps it,
+ * the answer does not depend on who asks: a mailbox given a color keeps it,
  * every other keeps the one it had, and only the mailbox that collided moves -
  * once, as it is added.
  *
@@ -85,7 +85,7 @@ export function coloursFor(
     return out;
 }
 
-/** A palette colour's name in the reader's language, from `mail.palette`. */
+/** A palette color's name in the reader's language, from `mail.palette`. */
 export function swatchName(t: NamespaceTranslator<"mail">, name: string): string {
     return t(`palette.${name.toLowerCase()}` as Parameters<typeof t>[0]);
 }

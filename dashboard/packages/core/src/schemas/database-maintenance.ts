@@ -5,11 +5,12 @@
  *
  * Pure for the same reason as `database-statements`: these return argument
  * vectors and never run anything, so the exact commands a request produces are
- * read in a test instead of inferred from a container's behaviour. Everything
+ * read in a test instead of inferred from a container's behavior. Everything
  * reaching a shell script here does so as a positional argument (`"$1"`), never
  * interpolated into the script, so a path or a name cannot become a command.
  */
 
+import { DATA_ENGINE_INFO, dataEngineContainer, isDataEngine } from "./data-engines.js";
 import { z } from "zod";
 import type { DbPrivilege } from "./database.js";
 import { MANAGED_ENGINE_INFO, type ManagedEngine } from "./database.js";
@@ -104,6 +105,7 @@ export function databaseDataPath(engine: string, version: string): string {
     }
     if (engine === "mysql" || engine === "mariadb") return "/var/lib/mysql";
     if (engine === "mongo") return "/data/db";
+    if (isDataEngine(engine)) return DATA_ENGINE_INFO[engine].dataPath;
     return "/data";
 }
 
@@ -234,6 +236,15 @@ export interface ProbeTarget {
  * on a refused connection that reads like a wrong password.
  */
 export function readinessCommand(target: ProbeTarget): MaintenanceCommand {
+    // A data engine is ready when its own healthcheck passes.
+    if (isDataEngine(target.engine)) {
+        const test = dataEngineContainer(
+            target.engine,
+            { username: target.username, password: target.password, database: "" },
+            "localhost"
+        ).healthcheck.test;
+        return { argv: test.slice(1), describe: "Waiting for the engine" };
+    }
     switch (target.engine) {
         case "postgres":
             return {
@@ -310,6 +321,9 @@ export interface RestoreTarget {
     /** For a MongoDB replica set of several members, its seed list: the load
      *  goes to whichever member is primary, not to the container it runs in. */
     readonly seeds?: string;
+    /** For MongoDB, collections a copy left out of its dump: dropped before the
+     *  load, since `--drop` only replaces the collections the dump holds. */
+    readonly dropCollections?: readonly string[];
 }
 
 /**
@@ -455,7 +469,33 @@ export function restoreCommands(target: RestoreTarget): MaintenanceCommand[] {
     const from = target.sourceDatabase ?? target.database;
     const rename =
         from !== target.database ? [`--nsFrom=${from}.*`, `--nsTo=${target.database}.*`] : [];
+    const dropped = target.dropCollections ?? [];
+    for (const name of dropped)
+        if (!COPY_TABLE_PATTERN.test(name))
+            throw new Error("A collection name is letters, digits and underscores");
+    const drop: MaintenanceCommand[] =
+        dropped.length > 0
+            ? [
+                  {
+                      argv: [
+                          "mongosh",
+                          "--quiet",
+                          ...(target.seeds ? [`--host=${target.seeds}`] : []),
+                          "-u",
+                          target.adminUser,
+                          "-p",
+                          target.adminPassword,
+                          "--authenticationDatabase",
+                          "admin",
+                          "--eval",
+                          `const target = db.getSiblingDB(${JSON.stringify(target.database)}); for (const name of ${JSON.stringify(dropped)}) target.getCollection(name).drop();`
+                      ],
+                      describe: "Removing the collections left out"
+                  }
+              ]
+            : [];
     return [
+        ...drop,
         {
             argv: [
                 "mongorestore",
@@ -483,7 +523,7 @@ export function restoreCommands(target: RestoreTarget): MaintenanceCommand[] {
  *
  * - `default` - what every instance created before this ran: Redis' own
  *   snapshot schedule, no append-only file. Kept so an existing instance's
- *   behaviour does not change because the setting now exists.
+ *   behavior does not change because the setting now exists.
  * - `cache` - nothing written to disk, a memory ceiling, and the least recently
  *   used keys evicted to stay under it. What a cache is.
  * - `persistent` - every write appended to a log fsynced each second, plus
@@ -562,12 +602,12 @@ export function redisServerCommand(password: string, mode: RedisMode, maxMemoryM
  * Redis only reads an RDB file at startup, and restarting an append-only
  * instance loads the append-only file instead - so the snapshot is served by a
  * second, private `redis-server` inside the same container on a loopback port,
- * the instance is made its replica for one full synchronisation (which replaces
+ * the instance is made its replica for one full synchronization (which replaces
  * its dataset, and rewrites its append-only file when it keeps one), and then
  * promoted back. The instance keeps answering throughout.
  *
  * The waiting in between is the caller's: `redisSyncDone` reads the replica's
- * INFO until the synchronisation has finished.
+ * INFO until the synchronization has finished.
  */
 export const REDIS_RESTORE_PORT = 6399;
 
@@ -621,7 +661,7 @@ export function redisReplicationInfo(password: string): MaintenanceCommand {
     };
 }
 
-/** True once a replica's first full synchronisation has finished. */
+/** True once a replica's first full synchronization has finished. */
 export function redisSyncDone(info: string): boolean {
     const field = (name: string): string | undefined =>
         info
@@ -668,7 +708,7 @@ const MONGO_KEYFILE = "/data/db/.polaris-keyfile";
  * not create one, so the command creates it on first start (owned by the
  * `mongodb` user with mode 400, as mongod requires) and then hands over to the
  * entrypoint unchanged; the entrypoint drops `--replSet` and `--keyFile` for
- * its own first-boot initialisation and keeps them for the real server.
+ * its own first-boot initialization and keeps them for the real server.
  *
  * One line: a container's command reaches compose through the host daemon,
  * which refuses any argument holding a control character, and through a YAML
@@ -777,7 +817,7 @@ export function pitrPrepareCommand(): MaintenanceCommand {
 }
 
 /**
- * Take a base backup into the archive, labelled with when it started.
+ * Take a base backup into the archive, labeled with when it started.
  *
  * `-X none` because the archive already has every segment; `-c fast` so the
  * backup starts now rather than after the next scheduled checkpoint. Over the
@@ -953,6 +993,111 @@ export const databaseUpgradeSchema = z.object({
     at: z.string().datetime({ offset: true }).optional()
 });
 
+/** A table or collection name as a copy names it: bare, or `schema.name`. */
+export const COPY_TABLE_PATTERN =
+    /^[A-Za-z_][A-Za-z0-9_$-]{0,62}(\.[A-Za-z_][A-Za-z0-9_$-]{0,62})?$/;
+
+/** At most this many names in each of a copy's two table lists. */
+export const COPY_TABLE_LIMIT = 100;
+
+const copyTableName = z
+    .string()
+    .trim()
+    .regex(
+        COPY_TABLE_PATTERN,
+        "Use a table name: letters, digits and underscores, optionally schema.name"
+    );
+
+/**
+ * What a copy leaves behind. `skip` is not copied at all - the destination ends
+ * without it - and `structureOnly` arrives with its columns and indexes but no
+ * rows, the usual treatment for sessions, logs and queues when production is
+ * copied into staging.
+ */
+export const copyTablesSchema = z
+    .object({
+        skip: z.array(copyTableName).max(COPY_TABLE_LIMIT).default([]),
+        structureOnly: z.array(copyTableName).max(COPY_TABLE_LIMIT).default([])
+    })
+    .refine((value) => !value.skip.some((name) => value.structureOnly.includes(name)), {
+        message: "A table is either left out or copied empty, not both",
+        path: ["structureOnly"]
+    });
+
+export type CopyTables = z.infer<typeof copyTablesSchema>;
+
+/** Split a typed list - commas, spaces or lines - into distinct names. */
+export function parseTableList(text: string): string[] {
+    return [
+        ...new Set(
+            text
+                .split(/[\s,]+/)
+                .map((name) => name.trim())
+                .filter(Boolean)
+        )
+    ];
+}
+
+/** A Postgres pattern matching one table exactly, case kept. */
+function pgTablePattern(name: string): string {
+    return name
+        .split(".")
+        .map((part) => `"${part}"`)
+        .join(".");
+}
+
+/**
+ * A dump command with a copy's table choices applied.
+ *
+ * Postgres and MongoDB take exclusions as flags. MySQL and MariaDB ignore both
+ * lists in the main pass and dump the empty ones' structure in a second pass,
+ * appended to the same file - without routines, which the first pass already
+ * wrote and a second copy of would fail to load. Postgres keeps each empty
+ * table's structure itself; MongoDB has no structure apart from its documents,
+ * so an empty collection there is one left out. The database name is always
+ * the last element of a MySQL or MariaDB `base`.
+ */
+export function filteredDumpArgv(
+    engine: "postgres" | "mysql" | "mariadb" | "mongo",
+    database: string,
+    base: readonly string[],
+    tables: CopyTables | undefined
+): { main: string[]; schemaPass: string[] | null } {
+    const skip = tables?.skip ?? [];
+    const empty = tables?.structureOnly ?? [];
+    if (skip.length === 0 && empty.length === 0) return { main: [...base], schemaPass: null };
+    if (engine === "postgres") {
+        return {
+            main: [
+                ...base,
+                ...skip.map((name) => `--exclude-table=${pgTablePattern(name)}`),
+                ...empty.map((name) => `--exclude-table-data=${pgTablePattern(name)}`)
+            ],
+            schemaPass: null
+        };
+    }
+    if (engine === "mongo") {
+        return {
+            main: [...base, ...[...skip, ...empty].map((name) => `--excludeCollection=${name}`)],
+            schemaPass: null
+        };
+    }
+    const options = base.slice(0, -1);
+    const ignored = [...skip, ...empty].map((name) => `--ignore-table=${database}.${name}`);
+    return {
+        main: [...options, ...ignored, database],
+        schemaPass:
+            empty.length > 0
+                ? [
+                      ...options.filter((arg) => arg !== "--routines"),
+                      "--no-data",
+                      database,
+                      ...empty
+                  ]
+                : null
+    };
+}
+
 export const databaseCopySchema = z
     .object({
         /** The database the data goes into. Its current contents are replaced. */
@@ -963,8 +1108,20 @@ export const databaseCopySchema = z
         fromUrl: z.string().trim().max(2048).optional(),
         /** ...or a connection saved in Databases, which may reach its database
          *  through an SSH tunnel nothing else here can open. */
-        fromConnectionId: z.string().uuid().optional()
+        fromConnectionId: z.string().uuid().optional(),
+        /** Managed source only: tables left out of the copy, or copied empty. */
+        tables: copyTablesSchema.optional()
     })
+    .refine(
+        (value) =>
+            !value.tables ||
+            (value.tables.skip.length === 0 && value.tables.structureOnly.length === 0) ||
+            Boolean(value.fromDatabaseId),
+        {
+            message: "Tables can only be chosen when copying from a managed database",
+            path: ["tables"]
+        }
+    )
     .refine(
         (value) =>
             [value.fromDatabaseId, value.fromUrl, value.fromConnectionId].filter(Boolean).length ===

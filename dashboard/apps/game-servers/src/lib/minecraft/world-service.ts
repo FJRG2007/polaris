@@ -22,6 +22,7 @@ import { gameCatalogs } from "../../../messages";
 import { ownerLocale } from "../owner-words";
 import { gameMessage, gameMessageIn, readGameMessage } from "../game-message";
 import * as world from "./world";
+import * as parse from "./parse";
 import {
     readWorldTrim,
     readWorldTrimRun,
@@ -32,8 +33,16 @@ import { prisma } from "@polaris/db";
 import * as policy from "./backup-policy";
 import { EVENT_STATE_KEY } from "./events/catalog";
 import { formatBytes, gameOfServer } from "@polaris/core";
-import { OWNED_PROJECTS } from "../games-create";
-import { withServerContainer, type MinecraftEdition, type ServerContainer } from "./service";
+import { BLUEPRINT_KEY, OWNED_PROJECTS } from "../games-create";
+import { findBlueprint } from "./blueprints";
+import { ONEBLOCK_READY_KEY, ONEBLOCK_TRIES_KEY } from "./oneblock";
+import {
+    containerFailure,
+    onlinePlayers,
+    withServerContainer,
+    type MinecraftEdition,
+    type ServerContainer
+} from "./service";
 import { host } from "@polaris/app-host";
 
 const { listEnvVars, setEnvVars } = host.envVarService;
@@ -498,10 +507,15 @@ async function writeBackup(ownerId: string, server: ServerContainer): Promise<Wo
     // under this name is invisible to it, and the move is what publishes the copy.
     const partial = `${world.BACKUP_DIR}/${name}${STAGING_SUFFIX}`;
     try {
-        await server.runOk(
-            ["tar", "-czf", partial, "-C", world.DATA_DIR, ...dirs],
-            gameMessage("games", "lib.run.writeBackup")
-        );
+        const archived = await server.run(["tar", "-czf", partial, "-C", world.DATA_DIR, ...dirs]);
+        if (
+            archived.code !== 0 &&
+            !world.onlyMovedUnderTar(server.edition, archived.code, archived.output)
+        ) {
+            throw new Error(
+                containerFailure(archived.output, gameMessage("games", "lib.run.writeBackup"))
+            );
+        }
         await server.runOk(
             ["mv", "--", partial, `${world.BACKUP_DIR}/${name}`],
             gameMessage("games", "lib.run.writeBackup")
@@ -708,6 +722,24 @@ export async function newWorld(
             throw new Error(gameMessage("games", "lib.notBiome"));
     }
 
+    // The blueprint this server was made as, for the world it floats in: a shape
+    // chosen here is only a level type and a biome, and OneBlock's void is neither,
+    // so a new world on it would otherwise grow the ordinary flat grass under the
+    // island. Only while the shape asked for is still the blueprint's own.
+    const stored = readInstallConfig(
+        (
+            await prisma.installedApp.findFirst({
+                where: { id: installedAppId, ownerId },
+                select: { config: true }
+            })
+        )?.config ?? null
+    );
+    const storedBlueprint = stored[BLUEPRINT_KEY];
+    const blueprint =
+        typeof storedBlueprint === "string" ? findBlueprint(storedBlueprint) : undefined;
+    const blueprintSettings =
+        blueprint?.levelType === levelType ? blueprint.env?.GENERATOR_SETTINGS : undefined;
+
     // Copying what people are carrying reads the old level off the disk, which
     // only the container can see. Refusing a stopped server here told somebody to
     // go and press Start themselves and come back - a step with one possible
@@ -788,7 +820,7 @@ export async function newWorld(
             // was built in the void.
             ...Object.entries(
                 generating
-                    ? world.levelTypeEnv(server.edition, levelType, biome)
+                    ? world.levelTypeEnv(server.edition, levelType, biome, blueprintSettings)
                     : input.mapGenerator
                       ? world.levelTypeEnv(
                             server.edition,
@@ -805,6 +837,14 @@ export async function newWorld(
         ]);
         return { target, keep };
     });
+
+    // OneBlock is told where its islands go once per world, and this is a new one:
+    // the next walk looks at the plugin's file again (see `oneblock-service.ts`).
+    if (stored[ONEBLOCK_READY_KEY] !== undefined || stored[ONEBLOCK_TRIES_KEY] !== undefined)
+        await patchInstallConfig(installedAppId, {
+            [ONEBLOCK_READY_KEY]: null,
+            [ONEBLOCK_TRIES_KEY]: null
+        });
 
     await deployApplication(await applicationOf(ownerId, installedAppId), ownerId, actorId);
     return { level: planned.target, carried: planned.keep };
@@ -952,6 +992,38 @@ export async function setAsideOtherLevels(
         // carries on: this is a guard against a crash on the next boot, and
         // failing the reset over it would guarantee the state it prevents.
         return null;
+    }
+}
+
+/**
+ * Give the level's dimensions what Paper 26 needs to open them.
+ *
+ * A server whose Nether or End was imported without its generation settings
+ * stops on every boot (see `dimensionRepairArgv`), and nothing in the game will
+ * ever write them, so the crash-loop sweep calls this the moment it reads that
+ * crash. True when something was put right, which is the cue to start it again.
+ *
+ * Never throws: a server this could not reach stays stopped under the banner
+ * that names the crash, which is where it was.
+ */
+export async function repairLevelDimensions(
+    ownerId: string,
+    installedAppId: string
+): Promise<boolean> {
+    try {
+        await startForFileAccess(ownerId, installedAppId);
+        return await withServerContainer(ownerId, installedAppId, async (server) => {
+            if (server.edition !== "java") return false;
+            const { level } = await readWorldSettings(
+                ownerId,
+                server.applicationId,
+                server.edition
+            );
+            const repaired = await server.run(world.dimensionRepairArgv(level));
+            return repaired.code === 0 && world.dimensionsRepaired(repaired.output);
+        });
+    } catch {
+        return false;
     }
 }
 
@@ -1159,6 +1231,18 @@ async function forgetBackupFailure(install: { id: string; config: string | null 
     await patchInstallConfig(install.id, { [BACKUP_FAILURE_KEY]: null }).catch(() => undefined);
 }
 
+/** How many are playing, on the container already open; null when unknown.
+ *  Bedrock answers `list` into its console, which only the log read reaches. */
+async function playersOn(ownerId: string, server: ServerContainer): Promise<number | null> {
+    if (!server.running) return null;
+    if (server.edition === "bedrock")
+        return (await onlinePlayers(ownerId, server.installedAppId))?.online ?? null;
+    return server.say(["list"]).then(
+        (answer) => parse.parsePlayerList(answer)?.online ?? null,
+        () => null
+    );
+}
+
 /** One server's turn, which never throws: a sweep walks every server the owner
  *  has, and one that cannot be reached must not end the walk. */
 async function sweepOne(
@@ -1171,9 +1255,14 @@ async function sweepOne(
         return await withServerContainer(ownerId, install.id, async (server) => {
             const existing = await listBackups(server);
             const newest = existing[0] ? new Date(existing[0].createdAt) : null;
-            if (!policy.backupDue(rules, newest, now)) {
-                // Not due, but retention still applies: the operator may have just
-                // lowered the limit, and it should bite without waiting a week.
+            // Due, but with somebody playing: wait for the server to empty,
+            // up to a limit (`waitsForQuiet`), since the copy freezes it.
+            const due = policy.backupDue(rules, newest, now);
+            const holding =
+                due && policy.waitsForQuiet(rules, newest, now, await playersOn(ownerId, server));
+            if (!due || holding) {
+                // Not taken, but retention still applies: the operator may have
+                // just lowered the limit, and it should bite without waiting a week.
                 return {
                     installedAppId: install.id,
                     name: null,
@@ -1215,7 +1304,7 @@ async function sweepOne(
                     name: install.name
                 }),
                 body: gameMessageIn(locale, message),
-                href: `/apps/installed/${install.id}/world`,
+                href: `/game-servers/${install.id}/world`,
                 level: "warning",
                 actionRequired: true
             });

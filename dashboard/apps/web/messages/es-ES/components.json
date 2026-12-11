@@ -1,26 +1,43 @@
 {
+    "polarBot": {
+        "badge": "IA",
+        "badgeHint": "Un asistente, no una persona",
+        "role": "Asistente de Polaris",
+        "about": "Menciona @polar en una conversación para preguntarle. Responde ahí, para todos.",
+        "open": "Abrir Polar",
+        "unavailable": "Polar no está disponible en tu cuenta. Un administrador decide quién lo usa.",
+        "mentionHint": "Aquí se preguntó a Polar"
+    },
     "actions": {
         "ok": "Vale",
         "confirm": "Confirmar",
         "tryAgain": "Reintentar",
         "dismiss": "Descartar",
         "remove": "Quitar",
-        "requestFailed": "No se ha podido completar. Inténtalo de nuevo."
+        "requestFailed": "No se ha podido completar. Inténtalo de nuevo.",
+        "requestFailedAfterUpdate": "Polaris se acaba de actualizar. Recarga la página y vuelve a intentarlo."
     },
     "activity": {
         "heading": {
             "spotify": "Escuchando Spotify",
             "minecraft": "Jugando en un servidor local",
-            "playing": "Jugando"
+            "playing": "Jugando",
+            "using": "Usando",
+            "music": "Escuchando música"
         },
         "by": "de {artist}",
         "on": "en {album}",
         "elapsed": "{time} transcurrido",
+        "idle": "Ausente",
         "trackPosition": "Posición",
         "short": {
             "listening": "Escuchando {name}",
-            "playing": "Jugando a {name}"
-        }
+            "playing": "Jugando a {name}",
+            "using": "Usando {name}"
+        },
+        "openInSpotify": "Abrir en Spotify",
+        "fromStart": "Empieza desde el principio, no sincronizada.",
+        "joinGame": "Unirse"
     },
     "activityTable": {
         "when": "Cuándo",
@@ -28,22 +45,37 @@
         "details": "Detalles"
     },
     "appBundles": {
-        "partFailed": "Una parte de esta página no se ha cargado. Recarga la página para volver a intentarlo.",
+        "partFailed": "Una parte de esta página no se ha cargado.",
+        "partRetry": "Reintentar",
         "unavailable": "{name} no está disponible ahora mismo",
         "thisApp": "Esta app",
-        "stillDownloading": "Polaris aún la está descargando. Inténtalo en un momento."
+        "stillDownloading": "Polaris aún la está descargando. Inténtalo en un momento.",
+        "needsUpdate": "{name} necesita una actualización",
+        "polarisTooOld": "Esta versión de {name} necesita un Polaris más reciente.",
+        "appTooOld": "Esta versión de {name} se hizo para un Polaris anterior.",
+        "askAdmin": "Pide a un administrador que la actualice.",
+        "updateApp": "Actualizar {name}",
+        "updatePolaris": "Actualizar Polaris",
+        "updatingNow": "Actualizando {name}",
+        "updatingBody": "Tarda un momento. La página se recarga cuando esté lista."
     },
     "presence": {
         "online": "En línea",
         "idle": "Ausente",
         "busy": "No molestar",
-        "offline": "Desconectado"
+        "offline": "Desconectado",
+        "lastSeen": {
+            "today": "Última vez hoy a las {time}",
+            "yesterday": "Última vez ayer a las {time}",
+            "date": "Última vez el {date}"
+        }
     },
     "avatar": {
         "openPhoto": "Abrir la foto de {name}",
         "notListening": "No escucha",
         "microphoneOff": "Sin micrófono",
-        "onCall": "En una llamada abierta"
+        "onCall": "En una llamada abierta",
+        "typing": "Escribe"
     },
     "denied": {
         "notice": "Esa página no está abierta para tu rol. Tu acceso empieza aquí."
@@ -62,15 +94,32 @@
     "messageToasts": {
         "markRead": "Marcar leído",
         "notSent": "No se ha podido enviar",
+        "sealedBody": "Mensaje nuevo",
         "replyNotSent": "Tu respuesta no se ha enviado",
         "inChannel": "{author} en {channel}",
         "messageChannel": "Mensaje en #{channel}",
         "replyTo": "Responder a {author}",
         "markReadFailed": "No se ha podido marcar como leído",
-        "noticeGone": "Ya no se puede responder a ese aviso"
+        "muteChannel": "Silenciar",
+        "mutePerson": "Silenciar a {author}",
+        "muteFailed": "No se pudo silenciar",
+        "muteFor": {
+            "hour": "1 hora",
+            "eightHours": "8 horas",
+            "day": "24 horas",
+            "forever": "Hasta reactivar"
+        },
+        "noticeGone": "Ya no se puede responder a ese aviso",
+        "direct": "Mensaje directo",
+        "count": "{count} mensajes",
+        "locked": "Mensaje nuevo"
     },
     "mailUnread": {
         "title": "Correo nuevo",
+        "from": "Correo nuevo de {from}",
+        "kind": "Correo",
+        "somebody": "Alguien",
+        "noSubject": "(sin asunto)",
         "more": "{count, plural, one {# mensaje más} other {# mensajes más}} en tu bandeja de entrada"
     },
     "picture": {
@@ -83,6 +132,7 @@
     "publicShell": {
         "open": "Abrir Polaris",
         "signIn": "Entrar",
+        "anotherAccount": "Usar otra cuenta",
         "unavailable": "Enlace no disponible"
     },
     "ui": {
@@ -98,9 +148,14 @@
         "hidePassword": "Ocultar clave",
         "noData": "Sin datos",
         "noDataInRange": "Sin datos en este intervalo",
+        "seriesAverage": "media",
+        "seriesPeak": "máx.",
         "hexColour": "Color hex",
         "hexOf": "{label}: hex",
         "unit": "Unidad",
+        "selectSearch": "Buscar",
+        "selectEmpty": "Ninguno",
+        "selectMore": "{hidden} más: sigue escribiendo",
         "reply": "Responder",
         "send": "Enviar",
         "sent": "Enviado",
@@ -132,7 +187,9 @@
         "actionNeeded": "Requiere acción",
         "markReadNamed": "Marcar \"{title}\" como leída",
         "markRead": "Marcar leída",
-        "viewAll": "Ver todas"
+        "viewAll": "Ver todas",
+        "repeated": "x{count}",
+        "repeatedTimes": "Repetida {count} veces"
     },
     "audience": {
         "admins": "Admins",
@@ -147,6 +204,13 @@
     },
     "search": {
         "commands": "Comandos",
+        "plugins": {
+            "installed": "Plugins de equipos",
+            "catalog": "Para instalar",
+            "setting": "Ajuste de {name}",
+            "section": "Ajustes de {name}",
+            "offer": "De {publisher} - {summary}"
+        },
         "recent": "Recientes",
         "buttonTitle": "Buscar ({hint})",
         "label": "Buscar en Polaris",
@@ -161,9 +225,19 @@
         "nothingIn": "Todavía no hay nada en {scope}.",
         "noMatch": "Nada coincide con \"{query}\".",
         "clear": "Borrar",
-        "hintMove": "Arriba y abajo para moverte, Intro para abrir",
-        "hintClear": "Retroceso borra el comando",
-        "hintType": "Escribe / para comandos, @ para personas",
+        "hintMove": "Mover",
+        "hintOpen": "Abrir",
+        "hintClear": "Borrar el comando",
+        "hintCommands": "Comandos",
+        "hintPeople": "Personas",
+        "hintCalculation": "Copiar",
+        "keyUp": "Arriba",
+        "keyDown": "Abajo",
+        "keyEnter": "Intro",
+        "keyTab": "Tab",
+        "keyBackspace": "Retroceso",
+        "keySlash": "Barra",
+        "keyAt": "Arroba",
         "scopeRow": "Buscar en {scope}",
         "forget": "Quitar de las búsquedas recientes",
         "forgetNamed": "Quitar {label} de las búsquedas recientes",
@@ -228,6 +302,14 @@
             "messages": {
                 "label": "Mensajes",
                 "placeholder": "Buscar algo que se dijo"
+            },
+            "records": {
+                "label": "Registros",
+                "placeholder": "Busca empresas, personas y oportunidades"
+            },
+            "files": {
+                "label": "Archivos",
+                "placeholder": "Buscar archivos en Drive"
             }
         },
         "hits": {
@@ -236,9 +318,68 @@
             "group": "Grupo",
             "voice": "Voz",
             "attachment": "Adjunto",
-            "saidIn": "{author} en {channel}"
+            "saidIn": "{author} en {channel}",
+            "yourself": "{name} (tú)"
         },
         "actions": "Acciones",
+        "rowActions": {
+            "label": "Acciones",
+            "of": "Acciones de {title}",
+            "open": "Abrir",
+            "back": "Volver",
+            "treatAsGame": "Tratar como juego",
+            "treatAsApp": "Tratar como aplicación",
+            "keyControl": "Control",
+            "keyCommand": "Comando",
+            "keyEscape": "Escape",
+            "openNewTab": "Abrir en pestaña",
+            "copyLink": "Copiar enlace",
+            "copyName": "Copiar nombre",
+            "copied": "Copiado al portapapeles",
+            "copyFailed": "No se pudo copiar",
+            "openInDrive": "Abrir en Drive",
+            "download": "Descargar",
+            "share": "Compartir",
+            "favorite": "Añadir a favoritos",
+            "unfavorite": "Quitar de favoritos",
+            "moveUp": "Subir",
+            "moveDown": "Bajar",
+            "alias": "Poner alias",
+            "hotkey": "Poner atajo",
+            "copyDeeplink": "Copiar enlace app",
+            "resetRanking": "Reiniciar orden"
+        },
+        "calculator": "Calculadora",
+        "host": {
+            "url": "Enlace",
+            "urlTitle": "Abrir {host}",
+            "apps": "Aplicaciones",
+            "web": "Web",
+            "polar": "Polar",
+            "clip": "Portapapeles",
+            "app": "Aplicación",
+            "gameFrom": "Juego - {store}",
+            "webTitle": "Buscar en la web \"{query}\"",
+            "webHint": "Se abre en tu navegador",
+            "polarTitle": "Preguntar a Polar \"{query}\"",
+            "polarHint": "Abre Polar con ello listo",
+            "clipHint": "Intro lo copia",
+            "system": "Sistema",
+            "systemHint": "Se ejecuta en este equipo",
+            "systemConfirmHint": "Pide confirmación",
+            "commands": {
+                "lock": "Bloquear",
+                "sleep": "Reposo",
+                "restart": "Reiniciar",
+                "shutdown": "Apagar",
+                "logout": "Salir",
+                "empty-trash": "Vaciar papelera"
+            }
+        },
+        "calculationCopied": "{value} copiado al portapapeles",
+        "calculationCopyFailed": "No se pudo copiar el resultado. Prueba otra vez.",
+        "calculationUse": "{question} = {value}. Intro lo copia.",
+        "calculationRateMissing": "Sin tipo de cambio {from} -> {to} ahora",
         "clock": {
             "timer": "Iniciar un temporizador de {length}",
             "alarm": "Poner una alarma a las {time}",
@@ -249,9 +390,312 @@
             "seconds": "{count} s",
             "done": "Iniciado en Hora de Calendario",
             "failed": "No se pudo iniciar. Prueba otra vez."
+        },
+        "quickAi": {
+            "label": "Respuesta de Polar",
+            "followUp": "Haz otra pregunta",
+            "thinking": "Pensando...",
+            "automatic": "Automático",
+            "model": "Modelo: {model}",
+            "stop": "Parar",
+            "paste": "Pegar",
+            "copy": "Copiar",
+            "continue": "Seguir en el chat",
+            "regenerate": "Repetir",
+            "tryAgain": "Reintentar",
+            "openSettings": "Abrir ajustes de Polar",
+            "copied": "Respuesta copiada",
+            "copyFailed": "No se pudo copiar la respuesta",
+            "pasteFailed": "No se pudo pegar aquí; la respuesta está en el portapapeles",
+            "continueFailed": "No se pudo abrir en un chat. Inténtalo otra vez.",
+            "theProvider": "El proveedor",
+            "errors": {
+                "no_key": "Aún no tienes un modelo de IA. Conecta un proveedor en los ajustes de Polar.",
+                "unknown_model": "El modelo elegido en Polar ya no está disponible. Elige otro en sus ajustes.",
+                "rate_limited": "Demasiadas preguntas en un minuto. Espera un momento y reintenta.",
+                "usage_limit": "Has gastado tu cupo de IA por ahora. Revisa el uso en los ajustes de Polar.",
+                "not_allowed": "Tu cuenta no puede usar Polar. Pide acceso a un administrador.",
+                "offline": "No se pudo contactar con Polaris. Revisa la conexión y reintenta.",
+                "failed": "Polar no pudo responder. Inténtalo otra vez.",
+                "provider_key": "{provider} rechazó la clave. Revísala en los ajustes de Polar.",
+                "provider_credit": "{provider} no tiene saldo en esta clave. Recárgala o elige otro modelo.",
+                "provider_paid": "Este modelo requiere un plan de pago de {provider}. Elige uno gratis en ajustes.",
+                "provider_rate": "{provider} está limitando peticiones. Espera un minuto y reintenta.",
+                "provider_busy": "{provider} está saturado ahora. Reintenta en un momento.",
+                "provider_down": "{provider} tiene problemas. Reintenta en unos minutos.",
+                "provider_model": "{provider} no ofrece este modelo a tu clave. Elige otro en los ajustes de Polar.",
+                "subscription": "Tu suscripción de Claude no pudo responder. Abre Polar para ver por qué.",
+                "local": "El modelo de tu ordenador no respondió. Comprueba que está en marcha."
+            },
+            "fieldHint": "IA rápida",
+            "fieldHintLabel": "Pregunta a Polar"
+        },
+        "card": {
+            "answer": "Resultado",
+            "percentage": "Porcentaje",
+            "fraction": "Fracción",
+            "hexadecimal": "Hexadecimal",
+            "binary": "Binario",
+            "octal": "Octal",
+            "base": "Base {base}",
+            "rates": "{currency}, cambio del {date}",
+            "noRate": "Sin cambio",
+            "use": "Usar en la búsqueda",
+            "copyBoth": "Copiar pregunta y resultado",
+            "actions": "Acciones",
+            "useWith": "Usar \"{query}\" con..."
+        },
+        "emoji": {
+            "command": "Buscar emojis y símbolos",
+            "keywords": "emoji símbolos emoticono carita carácter",
+            "title": "Emojis y símbolos",
+            "placeholder": "Buscar emojis y símbolos...",
+            "back": "Volver a buscar",
+            "category": "Categoría",
+            "allCategories": "Todas",
+            "symbolCategory": "Símbolos: {name}",
+            "footerNamed": "Buscar emojis y símbolos - {name}",
+            "copied": "Copiado al portapapeles",
+            "copyFailed": "No se pudo copiar",
+            "favorited": "Añadido a favoritos",
+            "unfavorited": "Quitado de favoritos",
+            "loadFailed": "No cargaron los emojis.",
+            "retry": "Reintentar",
+            "empty": "Ningún emoji o símbolo.",
+            "tone": "Tono de piel: {tone}",
+            "tones": {
+                "default": "Normal",
+                "light": "Claro",
+                "mediumLight": "Medio claro",
+                "medium": "Medio",
+                "mediumDark": "Medio oscuro",
+                "dark": "Oscuro"
+            },
+            "actions": {
+                "copy": "Copiar",
+                "paste": "Pegar en la app",
+                "copyName": "Copiar nombre",
+                "copyCode": "Copiar código",
+                "favorite": "A favoritos",
+                "unfavorite": "Quitar de favoritos"
+            },
+            "sections": {
+                "favorites": "Favoritos",
+                "recent": "Recientes",
+                "results": "Resultados",
+                "smileys": "Caras y emociones",
+                "people": "Personas y cuerpo",
+                "nature": "Naturaleza",
+                "food": "Comida y bebida",
+                "travel": "Viajes y lugares",
+                "activities": "Actividades",
+                "objects": "Objetos",
+                "symbols": "Símbolos",
+                "flags": "Banderas",
+                "arrows": "Flechas",
+                "math": "Matemáticas",
+                "currency": "Monedas",
+                "punctuation": "Puntuación",
+                "shapes": "Formas"
+            }
+        },
+        "kinds": {
+            "command": "Comando",
+            "application": "Aplicación",
+            "game": "Juego",
+            "app": "App",
+            "page": "Página",
+            "link": "Enlace",
+            "quicklink": "Atajo",
+            "clipboard": "Portapapeles",
+            "ai": "IA",
+            "plugin": "Plugin",
+            "project": "Proyecto",
+            "service": "Servicio",
+            "database": "Base de datos",
+            "server": "Servidor",
+            "runner": "Runner"
+        },
+        "files": {
+            "typeName": "Escribe un nombre, *.pdf o una ruta",
+            "noSelection": "Elige un archivo para ver sus datos",
+            "details": "Datos de {name}",
+            "preview": "Vista de {name}",
+            "detailsFailed": "No se pudieron leer los datos",
+            "kind": "Tipo",
+            "size": "Tamaño",
+            "location": "Dónde",
+            "created": "Creado",
+            "modified": "Cambiado",
+            "duration": "Duración",
+            "dimensions": "Medidas",
+            "pixels": "{width} x {height} px",
+            "camera": "Cámara",
+            "lens": "Lente",
+            "taken": "Hecha",
+            "exposure": "Exposición",
+            "position": "Lugar",
+            "positionHidden": "Oculto",
+            "kinds": {
+                "folder": "Carpeta",
+                "file": "Archivo",
+                "images": "Imagen",
+                "audio": "Audio",
+                "video": "Vídeo",
+                "documents": "Documento",
+                "spreadsheets": "Hoja",
+                "presentations": "Presentación",
+                "text": "Texto",
+                "archives": "Comprimido"
+            }
+        },
+        "items": {
+            "favorites": "Favoritos",
+            "aliasGroup": "Alias",
+            "favorited": "En favoritos",
+            "unfavorited": "Fuera de favoritos",
+            "saved": "Guardado",
+            "rankingReset": "Orden reiniciado",
+            "aliasFor": "Alias de {title}",
+            "hotkeyFor": "Atajo de {title}",
+            "aliasHint": "Escribe una palabra corta y pulsa Enter. Vacío lo quita.",
+            "hotkeyHint": "Pulsa las teclas con Ctrl, Alt o Cmd. Retroceso lo quita.",
+            "title": "Favoritos, alias y atajos",
+            "intro": "Se crean con Ctrl+K en cualquier fila.",
+            "emptyTitle": "Aún no hay nada",
+            "emptyBody": "Abre Comet, elige una fila y pulsa Ctrl+K.",
+            "favorite": "Favorito",
+            "removeFavorite": "Quitar {title} de favoritos",
+            "removeAlias": "Quitar el alias de {title}",
+            "removeHotkey": "Quitar el atajo de {title}",
+            "errors": {
+                "aliasTaken": "Otra fila ya tiene ese alias",
+                "hotkeyTaken": "Otra fila ya tiene ese atajo",
+                "tooManyFavorites": "Favoritos llenos; quita uno antes",
+                "tooMany": "Demasiadas filas; quita algunas",
+                "failed": "No se pudo guardar",
+                "alias": "Usa letras, números, puntos o guiones",
+                "hotkey": "Eso no es una combinación"
+            }
+        },
+        "quicklinks": {
+            "group": "Enlaces",
+            "with": "Con \"{value}\"",
+            "argument": "{name} para {title}",
+            "argumentHint": "Escríbelo y pulsa Intro. Escape vuelve atrás.",
+            "argumentDefault": "Intro sin escribir nada usa \"{value}\".",
+            "options": "Una de: {options}",
+            "title": "Enlaces rápidos",
+            "intro": "Enlaces que se abren por su nombre desde Comet. Escribe '{argument}' donde va el texto.",
+            "add": "Añadir enlace",
+            "addTitle": "Nuevo enlace",
+            "editTitle": "Editar enlace",
+            "edit": "Editar {name}",
+            "delete": "Eliminar {name}",
+            "kind": "enlace",
+            "deleteShared": "Todos en {org} lo pierden.",
+            "readOnly": "Compartido contigo",
+            "emptyTitle": "Sin enlaces rápidos",
+            "emptyBody": "Añade uno o importa un archivo exportado de Raycast.",
+            "name": "Nombre",
+            "link": "Enlace",
+            "icon": "Icono",
+            "siteIcon": "El icono del sitio",
+            "openWith": "Abrir con",
+            "openWithHint": "La app de escritorio abre los enlaces con él si está instalado.",
+            "alias": "Alias",
+            "sharedWith": "Compartido con",
+            "justMe": "Solo yo",
+            "placeholderHint": "Marcadores: '{argument name=\"term\"}', '{clipboard}', '{date}', '{uuid}'.",
+            "asks": "Pide: {names}",
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "import": "Importar",
+            "export": "Exportar",
+            "exportHint": "Tus enlaces, en un JSON que Raycast también lee",
+            "importTitle": "Importar enlaces",
+            "importIntro": "Un JSON de Raycast o de Exportar. Los que ya están se omiten.",
+            "importFile": "Elige un archivo JSON",
+            "importDrop": "Suelta el archivo aquí o haz clic para elegirlo",
+            "imported": "{added} añadidos, {skipped} ya estaban, {rejected} ilegibles",
+            "icons": {
+                "link": "Enlace",
+                "search": "Lupa",
+                "globe": "Globo",
+                "book": "Libro",
+                "code": "Código",
+                "mail": "Correo",
+                "calendar": "Calendario",
+                "map": "Mapa",
+                "music": "Música",
+                "video": "Vídeo",
+                "cart": "Carrito",
+                "file": "Archivo",
+                "star": "Estrella",
+                "bug": "Error"
+            },
+            "browsers": {
+                "default": "Por defecto",
+                "chrome": "Google Chrome",
+                "edge": "Microsoft Edge",
+                "firefox": "Firefox",
+                "brave": "Brave",
+                "opera": "Opera",
+                "vivaldi": "Vivaldi",
+                "safari": "Safari"
+            },
+            "errors": {
+                "aliasTaken": "Otro enlace rápido ya tiene ese alias",
+                "tooMany": "Demasiados enlaces rápidos; elimina alguno",
+                "notFound": "Ese enlace ya no existe",
+                "notAllowed": "Solo quien gestiona esa organización puede cambiar sus enlaces",
+                "link": "Empieza por https://, http:// o mailto:, con 3 argumentos como máximo",
+                "invalid": "Revisa el nombre y el enlace",
+                "file": "Ese archivo no es una lista de enlaces rápidos",
+                "failed": "No se pudo guardar",
+                "notOpenable": "Con esos valores el enlace no es una dirección web ni de correo"
+            }
+        },
+        "snippets": {
+            "group": "Fragmentos",
+            "title": "Textos de Comet",
+            "intro": "Texto que Comet inserta por nombre o palabra clave. En el escritorio se pega donde escribías.",
+            "add": "Añadir",
+            "addTitle": "Nuevo texto",
+            "editTitle": "Editar texto",
+            "kind": "fragmento",
+            "text": "Texto",
+            "keyword": "Clave",
+            "keywordHint": "Se escribe en Comet para encontrarlo, como ;firma",
+            "placeholderHint": "Marcadores: '{clipboard}', '{date}', '{time}', '{uuid}', '{argument name=\"x\"}'.",
+            "emptyTitle": "Sin fragmentos",
+            "emptyBody": "Añade uno o importa un archivo exportado de Raycast.",
+            "exportHint": "Tus fragmentos, en un JSON que Raycast también lee",
+            "copied": "Copiado, listo para pegar",
+            "importTitle": "Importar fragmentos",
+            "importIntro": "Un JSON de Raycast o de Exportar. Los que ya están se omiten.",
+            "importFile": "Elige un archivo JSON",
+            "importDrop": "Suelta el archivo aquí o haz clic para elegirlo",
+            "imported": "{added} añadidos, {skipped} ya estaban, {rejected} ilegibles",
+            "errors": {
+                "keywordTaken": "Otro fragmento ya tiene esa palabra clave",
+                "tooMany": "Demasiados fragmentos; elimina alguno",
+                "notFound": "Ese texto ya no existe",
+                "notAllowed": "Solo quien gestiona esa organización puede cambiar sus fragmentos",
+                "keyword": "Sin espacios ni comillas",
+                "text": "Escribe el texto a insertar",
+                "invalid": "Revisa el nombre y el texto",
+                "file": "Ese archivo no es una lista de fragmentos",
+                "failed": "No se pudo guardar"
+            }
         }
     },
     "editor": {
+        "mentions": {
+            "everyone": "Todos en esta conversación",
+            "here": "Quien esté conectado ahora",
+            "polar": "Pide a Polar"
+        },
         "blocks": {
             "text": "Texto",
             "heading": "Título",
@@ -262,11 +706,13 @@
             "checklist": "Tareas",
             "quote": "Cita",
             "code": "Código",
-            "divider": "Separador"
+            "divider": "Separador",
+            "math": "Fórmula",
+            "diagram": "Diagrama",
+            "contents": "Índice"
         },
         "placeholder": "Escribe algo",
         "cut": "Cortar",
-        "nothingToPaste": "Nada que pegar",
         "paste": "Pegar",
         "bold": "Negrita",
         "italic": "Cursiva",
@@ -278,6 +724,30 @@
         "removeLink": "Quitar el enlace",
         "addLink": "Añadir enlace",
         "copyCode": "Copiar este código",
+        "downloadCode": "Descargar como {name}",
+        "run": "Ejecutar",
+        "runCode": "Ejecutar código",
+        "preview": "Ver página",
+        "previewCode": "Ver esta página",
+        "stop": "Parar",
+        "stopRun": "Parar ejecución",
+        "close": "Cerrar",
+        "closePreview": "Cerrar la vista",
+        "clear": "Borrar",
+        "output": "Salida",
+        "running": "Ejecutando...",
+        "loadingPython": "Cargando Python...",
+        "runNoOutput": "Terminó sin salida.",
+        "runStopped": "Detenido.",
+        "runTimedOut": "Detenido a los {seconds} s: tardó demasiado.",
+        "runNoInput": "Aquí no hay entrada, así que el código no recibió respuesta.",
+        "runLoadFailed": "No se pudo cargar Python. Revisa la conexión y reinténtalo.",
+        "runTruncated": "Detenido: demasiada salida para mostrar.",
+        "previewTitle": "Vista previa de la página",
+        "pick": "Elegir",
+        "pickElement": "Elige un elemento para enviarlo con tu mensaje",
+        "picking": "Haz clic en un elemento de la página. Esc para.",
+        "runnerTitle": "Ejecutor de código aislado",
         "codeLanguage": "Lenguaje de este código",
         "plainText": "Texto plano",
         "done": "Hecho",
@@ -354,16 +824,27 @@
                 "lightGray": "Gris claro",
                 "white": "Blanco"
             }
-        }
+        },
+        "tableOfContents": "Índice",
+        "tableOfContentsEmpty": "Aquí verás los títulos que añadas.",
+        "untitledHeading": "Título sin texto",
+        "diagramError": "Este diagrama tiene un error.",
+        "diagramLoading": "Dibujando el diagrama...",
+        "mathLanguage": "Fórmula",
+        "diagramLanguage": "Diagrama",
+        "showSource": "Código",
+        "showDrawing": "Vista",
+        "foldSection": "Plegar sección",
+        "unfoldSection": "Desplegar sección"
     },
     "picker": {
         "remove": "Quitar a {name}",
         "full": "No caben más",
-        "placeholder": "Nombre, correo o usuario",
+        "placeholder": "Nombre de un amigo o usuario completo",
         "label": "Añadir gente",
         "withheld": "{count, plural, one {Una cuenta coincide pero no tiene Chat.} other {# cuentas coinciden pero no tienen Chat.}}",
         "withheldHint": "Un administrador puede activárselo en Personas.",
-        "typeSomething": "Escribe un nombre, un correo o un usuario.",
+        "typeSomething": "Escribe el nombre de un amigo o el usuario completo de alguien.",
         "looking": "Buscando",
         "nobody": "No se ha encontrado a nadie."
     },
@@ -373,6 +854,9 @@
             "mine": "Mis archivos",
             "shared": "Compartido conmigo",
             "upload": "Subir",
+            "select": "Elegir",
+            "camera": "Cámara",
+            "web": "Buscar en la web",
             "url": "Por dirección"
         },
         "kinds": {
@@ -381,6 +865,11 @@
             "sheet": "Hojas",
             "media": "Audio y vídeo",
             "archive": "Comprimidos"
+        },
+        "view": {
+            "list": "Lista",
+            "grid": "Cuadrícula",
+            "photos": "Fotos"
         },
         "title": "Adjuntar archivo",
         "addressHint": "Lo descarga Polaris, no tu navegador, así que el sitio del que viene no sabe nada de ti.",
@@ -396,10 +885,42 @@
         "noMatch": "Nada de esta carpeta coincide con lo que buscas.",
         "drop": "Suelta aquí los archivos o elígelos de este equipo.",
         "choose": "Elegir archivos",
+        "chooseFolder": "Elegir carpeta",
         "address": "Dirección del archivo",
         "attachIt": "Adjuntarlo",
         "noneChosen": "Nada elegido",
-        "attach": "Adjuntar"
+        "attach": "Adjuntar",
+        "fetching": "Cargando archivo",
+        "fetchFailed": "No se pudo obtener ese archivo.",
+        "camera": {
+            "photo": "Hacer una foto",
+            "video": "Grabar un vídeo",
+            "stop": "Parar la grabación",
+            "gallery": "Elegir de la galería",
+            "preview": "Vista de la cámara",
+            "starting": "Iniciando la cámara",
+            "denied": "La cámara está bloqueada. Permítela en el navegador para usarla aquí.",
+            "failed": "No se pudo capturar. Vuelve a intentarlo."
+        },
+        "web": {
+            "search": "Buscar imágenes",
+            "safe": "SafeSearch",
+            "results": "Imágenes de la web",
+            "result": "{title}, {license}",
+            "untitled": "Imagen sin título",
+            "by": "de {creator}",
+            "start": "Busca imágenes de licencia abierta",
+            "startHint": "Polaris trae cada imagen, así los sitios de origen nunca te ven.",
+            "none": "Ninguna imagen coincide con \"{query}\"",
+            "noneHint": "Prueba otras palabras, o menos.",
+            "failed": "La búsqueda de imágenes no responde",
+            "busy": "Demasiadas búsquedas por ahora",
+            "failedHint": "Vuelve a probar en un momento.",
+            "retry": "Reintentar",
+            "fetching": "Trayendo la imagen",
+            "fetchFailed": "No se pudo traer esa imagen. Elige otra.",
+            "wrongType": "Esta pantalla no admite ese tipo de imagen. Elige otra."
+        }
     },
     "transfers": {
         "label": "Transferencias",
@@ -434,8 +955,8 @@
         "answerHere": "Responde en Polaris",
         "missedGroup": "Llamada de grupo perdida {where}",
         "missed": "Llamada perdida",
-        "onlyThisTab": "Polaris solo puede sonar en esta pestaña. Deja que te avise en cualquier parte.",
-        "blocked": "Este navegador bloquea los avisos de Polaris, así que una llamada solo puede sonar en esta pestaña.",
+        "onlyThisTab": "{clientKind, select, desktop {Polaris solo puede sonar en esta ventana. Deja que te avise en cualquier parte.} phone {Polaris solo puede sonar con la app abierta. Deja que te avise en cualquier parte.} other {Polaris solo puede sonar en esta pestaña. Deja que te avise en cualquier parte.}}",
+        "blocked": "{clientKind, select, desktop {El sistema bloquea los avisos de Polaris, así que una llamada solo puede sonar en esta ventana.} phone {El móvil bloquea los avisos de Polaris, así que una llamada solo puede sonar con la app abierta.} other {Este navegador bloquea los avisos de Polaris, así que una llamada solo puede sonar en esta pestaña.}}",
         "whatToDo": "Qué hacer",
         "callBack": "Devolver",
         "dismiss": "Descartar",
@@ -470,7 +991,7 @@
     },
     "images": {
         "copied": "Copiada",
-        "copyRefused": "Este navegador no acepta la imagen: copia el enlace",
+        "copyRefused": "{surface, select, app {Esta app no acepta la imagen: copia el enlace} other {Este navegador no acepta la imagen: copia el enlace}}",
         "copy": "Copiar imagen",
         "linkCopied": "Enlace copiado",
         "copyLink": "Copiar enlace",
@@ -481,7 +1002,7 @@
     },
     "cropper": {
         "intro": "Lo que queda dentro del marco es lo que ven los demás. Arrástrala para moverla y usa el control para acercar.",
-        "saveFailed": "Este navegador no pudo guardar esa imagen",
+        "saveFailed": "{surface, select, app {Esta app no pudo guardar esa imagen} other {Este navegador no pudo guardar esa imagen}}",
         "unreadable": "Ese archivo no se pudo leer como imagen",
         "title": "Encuadra la imagen",
         "move": "Mueve la imagen dentro del marco con las flechas",
@@ -496,7 +1017,11 @@
         "zoomOut": "Alejar",
         "zoomIn": "Acercar",
         "more": "Más opciones de la imagen",
-        "close": "Cerrar"
+        "moreVideo": "Más opciones del vídeo",
+        "close": "Cerrar",
+        "previous": "Anterior",
+        "next": "Siguiente",
+        "position": "{index} de {count}"
     },
     "mutual": {
         "friends": "{count, plural, one {# amistad en común} other {# amistades en común}}",
@@ -513,7 +1038,7 @@
     },
     "build": {
         "title": "Polaris se ha actualizado",
-        "body": "Esta pestaña sigue con la versión anterior. Se recarga sola en cuanto no haya nada a medias, o recarga ahora{call, select, yes {: volverás directamente a tu llamada} other {: se pierde lo que tengas a medio escribir en esta página}}.",
+        "body": "{surface, select, app {Esta ventana sigue con la versión anterior. Se recarga sola en cuanto no haya nada a medias, o recarga ahora{call, select, yes {: volverás directamente a tu llamada} other {: se pierde lo que tengas a medio escribir en esta página}}.} other {Esta pestaña sigue con la versión anterior. Se recarga sola en cuanto no haya nada a medias, o recarga ahora{call, select, yes {: volverás directamente a tu llamada} other {: se pierde lo que tengas a medio escribir en esta página}}.}}",
         "reload": "Recargar",
         "hide": "Ocultar hasta que haga falta",
         "later": "Luego"
@@ -527,9 +1052,20 @@
         "failed": "No se pudo cambiar. Inténtalo de nuevo.",
         "workingIn": "Trabajando en {name}",
         "heading": "Trabajando en",
-        "manage": "Gestionar {name}"
+        "manage": "Gestionar {name}",
+        "switchAccounts": "Cambiar de cuenta"
     },
     "share": {
+        "actionsLabel": "Permite",
+        "actions": {
+            "open": "Abrir",
+            "close": "Cerrar",
+            "operate": "Accionar",
+            "watch": "Ver",
+            "control": "Controlar",
+            "fan": "Ventilador",
+            "backup": "Lanzar copia"
+        },
         "capabilities": {
             "guest": {
                 "label": "Invitado",
@@ -550,6 +1086,18 @@
             "control": {
                 "label": "Puede manejar",
                 "hint": "Abrirlo, cerrarlo y accionarlo, además de verlo."
+            },
+            "edit": {
+                "label": "Puede editar",
+                "hint": "Cambiarlo y mantenerlo al día. No borrarlo."
+            },
+            "respond": {
+                "label": "Responder",
+                "hint": "Leer, responder y escribir desde esta dirección. No mover ni borrar."
+            },
+            "manage": {
+                "label": "Gestionar",
+                "hint": "Además marcar, archivar y borrar. No sus ajustes."
             }
         },
         "standings": {
@@ -557,7 +1105,11 @@
             "waiting": "Sin empezar",
             "expired": "Caducado",
             "closed": "Fuera de horario",
-            "spent": "Agotado"
+            "spent": "Agotado",
+            "elsewhere": "No desde aquí",
+            "signin": "Sin sesión",
+            "denied": "No es para ti",
+            "password": "Pide contraseña"
         },
         "stopTitle": "¿Dejar de compartir con {name}?",
         "stopBody": "{who} pierde el acceso a {what} al momento. Puedes volver a compartirlo después.",
@@ -603,7 +1155,110 @@
         "usesHint": "Solo cuenta manejarlo de verdad. Mirarlo no.",
         "note": "Para qué es",
         "notePlaceholder": "Limpieza, los martes",
-        "share": "Compartir"
+        "share": "Compartir",
+        "nearbyLabel": "Solo cerca del lugar",
+        "nearbyMeters": "A menos de (m)",
+        "nearbyHint": "Cada pulsación pide al navegador dónde está. Esa ubicación se puede falsear: es una comodidad, no un cerrojo.",
+        "nearbyNoPlace": "El lugar aún no tiene ubicación. Ponla primero en el lugar o se rechazará cada pulsación.",
+        "linkHint": "Cualquiera con el enlace puede usarlo, dentro de los límites de arriba. Se muestra una vez.",
+        "makeLink": "Crear enlace",
+        "linkMade": "Copia este enlace ahora. No se volverá a mostrar.",
+        "copyLink": "Copiar",
+        "copied": "Enlace copiado",
+        "linkName": "Enlace",
+        "needAction": "Permite al menos una cosa.",
+        "linkChoice": "Un enlace (sin cuenta)",
+        "linkSeeOnly": "Un enlace solo puede verlo. Controlar exige cuenta.",
+        "log": {
+            "title": "Registro",
+            "filter": "Ver",
+            "all": "Todo",
+            "done": "Hecho",
+            "refused": "Negado",
+            "refusedWhy": "Negado: {why}",
+            "export": "Exportar CSV",
+            "none": "Nadie lo ha usado aún.",
+            "unreadable": "No se pudo leer el registro.",
+            "someone": "Alguien",
+            "linkFor": "Enlace: {note}",
+            "onlyKey": "Solo usos de {name}.",
+            "everyKey": "Ver todo",
+            "ofKey": "Usos de {name}",
+            "reasons": {
+                "waiting": "aún no",
+                "expired": "caducado",
+                "closed": "fuera de hora",
+                "spent": "sin usos",
+                "notThat": "no permitido",
+                "notNearby": "lejos",
+                "failed": "falló",
+                "private": "privada",
+                "elsewhere": "no desde aquí"
+            },
+            "actions": {
+                "open": "abrió",
+                "close": "cerró",
+                "operate": "accionó",
+                "watch": "vio",
+                "command": "envió una orden"
+            }
+        },
+        "checkIn": "Acceso desde",
+        "checkOut": "Acceso hasta",
+        "addLabel": "Añadir personas, equipos o roles",
+        "addPlaceholder": "Personas, equipos o roles",
+        "searching": "Buscando",
+        "noMatch": "Sin resultados",
+        "kinds": {
+            "user": "Persona",
+            "team": "Equipo",
+            "role": "Rol"
+        },
+        "unstage": "Quitar a {name}",
+        "notify": "Avisarles",
+        "message": "Mensaje",
+        "messagePlaceholder": "Un mensaje",
+        "cancel": "Cancelar",
+        "peopleWithAccess": "Con acceso",
+        "peopleCount": "{count, plural, one {# con acceso} other {# con acceso}}",
+        "searchAccess": "Buscar entre quien tiene acceso",
+        "you": "{name} (tú)",
+        "youCan": "Comparte",
+        "hasPassword": "Contraseña",
+        "owner": "Dueño",
+        "limits": "Límites",
+        "limitsOf": "Límites de {name}",
+        "removeAccess": "Quitar acceso",
+        "save": "Guardar",
+        "nobodyMatches": "Nadie con acceso coincide",
+        "loadFailed": "No se pudo cargar el resto.",
+        "retry": "Reintentar",
+        "tooMany": "Hasta {count} a la vez. Comparte estos primero.",
+        "roleOf": "Acceso de {name}",
+        "changed": "Acceso cambiado",
+        "general": "Acceso general",
+        "audiences": {
+            "restricted": {
+                "label": "Restringido",
+                "hint": "Solo quien tiene acceso puede abrir el enlace"
+            },
+            "org": {
+                "label": "Personas de {org}",
+                "hint": "Quien entre en {org} y tenga el enlace"
+            },
+            "anyone": {
+                "label": "Quien tenga el enlace",
+                "hint": "No hace falta cuenta para abrirlo"
+            }
+        },
+        "audienceOf": "Para quién es el enlace",
+        "noLinks": "Solo abre quien tiene acceso",
+        "anotherLink": "Otro enlace",
+        "linkRole": "Rol del enlace",
+        "copyHint": "Copia la dirección de esta página. Abre para quien tiene acceso.",
+        "history": "Historial",
+        "back": "Volver",
+        "done": "Listo"
     },
     "environments": {
         "homeNat": {
@@ -658,11 +1313,11 @@
                 "summary": "Todo lo que Polaris recuerda."
             },
             "traefik": {
-                "label": "Edge",
+                "label": "Enrutador",
                 "summary": "Enruta cada dominio y guarda los certificados."
             },
             "edgeGuard": {
-                "label": "Edge guard",
+                "label": "Cortafuegos",
                 "summary": "Aplica el cortafuegos a las peticiones según llegan."
             },
             "hostd": {
@@ -674,25 +1329,50 @@
                 "summary": "Transporta el sonido y la imagen de una llamada."
             },
             "mdns": {
-                "label": "Descubrimiento",
-                "summary": "Responde a polaris.local en la red."
+                "label": "DNS local",
+                "summary": "Da a esta máquina su nombre .local en la red."
             },
             "mcRouter": {
                 "label": "Router de Minecraft",
                 "summary": "Un puerto para todos los servidores Java."
             },
             "caddy": {
-                "label": "Edge (antiguo)",
+                "label": "Enrutador (antiguo)",
                 "summary": "El edge anterior, guardado para volver atrás."
             },
             "tunnel": {
                 "label": "Túnel público",
                 "summary": "Publica Polaris sin redirigir puertos."
+            },
+            "tailscale": {
+                "label": "Acceso remoto",
+                "summary": "Abre Polaris desde tus dispositivos de Tailscale."
+            },
+            "vpnGateway": {
+                "label": "Pasarela VPN",
+                "summary": "Conecta las redes privadas de este servidor a la VPN."
+            },
+            "relayPorts": {
+                "label": "Puertos relé",
+                "summary": "Lleva por el relé los puertos de juegos, llamadas y demás."
+            },
+            "relayCalls": {
+                "label": "Llamadas relé",
+                "summary": "Lleva las llamadas por el relé, aparte de los juegos, para que añadir uno no corte ninguna."
+            },
+            "relayLink": {
+                "label": "Enlace relé",
+                "summary": "Mantiene Polaris accesible a través de tu servidor relé."
+            },
+            "backupTunnel": {
+                "label": "Acceso de reserva",
+                "summary": "Otra forma de entrar mientras la dirección principal cae."
             }
         }
     },
     "messageTime": {
-        "yesterdayAt": "Ayer a las {time}"
+        "yesterdayAt": "Ayer a las {time}",
+        "yesterdayAtInline": "ayer a las {time}"
     },
     "readJson": {
         "unreachable": "No se pudo contactar con Polaris. Revisa la conexión e inténtalo de nuevo.",
@@ -707,15 +1387,20 @@
             "password": "Contraseña",
             "passkey": "Llave de acceso",
             "emailLink": "Enlace por correo",
-            "qrCode": "Código QR"
+            "qrCode": "Código QR",
+            "sso": "Acceso único",
+            "addressHandoff": "Traída de otra dirección"
         },
         "secondFactors": {
             "totp": "App de autenticación",
             "emailCode": "Código por correo",
             "whatsappCode": "Código por WhatsApp",
+            "smsCode": "Código por SMS",
+            "telegramCode": "Cód. Telegram",
             "code": "Código enviado",
             "backupCode": "Código de respaldo",
-            "trustedDevice": "Dispositivo recordado"
+            "trustedDevice": "Dispositivo recordado",
+            "phoneApproval": "Aprobado en móvil"
         },
         "notRecorded": "Sin registrar"
     },
@@ -731,7 +1416,13 @@
         "unknownLocation": "Lugar desconocido",
         "scannedBy": "Escaneado por",
         "allowedBy": "Permitido por",
+        "movedFrom": "Traída desde",
         "thisDevice": "Este equipo",
+        "thisComputer": "Este equipo",
+        "machineHint": "El equipo en que se ejecuta",
+        "sameNetworkAs": "Misma red que {name}",
+        "sameNetworkAsHere": "Misma red que este equipo",
+        "sameNetworkHint": "Visto desde la misma dirección y sistema. Eso solo no prueba que sea el mismo equipo.",
         "activeNow": "Activo ahora",
         "activeNowHint": "Usado en los últimos minutos",
         "signedOutSince": "Ya cerrada",
@@ -766,18 +1457,36 @@
             "unlocked": "Sin fijar, diga lo que diga el ajuste de tu cuenta",
             "lockIt": "fijarla",
             "leaveUnlocked": "dejarla sin fijar",
-            "follow": "seguir el ajuste de tu cuenta",
             "title": "{says}. Pulsa para {then}.",
             "label": "Fijación de dirección de {label}: {says}"
         },
-        "cli": {
-            "badge": "Terminal",
-            "lockedHint": "Este inicio de sesión solo funciona desde la dirección en la que se usó por última vez",
+        "appSignIn": {
+            "kinds": {
+                "cli": "Terminal",
+                "streamdeck": "Stream Deck",
+                "companion": "Companion",
+                "tv": "Polaris TV",
+                "terminal": "Polaris Terminal"
+            },
+            "lockedHint": "Esta sesión solo funciona desde la última dirección en que se usó",
             "signedIn": "Sesión iniciada <time></time>",
             "signedInFrom": "Sesión iniciada <time></time> desde {ip}",
             "notUsedYet": "Aún sin usar",
-            "named": "Terminal de {name}",
-            "signOutNamed": "Cerrar la sesión de terminal de {name}"
+            "named": "{app} en {name}",
+            "signOutNamed": "Cerrar {app} en {name}"
+        },
+        "otherSessions": "Otras sesiones",
+        "deviceGroup": {
+            "unnamed": "Equipo sin nombre",
+            "expand": "Mostrar las sesiones de {device}",
+            "collapse": "Ocultar las sesiones de {device}",
+            "count": "{count, plural, one {# sesión} other {# sesiones}}",
+            "lastActive": "Activo <time></time>",
+            "signOut": "Desconectar este equipo",
+            "signOutNamed": "Cerrar todas las sesiones de {device}",
+            "block": "Bloquear este equipo",
+            "blockHere": "Estás usando este dispositivo, así que no se puede bloquear desde aquí",
+            "blockNamed": "Bloquear {device}"
         }
     },
     "modelKeys": {
@@ -787,19 +1496,67 @@
         "deleteBody": "Las ejecuciones dejan de usar esta clave de {provider}. Lo que haya debajo en la lista sube.",
         "delete": "Eliminar",
         "addKey": "Añadir clave",
-        "order": "Orden",
+        "connect": {
+            "addConnection": "Añadir conexión",
+            "title": "Añadir una conexión",
+            "hint": "Elige un proveedor, nube o agente. Después, cómo conectarlo.",
+            "howTitle": "Conectar {name}",
+            "howHint": "Elige cómo conectarlo.",
+            "search": "Busca proveedores, nubes y agentes",
+            "loading": "Cargando proveedores...",
+            "none": "Nada coincide con esa búsqueda.",
+            "failed": "No se pudieron cargar los proveedores. Reinténtalo.",
+            "loadingMore": "Cargando más proveedores...",
+            "moreFailed": "No se pudieron cargar más proveedores.",
+            "retry": "Reintentar",
+            "methods": {
+                "key": "Pago por uso con una clave de API",
+                "login": "Usa un plan que ya pagas",
+                "cloud": "Usa modelos con tu cuenta de nube",
+                "account": "Una cuenta con la que entra un agente",
+                "home": "Inicia sesión del agente en la máquina de tus sesiones"
+            },
+            "short": {
+                "key": "Clave",
+                "login": "Plan",
+                "cloud": "Nube",
+                "account": "Cuenta",
+                "home": "Sesión"
+            },
+            "ways": {
+                "key": "Clave de API de {name}",
+                "login": "Entrar con {name}",
+                "cloud": "Cuenta de {name}"
+            },
+            "single": "Una cuenta a la vez: iniciar sesión de nuevo la sustituye.",
+            "change": "Cambiar",
+            "how": "Cómo conectarlo",
+            "continue": "Continuar",
+            "categoryLabel": "Tipo de conexión",
+            "categories": {
+                "all": "Todo",
+                "providers": "Proveedores",
+                "subscriptions": "Suscripciones",
+                "clouds": "Nubes",
+                "agents": "Agentes"
+            }
+        },
         "provider": "Proveedor",
         "name": "Nombre",
+        "key": "Clave",
         "expires": "Caduca",
         "lastUsed": "Último uso",
         "never": "Nunca",
-        "earlier": "Probar {name} antes",
         "moveUp": "Subir",
-        "later": "Probar {name} después",
         "moveDown": "Bajar",
         "editNamed": "Editar {name}",
+        "more": "Más",
+        "moreNamed": "Más para {name}",
         "edit": "Editar",
-        "deleteNamed": "Eliminar {name}",
+        "off": "Desactivada",
+        "turnOff": "Apagar",
+        "turnOn": "Encender",
+        "useNamed": "Permitir usar {name}",
         "nameTaken": "Ya hay una clave con ese nombre.",
         "nameHint": "De 3 a 20 caracteres. Letras, números, guiones y guiones bajos.",
         "providerKey": "clave de proveedor",
@@ -817,6 +1574,9 @@
         "canSignInHint": "Ejecuta el inicio de sesión de {tool} en una máquina propia. Lo autorizas en tu navegador; la credencial aparece en el campo de abajo.",
         "theTool": "la herramienta",
         "signInHere": "Entrar aquí",
+        "workspaceId": "ID de workspace",
+        "workspaceHint": "Solo para una clave sin workspace propio. El ID está en la página Workspaces de la Claude Console.",
+        "workspaceShape": "Un ID de workspace empieza por wrkspc_ seguido de letras y números.",
         "apiKey": "Clave API",
         "keepStored": "Déjalo vacío para conservar la clave guardada",
         "gatewayNoKey": "Déjalo vacío si tu endpoint no necesita ninguna",
@@ -832,11 +1592,106 @@
         "addedAtBottom": "Se añade al final de la lista. Arrastra las filas de la tabla para reordenar.",
         "createAt": "Crear una en {provider}",
         "checking": "Comprobando...",
-        "save": "Guardar"
+        "save": "Guardar",
+        "status": {
+            "title": "Estado",
+            "ready": "Lista",
+            "cooling": "En pausa",
+            "refused": "Rechazada por el proveedor",
+            "no_credit": "Sin crédito - solo gratuitos",
+            "limit_day": "Límite del día",
+            "limit_month": "Límite del mes",
+            "until": "Hasta",
+            "revive": "Volver a usarla",
+            "reviveNamed": "Volver a usar {name}"
+        },
+        "limits": {
+            "action": "Límites",
+            "named": "Límites de {name}",
+            "title": "Límites de {name}",
+            "hint": "Polar salta esta clave al llegar a uno. Vacío es sin límite.",
+            "requestsPerMinute": "Peticiones por minuto",
+            "concurrency": "Llamadas a la vez",
+            "requestsPerDay": "Peticiones al día",
+            "tokensPerDay": "Tokens al día",
+            "tokensPerMonth": "Tokens al mes",
+            "none": "Sin límite",
+            "invalid": "Pon un entero mayor que 0.",
+            "usedToday": "{used} hoy",
+            "usedMonth": "{used} este mes",
+            "failed": "No se guardaron los límites."
+        },
+        "signout": "Salir",
+        "signoutTitle": "¿Cerrar la sesión de {tool}?",
+        "signoutBody": "Ejecuta el cierre de sesión de {tool} en la máquina de tus sesiones. Dejan de tener sesión hasta que vuelvas a entrar.",
+        "signoutOffer": "Eliminada. {tool} puede seguir con sesión en la máquina de tus sesiones.",
+        "signoutKeep": "Dejarla",
+        "homeSignin": "Entrar",
+        "machineLoginName": "Sesión de {tool}",
+        "statusOut": "Sin sesión",
+        "statusChecking": "Comprobando acceso",
+        "cancel": "Cancelar",
+        "table": {
+            "search": "Buscar conexiones",
+            "providerLabel": "Proveedor",
+            "allProviders": "Proveedores",
+            "kindLabel": "Tipo",
+            "kinds": {
+                "all": "Todos",
+                "key": "Claves API",
+                "account": "Cuentas de agente",
+                "agent": "Sesiones de agente",
+                "deployment": "Compartidas"
+            },
+            "statusLabel": "Estado",
+            "statuses": {
+                "all": "Todos",
+                "working": "Funciona",
+                "problem": "Requiere atención",
+                "checking": "Comprobando",
+                "off": "No"
+            },
+            "sortedNote": "Ordenada por otra columna. Ordena por orden para mover conexiones.",
+            "filteredNote": "Borra la búsqueda y los filtros para mover conexiones.",
+            "sortByOrder": "Ordenar por orden",
+            "noMatch": "Ninguna conexión coincide.",
+            "deploymentName": "Compartida por Polaris",
+            "deploymentHint": "La añadió quien administra Polaris. Se usa mientras no tengas clave propia.",
+            "readOnly": "Solo lectura",
+            "usingYours": "Se usa tu clave",
+            "usingDeployment": "Disponible para ti",
+            "agentKey": "En la máquina de tus sesiones",
+            "checkedAt": "Comprobado <time></time>"
+        },
+        "bulk": {
+            "label": "Selección",
+            "selectAll": "Elegir todas",
+            "selectNamed": "Elegir {name}",
+            "turnOn": "Activar",
+            "turnOff": "Desactivar",
+            "deleteTitle": "{count, plural, one {¿Eliminar # clave?} other {¿Eliminar # claves?}}",
+            "deleteBody": "{count, plural, one {Se deja de usar al instante. No se puede deshacer.} other {Se dejan de usar al instante. No se puede deshacer.}}"
+        },
+        "lifecycle": {
+            "deprecated": "Obsoleto",
+            "removed": "Retirado",
+            "deprecatedNote": "{provider} se está retirando. {reason} Tus claves siguen funcionando, pero ya no se ofrece para claves nuevas.",
+            "removedNote": "{provider} se retiró. {reason} Las ejecuciones ya no usan esta clave; se conserva para que la veas y la cambies.",
+            "moveTo": "Pásate a {replacement}.",
+            "reason": {
+                "shutdown": "El proveedor lo está cerrando.",
+                "renamed": "Ahora tiene otro nombre.",
+                "merged": "Se unió a otro proveedor.",
+                "unsupported": "Polaris ya no puede conectarse a él como necesita.",
+                "unlisted": "El índice público de modelos ya no lo incluye."
+            }
+        },
+        "editHintCloud": "Cambia cómo se conecta, o deja un campo vacío para conservar lo guardado.",
+        "cloudRaw": "Esta clave se guardó sin método ni región y aún no puede funcionar. Elige su método y rellena los campos."
     },
     "signinDialog": {
         "title": "Iniciar sesión en {tool}",
-        "intro": "Polaris está ejecutando el inicio de sesión en una máquina propia. Abre la página que pide, autorízalo en tu navegador y pega el código que te dé en la línea bajo el terminal.",
+        "intro": "Polaris inicia sesión en una máquina propia y guarda cifrado el acceso para tus sesiones.",
         "subscription": "Esto se ejecuta en una máquina sin ninguna sesión iniciada, así que no toca la herramienta de tu propio ordenador. Aun así, puede retirar una credencial que vinculaste aquí antes: algunos proveedores solo permiten una a la vez.",
         "openPage": "Abrir la página de acceso",
         "installing": "Instalando la herramienta en ella.",
@@ -845,8 +1700,49 @@
         "typeHere": "Escribe aquí y pulsa Intro",
         "nameHint": "Cómo llamar aquí a esta cuenta. Déjalo vacío y Polaris la nombrará según a quién pertenezca.",
         "namePlaceholder": "Suscripción de trabajo",
-        "copyIn": "Cuando muestre el {what}, cópialo aquí. Polaris no lo lee de la pantalla por ti: guardar la línea equivocada no se notaría hasta que una sesión no pudiera iniciar sesión.",
-        "link": "Vincular"
+        "nameTaken": "Ya hay una clave con ese nombre.",
+        "copyIn": "Cuando muestre tu acceso, cópialo aquí. Polaris no lo lee de la pantalla por ti: guardar la línea equivocada no se notaría hasta que una sesión no pudiera iniciar sesión.",
+        "fileHint": "Cuando el terminal diga que has iniciado sesión, pulsa Vincular. Polaris guarda cifrado el acceso que dejó la herramienta y lo repone en cada sesión que lo necesite.",
+        "folderHint": "Cuando el terminal diga que has iniciado sesión, pulsa Vincular. Esta cuenta guarda su propia carpeta y cada sesión iniciada con ella usa esa carpeta.",
+        "link": "Vincular",
+        "deviceOpen": "Abrir {host}",
+        "deviceStepOpen": "Abre la página de acceso e inicia sesión.",
+        "deviceStepCode": "Introduce allí este código.",
+        "copyCode": "Copiar",
+        "gettingCode": "Pidiendo un código...",
+        "waiting": "Esperando tu autorización...",
+        "linking": "Guardando el acceso...",
+        "signedInAs": "Conectado como {login}",
+        "signedIn": "Conectado",
+        "linked": "Vinculada. Las sesiones que la necesiten la usan.",
+        "showTerminal": "Ver terminal",
+        "hideTerminal": "Ocultar terminal",
+        "ended": "El acceso se detuvo antes de terminar. Reinicia para otro código.",
+        "expired": "Este acceso caducó. Reinicia para obtener otro código.",
+        "restart": "Reiniciar",
+        "deviceSwitch": {
+            "notice": "El inicio de sesión con código de dispositivo debe estar activado en los ajustes de seguridad de ChatGPT.",
+            "open": "Abrir ajustes de seguridad de ChatGPT",
+            "offTitle": "Acceso por código desactivado",
+            "offBody": "Activa el inicio de sesión con código de dispositivo para Codex en los ajustes de seguridad de ChatGPT y vuelve a intentarlo.",
+            "retry": "Reintentar"
+        },
+        "done": "Listo",
+        "fellBack": "El acceso rápido no respondió, así que Polaris usa el de la propia herramienta.",
+        "pasteStepOpen": "Abre la página de acceso y apruébalo.",
+        "pasteStepCode": "Pega aquí el código que aparece.",
+        "codePlaceholder": "Código de acceso",
+        "gettingPage": "Obteniendo la página...",
+        "tokenHint": "Polaris guarda cifrado el token que imprime el acceso. No hay nada que copiar.",
+        "tokenMissed": "Polaris no pudo leer el token. Cópialo desde el terminal.",
+        "signoutTitle": "Salir de {tool}",
+        "signoutIntro": "Polaris ejecuta el cierre de sesión de la herramienta en la máquina de tus sesiones.",
+        "homeIntro": "Polaris inicia la sesión en la máquina de tus sesiones. La herramienta guarda allí el acceso y Polaris no guarda nada.",
+        "signedOut": "Sesión de {tool} cerrada",
+        "signedOutHint": "Las sesiones vuelven a entrar cuando tú entres.",
+        "homeLinked": "Tus sesiones usan este acceso a partir de ahora.",
+        "typeLogin": "Escribir {command}",
+        "typeLoginHint": "Cuando la herramienta haya arrancado, escribe {command} para abrir su acceso."
     },
     "providerSelect": {
         "free": {
@@ -855,7 +1751,23 @@
         },
         "pick": "Elige un proveedor",
         "search": "Buscar proveedores",
-        "none": "Nada coincide."
+        "none": "Nada coincide.",
+        "kindLabel": "Tipo de proveedor",
+        "freeLabel": "Coste",
+        "freeOnly": "Gratis",
+        "kind": {
+            "all": "Todos",
+            "lab": "Labs",
+            "host": "Hosts",
+            "gateway": "Pasarelas",
+            "listed": "Índice",
+            "custom": "Tuyos"
+        },
+        "connected": "Conectado",
+        "lifecycle": {
+            "deprecated": "Obsoleto",
+            "removed": "Retirado"
+        }
     },
     "viewAs": {
         "asUser": "Usando Polaris como <name>{label}</name>",
@@ -883,6 +1795,8 @@
             "totp": "Código de autenticador",
             "email": "Código por correo",
             "whatsapp": "Código por WhatsApp",
+            "sms": "Código por SMS",
+            "telegram": "Cód. Telegram",
             "password": "Tu contraseña"
         },
         "optionsFailed": "No se pudo averiguar cómo confirmar esto.",
@@ -894,7 +1808,27 @@
         "confirm": "Confirmar",
         "codePlaceholder": "6 dígitos",
         "resend": "Reenviar",
-        "send": "Enviar código"
+        "send": "Enviar código",
+        "sending": "Enviando código...",
+        "sendAgainIn": "Reenviar en {seconds} s",
+        "gate": {
+            "deviceSecurity": {
+                "title": "Confirma que eres tú",
+                "description": "Cerrar sesión en dispositivos y quitar llaves de acceso pide una prueba reciente, para que un dispositivo con sesión abierta no te deje fuera. Vale dos minutos."
+            },
+            "breachResponse": {
+                "title": "Confirma que eres tú",
+                "description": "Esto cierra sesiones en toda la instancia, así que pide una prueba reciente. Vale dos minutos."
+            },
+            "ownershipTransfer": {
+                "title": "Confirma que eres tú",
+                "description": "Al moverlo dejas de controlarlo, así que una transferencia pide una prueba reciente. Vale dos minutos."
+            },
+            "lowerSecurity": {
+                "title": "Confirma que eres tú",
+                "description": "Esto rebaja una protección de toda la instancia, así que pide una prueba reciente. Vale dos minutos."
+            }
+        }
     },
     "desktop": {
         "logsTitle": "Registros - {label}",
@@ -902,15 +1836,32 @@
         "push": "Enviar desde este ordenador",
         "pushHint": "Enviar desde este ordenador: compila con su Docker y despliega la imagen"
     },
+    "desktopUpdate": {
+        "label": "Polaris {version} está lista - reinicia para actualizar",
+        "failed": "No se pudo empezar la actualización."
+    },
     "installApp": {
         "title": "App de escritorio",
         "usingDesktop": "Estás usando la app de escritorio de Polaris.",
         "usingDesktopVersion": "Estás usando la app de escritorio de Polaris, versión {version}.",
-        "intro": "Instala Polaris para abrirlo en su propia ventana, con su propio icono en el dock, la barra de tareas o la pantalla de inicio. Se actualiza con el propio Polaris.",
+        "desktopHasWindow": "La app de escritorio ya da a Polaris su propia ventana, así que aquí no hay nada que instalar.",
+        "intro": "Abre Polaris en su propia ventana, con su propio icono, como cualquier otra app. Se mantiene al día por sí solo.",
         "installed": "Estás usando la app instalada.",
         "install": "Instalar Polaris",
-        "fromMenu": "Tu navegador lo instala desde su propio menú: Instalar Polaris en Chrome y Edge, Añadir al Dock en Safari, Añadir a pantalla de inicio en un móvil. Necesita que Polaris esté abierto por https.",
-        "native": "También hay una app nativa para Windows, macOS y Linux: envía una compilación desde tu propio ordenador y sigue los registros de un servicio en su propia ventana."
+        "fromMenu": "Instálalo desde el menú de tu navegador: Instalar Polaris en Chrome y Edge, Añadir al Dock en Safari o Añadir a pantalla de inicio en tu móvil.",
+        "native": "También hay una app para Windows, macOS y Linux.",
+        "checkUpdates": "Buscar actualizaciones",
+        "checking": "Buscando...",
+        "restart": "Reiniciar y actualizar",
+        "check": {
+            "current": "Polaris {version} es la versión más reciente.",
+            "downloading": "Descargando Polaris {version}. Se instala sola.",
+            "ready": "Polaris {version} está instalada. Reinicia para usarla.",
+            "available": "Ya salió Polaris {version}. Descárgala desde aquí.",
+            "failed": "No se pudo comprobar. Inténtalo de nuevo más tarde.",
+            "unsupported": "Esta copia de Polaris no se actualiza sola.",
+            "restartFailed": "Polaris no pudo reiniciarse. Ciérrala y vuelve a abrirla."
+        }
     },
     "logViewer": {
         "search": "Buscar texto",
@@ -939,6 +1890,18 @@
         "onlyMatches": "Solo las líneas que coinciden"
     },
     "downloads": {
+        "android": {
+            "title": "Android",
+            "recommended": "Recomendada",
+            "open": "Abrir",
+            "playDetail": "Se actualiza con el resto de tus apps.",
+            "fdroidDetail": "F-Droid la compila desde el código fuente.",
+            "apk": "Archivo APK",
+            "apkDetail": "Versión {version}. La propia app ofrece cada versión nueva.",
+            "notReleased": "Aún no publicada.",
+            "unreachable": "GitHub no ha respondido ahora mismo.",
+            "releases": "Versiones"
+        },
         "desktopVersion": "Descargar la app de escritorio {version}",
         "desktop": "Descargar la app de escritorio",
         "notReleased": "Aún no se ha publicado. Instalar Polaris arriba es la forma de tenerlo hoy en su propia ventana, y se actualiza con el propio Polaris.",
@@ -951,7 +1914,8 @@
             "macIntel": "macOS, Intel",
             "linux": "Linux",
             "chromium": "Chrome, Edge, Brave, Opera",
-            "firefox": "Firefox"
+            "firefox": "Firefox",
+            "macos": "macOS"
         },
         "notes": {
             "installer": "Instalador",
@@ -960,9 +1924,14 @@
             "appImage": "AppImage, funciona en todo"
         },
         "download": "Descargar",
+        "system": "Para qué sistema es",
         "notInRelease": "No está en esta versión",
+        "checking": "Comprobando la última versión",
+        "fromVersion": "De la versión {version}, aún no en la última",
+        "unreachable": "GitHub no ha respondido ahora mismo, así que no se pueden mostrar los archivos. Prueba en un minuto, o <link>abre la página de versiones</link>.",
         "whatChanged": "Qué ha cambiado",
-        "noDesktopVersion": "Aún no se ha publicado ninguna versión. Instalar Polaris como app arriba es la forma de tenerlo hoy en su propia ventana.",
+        "noDesktopVersion": "Aún no está disponible. Para usar Polaris en su propia ventana hoy mismo, instálalo como app más abajo.",
+        "noTerminalVersion": "Aún no está disponible. Los instaladores aparecen aquí, uno por sistema, en cuanto se publique la primera versión.",
         "noExtensionVersion": "Aún no se ha publicado ninguna versión. Los archivos aparecerán aquí, uno por navegador, en cuanto se publique."
     },
     "ruleList": {
@@ -976,8 +1945,8 @@
         "onlyHint": "Se busca en cualquier parte del user-agent del cliente, sin distinguir mayúsculas. Usa * para cualquier secuencia de caracteres. Déjalo vacío para permitir cualquier cliente.",
         "never": "Nunca estos clientes",
         "neverHint": "Se rechazan aunque coincidan con la lista de arriba.",
-        "refused": "El navegador que usas ahora sería rechazado. Está bien para una clave pensada para un script.",
-        "accepted": "El navegador que usas ahora sería aceptado."
+        "refused": "{surface, select, app {La app que usas ahora sería rechazada. Está bien para una clave pensada para un script.} other {El navegador que usas ahora sería rechazado. Está bien para una clave pensada para un script.}}",
+        "accepted": "{surface, select, app {La app que usas ahora sería aceptada.} other {El navegador que usas ahora sería aceptado.}}"
     },
     "accessRules": {
         "groups": "Grupos de acceso",
@@ -1058,7 +2027,9 @@
             "tokenPlaceholder": "Solo si el dominio está en tu propia cuenta de Cloudflare",
             "saveToken": "Guardar token",
             "tokenHint": "Necesita Zone: DNS: Edit y Zone: Read en {domain}. Sin uno, se usa el token que tiene conectado este Polaris cuando puede editar este dominio."
-        }
+        },
+        "cancel": "Cancelar",
+        "addButton": "Nuevo dominio"
     },
     "statement": {
         "soFar": "{month} (hasta ahora)",
@@ -1155,7 +2126,8 @@
         "banReason": "Motivo del veto (opcional)",
         "banPlaceholder": "¿Por qué se bloquea esta cuenta?",
         "banning": "Bloqueando...",
-        "ban": "Vetar"
+        "ban": "Vetar",
+        "loadFailed": "No se pudo cargar este usuario."
     },
     "agentSelect": {
         "custom": "Otro",
@@ -1165,12 +2137,15 @@
         "search": "Buscar agentes",
         "machineHint": "Polaris no le inicia sesión con nada. Responde lo que ya tenga iniciado esta máquina, que es lo que obtienes tras iniciar sesión una vez en el propio terminal de una sesión.",
         "yourAccount": "Tu cuenta: {account}",
+        "apiKeyAccount": "Clave API: {account}",
+        "machineAccount": "Login de este equipo",
+        "apiKeyHint": "Usa esta clave API, de pago por uso, en vez de una suscripción.",
         "providedAccount": "La aporta este Polaris: {account}",
         "nothingSigns": "Nada de aquí inicia sesión en {agent}.",
-        "loginPrompt": "En esta máquina arrancaría y se quedaría en su propia pantalla de inicio de sesión, donde nadie le respondería nunca. Inicia sesión en Claves de IA (Polaris hace el inicio de sesión por ti y pone la máquina) o ejecútalo en un servidor donde ya lo tengas con sesión iniciada.",
+        "loginPrompt": "En esta máquina arrancaría y se quedaría en su propia pantalla de inicio de sesión, donde nadie le respondería nunca. Inicia sesión en Proveedores de IA (Polaris hace el inicio de sesión por ti y pone la máquina) o ejecútalo en un servidor donde ya lo tengas con sesión iniciada.",
         "takes": "Necesita {ways}.",
         "or": "o",
-        "signIn": "Entrar en Claves de IA"
+        "signIn": "Entrar en Proveedores de IA"
     },
     "modelPicker": {
         "inherit": "Heredar",
@@ -1211,11 +2186,17 @@
             "disk": "Disco",
             "netOut": "Tráfico de salida",
             "netIn": "Entrada de red",
-            "players": "Jugadores"
+            "players": "Jugadores",
+            "gpu": "GPU",
+            "gpuMem": "Memoria GPU",
+            "gpuTemp": "Temperatura GPU",
+            "gpuPower": "Consumo GPU"
         },
         "custom": "A medida",
         "points": "{count} puntos",
         "pointsLive": "{count} puntos - en directo",
+        "collectingSince": "Recogiendo desde {time}. El gráfico se dibuja con la siguiente lectura, al minuto.",
+        "nothingYet": "Aún no hay nada registrado en este intervalo. Se toma una lectura por minuto.",
         "apply": "Aplicar",
         "shareOf": "{share} de {total}",
         "players": "{count, plural, one {# jugador} other {# jugadores}}"
@@ -1278,7 +2259,9 @@
         "url": "URL de destino",
         "urlHint": "Se guarda cifrada y no se vuelve a mostrar. En la lista solo aparece enmascarada.",
         "eventsLabel": "Eventos",
-        "noneMeansAll": "No elegir ninguno significa todos los eventos de despliegue."
+        "noneMeansAll": "No elegir ninguno significa todos los eventos de despliegue.",
+        "addTitle": "Nuevo endpoint de webhook",
+        "addDescription": "Adónde enviar los eventos del proyecto."
     },
     "delivery": {
         "noSmsSender": "No hay ningún remitente de SMS que funcione.",
@@ -1305,7 +2288,14 @@
         "destinationOff": "El destino está desactivado, eliminado o no se puede leer su dirección.",
         "noAddress": "La cuenta no tiene ninguna dirección confirmada.",
         "markedRead": "Marcada como leída: tenías abierta la página a la que apunta.",
-        "eventOff": "Desactivada para este evento."
+        "eventOff": "Desactivada para este evento.",
+        "belowSeverity": "Por debajo de la gravedad mínima de este destino.",
+        "quietHours": "Retenida: llegó durante tus horas de silencio.",
+        "muted": "Retenida: la silenciaste.",
+        "outsideSchedule": "Retenida: fuera del horario que le pusiste.",
+        "recordedQuietly": "Guardada sin sonido ni contador: está silenciada o fuera de su horario.",
+        "folded": "Sumada a la misma alerta que ya estaba en la campana; no se envió a ningún otro sitio.",
+        "heldBurst": "Retenida: llegaron demasiadas a la vez, así que se cuentan en una sola alerta."
     },
     "runtimeLogs": {
         "live": "Directo",
@@ -1348,11 +2338,31 @@
         "slowCall": "Tu conexión es lenta: el vídeo y la voz pueden cortarse.",
         "unreachable": "No se puede contactar con Polaris ahora. Reintentando.",
         "updating": "Polaris se está actualizando. Volverá en un momento.",
+        "noInternet": "Sin conexión a internet - Polaris sigue funcionando en tu red",
         "polarisBack": "Polaris ha vuelto",
-        "retry": "Reintentar"
+        "retry": "Reintentar",
+        "useLocal": "Abrir en tu red",
+        "useOther": "Abrir otra dirección",
+        "savingWhenBack": "Tus cambios se guardan en cuanto vuelva.",
+        "switching": "No se puede contactar con {host}. Cambiando a tu red local...",
+        "switchingHeld": "No se puede contactar con {host}. Cambiando a tu red local cuando guardes tus cambios.",
+        "switchNow": "Cambiar ahora",
+        "allowSwitch": "Cambiar automáticamente",
+        "localBlocked": "Tu navegador impide a este sitio acceder a tu red local. Permite el acceso a la red local en su configuración del sitio para cambiar solo.",
+        "onLocal": "Conectado por tu red local mientras {host} no responde.",
+        "returningHeld": "{host} ha vuelto. Volviendo cuando guardes tus cambios.",
+        "returnNow": "Volver ahora",
+        "stayHere": "Seguir aquí",
+        "returned": "De vuelta en {host}"
     },
     "customEmoji": {
         "from": "De {space}"
+    },
+    "lanMove": {
+        "title": "Polaris está ahora en {to}",
+        "body": "La dirección de este servidor en tu red cambió desde {from}. Los enlaces a la dirección anterior ya no funcionan; usa uno de estos.",
+        "copy": "Copiar",
+        "dismiss": "Descartar"
     },
     "diskAlert": {
         "low": "{name} se está quedando sin disco: {free} libres ({percent}% usado)",
@@ -1362,7 +2372,7 @@
         "thisServer": "Este servidor",
         "free": "Liberar espacio",
         "freeing": "Liberando",
-        "freeHint": "Quita imágenes de versiones antiguas, la caché de compilación y las imágenes que ningún contenedor usa. Nunca toca los volúmenes.",
+        "freeHint": "Quita las imágenes de versiones que ningún servicio usa, también la guardada para volver atrás, la caché de compilación y las imágenes sin contenedor. Nunca toca los volúmenes.",
         "freed": "{size} liberados.",
         "nothingFreed": "No queda nada más que se pueda quitar sin riesgo. Lo que queda son volúmenes y archivos, y solo tú puedes decidir qué se borra.",
         "busy": "Hay un despliegue en curso ahí. Vuelve a intentarlo cuando termine.",
@@ -1373,5 +2383,402 @@
         "unreachable": "Polaris no pudo conectar con ese servidor. Comprueba que está encendido y vuelve a intentarlo.",
         "move": "Mover datos",
         "moveHint": "Mueve los datos de un servicio a un NAS u otra ubicación."
+    },
+    "storageMove": {
+        "moving": "Moviendo a {target}",
+        "movedTo": "Movido a {target}",
+        "thisServer": "este servidor",
+        "phase": {
+            "queued": "en cola",
+            "stopping": "parando la app",
+            "counting": "midiendo los datos",
+            "copying": "copiando {copied} de {total}",
+            "copyingUnknown": "copiando",
+            "verifying": "comprobando la copia",
+            "switching": "cambiando la app",
+            "starting": "arrancando la app",
+            "waiting": "movido, el original sigue aquí",
+            "cleaning": "borrando el original",
+            "rolling-back": "deshaciendo"
+        },
+        "banner": {
+            "inProgress": "{volume} se está moviendo a {target}: {phase}.",
+            "freesAfter": "El espacio vuelve al terminar.",
+            "freesAfterAnswer": "El espacio vuelve al borrar el original tras el movimiento.",
+            "waiting": "{volume} se movió a {target}, pero el original aún ocupa {size} aquí.",
+            "waitingNoSize": "{volume} se movió a {target}, pero el original sigue aquí.",
+            "removeOriginal": "Borrar original",
+            "askAdmin": "Un administrador puede borrarlo en Almacenamiento."
+        }
+    },
+    "linkWarning": {
+        "flaggedBy": "Marcado por {provider}",
+        "title": "Enlace posiblemente inseguro",
+        "description": "{provider} ha marcado esta dirección como maliciosa o fraudulenta. Ábrela solo si confías en su destino.",
+        "goBack": "Volver",
+        "continue": "Abrir igualmente"
+    },
+    "githubAppGap": {
+        "browser": "Leerlo en tu navegador",
+        "browserAsk": "Lee {url} en mi navegador.",
+        "missingTitle": "Polaris no está instalado en {owner}",
+        "missingBody": "Tu cuenta de GitHub solo llega a repositorios donde está Polaris. Si {owner} es una organización, quizá deba aprobarlo una persona propietaria.",
+        "notSelectedTitle": "{repository} no está compartido con Polaris",
+        "notSelectedBody": "Polaris está en {owner} solo para repositorios elegidos. Añade este a la instalación.",
+        "noAccountTitle": "Sin cuenta de GitHub conectada",
+        "noAccountBody": "Conecta la cuenta de GitHub que puede ver este repositorio.",
+        "install": "Instalar Polaris en {owner}",
+        "privateTitle": "Polaris aún no se puede instalar en {owner}",
+        "privateBody": "Su app de GitHub es privada, así que GitHub solo la instala en la cuenta que la creó. Quien la gestiona la hace pública en Advanced y luego la instala en {owner}.",
+        "privateBodyMember": "Su app de GitHub es privada, así que GitHub solo la instala en la cuenta que la creó. Un administrador tiene que hacerla pública antes de instalarla en {owner}.",
+        "makePublic": "Abrir ajustes de la app",
+        "choose": "Elegir repositorios",
+        "connect": "Conectar GitHub",
+        "checkAgain": "Comprobar",
+        "noAppPage": "Este Polaris no tiene app de GitHub. Un administrador la conecta en Ajustes."
+    },
+    "presenceAuto": {
+        "call": "En llamada",
+        "meeting": "En reunión",
+        "busyCall": "No molestar - en llamada",
+        "busyMeeting": "No molestar - en reunión"
+    },
+    "deviceAddress": {
+        "via": "vía"
+    },
+    "linkAdvanced": {
+        "title": "Avanzado",
+        "none": "Ninguno - {offers}",
+        "set": "{count, plural, one {# límite} other {# límites}}",
+        "password": "Contraseña",
+        "replacePassword": "Nueva clave",
+        "removePassword": "Quitar contraseña",
+        "passwordSet": "Se queda si no escribes otra",
+        "passwordNone": "Sin contraseña",
+        "expires": "Caduca",
+        "uses": "Usos",
+        "noLimit": "Sin límite",
+        "hint": "Se comprueba en cada apertura. Vacío: cualquiera con el enlace.",
+        "starts": "Se abre el",
+        "days": "Días que abre",
+        "from": "Desde",
+        "to": "Hasta",
+        "hoursHint": "A cualquier hora si ambas están vacías. Horas en {zone}.",
+        "hoursIncomplete": "Indica una hora de inicio y otra de fin distinta, o deja ambas vacías.",
+        "requireLogin": "Pedir cuenta",
+        "requireLoginHint": "Solo personas con cuenta aquí. Desactivado: cualquiera con el enlace.",
+        "people": "Solo estas personas",
+        "peoplePlaceholder": "Usuario o correo, separados por comas",
+        "peopleHint": "Inician sesión para abrirlo. Vacío: cualquiera permitido arriba.",
+        "offer": {
+            "password": "contraseña",
+            "dates": "fechas",
+            "hours": "horario",
+            "uses": "usos",
+            "people": "sesión y personas",
+            "places": "IPs y países"
+        }
+    },
+    "dateInput": {
+        "pickDate": "Elegir fecha",
+        "pickDateTime": "Elegir fecha y hora",
+        "time": "Hora",
+        "today": "Hoy",
+        "clear": "Borrar",
+        "previousMonth": "Mes anterior",
+        "nextMonth": "Mes siguiente"
+    },
+    "appUpdates": {
+        "autoAll": "Autoactualizar las apps",
+        "autoFailed": "No se ha podido guardar ese ajuste. Inténtalo de nuevo.",
+        "autoOne": "Se actualiza sola (ajuste propio de esta app)",
+        "autoFollows": "Se actualiza sola (igual que todas las apps)",
+        "autoFor": "Actualizar {name} automáticamente",
+        "heldPermissions": "Esta actualización pide acceso que {name} no tenía ({permissions}), así que te espera. Actualiza ahora para aceptarlo.",
+        "heldFailed": "Esta versión ya falló aquí, así que no se instala sola. Actualiza ahora para volver a probarla.",
+        "title": "Apps",
+        "body": "Cada app se actualiza por su cuenta, sin reiniciar Polaris.",
+        "check": "Buscar novedades",
+        "loadFailed": "No se han podido leer las apps. Recarga la página para volver a intentarlo.",
+        "none": "No hay apps instaladas.",
+        "notHere": "Aún no descargada",
+        "installed": "Instalada {version}",
+        "available": "{version} disponible",
+        "needsPolaris": "{version} necesita un Polaris más reciente",
+        "checkFailed": "No se pudo comprobar",
+        "upToDate": "Al día",
+        "update": "Actualizar",
+        "updating": "Actualizando",
+        "rollback": "Volver a {version}",
+        "phase": {
+            "checking": "Comprobando...",
+            "downloading": "Descargando...",
+            "starting": "Iniciando la nueva versión..."
+        },
+        "refused": {
+            "unknown": "Esa app no forma parte de este Polaris.",
+            "notInstalled": "{name} no está instalada.",
+            "busy": "{name} ya se está actualizando.",
+            "unreachable": "No se ha podido descargar la actualización. Revisa la conexión y vuelve a intentarlo.",
+            "needsPolaris": "Esta versión de {name} necesita un Polaris más reciente. Actualiza Polaris primero.",
+            "failed": "La nueva versión no ha arrancado, así que {name} sigue con la que tenía.",
+            "noPrevious": "No hay una versión anterior de {name} a la que volver."
+        },
+        "updatesAvailable": "{count, plural, one {# actualización disponible} other {# actualizaciones disponibles}}",
+        "updateAll": "Actualizar todo",
+        "checking": "Buscando novedades"
+    },
+    "gameRooms": {
+        "createTitle": "Sala nueva",
+        "public": "Sala pública",
+        "publicHint": "Cualquiera con sesión iniciada puede verla y unirse.",
+        "create": "Crear sala",
+        "joinTitle": "Unirse con código",
+        "code": "Código",
+        "codeInvalid": "Un código tiene 8 letras y cifras.",
+        "join": "Unirse",
+        "publicRooms": "Salas públicas",
+        "refresh": "Actualizar",
+        "empty": "Ahora no hay salas públicas. Crea una y otros podrán unirse.",
+        "loadFailed": "No se pudieron cargar las salas.",
+        "retry": "Reintentar",
+        "joinRoom": "Unirse",
+        "refused": {
+            "invalid": "Revisa el código e inténtalo de nuevo.",
+            "denied": "No tienes permiso para jugar con otros.",
+            "missing": "Este juego no está disponible aquí.",
+            "limited": "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+            "unknown": "Ninguna sala en marcha tiene ese código.",
+            "full": "Esa sala está llena.",
+            "failed": "Algo salió mal. Inténtalo de nuevo."
+        },
+        "players": "{count} de {max} jugando"
+    },
+    "gameInvite": {
+        "title": "Invitar a {game}",
+        "intro": "Reciben una invitación para unirse. No se inicia ninguna llamada.",
+        "people": "Personas",
+        "peopleHint": "Busca a alguien",
+        "remove": "Quitar a {name}",
+        "conversation": "O una conversación",
+        "search": "Buscar conversaciones",
+        "none": "No hay conversaciones.",
+        "cancel": "Cancelar",
+        "send": "Invitar y jugar",
+        "failed": {
+            "invalid": "Elige personas o una conversación.",
+            "denied": "Un administrador ha desactivado los juegos en llamadas para tu cuenta.",
+            "missing": "Este juego no se puede jugar en grupo aquí.",
+            "limited": "Has enviado muchas invitaciones. Prueba de nuevo en unos minutos.",
+            "conversation": "No puedes invitar a esa conversación.",
+            "ended": "Esta partida ha terminado.",
+            "failed": "No se pudo abrir el juego. Inténtalo de nuevo."
+        },
+        "introSession": "Elige a quién invitar a esta partida.",
+        "sent": "{count, plural, one {# invitado.} other {# invitados.}}",
+        "skipped": "{count, plural, one {# no está en la conversación de esta llamada.} other {# no están en la conversación de esta llamada.}}",
+        "done": "Hecho"
+    },
+    "asyncSelect": {
+        "search": "Buscar",
+        "loading": "Cargando",
+        "empty": "Nada coincide",
+        "failed": "La lista no cargó.",
+        "failedMore": "El resto no cargó.",
+        "retry": "Reintentar",
+        "selected": "{count} elegidos"
+    },
+    "serverPicker": {
+        "placeholder": "Elige un servidor",
+        "placeholderMany": "Elige servidores",
+        "search": "Busca por nombre o dirección",
+        "empty": "Sin servidores así"
+    },
+    "servicePicker": {
+        "placeholder": "Elige un servicio",
+        "search": "Busca por servicio o proyecto",
+        "empty": "Sin servicios así"
+    },
+    "deployTargetPicker": {
+        "search": "Busca por nombre"
+    },
+    "listField": {
+        "remove": "Quitar {value}",
+        "full": "Hasta {max}"
+    },
+    "improve": {
+        "prompt": "Mejorar el prompt",
+        "email": "Corregir y mejorar el correo",
+        "working": "Mejorando...",
+        "empty": "Escribe algo para mejorarlo",
+        "undo": "Deshacer la mejora",
+        "failed": "No se pudo mejorar el texto. Inténtalo de nuevo.",
+        "noModel": "Añade una clave de IA para mejorar texto.",
+        "limit": "Se alcanzó el límite de uso de IA.",
+        "rateLimited": "Demasiadas mejoras seguidas. Espera un minuto.",
+        "notAllowed": "Tu cuenta no puede usar Polar.",
+        "task": "Mejorar el texto",
+        "text": "Mejorar el texto",
+        "rewriting": "Reescribiendo...",
+        "fillIn": "{count, plural, one {1 dato por rellenar:} other {# datos por rellenar:}}",
+        "fillInField": "Seleccionar {field} en el texto"
+    },
+    "payloadShape": {
+        "any": "Libre",
+        "structured": "Con forma",
+        "name": "Campo",
+        "type": "Tipo",
+        "required": "Obligatorio",
+        "nullable": "Puede ser nulo",
+        "remove": "Quitar campo",
+        "minLength": "Long. mín.",
+        "maxLength": "Long. máx.",
+        "pattern": "Patrón",
+        "min": "Mín",
+        "max": "Máx",
+        "values": "Valores, separados por coma",
+        "minItems": "Mín. elem.",
+        "maxItems": "Máx. elem.",
+        "items": "Cada ítem",
+        "strict": "Rechazar claves extra",
+        "addField": "Añadir campo",
+        "checkField": "Revisa este campo.",
+        "invalid": "Esta forma tiene un error.",
+        "sample": "JSON ejemplo",
+        "samplePlaceholder": "Pega un JSON para comprobarlo",
+        "notJson": "No es JSON válido.",
+        "matches": "Encaja en la forma.",
+        "fails": "Falla en {path}",
+        "useSample": "Usar como forma",
+        "types": {
+            "string": "Texto",
+            "number": "Número",
+            "integer": "Entero",
+            "boolean": "Sí/no",
+            "enum": "Uno de",
+            "array": "Lista",
+            "object": "Objeto",
+            "null": "Nulo"
+        }
+    },
+    "map": {
+        "role": "mapa",
+        "group": "{count} lugares: {names}",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "whole": "Mapa entero"
+    },
+    "openInApp": {
+        "opened": "Abriendo en la app de Polaris",
+        "how": "Para quedarte en el navegador, desactívalo en Preferencias."
+    },
+    "selectionBar": {
+        "selected": "{count} seleccionados",
+        "delete": "Eliminar {count}",
+        "clear": "Quitar la selección"
+    },
+    "phoneInput": {
+        "country": "País o región",
+        "search": "Busca por país o prefijo",
+        "empty": "Ningún país ni prefijo coincide.",
+        "number": "Teléfono",
+        "invalid": "Este número no existe en {country}. Revísalo o elige otro país."
+    },
+    "notice": {
+        "details": "Detalles",
+        "received": "Recibida",
+        "showDetails": "Ver más",
+        "hideDetails": "Ver menos",
+        "copy": "Copiar texto",
+        "copied": "Copiado",
+        "copyFailed": "No se pudo copiar",
+        "delete": "Eliminar",
+        "back": "Volver a la lista",
+        "noMessage": "No se guardó nada más para esta.",
+        "missing": "Esa notificación ya no está aquí.",
+        "region": "Notificación {title}",
+        "open": {
+            "task": "Ver tarea",
+            "tasks": "Ver tareas",
+            "project": "Ver proyecto",
+            "server": "Ver servidor",
+            "servers": "Ver servidores",
+            "gameServer": "Ver servidor",
+            "meeting": "Ver reunión",
+            "conversation": "Ver conversación",
+            "space": "Ver espacio",
+            "message": "Ver mensaje",
+            "mailServer": "Ver servidor",
+            "mail": "Ver correo",
+            "chat": "Ver chat",
+            "run": "Ver ejecución",
+            "automation": "Ver automatización",
+            "automations": "Ver automatizaciones",
+            "webhooks": "Ver webhooks",
+            "files": "Ver archivos",
+            "monitor": "Ver monitor",
+            "ups": "Ver SAI",
+            "sessions": "Ver sesiones",
+            "security": "Ver seguridad",
+            "connections": "Ver conexiones",
+            "organization": "Ver organización",
+            "account": "Ver cuenta",
+            "user": "Ver usuario",
+            "domains": "Ver dominios",
+            "storage": "Ver almacén",
+            "updates": "Ver versiones",
+            "app": "Ver app",
+            "integrations": "Ver integraciones",
+            "issue": "Ver error",
+            "analytics": "Ver analítica",
+            "backup": "Ver respaldo",
+            "home": "Ver inicio",
+            "link": "Ver enlace",
+            "page": "Ver página",
+            "webhook": "Ver webhook",
+            "alarm": "Ver alarma",
+            "service": "Ver servicio"
+        },
+        "fields": {
+            "player": "Jugador",
+            "server": "Servidor",
+            "app": "App",
+            "service": "Servicio",
+            "project": "Proyecto",
+            "domain": "Dominio",
+            "address": "Dirección",
+            "ip": "Dirección IP",
+            "location": "Ubicación",
+            "network": "Red",
+            "device": "Equipo",
+            "browser": "Navegador",
+            "os": "Sistema",
+            "from": "Antes",
+            "to": "Ahora",
+            "amount": "Importe",
+            "value": "Valor",
+            "threshold": "Umbral",
+            "provider": "Proveedor",
+            "repository": "Repositorio",
+            "path": "Ruta",
+            "cause": "Causa",
+            "reason": "Motivo",
+            "error": "Error"
+        }
+    },
+    "publicIpDomain": {
+        "title": "Polaris ya tiene dominio: {domain}",
+        "body": "Esta página está abierta en la IP pública, que solo tiene un certificado autofirmado. En el dominio vuelves a iniciar sesión.",
+        "switch": "Cambiar",
+        "dismiss": "Descartar"
+    },
+    "headerScopes": {
+        "title": "Elige qué mostrar",
+        "open": "Cambiar lo que se muestra: {current}"
+    },
+    "recentServers": {
+        "seeAll": "Ver servidores",
+        "hide": "Ocultarlos",
+        "local": "Jugado en local"
     }
 }

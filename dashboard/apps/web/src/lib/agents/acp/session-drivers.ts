@@ -1,0 +1,174 @@
+/**
+ * The process's Chat drivers, one per session, on the real session and
+ * machine: an ACP driver for an agent with an ACP binding, the app-server
+ * driver for Codex (`codex/session-driver.ts`). Held on `globalThis` so a
+ * reloaded module in development does not open a second connection beside
+ * the first.
+ */
+
+import { prisma, type Prisma } from "@polaris/db";
+import * as core from "@polaris/core";
+import { acpBinding, usesAppServer } from "./providers";
+import { CODEX_APP_SERVER_ARGV } from "../codex/protocol";
+import { touchSession } from "../session-live";
+import { sessionDrafts } from "../session-drafts";
+import { storeHistoryRows } from "../session-history";
+import { sessionPermissionHandler } from "./approvals";
+import { shellQuote } from "../session-hooks";
+import { noteChatConversation, runInSession, sessionAcpPipe, startAcpAgent } from "../session-runtime";
+import { acpSignalCommand } from "./pipe-commands";
+import { AcpSessionDriver, ASK_WAIT_MS, type DriverDeps } from "./session-driver";
+import { awaitPermission, openPermissionRequest } from "../session-permissions";
+import { CodexSessionDriver, type CodexDriverDeps } from "../codex/session-driver";
+import { handoffFor } from "../session-handoff-service";
+import { RESUME_REFUSED_NOTICE } from "../session-handoff";
+import { addSessionMessage, recordSessionConversation, recordSessionEvents, sessionViewById } from "../session-service";
+
+/**
+ * The session's own conversation as a summary, for an agent that would not
+ * reopen it, with one notice line on the thread. The summary itself is never a
+ * row: it travels in front of the next prompt, and `withoutHandoff` strips it
+ * from any transcript row that echoes it back.
+ */
+async function summaryForRefusedResume(sessionId: string): Promise<string | null> {
+    const session = await sessionViewById(sessionId);
+    if (!session) return null;
+    const { note } = await handoffFor(session, { kind: "restore", targetCli: session.cli, withFile: false });
+    await addSessionMessage(sessionId, "system", RESUME_REFUSED_NOTICE);
+    return note;
+}
+
+/**
+ * What follows a Chat turn's end, as the hook ingest does for a terminal
+ * session's `turn.end` (`session-hook-ingest.ts`): the account's turn is
+ * counted, then the queue's next message goes, or the goal is judged. Loaded
+ * when used: the queue reaches back into the runtime that holds these drivers.
+ */
+async function afterTurnEnd(sessionId: string): Promise<void> {
+    const [{ noteTurnFinished }, { deliverNextQueued }, { judgeSessionGoal }] = await Promise.all([
+        import("../account-rotation"),
+        import("../session-prompt-queue"),
+        import("../session-goal")
+    ]);
+    await noteTurnFinished(sessionId);
+    if (!(await deliverNextQueued(sessionId))) await judgeSessionGoal(sessionId);
+}
+
+const deps: DriverDeps = {
+    async session(sessionId) {
+        const row = await prisma.agentSession.findUnique({
+            where: { id: sessionId },
+            select: { cli: true, workdir: true, vendorSessionId: true }
+        });
+        const binding = row ? acpBinding(row.cli) : null;
+        if (!row || !binding || !row.workdir) return null;
+        return {
+            binding,
+            workdir: row.workdir,
+            vendorSessionId: core.isVendorSessionId(row.vendorSessionId) ? row.vendorSessionId : null
+        };
+    },
+    async version(sessionId, binary) {
+        const result = await runInSession(sessionId, `${shellQuote(binary)} --version 2>/dev/null | head -c 200`);
+        return result.code === 0 ? result.output : null;
+    },
+    start: startAcpAgent,
+    resumeRefused: summaryForRefusedResume,
+    pipe: sessionAcpPipe,
+    storeRows: storeHistoryRows,
+    recordEvents: (sessionId, events) => recordSessionEvents(sessionId, events),
+    async recordVendorId(sessionId, vendorSessionId) {
+        // An id the Resume button could not type is not kept; the next
+        // reconnect then opens a new conversation instead of a wrong one.
+        if (!core.isVendorSessionId(vendorSessionId)) return;
+        await recordSessionConversation(sessionId, { vendorSessionId, transcriptPath: null });
+        // The terminal, when it takes the session back, resumes this one.
+        await noteChatConversation(sessionId, vendorSessionId);
+    },
+    permission: (sessionId) => sessionPermissionHandler(sessionId),
+    async ask(sessionId, request, signal) {
+        const id = await openPermissionRequest(sessionId, {
+            tool: request.tool,
+            detail: request.detail,
+            suggestions: null,
+            input: request.input as Prisma.InputJsonValue,
+            carriesReason: request.carriesReason
+        });
+        return awaitPermission(id, sessionId, ASK_WAIT_MS, signal);
+    },
+    async signal(sessionId, signal) {
+        await runInSession(sessionId, acpSignalCommand(signal));
+    },
+    turnEnded: afterTurnEnd,
+    touch: touchSession,
+    drafts: sessionDrafts,
+    log(message, error) {
+        console.error(`[agent-session] ${message}`, ...(error === undefined ? [] : [error]));
+    }
+};
+
+const codexDeps: CodexDriverDeps = {
+    async session(sessionId) {
+        const row = await prisma.agentSession.findUnique({
+            where: { id: sessionId },
+            select: { workdir: true, vendorSessionId: true, permissionMode: true }
+        });
+        if (!row || !row.workdir) return null;
+        return {
+            workdir: row.workdir,
+            vendorSessionId: core.isVendorSessionId(row.vendorSessionId) ? row.vendorSessionId : null,
+            mode: core.sessionPermissionMode(row.permissionMode)
+        };
+    },
+    async help(sessionId) {
+        const argv = [...CODEX_APP_SERVER_ARGV, "--help"].map(shellQuote).join(" ");
+        const result = await runInSession(sessionId, `${argv} 2>&1 | head -c 4000`);
+        return result.code === 0 ? result.output : null;
+    },
+    start: startAcpAgent,
+    resumeRefused: summaryForRefusedResume,
+    pipe: sessionAcpPipe,
+    storeRows: storeHistoryRows,
+    recordEvents: deps.recordEvents,
+    recordVendorId: deps.recordVendorId,
+    async ask(sessionId, prompt, signal) {
+        const id = await openPermissionRequest(sessionId, { ...prompt, suggestions: null });
+        return (await awaitPermission(id, sessionId, undefined, signal)).status;
+    },
+    turnEnded: afterTurnEnd,
+    touch: touchSession,
+    drafts: sessionDrafts,
+    log: deps.log
+};
+
+/** What a session's Chat asks of its driver, whichever protocol is behind it. */
+export interface ChatDriver {
+    readonly busy: boolean;
+    prompt(text: string): Promise<void>;
+    /** Deliver a message into the running turn; false when it was not. */
+    steer(text: string): Promise<boolean>;
+    /** Stop the running turn; whether a stop reached the agent. */
+    cancel(): Promise<boolean>;
+    setMode(mode: core.SessionPermissionMode): Promise<void>;
+    close(): void;
+}
+
+const registry = globalThis as unknown as { __polarisAcpDrivers?: Map<string, ChatDriver> };
+const drivers = (registry.__polarisAcpDrivers ??= new Map<string, ChatDriver>());
+
+/** The session's driver, made on first use: Codex's app-server for Codex,
+ *  ACP for every other agent. */
+export function acpDriver(sessionId: string, cli: string): ChatDriver {
+    let driver = drivers.get(sessionId);
+    if (!driver) {
+        driver = usesAppServer(cli) ? new CodexSessionDriver(sessionId, codexDeps) : new AcpSessionDriver(sessionId, deps);
+        drivers.set(sessionId, driver);
+    }
+    return driver;
+}
+
+/** Close and forget the session's driver, if it has one. */
+export function closeAcpDriver(sessionId: string): void {
+    drivers.get(sessionId)?.close();
+    drivers.delete(sessionId);
+}

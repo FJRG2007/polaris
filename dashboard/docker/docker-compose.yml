@@ -12,7 +12,7 @@ name: polaris
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-polaris}
@@ -123,6 +123,7 @@ services:
       - "traefik.http.routers.polaris-web-http.priority=10"
       - "traefik.http.routers.polaris-web-http.middlewares=polaris-redirect-https"
       - "traefik.http.middlewares.polaris-redirect-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.polaris-redirect-https.redirectscheme.permanent=true"
       # Reaching the dashboard by a bare address, from a network where that still
       # means what it used to mean. Same service and same priority as the named
       # router it was split out of; the allow list is the only difference.
@@ -137,6 +138,28 @@ services:
       - "traefik.http.routers.polaris-web-ip-http.priority=10"
       - "traefik.http.routers.polaris-web-ip-http.service=polaris-web"
       - "traefik.http.routers.polaris-web-ip-http.middlewares=polaris-lan-only,polaris-redirect-https"
+      # The one way a bare PUBLIC address gets past the allow list: a VPS has no
+      # LAN, and before it has a domain its address is how it is reached at all.
+      # Only the first-run setup page (with the build's own files it loads), and a
+      # browser carrying the access cookie the setup link hands out. Both are
+      # stamped X-Polaris-Public-Ip, and the dashboard refuses a stamped request
+      # whose cookie does not verify (apps/web/src/lib/public-ip-access-token.ts).
+      # A scan of the address still gets 403 for everything else. Priority 11:
+      # above the allow-listed router it narrows, under every path router (100+).
+      # Once the dashboard has a domain, its generated route closes this again at
+      # 12 unless an administrator keeps it (renderDashboardConfig).
+      - "traefik.http.routers.polaris-web-ip-open.rule=HostRegexp(`^[0-9]{1,3}(\\.[0-9]{1,3}){3}$$`) && (Path(`/oauth/setup`) || PathPrefix(`/_next/`) || HeaderRegexp(`Cookie`, `(^|;\\s*)polaris\\.ip_access=`))"
+      - "traefik.http.routers.polaris-web-ip-open.entrypoints=websecure"
+      - "traefik.http.routers.polaris-web-ip-open.tls=true"
+      - "traefik.http.routers.polaris-web-ip-open.priority=11"
+      - "traefik.http.routers.polaris-web-ip-open.service=polaris-web"
+      - "traefik.http.routers.polaris-web-ip-open.middlewares=polaris-public-ip"
+      - "traefik.http.routers.polaris-web-ip-open-http.rule=HostRegexp(`^[0-9]{1,3}(\\.[0-9]{1,3}){3}$$`) && (Path(`/oauth/setup`) || PathPrefix(`/_next/`) || HeaderRegexp(`Cookie`, `(^|;\\s*)polaris\\.ip_access=`))"
+      - "traefik.http.routers.polaris-web-ip-open-http.entrypoints=web"
+      - "traefik.http.routers.polaris-web-ip-open-http.priority=11"
+      - "traefik.http.routers.polaris-web-ip-open-http.service=polaris-web"
+      - "traefik.http.routers.polaris-web-ip-open-http.middlewares=polaris-redirect-https"
+      - "traefik.http.middlewares.polaris-public-ip.headers.customrequestheaders.X-Polaris-Public-Ip=1"
       # On the routers and never on the entrypoint. ACME answers its HTTP-01
       # challenge on `web` ahead of any router, so an allow list there would stop
       # every certificate this deployment renews - the dashboard's domain and every
@@ -153,10 +176,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    # Default network (edge routing + database) plus the dedicated hub network, so a
-    # locally-installed messaging bridge - deployed as its own compose stack - can
-    # POST inbound events to the web by service DNS (http://web:3000). Edge labels
-    # still reference polaris_default, so routing is unchanged.
+    # Default network (edge routing + database) plus the dedicated hub network, so
+    # a local app deployed as its own compose stack can reach the web by service
+    # DNS (http://web:3000). Edge labels still reference polaris_default, so routing
+    # is unchanged.
     networks:
       - default
       - polaris-hub
@@ -196,6 +219,11 @@ services:
       # script. The mount point is created for the `node` user in the Dockerfile:
       # left to Docker it would belong to root and this container could not write.
       - polaris-call-keys:/call-keys
+      # Shared with the desktop-gateway service: the key both sides check tickets
+      # with, the tickets already spent, and the gateway bundle this image ships.
+      # Written here at every boot, so the gateway picks up an update without being
+      # recreated. Created for `node` in the Dockerfile, like the one above.
+      - polaris-desktop-gateway:/desktop-gateway
       # Dedicated SSH key + pinned known_hosts for the Docker connector, mounted
       # read-only. Written by the installer; empty (and ignored) when a host had
       # nothing to provision it against.
@@ -259,6 +287,66 @@ services:
     # address - which every device in the house can already reach, with no
     # router rule - and, once discovery confirms it, the public one as well.
     network_mode: host
+    # One local address, worked out each time the server starts.
+    #
+    # Left to itself the server offers every address the machine holds, and a
+    # machine on cable and WiFi in the same house holds two on the same network.
+    # A browser then has two equally good ways in and keeps trading one for the
+    # other: a call on this deployment switched path every two seconds for
+    # twenty-five minutes, and every switch starts the video's bandwidth estimate
+    # again from nothing, so the picture never got past blurry.
+    #
+    # So it is given the address the machine itself would use to reach the
+    # internet - the default route with the lowest metric, the same choice the
+    # local-name responder makes - plus the public one STUN finds from it. The
+    # kernel answers that question (`ip route get`, the image's busybox; nothing
+    # is sent), so it is right on cable, on WiFi, and after a move. The IPv6
+    # default route's source goes in beside it when there is one: an include
+    # list drops every address not on it, and a line reached over IPv6 would
+    # otherwise lose the address it is reached on. When the IPv4 route goes
+    # through a container bridge or a VPN tunnel, or there is no route yet,
+    # nothing is narrowed and the exclusions below are what applies.
+    #
+    # It is worked out here rather than written into .env or the configuration
+    # by the dashboard, so it needs nothing an existing install does not have and
+    # is right again on every start. When the machine's preferred address
+    # changes, the dashboard restarts this container (`lan-address-follow`), and
+    # that start is what picks the new one up.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        source_of() {
+          route=$$(ip "$$1" route get "$$2" 2>/dev/null)
+          dev=$$(printf '%s\n' "$$route" | sed -n 's/.* dev \([^ ]*\).*/\1/p')
+          case "$$dev" in
+            ""|docker*|br-*|veth*|virbr*|cni*|flannel*|kube*|tailscale*|zt*|wg*|tun*|tap*|podman*|lxcbr*|lxdbr*|vboxnet*|vmnet*) return ;;
+          esac
+          printf '%s\n' "$$route" | sed -n 's/.* src \([0-9a-fA-F][0-9a-fA-F.:]*\).*/\1/p'
+        }
+        src=$$(source_of -4 1.1.1.1)
+        src6=$$(source_of -6 2606:4700:4700::1111)
+        if [ -n "$$src" ]; then
+          list="\"$$src/32\"$${src6:+, \"$$src6/128\"}"
+          LIVEKIT_CONFIG=$$(printf '%s\n' "$$LIVEKIT_CONFIG" | sed "s|^\( *\)# includes: default-route address$$|\1includes: [$$list]|")
+          export LIVEKIT_CONFIG
+          echo "polaris: offering calls on $$src$${src6:+ and $$src6} and the public address" >&2
+        else
+          echo "polaris: no default route to narrow to; offering every local address" >&2
+        fi
+        # While the domain is served through the operator's own relay, callers
+        # reach the media at the relay's address, and STUN would answer the
+        # carrier's shared one on a CGNAT line. The dashboard writes the relay's
+        # address here and restarts this container; absent, STUN decides.
+        node_ip=$$(sed -n '1{s/[^0-9.]//g;p;}' /call-keys/node-ip 2>/dev/null)
+        case "$$node_ip" in
+          *.*.*.*)
+            LIVEKIT_CONFIG=$$(printf '%s\n' "$$LIVEKIT_CONFIG" | sed "s|^\( *\)use_external_ip: true$$|\1node_ip: $$node_ip|")
+            export LIVEKIT_CONFIG
+            echo "polaris: advertising calls on the relay address $$node_ip" >&2
+            ;;
+        esac
+        exec /livekit-server
     environment:
       # Held here rather than in a mounted file: one place to read, and nothing
       # to keep in step with a host path that moves during a self-update.
@@ -340,6 +428,10 @@ services:
           # there is no name to write down. An address there is always in one of
           # these blocks.
           ips:
+            # Replaced at start by the default route's address (see the
+            # entrypoint above). An include list makes LiveKit ignore the
+            # exclusions, so they only ever apply when there is no such route.
+            # includes: default-route address
             excludes:
               # Docker's default pool: docker0 at 172.17, then a /16 per network
               # it creates, from 172.18 upwards. Written as the four blocks that
@@ -362,6 +454,15 @@ services:
           stun_servers:
             - stun.l.google.com:19302
             - stun1.l.google.com:19302
+          # Let the server pause somebody's video when their line cannot carry
+          # even its smallest copy. LiveKit's default is not to (`allow_pause`
+          # is false in its DefaultConfig), so a viewer on a slow, lossy line
+          # kept being sent more video than fit, and the voice riding the same
+          # line came out robotic (BUG-0161). Paused, the voice gets the line;
+          # the video resumes by itself when the estimate has room again.
+          congestion_control:
+            enabled: true
+            allow_pause: true
         logging:
           level: info
     volumes:
@@ -431,6 +532,14 @@ services:
       dockerfile: crates/polaris-hostd/Dockerfile
     pull_policy: always
     restart: unless-stopped
+    # On the host's network, because the kernel keeps an SMB/NFS mount's connection
+    # in the network namespace of the process that mounted it. On a network of its
+    # own, every update that recreated this container took that namespace's
+    # interface away with it: each share it had mounted stopped answering ("has not
+    # responded in 180 seconds"), was mounted again by the new container, and every
+    # service on it was restarted - an outage on every update. The daemon only
+    # speaks over its unix socket, so it reaches nothing by a container name.
+    network_mode: host
     # Required for kernel mounts (SMB/NFS) and host filesystem access.
     privileged: true
     environment:
@@ -451,6 +560,58 @@ services:
         target: /mnt/polaris
         bind:
           propagation: rshared
+      # NUT and cifs-utils are installed on first use, not shipped in the
+      # image; their packages are kept here so a restart with no internet
+      # (a power cut that took the router down too) can install them again.
+      - polaris-hostd-cache:/var/cache/polaris-hostd
+
+  # --- Remote desktop gateway (full edition) -------------------------------
+  # RDP and VNC sessions opened in the browser, in a container an update does not
+  # recreate, so a session stays open while Update replaces the web container.
+  # It runs the bundle the web container copies onto the shared volume at boot
+  # and moves new sessions onto a newer one by itself.
+  #
+  # Its router outranks the dashboard's own /api/deploy/ws router (102 over 100)
+  # only while this container is healthy: Traefik leaves an unhealthy or stopped
+  # container out of its configuration, and the router goes with it, so desktop
+  # sessions fall back to the gateway inside the web container. /healthz answers
+  # 503 until the dashboard has written the shared key, so a gateway that cannot
+  # check tickets yet is never routed to.
+  desktop-gateway:
+    profiles: ["full"]
+    image: ghcr.io/fjrg2007/polaris-dashboard:${POLARIS_IMAGE_TAG:-latest}
+    pull_policy: ${POLARIS_WEB_PULL_POLICY:-always}
+    entrypoint: ["node", "apps/web/desktop-gateway-service.bundle.cjs"]
+    restart: unless-stopped
+    environment:
+      POLARIS_DESKTOP_SECRET_FILE: /desktop-gateway/secret
+      POLARIS_DESKTOP_CALLBACK_URL: http://web:3000
+    labels:
+      - "polaris.role=edge"
+      - "traefik.enable=true"
+      - "traefik.docker.network=polaris_default"
+      - "traefik.http.routers.polaris-desktop.rule=PathPrefix(`/api/deploy/ws/desktop`)"
+      - "traefik.http.routers.polaris-desktop.entrypoints=websecure"
+      - "traefik.http.routers.polaris-desktop.tls=true"
+      - "traefik.http.routers.polaris-desktop.service=polaris-desktop"
+      - "traefik.http.routers.polaris-desktop.priority=102"
+      - "traefik.http.services.polaris-desktop.loadbalancer.server.port=3002"
+    networks:
+      - default
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - polaris-desktop-gateway:/desktop-gateway
+    expose:
+      - "3002"
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "node -e \"fetch('http://127.0.0.1:3002/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   # --- Edge proxy -----------------------------------------------------------
   # Traefik is the single edge for both the dashboard and deployed apps. It binds
@@ -466,7 +627,7 @@ services:
   # older Traefik discovers no services; the pinned DOCKER_API_VERSION is a
   # belt-and-suspenders floor the daemon accepts.
   traefik:
-    image: traefik:v3.6
+    image: traefik:v3.7
     restart: unless-stopped
     environment:
       DOCKER_API_VERSION: "1.44"
@@ -535,6 +696,17 @@ services:
       - "--accesslog.filepath=/var/log/traefik/access.log"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
+      # Only the relay's end of polaris-relay-edge may state a visitor's address. A
+      # shared bridge's range cannot be trusted here: an IPv6 visitor reaches a
+      # published port from that bridge's gateway and could forge any address. A
+      # connection from there with no header is taken as it stands.
+      - "--entrypoints.websecure.proxyprotocol.trustedips=10.213.254.4/30"
+      # Traefik 3 reads a whole request, body included, in 60 seconds by default
+      # and then drops it: an upload bigger than the uplink sends in a minute (a
+      # drop point, Drive, a backup) failed at exactly 60s with a 502. Long enough
+      # for a large file on a slow line, and still a bound.
+      - "--entrypoints.web.transport.respondingTimeouts.readTimeout=6h"
+      - "--entrypoints.websecure.transport.respondingTimeouts.readTimeout=6h"
       - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
       - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
       - "--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json"
@@ -550,8 +722,10 @@ services:
       - polaris-traefik-dynamic:/dynamic:ro
       - polaris-traefik-log:/var/log/traefik
     networks:
-      - default
-      - polaris-proxy
+      default: {}
+      polaris-proxy: {}
+      polaris-relay-edge:
+        ipv4_address: 10.213.254.2
     # An app's route dials it on its published host port, so the edge has to be able
     # to reach the host from inside the network. By this name rather than by the box's
     # LAN address: that one is detected once and stored, and when the lease moves or
@@ -620,6 +794,20 @@ services:
     # so it needs the same way to reach the host that Traefik does.
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # Both listeners, because the edge depends on both. An update starts the new guard
+    # beside the running one and retires the old one only once this passes, so this is
+    # what stands between a release and a deployed app's requests failing mid-update.
+    # The image has node and nothing else, so node asks.
+    healthcheck:
+      test:
+        - "CMD"
+        - "node"
+        - "-e"
+        - "Promise.all([8080,8081].map(p=>fetch('http://127.0.0.1:'+p+'/health'))).then(r=>process.exit(r.every(x=>x.ok)?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   # --- Minecraft hostname routing -------------------------------------------
   # One port for every Java server. A Java client puts the address it was given
@@ -653,7 +841,8 @@ services:
   #    the header, and turning it on while the backends keep their own published
   #    ports would let a client that dials one directly forge its source address.
   #    The cost is that a routed server sees connections from this container, which
-  #    is why routing is opted into per server rather than switched on for all.
+  #    is why a server whose player list is bound to addresses is never routed.
+  #    The flag is one switch for every backend (docs/domain-zones.md).
   mc-router:
     profiles: ["mcrouter"]
     image: itzg/mc-router:1.46.2
@@ -705,17 +894,31 @@ networks:
   polaris-proxy:
     external: true
     name: polaris-proxy
-  # Dedicated web<->hub network for a locally-installed messaging bridge. External
+  # Dedicated web<->hub network for apps deployed on this machine. External
   # (install.sh creates it before `up`, like polaris-proxy) so the hub, deployed as
   # a separate compose stack, can join the same named network and reach the web by
   # service DNS without sharing the control-plane default network with postgres.
   polaris-hub:
     external: true
     name: polaris-hub
+  # The relay's house end and the edge, and nothing else. Internal, so no published
+  # port lands on it and only a member can hold one of its addresses. Fixed, because
+  # the edge's trust is a start-up flag and the house end dials an address: WireGuard's
+  # resolver cannot find a name, and the address must survive the edge being recreated.
+  # `ip_range` keeps the relay's end off the edge's own address. Kept in step with
+  # `RELAY_EDGE_ADDRESS` in apps/web/src/lib/backup-access/relay.ts.
+  polaris-relay-edge:
+    name: polaris-relay-edge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.213.254.0/29
+          ip_range: 10.213.254.4/30
 
 volumes:
   polaris-postgres:
   polaris-run:
+  polaris-hostd-cache:
   polaris-hostip:
   polaris-data:
   polaris-caddy-data:
@@ -726,3 +929,4 @@ volumes:
   polaris-edge-intel:
   polaris-mc-routes:
   polaris-call-keys:
+  polaris-desktop-gateway:

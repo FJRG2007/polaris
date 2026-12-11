@@ -28,12 +28,13 @@
 import { cn } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createPortal } from "react-dom";
+import { keepOwnScroll } from "@/lib/keep-own-scroll";
 import type { TenorResult } from "@/lib/chat/tenor";
 import Link from "next/link";
 import * as core from "@polaris/core";
 import { Loader2, Plus, Search, Smile, Star } from "lucide-react";
 import { EmojiPicture, type CustomEmojiEntry } from "@/components/rich-text/custom-emoji";
-import { EMOJI_GROUPS, searchEmoji } from "@/lib/chat/emoji";
+import { EMOJI_GROUPS, searchEmoji } from "@/lib/emoji/emoji";
 import type { SavedMediaView } from "@/lib/chat/saved-media";
 import {
     memo,
@@ -53,13 +54,12 @@ import {
     type RecentMedia
 } from "./recents";
 import {
-    listSavedMediaAction,
     saveMediaAction,
     savedSourcesAction,
     searchTenorAction,
-    tenorReadyAction,
     unsaveMediaAction
 } from "./actions";
+import * as polls from "./chat-reads";
 
 type Tab = "emoji" | "saved" | "gif" | "sticker";
 
@@ -219,7 +219,9 @@ export function EmojiPicker({
     triggerClassName,
     onEmoji,
     onMedia,
-    onSaved
+    onSaved,
+    open: openAsked,
+    onOpenChange
 }: {
     disabled: boolean;
     /** The space's own emoji, offered in a section of their own. */
@@ -246,9 +248,22 @@ export function EmojiPicker({
     /** One the reader kept, by its id. Sent through its own path, since a stored
      *  one is copied rather than fetched back off this Polaris. */
     onSaved?: (savedId: string) => void;
+    /** Whether it is open, for a caller that opens it from elsewhere - the
+     *  message menu's "Add reaction". Left out, the button alone decides. */
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
 }) {
     const t = useTranslations("chat");
-    const [open, setOpen] = useState(false);
+    const [openOwn, setOpenOwn] = useState(false);
+    const open = openAsked ?? openOwn;
+    const setOpen = useCallback(
+        (next: boolean | ((current: boolean) => boolean)) => {
+            const value = typeof next === "function" ? next(open) : next;
+            if (openAsked === undefined) setOpenOwn(value);
+            onOpenChange?.(value);
+        },
+        [open, openAsked, onOpenChange]
+    );
     const [tab, setTab] = useState<Tab>("emoji");
     const [query, setQuery] = useState("");
     const [tenorReady, setTenorReady] = useState<boolean | null>(null);
@@ -370,7 +385,7 @@ export function EmojiPicker({
 
     useEffect(() => {
         if (!open || tenorReady !== null) return;
-        void tenorReadyAction().then(setTenorReady);
+        void polls.tenorReady().then(setTenorReady);
     }, [open, tenorReady]);
 
     // Asked once the tab is opened rather than with the picker: most times this
@@ -378,7 +393,7 @@ export function EmojiPicker({
     // nobody needed.
     useEffect(() => {
         if (!open || tab !== "saved" || saved !== null) return;
-        void listSavedMediaAction().then((answer) => {
+        void polls.savedMedia().then((answer) => {
             setSaved(answer.saved);
             // Everything in here is kept by definition, so the stars are known
             // without asking a second question about them.
@@ -492,7 +507,7 @@ export function EmojiPicker({
     /**
      * Picking one, as one function rather than one per grid.
      *
-     * The grids are memoised, and a handler written inline in the JSX is a new
+     * The grids are memoized, and a handler written inline in the JSX is a new
      * function on every render - which is every keystroke in the search box, and
      * would rebuild every button underneath it for a letter typed above them.
      */
@@ -541,7 +556,10 @@ export function EmojiPicker({
             {button}
             {createPortal(
                 <div
-                    ref={panel}
+                    ref={(node) => {
+                        panel.current = node;
+                        keepOwnScroll(node);
+                    }}
                     role="dialog"
                     data-state="open"
                     // Pointer events back on, for a composer inside a dialog: a
@@ -589,7 +607,7 @@ export function EmojiPicker({
                             tab === "saved" && "hidden"
                         )}
                     >
-                        <Search className="pointer-events-none absolute left-4 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <Search className="pointer-events-none absolute start-4 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         <input
                             autoFocus
                             value={query}
@@ -608,7 +626,7 @@ export function EmojiPicker({
                                       ? t("emojiPicker.searchStickers")
                                       : t("emojiPicker.searchGifs")
                             }
-                            className="h-7 w-full rounded-md border border-border bg-field pl-7 pr-2 text-xs hover:border-border-strong focus:border-border-strong"
+                            className="h-7 w-full rounded-md border border-border bg-field ps-7 pe-2 text-xs hover:border-border-strong focus:border-border-strong"
                         />
                     </div>
 
@@ -939,7 +957,7 @@ function Tile({
                     onKeep(!kept);
                 }}
                 className={cn(
-                    "absolute right-1 top-1 rounded-md border border-border bg-background/80 p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/pic:opacity-100",
+                    "absolute end-1 top-1 rounded-md border border-border bg-background/80 p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/pic:opacity-100",
                     kept && "text-primary opacity-100"
                 )}
             >
@@ -952,7 +970,7 @@ function Tile({
 /**
  * A grid of emoji.
  *
- * Memoised, because there are nine of these on screen at once and the state that
+ * Memoized, because there are nine of these on screen at once and the state that
  * changes most often - the search box, a tab, a GIF search coming back - belongs
  * to the panel above them and changes nothing about any button in them.
  */

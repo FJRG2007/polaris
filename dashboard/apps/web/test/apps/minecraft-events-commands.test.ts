@@ -1605,7 +1605,10 @@ describe("a horde defense", () => {
         );
         expect(lines.at(-1)).toBe("tag @e[tag=pe_wnew] remove pe_wnew");
         // Every mount is the event's, and goes with the rest at the end.
-        expect(waves.wavesCleanup("classic")[0]).toBe("kill @e[tag=pe_mob]");
+        expect(waves.wavesCleanup("classic").slice(0, 2)).toEqual([
+            "execute as @e[tag=pe_mob] at @s run tp @s ~ -1000 ~",
+            "kill @e[tag=pe_mob]"
+        ]);
     });
 
     it("grows with the defenders at the point: more monsters, more health, harder hits, capped", () => {
@@ -1738,7 +1741,10 @@ describe("a horde defense", () => {
             return match ? [match[1] as string] : [];
         });
         const cleanup = waves.wavesCleanup("mixed");
-        expect(cleanup[0]).toBe("kill @e[tag=pe_mob]");
+        expect(cleanup.slice(0, 2)).toEqual([
+            "execute as @e[tag=pe_mob] at @s run tp @s ~ -1000 ~",
+            "kill @e[tag=pe_mob]"
+        ]);
         for (const objective of made)
             expect(cleanup).toContain(`scoreboard objectives remove ${objective}`);
         expect(
@@ -1823,6 +1829,16 @@ describe("a meteor shower", () => {
         expect(meteors.heartOf("precious", false)).toBeNull();
         expect(meteors.heartOf("precious", true)).toBe("ancient_debris");
         expect(meteors.heartOf("common", false)).toBe("diamond_ore");
+    });
+
+    it("gives only the last meteor of a shower a heart", () => {
+        const hearts = Array.from({ length: 10 }, (_, landing) =>
+            meteors.heartAt("precious", true, landing, 10)
+        );
+        expect(hearts.filter(Boolean)).toEqual(["ancient_debris"]);
+        expect(hearts[9]).toBe("ancient_debris");
+        expect(meteors.heartAt("precious", false, 9, 10)).toBeNull();
+        expect(meteors.heartAt("common", false, 0, 1)).toBe("diamond_ore");
     });
 
     it("rims the heap on the ground beside it, never on it, and stacks rim only on rim", () => {
@@ -2307,6 +2323,7 @@ describe("a spleef floor", () => {
                     "polaris:acid/tick",
                     "polaris:elytra/tick",
                     "polaris:glass/tick",
+                    "polaris:pillars/tick",
                     "polaris:door/tick",
                     "polaris:panel/tick"
                 ]
@@ -2523,11 +2540,54 @@ describe("a spleef floor", () => {
             expect([...decayed], `${rings} rings`).toEqual([...shrunk]);
         }
         expect(sweeps(0)).toHaveLength(floor.floors.length);
-        // Every floor closes in.
-        for (const each of floor.floors)
-            expect(spleef.shrinkLines(floor, 1).some((line) => line.includes(` ${each} `))).toBe(
-                true
+        // Only the top floor closes in at first.
+        const touched = (lines: string[], y: number) =>
+            lines.some((line) => line.includes(` ${y} `));
+        const [top, middle, bottom] = floor.floors as [number, number, number];
+        expect(touched(spleef.shrinkLines(floor, 1), top)).toBe(true);
+        expect(touched(spleef.shrinkLines(floor, size + 1), middle)).toBe(false);
+        expect(touched(spleef.shrinkLines(floor, size + 1), bottom)).toBe(false);
+    });
+
+    it("closes the floors in one at a time, top first, each starting once the one over it is gone", () => {
+        const size = 4;
+        const floor = spleef.arena(
+            { place: { mode: "players" }, size, height: 30 },
+            { x: 10, z: -20 },
+            80
+        );
+        const whole = size + 1;
+        expect(floor.floors).toHaveLength(spleef.LAYERS);
+        for (let rings = 0; rings <= spleef.LAYERS * whole + 2; rings += 1) {
+            const each = floor.floors.map((_, index) => spleef.floorRings(floor, rings, index));
+            // One floor at most part-way; every floor over it gone, every one under it whole.
+            const going = each.findIndex((one) => one > 0 && one < whole);
+            expect(each.filter((one) => one > 0 && one < whole).length).toBeLessThanOrEqual(1);
+            each.forEach((one, index) => {
+                if (going >= 0 && index < going) expect(one).toBe(whole);
+                if (going >= 0 && index > going) expect(one).toBe(0);
+            });
+            expect(each.reduce((sum, one) => sum + one, 0)).toBe(
+                Math.min(rings, spleef.LAYERS * whole)
             );
+            // The lines of a floor are those of that floor's own rings.
+            const lines = spleef.shrinkLines(floor, rings);
+            floor.floors.forEach((at, index) => {
+                const own = lines.filter((line) => line.includes(` ${at} `));
+                if (each[index] === 0) expect(own).toEqual([]);
+                else expect(own.length).toBeGreaterThan(0);
+            });
+        }
+        // The middle starts the look after the top is gone, and the bottom last.
+        expect(spleef.floorRings(floor, whole, 1)).toBe(0);
+        expect(spleef.floorRings(floor, whole + 1, 1)).toBe(1);
+        expect(spleef.floorRings(floor, 2 * whole + 1, 2)).toBe(1);
+        // A decay look over RCON keeps a floor not closing yet whole, its red ring included.
+        const sweep = spleef
+            .decayLines(floor, "in", 1)
+            .filter((line) => line.includes(" run fill "));
+        expect(sweep).toHaveLength(floor.floors.length);
+        expect(sweep[1]).toContain(`fill ${10 - size} ${floor.floors[1]} ${-20 - size}`);
     });
 
     it("spreads players over the snow, never onto a wall", () => {

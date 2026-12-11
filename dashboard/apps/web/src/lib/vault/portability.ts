@@ -37,7 +37,7 @@ export interface ImportedVault {
     itemFolder: number[];
 }
 
-/** One row of a CSV, honouring quotes and the newlines inside them. */
+/** One row of a CSV, honoring quotes and the newlines inside them. */
 export function parseCsv(text: string): string[][] {
     const rows: string[][] = [];
     let row: string[] = [];

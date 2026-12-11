@@ -21,6 +21,7 @@ import { markModsChanged } from "../../lib/minecraft/mods-restart-service";
 import {
     pinInstalledLoader,
     readLoaderPin,
+    readPackLoader,
     releaseLoaderOnce,
     chooseLoaderVersion,
     loaderVersionsFor,
@@ -60,7 +61,13 @@ import type { InventoryItem } from "../../lib/minecraft/inventory";
 import { DIFFICULTIES, isDifficulty } from "../../lib/minecraft/rules";
 import { setGameSchedule } from "../../lib/minecraft/schedule-service";
 import { readMinecraftStats } from "../../lib/minecraft/stats-service";
-import { guardForSave, PROJECTS_KEY, SOFTWARE_KEY } from "../../lib/minecraft/join-guard";
+import {
+    guardForSave,
+    joinGuardFor,
+    joinGuardFits,
+    PROJECTS_KEY,
+    SOFTWARE_KEY
+} from "../../lib/minecraft/join-guard";
 import { setGameHostname, setGameRouted } from "../../lib/minecraft/address";
 import { liftTimeout, timeoutPlayer } from "../../lib/minecraft/timeout-service";
 import { EXPERIENCE_UNITS, MAX_EXPERIENCE } from "../../lib/minecraft/experience";
@@ -114,6 +121,8 @@ import {
     setPlayerExperience,
     withServerContainer
 } from "../../lib/minecraft/service";
+import { editionFor } from "../../lib/console-run-service";
+import { isRefusedReply } from "../../lib/minecraft/console-reply";
 import * as playerAccess from "../../lib/minecraft/player-access";
 import {
     createWorldBackup,
@@ -407,7 +416,7 @@ export async function setPlayerExperienceAction(
 }
 
 /** What was handed out on this server lately, for the palette to open on rather
- *  than on the whole catalogue. Empty is an answer: a server nobody has given
+ *  than on the whole catalog. Empty is an answer: a server nobody has given
  *  anything on has no recent items, and the picker falls back to the full list. */
 export async function recentItemsAction(installedAppId: string): Promise<{ items: string[] }> {
     const parsed = z.string().uuid().safeParse(installedAppId);
@@ -475,6 +484,9 @@ export interface InventoryReading {
     /** Stacks the server named that could not be read whole. Shown rather than
      *  quietly missing from the grid. */
     readonly unreadable?: number;
+    /** True when this is the snapshot because the server was too busy to answer
+     *  in time, not because the player is away. */
+    readonly busy?: boolean;
 }
 
 /**
@@ -812,7 +824,7 @@ export async function saveGameScheduleAction(
                 windows: parsed.data.schedule.windows.length
             }
         });
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return {};
     } catch (caught) {
         return {
@@ -829,7 +841,7 @@ export async function saveGameScheduleAction(
  *
  * Only reaches a routed server: a stopped one has no port open, so the only thing
  * that can see the attempt is the router that already reads the name a player
- * dialled. Turning it off is for a server somebody wants to decide about
+ * dialed. Turning it off is for a server somebody wants to decide about
  * themselves - a machine that should not come up at four in the morning because
  * one person tried.
  */
@@ -843,7 +855,7 @@ export async function setWakeOnJoinAction(
     try {
         await requireGameServer("games.manage", installedAppId);
         await patchInstallConfig(installedAppId, { [WAKE_KEY]: wake });
-        revalidatePath(`/apps/installed/${installedAppId}`);
+        revalidatePath(`/game-servers/${installedAppId}`);
         return {};
     } catch (caught) {
         return {
@@ -909,9 +921,21 @@ export async function grantPlayerAccessAction(
             "games.manage",
             parsed.data.installedAppId
         );
+        // A reference from the screen is resolved here, against the addresses
+        // this server already holds; a typed address passes through as typed.
+        const address = await playerAccess.resolveAddressInput(
+            access.ownerId,
+            parsed.data.installedAppId,
+            parsed.data.address
+        );
+        // Answering a refusal clears it - but only when the address came from
+        // the screen. A typed one that cleared a refusal would confirm a guess.
+        const answersRefusal =
+            address !== parsed.data.address || (await playerAccess.viewerSeesSignInAddresses());
         await playerAccess.grantPlayerAccess(access.ownerId, parsed.data.installedAppId, user.id, {
             username: parsed.data.username,
-            address: parsed.data.address,
+            address,
+            answersRefusal,
             ...(parsed.data.note ? { note: parsed.data.note } : {})
         });
         await recordAudit({
@@ -919,7 +943,7 @@ export async function grantPlayerAccessAction(
             action: "minecraft.access-grant",
             targetType: "installedApp",
             targetId: parsed.data.installedAppId,
-            metadata: { player: parsed.data.username, address: parsed.data.address }
+            metadata: { player: parsed.data.username, address }
         });
         return {};
     } catch (caught) {
@@ -966,8 +990,8 @@ export async function findMinecraftPlayerByUserAction(
     if (!parsed.success)
         return { error: (await gameWords("minecraft"))("errors.typeAPolarisUsernameOr") };
     try {
-        await requireGameServer("games.manage", installedAppId);
-        const found = await findGameIdentity(parsed.data, "minecraft");
+        const { user } = await requireGameServer("games.manage", installedAppId);
+        const found = await findGameIdentity(parsed.data, "minecraft", user);
         if (!found) return { error: (await gameWords("minecraft"))("errors.nobodyHereGoesByThat") };
         // Only the ones a rule can be written against. A session that arrived
         // over something this build cannot parse is not an address to offer.
@@ -1016,7 +1040,7 @@ const linkSchema = z.object({
  */
 export async function linkPlayerAccountAction(
     input: z.input<typeof linkSchema>
-): Promise<{ error?: string }> {
+): Promise<{ told?: "chat" | "notification" | null; error?: string }> {
     const parsed = linkSchema.safeParse(input);
     if (!parsed.success)
         return {
@@ -1029,11 +1053,16 @@ export async function linkPlayerAccountAction(
             "games.manage",
             parsed.data.installedAppId
         );
-        await playerAccess.linkPlayerAccount(access.ownerId, parsed.data.installedAppId, user.id, {
-            username: parsed.data.username,
-            userId: parsed.data.userId,
-            followSignIns: parsed.data.followSignIns
-        });
+        const { told } = await playerAccess.linkPlayerAccount(
+            access.ownerId,
+            parsed.data.installedAppId,
+            user.id,
+            {
+                username: parsed.data.username,
+                userId: parsed.data.userId,
+                followSignIns: parsed.data.followSignIns
+            }
+        );
         await recordAudit({
             actorId: user.id,
             action: "minecraft.player-link",
@@ -1042,11 +1071,12 @@ export async function linkPlayerAccountAction(
             metadata: {
                 player: parsed.data.username,
                 userId: parsed.data.userId,
-                followSignIns: parsed.data.followSignIns
+                followSignIns: parsed.data.followSignIns,
+                told
             }
         });
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
-        return {};
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
+        return { told };
     } catch (caught) {
         return {
             error:
@@ -1071,7 +1101,12 @@ const inviteSchema = z.object({
  */
 export async function invitePlayerAccountAction(
     input: z.input<typeof inviteSchema>
-): Promise<{ linked?: true; invite?: { url?: string; sendError?: string }; error?: string }> {
+): Promise<{
+    linked?: true;
+    told?: "chat" | "notification" | null;
+    invite?: { url?: string; sendError?: string };
+    error?: string;
+}> {
     const parsed = inviteSchema.safeParse(input);
     if (!parsed.success)
         return {
@@ -1094,9 +1129,9 @@ export async function invitePlayerAccountAction(
                 userId: result.userId,
                 followSignIns: parsed.data.followSignIns
             });
-            return linked.error ? { error: linked.error } : { linked: true };
+            return linked.error ? { error: linked.error } : { linked: true, told: linked.told };
         }
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return { invite: result.invite ?? {} };
     } catch (caught) {
         return {
@@ -1135,7 +1170,7 @@ export async function unlinkPlayerAccountAction(
             targetId: parsed.data.installedAppId,
             metadata: { player: parsed.data.username }
         });
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return {};
     } catch (caught) {
         return {
@@ -1154,7 +1189,9 @@ export async function playerAccessAction(
     try {
         const { access } = await requireGameServer("games.read", installedAppId);
         return await playerAccess.forViewer(
-            await playerAccess.listPlayerAccess(access.ownerId, installedAppId)
+            await playerAccess.listPlayerAccess(access.ownerId, installedAppId),
+            undefined,
+            installedAppId
         );
     } catch {
         return null;
@@ -1242,13 +1279,18 @@ export async function revokePlayerAddressAction(
 ): Promise<{ error?: string }> {
     try {
         const { user, access } = await requireGameServer("games.manage", installedAppId);
-        await playerAccess.revokePlayerAddress(access.ownerId, installedAppId, username, address);
+        const resolved = await playerAccess.resolveAddressInput(
+            access.ownerId,
+            installedAppId,
+            address
+        );
+        await playerAccess.revokePlayerAddress(access.ownerId, installedAppId, username, resolved);
         await recordAudit({
             actorId: user.id,
             action: "minecraft.access-revoke-address",
             targetType: "installedApp",
             targetId: installedAppId,
-            metadata: { player: username, address }
+            metadata: { player: username, address: resolved }
         });
         return {};
     } catch (caught) {
@@ -1325,7 +1367,7 @@ export async function setGameHostnameAction(
             targetId: installedAppId,
             metadata: { hostname }
         });
-        revalidatePath(`/apps/installed/${installedAppId}`);
+        revalidatePath(`/game-servers/${installedAppId}`);
         return { hostname };
     } catch (caught) {
         return {
@@ -1359,7 +1401,7 @@ export async function setGameRoutedAction(
             targetId: installedAppId,
             metadata: { routed }
         });
-        revalidatePath(`/apps/installed/${installedAppId}`);
+        revalidatePath(`/game-servers/${installedAppId}`);
         return { ok: true };
     } catch (caught) {
         return {
@@ -1409,8 +1451,8 @@ export async function renameGameServerAction(
             targetId: installedAppId,
             metadata: { from: install.name, to: parsed.data }
         });
-        revalidatePath(`/apps/installed/${installedAppId}`);
-        revalidatePath("/apps/games");
+        revalidatePath(`/game-servers/${installedAppId}`);
+        revalidatePath("/game-servers");
         return { name: parsed.data };
     } catch (caught) {
         return {
@@ -1494,7 +1536,7 @@ export async function setServerIconAction(input: {
             targetType: "installedApp",
             targetId: parsed.data.installedAppId
         });
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return {};
     } catch (caught) {
         return {
@@ -1646,7 +1688,14 @@ export async function backUpWorldAction(
  */
 export async function previewWorldTrimAction(
     installedAppId: string
-): Promise<{ summary?: string; removed?: number; freedBytes?: number; error?: string }> {
+): Promise<{
+    summary?: string;
+    removed?: number;
+    freedBytes?: number;
+    /** The script would not go ahead on this world; `summary` says why. */
+    refused?: boolean;
+    error?: string;
+}> {
     const { access } = await requireGameServer("games.manage", installedAppId);
     const { previewWorldTrim } = await import("../../lib/minecraft/world-trim-service");
     const { describeTrim } = await import("../../lib/minecraft/world-trim");
@@ -1659,19 +1708,22 @@ export async function previewWorldTrimAction(
     return {
         summary: describeTrim(outcome.report),
         removed: outcome.report.removed,
-        freedBytes: outcome.report.freedBytes
+        freedBytes: outcome.report.freedBytes,
+        refused: outcome.report.refused !== null
     };
 }
 
-/** Do it, stopping the server for it and putting it back as it was. */
+/**
+ * Do it, stopping the server for it and putting it back as it was. Always backed
+ * up first - the backup's name comes back so the screen can offer to restore it.
+ */
 export async function optimizeWorldAction(
-    installedAppId: string,
-    options: { backup?: boolean } = {}
-): Promise<{ summary?: string; error?: string }> {
+    installedAppId: string
+): Promise<{ summary?: string; backup?: string | null; refused?: boolean; error?: string }> {
     const { user, access } = await requireGameServer("games.manage", installedAppId);
     const { optimizeWorldNow } = await import("../../lib/minecraft/world-trim-service");
     const { describeTrim } = await import("../../lib/minecraft/world-trim");
-    const outcome = await optimizeWorldNow(access.ownerId, installedAppId, options);
+    const outcome = await optimizeWorldNow(access.ownerId, installedAppId);
     if (!outcome.report)
         return {
             error:
@@ -1682,9 +1734,34 @@ export async function optimizeWorldAction(
         action: "games.world-optimize",
         targetType: "installedApp",
         targetId: installedAppId,
-        metadata: { removed: outcome.report.removed, freedBytes: outcome.report.freedBytes }
+        metadata: {
+            removed: outcome.report.removed,
+            freedBytes: outcome.report.freedBytes,
+            backup: outcome.report.backup?.name ?? null,
+            refused: outcome.report.refused?.reason ?? null
+        }
     });
-    return { summary: describeTrim(outcome.report) };
+    return {
+        summary: describeTrim(outcome.report),
+        backup: outcome.report.backup?.name ?? null,
+        refused: outcome.report.refused !== null
+    };
+}
+
+/** The operator checked the world after a past optimization and it is fine. */
+export async function acknowledgeWorldTrimAction(installedAppId: string): Promise<{ error?: string }> {
+    const { access } = await requireGameServer("games.manage", installedAppId);
+    const { WORLD_TRIM_RUN_KEY } = await import("../../lib/minecraft/world-trim");
+    const install = await prisma.installedApp.findFirst({
+        where: { id: installedAppId, ownerId: access.ownerId },
+        select: { config: true }
+    });
+    const stored = readInstallConfig(install?.config)[WORLD_TRIM_RUN_KEY];
+    if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return {};
+    await patchInstallConfig(installedAppId, {
+        [WORLD_TRIM_RUN_KEY]: { ...(stored as Record<string, unknown>), acknowledged: true }
+    });
+    return {};
 }
 
 const worldTrimSchema = z.object({
@@ -2013,7 +2090,7 @@ export async function restoreWorldBackupAction(
             targetId: parsed.data.installedAppId,
             metadata: { name: parsed.data.name, level: restored.level }
         });
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return { level: restored.level };
     } catch (caught) {
         return {
@@ -2058,7 +2135,7 @@ export async function resetServerConfigAction(
             targetId: installedAppId,
             metadata: { movedTo: aside }
         });
-        revalidatePath(`/apps/installed/${installedAppId}`);
+        revalidatePath(`/game-servers/${installedAppId}`);
         return { moved: aside !== null };
     } catch (caught) {
         return {
@@ -2107,7 +2184,7 @@ export async function pinLoaderAndStartAction(
             targetId: parsed.data,
             metadata: { loader: pinned.loader, version: pinned.version }
         });
-        revalidatePath(`/apps/installed/${parsed.data}`);
+        revalidatePath(`/game-servers/${parsed.data}`);
         return { loader: pinned.loader, version: pinned.version };
     } catch (caught) {
         return {
@@ -2141,6 +2218,22 @@ export async function readLoaderPinAction(
 }
 
 /**
+ * The loader a modpack server's pack runs on, for the Mods tab. Null when the
+ * pack does not say or the server cannot be read; the tab browses every loader
+ * then, so this never fails the screen.
+ */
+export async function readPackLoaderAction(installedAppId: string): Promise<string | null> {
+    const parsed = z.string().uuid().safeParse(installedAppId);
+    if (!parsed.success) return null;
+    try {
+        const { access } = await requireGameServer("games.read", parsed.data);
+        return await readPackLoader(access.ownerId, parsed.data);
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Let the held loader go once, so the next start installs the newest one - and
  * restart now when the server is up. Pinned again by the health sweep once the
  * new version is installed and the server is up.
@@ -2170,7 +2263,7 @@ export async function updateLoaderAction(
             targetId: parsed.data,
             metadata: { from: released.from, restarted: restart }
         });
-        revalidatePath(`/apps/installed/${parsed.data}`);
+        revalidatePath(`/game-servers/${parsed.data}`);
         return { restarted: restart };
     } catch (caught) {
         return {
@@ -2251,7 +2344,7 @@ export async function chooseLoaderVersionAction(input: {
             targetId: parsed.data.installedAppId,
             metadata: { from: chosen.from, to: parsed.data.version, restarted: restart }
         });
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return { restarted: restart };
     } catch (caught) {
         return {
@@ -2301,7 +2394,7 @@ export async function newWorldAction(
                 keptPlayers: created.carried
             }
         });
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return { level: created.level, carried: created.carried };
     } catch (caught) {
         return {
@@ -2357,7 +2450,7 @@ export async function resetGameServerAction(
                 worldsAside: done.worldsAside
             }
         });
-        revalidatePath(`/apps/installed/${installedAppId}`);
+        revalidatePath(`/game-servers/${installedAppId}`);
         return { level: done.level, version: done.version, carried: done.carried };
     } catch (caught) {
         return {
@@ -2394,7 +2487,7 @@ export async function switchWorldAction(
             targetId: parsed.data.installedAppId,
             metadata: { level: parsed.data.level }
         });
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return {};
     } catch (caught) {
         return {
@@ -2446,7 +2539,7 @@ export async function deleteWorldAction(
 export async function sendConsoleCommandAction(
     installedAppId: string,
     line: string
-): Promise<{ output?: string; error?: string }> {
+): Promise<{ output?: string; error?: string; refused?: boolean }> {
     const parsed = consoleSchema.safeParse({ installedAppId, line });
     if (!parsed.success)
         return {
@@ -2463,7 +2556,9 @@ export async function sendConsoleCommandAction(
             "games.console",
             parsed.data.installedAppId
         );
-        return { output: await runConsoleCommand(user, access, parsed.data.line) };
+        const output = await runConsoleCommand(user, access, parsed.data.line);
+        // The game answers a line it would not run with text, not an error.
+        return isRefusedReply(editionFor(access), output) ? { output, refused: true } : { output };
     } catch (caught) {
         return {
             error:
@@ -2524,8 +2619,17 @@ export async function projectFitsAction(input: {
         const { access } = await requireGameServer("games.manage", parsed.data.installedAppId);
         if (!access.install.applicationId) return { fits: true };
         const env = await listEnvVars("application", access.install.applicationId, access.ownerId);
-        const loader = loaderForType(env.find((entry) => entry.key === SOFTWARE_KEY)?.value ?? "");
+        const software = env.find((entry) => entry.key === SOFTWARE_KEY)?.value ?? "";
+        const loader = loaderForType(software);
         const version = env.find((entry) => entry.key === "VERSION")?.value ?? "";
+        // A password project lists builds for releases it stops at boot on, so
+        // its own floor is asked first rather than left to Modrinth.
+        if (
+            joinGuardFor(software)?.slug === parsed.data.slug.toLowerCase() &&
+            joinGuardFits(software, version) === null
+        ) {
+            return { fits: false, version };
+        }
         if (!loader || wantsLatest(version)) return { fits: true };
         return {
             fits: !knownUnsupported(await commonVersions([parsed.data.slug], loader), version),
@@ -2578,7 +2682,7 @@ export async function updateClientModsAction(
             targetId: parsed.data.installedAppId,
             metadata: { count: parsed.data.entries.length }
         });
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return {};
     } catch (error) {
         return {
@@ -2660,7 +2764,11 @@ export async function updateServerSettingsAction(
                 (current) => new Map(current.map((entry) => [entry.key, entry.value ?? ""]))
             ));
         const moved = await guardForSave(vars, readCurrent);
-        for (const entry of moved) vars.push({ ...entry, isSecret: false });
+        for (const entry of moved) {
+            const saved = vars.find((item) => item.key === entry.key);
+            if (saved) saved.value = entry.value;
+            else vars.push({ ...entry, isSecret: false });
+        }
         // A loader held for the old release is the wrong one for a new release or
         // new software: it is let go, and the new release's own is held once the
         // server is up on it.
@@ -2715,7 +2823,7 @@ export async function updateServerSettingsAction(
         if (difficulty && isDifficulty(difficulty)) {
             await recordDifficulty(parsed.data.installedAppId, difficulty, user.id);
         }
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return memory ?? {};
     } catch (caught) {
         return {
@@ -2792,7 +2900,7 @@ export async function setMemoryPlanAction(
             targetId: parsed.data.installedAppId,
             metadata: { mode: parsed.data.mode, ceilingMb: parsed.data.ceilingMb }
         });
-        revalidatePath(`/apps/installed/${parsed.data.installedAppId}`);
+        revalidatePath(`/game-servers/${parsed.data.installedAppId}`);
         return await readMemoryPlanAction(parsed.data.installedAppId);
     } catch (caught) {
         return {
@@ -3116,7 +3224,7 @@ const enchantSchema = z.object({
 export type EnchantStackInput = z.input<typeof enchantSchema>;
 
 /**
- * Give the stack in one slot exactly this set of enchantments: added, levelled,
+ * Give the stack in one slot exactly this set of enchantments: added, leveled,
  * removed, or none at all. Only while the player is on.
  */
 export async function enchantInventoryStackAction(
@@ -3482,5 +3590,105 @@ export async function cancelQueuedActionAction(
                     ? await messageText(caught.message)
                     : (await gameWords("minecraft"))("errors.couldNotCancelThat")
         };
+    }
+}
+
+const serverPackSchema = z.object({
+    installedAppId: z.string().uuid(),
+    archiveId: z.string().regex(/^[a-f0-9]{64}$/),
+    /** What to run when the pack does not say; ignored when it does. */
+    software: z.enum(["FORGE", "NEOFORGE", "FABRIC", "QUILT"]).optional()
+});
+
+/**
+ * Put a server pack somebody uploaded on this server, and restart onto it. The
+ * world stays; what the server runs is the pack's.
+ */
+export async function applyServerPackAction(
+    input: z.infer<typeof serverPackSchema>
+): Promise<{ error?: string }> {
+    const parsed = serverPackSchema.safeParse(input);
+    if (!parsed.success) return { error: (await gameWords("minecraft"))("errors.couldNotChangeTheModpack") };
+    try {
+        const { user, access } = await requireGameServer("games.manage", parsed.data.installedAppId);
+        const { applyServerPack } = await import("../../lib/minecraft/archives/apply");
+        const pack = await applyServerPack(access.ownerId, parsed.data.installedAppId, user.id, {
+            archiveId: parsed.data.archiveId,
+            ...(parsed.data.software ? { software: parsed.data.software } : {})
+        });
+        await recordAudit({
+            actorId: user.id,
+            action: "games.serverPack",
+            targetType: "installedApp",
+            targetId: parsed.data.installedAppId,
+            metadata: { archive: pack.id, name: pack.name, loader: pack.loader?.type ?? null }
+        });
+        return {};
+    } catch (caught) {
+        return {
+            error:
+                caught instanceof Error
+                    ? await messageText(caught.message)
+                    : (await gameWords("minecraft"))("errors.couldNotChangeTheModpack")
+        };
+    }
+}
+
+const importWorldSchema = z.object({
+    installedAppId: z.string().uuid(),
+    archiveId: z.string().regex(/^[a-f0-9]{64}$/)
+});
+
+/** Play a world somebody uploaded on this server. The current one is kept. */
+export async function importWorldAction(
+    input: z.infer<typeof importWorldSchema>
+): Promise<{ error?: string; level?: string }> {
+    const parsed = importWorldSchema.safeParse(input);
+    if (!parsed.success) return { error: (await gameWords("games"))("errors.couldNotImportWorld") };
+    try {
+        const { user, access } = await requireGameServer("games.manage", parsed.data.installedAppId);
+        const { importWorld } = await import("../../lib/minecraft/archives/apply");
+        const { level } = await importWorld(
+            access.ownerId,
+            parsed.data.installedAppId,
+            user.id,
+            parsed.data.archiveId
+        );
+        await recordAudit({
+            actorId: user.id,
+            action: "games.worldImport",
+            targetType: "installedApp",
+            targetId: parsed.data.installedAppId,
+            metadata: { archive: parsed.data.archiveId, level }
+        });
+        return { level };
+    } catch (caught) {
+        return {
+            error:
+                caught instanceof Error
+                    ? await messageText(caught.message)
+                    : (await gameWords("games"))("errors.couldNotImportWorld")
+        };
+    }
+}
+
+/** The uploaded server pack this server runs, or null for none. */
+export async function serverPackInfoAction(
+    installedAppId: string
+): Promise<import("../../lib/minecraft/archives/store").ArchiveInfo | null> {
+    if (!z.string().uuid().safeParse(installedAppId).success) return null;
+    try {
+        const { access } = await requireGameServer("games.read", installedAppId);
+        const install = await prisma.installedApp.findFirst({
+            where: { id: installedAppId, ownerId: access.ownerId },
+            select: { applicationId: true }
+        });
+        if (!install?.applicationId) return null;
+        const vars = await listEnvVars("application", install.applicationId, access.ownerId);
+        const { archiveOfUrl, readArchive } = await import("../../lib/minecraft/archives/store");
+        const named = archiveOfUrl(vars.find((entry) => entry.key === "GENERIC_PACK")?.value);
+        return named ? await readArchive(named.id) : null;
+    } catch {
+        return null;
     }
 }

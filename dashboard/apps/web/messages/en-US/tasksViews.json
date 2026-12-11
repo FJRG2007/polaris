@@ -52,7 +52,8 @@
         "nothingToChange": "Every selected task already has that.",
         "undo": "Undo change",
         "undoFailed": "Could not undo it.",
-        "selectionLimit": "A selection holds {held} tasks at a time, so {count, plural, one {one was} other {# were}} left out."
+        "selectionLimit": "A selection holds {held} tasks at a time, so {count, plural, one {one was} other {# were}} left out.",
+        "agents": "Give to agents"
     },
     "paste": {
         "aStatus": "a status",
@@ -79,7 +80,9 @@
         "search": "Search tasks",
         "count": "{shown} of {total}",
         "view": "View",
-        "clearSearch": "Clear search"
+        "clearSearch": "Clear search",
+        "subtasks": "{mode, select, collapsed {Subtasks: collapsed} expanded {Subtasks: expanded} other {Subtasks: separate}}",
+        "subtasksLabel": "Subtasks"
     },
     "empty": {
         "title": "Nothing here yet.",
@@ -93,7 +96,19 @@
         "addTo": "Add a task to {name}",
         "quickPlaceholder": "Task name, then enter",
         "noMatch": "No tasks match this view.",
-        "noMatchDescription": "Change the filters, or add the first one."
+        "noMatchDescription": "Change the filters, or add the first one.",
+        "columnName": "Name",
+        "columnAssignee": "Assignee",
+        "columnDue": "Due date",
+        "columnPriority": "Priority",
+        "addTask": "Add task",
+        "addSubtask": "Add a subtask to {name}",
+        "taskName": "Task name",
+        "cancel": "Cancel",
+        "save": "Save",
+        "showSubtasks": "Show subtasks of {name}",
+        "hideSubtasks": "Hide subtasks of {name}",
+        "subtaskCount": "{count, plural, one {# subtask} other {# subtasks}}"
     },
     "search": {
         "noMatch": "No task contains “{query}”.",
@@ -153,7 +168,7 @@
         "columnColor": "Column color",
         "saving": "Saving...",
         "repeats": "Repeats",
-        "subtasks": "{count} subtasks",
+        "subtasks": "{count, plural, one {# subtask} other {# subtasks}}",
         "comments": "{count} comments",
         "points": "Points",
         "pts": "{count} pts",

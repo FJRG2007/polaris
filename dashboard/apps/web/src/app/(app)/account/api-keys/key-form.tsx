@@ -20,15 +20,27 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { ScopePicker } from "./scope-picker";
+import { FormSection } from "@/components/form-section";
 import { holdReload } from "@/lib/reload-safety";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ArrowLeft, Copy, KeyRound } from "lucide-react";
 import type { AccessGroupView, ApiKeyView } from "@polaris/auth";
 import { createApiKeyAction, updateApiKeyAction } from "./actions";
-import { Button, Card, CardBody, Input, Select, Textarea } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    Input,
+    Select,
+    Textarea,
+    isDirty,
+    DateInput,
+    settingType,
+    cn
+} from "@polaris/ui";
 import { ClientRulesEditor, EMPTY_CLIENT_RULES } from "@/components/client-rules-editor";
 import {
     AccessRulesEditor,
@@ -44,6 +56,7 @@ import {
     type Permission,
     type UserAgentRules
 } from "@polaris/core";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** The Select value that swaps the fixed spans for a date of the user's choosing. */
 const CUSTOM_EXPIRY = "custom";
@@ -56,6 +69,9 @@ const KEEP_EXPIRY = "keep";
 function expiryLabel(days: number, t: NamespaceTranslator<"account">): string {
     return days === 0 ? t("apiKeys.form.neverExpires") : t("apiKeys.form.days", { count: days });
 }
+
+/** The Select value for a key that follows no client profile. */
+const NO_PROFILE = "none";
 
 /** A picked day expires at the end of it, local time - the day itself still works. */
 function endOfDay(date: string): Date | null {
@@ -72,39 +88,21 @@ function earliestExpiryDate(): string {
     return `${now.getFullYear()}-${month}-${day}`;
 }
 
-/** One titled block of the form. The sections are what a page buys over a
- *  dialog: each decision gets a heading and a sentence saying what it is for. */
-function Section({
-    title,
-    hint,
-    children
-}: {
-    title: string;
-    hint: string;
-    children: ReactNode;
-}) {
-    return (
-        <Card>
-            <CardBody className="flex flex-col gap-3">
-                <div>
-                    <h2 className="text-sm font-medium">{title}</h2>
-                    <p className="text-xs text-muted-foreground">{hint}</p>
-                </div>
-                {children}
-            </CardBody>
-        </Card>
-    );
-}
-
 export function KeyForm({
     groups,
     availableScopes,
     /** The key being changed, or null on the page that mints one. */
-    editing
+    editing,
+    polarProfiles,
+    polarProfileId
 }: {
     groups: AccessGroupView[];
     availableScopes: Permission[];
     editing: ApiKeyView | null;
+    /** The client profiles this account has, or null when it cannot use Polar. */
+    polarProfiles: { id: string; name: string }[] | null;
+    /** The profile the key is bound to now. */
+    polarProfileId: string | null;
 }) {
     const router = useRouter();
     const t = useTranslations("account");
@@ -135,6 +133,7 @@ export function KeyForm({
               }
             : EMPTY_CLIENT_RULES
     );
+    const [profile, setProfile] = useState(polarProfileId ?? NO_PROFILE);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     /** The value, for the moment it exists. */
@@ -164,6 +163,19 @@ export function KeyForm({
     const keeping = expiry === KEEP_EXPIRY;
     const chosenDate = custom ? endOfDay(expiryDate) : null;
     const dateReady = !custom || (chosenDate !== null && chosenDate.getTime() > Date.now());
+    const values = {
+        name,
+        description,
+        environment,
+        scopes: new Set(scopes),
+        keeping,
+        rules,
+        clients,
+        profile
+    };
+    // What the key held when this page opened: an edit that ends where it started saves nothing.
+    const [loaded] = useState(() => values);
+    const unchanged = editing !== null && !isDirty(loaded, values);
 
     async function submit() {
         setBusy(true);
@@ -174,7 +186,8 @@ export function KeyForm({
             environment,
             scopes: expandPermissions(scopes),
             ...rules,
-            ...clients
+            ...clients,
+            ...(polarProfiles ? { polarProfileId: profile === NO_PROFILE ? null : profile } : {})
         };
 
         if (editing) {
@@ -219,18 +232,18 @@ export function KeyForm({
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
                 <div>
                     <h1 className="text-[1.0625rem] font-semibold tracking-tight">{name}</h1>
-                    <p className="text-sm text-muted-foreground">{t("apiKeys.form.copyNow")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("apiKeys.form.copyNow")}</p>
                 </div>
                 <Card>
                     <CardBody className="flex flex-col gap-3">
-                        <code className="break-all rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-sm">
+                        <code className="break-all rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-xs">
                             {issued}
                         </code>
                         <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 variant="outline"
                                 onClick={() => {
-                                    void navigator.clipboard.writeText(issued).then(() => {
+                                    void writeClipboardText(issued).then(() => {
                                         setCopied(true);
                                         setTimeout(() => setCopied(false), 2000);
                                     });
@@ -257,9 +270,9 @@ export function KeyForm({
     return (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
             <div className="flex flex-col gap-1">
-                <Link
+                <Link data-swipe-back
                     href="/account/api-keys"
-                    className="flex w-fit items-center gap-1 text-xs text-muted-foreground no-underline transition-colors hover:text-foreground"
+                    className={cn(settingType.small, "flex w-fit items-center gap-1 text-muted-foreground no-underline transition-colors hover:text-foreground")}
                 >
                     <ArrowLeft className="size-3.5" />
                     {t("apiKeys.page.title")}
@@ -267,14 +280,14 @@ export function KeyForm({
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {editing ? editing.name : t("apiKeys.form.newTitle")}
                 </h1>
-                <p className="text-sm text-muted-foreground">
+                <p className={cn(settingType.body, "text-muted-foreground")}>
                     {editing ? t("apiKeys.form.editIntro") : t("apiKeys.form.newIntro")}
                 </p>
             </div>
 
-            <Section title={t("apiKeys.form.what.title")} hint={t("apiKeys.form.what.hint")}>
+            <FormSection title={t("apiKeys.form.what.title")} hint={t("apiKeys.form.what.hint")}>
                 <div className="flex flex-col gap-4 sm:flex-row">
-                    <label className="flex flex-1 flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-1 flex-col gap-1")}>
                         {t("apiKeys.list.columns.name")}
                         <Input
                             value={name}
@@ -283,7 +296,7 @@ export function KeyForm({
                             onChange={(event) => setName(event.target.value)}
                         />
                     </label>
-                    <label className="flex flex-col gap-1 text-sm sm:w-48">
+                    <label className={cn(settingType.body, "flex flex-col gap-1 sm:w-48")}>
                         {t("apiKeys.list.environment")}
                         <Select
                             value={environment}
@@ -295,7 +308,7 @@ export function KeyForm({
                         />
                     </label>
                 </div>
-                <label className="flex flex-col gap-1 text-sm">
+                <label className={cn(settingType.body, "flex flex-col gap-1")}>
                     {t("apiKeys.form.description")}
                     <Textarea
                         value={description}
@@ -305,20 +318,19 @@ export function KeyForm({
                         onChange={(event) => setDescription(event.target.value)}
                     />
                 </label>
-                <p className="text-xs text-muted-foreground">{t("apiKeys.form.environmentHint")}</p>
-            </Section>
+                <p className={settingType.hint}>{t("apiKeys.form.environmentHint")}</p>
+            </FormSection>
 
-            <Section
-                title={t("apiKeys.list.expiryLabel")}
-                hint={t("apiKeys.form.expiryHint")}
-            >
+            <FormSection title={t("apiKeys.list.expiryLabel")} hint={t("apiKeys.form.expiryHint")}>
                 <div className="flex flex-col gap-2 sm:max-w-sm">
                     <Select
                         value={expiry}
                         onValueChange={setExpiry}
                         aria-label={t("apiKeys.list.expiryLabel")}
                         options={[
-                            ...(editing ? [{ value: KEEP_EXPIRY, label: t("apiKeys.form.keepExpiry") }] : []),
+                            ...(editing
+                                ? [{ value: KEEP_EXPIRY, label: t("apiKeys.form.keepExpiry") }]
+                                : []),
                             ...API_KEY_EXPIRY_CHOICES.map((days) => ({
                                 value: String(days),
                                 label: expiryLabel(days, t)
@@ -327,10 +339,12 @@ export function KeyForm({
                         ]}
                     />
                     {custom ? (
-                        <label className="flex flex-col gap-1 text-sm">
-                            <span className="text-xs text-muted-foreground">{t("apiKeys.form.endOfDay")}</span>
-                            <Input
-                                type="date"
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
+                            <span className={settingType.hint}>
+                                {t("apiKeys.form.endOfDay")}
+                            </span>
+                            <DateInput
+                                mode="date"
                                 value={expiryDate}
                                 min={earliestExpiryDate()}
                                 onChange={(event) => setExpiryDate(event.target.value)}
@@ -338,31 +352,39 @@ export function KeyForm({
                         </label>
                     ) : null}
                 </div>
-            </Section>
+            </FormSection>
 
-            <Section
+            <FormSection
                 title={t("apiKeys.form.permissions.title")}
                 hint={t("apiKeys.form.permissions.hint")}
             >
                 <ScopePicker available={availableScopes} selected={scopes} onChange={setScopes} />
-            </Section>
+            </FormSection>
 
-            <Section
-                title={t("apiKeys.form.where.title")}
-                hint={t("apiKeys.form.where.hint")}
-            >
+            {polarProfiles && expandPermissions(scopes).includes("polar.use") ? (
+                <FormSection title={t("apiKeys.polar.keyProfile.title")} hint={t("apiKeys.polar.keyProfile.hint")}>
+                    <Select
+                        value={profile}
+                        onValueChange={setProfile}
+                        aria-label={t("apiKeys.polar.profiles.label")}
+                        options={[
+                            { value: NO_PROFILE, label: t("apiKeys.polar.profiles.none") },
+                            ...polarProfiles.map((entry) => ({ value: entry.id, label: entry.name }))
+                        ]}
+                    />
+                </FormSection>
+            ) : null}
+
+            <FormSection title={t("apiKeys.form.where.title")} hint={t("apiKeys.form.where.hint")}>
                 <AccessRulesEditor value={rules} groups={groups} onChange={setRules} />
-            </Section>
+            </FormSection>
 
-            <Section
-                title={t("apiKeys.form.clients.title")}
-                hint={t("apiKeys.form.clients.hint")}
-            >
+            <FormSection title={t("apiKeys.form.clients.title")} hint={t("apiKeys.form.clients.hint")}>
                 <ClientRulesEditor value={clients} onChange={setClients} />
-            </Section>
+            </FormSection>
 
             {error ? (
-                <p role="alert" className="text-sm text-danger">
+                <p role="alert" className={settingType.error}>
                     {error}
                 </p>
             ) : null}
@@ -373,7 +395,9 @@ export function KeyForm({
                 </Button>
                 <Button
                     onClick={() => void submit()}
-                    disabled={busy || name.trim() === "" || scopes.length === 0 || !dateReady}
+                    disabled={
+                        busy || unchanged || name.trim() === "" || scopes.length === 0 || !dateReady
+                    }
                 >
                     <KeyRound className="size-4" />
                     {busy

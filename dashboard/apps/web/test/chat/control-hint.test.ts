@@ -17,7 +17,7 @@ const button = (left: number, top: number) => ({
 });
 
 describe("placing a control hint", () => {
-    it("centres it above the button", () => {
+    it("centers it above the button", () => {
         const at = placeHint(button(177, 780), { width: 60, height: 24 }, phone);
         expect(at).toEqual({ left: 165, top: 750 });
     });

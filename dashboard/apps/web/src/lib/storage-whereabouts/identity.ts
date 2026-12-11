@@ -3,7 +3,7 @@
  *
  * A NAS reached by address is reached by an address its router lent it. When the
  * lease changes - a reboot, a router swap, a lease that simply ran out - the box
- * is still on the shelf, still answering, and Polaris keeps dialling a number
+ * is still on the shelf, still answering, and Polaris keeps dialing a number
  * nobody answers on. Worse, the router can lend that number to something else,
  * and then Polaris hands the stored password to whatever picked it up.
  *
@@ -19,9 +19,9 @@
 import { z } from "zod";
 import { isLocalAddress, macHex } from "@polaris/core";
 
-/** What a device said about itself, or what the host's neighbour table said
+/** What a device said about itself, or what the host's neighbor table said
  *  about it. Every field is optional because every source can be missing: the
- *  limited edition cannot read the neighbour table, and an SMB server can leave
+ *  limited edition cannot read the neighbor table, and an SMB server can leave
  *  any name out of its challenge. */
 export interface DeviceIdentity {
     /** The hardware address, as `aa:bb:cc:dd:ee:ff`. */
@@ -63,7 +63,7 @@ export function readRemembered(value: unknown): RememberedIdentity | null {
 }
 
 /** One normal spelling of a hardware address, or undefined for one that is not
- *  usable - including the all-zero address an incomplete neighbour entry shows. */
+ *  usable - including the all-zero address an incomplete neighbor entry shows. */
 export function normalizeMac(value: string | undefined | null): string | undefined {
     return macHex(value)?.match(/../g)!.join(":");
 }
@@ -88,8 +88,42 @@ export function normalizeIdentity(identity: DeviceIdentity): DeviceIdentity {
  *  called the same thing until somebody renames one. */
 export function canConfirm(identity: DeviceIdentity | null | undefined): boolean {
     if (!identity) return false;
-    const normal = normalizeIdentity(identity);
+    const normal = hardFacts(normalizeIdentity(identity));
     return Boolean(normal.mac || normal.serverGuid);
+}
+
+/**
+ * Whether a server GUID is only the device's name spelled as bytes.
+ *
+ * Some servers (a UniFi UNAS among them) fill their GUID with the ASCII of their
+ * own name, zero-padded: "unas-pro" is `756e61732d70726f0000...`. That GUID
+ * changes whenever the name does - a factory reset or a firmware update that
+ * puts the factory name back - so it proves exactly as much as the name: nothing.
+ * A name longer than the GUID's 16 bytes is cut there, so a full-length GUID that
+ * is the start of the name counts too.
+ */
+export function guidIsName(identity: DeviceIdentity): boolean {
+    const guid = identity.serverGuid;
+    if (!guid || !GUID.test(guid)) return false;
+    const bytes = guid.match(/../g)!.map((pair) => Number.parseInt(pair, 16));
+    let end = bytes.length;
+    while (end > 0 && bytes[end - 1] === 0) end -= 1;
+    if (end === 0) return false;
+    const text = bytes.slice(0, end);
+    if (!text.every((byte) => byte >= 0x20 && byte <= 0x7e)) return false;
+    const spelled = String.fromCharCode(...text).toLowerCase();
+    const names = [identity.netbiosName, identity.dnsName, identity.dnsName?.split(".")[0]]
+        .filter((name): name is string => Boolean(name))
+        .map((name) => name.trim().toLowerCase());
+    return names.some(
+        (name) => name === spelled || (end === bytes.length && name.startsWith(spelled))
+    );
+}
+
+/** An identity with a GUID that is only its name taken out: what is left is
+ *  what can actually tell one device from another. */
+function hardFacts(identity: DeviceIdentity): DeviceIdentity {
+    return guidIsName(identity) ? { ...identity, serverGuid: undefined } : identity;
 }
 
 export type Verdict =
@@ -116,6 +150,9 @@ export type Verdict =
  * - one fact agreeing and one disagreeing under a different name is refused. A
  *   device that renamed itself AND changed its GUID is rare, and the cost of
  *   being wrong is a password handed to a stranger.
+ * - a GUID that is only the device's name in bytes (`guidIsName`) is not a hard
+ *   fact. A UNAS that went back to its factory name changed its GUID with it,
+ *   and the hardware address that still agrees is what decides.
  */
 export function compareIdentity(
     remembered: DeviceIdentity | null | undefined,
@@ -124,12 +161,15 @@ export function compareIdentity(
     if (!remembered || !observed) return "unknown";
     const was = normalizeIdentity(remembered);
     const now = normalizeIdentity(observed);
+    // A GUID that only spells the device's name is a name, and is weighed as one.
+    const wasHard = hardFacts(was);
+    const nowHard = hardFacts(now);
 
     let agree = 0;
     let conflict = 0;
     for (const key of ["mac", "serverGuid"] as const) {
-        const a = was[key];
-        const b = now[key];
+        const a = wasHard[key];
+        const b = nowHard[key];
         if (!a || !b) continue;
         if (a === b) agree += 1;
         else conflict += 1;
@@ -141,14 +181,22 @@ export function compareIdentity(
     const nameConflicts = Boolean(wasName && nowName && wasName !== nowName);
 
     if (agree === 0) {
-        // Nothing hard agreed. A hard fact that disagreed is enough to say no;
-        // a name that disagrees on its own is too (it is a different server
-        // saying so); anything else is simply not known.
-        if (conflict > 0 || nameConflicts) return "different";
+        // Nothing hard agreed. A name that disagrees is a different server
+        // saying so. A hard fact that disagreed under the same name is one of
+        // the honest changes when the other fact still agrees - and when that
+        // other fact could not be read this time, it is not known either way.
+        if (nameConflicts) return "different";
+        if (conflict > 0) return nameAgrees && unread(wasHard, nowHard) ? "unknown" : "different";
         return "unknown";
     }
     if (conflict === 0) return "same";
     return nameAgrees ? "same" : "different";
+}
+
+/** Whether a hard fact that was remembered is missing from what answers now:
+ *  the neighbor table could not be read, or the server sent no GUID. */
+function unread(was: DeviceIdentity, now: DeviceIdentity): boolean {
+    return (["mac", "serverGuid"] as const).some((key) => Boolean(was[key]) && !now[key]);
 }
 
 function nameOf(identity: DeviceIdentity): string | undefined {

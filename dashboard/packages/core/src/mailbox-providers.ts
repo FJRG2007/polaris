@@ -318,7 +318,7 @@ export const MAIL_SERVICES: readonly MailService[] = [
         // domains out meant the address fell through to autoconfig, which
         // returns exactly these settings with "the domain publishes its own
         // settings, and these are them" - true, and read by everybody as
-        // everything being fine. Recognised here so the sentence can be the
+        // everything being fine. Recognized here so the sentence can be the
         // honest one.
         domains: ["proton.me", "protonmail.com", "protonmail.ch", "pm.me", "passinbox.com"],
         imap: { host: "127.0.0.1", port: 1143, security: "starttls" },
@@ -415,7 +415,7 @@ const EXCHANGER_SERVICES: readonly (readonly [suffix: string, slug: string])[] =
  * A company on a hosting provider has an address that says nothing and MX
  * records that say everything, so this is the question that turns "some domain
  * nobody has heard of" into a filled-in form. Null when the exchangers belong to
- * nobody recognised, which is an answer and sends discovery on to the next step.
+ * nobody recognized, which is an answer and sends discovery on to the next step.
  */
 export function serviceForExchangers(hosts: readonly string[]): MailService | null {
     const names = hosts.map((host) => host.trim().toLowerCase().replace(/\.$/, ""));

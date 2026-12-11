@@ -21,7 +21,8 @@
     },
     "servers": {
         "description": "Load on every server Polaris can reach, read from the machine itself.",
-        "listLabel": "servers"
+        "listLabel": "servers",
+        "sharedWithYou": "Shared with you"
     },
     "services": {
         "description": "Every deployed service, with the last hour of its consumption.",
@@ -80,6 +81,9 @@
         "namePlaceholder": "API CPU high",
         "target": "Target",
         "chooseOne": "Choose one",
+        "targetSearch": "Search",
+        "targetsNone": "Nothing of this kind you can watch yet.",
+        "targetsFailed": "The list could not be read. Try again.",
         "metric": "Metric",
         "volumesHint": "What the service's volumes hold together.",
         "when": "When",
@@ -92,7 +96,11 @@
         "updateFailed": "Could not update the alarm",
         "deleteFailed": "Could not delete the alarm",
         "routeInApp": "In-app",
-        "routeEmail": "Email"
+        "routeEmail": "Email",
+        "carried": "Moved to Automations, which tells you now.",
+        "carriedOpen": "Open it",
+        "share": "Share access",
+        "sharedWithYou": "Shared with you"
     },
     "notices": {
         "alarm": "Alarm: {name}",
@@ -167,7 +175,11 @@
         "deploying": "Deploying",
         "notDeployed": "Not deployed",
         "thisMachine": "The machine Polaris runs on",
-        "thisMachineAt": "{address} - the machine Polaris runs on"
+        "thisMachineAt": "{address} - the machine Polaris runs on",
+        "restOfMachine": "Everything else on the machine",
+        "freeMemory": "Free",
+        "runningOnMachine": "Running directly on the machine.",
+        "memoryNote": "Containers and programs as they use memory now. Programs share some of it, so their figures can overlap."
     },
     "cards": {
         "noHistory": "Not enough history yet",
@@ -194,7 +206,37 @@
         "readAgo": "Read {age} ago.",
         "heaviestFirst": "Heaviest first.",
         "shareOfMachine": "Share of the whole machine, heaviest first.",
-        "inTotal": "{total} in total, heaviest first."
+        "inTotal": "{total} in total, heaviest first.",
+        "whose": "Whose it is",
+        "group": {
+            "polaris": "Polaris",
+            "apps": "Your apps",
+            "sessions": "Code sessions",
+            "other": "Other containers",
+            "machine": "The machine",
+            "free": "Free"
+        },
+        "image": "Runs {image}",
+        "limit": "Limit {limit}",
+        "restart": "Restart {name}",
+        "confirmRestart": "Restart now",
+        "cancelRestart": "Keep running",
+        "restarting": "Restarting",
+        "restarted": "Restarted",
+        "restartFailed": "Could not restart it. Open it in Deploy to see why.",
+        "noAccess": "You do not have access to this service in Deploy.",
+        "session": {
+            "untitled": "Code session",
+            "plain": "Code session",
+            "repo": "Code session on {repository}",
+            "owner": "Code session started by {owner}",
+            "repoOwner": "Code session on {repository}, started by {owner}",
+            "orphan": "Code session container with no session behind it"
+        },
+        "origin": {
+            "polaris": "Started by Polaris for something since removed.",
+            "elsewhere": "Not started by Polaris."
+        }
     },
     "subject": {
         "metrics": "Metrics",
@@ -222,6 +264,8 @@
         "description": "Every time Polaris lost its connection or could not be reached from outside, and for how long.",
         "checkNow": "Check now",
         "checking": "Checking",
+        "share": "Share access",
+        "sharedWithYou": "Shared with you",
         "kinds": {
             "line": "Internet line",
             "dns": "DNS",
@@ -343,6 +387,66 @@
             "closedBy": "How it ended",
             "recovered": "Recovered",
             "unobserved": "Not watched"
+        },
+        "line": {
+            "title": "Line quality",
+            "description": "Measured every minute: how fast the internet answers, how much is lost, and how much of the time it worked.",
+            "range": "Range",
+            "latency": "Latency",
+            "loss": "Packet loss",
+            "uptime": "Uptime",
+            "ms": "{value} ms",
+            "error": "The line's measurements could not be loaded. They will be tried again shortly.",
+            "empty": "No measurements in this range yet. The first ones appear a minute after Polaris starts.",
+            "now": {
+                "up": "Online",
+                "down": "Offline",
+                "dns": "DNS not answering"
+            },
+            "ips": {
+                "title": "Public IP history",
+                "empty": "The public IP has not been seen yet.",
+                "changed": "{previous} -> {current}",
+                "first": "First seen: {current}"
+            },
+            "automate": "Get told, call a webhook or run a Places action when the line changes:",
+            "automations": "Automations"
+        },
+        "speed": {
+            "title": "Line speed",
+            "description": "Download, upload and latency, measured a few times a day against what the line usually gives.",
+            "testNow": "Test now",
+            "testing": "Testing...",
+            "error": "Could not load the speed tests.",
+            "empty": "No speed test yet. The first one runs on its own, or test now.",
+            "mbps": "{value} Mbps",
+            "signals": {
+                "down": "Download",
+                "up": "Upload",
+                "latency": "Latency",
+                "bufferbloat": "Lag under load"
+            },
+            "belowNormal": "Below normal",
+            "learning": "Learning: {count} of {min} tests",
+            "usual": "Usual {median} ({low}-{high})",
+            "noBaseline": "No usual value yet",
+            "lastTest": "Last test",
+            "lastFailed": "it failed",
+            "nextTest": "Next test",
+            "scheduleOff": "Scheduled tests are off",
+            "soon": "Soon",
+            "month": "This month",
+            "monthUsage": "{used} of {budget} MB",
+            "outcome": {
+                "done": "Test finished.",
+                "busy": "The line is busy right now. Try again in a few minutes.",
+                "limited": "A test ran recently. Try again in {minutes} min.",
+                "budget": "This month's test data is used up.",
+                "lineDown": "The line is down, so there is nothing to measure."
+            },
+            "errors": {
+                "run": "The speed test could not run. Try again."
+            }
         }
     }
 }

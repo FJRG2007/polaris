@@ -79,6 +79,7 @@ export function Field({
 export function NodeCard({
     handle,
     number,
+    numberLabel,
     kind,
     onRemove,
     onUp,
@@ -87,10 +88,15 @@ export function NodeCard({
     upLabel,
     downLabel,
     disabled,
+    plain,
     children
 }: {
     number?: number;
+    /** What the number means, as its tooltip and its name for a screen reader. */
+    numberLabel?: string;
     kind: ReactNode;
+    /** Drawn without its own border, inside a panel that already is one. */
+    plain?: boolean;
     onRemove: () => void;
     onUp?: () => void;
     onDown?: () => void;
@@ -103,11 +109,20 @@ export function NodeCard({
     handle?: ReactNode;
 }) {
     return (
-        <div className="relative flex flex-col gap-3 rounded-lg border border-border bg-card p-3">
+        <div
+            className={cn(
+                "relative flex flex-col gap-3",
+                !plain && "rounded-lg border border-border bg-card p-3"
+            )}
+        >
             <div className="flex items-center gap-2">
                 {!disabled && handle}
                 {number !== undefined && (
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[0.6875rem] font-medium tabular-nums text-muted-foreground">
+                    <span
+                        className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[0.6875rem] font-medium tabular-nums text-muted-foreground"
+                        title={numberLabel}
+                        aria-label={numberLabel}
+                    >
                         {number}
                     </span>
                 )}
@@ -257,7 +272,7 @@ export function Stage({
             {!last && (
                 <span
                     aria-hidden="true"
-                    className="absolute bottom-0 left-[0.9375rem] top-8 w-px bg-border"
+                    className="absolute bottom-0 start-[0.9375rem] top-8 w-px bg-border"
                 />
             )}
             <span className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">

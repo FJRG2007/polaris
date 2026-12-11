@@ -214,7 +214,7 @@ describe("the rules of a server that is switched off", () => {
 
     it("leave out a rule this Polaris no longer has", async () => {
         // Written by an older Polaris against an older world. A name the
-        // catalogue has since dropped must not reach a screen as though the
+        // catalog has since dropped must not reach a screen as though the
         // server had just said it.
         stored = JSON.stringify({
             minecraftRules: {

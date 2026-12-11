@@ -11,12 +11,16 @@
  */
 
 import Link from "next/link";
-import { cn } from "@polaris/ui";
+import { useEffect, useState } from "react";
+import { cn, useToast } from "@polaris/ui";
+import { writeTask, TASK_UPDATE } from "../../tasks/offline-writes";
+import { StatusDot, StatusPicker } from "../../tasks/pickers";
 import { formatBytes } from "@polaris/core";
 import { GameLogo } from "@/components/game-logo";
 import { findGame } from "@/lib/apps/games-catalog";
 import { PriorityMark } from "@/components/priority-mark";
 import { RelativeTime } from "@/components/relative-time";
+import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     StateDot,
@@ -82,7 +86,10 @@ export function ServicesWidget({ data }: { data: Loaded<OverviewServices> }) {
                     big: (chunks) => (
                         <span
                             key="big"
-                            className={cn("text-xl font-semibold", data.running < data.total && "text-warning")}
+                            className={cn(
+                                "text-xl font-semibold",
+                                data.running < data.total && "text-warning"
+                            )}
                         >
                             {chunks}
                         </span>
@@ -166,36 +173,40 @@ export function UsageWidget({ data }: { data: Loaded<OverviewUsageEntry[]> }) {
     if (data.length === 0) return <WidgetEmpty>{t("usage.empty")}</WidgetEmpty>;
 
     return (
-        <ul className="flex flex-col gap-3">
+        <ul className="-mx-2 flex flex-col gap-1">
             {data.map((server) => (
-                <li key={server.id} className="flex flex-col gap-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                        <Link
-                            href={server.href}
-                            className="min-w-0 truncate text-sm hover:underline"
-                        >
-                            {server.name}
-                        </Link>
-                        <span
-                            className={cn(
-                                "shrink-0 text-sm font-semibold tabular-nums",
-                                loadTone(server.cpuPercent)
-                            )}
-                        >
-                            {server.cpuPercent == null ? "-" : `${Math.round(server.cpuPercent)}%`}
-                        </span>
-                    </div>
-                    <Sparkline values={server.spark} tone={loadTone(server.cpuPercent)} />
-                    <p className="text-xs text-muted-foreground">
-                        {server.memUsedBytes == null
-                            ? t("usage.memoryUnknown")
-                            : server.memTotalBytes == null
-                              ? t("usage.memory", { used: formatBytes(server.memUsedBytes) })
-                              : t("usage.memoryOf", {
-                                    used: formatBytes(server.memUsedBytes),
-                                    total: formatBytes(server.memTotalBytes)
-                                })}
-                    </p>
+                <li key={server.id}>
+                    <Link
+                        href={server.href}
+                        className="flex flex-col gap-1 rounded-md px-2 py-1.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <div className="flex items-baseline justify-between gap-2">
+                            <span className="min-w-0 truncate text-sm" title={server.name}>
+                                {server.name}
+                            </span>
+                            <span
+                                className={cn(
+                                    "shrink-0 text-sm font-semibold tabular-nums",
+                                    loadTone(server.cpuPercent)
+                                )}
+                            >
+                                {server.cpuPercent == null
+                                    ? "-"
+                                    : `${Math.round(server.cpuPercent)}%`}
+                            </span>
+                        </div>
+                        <Sparkline values={server.spark} tone={loadTone(server.cpuPercent)} />
+                        <p className="text-xs text-muted-foreground">
+                            {server.memUsedBytes == null
+                                ? t("usage.memoryUnknown")
+                                : server.memTotalBytes == null
+                                  ? t("usage.memory", { used: formatBytes(server.memUsedBytes) })
+                                  : t("usage.memoryOf", {
+                                        used: formatBytes(server.memUsedBytes),
+                                        total: formatBytes(server.memTotalBytes)
+                                    })}
+                        </p>
+                    </Link>
                 </li>
             ))}
         </ul>
@@ -228,7 +239,13 @@ export function AlarmsWidget({ data }: { data: Loaded<OverviewAlarms> }) {
             <p className="text-sm">
                 {t.rich("alarms.firing", {
                     big: (chunks) => (
-                        <span key="big" className={cn("text-xl font-semibold", data.firing > 0 && "text-danger")}>
+                        <span
+                            key="big"
+                            className={cn(
+                                "text-xl font-semibold",
+                                data.firing > 0 && "text-danger"
+                            )}
+                        >
                             {chunks}
                         </span>
                     ),
@@ -246,14 +263,20 @@ export function AlarmsWidget({ data }: { data: Loaded<OverviewAlarms> }) {
                         <li key={event.id} className="flex items-start gap-2">
                             <StateDot
                                 state={event.kind === "resolved" ? "up" : "down"}
-                                label={event.kind === "resolved" ? t("alarms.resolved") : t("alarms.triggered")}
+                                label={
+                                    event.kind === "resolved"
+                                        ? t("alarms.resolved")
+                                        : t("alarms.triggered")
+                                }
                             />
                             <span className="flex min-w-0 flex-1 flex-col">
                                 <span className="truncate text-sm" title={event.name}>
                                     {event.name}
                                 </span>
                                 <span className="truncate text-xs text-muted-foreground">
-                                    {event.kind === "resolved" ? t("alarms.resolved") : t("alarms.triggered")}
+                                    {event.kind === "resolved"
+                                        ? t("alarms.resolved")
+                                        : t("alarms.triggered")}
                                     {event.detail ? ` - ${event.detail}` : ""}{" "}
                                     <RelativeTime iso={event.createdAt} />
                                 </span>
@@ -275,7 +298,7 @@ export function StorageWidget({ data }: { data: Loaded<OverviewStorageEntry[]> }
             <WidgetEmpty
                 action={
                     <Link
-                        href="/drive/overview"
+                        href="/drive"
                         className="text-xs font-medium text-primary hover:underline"
                     >
                         {t("storage.connect")}
@@ -288,46 +311,50 @@ export function StorageWidget({ data }: { data: Loaded<OverviewStorageEntry[]> }
     }
 
     return (
-        <ul className="flex flex-col gap-3">
+        <ul className="-mx-2 flex flex-col gap-1">
             {data.map((device) => {
                 const percent =
                     device.usedBytes == null || !device.totalBytes
                         ? null
                         : Math.min(100, Math.round((device.usedBytes / device.totalBytes) * 100));
                 return (
-                    <li key={device.id} className="flex flex-col gap-1">
-                        <div className="flex items-baseline justify-between gap-2">
-                            <Link
-                                href={device.href}
-                                className="min-w-0 truncate text-sm hover:underline"
-                            >
-                                {device.name}
-                            </Link>
-                            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                                {percent == null ? "-" : `${percent}%`}
-                            </span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                            <div
-                                className={cn(
-                                    "h-full rounded-full transition-all",
-                                    barTone(percent)
-                                )}
-                                style={{ width: `${percent ?? 0}%` }}
-                            />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            {device.usedBytes == null
-                                ? device.totalBytes == null
-                                    ? t("storage.usageUnknown")
-                                    : t("storage.usageUnknownOf", { total: formatBytes(device.totalBytes) })
-                                : device.totalBytes == null
-                                  ? formatBytes(device.usedBytes)
-                                  : t("storage.usedOf", {
-                                        used: formatBytes(device.usedBytes),
-                                        total: formatBytes(device.totalBytes)
-                                    })}
-                        </p>
+                    <li key={device.id}>
+                        <Link
+                            href={device.href}
+                            className="flex flex-col gap-1 rounded-md px-2 py-1.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            <div className="flex items-baseline justify-between gap-2">
+                                <span className="min-w-0 truncate text-sm" title={device.name}>
+                                    {device.name}
+                                </span>
+                                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                    {percent == null ? "-" : `${percent}%`}
+                                </span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                                <div
+                                    className={cn(
+                                        "h-full rounded-full transition-all",
+                                        barTone(percent)
+                                    )}
+                                    style={{ width: `${percent ?? 0}%` }}
+                                />
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                {device.usedBytes == null
+                                    ? device.totalBytes == null
+                                        ? t("storage.usageUnknown")
+                                        : t("storage.usageUnknownOf", {
+                                              total: formatBytes(device.totalBytes)
+                                          })
+                                    : device.totalBytes == null
+                                      ? formatBytes(device.usedBytes)
+                                      : t("storage.usedOf", {
+                                            used: formatBytes(device.usedBytes),
+                                            total: formatBytes(device.totalBytes)
+                                        })}
+                            </p>
+                        </Link>
                     </li>
                 );
             })}
@@ -352,7 +379,7 @@ export function GamesWidget({ data }: { data: Loaded<OverviewGames> }) {
             <WidgetEmpty
                 action={
                     <Link
-                        href="/apps/games"
+                        href="/game-servers"
                         className="text-xs font-medium text-primary hover:underline"
                     >
                         {t("games.create")}
@@ -371,7 +398,10 @@ export function GamesWidget({ data }: { data: Loaded<OverviewGames> }) {
                     big: (chunks) => (
                         <span
                             key="big"
-                            className={cn("text-xl font-semibold", data.running < data.total && "text-warning")}
+                            className={cn(
+                                "text-xl font-semibold",
+                                data.running < data.total && "text-warning"
+                            )}
                         >
                             {chunks}
                         </span>
@@ -393,13 +423,7 @@ export function GamesWidget({ data }: { data: Loaded<OverviewGames> }) {
                         icon={<GameMark game={server.game} running={server.running} />}
                         label={server.name}
                         detail={server.detail || null}
-                        trailing={
-                            server.slots === null ? undefined : (
-                                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                                    {t("games.slots", { count: server.slots })}
-                                </span>
-                            )
-                        }
+                        trailing={<GamePlayers server={server} />}
                     />
                 ))}
             </WidgetList>
@@ -407,9 +431,51 @@ export function GamesWidget({ data }: { data: Loaded<OverviewGames> }) {
     );
 }
 
+/**
+ * Who is on a server against how many it holds, "1/20", in the reader's own
+ * short form for big numbers ("1.2K/5K"). From the activity sweep's last
+ * reading, so a server that is up but has not been read lately says what it
+ * holds rather than a guess at who is on it.
+ */
+function GamePlayers({ server }: { server: OverviewGames["servers"][number] }) {
+    const t = useTranslations("home");
+    const format = useDisplayFormat();
+    const short = (value: number) =>
+        format.number(value, { notation: "compact", maximumFractionDigits: 1 });
+    if (server.running && server.online !== null) {
+        const title =
+            server.slots === null
+                ? t("games.onlineTitle", { online: server.online })
+                : t("games.playersTitle", { online: server.online, max: server.slots });
+        return (
+            <span
+                className="shrink-0 text-xs tabular-nums text-muted-foreground"
+                title={title}
+                aria-label={title}
+            >
+                <span className={cn(server.online > 0 && "font-medium text-foreground")}>
+                    {short(server.online)}
+                </span>
+                {server.slots === null ? null : `/${short(server.slots)}`}
+            </span>
+        );
+    }
+    if (server.slots === null) return null;
+    return (
+        <span className="min-w-0 max-w-full shrink-0 truncate text-xs tabular-nums text-muted-foreground" title={t("games.slots", { count: server.slots })}>
+            {t("games.slots", { count: server.slots })}
+        </span>
+    );
+}
+
 /** The work assigned to somebody, most pressing first. */
 export function TasksWidget({ data }: { data: Loaded<OverviewTasks> }) {
     const t = useTranslations("home");
+    const tp = useTranslations("tasks");
+    const toast = useToast();
+    // A status picked here, shown at once and taken back if Tasks refuses it.
+    const [moved, setMoved] = useState<Record<string, string>>({});
+    useEffect(() => setMoved({}), [data]);
     if (data === undefined) return <WidgetRowsSkeleton />;
     if (data === null) return <WidgetUnavailable>{t("tasks.unavailable")}</WidgetUnavailable>;
     if (data.assigned === 0) return <WidgetEmpty>{t("tasks.empty")}</WidgetEmpty>;
@@ -433,34 +499,84 @@ export function TasksWidget({ data }: { data: Loaded<OverviewTasks> }) {
                     count: data.assigned
                 })}
                 {data.overdue > 0 ? (
-                    <span className="text-danger">{t("tasks.overdue", { count: data.overdue })}</span>
+                    <span className="text-danger">
+                        {t("tasks.overdue", { count: data.overdue })}
+                    </span>
                 ) : null}
                 {data.dueToday > 0 ? (
-                    <span className="text-warning">{t("tasks.dueToday", { count: data.dueToday })}</span>
+                    <span className="text-warning">
+                        {t("tasks.dueToday", { count: data.dueToday })}
+                    </span>
                 ) : null}
             </p>
             <WidgetList>
-                {data.rows.map((task) => (
-                    <WidgetRow
-                        key={task.id}
-                        href={task.href}
-                        icon={<PriorityMark priority={task.priority} className="mt-0.5" />}
-                        label={task.name}
-                        detail={`${task.reference} - ${task.list}`}
-                        trailing={
-                            task.dueDate ? (
-                                <span
-                                    className={cn(
-                                        "shrink-0 text-xs",
-                                        task.overdue ? "text-danger" : "text-muted-foreground"
-                                    )}
-                                >
-                                    <RelativeTime iso={task.dueDate} />
-                                </span>
-                            ) : null
-                        }
-                    />
-                ))}
+                {data.rows.map((task) => {
+                    const statuses = data.statuses?.[task.spaceId] ?? [];
+                    const statusId = moved[task.id] ?? task.statusId;
+                    const status = statuses.find((one) => one.id === statusId);
+                    const name = status?.name ?? tp("groups.noStatus");
+                    const change = (next: string) => {
+                        if (next === statusId) return;
+                        const before = moved[task.id];
+                        setMoved((current) => ({ ...current, [task.id]: next }));
+                        const undo = () =>
+                            setMoved((current) => {
+                                const rest = { ...current };
+                                if (before === undefined) delete rest[task.id];
+                                else rest[task.id] = before;
+                                return rest;
+                            });
+                        void writeTask(TASK_UPDATE, { taskId: task.id, statusId: next }, () => {
+                            undo();
+                            toast.show({ title: t("errors.changeNotSaved") });
+                        }).then((answer) => {
+                            if (!answer?.error) return;
+                            undo();
+                            toast.show({ title: answer.error });
+                        });
+                    };
+                    return (
+                        <WidgetRow
+                            key={task.id}
+                            href={task.href}
+                            icon={<PriorityMark priority={task.priority} className="mt-0.5" />}
+                            label={task.name}
+                            detail={`${task.reference} - ${task.list}`}
+                            trailing={
+                                task.dueDate ? (
+                                    <span
+                                        className={cn(
+                                            "shrink-0 text-xs",
+                                            task.overdue ? "text-danger" : "text-muted-foreground"
+                                        )}
+                                    >
+                                        <RelativeTime iso={task.dueDate} />
+                                    </span>
+                                ) : null
+                            }
+                            action={
+                                statuses.length > 0 ? (
+                                    <StatusPicker
+                                        statuses={statuses}
+                                        value={statusId}
+                                        spaceId={task.spaceId}
+                                        onChange={change}
+                                        trigger={
+                                            <button
+                                                type="button"
+                                                title={tp("pickers.statusNamed", { name })}
+                                                aria-label={tp("pickers.statusNamed", { name })}
+                                                className="grid size-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-muted data-[state=open]:bg-muted"
+                                            >
+                                                <StatusDot color={status?.color ?? "#64748b"} />
+                                            </button>
+                                        }
+                                    />
+                                ) : null
+                            }
+                        />
+                    );
+                })}
             </WidgetList>
         </div>
     );
@@ -472,7 +588,7 @@ export function TasksWidget({ data }: { data: Loaded<OverviewTasks> }) {
  * The same logo the games table leads with, for the same reason: a list of
  * servers of several games is scanned for "the ARK one" long before it is read.
  * The state rides on the corner rather than replacing it, because both facts are
- * why somebody looked - and a game nothing in the catalogue claims falls back to
+ * why somebody looked - and a game nothing in the catalog claims falls back to
  * the plain dot rather than to a gap where a mark should be.
  */
 function GameMark({ game, running }: { game: string | null; running: boolean }) {
@@ -485,7 +601,7 @@ function GameMark({ game, running }: { game: string | null; running: boolean }) 
             <GameLogo game={definition} className="size-6" />
             <span
                 className={cn(
-                    "absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-card",
+                    "absolute -bottom-0.5 -end-0.5 size-2 rounded-full ring-2 ring-card",
                     running ? "bg-success" : "bg-muted-foreground"
                 )}
                 aria-label={label}

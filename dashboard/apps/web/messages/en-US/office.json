@@ -45,6 +45,9 @@
         "search": "Search by name",
         "searchLabel": "Search documents",
         "sortLabel": "How to order these",
+        "layoutLabel": "Show as",
+        "layoutGrid": "Grid with previews",
+        "layoutList": "List",
         "unstarred": "Unstarred",
         "starred": "Starred",
         "archived": "Archived",
@@ -110,7 +113,9 @@
     "docEditor": {
         "opening": "Opening",
         "saving": "Saving",
-        "thatDidNotSaveYour": "That did not save. Your work is still on screen - check your connection."
+        "thatDidNotSaveYour": "That did not save. Your work is still on screen - check your connection.",
+        "offline": "Saved on this device. Sends when Polaris is back.",
+        "retry": "Try again"
     },
     "export": {
         "thatCouldNotBeMade": "That could not be made. Try again in a moment.",
@@ -158,6 +163,7 @@
         "checkedOn": "Checked {date}"
     },
     "links": {
+        "openings": "How many openings",
         "theLinkIsOnYour": "The link is on your clipboard.",
         "copyItFromTheBox": "Copy it from the box above.",
         "thatLinkCouldNotBe": "That link could not be made.",
@@ -172,9 +178,6 @@
         "copyItNowItIs": "Copy it now. It is not shown again on its own, though you can ask for it.",
         "copy": "Copy",
         "whatItLetsThemDo": "What it lets them do",
-        "askForAPassword": "Ask for a password",
-        "whatTheyWillHaveTo": "What they will have to type",
-        "stopWorkingOnOptional": "Stop working on (optional)",
         "whatItIsForOnly": "What it is for (only you see this)",
         "theDesignReviewWithAcme": "The design review with Acme",
         "cancel": "Cancel",
@@ -263,9 +266,9 @@
         "image": {
             "insert": "Image",
             "name": "Image",
-            "notAPicture": "That file is not a picture.",
-            "tooLarge": "That picture is too large to add to a slide.",
-            "unreadable": "That picture could not be read."
+            "notAPicture": "That file is not an image.",
+            "tooLarge": "That image is too large to add to a slide.",
+            "unreadable": "That image could not be read."
         },
         "format": {
             "fontSize": "Font size",
@@ -550,7 +553,7 @@
             "failed": "Google Drive couldn't be linked. Try again."
         },
         "errors": {
-            "no-client": "Google isn't connected to this Polaris yet. An administrator can add it under Integrations.",
+            "no-client": "Google Drive isn't set up here yet. Ask an administrator.",
             "no-account": "That Google account isn't linked anymore. Link it again.",
             "relink": "Google needs you to link this account again before it shares Drive files.",
             "not-supported": "Only Google Docs and Sheets can be opened and saved here.",
@@ -558,7 +561,7 @@
             "not-found": "That file isn't there anymore, or this account can't see it.",
             "denied": "Google refused. Check the file is shared with this account.",
             "failed": "Google didn't answer. Try again in a moment.",
-            "api-off": "The Google Drive API is off in this Polaris's Google project. An administrator can switch it on under Integrations.",
+            "api-off": "Google Drive isn't available here right now. An administrator has been told.",
             "busy": "Google is busy right now. Try again in a minute."
         }
     },

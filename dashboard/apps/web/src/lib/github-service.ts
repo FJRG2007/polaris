@@ -13,6 +13,7 @@
  */
 
 import { createHmac, createSign, timingSafeEqual } from "node:crypto";
+import * as scoping from "@/lib/github-installation-scope";
 import {
     getIntegrationSecret,
     getIntegrationState,
@@ -142,18 +143,38 @@ async function getAppSecrets(): Promise<AppSecrets | null> {
     };
 }
 
+/** GitHub answered with a status that is not a success. */
+export class GitHubStatusError extends Error {
+    constructor(
+        readonly status: number,
+        message: string
+    ) {
+        super(message);
+        this.name = "GitHubStatusError";
+    }
+}
+
 /** Mint a short-lived installation access token used to reach that installation's repos. */
 async function installationToken(
     installationId: number,
     appId: string,
-    pem: string
+    pem: string,
+    scope?: scoping.InstallationScope
 ): Promise<string> {
+    const scoped = scoping.installationTokenBody(scope);
     const res = await fetch(`${API}/app/installations/${installationId}/access_tokens`, {
         method: "POST",
-        headers: apiHeaders(appJwt(appId, pem)),
+        headers: scoped
+            ? { ...apiHeaders(appJwt(appId, pem)), "Content-Type": "application/json" }
+            : apiHeaders(appJwt(appId, pem)),
+        ...(scoped ? { body: scoped } : {}),
         cache: "no-store"
     });
-    if (!res.ok) throw new Error(`GitHub returned ${res.status} minting an installation token`);
+    if (!res.ok)
+        throw new GitHubStatusError(
+            res.status,
+            `GitHub returned ${res.status} minting an installation token`
+        );
     const body = (await res.json()) as { token?: string };
     if (!body.token) throw new Error("GitHub did not return an installation token");
     return body.token;
@@ -200,15 +221,22 @@ async function fetchInstallations(appId: string, pem: string): Promise<Installat
 async function fetchAppPermissions(
     appId: string,
     pem: string
-): Promise<Record<string, string> | null> {
+): Promise<{ permissions: Record<string, string>; events: string[] | null } | null> {
     try {
         const res = await fetch(`${API}/app`, {
             headers: apiHeaders(appJwt(appId, pem)),
             cache: "no-store"
         });
         if (!res.ok) return null;
-        const body = (await res.json()) as { permissions?: Record<string, string> };
-        return body.permissions ?? null;
+        const body = (await res.json()) as {
+            permissions?: Record<string, string>;
+            events?: unknown;
+        };
+        if (!body.permissions) return null;
+        const events = Array.isArray(body.events)
+            ? body.events.filter((event): event is string => typeof event === "string")
+            : null;
+        return { permissions: body.permissions, events };
     } catch {
         // Unknown, which every reader below treats as "assume the App asks for
         // everything" - the state things were in before this existed, and the one
@@ -474,6 +502,8 @@ export interface GithubAccount {
     /** GitHub's numeric id. The identity that survives a rename. */
     id: number;
     login: string;
+    /** The display name the person set on GitHub, when they set one. */
+    name?: string | null;
     avatarUrl: string | null;
     /** The account's public address, when it has one. GitHub only lets a verified
      *  address be published, so this is one GitHub has proved - but most accounts
@@ -534,6 +564,7 @@ export async function readGithubAccount(token: string): Promise<GithubAccount> {
     const body = (await res.json()) as {
         id?: number;
         login?: string;
+        name?: string | null;
         avatar_url?: string;
         email?: string | null;
     };
@@ -542,6 +573,7 @@ export async function readGithubAccount(token: string): Promise<GithubAccount> {
     return {
         id: body.id,
         login: body.login,
+        name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : null,
         avatarUrl: body.avatar_url ?? null,
         email:
             typeof body.email === "string" && body.email.includes("@")
@@ -602,7 +634,7 @@ export async function refreshInstallations(): Promise<void> {
     // Read alongside, on the same schedule and from the same credentials: an App
     // widened by hand on GitHub has to stop being reported as un-widened here
     // without anybody pressing anything, exactly as an acceptance does.
-    const appPermissions = await fetchAppPermissions(secrets.appId, secrets.pem);
+    const app = await fetchAppPermissions(secrets.appId, secrets.pem);
     const state = await getIntegrationState(PROVIDER);
     await upsertIntegration(PROVIDER, {
         config: {
@@ -610,7 +642,10 @@ export async function refreshInstallations(): Promise<void> {
             installations,
             // Left alone rather than written as null when GitHub could not be
             // asked: a blink must not read as an App that requests nothing.
-            ...(appPermissions ? { appPermissions } : {})
+            ...(app ? { appPermissions: app.permissions } : {}),
+            // The events it subscribes to, so a screen that relies on one can say
+            // when it is off - Deploy's "Wait for CI" listens for check_suite.
+            ...(app?.events ? { appEvents: app.events } : {})
         }
     });
 }
@@ -791,6 +826,104 @@ export async function githubPermissionGap(): Promise<GithubPermissionGap> {
     };
 }
 
+/**
+ * The App's install page, where the person picks the account or organization
+ * to install it on (or asks an organization owner to). Null when this Polaris
+ * has no App to install.
+ */
+export async function githubAppInstallUrl(): Promise<string | null> {
+    const state = await getIntegrationState(PROVIDER);
+    const page = state ? appPageUrl(state.config) : null;
+    return page ? `${page}/installations/new` : null;
+}
+
+/** How long the App's visibility is kept: it changes only when its owner flips it. */
+const VISIBILITY_TTL_MS = 60_000;
+let visibility: { at: number; slug: string; public: boolean } | null = null;
+
+/**
+ * Whether the App may be installed on accounts other than the one that created
+ * it. A private App ("Only on this account") can only ever be installed there:
+ * GitHub's install page for anybody else jumps straight to the owner's existing
+ * installation, so "Install Polaris on <org>" leads nowhere until it is public.
+ *
+ * Asked anonymously, because that is the question: GitHub answers
+ * `GET /apps/<slug>` without credentials for a public App and 404 for a private
+ * one (docs.github.com, rest/apps/apps#get-an-app). Null when there is no App or
+ * GitHub could not be asked - an unknown is not reported as a step.
+ */
+export async function githubAppIsPublic(): Promise<boolean | null> {
+    const state = await getIntegrationState(PROVIDER);
+    const slug = typeof state?.config.appSlug === "string" ? state.config.appSlug : "";
+    if (!slug) return null;
+    if (visibility && visibility.slug === slug && Date.now() - visibility.at < VISIBILITY_TTL_MS)
+        return visibility.public;
+    try {
+        const response = await fetch(`https://api.github.com/apps/${encodeURIComponent(slug)}`, {
+            headers: {
+                Accept: "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "polaris"
+            },
+            cache: "no-store",
+            signal: AbortSignal.timeout(10_000)
+        });
+        if (response.status !== 200 && response.status !== 404) return null;
+        visibility = { at: Date.now(), slug, public: response.status === 200 };
+        return visibility.public;
+    } catch {
+        return null;
+    }
+}
+
+/** Where the App's owner makes it public: its Advanced settings on GitHub. */
+export async function githubAppVisibilityUrl(): Promise<string | null> {
+    const state = await getIntegrationState(PROVIDER);
+    const slug = typeof state?.config.appSlug === "string" ? state.config.appSlug : "";
+    return slug ? `https://github.com/settings/apps/${slug}/advanced` : null;
+}
+
+/**
+ * Whether the App can read the checks on `owner`'s repositories, which is what
+ * Deploy's "Wait for CI" reads, and whether GitHub tells it when they finish.
+ *
+ * Only what was recorded: an unknown answers "ok", because an unknown must not
+ * put a step in front of somebody. Null for an instance without an App (a
+ * personal token reads checks with the repository scope it already has).
+ */
+export async function githubChecksAccess(owner: string): Promise<{
+    /** "app": the App does not ask for Checks; "install": the installation on
+     *  `owner` has not accepted it; "events": both are fine, but the App does not
+     *  subscribe to check suites, so results arrive by polling. */
+    gap: "app" | "install" | "events" | null;
+    url: string | null;
+} | null> {
+    const state = await getIntegrationState(PROVIDER);
+    if (state?.config.method !== "app") return null;
+    const asked =
+        state.config.appPermissions && typeof state.config.appPermissions === "object"
+            ? (state.config.appPermissions as Record<string, string>)
+            : null;
+    if (asked && Object.keys(asked).length > 0 && !asked.checks) {
+        return { gap: "app", url: appPermissionsUrl(state.config) };
+    }
+    const installs = Array.isArray(state.config.installations)
+        ? (state.config.installations as Installation[])
+        : [];
+    const install = installs.find((row) => row.login.toLowerCase() === owner.toLowerCase());
+    const granted = install?.permissions ?? {};
+    if (install && Object.keys(granted).length > 0 && !granted.checks) {
+        return { gap: "install", url: installationSettingsUrl(install, appPageUrl(state.config)) };
+    }
+    const events = Array.isArray(state.config.appEvents)
+        ? (state.config.appEvents as unknown[])
+        : null;
+    if (events && !events.includes("check_suite")) {
+        return { gap: "events", url: appPermissionsUrl(state.config) };
+    }
+    return { gap: null, url: null };
+}
+
 /** Where the App's own requested permissions are edited. Built from the slug,
  *  because GitHub's address for an App is its name. */
 function appPermissionsUrl(config: Record<string, unknown>): string | null {
@@ -838,21 +971,62 @@ function toRepo(row: { full_name: string; default_branch: string; private: boole
     };
 }
 
+/** Most pages a list follows: 1,000 entries at GitHub's page size, a bound so
+ *  an account with an unusual number of repositories cannot hold a request open. */
+const LIST_PAGE_LIMIT = 10;
+
+/** The `rel="next"` address of a GitHub `Link` header, or null on the last page. */
+export function nextPageUrl(link: string | null): string | null {
+    if (!link) return null;
+    for (const part of link.split(",")) {
+        const match = /<([^>]+)>\s*;\s*rel="next"/.exec(part);
+        if (match?.[1]?.startsWith(`${API}/`)) return match[1];
+    }
+    return null;
+}
+
 /**
- * Repositories a personal access token reaches, most-recently-pushed first.
- * Capped by GitHub's page size to keep the picker snappy; the deploy UI also
- * accepts a manual URL for anything past that.
+ * Every page of a GitHub list, following its `Link` header up to
+ * `LIST_PAGE_LIMIT` pages. `read` takes one page's body to its entries; the
+ * first page's failure is thrown, a later one ends the list where it is.
+ */
+async function readAllPages<T>(
+    first: string,
+    token: string,
+    read: (body: unknown) => T[],
+    what: string
+): Promise<T[]> {
+    const out: T[] = [];
+    let url: string | null = first;
+    for (let page = 0; url && page < LIST_PAGE_LIMIT; page++) {
+        const res: Response = await fetch(url, { headers: apiHeaders(token), cache: "no-store" });
+        if (!res.ok) {
+            if (page > 0) break;
+            if (res.status === 401) throw new Error("GitHub rejected the token (unauthorized)");
+            throw new Error(`GitHub returned ${res.status} listing ${what}`);
+        }
+        out.push(...read(await res.json()));
+        url = nextPageUrl(res.headers.get("link"));
+    }
+    return out;
+}
+
+type RepoRow = { full_name: string; default_branch: string; private: boolean };
+
+/**
+ * Repositories a personal access token reaches, most-recently-pushed first:
+ * the ones it owns, collaborates on and reaches through its organizations,
+ * every page of them.
  */
 export async function listReposForPat(token: string): Promise<GithubRepo[]> {
     const url = `${API}/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member`;
-    const res = await fetch(url, { headers: apiHeaders(token), cache: "no-store" });
-    if (!res.ok) throw new Error(`GitHub returned ${res.status} listing repositories`);
-    const body = (await res.json()) as Array<{
-        full_name: string;
-        default_branch: string;
-        private: boolean;
-    }>;
-    return body.map(toRepo);
+    const rows = await readAllPages(
+        url,
+        token,
+        (body) => (Array.isArray(body) ? (body as RepoRow[]) : []),
+        "repositories"
+    );
+    return dedupeRepos(rows.map(toRepo));
 }
 
 /**
@@ -865,28 +1039,22 @@ export async function listReposForPat(token: string): Promise<GithubRepo[]> {
  * have told them.
  */
 export async function listReposForUserToken(token: string): Promise<GithubRepo[]> {
-    const res = await fetch(`${API}/user/installations?per_page=100`, {
-        headers: apiHeaders(token),
-        cache: "no-store"
-    });
-    if (res.status === 401) throw new Error("GitHub rejected the token (unauthorized)");
-    if (!res.ok) throw new Error(`GitHub returned ${res.status} listing installations`);
-    const body = (await res.json()) as { installations?: Array<{ id: number }> };
-
+    const installs = await readAllPages(
+        `${API}/user/installations?per_page=100`,
+        token,
+        (body) => (body as { installations?: Array<{ id: number }> }).installations ?? [],
+        "installations"
+    );
     const repos: GithubRepo[] = [];
-    for (const install of body.installations ?? []) {
-        const page = await fetch(
+    for (const install of installs) {
+        // One installation GitHub will not list is skipped, not the whole answer.
+        const listed = await readAllPages(
             `${API}/user/installations/${install.id}/repositories?per_page=100`,
-            {
-                headers: apiHeaders(token),
-                cache: "no-store"
-            }
-        );
-        if (!page.ok) continue;
-        const listed = (await page.json()) as {
-            repositories?: Array<{ full_name: string; default_branch: string; private: boolean }>;
-        };
-        repos.push(...(listed.repositories ?? []).map(toRepo));
+            token,
+            (body) => (body as { repositories?: RepoRow[] }).repositories ?? [],
+            "repositories"
+        ).catch(() => []);
+        repos.push(...listed.map(toRepo));
     }
     return dedupeRepos(repos);
 }
@@ -1019,11 +1187,7 @@ export async function resolveGithubRepo(
  * all of them: git asks for a username, is refused a terminal, and stops.
  */
 export type RepoAccess =
-    | "reachable"
-    | "token-refused"
-    | "out-of-reach"
-    | "sso-required"
-    | "unknown";
+    "reachable" | "token-refused" | "out-of-reach" | "sso-required" | "unknown";
 
 /**
  * Ask GitHub about `owner/repo` as this token, and report which of the four it
@@ -1099,7 +1263,13 @@ export async function githubApiToken(owner?: string): Promise<string | null> {
  * set of repositories, which a personal token connected to the same row is not -
  * so work with nobody watching uses this and never the token.
  */
-export async function githubAppInstallationToken(owner?: string): Promise<string | null> {
+export async function githubAppInstallationToken(
+    owner?: string,
+    /** Narrow the token to these repositories and permissions. A scoped request
+     *  also never falls back to another account's installation: an owner the App
+     *  is not installed on gets null. */
+    scope?: scoping.InstallationScope
+): Promise<string | null> {
     const state = await getIntegrationState(PROVIDER);
     if (!state?.hasSecret || state.config.method !== "app") return null;
     const secrets = await getAppSecrets();
@@ -1107,11 +1277,12 @@ export async function githubAppInstallationToken(owner?: string): Promise<string
     const installs = Array.isArray(state.config.installations)
         ? (state.config.installations as Installation[])
         : [];
-    const inst =
-        (owner && installs.find((row) => row.login.toLowerCase() === owner.toLowerCase())) ||
-        installs[0];
+    const inst = scope
+        ? scoping.installationFor(installs, owner ?? "")
+        : (owner && installs.find((row) => row.login.toLowerCase() === owner.toLowerCase())) ||
+          installs[0];
     if (!inst) return null;
-    return installationToken(inst.id, secrets.appId, secrets.pem);
+    return installationToken(inst.id, secrets.appId, secrets.pem, scope);
 }
 
 async function apiToken(owner?: string): Promise<string | null> {
@@ -1542,6 +1713,481 @@ export async function pullRequestIsOpen(
     }
 }
 
+// --- A branch's pull request ------------------------------------------------
+//
+// What an agent session ships through: the one pull request its branch has, or
+// a new one. Every call answers null or a reason rather than throwing, so the
+// session's page can say what GitHub did instead of a stack trace.
+
+export type PullRequestState = "open" | "closed" | "merged";
+
+export interface BranchPullRequest {
+    readonly number: number;
+    readonly url: string;
+    readonly title: string;
+    readonly state: PullRequestState;
+    readonly draft: boolean;
+}
+
+interface RawPull {
+    number?: number;
+    html_url?: string;
+    title?: string;
+    state?: string;
+    draft?: boolean;
+    merged_at?: string | null;
+    merged?: boolean;
+}
+
+function readPull(raw: RawPull): BranchPullRequest | null {
+    if (typeof raw.number !== "number" || typeof raw.html_url !== "string") return null;
+    const merged = Boolean(raw.merged_at) || raw.merged === true;
+    return {
+        number: raw.number,
+        url: raw.html_url,
+        title: raw.title ?? "",
+        state: merged ? "merged" : raw.state === "open" ? "open" : "closed",
+        draft: raw.draft === true
+    };
+}
+
+function repoPath(owner: string, repo: string): string {
+    return `${API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+}
+
+/** The pull requests opened from `branch` in the repository itself, newest
+ *  first, or null when GitHub would not say. */
+export async function pullRequestsForBranch(
+    owner: string,
+    repo: string,
+    branch: string,
+    token: string | null
+): Promise<BranchPullRequest[] | null> {
+    try {
+        const head = encodeURIComponent(`${owner}:${branch}`);
+        const res = await fetch(
+            `${repoPath(owner, repo)}/pulls?state=all&head=${head}&sort=created&direction=desc&per_page=10`,
+            { headers: optionalAuthHeaders(token), cache: "no-store" }
+        );
+        if (!res.ok) return null;
+        const data = (await res.json()) as RawPull[];
+        if (!Array.isArray(data)) return null;
+        return data.map(readPull).filter((pull): pull is BranchPullRequest => pull !== null);
+    } catch {
+        return null;
+    }
+}
+
+/** One pull request as it stands now, or null when GitHub would not say. */
+export async function readPullRequest(
+    owner: string,
+    repo: string,
+    number: number,
+    token: string | null
+): Promise<BranchPullRequest | null> {
+    try {
+        const res = await fetch(`${repoPath(owner, repo)}/pulls/${number}`, {
+            headers: optionalAuthHeaders(token),
+            cache: "no-store"
+        });
+        if (!res.ok) return null;
+        return readPull((await res.json()) as RawPull);
+    } catch {
+        return null;
+    }
+}
+
+/** Most pages of a repository's branches read for a picker: 300 names. */
+const BRANCH_PAGES = 3;
+
+/**
+ * A repository's branch names, as GitHub lists them, at most
+ * `BRANCH_PAGES` pages of a hundred. Null when GitHub would not say.
+ */
+export async function listRepoBranches(
+    owner: string,
+    repo: string,
+    token: string | null
+): Promise<string[] | null> {
+    const names: string[] = [];
+    try {
+        for (let page = 1; page <= BRANCH_PAGES; page += 1) {
+            const res = await fetch(`${repoPath(owner, repo)}/branches?per_page=100&page=${page}`, {
+                headers: optionalAuthHeaders(token),
+                cache: "no-store"
+            });
+            if (!res.ok) return null;
+            const data = (await res.json()) as Array<{ name?: unknown }>;
+            if (!Array.isArray(data)) return null;
+            for (const branch of data) {
+                if (typeof branch.name === "string" && branch.name) names.push(branch.name);
+            }
+            if (data.length < 100) break;
+        }
+        return names;
+    } catch {
+        return null;
+    }
+}
+
+/** An open issue as a picker lists it. */
+export interface RepoIssue {
+    readonly number: number;
+    readonly title: string;
+    readonly labels: readonly string[];
+}
+
+/** An issue with what somebody wrote in it, for a session started from it. */
+export interface RepoIssueDetail extends RepoIssue {
+    readonly body: string;
+    readonly state: "open" | "closed";
+}
+
+const ISSUES_SHOWN = 30;
+
+function issueOf(raw: unknown): RepoIssueDetail | null {
+    const row = raw as {
+        number?: unknown;
+        title?: unknown;
+        body?: unknown;
+        state?: unknown;
+        labels?: unknown;
+        pull_request?: unknown;
+    };
+    // GitHub lists pull requests as issues too; a pull request is not one here.
+    if (!row || row.pull_request || typeof row.number !== "number") return null;
+    const labels = Array.isArray(row.labels)
+        ? row.labels
+              .map((label) => (typeof label === "string" ? label : (label as { name?: unknown })?.name))
+              .filter((name): name is string => typeof name === "string" && name.length > 0)
+        : [];
+    return {
+        number: row.number,
+        title: typeof row.title === "string" ? row.title : `#${row.number}`,
+        labels,
+        body: typeof row.body === "string" ? row.body : "",
+        state: row.state === "closed" ? "closed" : "open"
+    };
+}
+
+/**
+ * A repository's open issues, most recently updated first, or those whose
+ * title or text match `query` - searched by GitHub, never filtered from a page
+ * here. A number (`42` or `#42`) is that issue. Null when GitHub would not say.
+ */
+export async function listOpenIssues(
+    owner: string,
+    repo: string,
+    token: string | null,
+    query: string
+): Promise<RepoIssue[] | null> {
+    const asked = query.trim();
+    const number = /^#?(\d{1,9})$/.exec(asked)?.[1];
+    if (number) {
+        const issue = await readIssue(owner, repo, Number(number), token);
+        return issue ? [issue] : [];
+    }
+    try {
+        // Words only: a qualifier typed here (`repo:`, `org:`, `OR`) would widen
+        // the search past this repository, to anything the token can read.
+        const words = asked
+            .slice(0, 200)
+            .split(/\s+/)
+            .filter((word) => word && !word.includes(":") && !/^(OR|AND|NOT)$/.test(word))
+            .map((word) => word.replace(/["()]/g, ""))
+            .filter(Boolean)
+            .join(" ");
+        if (asked && !words) return [];
+        const url = words
+            ? `${API}/search/issues?per_page=${ISSUES_SHOWN}&q=${encodeURIComponent(
+                  `repo:${owner}/${repo} is:issue is:open ${words}`
+              )}`
+            : `${repoPath(owner, repo)}/issues?state=open&sort=updated&per_page=${ISSUES_SHOWN}`;
+        const res = await fetch(url, { headers: optionalAuthHeaders(token), cache: "no-store" });
+        if (!res.ok) return null;
+        const data = (await res.json()) as unknown;
+        const rows = words ? (data as { items?: unknown }).items : data;
+        if (!Array.isArray(rows)) return null;
+        return rows
+            .map(issueOf)
+            .filter((issue): issue is RepoIssueDetail => issue !== null)
+            .map(({ number: n, title, labels }) => ({ number: n, title, labels }));
+    } catch {
+        return null;
+    }
+}
+
+/** One issue, with its text, or null when it is not there, is a pull request,
+ *  or GitHub would not say. */
+export async function readIssue(
+    owner: string,
+    repo: string,
+    number: number,
+    token: string | null
+): Promise<RepoIssueDetail | null> {
+    try {
+        const res = await fetch(`${repoPath(owner, repo)}/issues/${number}`, {
+            headers: optionalAuthHeaders(token),
+            cache: "no-store"
+        });
+        if (!res.ok) return null;
+        return issueOf(await res.json());
+    } catch {
+        return null;
+    }
+}
+
+/** The branch a repository's pull requests go to by default, or null. */
+export async function repoDefaultBranch(
+    owner: string,
+    repo: string,
+    token: string | null
+): Promise<string | null> {
+    try {
+        const res = await fetch(repoPath(owner, repo), {
+            headers: optionalAuthHeaders(token),
+            cache: "no-store"
+        });
+        if (!res.ok) return null;
+        const data = (await res.json()) as { default_branch?: string };
+        return typeof data.default_branch === "string" && data.default_branch
+            ? data.default_branch
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+export type CreatePullResult =
+    | { ok: true; pull: BranchPullRequest }
+    /** `exists`: the branch already has an open one. `noChanges`: nothing on it
+     *  differs from the base. `missing`: the branch is not on GitHub. */
+    | { ok: false; reason: "exists" | "noChanges" | "missing" | "refused" };
+
+/** Why GitHub turned a new pull request down, from the 422 it answered with. */
+export function createPullFailure(message: string): "exists" | "noChanges" | "missing" | "refused" {
+    if (/already exists/i.test(message)) return "exists";
+    if (/no commits between/i.test(message)) return "noChanges";
+    if (/\bhead\b.*\binvalid\b|field.*head/i.test(message)) return "missing";
+    return "refused";
+}
+
+export async function createPullRequest(
+    owner: string,
+    repo: string,
+    input: { head: string; base: string; title: string; body: string },
+    token: string
+): Promise<CreatePullResult> {
+    try {
+        const res = await fetch(`${repoPath(owner, repo)}/pulls`, {
+            method: "POST",
+            headers: { ...apiHeaders(token), "Content-Type": "application/json" },
+            body: JSON.stringify(input),
+            cache: "no-store"
+        });
+        if (res.ok) {
+            const pull = readPull((await res.json()) as RawPull);
+            return pull ? { ok: true, pull } : { ok: false, reason: "refused" };
+        }
+        // GitHub explains a 422 in `message` and in `errors[]`, and the useful
+        // sentence is sometimes only in the second.
+        const text = await res.text().catch(() => "");
+        return { ok: false, reason: res.status === 422 ? createPullFailure(text) : "refused" };
+    } catch {
+        return { ok: false, reason: "refused" };
+    }
+}
+
+/** Post a comment on an issue or pull request. False when GitHub refused it or
+ *  could not be reached; a comment is never worth failing the caller over. */
+export async function commentOnIssue(
+    owner: string,
+    repo: string,
+    number: number,
+    body: string,
+    token: string
+): Promise<boolean> {
+    try {
+        const res = await fetch(`${repoPath(owner, repo)}/issues/${number}/comments`, {
+            method: "POST",
+            headers: { ...apiHeaders(token), "Content-Type": "application/json" },
+            body: JSON.stringify({ body }),
+            cache: "no-store"
+        });
+        return res.ok;
+    } catch {
+        return false;
+    }
+}
+
+/** How one check on a pull request's head commit stands. */
+export interface PullCheck {
+    readonly name: string;
+    /** queued | in_progress | completed, folded with a commit status's pending. */
+    readonly status: "pending" | "completed";
+    /** success | failure | neutral | cancelled | skipped | timed_out |
+     *  action_required | stale, or null while it has not finished. */
+    readonly conclusion: string | null;
+    readonly url: string | null;
+    /** What the check said about itself, for handing a failure to the agent. */
+    readonly summary: string;
+}
+
+export interface PullChecks {
+    readonly sha: string;
+    readonly checks: readonly PullCheck[];
+    /** GitHub's own word on whether it can be merged: clean, blocked, behind,
+     *  dirty, unstable, draft, unknown. */
+    readonly mergeableState: string;
+}
+
+const CHECK_SUMMARY_MAX = 4000;
+
+/**
+ * The checks and commit statuses on a pull request's head commit, or null when
+ * GitHub would not say. Both, because Actions reports check runs and older CI
+ * reports commit statuses, and a pull request shows the two in one list.
+ *
+ * GitHub REST: GET /repos/{o}/{r}/pulls/{n}, GET .../commits/{ref}/check-runs,
+ * GET .../commits/{ref}/status (docs.github.com/en/rest/checks/runs,
+ * docs.github.com/en/rest/commits/statuses).
+ */
+export async function pullRequestChecks(
+    owner: string,
+    repo: string,
+    number: number,
+    token: string | null
+): Promise<PullChecks | null> {
+    try {
+        const headers = optionalAuthHeaders(token);
+        const pullRes = await fetch(`${repoPath(owner, repo)}/pulls/${number}`, {
+            headers,
+            cache: "no-store"
+        });
+        if (!pullRes.ok) return null;
+        const pull = (await pullRes.json()) as {
+            head?: { sha?: string };
+            mergeable_state?: string;
+        };
+        const sha = pull.head?.sha;
+        if (typeof sha !== "string" || !sha) return null;
+        const [runsRes, statusRes] = await Promise.all([
+            fetch(`${repoPath(owner, repo)}/commits/${sha}/check-runs?per_page=100`, {
+                headers,
+                cache: "no-store"
+            }),
+            fetch(`${repoPath(owner, repo)}/commits/${sha}/status?per_page=100`, {
+                headers,
+                cache: "no-store"
+            })
+        ]);
+        const checks: PullCheck[] = [];
+        if (runsRes.ok) {
+            const body = (await runsRes.json()) as {
+                check_runs?: Array<{
+                    name?: string;
+                    status?: string;
+                    conclusion?: string | null;
+                    html_url?: string | null;
+                    output?: { title?: string | null; summary?: string | null; text?: string | null };
+                }>;
+            };
+            for (const run of body.check_runs ?? []) {
+                if (typeof run.name !== "string") continue;
+                const said = [run.output?.title, run.output?.summary, run.output?.text]
+                    .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+                    .join("\n\n");
+                checks.push({
+                    name: run.name,
+                    status: run.status === "completed" ? "completed" : "pending",
+                    conclusion: run.status === "completed" ? (run.conclusion ?? null) : null,
+                    url: run.html_url ?? null,
+                    summary: said.slice(0, CHECK_SUMMARY_MAX)
+                });
+            }
+        }
+        if (statusRes.ok) {
+            const body = (await statusRes.json()) as {
+                statuses?: Array<{
+                    context?: string;
+                    state?: string;
+                    target_url?: string | null;
+                    description?: string | null;
+                }>;
+            };
+            for (const status of body.statuses ?? []) {
+                if (typeof status.context !== "string") continue;
+                const pending = status.state === "pending";
+                checks.push({
+                    name: status.context,
+                    status: pending ? "pending" : "completed",
+                    conclusion: pending
+                        ? null
+                        : status.state === "success"
+                          ? "success"
+                          : "failure",
+                    url: status.target_url ?? null,
+                    summary: (status.description ?? "").slice(0, CHECK_SUMMARY_MAX)
+                });
+            }
+        }
+        return { sha, checks, mergeableState: pull.mergeable_state ?? "unknown" };
+    } catch {
+        return null;
+    }
+}
+
+export type MergeMethod = "merge" | "squash" | "rebase";
+
+export type MergeResult =
+    | { ok: true }
+    /** `notAllowed`: 403, the token may not merge here. `notMergeable`: 405,
+     *  branch protection or a failing requirement; `message` is GitHub's own
+     *  sentence. `conflict`: 409, the head moved. */
+    | { ok: false; reason: "notAllowed" | "notMergeable" | "conflict" | "failed"; message: string };
+
+/** Merge a pull request. PUT /repos/{o}/{r}/pulls/{n}/merge
+ *  (docs.github.com/en/rest/pulls/pulls#merge-a-pull-request). */
+export async function mergePullRequest(
+    owner: string,
+    repo: string,
+    number: number,
+    input: { method: MergeMethod; sha?: string },
+    token: string
+): Promise<MergeResult> {
+    try {
+        const res = await fetch(`${repoPath(owner, repo)}/pulls/${number}/merge`, {
+            method: "PUT",
+            headers: { ...apiHeaders(token), "Content-Type": "application/json" },
+            body: JSON.stringify({
+                merge_method: input.method,
+                ...(input.sha ? { sha: input.sha } : {})
+            }),
+            cache: "no-store"
+        });
+        if (res.ok) return { ok: true };
+        const text = await res.text().catch(() => "");
+        let message = "";
+        try {
+            const parsed = JSON.parse(text) as { message?: unknown };
+            if (typeof parsed.message === "string") message = parsed.message.slice(0, 500);
+        } catch {
+            // Not JSON: no sentence to pass on.
+        }
+        const reason =
+            res.status === 403 || res.status === 404
+                ? "notAllowed"
+                : res.status === 405
+                  ? "notMergeable"
+                  : res.status === 409
+                    ? "conflict"
+                    : "failed";
+        return { ok: false, reason, message };
+    } catch {
+        return { ok: false, reason: "failed", message: "" };
+    }
+}
+
 // --- Deployments -----------------------------------------------------------
 //
 // The deployment box GitHub renders on a commit and on a pull request, with a
@@ -1554,14 +2200,9 @@ export async function pullRequestIsOpen(
 // something it depends on.
 
 /** The states GitHub accepts for a deployment. `error` is the one a cancel lands
- *  on: there is no cancelled state, and leaving it in progress is worse. */
+ *  on: there is no canceled state, and leaving it in progress is worse. */
 export type DeploymentState =
-    | "queued"
-    | "in_progress"
-    | "success"
-    | "failure"
-    | "error"
-    | "inactive";
+    "queued" | "in_progress" | "success" | "failure" | "error" | "inactive";
 
 /**
  * What GitHub did with an announcement.

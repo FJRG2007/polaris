@@ -6,7 +6,7 @@
  * Three things are on screen and each is part of the decision: what the app calls
  * itself, where it asked from, and which of this deployment's addresses it asked
  * on. None of them is proof - a label is only ever a label - but a request from an
- * address nobody recognises is exactly what somebody should be able to refuse.
+ * address nobody recognizes is exactly what somebody should be able to refuse.
  *
  * The approval happens here rather than on the server because the server cannot do
  * it: the key is sealed to the app's public half with the vault key, and this
@@ -32,7 +32,7 @@ export function AuthorizeView({ account }: { account?: string }) {
     const [typed, setTyped] = useState(asked);
     const [pending, setPending] = useState<PendingAuthorization | null>(null);
     const [error, setError] = useState("");
-    const [busy, setBusy] = useState(false);
+    const [busy, setBusy] = useState(asked.trim() !== "");
     const [answered, setAnswered] = useState<"in" | "away" | null>(null);
 
     const look = async (code: string): Promise<void> => {
@@ -115,8 +115,14 @@ export function AuthorizeView({ account }: { account?: string }) {
     }
 
     if (!pending) {
+        const checking = busy && typed === asked;
         return (
-            <ConsentCard {...card} title={t("authorize.codeLabel")} account={account} error={error}>
+            <ConsentCard
+                {...card}
+                title={checking ? t("authorize.looking") : t("authorize.codeLabel")}
+                account={account}
+                error={error}
+            >
                 <ConsentCodeEntry
                     value={typed}
                     onChange={setTyped}
@@ -124,6 +130,7 @@ export function AuthorizeView({ account }: { account?: string }) {
                     label={t("authorize.codeLabel")}
                     submit={busy ? t("authorize.looking") : t("authorize.findIt")}
                     busy={busy}
+                    checking={checking}
                 />
             </ConsentCard>
         );

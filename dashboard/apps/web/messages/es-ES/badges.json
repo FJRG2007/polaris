@@ -1,0 +1,170 @@
+{
+    "title": "Insignias",
+    "yourBadges": "Tus insignias",
+    "openBadge": "Abrir {name}",
+    "owned": "Ganadas",
+    "available": "Por ganar",
+    "noneOwned": "Aún no hay insignias. Llegan según usas Polaris.",
+    "allOwned": "Todas las insignias ganadas.",
+    "pickOne": "Elige una insignia para ver su detalle.",
+    "level": "Nivel {level} de {top}",
+    "unlockedOn": "Ganada el {date}",
+    "locked": "Bloqueado",
+    "rarity": "La tiene el {percent}% de la gente",
+    "rarityNone": "Aquí nadie la tiene aún",
+    "progress": "{value} de {next}",
+    "progressTop": "Nivel máximo",
+    "ladder": "Niveles",
+    "hiddenNote": "Oculta en tu perfil",
+    "categories": {
+        "staff": { "name": "Staff", "description": "Gestiona esta instancia de Polaris." },
+        "custom": { "name": "Propia", "description": "Dada por un administrador de aquí." },
+        "tenure": { "name": "Veterano", "description": "Días desde que se creó la cuenta." },
+        "messages": { "name": "Voz", "description": "Mensajes escritos en el chat." },
+        "calls": { "name": "En antena", "description": "Horas en llamadas y reuniones." },
+        "tasks": { "name": "Remate", "description": "Tareas completadas como asignado." },
+        "gameTime": { "name": "Jugón", "description": "Horas jugando en tu ordenador." },
+        "gameVariety": {
+            "name": "Variedad",
+            "description": "Juegos distintos jugados en tu ordenador."
+        }
+    },
+    "levels": {
+        "spark": "Chispa",
+        "ember": "Brasa",
+        "flare": "Destello",
+        "beacon": "Faro",
+        "comet": "Cometa",
+        "nova": "Nova",
+        "pulsar": "Púlsar",
+        "quasar": "Cuásar",
+        "magnetar": "Magnetar",
+        "singularity": "Singularidad",
+        "casual": "Casual",
+        "recreational": "Recreativo",
+        "dedicated": "Dedicado",
+        "committed": "Comprometido",
+        "serious": "Serio",
+        "devoted": "Devoto",
+        "seasoned": "Curtido",
+        "ironclad": "Acorazado",
+        "unshakeable": "Inquebrantable",
+        "eternal": "Eterno"
+    },
+    "units": {
+        "days": "{count, plural, one {# día} other {# días}}",
+        "messages": "{count, plural, one {# mensaje} other {# mensajes}}",
+        "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+        "tasks": "{count, plural, one {# tarea} other {# tareas}}",
+        "games": "{count, plural, one {# partida} other {# partidas}}",
+        "hours": "{count, plural, one {# hora} other {# horas}}"
+    },
+    "settings": {
+        "intro": "Elige qué insignias muestra tu perfil y en qué orden.",
+        "empty": "Aún no tienes insignias que ordenar.",
+        "move": "Mover {name}",
+        "hide": "Ocultar {name}",
+        "show": "Mostrar {name}",
+        "details": "Detalle de {name}",
+        "audience": "Quién ve {name}",
+        "followAccount": "Como en Privacidad",
+        "people": "Elegir gente",
+        "privacyLink": "Tu ajuste de <link>Privacidad</link> decide quién ve tus insignias. Aquí cada una solo puede restringirlo.",
+        "saved": "Guardado",
+        "failed": "No se pudieron guardar. Inténtalo otra vez."
+    },
+    "admin": {
+        "intro": "Crea insignias para esta instancia y dáselas a gente. Staff sigue al rol de administrador.",
+        "create": "Crear",
+        "edit": "Editar {name}",
+        "name": "Nombre",
+        "description": "Descripción",
+        "icon": "Icono",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "remove": "Borrar {name}",
+        "removeTitle": "¿Borrar esta insignia?",
+        "removeBody": "Quien tenga {name} la pierde. No se puede deshacer.",
+        "removeConfirm": "Borrar insignia",
+        "holders": "{count, plural, =0 {Nadie la tiene} one {# persona la tiene} other {# personas la tienen}}",
+        "manage": "Gente con {name}",
+        "grant": "Dar a",
+        "revoke": "Quitar {name} a {person}",
+        "empty": "Aún no hay insignias propias.",
+        "noHolders": "Nadie tiene esta insignia aún.",
+        "failed": "No ha funcionado. Inténtalo otra vez.",
+        "searchHolders": "Buscar quién la tiene",
+        "noMatch": "Nadie con esta insignia coincide.",
+        "more": "Ver más",
+        "icons": {
+            "star": "Astro",
+            "heart": "Corazón",
+            "shield": "Escudo",
+            "flag": "Bandera",
+            "bolt": "Rayo",
+            "crown": "Corona",
+            "leaf": "Hoja",
+            "gem": "Gema"
+        }
+    },
+    "nameTags": {
+        "org": {
+            "title": "Etiqueta",
+            "intro": "Una etiqueta corta que los miembros muestran tras su nombre."
+        },
+        "instance": {
+            "title": "Etiqueta global",
+            "intro": "Una etiqueta que cualquiera puede llevar. Admite palabras reservadas."
+        },
+        "mine": {
+            "title": "Tu etiqueta",
+            "intro": "Se muestra tras tu nombre a quien ve tus insignias.",
+            "none": "Ninguna",
+            "empty": "Ninguna de tus organizaciones tiene etiqueta.",
+            "loadFailed": "No se han podido cargar tus etiquetas.",
+            "retry": "Reintentar"
+        },
+        "editor": {
+            "enabled": "Pueden llevarla",
+            "enabledHint": "Al desactivarla se quita a todos a la vez.",
+            "text": "Texto",
+            "textHint": "Hasta 4 letras o números, en mayúsculas.",
+            "emblem": "Emblema",
+            "color": "Color",
+            "avatar": "Foto",
+            "preview": "Muestra",
+            "save": "Guardar",
+            "saved": "Etiqueta guardada."
+        },
+        "emblems": {
+            "spark": "Chispa",
+            "shield": "Escudo",
+            "bolt": "Rayo",
+            "leaf": "Hoja",
+            "flame": "Llama",
+            "gem": "Gema",
+            "wave": "Ola",
+            "orbit": "Órbita"
+        },
+        "colors": {
+            "slate": "Pizarra",
+            "red": "Rojo",
+            "amber": "Ámbar",
+            "green": "Verde",
+            "teal": "Cian",
+            "blue": "Azul",
+            "violet": "Violeta",
+            "pink": "Rosa"
+        },
+        "errors": {
+            "required": "Escribe una etiqueta.",
+            "tooLong": "Usa 4 caracteres como mucho.",
+            "characters": "Usa solo letras y números.",
+            "reserved": "Esa etiqueta es del personal de la instancia.",
+            "emblem": "Elige un emblema.",
+            "invalid": "No se ha podido guardar la etiqueta.",
+            "forbidden": "Solo los administradores pueden hacerlo.",
+            "unavailable": "Ahora no puedes llevar esa etiqueta."
+        }
+    }
+}

@@ -50,8 +50,52 @@ hosted service built on it without publishing its source - a separate
 commercial license is available from the author. Contact the maintainer listed
 in [CITATION.cff](CITATION.cff).
 
-## Third-party code
+## Third-party material
 
-Parts of Polaris are ported from, or bundle, third-party projects. Those parts
-keep their own licenses and notices, recorded next to the code they cover (for
-example `dashboard/packages/agent-runtime/LICENSE`).
+- **Agent Orchestrator** (github.com/OrchestratorInc/agent-orchestrator),
+  Apache License 2.0. The coding-agent logos under
+  `dashboard/apps/web/public/logos/agents/` are copied from its
+  `frontend/src/renderer/assets/agents/`, and the agent catalog entries listed
+  in [docs/agent-catalog.md](docs/agent-catalog.md) were written from its
+  adapter source. The session hook files and hook activity mapping
+  (`dashboard/packages/core/src/agent-hook-files.ts`,
+  `dashboard/apps/web/src/lib/agents/hook-activity.ts`) are ported from its
+  `backend/internal/adapters/agent/` at commit e4ded08c6f15. Which of a
+  session's delivered files are listed
+  (`dashboard/apps/web/src/lib/agents/artifacts/deliverables.ts`) is copied
+  from its `packages/shared/artifacts/deliverables.ts` at the same commit, with
+  three index reads checked for a stricter compiler. The note an agent starts
+  with when it takes over or restores a session
+  (`dashboard/apps/web/src/lib/agents/session-handoff.ts`) is ported from its
+  `backend/pkg/handoffnote/handoffnote.go` at the same commit. The Codewhale and MiMo Code marks are MIT and the Stakpak mark
+  Apache-2.0, with their notices kept beside the files. The marks remain their
+  owners' trademarks.
+
+- **OpenCode** (github.com/sst/opencode), Copyright (c) its contributors, MIT
+  License, commit b083c4d510e4. Polar's voice handoff and spoken session search
+  (`dashboard/apps/web/src/lib/polar/voice-handoff.ts`) and the voice
+  delegator's instructions and session tools
+  (`dashboard/apps/web/src/lib/polar/voice-delegate.ts`) are ported from its
+  `packages/app/src/voice/`. Its license:
+
+  > MIT License
+  >
+  > Copyright (c) 2025 opencode
+  >
+  > Permission is hereby granted, free of charge, to any person obtaining a copy
+  > of this software and associated documentation files (the "Software"), to deal
+  > in the Software without restriction, including without limitation the rights
+  > to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  > copies of the Software, and to permit persons to whom the Software is
+  > furnished to do so, subject to the following conditions:
+  >
+  > The above copyright notice and this permission notice shall be included in all
+  > copies or substantial portions of the Software.
+  >
+  > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  > IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  > FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  > AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  > SOFTWARE.

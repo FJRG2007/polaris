@@ -16,11 +16,13 @@
  * group photo that changes.
  */
 
-import { storageRefusal } from "@/lib/storage-refusal";
 import { prisma } from "@polaris/db";
+import { storageRefusal } from "@/lib/storage-refusal";
 import { apiUser } from "@/lib/api-session";
+import { inviteShowsSpace } from "@/lib/chat/invite-cards";
 
-import { channelAccess, picturesAllowed, spaceAccess } from "@/lib/chat/access";
+import { channelAccess, spaceAccess } from "@/lib/chat/access";
+import { mayChangeChatPicture } from "@/lib/chat/picture-access";
 import { BLANK_AVATAR_ETAG, blankAvatarResponse } from "@/lib/avatar-blank";
 import {
     deleteAvatar,
@@ -44,10 +46,10 @@ const CACHE = "private, no-cache";
  *  picture", so it is not cached as one. */
 const NO_CACHE = "private, no-store";
 
-type Kind = "space" | "channel";
+type Kind = "space" | "channel" | "webhook";
 
 function kindOf(raw: string): Kind | null {
-    return raw === "space" || raw === "channel" ? raw : null;
+    return raw === "space" || raw === "channel" || raw === "webhook" ? raw : null;
 }
 
 export async function GET(
@@ -59,7 +61,14 @@ export async function GET(
     const { kind, subjectId } = await params;
     const what = kindOf(kind);
     if (!what) return blankAvatarResponse(NO_CACHE);
-    if (!(await mayRead(user.id, what, subjectId))) return blankAvatarResponse(NO_CACHE);
+    // An invite card shows the picture of a space the reader is not in yet,
+    // on the strength of a live invitation into it - the same thing the card
+    // already shows them the name of.
+    const invite = new URL(request.url).searchParams.get("invite");
+    const shown =
+        (await mayRead(user.id, what, subjectId)) ||
+        (what === "space" && invite !== null && (await inviteShowsSpace(invite, subjectId)));
+    if (!shown) return blankAvatarResponse(NO_CACHE);
 
     const picture = await resolveChatAvatar(what, subjectId);
     if (!picture) {
@@ -109,7 +118,7 @@ export async function POST(
     const { kind, subjectId } = await params;
     const what = kindOf(kind);
     if (!what) return new Response("Not found", { status: 404 });
-    if (!(await mayWrite(user.id, what, subjectId))) {
+    if (!(await mayChangeChatPicture(user.id, what, subjectId))) {
         return new Response("That is not yours to change", { status: 403 });
     }
 
@@ -147,7 +156,7 @@ export async function DELETE(
     const { kind, subjectId } = await params;
     const what = kindOf(kind);
     if (!what) return new Response("Not found", { status: 404 });
-    if (!(await mayWrite(user.id, what, subjectId))) {
+    if (!(await mayChangeChatPicture(user.id, what, subjectId))) {
         return new Response("That is not yours to change", { status: 403 });
     }
 
@@ -158,31 +167,13 @@ export async function DELETE(
 async function mayRead(userId: string, kind: Kind, id: string): Promise<boolean> {
     const actor = { id: userId };
     if (kind === "space") return (await spaceAccess(actor, id)) !== null;
-    return (await channelAccess(actor, id)) !== null;
-}
-
-/**
- * Who may change it.
- *
- * A space: its owner, or somebody who administers it. A channel inside one: the
- * same people. A group message has no administrators at all - everybody in one
- * is equal in it - so the answer there is the person who started it, which is
- * what the ask was and what every messenger does.
- */
-async function mayWrite(userId: string, kind: Kind, id: string): Promise<boolean> {
-    const actor = { id: userId };
-    if (kind === "space") {
-        const access = await spaceAccess(actor, id);
-        return access === "owner" || access === "admin";
+    if (kind === "webhook") {
+        // Anybody who can read the channel it posts into sees its face.
+        const hook = await prisma.chatWebhook.findUnique({
+            where: { id },
+            select: { channelId: true }
+        });
+        return hook !== null && (await channelAccess(actor, hook.channelId)) !== null;
     }
-
-    const access = await channelAccess(actor, id);
-    if (!access) return false;
-
-    const channel = await prisma.chatChannel.findUnique({
-        where: { id },
-        select: { kind: true, ownerId: true, membersMayEdit: true }
-    });
-    if (!channel) return false;
-    return picturesAllowed({ ...channel, mayAdminister: access.mayAdminister }, userId);
+    return (await channelAccess(actor, id)) !== null;
 }

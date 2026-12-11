@@ -20,7 +20,7 @@
  * that is already here.
  *
  * Nothing is fetched to do it. The subject, the preview line, the sender and the
- * headers are all already on the row - which is the whole reason the categoriser
+ * headers are all already on the row - which is the whole reason the categorizer
  * was written to read only those.
  *
  * **The clearing up.** A verification code stops working in ten minutes and then
@@ -105,7 +105,7 @@ export async function backfillCategories(): Promise<number> {
  *
  * An HTML-only message whose `<head>` outgrew the slice sync used to read for
  * its preview was stored with an empty line under its subject - and the
- * categoriser, which reads nothing else, had only the subject to decide from.
+ * categorizer, which reads nothing else, had only the subject to decide from.
  * Sync now reads further, which helps the mail still to come; this is the
  * repair for the mail already here. Only a message that has been opened has a
  * body on its row, so an unopened one stays as it is until it is next synced.
@@ -191,7 +191,7 @@ export async function sweepExpiredCodes(): Promise<number> {
     for (const [index, account] of accounts.entries()) {
         const stale = candidates[index] ?? [];
         // The codes, not the alerts. Read from what the message says rather than
-        // from a second column, so a mailbox categorised before this existed is
+        // from a second column, so a mailbox categorized before this existed is
         // swept correctly without a backfill.
         const disposable = stale.filter((one) =>
             core.isDisposableSecurityMail({

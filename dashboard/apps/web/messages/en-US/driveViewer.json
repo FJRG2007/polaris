@@ -57,6 +57,7 @@
     "viewer": {
         "previousFile": "Previous file",
         "nextFile": "Next file",
+        "position": "{index} of {count}",
         "share": "Share",
         "fetching": "Fetching",
         "download": "Download",
@@ -108,7 +109,7 @@
         "textSize": "Text size",
         "penWidth": "Pen width",
         "highlighterWidth": "Highlighter width",
-        "clickAPageToPlace": "Click a page to place a picture.",
+        "clickAPageToPlace": "Click a page to place an image.",
         "done": "Done",
         "tools": {
             "select": "Select",
@@ -208,5 +209,15 @@
     "loading": {
         "editor": "Opening the editor",
         "document": "Opening the document"
+    },
+    "picture": {
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "fit": "Fit the image again",
+        "more": "More",
+        "close": "Close"
+    },
+    "attachment": {
+        "sentHere": "Sent in this conversation"
     }
 }

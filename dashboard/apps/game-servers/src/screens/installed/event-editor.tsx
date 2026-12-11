@@ -24,7 +24,8 @@ import {
     SegmentedControl,
     Select,
     Switch,
-    Textarea
+    Textarea,
+    useResetOnOpen
 } from "@polaris/ui";
 import * as catalog from "../../lib/minecraft/events/catalog";
 import { TreasureHuntOptions } from "./event-options-treasure-hunt";
@@ -46,9 +47,11 @@ import {
     HotPotatoFields,
     ImpostorFields,
     NetherMazeFields,
+    PillarsFields,
     SkyWarsFields,
     TntRunFields,
-    TugOfWarFields
+    TugOfWarFields,
+    KnockbackBrawlFields
 } from "./event-options-sky";
 import { BingoFields, BossFishingFields, VillageDefenseFields } from "./event-options-anywhere";
 
@@ -302,7 +305,7 @@ function RewardEditor({
                 }}
             />
             <div className="flex flex-wrap items-center gap-2">
-                <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                <label className="ms-auto flex items-center gap-2 text-xs text-muted-foreground">
                     {t("editor.levels")}
                     <Input
                         className="w-20"
@@ -1222,6 +1225,22 @@ function OptionsFields({
                     issues={issues}
                 />
             );
+        case "knockback-brawl":
+            return (
+                <KnockbackBrawlFields
+                    value={preset.options as catalog.EventOptions<"knockback-brawl">}
+                    onChange={onChange}
+                    issues={issues}
+                />
+            );
+        case "pillars":
+            return (
+                <PillarsFields
+                    value={preset.options as catalog.EventOptions<"pillars">}
+                    onChange={onChange}
+                    issues={issues}
+                />
+            );
         case "village-defense":
             return (
                 <VillageDefenseFields
@@ -1270,6 +1289,9 @@ export function EventEditor({
 }) {
     const t = useGameText("minecraft");
     const [draft, setDraft] = useState<catalog.EventPreset>(saved);
+    useResetOnOpen(open, () => {
+        setDraft(saved);
+    });
     const checked = useMemo(() => catalog.presetSchema.safeParse(draft), [draft]);
     const issues = checked.success ? [] : checked.error.issues;
     const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
@@ -1283,11 +1305,11 @@ export function EventEditor({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="w-[min(40rem,95vw)] max-w-[min(40rem,95vw)]">
                 <div className="flex flex-col gap-4">
-                    <DialogHeader className="pr-8">
+                    <DialogHeader className="pe-8">
                         <DialogTitle>{kindLabel(t, draft.kind)}</DialogTitle>
                         <DialogDescription>{kindSummary(t, draft.kind)}</DialogDescription>
                     </DialogHeader>
-                    <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_8rem]">
                         <Field
                             label={t("editor.name")}
                             hint={t("editor.whatPlayersSeeInTitles")}
@@ -1396,7 +1418,7 @@ export function EventEditor({
                             <p className="text-xs text-muted-foreground">
                                 {t("editor.givenWhenItEndsAnybody")}
                             </p>
-                            <div className="grid gap-2 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 <RewardEditor
                                     label={t("editor.firstPlace")}
                                     hint={t("editor.tiesShareAPlace")}
@@ -1459,7 +1481,7 @@ export function EventEditor({
 
                     <div className="flex items-center justify-end gap-2">
                         {!checked.success && issues[0] && (
-                            <Problem className="mr-auto" text={issues[0].message} />
+                            <Problem className="me-auto" text={issues[0].message} />
                         )}
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>
                             {t("editor.cancel")}

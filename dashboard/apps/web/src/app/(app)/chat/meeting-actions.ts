@@ -20,20 +20,35 @@ import * as core from "@polaris/core";
 import { cookies } from "next/headers";
 import * as chat from "@/lib/chat/chat-service";
 import * as meetings from "@/lib/chat/meetings";
+import * as meetingLink from "@/lib/chat/meeting-link-access";
+import { linkDenialMessage } from "@/lib/link-denial";
 import * as room from "@/lib/chat/meeting-chat";
 import * as calls from "@/lib/chat/call-server";
+import { callsOutsideNow } from "@/lib/backup-access/service";
 import { mayRing } from "@/lib/privacy-service";
+import { postNotice } from "@/lib/chat/notices";
+import { silencedCallDue } from "@/lib/chat/missed-call";
+import { presenceFor } from "@/lib/presence-service";
 import { requirePermission } from "@/lib/session";
+import { publishChatChange } from "@/lib/chat/live";
 import { getTranslations } from "@/lib/i18n/request";
 import { translatorFor } from "@/lib/i18n/translate";
 import { getUserLocale } from "@/lib/i18n/locale-service";
 import * as moderation from "@/lib/chat/call-moderation";
 import { createNotification } from "@/lib/notification-service";
 import { callModerationSchema } from "@/lib/chat/voice-moderation";
-import { requireChannel } from "@/lib/chat/access";
 import type { MeetingView, VoicePresence } from "@/lib/chat/meetings";
 import { MAX_MEETING_LINE, MAX_MEETING_TITLE } from "@/lib/chat/meeting-limits";
+import { meetingListQuerySchema } from "@/lib/chat/meeting-list";
+import {
+    MOST_EMAILS,
+    MOST_INVITED,
+    inviteEmailSchema,
+    meetingInvitesSchema
+} from "@/lib/chat/meeting-invites";
 import { GUEST_COOKIE, GUEST_COOKIE_MAX_AGE, resolveSeat } from "@/lib/chat/meeting-seat";
+import { rememberDecline } from "@/lib/chat/declined-calls";
+import { callE2eeRefusal, callEncrypted } from "@/lib/chat/call-e2ee";
 
 /**
  * Whether this account may be in a call at all.
@@ -63,6 +78,16 @@ export async function callsUnavailableAction(): Promise<string | null> {
 }
 
 /**
+ * Why somebody outside the house could not be reached by a call started here,
+ * or null when they could. Calls still start: people in the house hear each
+ * other either way, so this is a note beside the buttons, not a refusal.
+ */
+export async function callsOutsideAction(): Promise<"cgnat" | "backup" | null> {
+    await requirePermission("chat.use");
+    return callsOutsideNow().catch(() => null);
+}
+
+/**
  * Start the call in a conversation, or step into the one already running.
  *
  * Refused outright when there is no working call server. Every call goes through
@@ -72,7 +97,7 @@ export async function callsUnavailableAction(): Promise<string | null> {
  */
 export async function startCallAction(
     channelId: string
-): Promise<{ meetingId?: string; error?: string }> {
+): Promise<{ meetingId?: string; rang?: boolean; inDoNotDisturb?: boolean; error?: string }> {
     const user = await requirePermission("chat.use");
     if (!(await can(user.id, "chat.call"))) return { error: NO_CALLS };
     const off = await calls.callsUnavailable();
@@ -91,12 +116,32 @@ export async function startCallAction(
      */
     const other = await chat.directCounterpart(user.id, channelId);
     if (other && !(await mayRing({ id: user.id, isAdmin: user.isAdmin }, other))) {
+        // Silenced rather than lost (ledger row 10): no ring, but a line in the
+        // conversation says they tried. At most one per caller and conversation
+        // in a window, so pressing the button repeatedly cannot fill it.
+        if (silencedCallDue(user.id, channelId)) {
+            await postNotice(channelId, "silencedCall", { subjectId: user.id });
+        }
         return { error: (await getTranslations("chat"))("errors.noCallsFromYou") };
     }
     const result = await guard(() =>
         meetings.startOrJoin({ id: user.id, name: user.name }, channelId)
     );
-    return result.error ? { error: result.error } : { meetingId: result.value!.meetingId };
+    if (result.error) return { error: result.error };
+    const rang = result.value!.rang ?? false;
+    // The person rung is told without a sound in do not disturb, so the caller
+    // is told why nobody may pick up. Only in a one-to-one, where the call was
+    // placed to one person, and read as this caller may see them: somebody whose
+    // presence is hidden from them reads as offline here too, so nothing leaks.
+    // A failed read says nothing rather than guess.
+    const inDoNotDisturb =
+        rang && other
+            ? await presenceFor({ id: user.id, isAdmin: Boolean(user.isAdmin) }, [other]).then(
+                  (found) => found.get(other)?.status === "busy",
+                  () => false
+              )
+            : false;
+    return { meetingId: result.value!.meetingId, rang, inDoNotDisturb };
 }
 
 /**
@@ -124,7 +169,9 @@ export async function inviteToCallAction(
             { id: user.id, name: user.name },
             parsed.data.meetingId,
             parsed.data.userIds,
-            (channelId, userIds) => chat.addChannelMembers({ id: user.id }, channelId, userIds),
+            async (channelId, userIds) => {
+                await chat.addChannelMembers({ id: user.id }, channelId, userIds);
+            },
             (userIds, kept) => chat.openDirect({ id: user.id }, userIds, "", kept)
         )
     );
@@ -164,11 +211,24 @@ const guestJoinSchema = z.object({
  * asked for when they closed the door to guests - so the link goes on working
  * for the people it was sent to, instead of refusing them at it.
  */
+/** The guest link's own limits, checked before any seat is made on it. A
+ *  sentence when they refuse, otherwise null. */
+async function linkRefusal(token: string): Promise<string | null> {
+    const gate = await meetingLink.gateMeetingLink(token);
+    if (gate.ok) return null;
+    if (gate.reason === "not_found" || gate.reason === "password_required") {
+        return (await getTranslations("chat"))("guestCall.unavailable");
+    }
+    return linkDenialMessage(gate.reason);
+}
+
 export async function joinOnLinkAction(
     token: string
 ): Promise<{ meetingId?: string; admission?: string; error?: string }> {
     const user = await requirePermission("chat.use");
     if (!(await can(user.id, "chat.call"))) return { error: NO_CALLS };
+    const refused = await linkRefusal(String(token ?? ""));
+    if (refused) return { error: refused };
     const result = await guard(() =>
         meetings.joinOnLink({ id: user.id, name: user.name }, String(token ?? ""))
     );
@@ -187,6 +247,9 @@ export async function joinAsGuestAction(
                 parsed.error.issues[0]?.message ??
                 (await getTranslations("chat"))("errors.didNotWork")
         };
+
+    const refused = await linkRefusal(parsed.data.token);
+    if (refused) return { error: refused };
 
     const result = await guard(() => meetings.joinAsGuest(parsed.data.token, parsed.data.name));
     if (result.error || !result.value)
@@ -229,6 +292,18 @@ export async function readCallAction(meetingId: string): Promise<{
 }
 
 /**
+ * The voice this account's seat in the call was left with, read before the
+ * browser opens its microphone - see `call-voice-resume`. Null for no seat.
+ */
+export async function ownVoiceAction(
+    meetingId: string
+): Promise<{ deafened: boolean; serverDeafened: boolean } | null> {
+    const seat = await resolveSeat(meetingId);
+    if (!seat) return null;
+    return await meetings.ownVoice(seat);
+}
+
+/**
  * The ticket for the server a call runs through.
  *
  * The signing key never leaves the server. What comes back is good for one room,
@@ -244,8 +319,19 @@ export async function readCallAction(meetingId: string): Promise<{
  * guest waiting to be let in, and said nothing to either of them.
  */
 export async function callTokenAction(
-    meetingId: string
-): Promise<{ url?: string; token?: string; waiting?: boolean; error?: string }> {
+    meetingId: string,
+    /** The call-encryption version the browser speaks; absent from every client older than it. */
+    e2eeVersion?: number
+): Promise<{
+    url?: string;
+    token?: string;
+    waiting?: boolean;
+    error?: string;
+    /** Whether this call is end-to-end encrypted: every call but a stage's. */
+    e2ee?: boolean;
+    /** The conversation the call is in, whose MLS group the call key is bound to. */
+    channelId?: string | null;
+}> {
     const seat = await resolveSeat(meetingId);
     if (!seat) return { error: (await getTranslations("chat"))("errors.notInCall") };
     if (seat.admission !== "admitted") return { waiting: true };
@@ -258,8 +344,16 @@ export async function callTokenAction(
     const within = await guard(() => meetings.requireWithinLimit(seat));
     if (within.error) return { error: within.error };
 
+    // An encrypted call is never handed to a browser that would send into it
+    // in the clear: every client from before call encryption asks without a
+    // version, and is told to update instead of being let in unencrypted.
+    const facts = await meetings.callEncryptionFacts(meetingId);
+    if (callE2eeRefusal(facts.stage, e2eeVersion)) {
+        return { error: (await getTranslations("chat"))("errors.callNeedsUpdate") };
+    }
+
     const token = await calls.joinToken(endpoint, meetingId, seat.participantId);
-    return { url: endpoint.url, token };
+    return { url: endpoint.url, token, e2ee: callEncrypted(facts.stage), channelId: facts.channelId };
 }
 
 /**
@@ -276,6 +370,31 @@ export async function claimCallAction(meetingId: string, deviceId: string): Prom
     // The seat comes from the request rather than from the browser: which chair
     // a claim is about is exactly the thing a browser must not be able to name.
     meetings.claimCall(meetingId, seat.participantId, String(deviceId).slice(0, 100));
+}
+
+/**
+ * Decline a ringing call on every device of this account.
+ *
+ * Declining on one telephone has to stop the others: the desk, the phone and
+ * every tab ring for the same person. The caller is not told - a refused call
+ * and a missed one look the same from the other end - so this goes to the
+ * account that declined and nobody else, and names nothing but the meeting id
+ * the browser already had.
+ */
+export async function declineCallAction(meetingId: string): Promise<{ error?: string }> {
+    const user = await requirePermission("chat.use");
+    const id = String(meetingId).slice(0, 100);
+    // Remembered as well as announced: a device whose stream was reconnecting
+    // when the frame went out hears it on its next ask instead - see
+    // `declined-calls`.
+    rememberDecline(user.id, id);
+    publishChatChange({
+        kind: "call-settled",
+        actorId: user.id,
+        audience: [user.id],
+        meetingId: id
+    });
+    return {};
 }
 
 // Keeping and giving back a seat are a route (`api/chat/meetings/[id]/seat`),
@@ -331,22 +450,29 @@ export async function setGuestLinkAction(
     return result.error ? { error: result.error } : { token: result.value ?? null };
 }
 
-/**
- * Whether a conversation has a call running in it, for the header.
- *
- * The conversation is proved, not just the permission: "is anybody on a call in
- * this channel, and how many" is something about a room, and answering it for a
- * channel id somebody guessed would be a way to read a private conversation one
- * bit at a time.
- */
-export async function liveCallAction(channelId: string): Promise<LiveCall | null> {
+/** The guest link's password and address rules, for its host. */
+export async function getGuestLinkLimitsAction(
+    meetingId: string
+): Promise<{ limits?: meetingLink.MeetingLinkLimitsView; error?: string }> {
     const user = await requirePermission("chat.use");
-    const result = await guard(async () => {
-        await requireChannel({ id: user.id }, channelId);
-        return meetings.liveIn(channelId);
-    });
-    const live = result.value;
-    return live ? { meetingId: live.id, count: live.count, people: live.people } : null;
+    const result = await guard(() =>
+        meetingLink.getMeetingLinkLimits(user.id, String(meetingId ?? ""))
+    );
+    return result.error ? { error: result.error } : { limits: result.value };
+}
+
+export async function setGuestLinkLimitsAction(
+    meetingId: string,
+    input: unknown
+): Promise<{ limits?: meetingLink.MeetingLinkLimitsView; error?: string }> {
+    const user = await requirePermission("chat.use");
+    const parsed = meetingLink.meetingLinkLimitsSchema.safeParse(input);
+    if (!parsed.success)
+        return { error: (await getTranslations("chat"))("meetingLink.checkLimits") };
+    const result = await guard(() =>
+        meetingLink.setMeetingLinkLimits(user.id, String(meetingId ?? ""), parsed.data)
+    );
+    return result.error ? { error: result.error } : { limits: result.value };
 }
 
 /** A call running in a conversation, and who is sitting in it - with their
@@ -394,15 +520,24 @@ export async function meetingsAllowedAction(): Promise<{ create: boolean }> {
     return { create: await can(user.id, "chat.meetings") };
 }
 
-const newMeetingSchema = z.object({
-    title: z.string().trim().min(1, "Give the meeting a name").max(MAX_MEETING_TITLE),
-    // The browser sends a moment, not a local time: what "half past two" means
-    // depends on where the reader is sitting, and the server is nowhere.
-    scheduledAt: z.string().datetime().nullish(),
-    approveGuests: z.boolean(),
-    requireAccount: z.boolean()
-});
+const newMeetingSchema = z
+    .object({
+        title: z.string().trim().min(1, "Give the meeting a name").max(MAX_MEETING_TITLE),
+        // The browser sends a moment, not a local time: what "half past two" means
+        // depends on where the reader is sitting, and the server is nowhere.
+        scheduledAt: z.string().datetime().nullish(),
+        approveGuests: z.boolean(),
+        requireAccount: z.boolean()
+    })
+    .merge(meetingInvitesSchema);
 
+/**
+ * Create a meeting, and convene whoever the host named while making it.
+ *
+ * People with accounts get the same bell alert an invitation made later does.
+ * Addresses are recorded and nothing is sent: Polaris has no mail of its own,
+ * so the host copies the invitation text and sends it themselves.
+ */
 export async function createMeetingAction(
     input: unknown
 ): Promise<{ meetingId?: string; error?: string }> {
@@ -427,17 +562,50 @@ export async function createMeetingAction(
                 title: parsed.data.title,
                 scheduledAt: parsed.data.scheduledAt ? new Date(parsed.data.scheduledAt) : null,
                 approveGuests: parsed.data.approveGuests,
-                requireAccount: parsed.data.requireAccount
+                requireAccount: parsed.data.requireAccount,
+                userIds: parsed.data.userIds,
+                emails: parsed.data.emails,
+                joinCode: parsed.data.joinCode
             }
         )
     );
-    return result.error ? { error: result.error } : { meetingId: result.value!.meetingId };
+    if (result.error || !result.value) return { error: result.error };
+    const made = result.value;
+    await tellInvited(user.name, made.meetingId, made.title, made.invited);
+    return { meetingId: made.meetingId };
+}
+
+/** The bell alert somebody convened by name gets, in their own language. */
+async function tellInvited(
+    hostName: string,
+    meetingId: string,
+    title: string,
+    userIds: readonly string[]
+): Promise<void> {
+    for (const userId of userIds) {
+        // Written for whoever is invited, who reads it later, in their language.
+        const words = translatorFor(await getUserLocale(userId), "chat");
+        await createNotification({
+            userId,
+            type: "chat.meeting.invited",
+            title: words("meetingNotice.invitedTitle", { name: hostName, meeting: title }),
+            body: words("meetingNotice.invitedBody"),
+            href: `/chat/meetings/${meetingId}`
+        });
+    }
 }
 
 /** The meetings this account is hosting or has been asked to. */
-export async function listMeetingsAction(): Promise<{ meetings: meetings.MeetingSummary[] }> {
+export async function listMeetingsAction(
+    input: unknown = {}
+): Promise<{ meetings: meetings.MeetingSummary[] }> {
     const user = await requirePermission("chat.use");
-    return { meetings: await meetings.listMeetings({ id: user.id }) };
+    // A query that does not parse reads as no query, rather than as an error a
+    // list on a timer would have nowhere to show.
+    const query = meetingListQuerySchema.safeParse(input);
+    return {
+        meetings: await meetings.listMeetings({ id: user.id }, query.success ? query.data : {})
+    };
 }
 
 /**
@@ -461,14 +629,13 @@ export async function joinMeetingAction(
     return result.error ? { error: result.error } : { admission: result.value!.admission };
 }
 
-/** How many people one invitation may name. The room holds eight, and inviting
- *  a hundred people to a room that holds eight is a list nobody can act on. */
-const MOST_INVITED = 50;
-
-const inviteMeetingSchema = z.object({
-    meetingId: z.string().uuid(),
-    userIds: z.array(z.string().uuid()).min(1).max(MOST_INVITED)
-});
+const inviteMeetingSchema = z
+    .object({
+        meetingId: z.string().uuid(),
+        userIds: z.array(z.string().uuid()).max(MOST_INVITED).default([]),
+        emails: z.array(inviteEmailSchema).max(MOST_EMAILS).default([])
+    })
+    .refine((input) => input.userIds.length + input.emails.length > 0);
 
 /**
  * Convene people who have accounts.
@@ -486,37 +653,77 @@ export async function inviteToMeetingAction(
     const parsed = inviteMeetingSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.pickToInvite") };
 
-    const result = await guard(() =>
-        meetings.inviteToMeeting({ id: user.id }, parsed.data.meetingId, parsed.data.userIds)
-    );
+    const { meetingId, userIds, emails } = parsed.data;
+    // Addresses first: a meeting for accounts only refuses them, and that
+    // refusal should come before anybody has been alerted.
+    if (emails.length > 0) {
+        const recorded = await guard(() =>
+            meetings.inviteEmailsToMeeting({ id: user.id }, meetingId, emails)
+        );
+        if (recorded.error) return { error: recorded.error };
+    }
+    if (userIds.length === 0) return { invited: 0 };
+
+    const result = await guard(() => meetings.inviteToMeeting({ id: user.id }, meetingId, userIds));
     if (result.error || !result.value)
         return { error: result.error ?? (await getTranslations("chat"))("errors.didNotWork") };
 
-    for (const userId of result.value.invited) {
-        // Written for whoever is invited, who reads it later, in their language.
-        const words = translatorFor(await getUserLocale(userId), "chat");
-        await createNotification({
-            userId,
-            type: "chat.meeting.invited",
-            title: words("meetingNotice.invitedTitle", {
-                name: user.name,
-                meeting: result.value.title
-            }),
-            body: words("meetingNotice.invitedBody"),
-            href: `/chat/meetings/${parsed.data.meetingId}`
-        });
-    }
+    await tellInvited(user.name, meetingId, result.value.title, result.value.invited);
     return { invited: result.value.invited.length };
 }
 
+const uninviteMeetingSchema = z.object({
+    meetingId: z.string().uuid(),
+    userId: z.string().uuid()
+});
+
+/** Take back somebody's invitation: off their list, and the meeting's page stops
+ *  letting them in. The link, if they hold it, is the host's to shut. */
 export async function uninviteFromMeetingAction(
     meetingId: string,
     userId: string
 ): Promise<{ error?: string }> {
     const user = await requirePermission("chat.use");
+    const parsed = uninviteMeetingSchema.safeParse({ meetingId, userId });
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.didNotWork") };
     return guard(() =>
-        meetings.uninviteFromMeeting({ id: user.id }, String(meetingId), String(userId))
+        meetings.uninviteFromMeeting({ id: user.id }, parsed.data.meetingId, parsed.data.userId)
     );
+}
+
+const uninviteEmailSchema = z.object({
+    meetingId: z.string().uuid(),
+    email: inviteEmailSchema
+});
+
+/** Take an address off a meeting's list. */
+export async function uninviteEmailFromMeetingAction(input: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("chat.use");
+    const parsed = uninviteEmailSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.didNotWork") };
+    return guard(() =>
+        meetings.uninviteEmailFromMeeting({ id: user.id }, parsed.data.meetingId, parsed.data.email)
+    );
+}
+
+const joinCodeSchema = z.object({
+    meetingId: z.string().uuid(),
+    /** True draws a new code, replacing any there was; false takes it away. */
+    on: z.boolean()
+});
+
+/** Draw a new join code for a meeting, or remove its code. The old code stops
+ *  working the moment this answers. */
+export async function setJoinCodeAction(
+    input: unknown
+): Promise<{ joinCode?: string | null; error?: string }> {
+    const user = await requirePermission("chat.use");
+    const parsed = joinCodeSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.didNotWork") };
+    const result = await guard(() =>
+        meetings.setJoinCode({ id: user.id }, parsed.data.meetingId, parsed.data.on)
+    );
+    return result.error ? { error: result.error } : { joinCode: result.value ?? null };
 }
 
 const meetingOptionsSchema = z.object({
@@ -556,15 +763,28 @@ export async function transferHostAction(
     );
 }
 
-/** Show somebody out of a meeting. */
+/**
+ * Show somebody out of a meeting.
+ *
+ * The seat is refused here, and the media server is told to drop the
+ * connection too: the seat is only what Polaris believes, and a browser that
+ * ignores the roster would otherwise keep hearing and sending (VULN-0039). When
+ * the media server does not confirm it, the host is told so rather than shown a
+ * removal that has not happened yet.
+ */
 export async function removeFromMeetingAction(
     meetingId: string,
     participantId: string
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; warning?: string }> {
     const user = await requirePermission("chat.use");
-    return guard(() =>
+    const removed = await guard(() =>
         meetings.removeFromMeeting({ id: user.id }, String(meetingId), String(participantId))
     );
+    if (removed.error) return { error: removed.error };
+    const enforced = await calls.applyToSeat(String(meetingId), String(participantId), {
+        kind: "remove"
+    });
+    return enforced ? {} : { warning: moderation.REMOVAL_NOT_ENFORCED };
 }
 
 /** End a meeting for everybody, and shut its link. */

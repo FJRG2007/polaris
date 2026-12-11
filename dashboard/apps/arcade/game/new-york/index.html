@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title data-t="name">Skyline Roam</title>
+  <link rel="icon" href="data:," />
+  <meta name="geo" content="./GEO_FILE" />
+  <meta name="buildings" content="./BUILDINGS_FILE" />
+  <meta name="trees" content="./TREES_FILE" />
+  <script type="module" src="./GAME_FILE"></script>
+  <link rel="stylesheet" href="./STYLE_FILE" />
+</head>
+<body>
+  <!-- Icon sprite (24 × 24 stroke icons, drawn in currentColor) -->
+  <svg class="icon-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.4" r="2"/><path d="M12.3 8.2 10.8 13.8M10.8 13.8 9.2 17.2 7.2 20.5M10.8 13.8l2.4 3 1.6 3.8M12.3 8.6 9.6 10.2l-.8 2.6M12.3 8.6l2.1 2.4 2.4.8"/></symbol>
+      <symbol id="i-car" viewBox="0 0 24 24"><path d="M9.6 4.8V3.4a.6.6 0 0 1 .6-.6h3.6a.6.6 0 0 1 .6.6v1.4"/><path d="m5.2 10.5 1.4-4.1A2.2 2.2 0 0 1 8.7 4.8h6.6a2.2 2.2 0 0 1 2.1 1.6l1.4 4.1"/><rect x="3" y="10.5" width="18" height="6.5" rx="2"/><path d="M6 17v2.6M18 17v2.6M6.6 13.8h1.6M15.8 13.8h1.6"/></symbol>
+      <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3.6"/><circle cx="18.5" cy="16.5" r="3.6"/><path d="M5.5 16.5 9.3 9.6h6.3M11.6 16.5 9.3 9.6M11.6 16.5l4-6.9M5.5 16.5h6.1M15.6 9.6l2.9 6.9M15.6 9.6 14.8 7h2.4M8 8.4h2.8"/></symbol>
+      <symbol id="i-heli" viewBox="0 0 24 24"><path d="M3.5 4h15M11 4v3.2"/><path d="M6 12.2a5 5 0 0 1 5-5h1.6a4.4 4.4 0 0 1 4.4 4.4V15H8.8A2.8 2.8 0 0 1 6 12.2z"/><path d="M17 11h4.2M21.2 8.8v4.4M7 19h10.5M9.5 15v4M15 15v4"/></symbol>
+      <symbol id="i-golden" viewBox="0 0 24 24"><path d="M3 17.5h18M7 17.5a5 5 0 0 1 10 0M12 5v3M5.6 9.6l2 1.6M18.4 9.6l-2 1.6M7.5 21h9"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5 7 7M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5"/></symbol>
+      <symbol id="i-twilight" viewBox="0 0 24 24"><path d="M3 15.5h18M7.5 19h9M8 15.5a4 4 0 0 1 8 0M17.5 4v3.2M15.9 5.6h3.2M7 7.4v1.8M6.1 8.3h1.8"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21.2s-6.6-5.7-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 5.5-6.6 11.2-6.6 11.2z"/><circle cx="12" cy="10" r="2.4"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6 9 4.5zM9 4.5v13M15 6.6v13"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3.5 3.5l17 17M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.4 3.2M6.6 6.6A15.6 15.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.6 0 3.1-.4 4.4-1.1M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="m11 4-5 4H3v8h3l5 4V4ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></symbol>
+      <symbol id="i-sound-off" viewBox="0 0 24 24"><path d="m11 4-5 4H3v8h3l5 4V4ZM16 9l6 6M22 9l-6 6"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M14.5 6.5 9 12l5.5 5.5"/></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><rect x="2.8" y="6.5" width="12.4" height="11" rx="2.4"/><path d="m15.2 10.4 6-3.4v10l-6-3.4"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5.5 12h13"/></symbol>
+      <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.4"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><path d="M12 2.5v3.1M12 18.4v3.1M2.5 12h3.1M18.4 12h3.1"/></symbol>
+      <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m20 20-4.6-4.6"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"/></symbol>
+      <symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14M10 12h10M16.5 8.5 20 12l-3.5 3.5"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM18.5 11a6.5 6.5 0 0 1-13 0M12 17.5V21"/></symbol>
+      <symbol id="i-hang-up" viewBox="0 0 24 24"><path d="M3 14.5c5-4.5 13-4.5 18 0l-2.2 2.6-3.3-1.4v-2.6c-2.3-.8-4.7-.8-7 0v2.6l-3.3 1.4Z"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- Loading Screen -->
+  <div id="loading-overlay" class="is-pending">
+    <div class="loader">
+      <span class="mta-bullet loader-bullet" aria-hidden="true">NY</span>
+      <div class="loader-title" data-t="name"></div>
+      <div id="loading-bar" class="loader-steps" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="loader-step" data-stage="data"><span class="loader-track"><span class="loader-fill"></span></span><span class="loader-step-label" data-t="loading.step.data"></span></div>
+        <div class="loader-step" data-stage="build"><span class="loader-track"><span class="loader-fill"></span></span><span class="loader-step-label" data-t="loading.step.build"></span></div>
+        <div class="loader-step" data-stage="compile"><span class="loader-track"><span class="loader-fill"></span></span><span class="loader-step-label" data-t="loading.step.compile"></span></div>
+      </div>
+      <div id="loading-status" class="loader-status" role="status"><span id="loading-stage"></span><span id="loading-percent"></span></div>
+      <p class="loader-tip"><span class="loader-tip-label" data-t="loading.tip"></span><span id="loading-tip"></span></p>
+    </div>
+  </div>
+
+  <!-- 3D viewport -->
+  <main id="canvas-container" data-t-aria="view"></main>
+
+  <!-- Top-Left: Brand -->
+  <header class="hud hud-top-left">
+    <div class="panel brand">
+      <span class="mta-bullet" aria-hidden="true">NY</span>
+      <div class="brand-titles">
+        <div class="brand-heading">
+          <h1 data-t="name"></h1>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Top-Right Toolbar: Time of Day, Teleport, Map & Clean View -->
+  <div class="hud hud-top-right">
+    <div id="hud-toolbar" class="panel toolbar">
+      <div class="time-switch" role="group" data-t-aria="time.group">
+        <button id="time-golden" class="time-btn active" data-time="golden" type="button" data-t-title="time.golden">
+          <svg class="icon" aria-hidden="true"><use href="#i-golden"/></svg><span class="seg-label" data-t="time.golden"></span>
+        </button>
+        <button id="time-midday" class="time-btn" data-time="midday" type="button" data-t-title="time.midday">
+          <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span class="seg-label" data-t="time.midday"></span>
+        </button>
+        <button id="time-twilight" class="time-btn" data-time="twilight" type="button" data-t-title="time.twilight">
+          <svg class="icon" aria-hidden="true"><use href="#i-twilight"/></svg><span class="seg-label" data-t="time.twilight"></span>
+        </button>
+        <button id="time-midnight" class="time-btn" data-time="midnight" type="button" data-t-title="time.midnight">
+          <svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span class="seg-label" data-t="time.midnight"></span>
+        </button>
+      </div>
+      <span class="toolbar-divider" aria-hidden="true"></span>
+      <button id="btn-teleport" class="tool-btn" type="button" popovertarget="teleport-popover" data-t-title="toolbar.teleportHint">
+        <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label" data-t="toolbar.teleport"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+      </button>
+      <button id="btn-open-map" class="tool-btn" type="button" data-t-title="toolbar.mapHint" data-t-key="M">
+        <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label" data-t="toolbar.map"></span><kbd>M</kbd>
+      </button>
+      <button id="btn-quality" class="tool-btn icon-only" type="button" popovertarget="quality-popover" data-t-title="toolbar.graphics" data-t-aria="toolbar.graphics">
+        <svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>
+      </button>
+      <span class="toolbar-divider" aria-hidden="true"></span>
+      <button id="btn-sound" class="tool-btn icon-only" type="button" aria-pressed="true">
+        <svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg>
+      </button>
+      <button id="btn-toggle-hud" class="tool-btn icon-only" type="button" aria-pressed="false">
+        <svg class="icon icon-hide" aria-hidden="true"><use href="#i-eye"/></svg><svg class="icon icon-show" aria-hidden="true"><use href="#i-eye-off"/></svg>
+      </button>
+      <button id="btn-menu" class="tool-btn icon-only" type="button" aria-haspopup="dialog" data-t-aria="toolbar.menu">
+        <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Teleport Destinations (native popover: light-dismiss & Esc) -->
+  <div id="teleport-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" data-t-aria="toolbar.teleportHint">
+    <div class="pop-title" data-t="teleport.title"></div>
+    <button id="tp-empire" class="pop-item tp-btn" data-teleport="empire" type="button"><span class="pop-name">Empire State Building</span><span class="pop-sub">5th Ave · Midtown</span></button>
+    <button id="tp-timessq" class="pop-item tp-btn" data-teleport="timessq" type="button"><span class="pop-name">Times Square</span><span class="pop-sub">7th Ave · Theater District</span></button>
+    <button id="tp-chrysler" class="pop-item tp-btn" data-teleport="chrysler" type="button"><span class="pop-name">Chrysler Building</span><span class="pop-sub">Lexington Ave · Midtown East</span></button>
+    <button id="tp-grandcentral" class="pop-item tp-btn" data-teleport="grandcentral" type="button"><span class="pop-name">Grand Central Terminal</span><span class="pop-sub">Park Ave · Midtown East</span></button>
+    <button id="tp-bryant" class="pop-item tp-btn" data-teleport="bryant" type="button"><span class="pop-name">Bryant Park</span><span class="pop-sub">6th Ave · Midtown</span></button>
+    <button id="tp-flatiron" class="pop-item tp-btn" data-teleport="flatiron" type="button"><span class="pop-name">Flatiron Building</span><span class="pop-sub">5th Ave · Flatiron District</span></button>
+    <button id="tp-centralpark" class="pop-item tp-btn" data-teleport="centralpark" type="button"><span class="pop-name">Central Park</span><span class="pop-sub">6th Ave · Central Park South</span></button>
+    <button id="tp-owtc" class="pop-item tp-btn" data-teleport="owtc" type="button"><span class="pop-name">One World Trade Center</span><span class="pop-sub">Vesey St · Financial District</span></button>
+  </div>
+
+  <!-- Graphics quality: a change restarts the city at the new level -->
+  <div id="quality-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" data-align="hud-toolbar" data-t-aria="quality.title">
+    <div class="pop-title" data-t="quality.title"></div>
+    <button class="pop-item tp-btn" data-quality="auto" type="button"><span class="pop-name" data-t="quality.auto"></span><span class="pop-sub quality-auto-sub"></span></button>
+    <button class="pop-item tp-btn" data-quality="low" type="button"><span class="pop-name" data-t="quality.low"></span><span class="pop-sub" data-t="quality.lowHint"></span></button>
+    <button class="pop-item tp-btn" data-quality="medium" type="button"><span class="pop-name" data-t="quality.medium"></span><span class="pop-sub" data-t="quality.mediumHint"></span></button>
+    <button class="pop-item tp-btn" data-quality="high" type="button"><span class="pop-name" data-t="quality.high"></span><span class="pop-sub" data-t="quality.highHint"></span></button>
+    <button class="pop-item tp-btn" data-quality="ultra" type="button"><span class="pop-name" data-t="quality.ultra"></span><span class="pop-sub" data-t="quality.ultraHint"></span></button>
+  </div>
+
+  <!-- Bottom-Left: Street-Name Signs & Live GPS Radar Minimap -->
+  <div class="hud hud-bottom-left">
+    <div id="hud-location" class="location" aria-live="off"></div>
+    <aside id="minimap-card" class="panel radar" data-t-aria="minimap" data-t-title="minimap" data-t-key="M">
+      <canvas id="minimap-canvas"></canvas>
+      <span class="radar-north" aria-hidden="true">N</span>
+      <kbd class="radar-key">M</kbd>
+    </aside>
+  </div>
+
+  <!-- Bottom-Center: Third-Person Mode Switcher & Controls Guide -->
+  <footer class="hud hud-bottom-center">
+    <div id="hud-controls-hint" class="controls-hint"></div>
+    <nav id="mode-switch" class="panel mode-switch" data-t-aria="modes.group">
+      <span class="mode-indicator" aria-hidden="true"></span>
+      <button id="mode-person" class="mode-btn" data-mode="person" type="button" data-t-title="modes.person" data-t-key="1">
+        <svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="mode-label" data-t="modes.person"></span><kbd>1</kbd>
+      </button>
+      <button id="mode-car" class="mode-btn active" data-mode="car" type="button" data-t-title="modes.car" data-t-key="2">
+        <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="mode-label" data-t="modes.car"></span><kbd>2</kbd>
+      </button>
+      <button id="mode-cyclist" class="mode-btn" data-mode="cyclist" type="button" data-t-title="modes.cyclist" data-t-key="3">
+        <svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="mode-label" data-t="modes.cyclist"></span><kbd>3</kbd>
+      </button>
+      <button id="mode-helicopter" class="mode-btn" data-mode="helicopter" type="button" data-t-title="modes.helicopter" data-t-key="4">
+        <svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="mode-label" data-t="modes.helicopter"></span><kbd>4</kbd>
+      </button>
+    </nav>
+  </footer>
+
+  <!-- Bottom-Right: Speed Cluster & Camera Switcher -->
+  <div class="hud hud-bottom-right">
+    <section id="hud-cluster" class="panel cluster" data-t-aria="cluster.label">
+      <div class="gauge">
+        <div class="gauge-top">
+          <span id="hud-active-mode" class="gauge-label"></span>
+          <span class="gauge-alt"><span class="gauge-alt-label" data-t="cluster.altitude"></span> <span id="hud-altitude">0</span> <span data-t="cluster.feet"></span></span>
+        </div>
+        <div class="gauge-speed"><span id="hud-speed">0</span><span class="gauge-unit" data-t="cluster.mph"></span></div>
+        <div class="gauge-meter" aria-hidden="true"><span id="hud-speed-meter"></span></div>
+      </div>
+      <div id="camera-switch" class="camera-switch">
+        <button id="cam-prev" class="icon-btn" type="button" data-t-title="cluster.prevCamera" data-t-aria="cluster.prevCamera">
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg>
+        </button>
+        <button id="cam-menu-btn" class="camera-current" type="button" popovertarget="camera-popover" data-t-title="cluster.allCameras">
+          <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span id="hud-active-camera"></span><kbd>V</kbd>
+        </button>
+        <button id="cam-next" class="icon-btn" type="button" data-t-title="cluster.nextCamera" data-t-key="V" data-t-aria="cluster.nextCamera">
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Touch input stays available in clean view; the map temporarily suspends it. -->
+  <section id="touch-controls" data-t-aria="touch.group" hidden>
+    <div class="touch-movement">
+      <div id="touch-stick" role="group" data-t-aria="touch.stick">
+        <span class="touch-stick-axis" aria-hidden="true"></span>
+        <span id="touch-stick-knob" aria-hidden="true"></span>
+      </div>
+      <span class="touch-caption" data-t="touch.move"></span>
+    </div>
+    <p class="touch-look-hint" data-t="touch.look"></p>
+    <div class="touch-actions" role="group" data-t-aria="touch.actions">
+      <button class="touch-action" data-touch-action="up" type="button" aria-pressed="false" hidden>
+        <span aria-hidden="true">↑</span><span data-touch-label="up"></span>
+      </button>
+      <button class="touch-action" data-touch-action="down" type="button" aria-pressed="false" hidden>
+        <span aria-hidden="true">↓</span><span data-touch-label="down"></span>
+      </button>
+    </div>
+  </section>
+
+  <!-- All Cameras: 3 Follow Cameras + 7 Iconic NYC Vantage Cameras + Auto-Director Drone -->
+  <div id="camera-popover" class="popover" popover data-side="above" data-anchor="hud-cluster" data-align="hud-cluster" data-t-aria="cameras.group">
+    <div class="pop-title" data-t="cameras.follow"></div>
+    <button id="cam-chase" class="pop-item cam-btn active" data-camera="chase" type="button"><span class="pop-name" data-t="cameras.chase"></span><kbd>5</kbd></button>
+    <button id="cam-action" class="pop-item cam-btn" data-camera="action" type="button"><span class="pop-name" data-t="cameras.action"></span><kbd>6</kbd></button>
+    <button id="cam-pov" class="pop-item cam-btn" data-camera="pov" type="button"><span class="pop-name" data-t="cameras.pov"></span><kbd>7</kbd></button>
+    <div class="pop-title" data-t="cameras.scenic"></div>
+    <button id="cam-centralPark" class="pop-item cam-btn" data-camera="centralPark" type="button"><span class="pop-name" data-t="cameras.centralPark"></span></button>
+    <button id="cam-fifthAve" class="pop-item cam-btn" data-camera="fifthAve" type="button"><span class="pop-name" data-t="cameras.fifthAve"></span><kbd>8</kbd></button>
+    <button id="cam-timesSquare" class="pop-item cam-btn" data-camera="timesSquare" type="button"><span class="pop-name" data-t="cameras.timesSquare"></span><kbd>9</kbd></button>
+    <button id="cam-chryslerGCT" class="pop-item cam-btn" data-camera="chryslerGCT" type="button"><span class="pop-name" data-t="cameras.chryslerGCT"></span><kbd>0</kbd></button>
+    <button id="cam-observatory" class="pop-item cam-btn" data-camera="observatory" type="button"><span class="pop-name" data-t="cameras.observatory"></span></button>
+    <button id="cam-bryantPark" class="pop-item cam-btn" data-camera="bryantPark" type="button"><span class="pop-name" data-t="cameras.bryantPark"></span></button>
+    <button id="cam-waterfront" class="pop-item cam-btn" data-camera="waterfront" type="button"><span class="pop-name" data-t="cameras.waterfront"></span></button>
+    <button id="cam-drone" class="pop-item cam-btn" data-camera="drone" type="button"><span class="pop-name" data-t="cameras.drone"></span></button>
+  </div>
+
+  <!-- Full-Screen Interactive New York City Street Map ([M]) -->
+  <section id="fullmap-modal" class="fullmap-modal hidden" role="dialog" aria-modal="true" data-t-aria="map.label">
+    <div id="fullmap-canvas-wrap" class="fullmap-canvas-wrap">
+      <canvas id="fullmap-canvas"></canvas>
+    </div>
+
+    <div class="fullmap-header">
+      <div class="panel fullmap-title">
+        <span class="mta-bullet" aria-hidden="true">NY</span>
+        <div>
+          <h2 data-t="map.title"></h2>
+          <p id="fullmap-player-info" class="fullmap-subtitle"></p>
+        </div>
+      </div>
+      <label class="panel fullmap-search-wrap">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="fullmap-search" class="fullmap-search" type="text" data-t-placeholder="map.searchHint" data-t-aria="map.search" autocomplete="off" spellcheck="false" />
+      </label>
+      <button id="close-fullmap-btn" class="panel tool-btn fullmap-close" type="button" data-t-title="map.closeMap" data-t-key="Esc">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span class="tool-label" data-t="map.close"></span><kbd>Esc</kbd>
+      </button>
+    </div>
+
+    <div class="map-controls">
+      <div class="panel map-compass" data-t-title="map.compass">
+        <svg viewBox="0 0 44 44" aria-hidden="true">
+          <g id="map-compass-needle">
+            <path d="M22 9.5 25.6 22h-7.2z" fill="#f05a4f"/>
+            <path d="M22 34.5 25.6 22h-7.2z" fill="rgba(255,255,255,0.72)"/>
+            <text x="22" y="8" text-anchor="middle">N</text>
+          </g>
+        </svg>
+      </div>
+      <div class="panel map-zoom">
+        <button id="map-zoom-in" class="icon-btn" type="button" data-t-title="map.zoomIn" data-t-aria="map.zoomIn"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <button id="map-zoom-out" class="icon-btn" type="button" data-t-title="map.zoomOut" data-t-aria="map.zoomOut"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      </div>
+      <div class="panel map-zoom">
+        <button id="map-center-player" class="icon-btn" type="button" data-t-title="map.center" data-t-aria="map.center"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button>
+        <button id="map-view-all" class="icon-btn" type="button" data-t-title="map.fit" data-t-aria="map.fit"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+      </div>
+    </div>
+
+    <div class="fullmap-footer">
+      <div class="panel fullmap-status">
+        <span id="fullmap-hover-info"></span>
+      </div>
+    </div>
+
+    <div class="panel fullmap-legend">
+      <span class="legend-item"><span class="legend-swatch player-swatch"></span><span data-t="map.legend.you"></span></span>
+      <span class="legend-item"><span class="legend-swatch landmark-swatch"></span><span data-t="map.legend.landmark"></span></span>
+      <span class="legend-item"><span class="legend-swatch gps-swatch"></span><span data-t="map.legend.route"></span></span>
+      <span class="legend-item"><span class="legend-swatch bridge-swatch"></span><span data-t="map.legend.bridge"></span></span>
+      <span id="fullmap-counts" class="legend-counts"></span>
+    </div>
+  </section>
+
+  <!-- A gamepad connected or lost (main.js shows it for a few seconds) -->
+  <div id="pad-notice" class="panel pad-notice" popover="manual" role="status" aria-live="polite"></div>
+
+  <!-- Start screen (../shared/start-screen.js): every way to play, chosen before anything moves -->
+  <dialog id="start-screen" class="game-menu start-screen" aria-labelledby="start-title">
+    <div class="panel menu-panel">
+      <header class="menu-head">
+        <button class="icon-btn menu-back" type="button" data-start-back hidden data-t-aria="menu.back" data-t-title="menu.back"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+        <h2 id="start-title"></h2>
+      </header>
+      <div class="menu-view" data-start-view="main">
+        <button class="menu-item" type="button" data-start-choose="device"><span class="menu-option-text"><span class="menu-name" data-t="start.device"></span><span class="menu-sub" data-t="start.deviceHint"></span></span></button>
+        <button class="menu-item" type="button" data-start-choose="gamepad" disabled><span class="menu-option-text"><span class="menu-name" data-t="start.gamepad"></span><span id="start-pad-status" class="menu-sub" aria-live="polite"></span></span></button>
+        <button class="menu-item" type="button" data-start-open="phone"><span class="menu-option-text"><span class="menu-name" data-t="start.phone"></span><span class="menu-sub" data-t="start.phoneHint"></span></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        <button class="menu-item" type="button" data-start-together hidden disabled><span class="menu-option-text"><span class="menu-name" data-t="start.together"></span><span id="start-together-status" class="menu-sub"></span></span></button>
+      </div>
+      <div class="menu-view" data-start-view="phone" hidden>
+        <div class="start-phone">
+          <img id="start-phone-qr" class="start-phone-qr" alt="" width="176" height="176" hidden>
+          <p class="start-phone-steps" data-t="start.phoneSteps"></p>
+          <p id="start-phone-code" class="start-phone-code"></p>
+          <p id="start-phone-status" class="menu-sub" aria-live="polite"></p>
+        </div>
+        <button class="menu-item" type="button" data-start-retry hidden><span class="menu-option-text"><span class="menu-name" data-t="start.phoneRetry"></span></span></button>
+        <button class="menu-item" type="button" data-start-choose="phone" disabled><span class="menu-option-text"><span class="menu-name" data-t="start.phonePlay"></span></span></button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Game menu (Esc): the game pauses while it is open -->
+  <dialog id="game-menu" class="game-menu" aria-labelledby="menu-title">
+    <div class="panel menu-panel">
+      <header class="menu-head">
+        <button class="icon-btn menu-back" type="button" data-menu-back hidden data-t-aria="menu.back" data-t-title="menu.back"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+        <h2 id="menu-title"></h2>
+      </header>
+      <div class="menu-view" data-view="main">
+        <button class="menu-item" type="button" data-menu-action="resume"><span class="menu-name" data-t="menu.resume"></span><kbd>Esc</kbd></button>
+        <button class="menu-item" type="button" data-menu-open="graphics"><span class="menu-name" data-t="menu.graphics"></span><span class="menu-value" data-menu-value="graphics"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        <button class="menu-item" type="button" data-menu-open="controls"><span class="menu-name" data-t="menu.controls"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        <button class="menu-item" type="button" data-menu-open="sound"><span class="menu-name" data-t="menu.sound"></span><span class="menu-value" data-menu-value="sound"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        <button class="menu-item" type="button" data-menu-open="mode"><span class="menu-name" data-t="menu.mode"></span><span class="menu-value" data-menu-value="mode"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        <button class="menu-item" type="button" data-call-action="mic" hidden><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span class="menu-name"></span></button>
+        <button class="menu-item" type="button" data-call-action="leave-game" hidden><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span class="menu-name" data-t="menu.callBack"></span></button>
+        <button class="menu-item menu-exit" type="button" data-call-action="leave-call" hidden><svg class="icon" aria-hidden="true"><use href="#i-hang-up"/></svg><span class="menu-name" data-t="menu.callLeave"></span></button>
+        <button class="menu-item menu-exit" type="button" data-menu-action="exit" hidden><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span class="menu-name" data-t="menu.exit"></span></button>
+      </div>
+      <div class="menu-view" data-view="graphics" hidden>
+        <button class="menu-item menu-option" data-quality="auto" type="button"><span class="menu-option-text"><span class="menu-name" data-t="quality.auto"></span><span class="menu-sub quality-auto-sub"></span></span><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-quality="low" type="button"><span class="menu-option-text"><span class="menu-name" data-t="quality.low"></span><span class="menu-sub" data-t="quality.lowHint"></span></span><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-quality="medium" type="button"><span class="menu-option-text"><span class="menu-name" data-t="quality.medium"></span><span class="menu-sub" data-t="quality.mediumHint"></span></span><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-quality="high" type="button"><span class="menu-option-text"><span class="menu-name" data-t="quality.high"></span><span class="menu-sub" data-t="quality.highHint"></span></span><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-quality="ultra" type="button"><span class="menu-option-text"><span class="menu-name" data-t="quality.ultra"></span><span class="menu-sub" data-t="quality.ultraHint"></span></span><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <p class="menu-note" data-t="quality.restart"></p>
+      </div>
+      <div class="menu-view" data-view="controls" hidden>
+        <label class="menu-range"><span class="menu-name" data-t="menu.lookSensitivity"></span><input id="menu-look" type="range" min="25" max="250" step="5" value="100" /><output id="menu-look-value" for="menu-look"></output></label>
+        <div id="menu-controls" class="menu-controls"></div>
+      </div>
+      <div class="menu-view" data-view="sound" hidden>
+        <button id="menu-sound-toggle" class="menu-item menu-option" type="button" role="switch" aria-checked="true"><span class="menu-name" data-t="menu.soundOn"></span><span class="menu-switch" aria-hidden="true"></span></button>
+        <label class="menu-range"><span class="menu-name" data-t="menu.volume"></span><input id="menu-volume" type="range" min="0" max="100" step="5" value="100" /><output id="menu-volume-value" for="menu-volume"></output></label>
+        <p id="menu-sound-unavailable" class="menu-note" data-t="menu.noAudio" hidden></p>
+      </div>
+      <div class="menu-view" data-view="mode" hidden>
+        <button class="menu-item menu-option" data-mode="person" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="menu-name" data-t="modes.person"></span><kbd>1</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-mode="car" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="menu-name" data-t="modes.car"></span><kbd>2</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-mode="cyclist" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="menu-name" data-t="modes.cyclist"></span><kbd>3</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-mode="helicopter" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="menu-name" data-t="modes.helicopter"></span><kbd>4</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+      </div>
+    </div>
+  </dialog>
+
+</body>
+</html>

@@ -1,4 +1,5 @@
 import type { ChatMessageView } from "@/lib/chat/messages";
+import { channelMentions } from "@/components/rich-text/markdown";
 
 /**
  * A message on screen before the server has seen it.
@@ -26,6 +27,7 @@ export function draftMessage(facts: {
      *  about somebody who is not here. */
     readonly authorName: string;
     readonly body: string;
+    readonly createdAt?: string;
 }): ChatMessageView {
     return {
         id: facts.id,
@@ -50,13 +52,17 @@ export function draftMessage(facts: {
         // Nobody blocks themselves, and the menu that would offer it does not
         // appear on your own row.
         blocked: false,
-        // Naming yourself is not being named. The server keeps to the same rule,
-        // so this is what comes back a moment from now as well rather than a
-        // guess that gets corrected on screen.
-        mentionsYou: false,
+        // Naming yourself is not being named, but `@everyone` and `@here` reach
+        // the one who sent them too. The server keeps to the same rule, so this
+        // is what comes back a moment from now as well rather than a guess that
+        // gets corrected on screen. A team is left to the server, which knows
+        // who is on it.
+        mentionsYou: channelMentions(facts.body).size > 0,
         // Resolved by the server on the reload a moment from now. A draft that
         // guessed would draw a card and then replace it with a different one.
         references: [],
+        invites: [],
+        groupInvites: [],
         // Your own words, which your own setting never stands between you and.
         forwardable: true,
         // The server has not looked at any link in it yet. Left as settled
@@ -65,9 +71,51 @@ export function draftMessage(facts: {
         link: null,
         preview: null,
         previewPending: false,
+        flaggedLinks: [],
         // Nothing has happened to it yet, not even leaving. The first tick
         // arrives with the message the reload brings back.
         receipt: null,
-        createdAt: new Date().toISOString()
+        createdAt: facts.createdAt ?? new Date().toISOString()
     };
+}
+
+/**
+ * The drafts the server has not confirmed yet, once `arrived` is on screen.
+ *
+ * A draft is confirmed by the id its send answered with, when that answer is
+ * in. It is also confirmed by its own echo: the live stream tells this screen
+ * about the message the moment the server stores it, which is usually before
+ * the send itself has answered - and when that answer is slow, or never comes,
+ * the draft sat under the real message as "sending" until the conversation was
+ * opened again. So a message by the same author with the same text, not already
+ * claimed by another draft's id, settles the oldest draft waiting for it; two
+ * identical lines sent in a row are two echoes and settle one each.
+ *
+ * Only for `echoes`: messages that are new to this screen, as a live catch-up
+ * brings them. A reloaded page holds older lines too, and an "ok" said five
+ * minutes ago is not the echo of the "ok" being sent now.
+ */
+export function stillPending(
+    pending: readonly ChatMessageView[],
+    arrived: readonly ChatMessageView[],
+    sent: ReadonlyMap<string, string>,
+    echoes: boolean
+): readonly ChatMessageView[] {
+    const known = new Set(sent.values());
+    const claimed = new Set<string>();
+    const kept = pending.filter((draft) => {
+        const real = sent.get(draft.id);
+        if (real) return !arrived.some((message) => message.id === real);
+        const echo = arrived.find(
+            (message) =>
+                !known.has(message.id) &&
+                !claimed.has(message.id) &&
+                message.authorId === draft.authorId &&
+                message.body.trim() === draft.body.trim()
+        );
+        if (!echo || !echoes) return true;
+        claimed.add(echo.id);
+        return false;
+    });
+    return kept.length === pending.length ? pending : kept;
 }

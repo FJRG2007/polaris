@@ -7,7 +7,7 @@
  * person in a way no other screen in Polaris draws one.
  *
  * The dot belongs on the face. It is on the face in the roster, in the header,
- * beside every message; here it had been unpicked into a coloured circle on a
+ * beside every message; here it had been unpicked into a colored circle on a
  * line of its own under the name, so the one screen devoted to somebody was the
  * one screen where you had to learn a second way of being told where they are.
  *
@@ -46,7 +46,8 @@ vi.mock("@/app/(app)/chat/actions", () => ({
             name: "Grace Hopper",
             fullName: "Grace Hopper",
             username: "grace",
-            description: "Compilers."
+            description: "Compilers.",
+            badges: []
         }
     }),
     openDirectAction: async () => ({ id: "d1" }),
@@ -129,9 +130,9 @@ describe("how the person is drawn", () => {
     });
 
     it("does not spell out where they are underneath the face that already says it", async () => {
-        // The dot carries it, in the colour it carries it in everywhere else, and
+        // The dot carries it, in the color it carries it in everywhere else, and
         // a line of the panel saying "Away" underneath is the same fact twice.
-        // It survives where a colour cannot be read - the dot's own label and
+        // It survives where a color cannot be read - the dot's own label and
         // tooltip - and nowhere else, which is what the count below asserts.
         panel();
         await screen.findByText("Grace Hopper");
@@ -142,7 +143,7 @@ describe("how the person is drawn", () => {
     it("draws the band across the top, whether or not they uploaded one", async () => {
         const { container } = panel();
         await screen.findByText("Grace Hopper");
-        // The picture is simply laid over the colour: an account with no banner
+        // The picture is simply laid over the color: an account with no banner
         // is answered with a transparent pixel, so nothing here has to ask which
         // case it is in first.
         const band = container.querySelector<HTMLElement>("img[src='/api/banner/grace']");
@@ -177,14 +178,14 @@ describe("the three dots", () => {
         }
     });
 
-    it("draw the one that shuts somebody out in the colour that means that", async () => {
+    it("draw the one that shuts somebody out in the color that means that", async () => {
         const user = userEvent.setup();
         panel();
         await user.click(
             await screen.findByRole("button", { name: "What you can do about Grace Hopper" })
         );
         const menu = await screen.findByRole("menu");
-        // Through the menu's own danger variant rather than a colour painted on
+        // Through the menu's own danger variant rather than a color painted on
         // the label, so the row highlights in it too - which is what makes it
         // read as heavy with the pointer on it.
         const block = within(menu).getByText("Block").closest("[role='menuitem']");

@@ -8,7 +8,8 @@
  */
 
 import { usePlacesT } from "../use-places-t";
-import { useMemo, type ReactNode } from "react";
+import { blockIcon, conditionIcon } from "./add-block";
+import { useMemo, type ReactNode, useRef } from "react";
 import * as auto from "../../lib/automation-kinds";
 import * as words from "../../lib/automation-words";
 import type { Path } from "@polaris/ui/automation-graph";
@@ -80,6 +81,10 @@ export interface AutomationCanvasProps {
 
 export function AutomationCanvas({ lookup, automationName, ...props }: AutomationCanvasProps) {
     const t = usePlacesT();
+    // Read at the moment a sentence is drawn, so "Triggered by" numbers follow
+    // the triggers without rebuilding the vocabulary on every edit.
+    const triggerIds = useRef<string[]>([]);
+    triggerIds.current = props.definition.triggers.map((trigger) => trigger.id);
     const vocabulary = useMemo<FlowVocabulary<Definition>>(
         () => ({
             labels: canvasLabels(t),
@@ -87,19 +92,23 @@ export function AutomationCanvas({ lookup, automationName, ...props }: Automatio
                 kinds: auto.TRIGGER_KINDS,
                 kindText: (kind) => words.triggerKindText(kind, t),
                 blank: auto.blankTrigger,
-                describe: (trigger) => words.describeTrigger(trigger, lookup, t)
+                describe: (trigger) => words.describeTrigger(trigger, lookup, t),
+                icon: (trigger) => blockIcon("trigger", trigger)
             },
             conditions: {
                 kinds: auto.CONDITION_KINDS,
                 kindText: (kind) => words.conditionKindText(kind, t),
                 blank: auto.blankCondition,
-                describe: (condition) => words.describeCondition(condition, lookup, t)
+                describe: (condition) =>
+                    words.describeCondition(condition, lookup, t, triggerIds.current),
+                icon: (condition) => conditionIcon(condition)
             },
             steps: {
                 kinds: auto.STEP_KINDS,
                 kindText: (kind) => words.stepKindText(kind, t),
                 blank: auto.blankStep,
-                describe: (step) => words.describeStep(step, lookup, automationName, t)
+                describe: (step) => words.describeStep(step, lookup, automationName, t),
+                icon: (step) => blockIcon("step", step)
             },
             limits: {
                 triggers: auto.LIMITS.triggers,

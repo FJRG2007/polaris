@@ -14,9 +14,8 @@ import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useConfirm } from "@/components/confirm-dialog";
 import { SelectionBar } from "./drop-points-view";
-import { useRowSelection } from "./use-row-selection";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Badge, Button, Card, CardBody, Checkbox, cn } from "@polaris/ui";
+import { Badge, Button, Card, CardBody, Checkbox, cn, useRowSelection } from "@polaris/ui";
 import { useDisplayFormat } from "@/components/display-format";
 import { Ban, Check, Copy, Lock, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
 import {
@@ -26,6 +25,7 @@ import {
     revealTextRequestLinkAction,
     revokeTextRequestAction
 } from "./text-request-actions";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface TextDropPointRow {
     id: string;
@@ -118,7 +118,7 @@ export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] 
             });
             return;
         }
-        await navigator.clipboard.writeText(result.url);
+        await writeClipboardText(result.url);
         setCopied(row.id);
         window.setTimeout(() => setCopied(null), 2000);
     }
@@ -206,7 +206,7 @@ export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] 
                 aria-label={t("textList.tableLabel")}
             >
                 <table className="w-full min-w-[32rem] text-sm">
-                    <thead className="bg-surface/60 text-left text-xs text-muted-foreground">
+                    <thead className="bg-surface/60 text-start text-xs text-muted-foreground">
                         <tr>
                             <th className="w-10 px-3 py-2">
                                 <Checkbox

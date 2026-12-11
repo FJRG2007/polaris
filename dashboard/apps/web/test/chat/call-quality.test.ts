@@ -15,7 +15,7 @@
  * The third is the shape of the automatic walk. It asks for the best rung there
  * is and comes down only on evidence - the encoder naming what is holding it
  * back, or the frames plainly not arriving - then climbs again after a run of
- * clean readings, and takes three times as long to climb back into a rung that
+ * clean readings, and takes longer to climb back into a rung that
  * has already failed once. Symmetrical hysteresis is how a call oscillates
  * between two qualities for an hour instead of settling.
  */
@@ -41,6 +41,7 @@ const {
     HEALTHY_TO_RETRY,
     LEVELS,
     SCREEN_LADDER,
+    TROUBLE_TO_DROP,
     cameraConstraints,
     cameraQuality,
     driftAuto,
@@ -137,11 +138,32 @@ describe("what a screen is asked for", () => {
         const want = screenConstraints("max");
         expect(want.width).toBeUndefined();
         expect(want.height).toBeUndefined();
-        expect(want.frameRate).toEqual({ ideal: 30 });
+        expect(want.frameRate).toEqual({ ideal: 60 });
     });
 
-    it("caps the size on every rung below it", () => {
-        for (const level of ["low", "medium", "high"] as const) {
+    it("sends a 4K screen whole and scales a larger one to 4K's worth of pixels in its own shape", () => {
+        // A 7680x2160 super-ultrawide at full size froze the sharer's machine
+        // and reached nobody (BUG-0026).
+        expect(quality.screenFit({ width: 3840, height: 2160 })).toEqual({});
+        expect(quality.screenFit({ width: 5120, height: 1440 })).toEqual({});
+        const fit = quality.screenFit({ width: 7680, height: 2160 });
+        const width = (fit.width as { max: number }).max;
+        const height = (fit.height as { max: number }).max;
+        expect(width * height).toBeLessThanOrEqual(quality.SCREEN_MAX_PIXELS);
+        expect(width * height).toBeGreaterThan(quality.SCREEN_MAX_PIXELS * 0.99);
+        expect(width / height).toBeCloseTo(7680 / 2160, 2);
+    });
+
+    it("keeps an open oversized screen within the bound when the quality changes", () => {
+        // Replacing the open track's constraints with none would put it back
+        // to full size.
+        const want = screenConstraints("max", { width: 5430, height: 1527 }, { width: 7680, height: 2160 });
+        expect(want).toEqual({ ...quality.screenFit({ width: 7680, height: 2160 }), frameRate: { ideal: 60 } });
+        expect(screenConstraints("max", { width: 3840, height: 2160 }, { width: 3840, height: 2160 }).width).toBeUndefined();
+    });
+
+    it("caps the size on every rung below the source", () => {
+        for (const level of ["low", "medium"] as const) {
             expect(screenConstraints(level).width).toEqual({
                 ideal: SCREEN_LADDER.rungs[level].width
             });
@@ -190,7 +212,26 @@ describe("the ladders themselves", () => {
         // the best there is and listen for a complaint, rather than settling for
         // the middle and never finding out what the line could have carried.
         expect(CAMERA_LADDER.ceiling).toBe("max");
-        expect(SCREEN_LADDER.ceiling).toBe("max");
+    });
+
+    it("opens a shared screen at its own size at 30 fps, with 60 fps still on offer", () => {
+        // BUG-0332: a 1080p ceiling sent every larger monitor's text scaled down.
+        // BUG-0161: the cost was the frame rate and the encoder count, so sixty
+        // frames stays a choice rather than where automatic starts.
+        expect(SCREEN_LADDER.ceiling).toBe("high");
+        expect(SCREEN_LADDER.rungs.high.width).toBeUndefined();
+        expect(SCREEN_LADDER.rungs.high.height).toBeUndefined();
+        expect(SCREEN_LADDER.rungs.high.frameRate).toBe(30);
+        expect(SCREEN_LADDER.rungs.high.detailKey).toBe("callQuality.fullSize30");
+        expect(SCREEN_LADDER.rungs.max.frameRate).toBe(60);
+        expect(startAuto(SCREEN_LADDER).level).toBe("high");
+        // Names no size, so the capture is the display's own...
+        expect(screenConstraints("high")).toEqual({ frameRate: { ideal: 30 } });
+        // ...kept within 4K's worth of pixels once the display is known.
+        expect(screenConstraints("high", null, { width: 7680, height: 2160 }).width).toEqual({ max: 5430 });
+        // Coming down a rung is 1080p, never a softer picture at the same size.
+        expect(SCREEN_LADDER.rungs.medium).toMatchObject({ width: 1920, height: 1080 });
+        expect(quality.SCREEN_MOTION_LADDER.rungs.medium).toMatchObject({ width: 1920, frameRate: 30 });
     });
 });
 
@@ -202,12 +243,203 @@ describe("which rung is in force", () => {
     it("is the connection's answer under automatic", () => {
         expect(levelOf("auto", "medium")).toBe("medium");
     });
+
+    // The data saver used to clamp every call to the middle rung, which is how a
+    // sharer on a backup line with room to spare could not raise a page of text
+    // above 1080p at 15 fps however far they moved the bar.
+    it("is never clamped by the data saver - a picked rung is what is sent", () => {
+        expect(levelOf("max", "low")).toBe("max");
+        expect(levelOf("auto", "max")).toBe("max");
+    });
+});
+
+describe("the automatic walk on a backup line (data saver)", () => {
+    const screen = () => startAuto(SCREEN_LADDER);
+    const calm = { connection: "excellent", limitation: "none" } as const;
+
+    it("stays at the top while the line has room", () => {
+        let state = screen();
+        for (let read = 0; read < 20; read += 1) {
+            state = driftAuto(
+                state,
+                { ...calm, rtt: 0.05, available: 30_000_000 },
+                SCREEN_LADDER,
+                true
+            );
+        }
+        expect(state.level).toBe("high");
+    });
+
+    it("comes down when the line starts to queue, and only then", () => {
+        const queued = { ...calm, rtt: quality.SAVER_QUEUED_RTT_S };
+        // Sustained, as any trouble has to be before it costs a rung.
+        const walk = (saver: boolean) => {
+            let state = screen();
+            // A queueing line weighs one, as a poor one does.
+            for (let reading = 0; reading < TROUBLE_TO_DROP; reading += 1)
+                state = driftAuto(state, queued, SCREEN_LADDER, saver);
+            return state.level;
+        };
+        expect(walk(true)).toBe("medium");
+        // The same round trip without the saver is a far line, not a full one.
+        expect(walk(false)).toBe("high");
+    });
+
+    it("climbs back only once the estimate says the bigger rung fits", () => {
+        const low = { level: "medium" as const, healthy: HEALTHY_TO_CLIMB - 1 };
+        const thin = { ...calm, available: SCREEN_LADDER.rungs.high.maxBitrate * 0.3 };
+        expect(driftAuto(low, thin, SCREEN_LADDER, true).level).toBe("medium");
+        const wide = { ...calm, available: SCREEN_LADDER.rungs.high.maxBitrate };
+        expect(driftAuto(low, wide, SCREEN_LADDER, true).level).toBe("high");
+        // No estimate is no evidence, and no evidence is not a cap.
+        expect(driftAuto(low, calm, SCREEN_LADDER, true).level).toBe("high");
+        // Without the saver the estimate is not consulted at all.
+        expect(driftAuto(low, thin, SCREEN_LADDER, false).level).toBe("high");
+    });
+});
+
+describe("how a shared screen is tuned", () => {
+    it("hints by framerate but always keeps its size, giving up frames instead", () => {
+        // BUG-0036: a motion share gave up size first and reached a viewer at 540p.
+        expect(quality.screenTuning("max", false)).toEqual({
+            hint: "motion",
+            preference: "maintain-resolution"
+        });
+        expect(quality.screenTuning("medium", false)).toEqual({
+            hint: "detail",
+            preference: "maintain-resolution"
+        });
+    });
+
+    it("is held sharp once auto has brought it down", () => {
+        expect(quality.screenTuning("high", true)).toEqual({
+            hint: "detail",
+            preference: "maintain-resolution"
+        });
+    });
+});
+
+describe("a shared game that freezes", () => {
+    // Counts in the shape of a real sender's report: one capture, two copies.
+    const report = (captured: number, top: number, small: number, topActive = true) => [
+        { id: "MS1", type: "media-source", kind: "video", frames: captured },
+        { id: "OT1", type: "outbound-rtp", kind: "video", framesEncoded: top, frameWidth: 2560, active: topActive },
+        { id: "OT2", type: "outbound-rtp", kind: "video", framesEncoded: small, frameWidth: 1280 },
+        { id: "OA1", type: "outbound-rtp", kind: "audio" }
+    ];
+
+    it("is tuned for motion once seen moving: frames kept, size given up", () => {
+        // BUG-0161: held at full size, a game was sent at 1.9 fps from 60.
+        expect(quality.screenTuning("max", false, true)).toEqual({
+            hint: "motion",
+            preference: "maintain-framerate"
+        });
+        expect(quality.screenTuning("high", true, true).preference).toBe("maintain-framerate");
+    });
+
+    it("reads the captured frames and the copies being sent", () => {
+        const frames = quality.screenFramesFrom(report(600, 20, 150, false), 1_000);
+        expect(frames?.captured).toBe(600);
+        expect([...(frames?.encoded.keys() ?? [])]).toEqual(["OT2"]);
+        expect(quality.screenFramesFrom([{ type: "outbound-rtp", id: "x", framesEncoded: 1 }], 0)).toBeNull();
+        expect(quality.screenFramesFrom(undefined, 0)).toBeNull();
+    });
+
+    it("calls a share starved when its largest copy encodes a sliver of what is captured", () => {
+        // Measured in headless Chrome: a high-motion 1440p60 source at 12 Mbps.
+        const before = quality.screenFramesFrom(report(0, 0, 0), 0);
+        const game = quality.screenFramesFrom(report(120, 4, 30), 2_000);
+        expect(quality.screenStarved(before, game)).toBe(true);
+    });
+
+    it("leaves a still page alone, however few frames it sends", () => {
+        const before = quality.screenFramesFrom(report(0, 0, 0), 0);
+        // A page of text at full size encoded 0.69 of its frames under load.
+        expect(quality.screenStarved(before, quality.screenFramesFrom(report(120, 83, 30), 2_000))).toBe(false);
+        // Nothing moving: next to nothing captured, so nothing to judge.
+        expect(quality.screenStarved(before, quality.screenFramesFrom(report(8, 0, 0), 2_000))).toBe(false);
+    });
+
+    it("needs two readings a second apart, and judges only copies seen in both", () => {
+        const before = quality.screenFramesFrom(report(0, 0, 0), 0);
+        expect(quality.screenStarved(null, before)).toBe(false);
+        expect(quality.screenStarved(before, quality.screenFramesFrom(report(30, 0, 0), 500))).toBe(false);
+        const renamed = quality.screenFramesFrom(
+            [
+                { id: "MS1", type: "media-source", kind: "video", frames: 120 },
+                { id: "OT9", type: "outbound-rtp", kind: "video", framesEncoded: 0, frameWidth: 2560 }
+            ],
+            2_000
+        );
+        expect(quality.screenStarved(before, renamed)).toBe(false);
+    });
+});
+
+describe("what the transport says about the uplink", () => {
+    it("reads the pair the transport names", () => {
+        const uplink = quality.uplinkFrom([
+            { type: "transport", selectedCandidatePairId: "b" },
+            {
+                type: "candidate-pair",
+                id: "a",
+                nominated: true,
+                state: "succeeded",
+                currentRoundTripTime: 1
+            },
+            {
+                type: "candidate-pair",
+                id: "b",
+                currentRoundTripTime: 0.04,
+                availableOutgoingBitrate: 8e6
+            }
+        ]);
+        expect(uplink).toEqual({ rtt: 0.04, available: 8e6 });
+    });
+
+    it("falls back to a nominated pair that succeeded", () => {
+        expect(
+            quality.uplinkFrom([
+                {
+                    type: "candidate-pair",
+                    id: "a",
+                    nominated: true,
+                    state: "succeeded",
+                    currentRoundTripTime: 0.1
+                }
+            ])
+        ).toEqual({ rtt: 0.1 });
+    });
+
+    it("says nothing when there is no pair, or no report", () => {
+        expect(quality.uplinkFrom([{ type: "outbound-rtp" }])).toEqual({});
+        expect(quality.uplinkFrom(undefined)).toEqual({});
+    });
+
+    it("rides along on the sender's reading", () => {
+        expect(senderHealthFrom([], "good", false, { rtt: 0.2 })).toEqual({
+            connection: "good",
+            rtt: 0.2
+        });
+    });
 });
 
 describe("the automatic walk", () => {
     const camera = () => startAuto(CAMERA_LADDER);
     /** A reading with nothing wrong in it. */
     const clean = { connection: "excellent", limitation: "none", fps: 30 };
+    /** The same reading, as many times in a row as it takes to drop a rung. */
+    const sustained = (
+        state: ReturnType<typeof startAuto>,
+        health: Parameters<typeof driftAuto>[1],
+        ladder = CAMERA_LADDER
+    ) => {
+        let after = state;
+        const trouble = quality.troubleOf(health, ladder, after.level, false) ?? "line";
+        const readings = Math.ceil(TROUBLE_TO_DROP / quality.troubleWeight(health, trouble));
+        for (let reading = 0; reading < readings; reading += 1)
+            after = driftAuto(after, health, ladder);
+        return after;
+    };
 
     it("starts at the very top", () => {
         // Greedy on purpose. A line is presumed fine until it says otherwise -
@@ -216,43 +448,44 @@ describe("the automatic walk", () => {
         expect(camera().level).toBe("max");
     });
 
-    it("drops a rung on the first poor reading", () => {
-        expect(driftAuto(camera(), { connection: "poor" }, CAMERA_LADDER).level).toBe("high");
+    it("stays at the top through one bad reading, and drops once it is sustained", () => {
+        // A single wobble is not a call that lags. A poor line for a minute and
+        // a half in a row is (BUG-0264).
+        let state = camera();
+        for (let reading = 1; reading < TROUBLE_TO_DROP; reading += 1) {
+            state = driftAuto(state, { connection: "poor" }, CAMERA_LADDER);
+            expect(state.level).toBe("max");
+        }
+        expect(sustained(camera(), { connection: "poor" }).level).toBe("high");
     });
 
     it("treats a lost connection the same way", () => {
-        expect(driftAuto(camera(), { connection: "lost" }, CAMERA_LADDER).level).toBe("high");
+        expect(sustained(camera(), { connection: "lost" }).level).toBe("high");
     });
 
-    it("drops when the encoder says the line cannot carry it", () => {
-        // The reading that makes greed safe: the encoder naming what is holding
-        // it back, while it is happening, rather than packets going missing
-        // afterwards.
-        const after = driftAuto(
-            camera(),
-            { connection: "excellent", limitation: "bandwidth", fps: 30 },
-            CAMERA_LADDER
-        );
-        expect(after.level).toBe("high");
+    it("keeps a shared screen at its opening rung while the line is still being measured", () => {
+        // The encoder says it is short of bandwidth for the first seconds of
+        // every call. Read as trouble, it walked every shared screen down to
+        // 720p at five frames a second before the line had been measured.
+        let state = startAuto(SCREEN_LADDER);
+        for (let reading = 0; reading < 8; reading += 1)
+            state = driftAuto(
+                state,
+                { connection: "excellent", limitation: "bandwidth" },
+                SCREEN_LADDER
+            );
+        expect(state.level).toBe("high");
     });
 
     it("drops when the encoder says the machine cannot encode it", () => {
-        const after = driftAuto(
-            camera(),
-            { connection: "excellent", limitation: "cpu", fps: 30 },
-            CAMERA_LADDER
-        );
+        const after = sustained(camera(), { connection: "excellent", limitation: "cpu", fps: 30 });
         expect(after.level).toBe("high");
     });
 
     it("drops when the frames stop arriving, whatever anything else claims", () => {
         // The freeze somebody actually notices. Half of what the rung asked for
         // is far enough down that a camera in a dim room does not trip it.
-        const after = driftAuto(
-            camera(),
-            { connection: "excellent", limitation: "none", fps: 8 },
-            CAMERA_LADDER
-        );
+        const after = sustained(camera(), { connection: "excellent", limitation: "none", fps: 8 });
         expect(after.level).toBe("high");
     });
 
@@ -265,7 +498,7 @@ describe("the automatic walk", () => {
             { connection: "excellent", limitation: "none" },
             SCREEN_LADDER
         );
-        expect(after.level).toBe("max");
+        expect(after.level).toBe("high");
     });
 
     it("will not drop below the floor, however bad it gets", () => {
@@ -279,11 +512,7 @@ describe("the automatic walk", () => {
     it("blames nothing when it is already at the floor", () => {
         // Otherwise the bottom rung is marked as the one that failed, and
         // climbing out of a bad patch takes three times as long as it should.
-        const after = driftAuto(
-            { level: CAMERA_LADDER.floor, healthy: 0 },
-            { connection: "poor" },
-            CAMERA_LADDER
-        );
+        const after = sustained({ level: CAMERA_LADDER.floor, healthy: 0 }, { connection: "poor" });
         expect(after.blocked).toBeUndefined();
     });
 
@@ -333,11 +562,7 @@ describe("the automatic walk", () => {
         // Without this the greedy default is a metronome: a machine that cannot
         // encode 1080p cannot encode it a minute later either, and the call
         // rediscovers that every minute for as long as it lasts.
-        let state = driftAuto(
-            camera(),
-            { connection: "excellent", limitation: "cpu" },
-            CAMERA_LADDER
-        );
+        let state = sustained(camera(), { connection: "excellent", limitation: "cpu" });
         expect(state.level).toBe("high");
         expect(state.blocked).toBe("max");
         for (let reading = 1; reading < HEALTHY_TO_RETRY; reading += 1) {
@@ -362,12 +587,8 @@ describe("the automatic walk", () => {
         // fails, 720p fails, and then 720p is ordinary ground again - so the
         // call climbed into it every minute, failed, and came back, for as long
         // as it lasted. What is remembered is the lowest rung that failed.
-        let state = driftAuto(
-            camera(),
-            { connection: "excellent", limitation: "cpu" },
-            CAMERA_LADDER
-        );
-        state = driftAuto(state, { connection: "excellent", limitation: "cpu" }, CAMERA_LADDER);
+        let state = sustained(camera(), { connection: "excellent", limitation: "cpu" });
+        state = sustained(state, { connection: "excellent", limitation: "cpu" });
         expect(state.level).toBe("medium");
         expect(state.blocked).toBe("high");
         for (let reading = 1; reading < HEALTHY_TO_RETRY; reading += 1) {
@@ -394,13 +615,24 @@ describe("the automatic walk", () => {
         expect(state.level).toBe("max");
     });
 
-    it("does not oscillate between two rungs on an alternating line", () => {
-        // One bad reading costs a rung; one good one buys nothing. A line that
-        // flickers therefore settles at the bottom rather than changing the
-        // picture every fifteen seconds, which is the thing people notice.
+    it("holds its rung on a line that is poor half the time (BUG-0264)", () => {
+        // A poor reading weighs one and a good one takes one away, so a line
+        // that flickers never adds up to a drop. The browser's bandwidth
+        // estimate already spends fewer bits on such a line, and the server
+        // sends each viewer the layer that viewer can take; moving the
+        // publisher's rung would soften the picture for everybody.
         let state = camera();
-        for (let round = 0; round < 8; round += 1) {
+        for (let round = 0; round < 24; round += 1) {
             state = driftAuto(state, { connection: "poor" }, CAMERA_LADDER);
+            state = driftAuto(state, clean, CAMERA_LADDER);
+        }
+        expect(state.level).toBe("max");
+    });
+
+    it("still comes down on a processor that cannot keep up half the time", () => {
+        let state = camera();
+        for (let round = 0; round < 24; round += 1) {
+            state = driftAuto(state, { connection: "excellent", limitation: "cpu" }, CAMERA_LADDER);
             state = driftAuto(state, clean, CAMERA_LADDER);
         }
         expect(state.level).toBe(CAMERA_LADDER.floor);
@@ -455,6 +687,14 @@ describe("reading one encoder's own stats", () => {
         );
         expect(health.fps).toBeUndefined();
     });
+
+    it("reads a strained machine as the processor running out, whatever the encoder says (BUG-0161)", () => {
+        const stats = [{ frameHeight: 1440, framesPerSecond: 60, qualityLimitationReason: "none" }];
+        expect(senderHealthFrom(stats, "excellent", false, {}, true).limitation).toBe("cpu");
+        expect(senderHealthFrom(stats, "excellent", false, {}, false).limitation).toBe("none");
+        // No stats is still no evidence: strain alone does not invent a reading.
+        expect(senderHealthFrom([], "excellent", false, {}, true)).toEqual({ connection: "excellent" });
+    });
 });
 
 describe("stepping by hand", () => {
@@ -465,5 +705,118 @@ describe("stepping by hand", () => {
 
     it("has nowhere left to go from the top", () => {
         expect(shift(CAMERA_LADDER, "max", 1)).toBe("max");
+    });
+});
+
+describe("the smaller copies of a shared screen", () => {
+    it("falls back from 1080p to 720p, never to the client's 960x540", () => {
+        expect(quality.screenLayers({ width: 1920, height: 1080 })).toEqual([
+            { width: 1280, height: 720, maxBitrate: 1_500_000, maxFramerate: 15 }
+        ]);
+    });
+
+    it("adds only the 720p copy, even under a 4K source: one extra encoder at most (BUG-0161)", () => {
+        const layers = quality.screenLayers({ width: 3840, height: 2160 });
+        expect(layers.map((one) => [one.width, one.height, one.maxFramerate])).toEqual([[1280, 720, 15]]);
+    });
+
+    it("keeps an ultrawide's own shape and scales its allowance by its pixels", () => {
+        const [first] = quality.screenLayers({ width: 3440, height: 1440 });
+        expect(first.height).toBe(720);
+        expect(first.width).toBe(1720);
+        expect(first.maxBitrate).toBeGreaterThan(1_500_000);
+    });
+
+    it("never adds a copy as big as the source, and nothing for a small or unknown one", () => {
+        expect(quality.screenLayers({ width: 1600, height: 1200 }).every((one) => one.height < 1200)).toBe(true);
+        expect(quality.screenLayers({ width: 1280, height: 720 })).toEqual([]);
+        expect(quality.screenLayers({})).toEqual([]);
+        expect(quality.screenLayers(null)).toEqual([]);
+    });
+});
+
+describe("a shared game on automatic (BUG-0264)", () => {
+    const busy = { connection: "excellent", limitation: "cpu" };
+    const lossy = { connection: "poor", limitation: "none" };
+    const calm = { connection: "excellent", limitation: "none" };
+    const walk = (
+        state: ReturnType<typeof startAuto>,
+        health: Parameters<typeof driftAuto>[1],
+        ladder: Parameters<typeof driftAuto>[2],
+        readings: number
+    ) => {
+        let after = state;
+        for (let reading = 0; reading < readings; reading += 1)
+            after = driftAuto(after, health, ladder, false);
+        return after;
+    };
+
+    it("never walks a share to 5 fps for a busy processor alone", () => {
+        // The game itself keeps the machine busy for the whole call. Read as
+        // the encoder failing, it walked the share from 1080p30 to 720p at five
+        // frames a second, where the frames-encoded watch no longer runs - so
+        // the game was never recognized and stayed there.
+        const state = walk(startAuto(SCREEN_LADDER), busy, SCREEN_LADDER, 40);
+        expect(state.level).toBe("medium");
+        expect(quality.screenRung(state.level).frameRate).toBeGreaterThanOrEqual(15);
+    });
+
+    it("still lets a bad line take a still page down to the bottom rung", () => {
+        const state = walk(startAuto(SCREEN_LADDER), lossy, SCREEN_LADDER, 40);
+        expect(state.level).toBe("low");
+    });
+
+    it("does not drop on a single poor reading, and drops one rung at a time", () => {
+        const once = driftAuto(startAuto(SCREEN_LADDER), lossy, SCREEN_LADDER, false);
+        expect(once.level).toBe("high");
+        const dropped = walk(startAuto(SCREEN_LADDER), lossy, SCREEN_LADDER, TROUBLE_TO_DROP);
+        expect(dropped.level).toBe("medium");
+    });
+
+    it("keeps the frame rate on every rung of the moving ladder and gives up size", () => {
+        const ladder = quality.SCREEN_MOTION_LADDER;
+        for (const level of LEVELS) expect(ladder.rungs[level].frameRate).toBeGreaterThanOrEqual(30);
+        expect(ladder.rungs.low.width).toBeLessThan(ladder.rungs.medium.width ?? 0);
+        expect(ladder.rungs.high).toEqual(SCREEN_LADDER.rungs.high);
+        expect(quality.screenLadder(true)).toBe(ladder);
+        expect(quality.screenLadder(false)).toBe(SCREEN_LADDER);
+        // Stepped all the way down, a moving share is smaller, not choppier.
+        const state = walk(startAuto(ladder), lossy, ladder, 40);
+        expect(state.level).toBe("low");
+        expect(quality.screenRung(state.level, true).frameRate).toBe(30);
+        expect(quality.screenEncoding(state.level, true)).toEqual({ maxBitrate: 2_000_000, maxFramerate: 30 });
+        expect(screenConstraints(state.level, null, null, true).frameRate).toEqual({ ideal: 30 });
+        expect(quality.screenTuning(state.level, true, true).preference).toBe("maintain-framerate");
+    });
+
+    it("keeps a document sharp and a moving share smooth", () => {
+        expect(quality.screenTuning("medium", true).preference).toBe("maintain-resolution");
+        expect(quality.screenTuning("medium", true, true)).toEqual({
+            hint: "motion",
+            preference: "maintain-framerate"
+        });
+    });
+
+    it("tells a line from the processor", () => {
+        expect(quality.troubleOf(lossy, SCREEN_LADDER, "high", false)).toBe("line");
+        expect(quality.troubleOf({ connection: "lost" }, SCREEN_LADDER, "high", false)).toBe("line");
+        expect(quality.troubleOf({ ...calm, rtt: 0.5 }, SCREEN_LADDER, "high", true)).toBe("line");
+        expect(quality.troubleOf(busy, SCREEN_LADDER, "high", false)).toBe("encoder");
+        expect(quality.troubleOf({ ...calm, limitation: "bandwidth" }, SCREEN_LADDER, "high", false)).toBe(
+            undefined
+        );
+    });
+
+    it("climbs back into a rung the line failed at faster than one the processor failed at", () => {
+        const byLine = walk(startAuto(SCREEN_LADDER), lossy, SCREEN_LADDER, TROUBLE_TO_DROP);
+        expect(byLine).toMatchObject({ level: "medium", blocked: "high", blockedBy: "line" });
+        expect(walk(byLine, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE).level).toBe("high");
+        expect(walk(byLine, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE - 1).level).toBe("medium");
+
+        const byCpu = walk(startAuto(SCREEN_LADDER), busy, SCREEN_LADDER, TROUBLE_TO_DROP / 2);
+        expect(byCpu).toMatchObject({ level: "medium", blocked: "high", blockedBy: "encoder" });
+        expect(walk(byCpu, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE).level).toBe("medium");
+        expect(walk(byCpu, calm, SCREEN_LADDER, HEALTHY_TO_RETRY).level).toBe("high");
+        expect(quality.HEALTHY_TO_RETRY_LINE).toBeLessThan(HEALTHY_TO_RETRY);
     });
 });

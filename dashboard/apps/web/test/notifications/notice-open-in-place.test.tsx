@@ -1,0 +1,208 @@
+// @vitest-environment jsdom
+
+/**
+ * Pressing a notification opens it where it is.
+ *
+ * The complaint was that a press followed the link and showed nothing of what
+ * the notice said. Now the press unfolds the row - the whole message, the facts
+ * its producer recorded, when it came - marks it read, and an explicit "Open ..."
+ * goes to the exact record. A row written before details existed still opens.
+ */
+
+import { MessagesWrapper, withMessages } from "../setup/i18n";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { NotificationView } from "@/lib/notification-service";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+
+const markRead = vi.fn();
+const remove = vi.fn();
+let items: NotificationView[] = [];
+
+vi.mock("@/components/notifications/notifications-provider", () => ({
+    useNotificationFeed: () => ({
+        items,
+        unread: items.filter((row) => !row.read).length,
+        markRead,
+        markAllRead: vi.fn(),
+        remove,
+        clearAll: vi.fn(),
+        markManyRead: vi.fn(),
+        removeMany: vi.fn(),
+        holdRead: vi.fn()
+    })
+}));
+vi.mock("@/app/(app)/account/notifications/actions", () => ({
+    loadNotificationHistoryAction: async () => ({ items: [], cursor: null })
+}));
+vi.mock("@/components/use-phone", () => ({ usePhone: () => false }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+const { NotificationsView } = await import("@/app/(app)/account/notifications/notifications-view");
+const { NotificationBell } = await import("@/components/notification-bell");
+
+function row(overrides: Partial<NotificationView>): NotificationView {
+    return {
+        id: "n-fixture",
+        type: "games.xray",
+        title: "Suspicious mining on Fixture Server",
+        body: "Player FixturePlayer mined 40 diamonds in 3 minutes.\nCheck the replay before banning.",
+        href: "/game-servers/install-fixture/security",
+        level: "warning",
+        audience: "you",
+        audienceLabel: null,
+        actionRequired: true,
+        read: false,
+        createdAt: "2026-11-30T10:00:00.000Z",
+        repeatCount: 1,
+        about: null,
+        details: [
+            { key: "player", value: "FixturePlayer" },
+            { key: "address", value: "play.fixture.test" }
+        ],
+        ...overrides
+    };
+}
+
+afterEach(() => {
+    cleanup();
+    markRead.mockReset();
+    remove.mockReset();
+    window.history.replaceState(null, "", "/");
+});
+
+describe("the notification history", () => {
+    it("opens a notice in place with its whole message and details, and marks it read", () => {
+        items = [row({})];
+        render(<NotificationsView />, { wrapper: MessagesWrapper });
+        const title = screen.getByRole("button", { name: /Suspicious mining on Fixture Server/ });
+        expect(title.getAttribute("aria-expanded")).toBe("false");
+        expect(screen.queryByRole("region")).toBeNull();
+
+        fireEvent.click(title);
+
+        expect(title.getAttribute("aria-expanded")).toBe("true");
+        const region = screen.getByRole("region");
+        expect(title.getAttribute("aria-controls")).toBe(region.id);
+        // The whole message, both lines, not the two-line clamp.
+        expect(region.textContent).toContain("Check the replay before banning.");
+        expect(within(region).getByText("Player")).toBeTruthy();
+        expect(within(region).getByText("FixturePlayer")).toBeTruthy();
+        expect(within(region).getByText("play.fixture.test")).toBeTruthy();
+        expect(region.querySelector("time")?.getAttribute("datetime")).toBe("2026-11-30T10:00:00.000Z");
+        expect(markRead).toHaveBeenCalledWith("n-fixture");
+    });
+
+    it("offers Open, naming the record, linked to the exact deep link", () => {
+        items = [row({})];
+        render(<NotificationsView />, { wrapper: MessagesWrapper });
+        fireEvent.click(screen.getByRole("button", { name: /Suspicious mining/ }));
+        const open = screen.getByRole("link", { name: "Open game server" });
+        expect(open.getAttribute("href")).toBe("/game-servers/install-fixture/security");
+    });
+
+    it("folds back on a second press and does not mark a read notice again", () => {
+        items = [row({ read: true })];
+        render(<NotificationsView />, { wrapper: MessagesWrapper });
+        const title = screen.getByRole("button", { name: /Suspicious mining/ });
+        fireEvent.click(title);
+        fireEvent.click(title);
+        expect(title.getAttribute("aria-expanded")).toBe("false");
+        expect(markRead).not.toHaveBeenCalled();
+    });
+
+    it("still opens an old row that recorded no body and no details", () => {
+        const old = row({ body: null, href: null, read: true }) as Partial<NotificationView>;
+        delete old.details;
+        items = [old as NotificationView];
+        render(<NotificationsView />, { wrapper: MessagesWrapper });
+        fireEvent.click(screen.getByRole("button", { name: /Suspicious mining/ }));
+        const region = screen.getByRole("region");
+        expect(region.textContent).toContain("Nothing else was recorded for this one.");
+        expect(screen.queryByRole("link", { name: /^Open/ })).toBeNull();
+    });
+
+    it("never turns a javascript: link into an Open button", () => {
+        items = [row({ href: "javascript:alert(1)" })];
+        render(<NotificationsView />, { wrapper: MessagesWrapper });
+        fireEvent.click(screen.getByRole("button", { name: /Suspicious mining/ }));
+        expect(screen.queryByRole("link", { name: /^Open/ })).toBeNull();
+    });
+
+    it("opens the notice a ?notice= link names", () => {
+        window.history.replaceState(null, "", "/account/notifications?notice=n-fixture");
+        items = [row({})];
+        render(<NotificationsView />, { wrapper: MessagesWrapper });
+        expect(screen.getByRole("region")).toBeTruthy();
+    });
+
+    it("says so when the linked notice is gone", () => {
+        window.history.replaceState(null, "", "/account/notifications?notice=n-gone");
+        items = [row({})];
+        render(<NotificationsView />, { wrapper: MessagesWrapper });
+        expect(screen.getByRole("status").textContent).toContain("no longer here");
+    });
+
+    it("draws in Spanish from the catalog", () => {
+        items = [row({})];
+        render(withMessages(<NotificationsView />, "es-ES"));
+        fireEvent.click(screen.getByRole("button", { name: /Suspicious mining/ }));
+        expect(screen.getByRole("link", { name: "Ver servidor" })).toBeTruthy();
+        expect(screen.getByText("Jugador")).toBeTruthy();
+    });
+});
+
+describe("the bell", () => {
+    function openBell() {
+        const trigger = screen.getByRole("button", { name: /Notifications/ });
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+        if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.keyDown(trigger, { key: "Enter" });
+    }
+
+    it("opens a notice in place instead of leaving for its link", () => {
+        items = [row({})];
+        render(<NotificationBell />, { wrapper: MessagesWrapper });
+        openBell();
+        const item = screen.getByRole("menuitem", { name: /^Suspicious mining/ });
+        expect(item.getAttribute("aria-expanded")).toBe("false");
+        // The row itself is not a link any more.
+        expect(item.tagName).not.toBe("A");
+
+        fireEvent.click(item);
+
+        expect(item.getAttribute("aria-expanded")).toBe("true");
+        const region = screen.getByRole("region");
+        expect(region.textContent).toContain("Check the replay before banning.");
+        expect(within(region).getByText("FixturePlayer")).toBeTruthy();
+        expect(markRead).toHaveBeenCalledWith("n-fixture");
+        const open = screen.getByRole("menuitem", { name: "Open game server" });
+        expect(open.getAttribute("href")).toBe("/game-servers/install-fixture/security");
+    });
+
+    it("names its menu even when the trigger kept another id than the one it hydrated under (BUG-0329)", () => {
+        items = [row({})];
+        render(<NotificationBell />, { wrapper: MessagesWrapper });
+        // The id the server rendered, left on the element by a hydration that computed another.
+        screen.getByRole("button", { name: /Notifications/ }).id = "radix-_R_server_";
+        openBell();
+        expect(screen.getByRole("menu", { name: "Notifications" })).toBeTruthy();
+    });
+
+    it("deletes an opened notice from its own actions", () => {
+        items = [row({})];
+        render(<NotificationBell />, { wrapper: MessagesWrapper });
+        openBell();
+        fireEvent.click(screen.getByRole("menuitem", { name: /^Suspicious mining/ }));
+        fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+        expect(remove).toHaveBeenCalledWith("n-fixture");
+    });
+});
+
+describe("the home widget", () => {
+    it("opens the notice in the history rather than following its link", async () => {
+        items = [row({})];
+        const { NotificationsWidget } = await import("@/app/(app)/home/widgets/personal");
+        render(<NotificationsWidget />, { wrapper: MessagesWrapper });
+        const link = screen.getByRole("link", { name: /Suspicious mining/ });
+        expect(link.getAttribute("href")).toBe("/account/notifications?notice=n-fixture");
+    });
+});

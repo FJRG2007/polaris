@@ -8,7 +8,7 @@
  *
  * So there are two independent halves and both are load-bearing. The row is settled
  * here, which is what clears a deploy whose runner no longer exists; and the abort is
- * signalled, which is what actually ends the work - the daemon streams the build
+ * signaled, which is what actually ends the work - the daemon streams the build
  * straight from the process it spawned and kills it when the connection goes away.
  */
 
@@ -26,6 +26,16 @@ const deploymentUpdateMany = vi.fn(async (args: unknown) => {
     void args;
     return { count: 1 };
 });
+/** Services with a current release, served one page per read. */
+let appPages: Array<Array<{ id: string; currentDeploymentId: string }>> = [];
+const applicationFindMany = vi.fn(async (args: unknown) => {
+    void args;
+    return appPages.shift() ?? [];
+});
+const deploymentFindMany = vi.fn(async (args: unknown) => {
+    void args;
+    return inFlight;
+});
 const notifyDeployFinished = vi.fn(async () => undefined);
 const noteOnDeploy = vi.fn(async (id: string, line: string) => {
     void id;
@@ -37,9 +47,10 @@ vi.mock("@polaris/db", () => ({
         deployment: {
             findFirst: vi.fn(async () => found),
             findUnique: vi.fn(async () => found),
-            findMany: vi.fn(async () => inFlight),
+            findMany: deploymentFindMany,
             updateMany: deploymentUpdateMany
         },
+        application: { findMany: applicationFindMany, updateMany },
         domain: { deleteMany: vi.fn(async () => ({ count: 0 })) }
     }
 }));
@@ -50,21 +61,26 @@ vi.mock("@/lib/deploy/log-file", () => ({
     noteOnDeploy
 }));
 
-const { cancelDeployment, recoverAbandonedDeployments } = await import("@/lib/deploy-service");
+const { cancelDeployment, startedInThisProcess, recoverAbandonedDeployments } = await import(
+    "@/lib/deploy-service"
+);
 const { TERMINAL_DEPLOY_STATUSES } = await import("@/lib/deploy/status");
 const { CANCELED_REASON, RESTARTED_REASON } = await import("@/lib/deploy/failure-reason");
 
 beforeEach(() => {
     found = { status: "deploying" };
     inFlight = [{ id: "dep-1" }, { id: "dep-2" }];
+    deploymentFindMany.mockClear();
     deploymentUpdateMany.mockClear();
     deploymentUpdateMany.mockResolvedValue({ count: 1 });
     updateMany.mockClear();
+    appPages = [];
+    applicationFindMany.mockClear();
     notifyDeployFinished.mockClear();
     noteOnDeploy.mockClear();
 });
 
-describe("cancelling a deploy", () => {
+describe("canceling a deploy", () => {
     it("settles a deployment whose runner died with an earlier process", async () => {
         // Nothing is registered to abort - this is the restart case, and it is the one
         // that used to have no way out at all.
@@ -109,6 +125,23 @@ describe("cancelling a deploy", () => {
 });
 
 describe("recovering after a restart", () => {
+    // First, because the process stops telling its own deploys apart once it has
+    // closed out the abandoned ones.
+    it("leaves alone a deploy this process started while the previous one retired", async () => {
+        startedInThisProcess("dep-own");
+        await recoverAbandonedDeployments();
+        const [args] = deploymentFindMany.mock.calls[0] as [{ where: { id: { notIn: string[] } } }];
+        expect(args.where.id.notIn).toEqual(["dep-own"]);
+
+        deploymentFindMany.mockClear();
+        startedInThisProcess("dep-later");
+        await recoverAbandonedDeployments();
+        const [again] = deploymentFindMany.mock.calls[0] as [
+            { where: { id: { notIn: string[] } } }
+        ];
+        expect(again.where.id.notIn).toEqual([]);
+    });
+
     it("closes out whatever was still in flight, since nothing is driving it any more", async () => {
         await recoverAbandonedDeployments();
         const [args] = deploymentUpdateMany.mock.calls[0] as [
@@ -121,7 +154,7 @@ describe("recovering after a restart", () => {
         expect(args.data.status).toBe("failed");
     });
 
-    it("stores a reason the screen recognises and ends each log with it", async () => {
+    it("stores a reason the screen recognizes and ends each log with it", async () => {
         // The log stopped wherever the build was when the process went away, with no
         // error in it; without a last line it reads as a build that simply froze.
         await recoverAbandonedDeployments();
@@ -131,10 +164,26 @@ describe("recovering after a restart", () => {
         expect(noteOnDeploy.mock.calls[0]?.[1]).toMatch(/restarted.*Redeploy/s);
     });
 
-    it("stores the cancel the screen recognises", async () => {
+    it("stores the cancel the screen recognizes", async () => {
         await cancelDeployment("dep-1", "owner-1");
         const [args] = deploymentUpdateMany.mock.calls[0] as [{ data: { error: string } }];
         expect(args.data.error).toBe(CANCELED_REASON);
+    });
+
+    it("checks the services' current releases a page at a time", async () => {
+        const app = (i: number) => ({
+            id: `app-${String(i).padStart(4, "0")}`,
+            currentDeploymentId: `rel-${i}`
+        });
+        appPages = [Array.from({ length: 500 }, (_, i) => app(i)), [app(500)]];
+        await recoverAbandonedDeployments();
+        const reads = applicationFindMany.mock.calls.map(
+            ([args]) => args as { where: { id?: { gt: string } }; take: number }
+        );
+        expect(reads).toHaveLength(2);
+        expect(reads[0]?.take).toBe(500);
+        expect(reads[0]?.where.id).toBeUndefined();
+        expect(reads[1]?.where.id?.gt).toBe("app-0499");
     });
 
     it("writes nothing when nothing was in flight", async () => {

@@ -15,7 +15,7 @@
  * sessions, so the only credential that works from a browser extension without a
  * cookie is an API key; that is a fact about the auth stack rather than a
  * decision. What was decided is that it does not belong in Account > API keys,
- * which is a list of things somebody made on purpose and expects to recognise.
+ * which is a list of things somebody made on purpose and expects to recognize.
  * A row there that appeared by itself, that nobody can explain a year later, is
  * worse than no row: it is the kind of credential people leave alone because
  * they are not sure what it does. The client is listed as a connected app under
@@ -44,7 +44,7 @@ const NAME_MAX = 60;
 const MARK = "polaris-client:";
 
 /**
- * How a client's credential is recognised later.
+ * How a client's credential is recognized later.
  *
  * In the description rather than the name: the name is what a person reads, and
  * bookkeeping in a name is bookkeeping somebody edits by accident.
@@ -156,6 +156,31 @@ async function clearOlderClientKeys(
             );
         });
     }
+}
+
+/**
+ * Remove every credential issued to these clients - the connection that let
+ * them in was ended (VULN-0041). Each is tried even when one fails, and a
+ * failure is thrown after the rest, so disconnecting never reports success over
+ * a credential that still answers.
+ */
+export async function revokeClientKeys(
+    userId: string,
+    deviceIdentifiers: readonly string[]
+): Promise<number> {
+    if (deviceIdentifiers.length === 0) return 0;
+    const held = await listApiKeys(userId);
+    const doomed = held.filter((key) =>
+        deviceIdentifiers.some((identifier) => isClientKeyFor(key.description, identifier))
+    );
+    let failure: unknown = null;
+    for (const key of doomed) {
+        await deleteApiKey(userId, key.id).catch((error: unknown) => {
+            failure = error;
+        });
+    }
+    if (failure) throw failure;
+    return doomed.length;
 }
 
 /** The scope this issues, so a caller can assert it without restating it. */

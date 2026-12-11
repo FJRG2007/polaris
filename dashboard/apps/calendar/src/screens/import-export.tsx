@@ -10,11 +10,14 @@ import { ColorDot } from "./ui";
 import { useCalendarT } from "./i18n";
 import { unwrap } from "./cached-read";
 import { Download, FileUp } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { CalendarSummary } from "../lib/wire";
 import * as transferActions from "../actions/transfer";
 import { CALENDAR_COLORS, nameSchema } from "../lib/schemas";
 import { Button, cn, Input, Select, Skeleton } from "@polaris/ui";
+import { hostUi } from "@polaris/app-host/client";
+
+const { useChooseFiles } = hostUi.filePicker;
 
 const MOST_BYTES = 10 * 1024 * 1024;
 const NEW = "new";
@@ -37,7 +40,7 @@ export function ImportExport({
 }) {
     const t = useCalendarT();
     const ids = useId();
-    const input = useRef<HTMLInputElement>(null);
+    const [chooseFiles, chooser] = useChooseFiles();
     const [file, setFile] = useState<{ name: string; text: string } | null>(null);
     const [target, setTarget] = useState<string>(NEW);
     const [name, setName] = useState("");
@@ -95,7 +98,6 @@ export function ImportExport({
                 problems: answer.problems
             });
             setFile(null);
-            if (input.current) input.current.value = "";
             onImported();
         } catch (caught) {
             setProblem(caught instanceof Error ? caught.message : String(caught));
@@ -132,15 +134,17 @@ export function ImportExport({
                             ? t("transferSection.chosen", { name: file.name })
                             : t("transferSection.drop")}
                     </p>
-                    <input
-                        ref={input}
-                        id={`${ids}-file`}
-                        type="file"
-                        accept=".ics,.ical,.ifb,.json,.jcal,text/calendar,application/calendar+json"
-                        className="sr-only"
-                        onChange={(event) => void read(event.target.files?.[0])}
-                    />
-                    <Button size="sm" variant="outline" onClick={() => input.current?.click()}>
+                    {chooser}
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                            void chooseFiles({
+                                accept: ".ics,.ical,.ifb,.json,.jcal,text/calendar,application/calendar+json",
+                                onFailed: setProblem
+                            }).then((files) => read(files[0]))
+                        }
+                    >
                         {t("transferSection.pick")}
                     </Button>
                 </div>
@@ -199,7 +203,7 @@ export function ImportExport({
                             })}
                         </p>
                         {outcome.problems.length > 0 ? (
-                            <ul className="list-disc pl-4 text-muted-foreground">
+                            <ul className="list-disc ps-4 text-muted-foreground">
                                 {outcome.problems.slice(0, 20).map((line, index) => (
                                     <li key={index}>{line}</li>
                                 ))}
@@ -213,11 +217,11 @@ export function ImportExport({
                 <div className="flex flex-wrap items-center gap-2">
                     <h3
                         id={`${ids}-export`}
-                        className="min-w-0 flex-1 text-[0.8125rem] font-medium"
+                        className="min-w-0 flex-[1_1_16rem] text-[0.8125rem] font-medium"
                     >
                         {t("transferSection.export")}
                     </h3>
-                    <Button asChild size="sm" variant="outline">
+                    <Button className="ms-auto" asChild size="sm" variant="outline">
                         <a
                             href="/api/calendar/export/all"
                             download

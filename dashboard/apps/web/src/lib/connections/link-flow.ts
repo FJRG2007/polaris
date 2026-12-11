@@ -29,10 +29,12 @@ import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
+import * as hostCookies from "@/lib/host-cookies";
 import { requireUser } from "@/lib/session";
 import { markConnectionProven } from "./proven";
 import { clientIp } from "@/lib/request-context";
-import { safeRedirect } from "@/lib/safe-redirect";
+import { strictSafeRedirect } from "@/lib/safe-redirect";
+import { RETURN_PARAM } from "@/lib/connections/hub-href";
 import { rateLimit } from "@/lib/rate-limit-service";
 import * as core from "@polaris/core";
 import { findConnectionProvider, sameAddress } from "@polaris/core";
@@ -40,6 +42,7 @@ import { publicAppUrl, requestOrigin } from "@/lib/domain-service";
 import type { CalendarLinkProvider } from "@/lib/calendar-host";
 import { connectionSignInChallenged } from "@/lib/instance-security";
 import { signInWithConnection, type ConnectionSignInResult } from "@polaris/auth";
+import { FAILURE_RECORDED } from "./outcome-params";
 import { clearConnectionFailure, describeFailure, recordConnectionFailure } from "./attention";
 import { readSteamPersona, steamAuthorizeUrl, STEAM_PROVIDER, verifySteamReturn } from "./steam";
 import {
@@ -61,6 +64,7 @@ import {
 
 const STATE_COOKIE = "polaris_connection_state";
 const CONNECTIONS_SCREEN = "/account/connections";
+
 /** Where a link started from the Mail app comes back to. */
 const MAIL_SCREEN = "/mail/settings/accounts";
 /** Where a link started from the Calendar app comes back to. */
@@ -69,7 +73,7 @@ const CALENDAR_SCREEN = "/calendar/settings/accounts";
 const OFFICE_SCREEN = "/office";
 
 /** The services the Calendar links accounts of. A calendar link is exempt from
- *  the per-person cap, so it is honoured for these and no others. */
+ *  the per-person cap, so it is honored for these and no others. */
 const CALENDAR_PROVIDERS: Record<CalendarLinkProvider, true> = { google: true, microsoft: true };
 
 function linksCalendars(provider: string): boolean {
@@ -169,6 +173,20 @@ function mailReturn(
     return held.edit ? { edit: held.edit } : { connect: "1" };
 }
 
+/**
+ * The screen a link trip should offer to go back to, as a `return` parameter on
+ * the connections list. An app that sends somebody to Connected accounts passes
+ * `?return=` with its own path; the list then offers the way back once they are
+ * done. Held in the state cookie between the two halves, and only ever a
+ * same-origin path (`safeTarget`), so it is never a way off this deployment.
+ */
+function returnParam(
+    held: Pick<FlowState, "mode" | "target"> | null
+): Record<string, string> | undefined {
+    if (!held?.target || held.mode === "signin" || held.mode === "mail") return undefined;
+    return { [RETURN_PARAM]: held.target };
+}
+
 function backToConnections(
     origin: string,
     provider: string,
@@ -200,9 +218,7 @@ function backToLogin(origin: string, provider: string, outcome: SignInOutcome): 
  * and following it anywhere else would make this an open redirect.
  */
 function safeTarget(value: string | null): string | undefined {
-    if (!value) return undefined;
-    const target = safeRedirect(value);
-    return target === "/" && value !== "/" ? undefined : target;
+    return strictSafeRedirect(value) ?? undefined;
 }
 
 /**
@@ -227,11 +243,16 @@ async function begin(
     // Steam has no application to look up: it proves an account over OpenID, so
     // the trip can start on an instance where nothing has been connected.
     if (provider === STEAM_PROVIDER) return beginSteam(origin, mode, target);
-    const client = await connectionOAuthClient(provider);
+    // A link goes through the application this person's link will use, which
+    // may be their own; a sign-in only ever through the deployment's.
+    const client = await connectionOAuthClient(
+        provider,
+        mode === "signin" ? undefined : (await requireUser()).id
+    );
     if (!client) {
         return mode === "signin"
             ? endSignIn(origin, provider, "unavailable")
-            : endLink(origin, provider, "unavailable");
+            : endLink(origin, provider, "unavailable", undefined, returnParam({ mode, target }));
     }
 
     /**
@@ -279,7 +300,8 @@ async function begin(
     );
 
     const response = NextResponse.redirect(authorize);
-    response.cookies.set(STATE_COOKIE, JSON.stringify(payload), {
+    const transport = hostCookies.transportAt(origin);
+    hostCookies.setOwnedResponseCookie(response, transport, STATE_COOKIE, JSON.stringify(payload), {
         httpOnly: true,
         sameSite: "lax",
         secure: origin.startsWith("https:"),
@@ -336,7 +358,8 @@ function beginSteam(origin: string, mode: ConnectionMode, target?: string): Resp
     returnTo.searchParams.set("state", state);
 
     const response = NextResponse.redirect(steamAuthorizeUrl(returnTo.toString(), `${origin}/`));
-    response.cookies.set(STATE_COOKIE, JSON.stringify(payload), {
+    const transport = hostCookies.transportAt(origin);
+    hostCookies.setOwnedResponseCookie(response, transport, STATE_COOKIE, JSON.stringify(payload), {
         httpOnly: true,
         sameSite: "lax",
         secure: origin.startsWith("https:"),
@@ -357,24 +380,33 @@ function beginSteam(origin: string, mode: ConnectionMode, target?: string): Resp
 export async function startConnectionLink(request: Request, provider: string): Promise<Response> {
     const user = await requireUser();
     const url = new URL(request.url);
+    // The app that sent somebody here, to be offered the way back to it.
+    const returnTo = safeTarget(url.searchParams.get(RETURN_PARAM));
     // Refused here and not only on the card that offers it: the card is a link, and
     // a link is something anybody can type. Administrators pass while the service is
     // unproven because somebody has to be the first one through it.
     if (
         !findConnectionProvider(provider) ||
-        !(await connectionLinkAvailable(provider, { admin: user.isAdmin }))
+        !(await connectionLinkAvailable(provider, { admin: user.isAdmin, userId: user.id }))
     ) {
         return NextResponse.redirect(
-            backToConnections(await connectionFlowOrigin(), provider, "unavailable")
+            backToConnections(
+                await connectionFlowOrigin(),
+                provider,
+                "unavailable",
+                undefined,
+                returnTo ? { [RETURN_PARAM]: returnTo } : undefined
+            )
         );
     }
     const scope = url.searchParams.get("scope");
     if (scope === "calendar" && linksCalendars(provider))
-        return begin(request, provider, "calendar");
+        return begin(request, provider, "calendar", returnTo);
     // Google Drive for Office: reading the Docs, Sheets and Slides somebody has.
-    if (scope === "office" && provider === "google") return begin(request, provider, "office");
+    if (scope === "office" && provider === "google")
+        return begin(request, provider, "office", returnTo);
     if (scope !== "mail") {
-        return begin(request, provider, scope === "storage" ? "storage" : "link");
+        return begin(request, provider, scope === "storage" ? "storage" : "link", returnTo);
     }
     // Validated rather than carried as typed: what this becomes is a value in a
     // cookie, a hint on somebody else's consent screen, and the thing the
@@ -445,7 +477,7 @@ export async function finishConnectionCallback(
     // arrived with no cookie at all: it lands on the screen it was started from,
     // which for a link is the one that says what went wrong.
     const screen = screenFor(held?.mode);
-    const back = mailReturn(held);
+    const back = mailReturn(held) ?? returnParam(held);
     if (!code) return endLink(origin, provider, "cancelled", screen, back);
     if (!valid) return endLink(origin, provider, "state_error", screen, back);
     return finishLink(
@@ -472,7 +504,7 @@ export async function finishConnectionCallback(
  */
 async function finishSteam(url: URL, origin: string, held: FlowState | null): Promise<Response> {
     if (url.searchParams.get("openid.mode") === "cancel")
-        return endLink(origin, STEAM_PROVIDER, "cancelled");
+        return endLink(origin, STEAM_PROVIDER, "cancelled", undefined, returnParam(held));
     const state = url.searchParams.get("state");
     if (
         !held ||
@@ -481,11 +513,11 @@ async function finishSteam(url: URL, origin: string, held: FlowState | null): Pr
         !state ||
         held.state !== state
     ) {
-        return endLink(origin, STEAM_PROVIDER, "state_error");
+        return endLink(origin, STEAM_PROVIDER, "state_error", undefined, returnParam(held));
     }
     const user = await requireUser();
     const steamId = await verifySteamReturn(url.searchParams).catch(() => null);
-    if (!steamId) return endLink(origin, STEAM_PROVIDER, "error");
+    if (!steamId) return endLink(origin, STEAM_PROVIDER, "error", undefined, returnParam(held));
 
     try {
         // The name is a nicety and Steam may not be willing to give it - no key,
@@ -502,12 +534,13 @@ async function finishSteam(url: URL, origin: string, held: FlowState | null): Pr
             // and Polaris asks Steam for nothing else on their behalf.
             credential: null
         });
-        return endLink(origin, STEAM_PROVIDER, "linked");
+        return endLink(origin, STEAM_PROVIDER, "linked", undefined, returnParam(held));
     } catch (caught) {
         if (caught instanceof ConnectionClaimedError)
-            return endLink(origin, STEAM_PROVIDER, "taken");
-        if (caught instanceof ConnectionLimitError) return endLink(origin, STEAM_PROVIDER, "limit");
-        return endLink(origin, STEAM_PROVIDER, "error");
+            return endLink(origin, STEAM_PROVIDER, "taken", undefined, returnParam(held));
+        if (caught instanceof ConnectionLimitError)
+            return endLink(origin, STEAM_PROVIDER, "limit", undefined, returnParam(held));
+        return endLink(origin, STEAM_PROVIDER, "error", undefined, returnParam(held));
     }
 }
 
@@ -526,7 +559,7 @@ async function finishLink(
 ): Promise<Response> {
     const user = await requireUser();
 
-    const client = await connectionOAuthClient(provider);
+    const client = await connectionOAuthClient(provider, user.id);
     if (!client) return endLink(origin, provider, "unavailable", screen, extra);
 
     try {
@@ -575,9 +608,13 @@ async function finishLink(
         // The one thing that settles whether this application works, and the only
         // moment it can be observed: the provider took somebody all the way through
         // and handed back an account. From here the service is offered to everybody.
-        await markConnectionProven(provider);
-        // Whatever it last refused, it does not refuse now.
-        await clearConnectionFailure(provider);
+        // Only when it went through the operator's application: somebody's own
+        // app working says nothing about the one everybody else is offered.
+        if ((await connectionOAuthClient(provider))?.clientId === client.clientId) {
+            await markConnectionProven(provider);
+            // Whatever it last refused, it does not refuse now.
+            await clearConnectionFailure(provider, "refusal");
+        }
         return endLink(origin, provider, "linked", screen, extra);
     } catch (caught) {
         // The two refusals somebody can actually do something about are named;
@@ -588,8 +625,16 @@ async function finishLink(
             return endLink(origin, provider, "limit", screen, extra);
         // Those two are this person's to resolve. This one is the operator's, and
         // they are not the person standing at the redirect - so they are told.
-        await recordConnectionFailure(provider, describeFailure(caught));
-        return endLink(origin, provider, "error", screen, extra);
+        const recorded =
+            (await connectionOAuthClient(provider))?.clientId === client.clientId &&
+            (await recordConnectionFailure(provider, describeFailure(caught)));
+        return endLink(
+            origin,
+            provider,
+            "error",
+            screen,
+            recorded ? { ...extra, [FAILURE_RECORDED]: "1" } : extra
+        );
     }
 }
 
@@ -646,7 +691,7 @@ async function finishSignIn(
     // suspended account never holds a session for even a moment.
     if (match.banned) {
         const response = NextResponse.redirect(new URL(`${LOGIN_SCREEN}?banned=1`, origin));
-        response.cookies.delete(STATE_COOKIE);
+        hostCookies.clearOwnedResponseCookie(response, hostCookies.transportAt(origin), STATE_COOKIE);
         return response;
     }
 
@@ -659,7 +704,7 @@ async function finishSignIn(
                 provider,
                 challenge: await connectionSignInChallenged(match.userId)
             },
-            request.headers
+            hostCookies.stemmedHeaders(request.headers)
         );
     } catch {
         // The account was there a moment ago, so this is one that has just been
@@ -669,9 +714,10 @@ async function finishSignIn(
     const response = NextResponse.redirect(
         new URL(issued.challenged ? CHALLENGE_SCREEN : (target ?? DEFAULT_TARGET), origin)
     );
+    const transport = hostCookies.transportAt(origin);
     for (const cookie of issued.cookies)
-        response.cookies.set(cookie.name, cookie.value, cookie.options);
-    response.cookies.delete(STATE_COOKIE);
+        hostCookies.setOwnedResponseCookie(response, transport, cookie.name, cookie.value, cookie.options);
+    hostCookies.clearOwnedResponseCookie(response, transport, STATE_COOKIE);
     return response;
 }
 
@@ -693,24 +739,20 @@ function endLink(
     const response = NextResponse.redirect(
         backToConnections(origin, provider, outcome, screen, extra)
     );
-    response.cookies.delete(STATE_COOKIE);
+    hostCookies.clearOwnedResponseCookie(response, hostCookies.transportAt(origin), STATE_COOKIE);
     return response;
 }
 
 function endSignIn(origin: string, provider: string, outcome: SignInOutcome): Response {
     const response = NextResponse.redirect(backToLogin(origin, provider, outcome));
-    response.cookies.delete(STATE_COOKIE);
+    hostCookies.clearOwnedResponseCookie(response, hostCookies.transportAt(origin), STATE_COOKIE);
     return response;
 }
 
 /** The flow this browser started, or null when there is none Polaris wrote. */
 function readState(request: Request): FlowState | null {
-    const raw = request.headers
-        .get("cookie")
-        ?.split(";")
-        .map((part) => part.trim())
-        .find((part) => part.startsWith(`${STATE_COOKIE}=`))
-        ?.slice(STATE_COOKIE.length + 1);
+    // Under whichever name it was written (`__Host-` over HTTPS, lib/host-cookies).
+    const raw = hostCookies.ownedCookieValue(request.headers.get("cookie"), STATE_COOKIE);
     if (!raw) return null;
     try {
         const parsed: unknown = JSON.parse(decodeURIComponent(raw));
@@ -727,7 +769,7 @@ function readState(request: Request): FlowState | null {
                     ? held.mode
                     : "link",
             state: held.state,
-            target: typeof held.target === "string" ? held.target : undefined
+            target: typeof held.target === "string" ? safeTarget(held.target) : undefined
         };
     } catch {
         return null;

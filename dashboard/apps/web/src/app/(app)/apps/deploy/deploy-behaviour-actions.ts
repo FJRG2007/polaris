@@ -16,8 +16,11 @@ import { recordDeployAudit } from "@/lib/deploy-audit";
 import { setExternalNetworks } from "@/lib/deploy/external-networks";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
 import { externalNetworksSchema } from "@/lib/deploy/external-networks-schema";
+import type { RestartPolicy } from "@polaris/deploy";
+import { readRestartPolicy, restartPolicySchema, setRestartPolicy } from "@/lib/deploy/restart-policy";
 import {
     deployBehaviour,
+    setBlockVulnerableDeploys,
     setOverlapVolumes,
     type DeployBehaviourView
 } from "@/lib/deploy/deploy-behaviour";
@@ -28,7 +31,7 @@ async function failure(
     caught: unknown,
     fallback: NamespaceKey<"deployServer">
 ): Promise<{ error: string }> {
-    console.error("polaris: a deploy behaviour action failed:", caught);
+    console.error("polaris: a deploy behavior action failed:", caught);
     return { error: await reply(fallback) };
 }
 
@@ -68,6 +71,33 @@ export async function setOverlapVolumesAction(
     }
 }
 
+export async function setBlockVulnerableDeploysAction(
+    applicationId: string,
+    value: unknown
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = z
+        .object({ applicationId: z.string().uuid(), value: z.boolean() })
+        .safeParse({ applicationId, value });
+    if (!parsed.success) return { error: await reply("behaviour.saveFailed") };
+    const { applicationId: id, value: block } = parsed.data;
+    try {
+        const access = await requireApplicationAccess(id, user.id, "service.configure");
+        if (!(await setBlockVulnerableDeploys(id, access.ownerId, block))) return {};
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.app.blockVulnerableDeploys",
+            targetType: "application",
+            targetId: id,
+            metadata: { blockVulnerableDeploys: block }
+        });
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        return failure(caught, "behaviour.saveFailed");
+    }
+}
+
 export async function setExternalNetworksAction(
     applicationId: string,
     value: unknown
@@ -84,6 +114,42 @@ export async function setExternalNetworksAction(
             targetType: "application",
             targetId: applicationId,
             metadata: { networks: parsed.data.map((entry) => entry.name) }
+        });
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        return failure(caught, "behaviour.saveFailed");
+    }
+}
+
+export async function restartPolicyAction(
+    applicationId: string
+): Promise<{ error?: string; policy?: RestartPolicy }> {
+    const user = await requirePermission("deploy.read");
+    try {
+        const access = await requireApplicationAccess(applicationId, user.id, "project.read");
+        return { policy: await readRestartPolicy(applicationId, access.ownerId) };
+    } catch (caught) {
+        return failure(caught, "behaviour.loadFailed");
+    }
+}
+
+export async function setRestartPolicyAction(
+    applicationId: string,
+    value: unknown
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = restartPolicySchema.safeParse(value);
+    if (!parsed.success) return { error: await reply("behaviour.saveFailed") };
+    try {
+        const access = await requireApplicationAccess(applicationId, user.id, "service.configure");
+        if (!(await setRestartPolicy(applicationId, access.ownerId, parsed.data))) return {};
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.app.restartPolicy",
+            targetType: "application",
+            targetId: applicationId,
+            metadata: { ...parsed.data }
         });
         revalidatePath(DEPLOY_PATH);
         return {};

@@ -14,14 +14,27 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { recordAudit } from "@/lib/audit-service";
-import { clearResourceGrants } from "@polaris/auth";
-import { installRef } from "@/lib/apps/install-access";
-import { afterInstallStarts, beforeInstallStops } from "@/lib/app-extensions/registry";
+import { z } from "zod";
+import { installRef, uninstallAccess } from "@/lib/apps/install-access";
+import {
+    afterInstallPowerSwitched,
+    afterInstallStarts,
+    beforeInstallStops,
+    InstallFilesLeftError
+} from "@/lib/app-extensions/registry";
 import { getInstalledApp, uninstallApp } from "@/lib/apps/install-service";
+import { UninstallIncompleteError } from "@/lib/apps/uninstall-plan";
 import { deployApplication, setApplicationRunning } from "@/lib/deploy-service";
 import type { DeployStrategy } from "@/lib/deploy/releases";
 import { deployBehaviour } from "@/lib/deploy/deploy-behaviour";
 import { requirePermissionOn, resourceAccess, type ResourceAccess } from "@/lib/resource-access";
+import { GAME_SERVERS_BASE, INSTALLED_BASE } from "@/lib/apps";
+
+/** An install's screens, at either address it can be drawn at. */
+function revalidateInstall(id: string): void {
+    revalidatePath(`${INSTALLED_BASE}/${id}`);
+    revalidatePath(`${GAME_SERVERS_BASE}/${id}`);
+}
 
 /** The backing application, resolved on the owner's behalf. */
 async function applicationFor(access: ResourceAccess, id: string): Promise<string> {
@@ -55,7 +68,7 @@ export async function redeployInstalledAppAction(id: string): Promise<{ error?: 
         // first, because a redeploy destroys the container.
         await beforeInstallStops(access.ownerId, id);
         await deployApplication(applicationId, access.ownerId, user.id);
-        revalidatePath(`/apps/installed/${id}`);
+        revalidateInstall(id);
         return {};
     } catch (caught) {
         return {
@@ -77,7 +90,8 @@ export async function setInstalledAppRunningAction(
         if (!running) await beforeInstallStops(access.ownerId, id);
         if (running) await afterInstallStarts(id);
         await setApplicationRunning(applicationId, access.ownerId, running, user.id);
-        revalidatePath(`/apps/installed/${id}`);
+        await afterInstallPowerSwitched(access.ownerId, id, running);
+        revalidateInstall(id);
         return {};
     } catch (caught) {
         return {
@@ -89,24 +103,50 @@ export async function setInstalledAppRunningAction(
     }
 }
 
-export async function uninstallInstalledAppAction(id: string): Promise<{ error?: string }> {
+/** What the uninstall dialog sends beside the id. */
+const uninstallOptionsSchema = z.object({ deleteData: z.boolean() }).strict();
+
+export async function uninstallInstalledAppAction(
+    id: string,
+    options: { deleteData: boolean } = { deleteData: false }
+): Promise<{ error?: string }> {
     try {
-        const { user, access } = await requirePermissionOn("deploy.manage", installRef(id));
-        if (!access.isOwner && !user.isAdmin) {
+        const parsedId = z.string().uuid().safeParse(id);
+        const parsed = uninstallOptionsSchema.safeParse(options);
+        if (!parsedId.success || !parsed.success) {
+            return { error: (await getTranslations("installed"))("errors.uninstall") };
+        }
+        const user = await requireUser();
+        const access = await uninstallAccess(user, id);
+        if (!access) {
             return { error: (await getTranslations("installed"))("errors.ownerOnly") };
         }
-        await uninstallApp(access.ownerId, id);
-        // The app is gone, so the access people were given to it is too.
-        await clearResourceGrants(installRef(id));
+        // Clears the access people were given to it too, on every copy.
+        await uninstallApp(access.ownerId, id, parsed.data);
         await recordAudit({
             actorId: user.id,
             action: "apps.uninstall",
             targetType: "installedApp",
-            targetId: id
+            targetId: id,
+            metadata: { deleteData: parsed.data.deleteData }
         });
         revalidatePath("/apps/marketplace");
+        revalidatePath("/admin/apps");
         return {};
     } catch (caught) {
+        if (caught instanceof InstallFilesLeftError) {
+            return { error: (await getTranslations("installed"))("errors.filesLeft") };
+        }
+        // Stopped part-way: said in words, and the same button finishes it.
+        if (caught instanceof UninstallIncompleteError) {
+            const t = await getTranslations("installed");
+            return {
+                error:
+                    caught.phase === "data"
+                        ? t("errors.stoppedData")
+                        : t("errors.stoppedContainers")
+            };
+        }
         return {
             error:
                 caught instanceof Error

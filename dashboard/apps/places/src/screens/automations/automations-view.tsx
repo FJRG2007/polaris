@@ -13,21 +13,16 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { History, Loader2, Play, Plus, Trash2, Workflow } from "lucide-react";
+import { History, Loader2, Play, Plus, Trash2 } from "lucide-react";
 import {
-    Badge,
     Button,
     ConfirmDeleteDialog,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuTrigger,
-    EmptyState,
-    Skeleton,
-    Switch,
-    cn
+    DropdownMenuTrigger
 } from "@polaris/ui";
-import { toneClass } from "../devices/device-panel";
+import * as rules from "@polaris/ui/automation-rules";
 import { automationsCacheKey, dropAutomationsCache } from "./cache";
 import * as actions from "./actions";
 import { usePlacesT } from "../use-places-t";
@@ -35,6 +30,7 @@ import { hostUi } from "@polaris/app-host/client";
 import * as auto from "../../lib/automation-kinds";
 import * as words from "../../lib/automation-words";
 import type { DeviceView } from "../../lib/device-kinds";
+import type { LabelView, RoomView } from "../../lib/room-kinds";
 
 const { runAction } = hostUi.runAction;
 const { RelativeTime } = hostUi.relativeTime;
@@ -46,9 +42,71 @@ const CACHE_MS = 30_000;
 interface Listing {
     readonly automations: auto.AutomationView[];
     readonly devices: DeviceView[];
+    /** Absent from a listing cached before rooms could be named. */
+    readonly rooms?: RoomView[];
+    /** Absent from a listing cached before labels could be named. */
+    readonly labels?: LabelView[];
 }
 
+/** Its own screen, for somebody the central list is not open to: the New menu
+ *  and what it still runs itself. Everybody else is sent to the central list. */
 export function AutomationsView({ placeId, canManage }: { placeId: string; canManage: boolean }) {
+    const t = usePlacesT();
+    return (
+        <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                    {t("automations.list.intro")}
+                </p>
+                {canManage ? <NewAutomationMenu placeId={placeId} /> : null}
+            </div>
+            <UnmovedAutomations placeId={placeId} canManage={canManage} />
+        </div>
+    );
+}
+
+/** New, blank or from a template, at the place the screen is about (null: the
+ *  one being looked at). */
+export function NewAutomationMenu({ placeId }: { placeId: string | null }) {
+    const t = usePlacesT();
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button size="sm">
+                    <Plus className="size-4 shrink-0" />
+                    {t("automations.list.new")}
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild>
+                    <Link href={auto.newAutomationHref(placeId)}>
+                        {t("automations.list.blank")}
+                    </Link>
+                </DropdownMenuItem>
+                {auto.TEMPLATES.map((template) => (
+                    <DropdownMenuItem key={template} asChild>
+                        <Link href={auto.newAutomationHref(placeId, template)}>
+                            {t(`automations.templates.${template}.title`)}
+                        </Link>
+                    </DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+/**
+ * The automations of a place - or of every place, given null - that have not
+ * moved to the central engine: this build could not convert them, so they still
+ * run here, and are listed here with what the old list offered.
+ */
+export function UnmovedAutomations({
+    placeId,
+    canManage
+}: {
+    placeId: string | null;
+    canManage: boolean;
+}) {
     const t = usePlacesT();
     const [listing, setListing] = useState<Listing | null>(null);
     const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
@@ -59,19 +117,28 @@ export function AutomationsView({ placeId, canManage }: { placeId: string; canMa
 
     useEffect(() => {
         let cancelled = false;
-        const cached = readSnapshot<Listing>(automationsCacheKey(placeId), CACHE_MS);
+        const key = automationsCacheKey(placeId ?? "all");
+        const cached = readSnapshot<Listing>(key, CACHE_MS);
         if (cached) setListing(cached.value);
         void (async () => {
-            const result = await runAction(() => actions.listAutomationsAction(), setError);
+            const result = await runAction(
+                () => actions.listAutomationsAction(placeId ? { placeId } : "all"),
+                setError
+            );
             if (cancelled || !result) return;
             if (result.error) {
                 setError(result.error);
                 setListing((current) => current ?? { automations: [], devices: [] });
                 return;
             }
-            const next = { automations: result.automations ?? [], devices: result.devices ?? [] };
+            const next = {
+                automations: result.automations ?? [],
+                devices: result.devices ?? [],
+                rooms: result.rooms ?? [],
+                labels: result.labels ?? []
+            };
             setListing(next);
-            writeSnapshot(automationsCacheKey(placeId), next);
+            writeSnapshot(key, next);
         })();
         return () => {
             cancelled = true;
@@ -79,13 +146,22 @@ export function AutomationsView({ placeId, canManage }: { placeId: string; canMa
     }, [placeId]);
 
     const lookup = useMemo<words.DeviceLookup>(() => {
-        const byId = new Map((listing?.devices ?? []).map((device) => [device.id, device]));
-        return (id) => byId.get(id);
+        return words.lookupOf(
+            listing?.devices ?? [],
+            listing?.rooms ?? [],
+            [],
+            listing?.labels ?? []
+        );
     }, [listing]);
 
     const shown = useMemo(
         () =>
-            listing ? listing.automations.filter((automation) => !hidden.has(automation.id)) : [],
+            // A moved one is in the central list above, where it now runs.
+            listing
+                ? listing.automations.filter(
+                      (automation) => !automation.movedTo && !hidden.has(automation.id)
+                  )
+                : [],
         [listing, hidden]
     );
 
@@ -185,40 +261,8 @@ export function AutomationsView({ placeId, canManage }: { placeId: string; canMa
         dropAutomationsCache();
     };
 
-    const newMenu = canManage ? (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button size="sm">
-                    <Plus className="size-4 shrink-0" />
-                    {t("automations.list.new")}
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-                <DropdownMenuItem asChild>
-                    <Link href="/places/devices/automations/new">
-                        {t("automations.list.blank")}
-                    </Link>
-                </DropdownMenuItem>
-                {auto.TEMPLATES.map((template) => (
-                    <DropdownMenuItem key={template} asChild>
-                        <Link href={`/places/devices/automations/new?template=${template}`}>
-                            {t(`automations.templates.${template}.title`)}
-                        </Link>
-                    </DropdownMenuItem>
-                ))}
-            </DropdownMenuContent>
-        </DropdownMenu>
-    ) : null;
-
     return (
         <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-                    {t("automations.list.intro")}
-                </p>
-                {newMenu}
-            </div>
-
             {error && (
                 <p
                     role="alert"
@@ -228,38 +272,26 @@ export function AutomationsView({ placeId, canManage }: { placeId: string; canMa
                 </p>
             )}
 
-            {listing === null ? (
-                <div className="flex flex-col gap-2" aria-busy="true">
-                    <Skeleton className="h-16 w-full" />
-                    <Skeleton className="h-16 w-full" />
-                    <Skeleton className="h-16 w-full" />
-                </div>
-            ) : shown.length === 0 ? (
-                <EmptyState
-                    icon={<Workflow className="size-5" />}
-                    title={t("automations.list.emptyTitle")}
-                    description={
-                        canManage
-                            ? t("automations.list.emptyManage")
-                            : t("automations.list.emptyView")
-                    }
-                    action={newMenu ?? undefined}
-                />
-            ) : (
-                <ul className="flex flex-col gap-2">
-                    {shown.map((automation) => {
-                        const busy = pending[automation.id];
-                        const firstTrigger = automation.definition.triggers[0];
-                        return (
-                            <li
-                                key={automation.id}
-                                className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-4 py-3"
-                            >
-                                <Switch
-                                    checked={automation.enabled}
-                                    disabled={!canManage || busy === "toggle"}
-                                    onChange={(next) => void toggle(automation, next)}
-                                    aria-label={
+            {shown.length > 0 && (
+                <section className="flex flex-col gap-2" aria-labelledby="places-unmoved">
+                    <h2 id="places-unmoved" className="text-sm font-medium">
+                        {t("automations.list.unmovedTitle")}
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                        {t("automations.list.unmovedHint")}
+                    </p>
+                    <rules.RuleList>
+                        {shown.map((automation) => {
+                            const busy = pending[automation.id];
+                            const firstTrigger = automation.definition.triggers[0];
+                            return (
+                                <rules.RuleRow
+                                    key={automation.id}
+                                    name={automation.name}
+                                    enabled={automation.enabled}
+                                    toggleDisabled={!canManage || busy === "toggle"}
+                                    onToggle={(next) => void toggle(automation, next)}
+                                    toggleLabel={
                                         automation.enabled
                                             ? t("automations.list.turnOffName", {
                                                   name: automation.name
@@ -268,22 +300,16 @@ export function AutomationsView({ placeId, canManage }: { placeId: string; canMa
                                                   name: automation.name
                                               })
                                     }
-                                />
-                                <Link
-                                    href={`/places/devices/automations/${automation.id}`}
-                                    className="flex min-w-0 flex-1 flex-col gap-0.5"
-                                >
-                                    <span
-                                        className={cn(
-                                            "truncate text-sm font-medium",
-                                            !automation.enabled && "text-muted-foreground"
-                                        )}
-                                        title={automation.name}
-                                    >
-                                        {automation.name}
-                                    </span>
-                                    <span className="truncate text-[0.6875rem] text-foreground-subtle">
-                                        {firstTrigger
+                                    open={({ className, children }) => (
+                                        <Link
+                                            href={auto.automationHref(automation)}
+                                            className={className}
+                                        >
+                                            {children}
+                                        </Link>
+                                    )}
+                                    summary={
+                                        firstTrigger
                                             ? t("automations.list.summary", {
                                                   when: words.describeTrigger(
                                                       firstTrigger,
@@ -293,94 +319,88 @@ export function AutomationsView({ placeId, canManage }: { placeId: string; canMa
                                                   more: automation.definition.triggers.length - 1,
                                                   steps: automation.definition.actions.length
                                               })
-                                            : ""}
-                                    </span>
-                                </Link>
-                                <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                                    {automation.lastStatus ? (
+                                            : ""
+                                    }
+                                    last={
+                                        automation.lastStatus
+                                            ? {
+                                                  text: words.runStatusText(
+                                                      automation.lastStatus,
+                                                      t
+                                                  ),
+                                                  tone: words.RUN_TONES[automation.lastStatus]
+                                              }
+                                            : null
+                                    }
+                                    lastRun={
+                                        automation.lastRunAt && (
+                                            <RelativeTime iso={automation.lastRunAt} />
+                                        )
+                                    }
+                                    neverRan={t("automations.list.neverRan")}
+                                    actions={
                                         <>
-                                            <Badge
-                                                className={toneClass(
-                                                    words.RUN_TONES[automation.lastStatus]
-                                                )}
+                                            {ran === automation.id && (
+                                                <span
+                                                    className="text-xs text-muted-foreground"
+                                                    role="status"
+                                                >
+                                                    {t("automations.list.started")}
+                                                </span>
+                                            )}
+                                            <rules.RuleAction
+                                                asChild
+                                                label={t("automations.list.logName", {
+                                                    name: automation.name
+                                                })}
+                                                title={t("automations.list.log")}
                                             >
-                                                {words.runStatusText(automation.lastStatus, t)}
-                                            </Badge>
-                                            {automation.lastRunAt && (
-                                                <RelativeTime iso={automation.lastRunAt} />
+                                                <Link
+                                                    href={auto.automationHref(automation, "runs")}
+                                                >
+                                                    <History className="size-4" />
+                                                </Link>
+                                            </rules.RuleAction>
+                                            {canManage && (
+                                                <>
+                                                    <rules.RuleAction
+                                                        disabled={
+                                                            busy === "run" || !automation.enabled
+                                                        }
+                                                        label={t("automations.list.runName", {
+                                                            name: automation.name
+                                                        })}
+                                                        title={
+                                                            automation.enabled
+                                                                ? t("automations.list.run")
+                                                                : t("automations.list.runOff")
+                                                        }
+                                                        onClick={() => void runNow(automation)}
+                                                    >
+                                                        {busy === "run" ? (
+                                                            <Loader2 className="size-4 animate-spin" />
+                                                        ) : (
+                                                            <Play className="size-4" />
+                                                        )}
+                                                    </rules.RuleAction>
+                                                    <rules.RuleAction
+                                                        label={t("automations.list.removeName", {
+                                                            name: automation.name
+                                                        })}
+                                                        title={t("automations.list.remove")}
+                                                        onClick={() => setRemoving(automation)}
+                                                    >
+                                                        <Trash2 className="size-4" />
+                                                    </rules.RuleAction>
+                                                </>
                                             )}
                                         </>
-                                    ) : (
-                                        t("automations.list.neverRan")
-                                    )}
-                                </span>
-                                <span className="flex shrink-0 items-center gap-1">
-                                    {ran === automation.id && (
-                                        <span
-                                            className="text-xs text-muted-foreground"
-                                            role="status"
-                                        >
-                                            {t("automations.list.started")}
-                                        </span>
-                                    )}
-                                    <Button
-                                        asChild
-                                        size="sm"
-                                        variant="ghost"
-                                        className="size-8 p-0"
-                                        aria-label={t("automations.list.logName", {
-                                            name: automation.name
-                                        })}
-                                        title={t("automations.list.log")}
-                                    >
-                                        <Link
-                                            href={`/places/devices/automations/${automation.id}?tab=runs`}
-                                        >
-                                            <History className="size-4" />
-                                        </Link>
-                                    </Button>
-                                    {canManage && (
-                                        <>
-                                            <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                className="size-8 p-0"
-                                                disabled={busy === "run" || !automation.enabled}
-                                                aria-label={t("automations.list.runName", {
-                                                    name: automation.name
-                                                })}
-                                                title={
-                                                    automation.enabled
-                                                        ? t("automations.list.run")
-                                                        : t("automations.list.runOff")
-                                                }
-                                                onClick={() => void runNow(automation)}
-                                            >
-                                                {busy === "run" ? (
-                                                    <Loader2 className="size-4 animate-spin" />
-                                                ) : (
-                                                    <Play className="size-4" />
-                                                )}
-                                            </Button>
-                                            <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                className="size-8 p-0"
-                                                aria-label={t("automations.list.removeName", {
-                                                    name: automation.name
-                                                })}
-                                                title={t("automations.list.remove")}
-                                                onClick={() => setRemoving(automation)}
-                                            >
-                                                <Trash2 className="size-4" />
-                                            </Button>
-                                        </>
-                                    )}
-                                </span>
-                            </li>
-                        );
-                    })}
-                </ul>
+                                    }
+                                />
+                            );
+                        })}
+                    </rules.RuleList>
+                </section>
             )}
 
             <ConfirmDeleteDialog

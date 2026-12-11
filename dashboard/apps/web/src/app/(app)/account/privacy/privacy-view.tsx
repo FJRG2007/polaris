@@ -27,7 +27,7 @@ import { Loader2, Users } from "lucide-react";
 import { savePrivacyAction } from "./actions";
 import { AudienceDialog } from "./audience-dialog";
 import type { PrivacyListView } from "@/lib/privacy-service";
-import { Button, Card, CardBody, Select } from "@polaris/ui";
+import { Button, Card, CardBody, cn, Select, settingType } from "@polaris/ui";
 
 export interface NamedPerson {
     readonly id: string;
@@ -37,9 +37,13 @@ export interface NamedPerson {
 export function PrivacyView({
     settings,
     lists,
-    people
+    people,
+    locked = []
 }: {
     settings: core.PrivacySettings;
+    /** Fields the administrator holds to their default. Grayed out here; the
+     *  server ignores whatever is sent for them, so this is only the picture. */
+    locked?: readonly core.PrivacyField[];
     /** The lists this account saved under a name, which any rule may use. */
     lists: readonly PrivacyListView[];
     /** Names for everybody the rules already name, so the rows can draw them. */
@@ -48,20 +52,51 @@ export function PrivacyView({
     const t = useTranslations("accountPrivacy");
     const tc = useTranslations("common");
     const [draft, setDraft] = useState(settings);
+    // What the server last accepted. The profile row saves the moment it is
+    // changed, so this moves without the Save button and is what "dirty" means.
+    const [saved, setSaved] = useState(settings);
     const [saving, setSaving] = useState(false);
+    const [savingProfile, setSavingProfile] = useState(false);
     const [error, setError] = useState("");
     const [editing, setEditing] = useState<core.PrivacyField | null>(null);
     // Grows as people are picked, so a chip has a name the moment it appears
     // rather than after the page has been through the server again.
     const [named, setNamed] = useState<readonly NamedPerson[]>(people);
 
-    const dirty = JSON.stringify(draft) !== JSON.stringify(settings);
+    const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
     const save = async () => {
         setSaving(true);
         setError("");
-        await runAction(() => savePrivacyAction(draft), setError);
+        const result = await runAction(() => savePrivacyAction(draft), setError);
+        if (result && !result.error) setSaved(draft);
+        else if (result?.error) setError(result.error);
         setSaving(false);
+    };
+
+    /**
+     * Who can see the profile saves on its own, the moment it is picked: shown
+     * at once, sent on top of what the server last accepted (never the other
+     * rows' unsaved edits), and put back if the server refuses it.
+     */
+    const saveProfile = async (audience: core.PrivacyAudience) => {
+        const previous = saved.profile;
+        const rule = { ...previous, audience };
+        if (rule.audience === previous.audience || savingProfile) return;
+        setSavingProfile(true);
+        setError("");
+        setDraft((current) => ({ ...current, profile: rule }));
+        setSaved((current) => ({ ...current, profile: rule }));
+        const result = await runAction(
+            () => savePrivacyAction({ ...saved, profile: rule }),
+            setError
+        );
+        if (!result || result.error) {
+            if (result?.error) setError(result.error);
+            setDraft((current) => ({ ...current, profile: previous }));
+            setSaved((current) => ({ ...current, profile: previous }));
+        }
+        setSavingProfile(false);
     };
 
     const nameOf = (id: string) => named.find((person) => person.id === id)?.name ?? t("somebody");
@@ -82,29 +117,46 @@ export function PrivacyView({
                                         className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2"
                                     >
                                         <span className="min-w-[12rem] flex-1">
-                                            <span className="block text-[0.8125rem]">
+                                            <span className={cn("block", settingType.title)}>
                                                 {t(`fields.${field}.label` as const)}
                                             </span>
-                                            <span className="block text-[0.6875rem] leading-snug text-foreground-subtle">
+                                            <span className={cn("block", settingType.hint)}>
                                                 {t(`fields.${field}.note` as const)}
                                             </span>
+                                            {locked.includes(field) && (
+                                                <span className={cn(settingType.hint, "block")}>
+                                                    {t("lockedByAdmin")}
+                                                </span>
+                                            )}
                                         </span>
                                         <Select
-                                            className="h-8 w-40 shrink-0 text-xs"
+                                            className={cn(settingType.body, "h-8 w-full shrink-0 sm:w-64")}
                                             aria-label={t(`fields.${field}.label` as const)}
                                             value={draft[field].audience}
-                                            options={core.PRIVACY_AUDIENCES.map((audience) => ({
+                                            disabled={
+                                                locked.includes(field) ||
+                                                (field === "profile" && (savingProfile || saving))
+                                            }
+                                            options={(field === "profile"
+                                                ? core.PROFILE_AUDIENCES
+                                                : core.PRIVACY_AUDIENCES
+                                            ).map((audience) => ({
                                                 value: audience,
                                                 label: t(`audiences.${audience}` as const)
                                             }))}
                                             onValueChange={(value) =>
-                                                setDraft((current) => ({
-                                                    ...current,
-                                                    [field]: {
-                                                        ...current[field],
-                                                        audience: value as core.PrivacyAudience
-                                                    }
-                                                }))
+                                                field === "profile"
+                                                    ? void saveProfile(
+                                                          value as core.PrivacyAudience
+                                                      )
+                                                    : setDraft((current) => ({
+                                                          ...current,
+                                                          [field]: {
+                                                              ...current[field],
+                                                              audience:
+                                                                  value as core.PrivacyAudience
+                                                          }
+                                                      }))
                                             }
                                         />
                                         {core.audienceNeedsList(draft[field].audience) && (
@@ -121,7 +173,7 @@ export function PrivacyView({
                         </section>
                     ))}
 
-                    <p className="text-[0.6875rem] leading-snug text-muted-foreground">
+                    <p className={settingType.hint}>
                         {t.rich("adminNote", {
                             link: (chunks) => (
                                 <a
@@ -136,17 +188,23 @@ export function PrivacyView({
                     </p>
 
                     {error && (
-                        <p role="alert" className="text-sm text-danger">
+                        <p role="alert" className={settingType.error}>
                             {error}
                         </p>
                     )}
 
                     <div className="flex items-center gap-3">
-                        <Button size="sm" onClick={() => void save()} disabled={!dirty || saving}>
+                        <Button
+                            size="sm"
+                            onClick={() => void save()}
+                            disabled={!dirty || saving || savingProfile}
+                        >
                             {saving && <Loader2 className="size-4 shrink-0 animate-spin" />}
                             {tc("actions.save")}
                         </Button>
-                        {!dirty && <span className="text-xs text-muted-foreground">{t("saved")}</span>}
+                        {!dirty && (
+                            <span className={settingType.hint}>{t("saved")}</span>
+                        )}
                     </div>
                 </CardBody>
             </Card>
@@ -201,34 +259,38 @@ function Who({
     const rest = shown.length - first.length;
 
     return (
-        <div className="flex w-full flex-wrap items-center gap-1.5 pl-0 sm:pl-1">
+        <div className="flex w-full flex-wrap items-center gap-1.5 ps-0 sm:ps-1">
             <Users className="size-3.5 shrink-0 text-foreground-subtle" />
             {shown.length === 0 ? (
-                <span className="text-[0.6875rem] text-warning">
+                <span className={cn(settingType.small, "text-warning")}>
                     {list ? t("who.emptyList") : t("who.nobody")}
                 </span>
             ) : (
                 <>
                     {list && (
-                        <span className="text-[0.6875rem] text-muted-foreground">{t("who.listName", { name: list.name })}</span>
+                        <span className={settingType.hint}>
+                            {t("who.listName", { name: list.name })}
+                        </span>
                     )}
                     {first.map((person) => (
                         <span
                             key={person.id}
-                            className="max-w-[10rem] truncate rounded-full bg-muted px-2 py-0.5 text-[0.6875rem]"
+                            className={cn(settingType.small, "max-w-[10rem] truncate rounded-full bg-muted px-2 py-0.5")}
                         >
                             {person.name}
                         </span>
                     ))}
                     {rest > 0 && (
-                        <span className="text-[0.6875rem] text-muted-foreground">{t("who.more", { count: rest })}</span>
+                        <span className={settingType.hint}>
+                            {t("who.more", { count: rest })}
+                        </span>
                     )}
                 </>
             )}
             <button
                 type="button"
                 onClick={onEdit}
-                className="rounded text-[0.6875rem] text-muted-foreground underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground"
+                className={cn(settingType.small, "rounded text-muted-foreground underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground")}
             >
                 {t("who.choose")}
             </button>

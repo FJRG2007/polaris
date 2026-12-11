@@ -18,7 +18,7 @@ describe("attending", () => {
     });
 
     it("is false for a tab in the background", () => {
-        // Another tab selected, or the window minimised.
+        // Another tab selected, or the window minimized.
         expect(attending("hidden", true)).toBe(false);
         expect(attending("hidden", false)).toBe(false);
     });
@@ -27,6 +27,14 @@ describe("attending", () => {
         // The case `visibilityState` alone misses: a call, an editor or a game
         // over the browser leaves the page visible and takes the focus.
         expect(attending("visible", false)).toBe(false);
+    });
+
+    it("does not ask a phone for focus, only whether it is shown (BUG-0310)", () => {
+        // The Android app's WebView reports no focus while somebody reads it; a
+        // phone shows one app at a time and says so through visibility.
+        expect(attending("visible", false, true)).toBe(true);
+        expect(attending("hidden", false, true)).toBe(false);
+        expect(attending("hidden", true, true)).toBe(false);
     });
 
     it("treats a state it does not know as not being read", () => {

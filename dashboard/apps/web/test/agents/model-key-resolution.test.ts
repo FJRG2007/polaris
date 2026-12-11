@@ -21,6 +21,8 @@ interface FakeKey {
     provider: string;
     config: string;
     expiresAt: Date | null;
+    /** Absent means on, which is every row stored before the switch existed. */
+    enabled?: boolean;
 }
 
 const state = {
@@ -31,8 +33,20 @@ const state = {
      *  deployment can no longer decrypt. */
     secrets: new Map<string, string>(),
     shared: true,
-    touched: [] as string[]
+    touched: [] as string[],
+    /** What the token endpoint a renewal reaches is asked, by address. */
+    renewals: [] as string[],
+    /** Rows a renewal wrote back. */
+    written: [] as string[]
 };
+
+vi.mock("@/lib/agents/provider-login-http", async (actual) => ({
+    ...(await actual<typeof import("@/lib/agents/provider-login-http")>()),
+    loginRequest: async (url: string) => {
+        state.renewals.push(url);
+        return { status: 200, json: { access_token: "renewed", refresh_token: "r2", expires_in: 3600 } };
+    }
+}));
 
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -40,17 +54,30 @@ vi.mock("@polaris/db", () => ({
             // The fake ignores `orderBy` and `select`: each list is already in
             // priority order, and returning more fields than were asked for is
             // indistinguishable from returning exactly them. The owner it does
-            // honour, because which list a read is against is the question half
+            // honor, because which list a read is against is the question half
             // of these ask, and so is the expiry filter.
-            findMany: vi.fn(async ({ where }: { where?: { userId?: string | null; OR?: unknown[] } } = {}) =>
-                (where?.userId ? state.ownKeys : state.instanceKeys)
-                    .filter((row) => !where?.OR || row.expiresAt === null || row.expiresAt > new Date())
-                    .map((row) => ({
-                        ...row,
-                        encryptedSecret: Buffer.from(row.id),
-                        secretNonce: Buffer.from("n"),
-                        secretKeyId: "k"
-                    }))
+            findMany: vi.fn(
+                async ({
+                    where
+                }: {
+                    where?: { userId?: string | null; OR?: unknown[]; enabled?: boolean };
+                } = {}) =>
+                    (where?.userId ? state.ownKeys : state.instanceKeys)
+                        .filter(
+                            (row) =>
+                                !where?.OR || row.expiresAt === null || row.expiresAt > new Date()
+                        )
+                        .filter(
+                            (row) =>
+                                where?.enabled === undefined ||
+                                (row.enabled ?? true) === where.enabled
+                        )
+                        .map((row) => ({
+                            ...row,
+                            encryptedSecret: Buffer.from(row.id),
+                            secretNonce: Buffer.from("n"),
+                            secretKeyId: "k"
+                        }))
             ),
             findFirst: vi.fn(async () => null),
             updateMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => {
@@ -58,7 +85,10 @@ vi.mock("@polaris/db", () => ({
                 return { count: where.id.in.length };
             }),
             create: vi.fn(async () => undefined),
-            update: vi.fn(async () => undefined),
+            update: vi.fn(async ({ where }: { where: { id: string } }) => {
+                state.written.push(where.id);
+                return undefined;
+            }),
             deleteMany: vi.fn(async () => ({ count: 0 }))
         }
     }
@@ -72,13 +102,18 @@ vi.mock("@polaris/storage", () => ({
     // The envelope is not what is under test; the resolution order is. Decrypt
     // hands back whatever the fake row carried, and refuses the way the real one
     // does when it cannot - which is a throw, not a null.
-    encryptSecret: (value: string) => ({ ciphertext: Buffer.from(value), nonce: Buffer.from("n"), keyId: "k" }),
+    encryptSecret: (value: string) => ({
+        ciphertext: Buffer.from(value),
+        nonce: Buffer.from("n"),
+        keyId: "k"
+    }),
     decryptSecret: (blob: { ciphertext: Buffer }) => {
         const secret = state.secrets.get(blob.ciphertext.toString());
         if (secret === undefined) throw new FakeDecryptError("wrong master key");
         return secret;
     },
-    CredentialDecryptError: FakeDecryptError
+    CredentialDecryptError: FakeDecryptError,
+    secretFingerprint: (value: string) => `fp-${value.length}`
 }));
 
 vi.mock("@/lib/setting-store", () => ({
@@ -86,7 +121,8 @@ vi.mock("@/lib/setting-store", () => ({
     setSetting: async () => undefined
 }));
 
-const { connectedProviders, keySourcesFor, runSecretsFor } = await import("@/lib/agents/model-keys");
+const { chatCredentialFor, connectedProviders, keySourcesFor, runSecretsFor } =
+    await import("@/lib/agents/model-keys");
 
 beforeEach(() => {
     state.ownKeys = [];
@@ -94,6 +130,8 @@ beforeEach(() => {
     state.secrets = new Map();
     state.shared = true;
     state.touched = [];
+    state.renewals = [];
+    state.written = [];
 });
 
 /** Append a key to a list. `secret` of null is a row this deployment can no
@@ -118,7 +156,12 @@ function instanceHas(slug: string, secret: string, config: Record<string, unknow
     return id;
 }
 
-function ownHas(id: string, slug: string, secret: string | null, config: Record<string, unknown> = {}): void {
+function ownHas(
+    id: string,
+    slug: string,
+    secret: string | null,
+    config: Record<string, unknown> = {}
+): void {
     add(state.ownKeys, id, slug, secret, config);
 }
 
@@ -128,6 +171,24 @@ function ownHasUntil(id: string, slug: string, secret: string, days: number): vo
 }
 
 describe("runSecretsFor", () => {
+    /** A stored subscription login, as `writeOAuthSecret` keeps it. */
+    const login = (access: string, expiresInMs: number) =>
+        JSON.stringify({ kind: "oauth", access, refresh: "r1", expires: Date.now() + expiresInMs });
+
+    it("renews a login about to end before handing its token to a run", async () => {
+        ownHas("x1", "xai", login("stale", 60_000));
+        const secrets = await runSecretsFor("user-1");
+        expect(secrets?.XAI_API_KEY).toBe("renewed");
+        expect(state.renewals).toHaveLength(1);
+        expect(state.written).toEqual(["x1"]);
+    });
+
+    it("hands over a login with time left as it stands", async () => {
+        ownHas("x1", "xai", login("live", 60 * 60_000));
+        expect((await runSecretsFor("user-1"))?.XAI_API_KEY).toBe("live");
+        expect(state.renewals).toEqual([]);
+    });
+
     it("prefers the person's own key over the deployment's", async () => {
         ownHas("k1", "anthropic", "sk-mine");
         instanceHas("anthropic", "sk-theirs");
@@ -242,7 +303,14 @@ describe("runSecretsFor", () => {
     it("stops handing over one of the deployment's past its end date", async () => {
         // The date means the same thing on either list, or an administrator has
         // entered one that does nothing.
-        add(state.instanceKeys, "i1", "openai", "sk-expired", {}, new Date(Date.now() - 86_400_000));
+        add(
+            state.instanceKeys,
+            "i1",
+            "openai",
+            "sk-expired",
+            {},
+            new Date(Date.now() - 86_400_000)
+        );
         expect(await runSecretsFor("user-1")).toEqual({});
     });
 
@@ -311,7 +379,11 @@ describe("keySourcesFor", () => {
         ownHas("k1", "groq", "gsk-mine");
         ownHas("k2", "anthropic", "sk-mine");
         instanceHas("openai", "sk-theirs");
-        expect([...(await keySourcesFor("user-1")).keys()]).toEqual(["groq", "anthropic", "openai"]);
+        expect([...(await keySourcesFor("user-1")).keys()]).toEqual([
+            "groq",
+            "anthropic",
+            "openai"
+        ]);
     });
 
     it("counts a provider once however many keys it has", async () => {
@@ -359,5 +431,110 @@ describe("connectedProviders", () => {
         state.shared = false;
         instanceHas("groq", "gsk-theirs");
         expect(await connectedProviders()).toEqual(["groq"]);
+    });
+});
+
+describe("a switched-off key", () => {
+    it("is never handed to a run", async () => {
+        ownHas("k1", "openai", "sk-off");
+        state.ownKeys[0]!.enabled = false;
+        expect(await runSecretsFor("user-1")).toEqual({});
+    });
+
+    it("lets the next key of the provider serve instead", async () => {
+        ownHas("k1", "openai", "sk-off");
+        ownHas("k2", "openai", "sk-spare");
+        state.ownKeys[0]!.enabled = false;
+        expect((await runSecretsFor("user-1"))?.OPENAI_API_KEY).toBe("sk-spare");
+    });
+
+    it("is not spent by Polar, and the deployment no longer counts its provider", async () => {
+        instanceHas("anthropic", "sk-theirs");
+        state.instanceKeys[0]!.enabled = false;
+        expect(await chatCredentialFor("user-1", "anthropic")).toBeNull();
+        expect(await connectedProviders()).toEqual([]);
+        expect((await keySourcesFor("user-1")).has("anthropic")).toBe(false);
+    });
+
+    it("keeps working when it was stored before the switch existed", async () => {
+        instanceHas("anthropic", "sk-theirs");
+        expect(await chatCredentialFor("user-1", "anthropic")).toMatchObject({
+            secret: "sk-theirs"
+        });
+    });
+});
+
+describe("chatCredentialFor", () => {
+    // Polar's order: the person's own key, then the deployment's when it is
+    // shared - and a choice of who pays narrows it to that one owner.
+    it("spends the person's own key first", async () => {
+        ownHas("k1", "anthropic", "sk-mine");
+        instanceHas("anthropic", "sk-theirs");
+        const credential = await chatCredentialFor("user-1", "anthropic");
+        expect(credential).toMatchObject({ source: "own", secret: "sk-mine" });
+    });
+
+    it("falls back to the deployment's when the person has none", async () => {
+        instanceHas("anthropic", "sk-theirs");
+        expect(await chatCredentialFor("user-1", "anthropic")).toMatchObject({
+            source: "instance",
+            secret: "sk-theirs"
+        });
+    });
+
+    it("does not spend the deployment's once sharing is off", async () => {
+        state.shared = false;
+        instanceHas("anthropic", "sk-theirs");
+        expect(await chatCredentialFor("user-1", "anthropic")).toBeNull();
+    });
+
+    it("pays with the deployment's when that is the choice, even with an own key", async () => {
+        ownHas("k1", "anthropic", "sk-mine");
+        instanceHas("anthropic", "sk-theirs");
+        expect(await chatCredentialFor("user-1", "anthropic", "instance")).toMatchObject({
+            source: "instance"
+        });
+    });
+
+    it("pays only with the person's own key when that is the choice", async () => {
+        instanceHas("anthropic", "sk-theirs");
+        expect(await chatCredentialFor("user-1", "anthropic", "own")).toBeNull();
+    });
+
+    it("answers null for a provider nobody holds a key for", async () => {
+        ownHas("k1", "openai", "sk-mine");
+        expect(await chatCredentialFor("user-1", "anthropic")).toBeNull();
+    });
+});
+
+describe("an Anthropic key that names its workspace", () => {
+    const WORKSPACE = "wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ";
+
+    it("hands a run the header Claude Code adds to every request", async () => {
+        ownHas("k1", "anthropic", "sk-ant-usr-mine", { workspaceId: WORKSPACE });
+        const secrets = await runSecretsFor("user-1");
+        expect(secrets?.ANTHROPIC_API_KEY).toBe("sk-ant-usr-mine");
+        expect(secrets?.ANTHROPIC_CUSTOM_HEADERS).toBe(`anthropic-workspace-id: ${WORKSPACE}`);
+    });
+
+    it("hands over no header for a key that names none", async () => {
+        ownHas("k1", "anthropic", "sk-ant-api-mine");
+        expect((await runSecretsFor("user-1"))?.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined();
+    });
+
+    it("carries the workspace of the key that was picked, not of a later one", async () => {
+        ownHas("k1", "anthropic", null, { workspaceId: WORKSPACE });
+        ownHas("k2", "anthropic", "sk-ant-api-second");
+        const secrets = await runSecretsFor("user-1");
+        expect(secrets?.ANTHROPIC_API_KEY).toBe("sk-ant-api-second");
+        expect(secrets?.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined();
+    });
+
+    it("gives a chat the workspace along with the key", async () => {
+        ownHas("k1", "anthropic", "sk-ant-usr-mine", { workspaceId: WORKSPACE });
+        expect(await chatCredentialFor("user-1", "anthropic")).toMatchObject({
+            secret: "sk-ant-usr-mine",
+            workspaceId: WORKSPACE
+        });
     });
 });

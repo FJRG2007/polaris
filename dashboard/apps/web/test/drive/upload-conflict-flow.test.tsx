@@ -42,10 +42,17 @@ vi.mock("@/components/use-live-resource", () => ({
 vi.mock("@/components/transfers/move-file", () => ({
     sendFile: (...args: unknown[]) => sendFile(...args)
 }));
+// The offline replay is a server action; the explorer only imports it.
+vi.mock("../../src/app/(app)/drive/offline-actions", () => ({ replayDriveChangeAction: async () => ({}) }));
 vi.mock("../../src/app/(app)/drive/actions", () => ({
     driveJobsAction: async () => [],
     startDriveJobAction: async () => ({}),
     moveIntoAction: (...args: unknown[]) => moveIntoAction(...args)
+}));
+// Saving "don't ask again" is a server action file that reaches the session
+// as it is imported; nothing here answers that question.
+vi.mock("../../src/app/(app)/drive/settings/actions", () => ({
+    setConfirmTrashAction: async () => ({ confirmTrash: true })
 }));
 vi.mock("../../src/app/(app)/drive/conflict-actions", () => ({
     nameClashesAction: (...args: unknown[]) => nameClashesAction(...args),
@@ -191,7 +198,7 @@ describe("uploading onto names already taken", () => {
         expect(sent()).toEqual([["b.txt", "replace"]]);
     });
 
-    it("sends nothing at all when the question is cancelled", async () => {
+    it("sends nothing at all when the question is canceled", async () => {
         const user = userEvent.setup();
         dropped = [file("a.txt"), file("free.txt")];
         nameClashesAction.mockResolvedValue({ clashes: [clash("a.txt")] });

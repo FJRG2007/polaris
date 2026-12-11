@@ -27,13 +27,13 @@
  * the machine's other applications the way a desktop client does - nothing in a
  * browser reaches them - so what this turns down is Polaris's own sound, which
  * is the half that matters when somebody is on speakers: the room coming back at
- * you while you speak is what an echo canceller spends its life fighting.
+ * you while you speak is what an echo canceler spends its life fighting.
  */
 
 import { Volume2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { CallState } from "./use-call";
-import { useCallVolume } from "./call-volumes";
+import { MAX_VOLUME, OUTPUT_VOLUME_KEY, useCallVolume } from "./call-volumes";
 import { CallLoudnessProbe } from "./call-loudness-probe";
 import { boostHeld, liftFor, liftGapFor, useLoudness } from "./call-loudness";
 import { useVoiceSettings } from "./voice-settings";
@@ -214,7 +214,7 @@ export function CallAudio({ call }: { call: CallState }) {
                 silently. A press is all it wants, so this asks for one - once
                 for the room, wherever in Polaris the reader happens to be. */}
             {blocked.size > 0 && !silent && (
-                <div className="pointer-events-none fixed inset-x-0 top-14 z-50 flex justify-center px-2">
+                <div className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+var(--safe-top))] z-50 flex justify-center px-2">
                     <button
                         type="button"
                         onClick={() => {
@@ -323,10 +323,13 @@ function RemoteAudio({
 }) {
     const element = useRef<HTMLAudioElement>(null);
     const [chosen] = useCallVolume(volumeKey);
+    // The call's own output volume, from the headphones' menu, over everybody.
+    const [output] = useCallVolume(OUTPUT_VOLUME_KEY);
     // A voice that arrives well below the rest of the room is lifted on its
     // own, on top of whatever this reader set - see `liftFor`.
     const lift = liftFor(liftGapFor(useLoudness(), volumeKey));
-    const volume = chosen * scale * lift;
+    const level = Math.min(MAX_VOLUME, chosen * output);
+    const volume = level * scale * lift;
     // Nothing is attached, and so nothing plays, until what this browser
     // remembers about this sound has been read - see `useSettled`.
     const ready = useSettled();
@@ -415,7 +418,7 @@ function RemoteAudio({
      *  rebuilt rather than turned up while it plays the track before it. */
     const built = useRef<MediaStream | null>(null);
     useEffect(() => {
-        if (!playable || muted || !boostHeld(chosen, lift, boost.current !== null)) {
+        if (!playable || muted || !boostHeld(level, lift, boost.current !== null)) {
             boost.current?.stop();
             boost.current = null;
             built.current = null;
@@ -428,7 +431,7 @@ function RemoteAudio({
             built.current = boost.current ? playable : null;
             if (!boost.current) setBoosted(false);
         } else boost.current?.set(wanted);
-    }, [playable, wanted, muted, chosen, lift]);
+    }, [playable, wanted, muted, level, lift]);
 
     // Let go of the graph with the component. Left running, it goes on playing
     // somebody who has left the call.

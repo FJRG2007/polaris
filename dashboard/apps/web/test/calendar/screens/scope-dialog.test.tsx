@@ -55,7 +55,7 @@ describe("the scope dialog", () => {
         expect(screen.getByRole("button", { name: "This and following events" })).toBeDefined();
     });
 
-    it("answers null when it is cancelled", async () => {
+    it("answers null when it is canceled", async () => {
         render(<Harness />);
         const { answer } = await question({ action: "move" });
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));

@@ -9,10 +9,20 @@
  */
 
 import Link from "next/link";
+import * as core from "@polaris/core";
 import { formatBytes } from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { GeoPicker } from "@/components/geo-picker";
+import {
+    LinkAdvancedFields,
+    EMPTY_LINK_ADVANCED,
+    NO_LINK_GUARDS,
+    linkGuardFields,
+    linkHoursIncomplete,
+    linkSchedule,
+    linkStart,
+    type LinkAdvancedValue
+} from "@/components/link-advanced-fields";
 import { useConfirm } from "@/components/confirm-dialog";
 import { AccountInput } from "@/components/account-input";
 import { useFormChanged } from "@/lib/use-form-changed";
@@ -23,7 +33,18 @@ import {
     revealTextRequestLinkAction,
     updateTextRequestAction
 } from "@/app/(app)/drive/drop-points/text-request-actions";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input, Textarea } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    Input,
+    Textarea,
+    Checkbox
+} from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface CollectedRow {
     id: string;
@@ -48,6 +69,8 @@ export interface TextDropPointSettings {
     maxSubmissions: number | null;
     hasPassword: boolean;
     startsAt: string | null;
+    /** The weekdays and hours it accepts text in, or null for any time. */
+    schedule: core.LinkSchedule | null;
     expiresAt: string | null;
     revokedAt: string | null;
     submissionCount: number;
@@ -61,7 +84,7 @@ function entries(value: string): string[] {
         .filter(Boolean);
 }
 
-/** An ISO timestamp as the value a <input type="date"> wants. */
+/** An ISO timestamp as the value a date field (`YYYY-MM-DD`) wants. */
 function asDateValue(iso: string | null): string {
     return iso ? iso.slice(0, 10) : "";
 }
@@ -76,8 +99,25 @@ export function TextDropPointDetail({
     const router = useRouter();
     const t = useTranslations("drivePoints");
     const format = useDisplayFormat();
-    const [countries, setCountries] = useState(request.allowedCountries);
-    const [continents, setContinents] = useState(request.allowedContinents);
+    // The start and the weekly hours come from the shared section; sign-in and
+    // the account list have their own fields in this form.
+    const { startsAt, days, hoursFrom, hoursTo, timeZone } = linkGuardFields({
+        ...NO_LINK_GUARDS,
+        startsAt: request.startsAt,
+        schedule: request.schedule
+    });
+    const [advanced, setAdvanced] = useState<LinkAdvancedValue>({
+        ...EMPTY_LINK_ADVANCED,
+        startsAt,
+        days,
+        hoursFrom,
+        hoursTo,
+        timeZone,
+        expiresAt: asDateValue(request.expiresAt),
+        allowedCidrs: request.allowedCidrs,
+        allowedCountries: request.allowedCountries,
+        allowedContinents: request.allowedContinents
+    });
     const [requireLogin, setRequireLogin] = useState(request.requireLogin);
     const [allowSealed, setAllowSealed] = useState(request.allowSealed);
     const [pending, setPending] = useState(false);
@@ -91,12 +131,21 @@ export function TextDropPointDetail({
     // The switches and the location picker are React state, not form fields, so
     // the form snapshot cannot see them: without this, turning one off and saving
     // would be refused as "nothing changed".
+    const expiryChanged = advanced.expiresAt !== asDateValue(request.expiresAt);
+    const startChanged = advanced.startsAt !== startsAt;
+    const hoursChanged =
+        advanced.days !== days || advanced.hoursFrom !== hoursFrom || advanced.hoursTo !== hoursTo;
     const dirty =
         changed ||
         requireLogin !== request.requireLogin ||
         allowSealed !== request.allowSealed ||
-        countries.join() !== request.allowedCountries.join() ||
-        continents.join() !== request.allowedContinents.join();
+        advanced.password !== "" ||
+        expiryChanged ||
+        startChanged ||
+        hoursChanged ||
+        advanced.allowedCidrs.join() !== request.allowedCidrs.join() ||
+        advanced.allowedCountries.join() !== request.allowedCountries.join() ||
+        advanced.allowedContinents.join() !== request.allowedContinents.join();
 
     async function onCopyLink() {
         const result = await revealTextRequestLinkAction(request.id);
@@ -109,7 +158,7 @@ export function TextDropPointDetail({
             return;
         }
         setLink(result.url);
-        await navigator.clipboard.writeText(result.url);
+        await writeClipboardText(result.url);
         setCopied(true);
         window.setTimeout(() => setCopied(false), 2000);
     }
@@ -117,9 +166,8 @@ export function TextDropPointDetail({
     async function onSave(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
-        const password = String(form.get("password") ?? "");
+        const password = advanced.password;
         const maxSubmissions = String(form.get("maxSubmissions") ?? "").trim();
-        const expiresAt = String(form.get("expiresAt") ?? "").trim();
 
         setPending(true);
         setError(null);
@@ -136,10 +184,16 @@ export function TextDropPointDetail({
             maxLength: Number(form.get("maxLength")),
             maxSubmissions: maxSubmissions ? Number(maxSubmissions) : null,
             allowedUsers: entries(String(form.get("allowedUsers") ?? "")),
-            allowedCidrs: entries(String(form.get("allowedCidrs") ?? "")),
-            allowedCountries: countries,
-            allowedContinents: continents,
-            expiresAt: expiresAt || null
+            allowedCidrs: advanced.allowedCidrs,
+            allowedCountries: advanced.allowedCountries,
+            allowedContinents: advanced.allowedContinents,
+            // An untouched expiry keeps its exact time; the field shows only the day.
+            ...(expiryChanged ? { expiresAt: advanced.expiresAt || null } : {}),
+            // Likewise an untouched start keeps its exact time.
+            ...(startChanged
+                ? { startsAt: linkStart(advanced.startsAt)?.toISOString() ?? null }
+                : {}),
+            ...(hoursChanged ? { schedule: linkSchedule(advanced) } : {})
         });
         setPending(false);
         if (result.error) {
@@ -147,6 +201,7 @@ export function TextDropPointDetail({
             return;
         }
         setSaved(true);
+        setAdvanced((current) => ({ ...current, password: "" }));
         commit();
         router.refresh();
     }
@@ -155,23 +210,31 @@ export function TextDropPointDetail({
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <Button asChild size="sm" variant="ghost" className="-ml-2 mb-1">
-                        <Link href="/drive/drop-points">
+                    <Button asChild size="sm" variant="ghost" className="-ms-2 mb-1">
+                        <Link data-swipe-back href="/drive/drop-points">
                             <ArrowLeft className="size-4" />
                             {t("detail.back")}
                         </Link>
                     </Button>
-                    <h1 className="truncate text-[1.0625rem] font-semibold tracking-tight" title={request.title}>
+                    <h1
+                        className="truncate text-[1.0625rem] font-semibold tracking-tight"
+                        title={request.title}
+                    >
                         {request.title}
                     </h1>
                     <p className="text-sm text-muted-foreground">
                         {request.maxSubmissions !== null
-                            ? t("text.collectedOf", { count: request.submissionCount, max: request.maxSubmissions })
+                            ? t("text.collectedOf", {
+                                  count: request.submissionCount,
+                                  max: request.maxSubmissions
+                              })
                             : t("text.collectedCount", { count: request.submissionCount })}
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    {request.revokedAt ? <Badge variant="neutral">{t("detail.status.closed")}</Badge> : null}
+                    {request.revokedAt ? (
+                        <Badge variant="neutral">{t("detail.status.closed")}</Badge>
+                    ) : null}
                     <Button size="sm" variant="secondary" onClick={onCopyLink}>
                         {copied ? (
                             <Check className="size-4 text-success" />
@@ -220,8 +283,8 @@ export function TextDropPointDetail({
                                                 ) : null}
                                             </p>
                                             <p className="truncate text-xs text-muted-foreground">
-                                                {row.from ?? t("detail.anonymous")} - {formatBytes(row.size)}{" "}
-                                                - {format.dateTime(row.at)}
+                                                {row.from ?? t("detail.anonymous")} -{" "}
+                                                {formatBytes(row.size)} - {format.dateTime(row.at)}
                                             </p>
                                         </div>
                                     </Link>
@@ -271,37 +334,14 @@ export function TextDropPointDetail({
                                 />
                             </label>
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
-                            <label className="flex flex-col gap-1 text-sm">
-                                {request.hasPassword
-                                    ? t("text.changePassword")
-                                    : t("text.password")}
-                                <Input
-                                    name="password"
-                                    type="password"
-                                    placeholder={request.hasPassword ? t("text.unchanged") : t("text.noPassword")}
-                                    autoComplete="off"
-                                />
-                            </label>
-                            <label className="flex flex-col gap-1 text-sm">
-                                {t("text.closes")}
-                                <Input
-                                    name="expiresAt"
-                                    type="date"
-                                    defaultValue={asDateValue(request.expiresAt)}
-                                />
-                            </label>
-                        </div>
                         {request.hasPassword ? (
                             <label className="flex items-center gap-2 text-sm">
-                                <input type="checkbox" name="clearPassword" className="size-4" />
+                                <Checkbox name="clearPassword" />
                                 {t("text.removePassword")}
                             </label>
                         ) : null}
                         <label className="flex items-center gap-2 text-sm">
-                            <input
-                                type="checkbox"
-                                className="size-4"
+                            <Checkbox
                                 checked={requireLogin}
                                 onChange={(event) => setRequireLogin(event.target.checked)}
                             />
@@ -318,41 +358,39 @@ export function TextDropPointDetail({
                             />
                         </label>
                         <label className="flex items-start gap-2 text-sm">
-                            <input
-                                type="checkbox"
-                                className="mt-0.5 size-4"
+                            <Checkbox
+                                className="mt-0.5"
                                 checked={allowSealed}
                                 onChange={(event) => setAllowSealed(event.target.checked)}
                             />
                             <span>
                                 {t("text.sealedLabel")}
-                                <span className="block text-xs text-muted-foreground">{t("text.sealedHint")}</span>
+                                <span className="block text-xs text-muted-foreground">
+                                    {t("text.sealedHint")}
+                                </span>
                             </span>
                         </label>
-                        <label className="flex flex-col gap-1 text-sm">
-                            {t("form.cidrs")}
-                            <Input
-                                name="allowedCidrs"
-                                defaultValue={request.allowedCidrs.join(", ")}
-                                placeholder={t("form.cidrsPlaceholder")}
-                                autoComplete="off"
-                            />
-                        </label>
-                        <div className="flex flex-col gap-1 text-sm">
-                            {t("form.location")}
-                            <GeoPicker
-                                countries={countries}
-                                continents={continents}
-                                onCountries={setCountries}
-                                onContinents={setContinents}
-                            />
-                        </div>
+                        {/* The cap on submissions is its own field above, and
+                            sign-in and the account list have theirs, so the
+                            shared section leaves them out. */}
+                        <LinkAdvancedFields
+                            value={advanced}
+                            onChange={setAdvanced}
+                            omit={["uses", "signin", "people"]}
+                            passwordSet={request.hasPassword}
+                            idPrefix="text-drop-point-edit"
+                        />
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         <div className="mt-1 flex items-center justify-end gap-2">
                             {saved ? (
-                                <span className="text-xs text-muted-foreground">{t("text.saved")}</span>
+                                <span className="text-xs text-muted-foreground">
+                                    {t("text.saved")}
+                                </span>
                             ) : null}
-                            <Button type="submit" disabled={pending || !dirty}>
+                            <Button
+                                type="submit"
+                                disabled={pending || !dirty || linkHoursIncomplete(advanced)}
+                            >
                                 {pending ? (
                                     <Loader2 className="size-4 animate-spin" />
                                 ) : (

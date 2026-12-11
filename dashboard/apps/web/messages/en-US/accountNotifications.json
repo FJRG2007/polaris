@@ -68,17 +68,17 @@
         "connectedAccounts": "Connected accounts"
     },
     "browser": {
-        "title": "Browser notifications",
+        "title": "{clientKind, select, desktop {System notifications} phone {Notifications} other {Browser notifications}}",
         "standing": {
             "app": "The Polaris app draws these itself. Nothing to allow.",
-            "granted": "Polaris can tell you about these while you are on another tab.",
-            "denied": "This browser is blocking them. Allow notifications for this site in its settings to turn them back on.",
-            "askable": "Let Polaris tell you about a call or a message while you are on another tab.",
-            "unsupported": "This browser cannot show them."
+            "granted": "{clientKind, select, desktop {Polaris can tell you about these while you are in another window.} phone {Polaris can tell you about these while you are in another app.} other {Polaris can tell you about these while you are on another tab.}}",
+            "denied": "{clientKind, select, desktop {The system is blocking them. Allow notifications for Polaris in the system settings to turn them back on.} phone {The phone is blocking them. Allow notifications for Polaris in the phone's settings to turn them back on.} other {This browser is blocking them. Allow notifications for this site in its settings to turn them back on.}}",
+            "askable": "{clientKind, select, desktop {Let Polaris tell you about a call or a message while you are in another window.} phone {Let Polaris tell you about a call or a message while you are in another app.} other {Let Polaris tell you about a call or a message while you are on another tab.}}",
+            "unsupported": "{clientKind, select, desktop {This app cannot show them.} phone {This app cannot show them.} other {This browser cannot show them.}}"
         },
         "testBody": "This is what a notice from Polaris looks like.",
         "testSent": "Sent. If nothing appeared, the system is holding it back - check its own notification settings.",
-        "testRefused": "This browser would not draw it.",
+        "testRefused": "{clientKind, select, desktop {The system would not show it.} phone {The phone would not show it.} other {This browser would not draw it.}}",
         "allowed": "Allowed",
         "on": "On",
         "blocked": "Blocked",
@@ -91,7 +91,7 @@
             },
             "messages": {
                 "title": "Chat messages",
-                "hint": "A message in a conversation you follow, while you are on another tab."
+                "hint": "{surface, select, app {A message in a conversation you follow, while you are in another window.} other {A message in a conversation you follow, while you are on another tab.}}"
             },
             "mail": {
                 "title": "Mail",
@@ -102,8 +102,8 @@
                 "hint": "A finished build, a server that stopped, anything the bell would carry."
             }
         },
-        "outsideTab": "{kind} outside the tab",
-        "keptHere": "These are kept for this browser, not for your account - the same as the sound below. What reaches the bell, your mail and everything else is further down."
+        "outsideTab": "{surface, select, app {{kind} outside the window} other {{kind} outside the tab}}",
+        "keptHere": "{clientKind, select, desktop {These are kept for this app, not for your account - the same as the sound below. What reaches the bell, your mail and everything else is further down.} phone {These are kept for this phone, not for your account - the same as the sound below. What reaches the bell, your mail and everything else is further down.} other {These are kept for this browser, not for your account - the same as the sound below. What reaches the bell, your mail and everything else is further down.}}"
     },
     "sound": {
         "title": "Sound",
@@ -116,16 +116,16 @@
         "volumeHint": "For every Polaris sound: alerts, messages and calls. Saved to your account."
     },
     "tabIcon": {
-        "title": "Tab icon",
-        "label": "What the tab icon shows when something is waiting",
+        "title": "{surface, select, app {App icon} other {Tab icon}}",
+        "label": "{surface, select, app {What the app icon shows when something is waiting} other {What the tab icon shows when something is waiting}}",
         "styles": {
             "count": {
                 "label": "Count",
-                "hint": "How many are waiting, on the tab icon."
+                "hint": "{surface, select, app {How many are waiting, on the app icon.} other {How many are waiting, on the tab icon.}}"
             },
             "dot": {
                 "label": "Dot",
-                "hint": "A dot on the tab icon, without the number."
+                "hint": "{surface, select, app {A dot on the app icon, without the number.} other {A dot on the tab icon, without the number.}}"
             },
             "none": {
                 "label": "Nothing",
@@ -134,11 +134,42 @@
         }
     },
     "rules": {
-        "muted": "Muted",
+        "muted": "All off",
         "inApp": "In-app",
         "securityAlways": "Security alerts always appear in Polaris",
+        "shownOnItsScreen": "Shown on the Apps list, not the bell",
         "email": "Email",
         "destinationOff": "This destination is switched off"
+    },
+    "holds": {
+        "summary": "{on} of {total} on",
+        "options": "Options for {name}",
+        "muteFor": "Mute for",
+        "durations": {
+            "1h": "For 1 hour",
+            "8h": "For 8 hours",
+            "24h": "For 24 hours",
+            "1w": "For 1 week",
+            "off": "Until I turn it back on"
+        },
+        "muted": "Muted",
+        "mutedUntil": "Muted until {time}",
+        "unmute": "Unmute",
+        "setSchedule": "Set hours",
+        "editSchedule": "Change hours",
+        "scheduleTitle": "When {name} can notify you",
+        "scheduleHint": "Outside these hours it stays in your inbox, without a sound, badge, mail or webhook. Times are in {zone}.",
+        "days": "Days",
+        "needDays": "Pick at least one day.",
+        "removeSchedule": "Any time",
+        "cancel": "Cancel",
+        "everyDay": "Every day",
+        "weekdays": "Mon-Fri",
+        "weekends": "Weekends",
+        "allDay": "all day",
+        "hours": "{from}-{to}",
+        "muteMentions": "Mute mentions too",
+        "mentionsOn": "On"
     },
     "destinations": {
         "title": "Destinations",
@@ -151,7 +182,7 @@
         "switchOn": "Switch on",
         "test": "Send a test",
         "remove": "Remove",
-        "smsNotReady": "Texts will not send until an SMS sender is connected under <link>Channels</link>.",
+        "smsNotReady": "Texts will not send until an SMS sender is connected under <link>Email & SMS</link>.",
         "testSent": "Test alert sent.",
         "lastUsed": "Last used {time}",
         "checkForm": "Check the form",
@@ -170,7 +201,15 @@
             "detect": "Detect from the URL",
             "rawJson": "Raw JSON",
             "number": "Number",
-            "numberHint": "International form, including the country code."
+            "botToken": "Bot token",
+            "chatId": "Chat ID",
+            "chatIdHint": "The chat, group or channel the bot posts to, like -1001234567890 or @yourchannel."
+        },
+        "levelLabel": "Send",
+        "level": {
+            "info": "Everything",
+            "warning": "Warnings and up",
+            "danger": "Errors only"
         }
     },
     "deliveries": {
@@ -202,6 +241,14 @@
         "cronFailed": {
             "label": "A scheduled job failed",
             "description": "A service's scheduled command failed on its last try, or ran out of time."
+        },
+        "deployAutomationFailed": {
+            "label": "A project automation failed",
+            "description": "One of a project's automations stopped on an action that did not work."
+        },
+        "deployAutomationNotice": {
+            "label": "A project automation told you something",
+            "description": "A step in one of a project's automations asked to let you know."
         },
         "domainDown": {
             "label": "A domain stopped serving",
@@ -243,41 +290,25 @@
             "label": "Task reminder",
             "description": "A reminder you set on a task, and work falling due today."
         },
-        "calendarReminder": {
-            "label": "Event reminder",
-            "description": "A reminder set on an event or a task in your calendars."
-        },
-        "calendarClock": {
-            "label": "Alarm or timer went off",
-            "description": "An alarm or a timer you set in Calendar's Time area went off."
-        },
-        "calendarInvitation": {
-            "label": "Invitation",
-            "description": "Somebody invited you to an event, or changed or canceled one you are in."
-        },
-        "calendarReply": {
-            "label": "Invitation answered",
-            "description": "Somebody accepted, declined or answered maybe to an event you organized."
-        },
-        "calendarShared": {
-            "label": "Calendar shared with you",
-            "description": "Somebody shared one of their calendars with you or with a team you are in."
-        },
-        "calendarBooking": {
-            "label": "New booking",
-            "description": "Somebody booked, moved or canceled time on one of your booking pages."
-        },
-        "calendarProposal": {
-            "label": "Proposal answered",
-            "description": "Somebody voted on the times of a meeting you proposed."
-        },
-        "calendarSyncFailed": {
-            "label": "A linked calendar stopped syncing",
-            "description": "A calendar you linked from Google, Microsoft or a CalDAV server refused Polaris or could not be reached."
-        },
         "watchAlarm": {
             "label": "Alarm fired",
             "description": "A watched service, domain or resource breached its condition."
+        },
+        "telemetryAssigned": {
+            "label": "Issue assigned to you",
+            "description": "Somebody handed you an error to look into in Telemetry."
+        },
+        "telemetryNewIssue": {
+            "label": "New issue in Telemetry",
+            "description": "An alert rule saw a fault a project had never reported before."
+        },
+        "telemetryIssueSpike": {
+            "label": "Issue happening often",
+            "description": "An alert rule saw a fault reported more times than it allows."
+        },
+        "telemetryRegression": {
+            "label": "Resolved issue came back",
+            "description": "An alert rule saw a fault marked resolved happen again."
         },
         "watchOk": {
             "label": "Alarm cleared",
@@ -323,6 +354,10 @@
             "label": "Missed calls",
             "description": "Somebody called you and nobody picked it up."
         },
+        "chatReminder": {
+            "label": "Message reminders",
+            "description": "A reminder you set on a message came due."
+        },
         "accountOrgInvite": {
             "label": "Organization invitations",
             "description": "You were invited to an organization, or somebody accepted yours."
@@ -359,29 +394,33 @@
             "label": "Upload could not be scanned",
             "description": "The scanner did not finish. The file was kept."
         },
-        "placesSighting": {
-            "label": "A camera saw something",
-            "description": "Somebody, a vehicle, an animal or a parcel came into view of a camera."
+        "securityVulnerability": {
+            "label": "A serious vulnerability in a running image",
+            "description": "A scan found a new critical or high vulnerability in an image one of your servers runs."
         },
-        "placesAlert": {
-            "label": "An alert you wrote went off",
-            "description": "Something one of your alerts asked about happened."
+        "securityUpdates": {
+            "label": "A server's security updates",
+            "description": "Polaris turned automatic security updates on for a server, or a server needs a restart to finish them."
         },
-        "placesTamper": {
-            "label": "A camera was interfered with",
-            "description": "A camera reported being covered, moved or unplugged."
+        "securityFirewall": {
+            "label": "A server without a firewall",
+            "description": "A server has no firewall on, and the review of what turning it on would close waits on you."
         },
-        "placesOffline": {
-            "label": "A camera stopped answering",
-            "description": "A camera went quiet, or came back after being quiet."
-        },
-        "placesAutomation": {
-            "label": "An automation told you something",
-            "description": "A step in one of your automations asked to let you know."
+        "securitySsh": {
+            "label": "A server that takes passwords",
+            "description": "A server still lets anyone try a password over SSH, and turning that off waits on you."
         },
         "serverSpace": {
             "label": "A server is running out of room",
             "description": "Polaris freed everything nothing was using and the disk is still nearly full."
+        },
+        "serverAnomaly": {
+            "label": "A server is behaving unusually",
+            "description": "A server's CPU, memory, disk or traffic moved far from what it usually is."
+        },
+        "serverForecast": {
+            "label": "A server's disk will fill soon",
+            "description": "At the rate it has been growing, a server's disk fills within two weeks."
         },
         "mailserverInbound": {
             "label": "Mail matched a rule",
@@ -415,6 +454,30 @@
             "label": "An address stopped answering",
             "description": "One of the addresses this Polaris is reachable at went down, or came back."
         },
+        "networkInternetDown": {
+            "label": "The internet goes down",
+            "description": "Polaris lost its connection, or the DNS server stopped answering."
+        },
+        "networkInternetBack": {
+            "label": "The internet comes back",
+            "description": "The connection works again, with how long it was gone."
+        },
+        "networkPublicIp": {
+            "label": "Your public IP changes",
+            "description": "The address your connection has on the internet changed."
+        },
+        "networkUnreachable": {
+            "label": "Polaris is unreachable from outside",
+            "description": "The public name no longer points at your connection."
+        },
+        "networkSpeedSlow": {
+            "label": "The connection gets slow",
+            "description": "Speed tests keep coming out well below what the line usually gives."
+        },
+        "networkSpeedBack": {
+            "label": "The connection's speed recovers",
+            "description": "Speed tests are back to what the line usually gives."
+        },
         "integrationAttention": {
             "label": "An integration needs attention",
             "description": "A service somebody tried to connect an account of refused the authorization."
@@ -427,6 +490,30 @@
             "label": "Update installed on its own",
             "description": "A scheduled or automatic update ran, and how it went."
         },
+        "appsUpdate": {
+            "label": "An app has an update",
+            "description": "A newer release of an installed app is published, and what changed."
+        },
+        "appsUpdated": {
+            "label": "An app updated on its own",
+            "description": "An app took its newest release by itself, or went back when it failed."
+        },
+        "instanceAnnouncement": {
+            "label": "Announcement from your administrator",
+            "description": "A message an administrator of this instance sent to you or a group you are in."
+        },
+        "instanceAnnouncementCritical": {
+            "label": "Critical announcement",
+            "description": "An urgent message from an administrator, such as an outage. Always reaches the bell."
+        },
+        "polarChatReady": {
+            "label": "Polar finished while you were away",
+            "description": "A Polar answer finished, stopped or needs you while you were elsewhere."
+        },
+        "polarKeyBudget": {
+            "label": "An AI key is near or at its own limit",
+            "description": "A provider key reached 80% or all of a daily or monthly cap you set on it."
+        },
         "storageUnreachable": {
             "label": "Upload storage is not reachable",
             "description": "The storage files are saved to stopped answering, so new uploads are kept on this server. Only reaches administrators."
@@ -434,25 +521,355 @@
         "storageMoved": {
             "label": "Storage moved to a new address",
             "description": "A NAS took a new address on the local network and Polaris found it and follows it. Only reaches administrators."
+        },
+        "storageNasAlert": {
+            "label": "A UniFi NAS needs attention",
+            "description": "A storage pool lost its protection or is nearly full, a disk is failing or running hot, or a backup failed or did not run."
+        },
+        "automationsMessage": {
+            "label": "Message from an automation",
+            "description": "A Notify step in one of your automations sent you a message."
+        },
+        "webhookDisabled": {
+            "label": "A webhook was switched off",
+            "description": "One of your webhooks failed five deliveries in a row, so Polaris stopped sending to it."
+        },
+        "upsOnBattery": {
+            "label": "The power went out",
+            "description": "A UPS is running on its battery."
+        },
+        "upsOnline": {
+            "label": "The power is back",
+            "description": "A UPS that was on battery runs from the mains again."
+        },
+        "upsLowBattery": {
+            "label": "A UPS battery is nearly empty",
+            "description": "A UPS on battery is about to run out, and the machines it protects may be shut down."
+        },
+        "upsTest": {
+            "label": "A UPS battery test finished",
+            "description": "The result of a battery self-test."
+        },
+        "upsReplaceBattery": {
+            "label": "A UPS battery needs replacing",
+            "description": "A UPS reports that its battery is worn out."
+        },
+        "upsShutdownFailed": {
+            "label": "A machine did not shut down",
+            "description": "A UPS ran low and Polaris could not power off a machine it protects."
+        },
+        "upsShutdown": {
+            "label": "A UPS is shutting machines down",
+            "description": "The battery ran low and the protected machines are being shut down."
+        },
+        "upsOverload": {
+            "label": "A UPS is overloaded",
+            "description": "A UPS is asked for more power than it can give."
+        },
+        "upsCommLost": {
+            "label": "A UPS stopped answering",
+            "description": "Polaris cannot read a UPS any more."
+        },
+        "upsCommRestored": {
+            "label": "A UPS answers again",
+            "description": "A UPS that had stopped answering can be read again."
+        },
+        "upsPowerIssue": {
+            "label": "A UPS corrected the power",
+            "description": "A UPS is trimming or boosting the voltage, on bypass, calibrating or off."
+        },
+        "upsReport": {
+            "label": "A UPS report is ready",
+            "description": "A scheduled UPS report was saved to your drive."
+        },
+        "agentWaiting": {
+            "label": "An agent needs you",
+            "description": "A session stopped on a question or a permission prompt and is waiting for an answer."
+        },
+        "agentRun": {
+            "label": "A background run failed",
+            "description": "An agent run started by a trigger or from Polaris failed."
+        },
+        "agentRunSucceeded": {
+            "label": "A background run succeeded",
+            "description": "An agent run started by a trigger or from Polaris finished without a problem."
+        },
+        "agentEnded": {
+            "label": "A session ended on its own",
+            "description": "A session failed, stopped reporting, or its agent exited without anybody pressing Stop."
+        },
+        "agentApproval": {
+            "label": "An agent asks for approval",
+            "description": "A session wants to run something, and you can allow or deny it from the notification."
+        },
+        "agentCiFailed": {
+            "label": "Checks failed on a session's pull request",
+            "description": "A check on the pull request a session opened finished with a failure."
+        },
+        "agentPrReady": {
+            "label": "A session's pull request is ready",
+            "description": "A session's pull request was opened or marked ready for review."
+        },
+        "agentPrMerged": {
+            "label": "A session's pull request was merged",
+            "description": "The pull request a session opened was merged."
+        },
+        "agentSchedule": {
+            "label": "A scheduled task finished",
+            "description": "The turn one of your scheduled tasks asked for finished, or the task could not run."
+        },
+        "agentWork": {
+            "label": "A session's work could not be pushed",
+            "description": "A session ended with commits or changes Polaris could not push, so it kept them for you."
+        },
+        "alertsMin": {
+            "label": "Alerts: minimum",
+            "description": "An alert posted at the lowest severity. Kept on the bell, silently."
+        },
+        "alertsLow": {
+            "label": "Alerts: low",
+            "description": "An alert posted at low severity."
+        },
+        "alertsDefault": {
+            "label": "Alerts: normal",
+            "description": "An alert posted at the normal severity."
+        },
+        "alertsHigh": {
+            "label": "Alerts: high",
+            "description": "An alert posted at high severity."
+        },
+        "alertsUrgent": {
+            "label": "Alerts: urgent",
+            "description": "An urgent alert. Reaches you through quiet hours."
+        },
+        "analyticsTraffic": {
+            "label": "Traffic spike or drop",
+            "description": "A site you follow in Analytics passed the visitor count you set."
+        },
+        "analyticsDigest": {
+            "label": "Analytics summary",
+            "description": "A site's visitors and views for the week or month you chose."
+        },
+        "chatGroupInvite": {
+            "label": "Group invitations",
+            "description": "Someone asked you to join a group they could not add you to."
+        },
+        "chatJoinRequest": {
+            "label": "Requests to join",
+            "description": "Someone asked to join a space you run that asks before letting people in."
+        },
+        "accountSessionSharedDevice": {
+            "label": "A device you share was reported lost",
+            "description": "Someone else signed in on a device you also use reported it lost, and you were signed out there."
+        },
+        "orgMemberDeviceLost": {
+            "label": "A member reported a lost device",
+            "description": "A member of an organization you run reported a device lost. Review the keys and secrets they can reach."
         }
     },
     "groups": {
         "deploy": "Deploy",
         "watch": "Watch",
         "tasks": "Tasks",
-        "calendar": "Calendar",
         "security": "Security",
         "drive": "Drive",
         "places": "Places",
         "mail": "Mail",
         "network": "Network",
         "people": "People",
-        "system": "Polaris"
+        "agents": "Agents",
+        "polar": "Polar",
+        "system": "Polaris",
+        "apps": "From your apps",
+        "alerts": "Alerts"
     },
     "badges": {
         "title": "Clear badges when I open the screen",
         "label": "Clear a badge when I open its screen",
         "onHint": "An update or a report stops counting once you have opened its screen. Something new counts again.",
         "offHint": "Badges stay until the work is done: the update installed, the report settled."
+    },
+    "quiet": {
+        "title": "Quiet hours",
+        "description": "Mail, webhooks and texts are not sent during these hours. The bell still records everything. Times are in {zone}.",
+        "toggle": "Quiet hours",
+        "from": "From",
+        "until": "Until",
+        "critical": "Let critical alerts through",
+        "invalid": "Enter both times as HH:MM.",
+        "save": "Save"
+    },
+    "webhooks": {
+        "page": {
+            "title": "Webhooks",
+            "intro": "Polaris posts the events you pick to your own endpoints, signed so they can tell it came from here."
+        },
+        "list": {
+            "title": "Endpoints",
+            "add": "Add endpoint",
+            "empty": "No endpoints yet. Add one to have Polaris post events to it.",
+            "limit": "You have the maximum of {max} endpoints. Remove one to add another.",
+            "eventCount": "{count, plural, one {# event} other {# events}}",
+            "off": "Off",
+            "switchedOff": "Switched off after five failed deliveries in a row. Fix the endpoint, then switch it back on.",
+            "lastDelivery": "Last delivered {time}",
+            "neverDelivered": "Nothing delivered yet",
+            "switchOn": "Switch on",
+            "switchOff": "Switch off",
+            "test": "Send a test event",
+            "editEvents": "Change events",
+            "rotate": "New signing secret",
+            "remove": "Remove endpoint",
+            "log": "Delivery log",
+            "testSent": "Test event delivered.",
+            "testFailed": "Test event failed: {reason}",
+            "request": "Headers and sign-in"
+        },
+        "form": {
+            "title": "Add an endpoint",
+            "description": "Polaris sends a POST with a JSON body to this address for every event you pick.",
+            "name": "Name",
+            "namePlaceholder": "Deploy bot",
+            "url": "URL",
+            "events": "Events",
+            "selectAll": "Select all",
+            "selectNone": "Clear",
+            "eventsPicked": "{count, plural, one {# event picked} other {# events picked}}",
+            "save": "Save",
+            "editTitle": "Events for {name}",
+            "editDescription": "Polaris posts only these events to this endpoint."
+        },
+        "secret": {
+            "title": "Signing secret",
+            "description": "Copy it now. It is shown only this once; if you lose it, make a new one.",
+            "verify": "Each request carries X-Polaris-Timestamp and X-Polaris-Signature: sha256= followed by the hex HMAC-SHA256 of the timestamp, a dot and the raw body, keyed with this secret.",
+            "done": "I have copied it"
+        },
+        "rotate": {
+            "title": "Make a new signing secret?",
+            "question": "Requests to {name} are signed with the new secret straight away, and the old one stops matching.",
+            "confirm": "Make new secret"
+        },
+        "remove": {
+            "question": "Remove {name}? Its delivery log goes with it, and Polaris stops posting to it.",
+            "confirm": "Remove"
+        },
+        "deliveries": {
+            "title": "Deliveries to {name}",
+            "description": "The last 30 days, newest first.",
+            "empty": "Nothing sent to this endpoint in the last 30 days.",
+            "loadFailed": "The log could not be loaded.",
+            "retry": "Try again",
+            "more": "Load more",
+            "redeliver": "Redeliver",
+            "redelivered": "Sent again.",
+            "attempts": "{count, plural, one {# try} other {# tries}}",
+            "nextTry": "Next try {time}",
+            "took": "{ms} ms",
+            "status": {
+                "pending": "Retrying",
+                "sent": "Delivered",
+                "failed": "Failed"
+            },
+            "errors": {
+                "refused": "The address is not public, so Polaris will not post to it.",
+                "redirect": "It answered with a redirect ({status}). Use the final address.",
+                "http": "It answered {status}.",
+                "timeout": "It did not answer within 10 seconds.",
+                "network": "It could not be reached.",
+                "unreadable": "The stored address could not be read. Remove the endpoint and add it again.",
+                "disabled": "Not sent: the endpoint was switched off."
+            }
+        },
+        "errors": {
+            "limit": "You have the maximum of {max} endpoints.",
+            "rateLimited": "Too many tries. Wait a few minutes and try again.",
+            "unreachable": "That address is not public, so Polaris cannot post to it.",
+            "notFound": "That endpoint no longer exists.",
+            "invalid": "Check the form: a name, a full URL and at least one event.",
+            "notSaved": "That did not save. Try again.",
+            "missingSecret": "Type the secret: none is stored for it yet."
+        },
+        "request": {
+            "title": "Headers and sign-in for {name}",
+            "description": "Sent with every request, beside the signature. Secrets are stored encrypted and never shown again.",
+            "auth": "Sign-in",
+            "authNone": "None",
+            "authBearer": "Bearer token",
+            "authBasic": "User and password",
+            "authHeader": "Custom header",
+            "token": "Token",
+            "username": "User",
+            "password": "Password",
+            "headerName": "Header name",
+            "headerValue": "Value",
+            "secretSet": "Set and hidden",
+            "replace": "Replace",
+            "keep": "Keep current",
+            "headers": "Extra headers",
+            "addHeader": "Add header",
+            "noHeaders": "No extra headers.",
+            "secret": "Secret",
+            "removeHeader": "Remove header",
+            "errors": {
+                "headerName": "Letters, digits and - _ . ! # $ % & ' * + ^ ` | ~ only.",
+                "headerReserved": "Polaris sets this header itself.",
+                "headerAuthorization": "Set Authorization under Sign-in.",
+                "headerValue": "Line breaks are not allowed.",
+                "headerDuplicate": "This header is already set.",
+                "required": "Fill this in.",
+                "username": "No colons or line breaks."
+            }
+        }
+    },
+    "dnd": {
+        "paused": "Paused by Do Not Disturb",
+        "pausedUntil": "Paused by Do Not Disturb until {time}",
+        "chosen": "You turned it on.",
+        "schedule": "Your weekly schedule turned it on.",
+        "call": "You are in a call.",
+        "meeting": "You are in a meeting.",
+        "critical": "Everything still lands in the bell, without sounds or notices. Critical alerts, such as security ones, still come through."
+    },
+    "push": {
+        "title": "Notices on this device",
+        "description": "Agents and alerts reach this device even with Polaris closed.",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "failed": "This device could not be subscribed. Try again.",
+        "standing": {
+            "on": "On for this device.",
+            "off": "Off for this device.",
+            "desktop": "Polaris Desktop shows these notices itself while it runs, open or in the tray.",
+            "denied": "{clientKind, select, desktop {The system blocks notices from Polaris. Allow them in the system settings.} phone {The phone blocks notices from Polaris. Allow them in the phone's settings.} other {This browser blocks notices from Polaris. Allow them in its site settings.}}",
+            "unsupported": "{clientKind, select, desktop {This app cannot receive notices with Polaris closed.} phone {This app cannot receive notices with Polaris closed.} other {This browser cannot receive notices with Polaris closed.}}"
+        }
+    },
+    "appHolds": {
+        "chat": "Chat",
+        "chatHint": "Messages, sounds and mentions"
+    },
+    "callSounds": {
+        "title": "Sounds in calls",
+        "description": "What you hear in a call. Kept on this device.",
+        "hear": "Hear {name}",
+        "cues": {
+            "userJoin": "Someone joins",
+            "userLeave": "Someone leaves",
+            "disconnect": "You leave or get disconnected",
+            "mute": "Mute yourself",
+            "unmute": "Unmute yourself",
+            "deafen": "Deafen yourself",
+            "undeafen": "Undeafen yourself",
+            "pttActivate": "Push to talk on",
+            "pttDeactivate": "Push to talk off",
+            "streamStart": "Screen share starts",
+            "streamEnd": "Screen share ends",
+            "viewerJoin": "Someone watches your screen",
+            "viewerLeave": "Someone stops watching",
+            "handUp": "Raised hand",
+            "incomingRing": "Incoming call",
+            "outgoingRing": "Outgoing call"
+        }
     }
 }

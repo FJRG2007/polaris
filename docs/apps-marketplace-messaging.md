@@ -5,9 +5,19 @@ manages external apps Polaris runs) and the unified messaging system (a
 multi-platform support inbox plus a channel-adapter abstraction reusable by AI
 assistants).
 
-Status: Phase 0 complete; Phase 1 (Telegram) code-complete and typechecked
-(runtime verification pending an operator bot token + a running bridge). This
-document is the source of truth; keep it current as phases land.
+Status: Phase 0 complete; Phase 1 (Telegram) code-complete and typechecked.
+This document is the source of truth; keep it current as phases land.
+
+**2026-11-13: the messaging bridge is gone.** Every adapter now runs inside the
+web process (`apps/web/src/lib/messaging/adapters/`, started by
+`lib/messaging/channel-runtime.ts`) and channels are connected from Management >
+Email > Channels with nothing to install. WhatsApp Web talks WhatsApp's socket
+protocol through Baileys (no browser); a linked device's keys live under the data
+volume (`lib/messaging/whatsapp-session.ts`), so channels linked by the old
+bridge are scanned once more. Installs that still have the `messaging-bridge`
+app have it removed by the `retired-apps` cron job (`lib/apps/retired-apps.ts`).
+Sections below that describe the bridge service, its env vars and the
+`MESSAGING_BRIDGE_*` keys are history.
 
 ## Progress
 
@@ -41,6 +51,22 @@ document is the source of truth; keep it current as phases land.
   servers exist, Places pauses and resumes its helper containers, and nothing
   that depends on an uninstalled app keeps running meanwhile (see "Uninstall"
   below).
+- Each app's own page - DONE (f6ce7ff98): a store-style page per app (name,
+  mark, description, screenshots, manifest details), with Install, Configure,
+  Open and Uninstall offered only to a reader allowed to use them.
+- Uninstall with data - DONE (2e3304724, 7de9266c4, 3c91894a6, 92d949ee8): an
+  uninstall plan (`lib/apps/uninstall-plan.ts`) inventories everything an
+  install creates and what uninstalling does with each piece, confirmed by a
+  schema test against the Prisma models. Deleting its data wipes and removes
+  its volumes (on SSH hosts too), purges its install-scoped rows in one
+  transaction, and runs each app's `purgeInstallFiles` hook first so files the
+  rows pointed at (camera footage) are deleted before the rows that found them
+  - refused while any remain, so a storage outage never half-deletes an
+    install.
+- Uninstall ordering + retry - DONE (6dfacb9, a19a223, 8a48219): uninstalling
+  works like uninstalling a phone app - an ordered teardown, retryable after a
+  partial failure, and one shared dialog across every door to it (see
+  "Uninstall" below).
 
 To verify each channel live: Telegram bot token; WhatsApp Cloud (Meta app +
 phone-number id + MESSAGING_WA_VERIFY_TOKEN/APP_SECRET + webhook); WhatsApp Web
@@ -141,15 +167,71 @@ derived from installed capabilities.
 
 ### Uninstall
 
-Removing an install never deletes what somebody made with it. The generic path
-(`uninstallApp` in `lib/apps/install-service.ts`) tears down the Deploy
-application if there is one and marks the row removed; two apps need more than
-that, handled by `lib/apps/app-lifecycle.ts`:
+Uninstalling works like uninstalling a phone app: by default it deletes the
+app's data too, and the one dialog that confirms it says plainly where kept
+data is listed when the reader unticks that. The generic path (`uninstallApp`
+in `lib/apps/install-service.ts`) tears down the Deploy application if there
+is one and marks the row removed; two apps need more than that, handled by
+`lib/apps/app-lifecycle.ts`:
 
-- **The marketplace's Installed cards each carry a Trash icon** beside the
-  link (kept outside the `<Link>` so pressing it never also opens the app),
-  confirmed with a dialog naming what the app is about to stop doing
-  (`uninstallDescription` in `marketplace-view.tsx`).
+- **One `UninstallDialog` (`apps/marketplace/uninstall-dialog.tsx`) is every
+  door to it** - the marketplace card's Trash icon (kept outside the `<Link>`
+  so pressing it never also opens the app), the app's own page
+  (`apps/marketplace/[appId]`), and the installed app's dashboard. "Also delete
+  its data" is ticked by default and turns the confirm button red; unticking
+  it says the kept data stays on the server and is listed under Storage
+  (`uninstall.keptListed`). A failure is shown in the dialog itself, with a
+  "Try again" button that re-runs the same uninstall - every phase below is a
+  no-op for what an earlier attempt already removed, so retrying finishes it.
+- **The teardown runs in an explicit, dependency-ordered phase sequence**
+  (`UNINSTALL_PHASES` in `lib/apps/uninstall-plan.ts`: files, stop, unroute,
+  containers, networks, data, rows, after). `phaseOf` maps every
+  `InstallResource` the plan inventories to the phase that removes it, so
+  nothing is unrouted while it still serves, a network is only freed once its
+  containers are gone, and the install's own rows go last - an uninstall that
+  stops part-way is still listed, with its Uninstall button, until a retry
+  finishes it. A phase that throws is wrapped in `UninstallIncompleteError`
+  (phase + `leftAfterFailure`'s list of what is still there), which the
+  uninstall action turns into a phase-specific message
+  (`errors.stoppedContainers` / `errors.stoppedData`).
+- **Tearing down the Deploy application unroutes before it stops.** Its
+  domains are disabled and the edge resynced first, so a visitor sees the app
+  gone rather than a container that answers broken; `deleteApplication`'s
+  `strict` option (set for an uninstall, not for the canvas) keeps the
+  teardown retryable by re-enabling those same domains and resyncing the edge
+  if the teardown itself fails, instead of leaving the app undeletable and
+  unrouted at once.
+- **What each install leaves, and what deleting its data does with each
+  piece, is one inventory** (`lib/apps/uninstall-plan.ts`): every resource the
+  install path creates (rows, files, volumes, domains, edge routes, firewall
+  rules, the deploy target...) has an entry that either removes it or says why
+  it is kept, and a test reads the Prisma schema to fail when a model with an
+  `installedAppId` is missing from it. Deleting data wipes and removes Docker
+  volumes - on a server reached over SSH too (`deploy-service.ts`,
+  `lib/deploy/ports-ssh.ts`), with a quoted, never-forced `volume rm` accepted
+  only for names in the app's own volume shape - and purges every
+  install-scoped row in one transaction. A private network left with no
+  application or database in its environment is no longer wanted either
+  (`environmentNetworksWanted` in `lib/deploy/service-networks.ts`) and the
+  next reconcile removes it; a deploy into that environment later makes it
+  again.
+- **The access people were given to the app, and its credential, go with it
+  on every copy** - `uninstallApp` clears both itself (`clearResourceGrants`,
+  the secret fields) rather than leaving that to the caller, so every door to
+  uninstall gets it for free. An install an older version removed without
+  clearing its credential, or one whose Deploy application was deleted before
+  its release did, is caught by a daily scheduled job
+  (`forgetRemovedInstallSecrets`, `removed-install-secrets` in
+  `lib/cron/jobs.ts`) that clears the secret on any row still marked removed -
+  a no-op once they are clean.
+- **Files a `purgeInstallFiles` hook before the rows that find them.** Places'
+  camera clips and event stills live on disk or a storage connection, and
+  their rows cascade from the camera, so deleting the rows first would leave
+  files nothing points at. `deleteInstallFootage`
+  (`apps/places/src/lib/recording.ts`) removes them a page and a few files at
+  a time, one connection per storage, before the data purge runs; a file that
+  could not be removed stops the uninstall there rather than silently
+  proceeding, so trying again still finds it.
 - **Game servers is refused while the owner still has a server.** Deleting a
   world is only ever confirmed from inside the server itself, never as a side
   effect of uninstalling the app that runs it - the refusal names up to five
@@ -175,7 +257,7 @@ that, handled by `lib/apps/app-lifecycle.ts`:
   game server, or a row still under the old per-game manager id, as the app
   being present (`IMPLIED_BY` in `lib/apps/install-presence.ts`), so its
   `requiresApp`-gated rail entry does not disappear under an instance that has
-  not opened `/apps/games` since `adoptGameServersApp` last ran.
+  not opened `/game-servers` since `adoptGameServersApp` last ran.
 
 ### Messaging domain model (normalized)
 
@@ -306,7 +388,7 @@ follows.
 
 **The marketplace installs one app for every game, not a server and not one app
 per game.** `game-servers` is a builtin app: installing it runs nothing and turns
-`/apps/games` into a real page for every game Polaris knows. Servers are created
+`/game-servers` into a real page for every game Polaris knows. Servers are created
 there, from internal manifests (`minecraft`, `minecraft-bedrock`, `ark`) the
 marketplace never offers - which is why the catalog has an `internal` flag at all.
 Each server is still an ordinary install underneath, and a game's own runtime is
@@ -317,7 +399,7 @@ Polaris used to install a manager per game (`minecraft-manager`, `ark-manager`).
 Those manifests remain, flagged `legacy`, so installs that already carry one still
 resolve to a name; `adoptGameServersApp` turns the oldest of them into
 `game-servers` - keeping its id, and therefore its grants - and retires the rest,
-the next time their owner opens either `/apps/games` or the marketplace. Which
+the next time their owner opens either `/game-servers` or the marketplace. Which
 games need a DNS wildcard is derived from the servers that exist rather than from
 what is installed (`game-zones`), so turning the app on does not ask an operator
 for a record they will never use.
@@ -556,7 +638,7 @@ configured means the machine's own address, as before.
   drag is refused and says which. Vanilla has no `/data modify` for players, so a
   move is two `item replace` writes and each re-reads its slot first; a stack the
   player moved underneath refuses instead of overwriting.
-- **The item palette searches what the server's mods add, not only vanilla's 1396.** The grid draws the vanilla catalogue at once and appends a second
+- **The item palette searches what the server's mods add, not only vanilla's 1396.** The grid draws the vanilla catalog at once and appends a second
   batch fetched from the server's own route
   (`/api/apps/installed/[id]/minecraft/items`) as soon as it arrives, so a slow
   first read on a heavily-modded server never blocks the picker opening.

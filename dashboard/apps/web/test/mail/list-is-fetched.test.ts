@@ -100,7 +100,7 @@ describe("the narrowing survives the trip", () => {
     });
 
     it("reads an address nobody wrote as the whole list rather than refusing", () => {
-        // A query string somebody typed by hand, or one from a build that spelt
+        // A query string somebody typed by hand, or one from a build that spelled
         // it differently. Anything missing falls back to the schema's own answer.
         const read = mailPageSchema.safeParse(readMailPageParams(new URLSearchParams()));
         expect(read.success).toBe(true);
@@ -148,6 +148,6 @@ describe("the list route", () => {
         const list = await readFile(`${SCREENS}use-mail-list.ts`, "utf8");
         expect(list).toContain("cacheKey: `mail.list.${shelf}.${params}`");
         const shell = await readFile(`${SCREENS}mail-shell.tsx`, "utf8");
-        expect(shell).toMatch(/if \(shownShelf\.current === shelf\) return;[\s\S]*reloadLists\(\);[\s\S]*router\.replace\("\/mail"/);
+        expect(shell).toContain("const shelf = useListShelf(serverShelf, reloadLists);");
     });
 });

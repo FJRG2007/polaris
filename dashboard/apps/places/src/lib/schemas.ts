@@ -11,6 +11,8 @@
 
 import { z } from "zod";
 import { reportsOwnAlerts } from "./vendors";
+import { MATTER_VENDOR, matterCodeIssue, normalizeMatterCode } from "./matter-code";
+import { BATTERY_LINE_LIMITS } from "./automation-kinds";
 import {
     POWER_SOURCES,
     askPowerFor,
@@ -49,6 +51,10 @@ export function normalizeCameraInput<T extends Record<string, unknown>>(input: T
     if (typeof value.mainPath === "string") value.mainPath = normalizeStreamPath(value.mainPath);
     if (typeof value.subPath === "string") value.subPath = normalizeStreamPath(value.subPath);
     if (typeof value.username === "string") value.username = value.username.trim();
+    // A Matter pairing code is stored as the bridge reads it: no spaces or
+    // dashes, a QR text upper-cased.
+    if (value.vendor === MATTER_VENDOR && typeof value.password === "string")
+        value.password = normalizeMatterCode(value.password);
     // The model narrows how the camera can be reached; it does not overrule how
     // it IS reached. A wired Tapo answers RTSP and TP-Link's own protocol both,
     // and a camera that has been streaming over one of them for months must not
@@ -101,6 +107,24 @@ function settledDetector(vendor: string, detector: Detector): Detector {
     return detector === "camera" && !reportsOwnAlerts(vendor) ? "none" : detector;
 }
 
+/** What a camera may keep: nothing, the moments something moved, or everything. */
+export const RECORDING_MODES = ["off", "motion", "continuous"] as const;
+
+/**
+ * The two switches a camera is flipped by from the wall or the list, without
+ * opening its form: whether Polaris uses it at all, and what it keeps. At least
+ * one of them, and nothing else - the form is where the rest of a camera changes.
+ */
+export const cameraSwitchSchema = z
+    .object({
+        enabled: z.boolean().optional(),
+        recording: z.enum(RECORDING_MODES).optional()
+    })
+    .strict()
+    .refine((value) => value.enabled !== undefined || value.recording !== undefined);
+
+export type CameraSwitch = z.infer<typeof cameraSwitchSchema>;
+
 /** What the database will accept where it wants a uuid. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -152,6 +176,9 @@ const cameraFieldsSchema = z.object({
      *  stored - an id in a form is a request, not a fact. */
     placeId: z.string().trim().max(64).default(""),
     zone: z.string().trim().max(64).default(""),
+    /** Which of its place's rooms it is in; null or "" is none. Absent leaves it
+     *  as it is, so a caller from before rooms saves without losing one. */
+    roomId: z.string().trim().max(64).nullable().optional(),
     vendor: z.string().trim().min(1).max(32),
     /** The catalog model, when one was picked. Empty is allowed and means the
      *  make alone decides, which is what a camera added before the list existed
@@ -190,7 +217,7 @@ const cameraFieldsSchema = z.object({
         .nullable()
         .default(null),
     detection: detectionSettingsSchema,
-    recording: z.enum(["off", "motion", "continuous"]).default("motion"),
+    recording: z.enum(RECORDING_MODES).default("motion"),
     /** A storage connection id, "local", or empty for the instance default. The
      *  value is checked against what this instance actually has before it is
      *  stored - an id in a form is a request, not a destination. */
@@ -210,10 +237,24 @@ const cameraFieldsSchema = z.object({
  * then defaults to the camera's own alerts - the exact dead setting the rule
  * exists to keep out of the database.
  */
-export const cameraInputSchema = cameraFieldsSchema.transform((value) => ({
-    ...value,
-    detector: settledDetector(value.vendor, value.detector)
-}));
+export const cameraInputSchema = cameraFieldsSchema
+    .superRefine((value, context) => {
+        // The same check the form makes while the code is typed: a code with a
+        // wrong check digit is refused here, not after a minute of the camera
+        // not answering. Absent is fine - an added camera keeps no code to send.
+        if (value.vendor !== MATTER_VENDOR || !value.password) return;
+        if (matterCodeIssue(value.password) !== null)
+            context.addIssue({
+                code: "custom",
+                path: ["password"],
+                // i18n-ignore: shown through placesRefusalText (refusals.matterCodeInvalid)
+                message: "That pairing code is not one a Matter camera gives"
+            });
+    })
+    .transform((value) => ({
+        ...value,
+        detector: settledDetector(value.vendor, value.detector)
+    }));
 
 /** The few fields the reachability check needs, taken off the same object so the
  *  address and the account are judged by the rules that will store them. */
@@ -369,6 +410,14 @@ export const deviceAccountSchema = z.object({
 
 export type DeviceAccountInput = z.infer<typeof deviceAccountSchema>;
 
+/** One of a connected account's switches (`ConnectionOption`), on or off.
+ *  Whether the connection has that switch is the service's to check. */
+export const deviceAccountOptionSchema = z.object({
+    accountId: z.string().uuid(),
+    key: z.string().trim().min(1).max(64),
+    on: z.boolean()
+});
+
 /** Asking a connection which units it finds on the network. `fresh` is the
  *  "look again" button: anything else may be answered from a scan a few
  *  seconds old. */
@@ -392,6 +441,14 @@ export const devicePairingSchema = deviceAccountSchema.extend({
 
 /** What somebody can change about a device here. The rest belongs to the account
  *  it came from and is read back by every sync. */
+/** A low-battery line, as a whole share between the limits. An empty field is
+ *  NaN, which reads as the same complaint rather than a type error. */
+export const batteryLineSchema = z
+    .number({ invalid_type_error: "Between 1 and 99" })
+    .int("Between 1 and 99")
+    .min(BATTERY_LINE_LIMITS.min, "Between 1 and 99")
+    .max(BATTERY_LINE_LIMITS.max, "Between 1 and 99");
+
 export const deviceEditSchema = z.object({
     name: z.string().trim().min(1, "Give it a name").max(80),
     /** Where at the place it is ("Front door"), matching a camera's zone so the
@@ -400,10 +457,41 @@ export const deviceEditSchema = z.object({
     placeId: z.string().trim().max(64).nullable().default(null),
     /** Off is a device somebody wants on the screen and off the controls - a lock
      *  on a door that is not theirs to open. */
-    controllable: z.boolean().default(true)
+    controllable: z.boolean().default(true),
+    /** Which of its place's rooms it is in; null is none. Absent leaves it as it
+     *  is, so a screen from before rooms saves without losing one. */
+    roomId: z.string().trim().max(64).nullable().optional(),
+    /** Where its battery reads as low, 1-99; null is its kind's line. Absent
+     *  leaves it as it is, so a screen from before this saves without one. */
+    batteryLowPercent: batteryLineSchema.nullable().optional(),
+    /** The labels it carries; absent leaves them as they are. */
+    labelIds: z.array(z.string().trim().min(1).max(64)).max(20).optional()
 });
 
 export type DeviceEditInput = z.infer<typeof deviceEditSchema>;
+
+/** A room's name and floor, as both sides of the wire check them. */
+export const roomInputSchema = z.object({
+    name: z.string().trim().min(1, "Give it a name").max(60),
+    floor: z.string().trim().max(40).default(""),
+    /** The floor picked by id; wins over `floor`, empty is none. Absent is a
+     *  screen from before floors were rows, which names the floor alone. */
+    floorId: z.string().trim().max(64).optional()
+});
+
+/** A new room, at the place it is for. */
+export const roomCreateSchema = roomInputSchema.extend({
+    placeId: z.string().trim().min(1).max(64)
+});
+
+/** Every string a room carries, trimmed on both sides of the wire. */
+export function normalizeRoomInput<T extends Record<string, unknown>>(input: T): T {
+    const value = { ...input } as Record<string, unknown>;
+    for (const key of ["name", "floor", "floorId", "placeId"]) {
+        if (typeof value[key] === "string") value[key] = (value[key] as string).trim();
+    }
+    return value as T;
+}
 
 /** Every string a device edit carries, trimmed on both sides of the wire. */
 export function normalizeDeviceInput<T extends Record<string, unknown>>(input: T): T {
@@ -412,3 +500,25 @@ export function normalizeDeviceInput<T extends Record<string, unknown>>(input: T
     if (typeof value.zone === "string") value.zone = value.zone.trim();
     return value as T;
 }
+
+export type RoomCreateInput = z.infer<typeof roomCreateSchema>;
+
+/** A label's name, as both sides of the wire check it. */
+export const labelInputSchema = z.object({
+    name: z.string().trim().min(1, "Give it a name").max(40)
+});
+
+/** A new label, at the place it is for. */
+export const labelCreateSchema = labelInputSchema.extend({
+    placeId: z.string().trim().min(1).max(64)
+});
+
+/** A floor's name, as both sides of the wire check it. */
+export const floorInputSchema = z.object({
+    name: z.string().trim().min(1, "Give it a name").max(40)
+});
+
+/** A new floor, at the place it is for. */
+export const floorCreateSchema = floorInputSchema.extend({
+    placeId: z.string().trim().min(1).max(64)
+});

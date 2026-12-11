@@ -21,19 +21,24 @@ import {
     DialogTitle,
     Input,
     SegmentedControl,
-    Select
+    Select,
+    DateInput
 } from "@polaris/ui";
 import * as vars from "../../lib/console-vars";
 import * as plan from "../../lib/console-schedule";
 import { useGameText, useSchemaText } from "../game-text";
-import type { SavedCommand } from "../../lib/console-commands";
+import { commandPreview, type SavedCommand } from "../../lib/console-commands";
 import type { MinecraftEdition } from "../../lib/minecraft/service";
 import { PlayerPicker } from "./player-picker";
+import { REPEAT_DRAFT, RepeatFields, readRepeatDraft, type RepeatDraft } from "./console-repeats";
+import type { RepeatPlan } from "../../lib/console-repeat";
 
 /** What one run is given. */
 export interface RunChoice {
     readonly values: Record<string, string>;
     readonly target: vars.RunTarget | null;
+    /** Run it this many times, so far apart; absent for once. */
+    readonly repeatPlan?: RepeatPlan;
 }
 
 /** What scheduling it is given on top. */
@@ -74,6 +79,7 @@ function wholeNumber(raw: string): number {
 export function RunCommandDialog({
     entry,
     mode,
+    repeatOn = false,
     edition,
     players,
     pending,
@@ -84,6 +90,8 @@ export function RunCommandDialog({
 }: {
     entry: SavedCommand;
     mode: "run" | "schedule";
+    /** Open with Repeat already switched on. */
+    repeatOn?: boolean;
     edition: MinecraftEdition | null;
     /** Who is on, to pick from. */
     players: readonly string[];
@@ -116,6 +124,14 @@ export function RunCommandDialog({
     const [gap, setGap] = useState("10");
     const [unit, setUnit] = useState<plan.SpanUnit>("minutes");
     const [times, setTimes] = useState("3");
+    const [repeatDraft, setRepeatDraft] = useState<RepeatDraft>(() => ({
+        ...REPEAT_DRAFT,
+        on: repeatOn
+    }));
+    const repeatRead =
+        mode === "run"
+            ? readRepeatDraft(repeatDraft)
+            : { plan: null, missing: false, problem: null };
 
     // Each field against the schema the server uses. Empty is "not yet", shown
     // by the asterisk and the waiting button, never as an error under the field.
@@ -123,15 +139,19 @@ export function RunCommandDialog({
         uses.custom.map((declared) => {
             const raw = values[declared.name] ?? "";
             if (raw.trim().length === 0) return [declared.name, null];
-            const checked = vars.valueSchema(declared.type).safeParse(raw);
+            const checked = vars.runValueSchema(declared).safeParse(raw);
             return [
                 declared.name,
                 checked.success ? null : (checked.error.issues[0]?.message ?? null)
             ];
         })
     );
+    // Left empty, a value with a default is sent with the default.
     const missing = uses.custom.some(
-        (declared) => (values[declared.name] ?? "").trim().length === 0
+        (declared) =>
+            !declared.optional &&
+            declared.initial.length === 0 &&
+            (values[declared.name] ?? "").trim().length === 0
     );
     const playerProblem =
         uses.perPlayer && !every && player.trim().length > 0
@@ -175,6 +195,8 @@ export function RunCommandDialog({
         !gapMissing &&
         !startMissing &&
         !scheduleProblem &&
+        !repeatRead.missing &&
+        !repeatRead.problem &&
         Object.values(problems).every((problem) => problem === null);
 
     const unitOptions = plan.SPAN_UNITS.map((value) => ({
@@ -199,7 +221,8 @@ export function RunCommandDialog({
 
     function submit(): void {
         if (!ready) return;
-        if (mode === "run") onRun(choice());
+        if (mode === "run")
+            onRun(repeatRead.plan ? { ...choice(), repeatPlan: repeatRead.plan } : choice());
         else
             onSchedule({
                 ...choice(),
@@ -224,7 +247,7 @@ export function RunCommandDialog({
                         className="min-w-0 truncate font-mono text-xs"
                         title={entry.command}
                     >
-                        {entry.command}
+                        {commandPreview(entry.command)}
                     </DialogDescription>
                 </DialogHeader>
                 <form
@@ -277,8 +300,10 @@ export function RunCommandDialog({
                         const caption = (
                             <span className="text-sm font-medium">
                                 {declared.label}
-                                <span aria-hidden="true"> *</span>
-                                <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">
+                                {declared.initial.length === 0 && !declared.optional && (
+                                    <span aria-hidden="true"> *</span>
+                                )}
+                                <span className="ms-2 font-mono text-xs font-normal text-muted-foreground">
                                     {`{${declared.name}}`}
                                 </span>
                             </span>
@@ -309,10 +334,30 @@ export function RunCommandDialog({
                                 {caption}
                                 <Input
                                     value={values[declared.name] ?? ""}
-                                    inputMode={declared.type === "number" ? "decimal" : undefined}
+                                    inputMode={
+                                        declared.type === "number"
+                                            ? "decimal"
+                                            : declared.type === "integer"
+                                              ? "numeric"
+                                              : undefined
+                                    }
                                     maxLength={vars.MAX_VARIABLE_VALUE}
-                                    className={declared.type === "item" ? "font-mono" : undefined}
-                                    aria-required="true"
+                                    className={
+                                        ["item", "coordinates", "dimension"].includes(declared.type)
+                                            ? "font-mono"
+                                            : undefined
+                                    }
+                                    placeholder={
+                                        declared.initial ||
+                                        (declared.type === "coordinates"
+                                            ? t("consoleVars.coordinatesPlaceholder")
+                                            : undefined)
+                                    }
+                                    aria-required={
+                                        declared.initial.length === 0 && !declared.optional
+                                            ? true
+                                            : undefined
+                                    }
                                     aria-invalid={problems[declared.name] ? true : undefined}
                                     onChange={(event) => set(event.target.value)}
                                 />
@@ -326,7 +371,7 @@ export function RunCommandDialog({
                             {/* Each column is its choice and the fields that choice
                                 asks for, so on a phone they read top to bottom in
                                 the order they are answered. */}
-                            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 min-w-0 gap-3 sm:grid-cols-2">
                                 <div className="flex min-w-0 flex-col gap-2">
                                     <div className="flex min-w-0 flex-col gap-1">
                                         <span className="text-sm font-medium">
@@ -392,8 +437,8 @@ export function RunCommandDialog({
                                         </div>
                                     )}
                                     {startKind === "at" && (
-                                        <Input
-                                            type="datetime-local"
+                                        <DateInput
+                                            mode="datetime"
                                             value={firstAt}
                                             aria-label={t("consoleSchedule.atTime")}
                                             onChange={(event) => setFirstAt(event.target.value)}
@@ -483,6 +528,10 @@ export function RunCommandDialog({
                         </div>
                     )}
 
+                    {mode === "run" && (
+                        <RepeatFields draft={repeatDraft} onChange={setRepeatDraft} />
+                    )}
+
                     {error && (
                         <p role="alert" className="text-sm text-danger">
                             {error}
@@ -498,7 +547,11 @@ export function RunCommandDialog({
                             disabled={pending}
                             className="aria-disabled:opacity-50"
                         >
-                            {mode === "run" ? t("console.run") : t("consoleSchedule.schedule")}
+                            {mode === "schedule"
+                                ? t("consoleSchedule.schedule")
+                                : repeatRead.plan
+                                  ? t("consoleRepeat.start")
+                                  : t("console.run")}
                         </Button>
                     </DialogFooter>
                 </form>

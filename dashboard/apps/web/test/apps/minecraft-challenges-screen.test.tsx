@@ -16,7 +16,7 @@ let locale = "en-US";
 vi.mock("@polaris/app-host/client", () => ({
     hostUi: {
         confirmDialog: { useConfirm: () => [async () => true, null] },
-        i18nProvider: { useLocale: () => locale },
+        i18nProvider: { useClient: () => "browser", useLocale: () => locale },
         displayFormat: {
             useDisplayFormat: () => ({ dateTime: (at: number) => new Date(at).toISOString() })
         },
@@ -279,7 +279,7 @@ describe("the Challenges tab", () => {
         spy.mockRestore();
     });
 
-    it("explains every challenge in the catalogue", async () => {
+    it("explains every challenge in the catalog", async () => {
         render(<MinecraftChallenges installedAppId={ID} canManage />);
         fireEvent.click(screen.getByText("Catalog"));
         answerRead({ view });

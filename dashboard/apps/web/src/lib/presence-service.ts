@@ -11,7 +11,7 @@
  * almost always - is worked out from the freshest session: here a moment ago is
  * online, here within the quarter hour is idle, and anything older is offline.
  *
- * **Invisible is offline.** Not "invisible" - there is no such colour to draw,
+ * **Invisible is offline.** Not "invisible" - there is no such color to draw,
  * and a state that renders differently is a state that gives itself away. The
  * person themselves is told the truth, because a setting nobody can see the
  * effect of is a setting nobody trusts.
@@ -27,15 +27,17 @@
  * switch is hidden from this reader, in which case nothing changes.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import * as core from "@polaris/core";
-import { allowedBy } from "@/lib/privacy-service";
+import { allowedBy, reciprocalAmong } from "@/lib/privacy-service";
 import { reachableChannelIds } from "@/lib/chat/access";
 import { activitiesFor } from "@/lib/presence-activity/service";
 import { PARTICIPANT_TTL_MS } from "@/lib/chat/meetings";
 import { type Presence, type PresenceChoice } from "@polaris/core";
 import { getPlatformDisplayPreferences } from "@/lib/display-prefs-service";
 import { activeSchedulesFor, schedulesOf, scheduleZoneOf } from "@/lib/presence-schedule-service";
+import { meetingsNow } from "@/lib/presence-auto-service";
+import { publishAccessChange } from "@/lib/access-live";
 
 // The vocabulary lives in core, because the picker that sets it is a client
 // component and this file reaches for Prisma the moment it is imported.
@@ -58,7 +60,7 @@ export interface PresenceView {
      *
      * Empty for somebody who is offline, and that is the rule rather than a
      * consequence: a status is what somebody is doing now, and "back in five
-     * minutes" under a grey dot is a sentence from an afternoon that has ended.
+     * minutes" under a gray dot is a sentence from an afternoon that has ended.
      * Empty too once its own window has passed, which is worked out here
      * because nothing sweeps them.
      *
@@ -77,6 +79,22 @@ export interface PresenceView {
      * this reader cannot see is here is doing nothing as far as they know.
      */
     readonly activity: readonly core.ActivityView[];
+    /**
+     * The automatic status in force - on a call, in a busy calendar event - or
+     * null when none is. Only for somebody whose own choice is `auto` and who is
+     * here: a chosen status always wins, and offline carries nothing. Anybody
+     * but the account itself is told the reason only, never the event's title
+     * or when it ends.
+     */
+    readonly auto: core.AutoPresenceView | null;
+    /**
+     * When they were last here, as an ISO time, for somebody drawn as offline -
+     * "last seen today at 14:32". Null whenever it may not be said: they are
+     * here, they chose to appear offline, the reader may not see their
+     * presence at all, either side's `lastActive` setting keeps it between them
+     * (it is reciprocal), or there is no activity on record.
+     */
+    readonly lastActive: string | null;
 }
 
 /**
@@ -110,7 +128,10 @@ export async function presenceFor(
                 // the accounts - almost all of them - whose choice is
                 // "automatic". Without it their windows are read on the clock of
                 // whichever machine Polaris runs on.
-                deviceTimeZone: true
+                deviceTimeZone: true,
+                // Automatic status. Empty for almost everybody, which reads as
+                // the defaults.
+                autoPresence: true
             }
         }),
         // The freshest session per account, from one query rather than one each,
@@ -143,16 +164,27 @@ export async function presenceFor(
     const now = Date.now();
     const at = new Date(now);
     const answer = new Map<string, PresenceView>();
+    // Here, on `auto`, and with automatic status to work out once the calendar
+    // has been asked about the few of them who switched it on.
+    const automatic: { person: (typeof people)[number]; settings: core.AutoPresence }[] = [];
     // Gone by their sessions alone, with nothing chosen to say so - the only
     // people a game server here can speak for.
     const away = new Set<string>();
+    const lapsed = new Set<string>();
     for (const person of people) {
         const mine = person.id === viewer.id;
-        const inCall = calls.get(person.id) ?? null;
+        const inCall = calls.joinable.get(person.id) ?? null;
         if (!mine && !visible.has(person.id)) {
-            // Not "unknown": there is no third colour, and a dot that is absent
-            // for some people and grey for others says which is which.
-            answer.set(person.id, { status: "offline", note: "", inCall, activity: [] });
+            // Not "unknown": there is no third color, and a dot that is absent
+            // for some people and gray for others says which is which.
+            answer.set(person.id, {
+                status: "offline",
+                note: "",
+                inCall,
+                activity: [],
+                auto: null,
+                lastActive: null
+            });
             continue;
         }
         const rules = schedules.get(person.id) ?? [];
@@ -161,31 +193,62 @@ export async function presenceFor(
             rules,
             // Worked out only for the few accounts that have a window, because
             // it means parsing a blob of preferences per person.
-            rules.length > 0
-                ? core.effectiveTimeZone(
-                      core.resolveDisplayPreferences(
-                          platformPrefs,
-                          core.parseDisplayPreferences(person.displayPrefs)
-                      ).timeZone,
-                      person.deviceTimeZone
-                  )
-                : core.AUTOMATIC_TIME_ZONE,
+            rules.length > 0 ? zoneOf(platformPrefs, person) : core.AUTOMATIC_TIME_ZONE,
             at
         );
         const status = statusOf(held.choice, seen.get(person.id), now);
+        // Offline by their sessions rather than by saying so: the only people
+        // a "last seen" time can be told about.
+        if (!mine && status === "offline" && held.choice !== "invisible" && seen.has(person.id)) {
+            lapsed.add(person.id);
+        }
         if (status === "offline" && held.choice === "auto") away.add(person.id);
+        if (status !== "offline" && held.choice === "auto") {
+            automatic.push({ person, settings: core.parseAutoPresence(person.autoPresence) });
+        }
         answer.set(person.id, {
             status,
             // Only while they are actually here. Both halves matter: a status
-            // whose window has passed is not a status, and one under a grey dot
+            // whose window has passed is not a status, and one under a gray dot
             // is a note from a day that is over.
             note:
                 status !== "offline" && core.statusInForce(person, new Date(now))
                     ? person.statusText.trim()
                     : "",
             inCall,
-            activity: []
+            activity: [],
+            auto: null,
+            lastActive: null
         });
+    }
+
+    if (automatic.length > 0) {
+        const meetings = await meetingsNow(
+            automatic
+                .filter(({ settings }) => settings.meeting.enabled)
+                .map(({ person, settings }) => ({
+                    id: person.id,
+                    settings: settings.meeting,
+                    zone: zoneOf(platformPrefs, person)
+                })),
+            at
+        );
+        for (const { person, settings } of automatic) {
+            const view = answer.get(person.id);
+            if (!view) continue;
+            const auto = core.autoPresenceOf("auto", settings, {
+                onCall: calls.seated.has(person.id),
+                meeting: meetings.get(person.id)?.current ?? null
+            });
+            if (!auto) continue;
+            answer.set(person.id, {
+                ...view,
+                // The same "busy" a chosen do not disturb is, so everything that
+                // honors one honors the other.
+                status: auto.busy ? "busy" : view.status,
+                auto: person.id === viewer.id ? auto : core.autoPresenceForOthers(auto)
+            });
+        }
     }
 
     // Asked only about the people drawn as here, which on most screens is a
@@ -227,7 +290,96 @@ export async function presenceFor(
             });
         }
     }
+
+    // "Last seen" for whoever is still drawn offline, in one batched check of
+    // both sides' setting. Somebody a game server turned idle above is here.
+    const gone = [...lapsed].filter((id) => answer.get(id)?.status === "offline");
+    if (gone.length > 0) {
+        const told = await reciprocalAmong(viewer, "lastActive", gone);
+        for (const id of told) {
+            const view = answer.get(id);
+            const at = seen.get(id);
+            if (view && at) answer.set(id, { ...view, lastActive: at.toISOString() });
+        }
+    }
     return answer;
+}
+
+/** Whether an account is in do not disturb right now, why, and until when. */
+export interface DoNotDisturbView {
+    readonly on: boolean;
+    /** What put it there: picked by hand, a weekly schedule, a call, a meeting. */
+    readonly reason: "chosen" | "schedule" | "call" | "meeting" | null;
+    /** When it ends, when that is known. */
+    readonly until: string | null;
+}
+
+const NOT_QUIET: DoNotDisturbView = { on: false, reason: null, until: null };
+
+/**
+ * Do not disturb, worked out the one way every screen draws it: the account's
+ * own dot is "busy". So a chosen status, a schedule and automatic status all
+ * count, and the paths that sound or raise a notice - the bell's stream, a call
+ * placed to somebody - ask this rather than trusting what a tab last heard.
+ *
+ * The same rules as `presenceFor`, read for one account and only as far as the
+ * answer needs: no privacy check, no activity, and the calendar asked only when
+ * a meeting is what could turn it on.
+ */
+export async function doNotDisturbOf(userId: string): Promise<DoNotDisturbView> {
+    const [person, sessions, rules, platformPrefs] = await Promise.all([
+        prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                presence: true,
+                presenceUntil: true,
+                presenceSetAt: true,
+                displayPrefs: true,
+                deviceTimeZone: true,
+                autoPresence: true
+            }
+        }),
+        prisma.sessionState.groupBy({
+            by: ["userId"],
+            where: { userId },
+            _max: { lastSeenAt: true }
+        }),
+        activeSchedulesFor([userId]).then((found) => found.get(userId) ?? []),
+        getPlatformDisplayPreferences()
+    ]);
+    if (!person) return NOT_QUIET;
+
+    const at = new Date();
+    const zone = () => zoneOf(platformPrefs, person);
+    const held = core.presenceInForce(
+        person,
+        rules,
+        rules.length > 0 ? zone() : core.AUTOMATIC_TIME_ZONE,
+        at
+    );
+    if (held.choice === "busy") {
+        return {
+            on: true,
+            reason: held.scheduled ? "schedule" : "chosen",
+            until: held.until?.toISOString() ?? null
+        };
+    }
+    if (held.choice !== "auto") return NOT_QUIET;
+    if (statusOf("auto", sessions[0]?._max.lastSeenAt ?? undefined, at.getTime()) === "offline") {
+        return NOT_QUIET;
+    }
+
+    const settings = core.parseAutoPresence(person.autoPresence);
+    const onCall = settings.call.enabled && (await seatedOnCall(userId));
+    const meetingMatters =
+        !onCall && settings.meeting.enabled && settings.meeting.effect === "busy";
+    const meeting = meetingMatters
+        ? ((await meetingsNow([{ id: userId, settings: settings.meeting, zone: zone() }], at)).get(
+              userId
+          )?.current ?? null)
+        : null;
+    const auto = core.autoPresenceOf("auto", settings, { onCall, meeting });
+    return auto?.busy ? { on: true, reason: auto.reason, until: auto.until } : NOT_QUIET;
 }
 
 /** One person's own, for the picker that sets it, with the moment it lapses. */
@@ -291,7 +443,7 @@ export async function presenceChoiceOf(userId: string): Promise<PresenceChoiceVi
  * Say what to appear as, and until when.
  *
  * A window with no end is "until I change it", which is what a status was before
- * there was one at all - so the old behaviour is still one of the options rather
+ * there was one at all - so the old behavior is still one of the options rather
  * than something that was taken away. Going back to `auto` clears the window with
  * it: a lapse time on "work it out from whether I am here" would be a rule about
  * nothing.
@@ -311,6 +463,10 @@ export async function setPresenceChoice(
         where: { id: userId },
         data: { presence: choice, presenceUntil: until, presenceSetAt: new Date() }
     });
+    // The account menu in every open tab draws the choice from the page, so a
+    // choice made on a Stream Deck or another device redraws it over the
+    // account's live stream instead of waiting for the next navigation.
+    publishAccessChange({ userIds: [userId] });
 }
 
 /** The rule, on its own so it can be read in one place. */
@@ -323,7 +479,7 @@ function statusOf(chosen: string, lastSeen: Date | undefined, now: number): Pres
     // reasoning that they are plainly here and reading this. What that actually
     // did was answer the only question they were asking - "am I hidden?" - with
     // the amber dot that means away, which is a state they did not pick and
-    // which the picker right above it draws in grey. Somebody who sets
+    // which the picker right above it draws in gray. Somebody who sets
     // themselves invisible and then sees the away dot has been told they are
     // not invisible.
     if (chosen === "invisible") return "offline";
@@ -335,30 +491,63 @@ function statusOf(chosen: string, lastSeen: Date | undefined, now: number): Pres
     return "offline";
 }
 
+/** A person's time zone, for reading their schedule and their calendar on
+ *  their own clock. */
+function zoneOf(
+    platformPrefs: Awaited<ReturnType<typeof getPlatformDisplayPreferences>>,
+    person: { displayPrefs: string | null; deviceTimeZone: string | null }
+): string {
+    return core.effectiveTimeZone(
+        core.resolveDisplayPreferences(
+            platformPrefs,
+            core.parseDisplayPreferences(person.displayPrefs)
+        ).timeZone,
+        person.deviceTimeZone
+    );
+}
+
+/** The seats of these people on a call that is still going. */
+function liveSeats(ids: readonly string[]): Prisma.MeetingParticipantWhereInput {
+    return {
+        userId: { in: [...ids] },
+        leftAt: null,
+        admission: "admitted",
+        // A browser that closed without saying so leaves its seat behind, so
+        // a seat nobody has refreshed is not somebody on a call.
+        lastSeenAt: { gt: new Date(Date.now() - PARTICIPANT_TTL_MS) },
+        meeting: { endedAt: null }
+    };
+}
+
+/** Whether this person holds a seat on any live call. */
+async function seatedOnCall(userId: string): Promise<boolean> {
+    const seats = await prisma.meetingParticipant.findMany({
+        where: liveSeats([userId]),
+        select: { userId: true },
+        take: 1
+    });
+    return seats.length > 0;
+}
+
 /**
- * Who of these is on a call the reader could walk into.
+ * Who of these is on a call, and which of those calls the reader could walk into.
  *
- * The reader's own reach decides, which is what makes this safe to draw beside a
- * face anywhere in Polaris: a call in a conversation they are not in is not
- * mentioned at all, rather than mentioned and refused.
+ * The reader's own reach decides `joinable`, which is what makes it safe to draw
+ * beside a face anywhere in Polaris: a call in a conversation they are not in is
+ * not mentioned at all, rather than mentioned and refused. `seated` is everybody
+ * on any live call, for automatic status - which says "In a call" and nothing
+ * about which one.
  */
 async function callsFor(
     viewer: { id: string },
     ids: readonly string[]
-): Promise<Map<string, string>> {
+): Promise<{ joinable: Map<string, string>; seated: Set<string> }> {
     const seats = await prisma.meetingParticipant.findMany({
-        where: {
-            userId: { in: [...ids] },
-            leftAt: null,
-            admission: "admitted",
-            // A browser that closed without saying so leaves its seat behind, so
-            // a seat nobody has refreshed is not somebody on a call.
-            lastSeenAt: { gt: new Date(Date.now() - PARTICIPANT_TTL_MS) },
-            meeting: { endedAt: null }
-        },
+        where: liveSeats(ids),
         select: { userId: true, meeting: { select: { channelId: true } } }
     });
-    if (seats.length === 0) return new Map();
+    const seated = new Set(seats.map((seat) => seat.userId!).filter(Boolean));
+    if (seats.length === 0) return { joinable: new Map(), seated };
 
     const reachable = await reachableChannelIds(viewer);
     const found = new Map<string, string>();
@@ -367,7 +556,7 @@ async function callsFor(
         if (!channelId || !reachable.has(channelId)) continue;
         if (!found.has(seat.userId!)) found.set(seat.userId!, channelId);
     }
-    return found;
+    return { joinable: found, seated };
 }
 
 /**

@@ -1,6 +1,6 @@
 "use client";
 
-/** The bookings made on one page: what is coming, what is past or cancelled. */
+/** The bookings made on one page: what is coming, what is past or canceled. */
 
 import Link from "next/link";
 import { useState } from "react";
@@ -12,7 +12,12 @@ import { formatRange, StatusNote } from "../public/kit";
 import type { BookingView } from "../../lib/scheduling-wire";
 import { CalendarX, ExternalLink, Inbox } from "lucide-react";
 import { cacheKey, unwrap, useCachedRead } from "../cached-read";
-import { cancelBookingAsOwnerAction, listBookingsAction } from "../../actions/booking";
+import {
+    approveBookingAction,
+    cancelBookingAsOwnerAction,
+    declineBookingAction,
+    listBookingsAction
+} from "../../actions/booking";
 import { Button, EmptyState, Skeleton, SegmentedControl, buttonVariants, cn } from "@polaris/ui";
 
 function StatusChip({ status }: { status: BookingView["status"] }) {
@@ -20,7 +25,7 @@ function StatusChip({ status }: { status: BookingView["status"] }) {
     const tone =
         status === "confirmed"
             ? "border-success-edge bg-success-soft text-success-ink"
-            : status === "pending"
+            : status === "pending" || status === "requested"
               ? "border-warning-edge bg-warning-soft text-warning-ink"
               : "border-border bg-muted text-muted-foreground";
     const label =
@@ -28,7 +33,11 @@ function StatusChip({ status }: { status: BookingView["status"] }) {
             ? t("booking.statusConfirmed")
             : status === "pending"
               ? t("booking.statusPending")
-              : t("booking.statusCancelled");
+              : status === "requested"
+                ? t("booking.statusRequested")
+                : status === "declined"
+                  ? t("booking.statusDeclined")
+                  : t("booking.statusCancelled");
     return (
         <span
             className={cn(
@@ -41,7 +50,15 @@ function StatusChip({ status }: { status: BookingView["status"] }) {
     );
 }
 
-export function BookingsList({ pageId }: { pageId: string }) {
+export function BookingsList({
+    pageId,
+    shared
+}: {
+    pageId: string;
+    /** The reader co-hosts the page: its events live in the owner's calendar,
+     *  and at "view" its bookings are only read. */
+    shared?: "view" | "edit";
+}) {
     const t = useCalendarT();
     const locale = hostUi.i18nProvider.useLocale();
     const zone = browserZone();
@@ -56,10 +73,18 @@ export function BookingsList({ pageId }: { pageId: string }) {
     const now = Date.now();
     const all = read.data ?? [];
     const upcoming = all
-        .filter((booking) => booking.status !== "cancelled" && Date.parse(booking.end) >= now)
+        .filter(
+            (booking) =>
+                booking.status !== "cancelled" &&
+                booking.status !== "declined" &&
+                Date.parse(booking.end) >= now
+        )
         .reverse();
     const past = all.filter(
-        (booking) => booking.status === "cancelled" || Date.parse(booking.end) < now
+        (booking) =>
+            booking.status === "cancelled" ||
+            booking.status === "declined" ||
+            Date.parse(booking.end) < now
     );
     const shown = scope === "upcoming" ? upcoming : past;
 
@@ -81,6 +106,28 @@ export function BookingsList({ pageId }: { pageId: string }) {
         );
         const answer = await hostUi.runAction.runAction(
             () => cancelBookingAsOwnerAction(booking.id),
+            setProblem
+        );
+        if (!answer || !answer.ok) {
+            read.replace(before);
+            if (answer && !answer.ok) setProblem(answer.error);
+        }
+    }
+
+    /** Approve or decline a booking waiting for the host, shown at once and
+     *  put back if the server refuses. */
+    async function decide(booking: BookingView, approve: boolean) {
+        setProblem(null);
+        const before = all;
+        read.replace(
+            all.map((entry) =>
+                entry.id === booking.id
+                    ? { ...entry, status: approve ? "confirmed" : "declined" }
+                    : entry
+            )
+        );
+        const answer = await hostUi.runAction.runAction(
+            () => (approve ? approveBookingAction(booking.id) : declineBookingAction(booking.id)),
             setProblem
         );
         if (!answer || !answer.ok) {
@@ -135,8 +182,10 @@ export function BookingsList({ pageId }: { pageId: string }) {
                                     {booking.name}
                                 </span>
                                 <StatusChip status={booking.status} />
-                                <span className="ml-auto flex items-center gap-1">
-                                    {booking.objectId && booking.status === "confirmed" ? (
+                                <span className="ms-auto flex items-center gap-1">
+                                    {!shared &&
+                                    booking.objectId &&
+                                    booking.status === "confirmed" ? (
                                         <Link
                                             href={`/calendar/e/${booking.objectId}`}
                                             aria-label={t("booking.openEvent")}
@@ -149,7 +198,29 @@ export function BookingsList({ pageId }: { pageId: string }) {
                                             <ExternalLink />
                                         </Link>
                                     ) : null}
-                                    {booking.status !== "cancelled" &&
+                                    {shared !== "view" &&
+                                    booking.status === "requested" &&
+                                    Date.parse(booking.start) > now ? (
+                                        <>
+                                            <Button
+                                                size="sm"
+                                                onClick={() => void decide(booking, true)}
+                                            >
+                                                {t("booking.approve")}
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => void decide(booking, false)}
+                                            >
+                                                {t("booking.decline")}
+                                            </Button>
+                                        </>
+                                    ) : null}
+                                    {shared !== "view" &&
+                                    booking.status !== "cancelled" &&
+                                    booking.status !== "declined" &&
+                                    booking.status !== "requested" &&
                                     Date.parse(booking.end) >= now ? (
                                         <Button
                                             size="icon-sm"
@@ -170,6 +241,28 @@ export function BookingsList({ pageId }: { pageId: string }) {
                                 address={booking.email}
                                 className="w-fit max-w-full truncate text-xs text-muted-foreground no-underline underline-offset-2 hover:underline"
                             />
+                            {booking.hostName ? (
+                                <span className="text-xs text-muted-foreground">
+                                    {t("booking.assignedTo", { name: booking.hostName })}
+                                </span>
+                            ) : null}
+                            {booking.guests.length > 0 ? (
+                                <span className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground">
+                                    <span className="text-foreground-subtle">{t("booking.guestsLine")}</span>
+                                    {booking.guests.map((guest) => (
+                                        <EmailLink
+                                            key={guest}
+                                            address={guest}
+                                            className="max-w-full truncate no-underline underline-offset-2 hover:underline"
+                                        />
+                                    ))}
+                                </span>
+                            ) : null}
+                            {booking.phone ? (
+                                <span className="text-xs text-muted-foreground">
+                                    {t("booking.textsTo", { phone: booking.phone })}
+                                </span>
+                            ) : null}
                             {booking.answers.length > 0 ? (
                                 <dl className="grid grid-cols-1 gap-x-3 gap-y-0.5 text-xs sm:grid-cols-[max-content_1fr]">
                                     {booking.answers.map((answer, index) => (

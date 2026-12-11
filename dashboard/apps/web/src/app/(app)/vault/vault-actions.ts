@@ -22,10 +22,15 @@ import * as ciphers from "@/lib/vault/ciphers";
 import * as folders from "@/lib/vault/folders";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/session";
-import { verifyAccountPassword } from "@polaris/auth";
+import { getUserSecurity, verifyAccountPassword } from "@polaris/auth";
+import { withPasswordOrProof } from "@/lib/chat/e2ee/opaque-password";
 import { sharingBaseUrl } from "@/lib/domain-service";
 import * as accessLog from "@/lib/vault/access-log";
 import type { ItemUseEntry } from "@/lib/vault/item-uses";
+import { accountIdentity, type AccountIdentity } from "@/lib/vault/account-identity";
+import { z } from "zod";
+import { listVaultPasskeys } from "@/lib/vault/passkeys";
+import type { VaultPasskeyEntry } from "@/lib/vault/passkey-schema";
 
 /** What the vault screen needs before it can draw anything. */
 export interface VaultState {
@@ -40,6 +45,12 @@ export interface VaultState {
     email: string;
     /** Minutes a browser may keep this vault open while idle. */
     unlockTimeout: number;
+    /** Passkeys that can unlock it, each with its wrapped key. Optional so a
+     *  state built before passkeys existed still reads as "none". */
+    passkeys?: VaultPasskeyEntry[];
+    /** Ask for one of those passkeys as soon as the lock screen opens, when this
+     *  browser has used it before. The account's own choice; on by default. */
+    autoPasskey?: boolean;
 }
 
 /** Whether there is a vault, and what the browser needs to open it. */
@@ -57,6 +68,10 @@ export async function vaultStateAction(): Promise<VaultState> {
             unlockTimeout: core.DEFAULT_VAULT_UNLOCK_TIMEOUT
         };
     }
+    const [passkeys, security] = await Promise.all([
+        listVaultPasskeys(user.id),
+        getUserSecurity(user.id)
+    ]);
     return {
         exists: true,
         kdf: {
@@ -69,7 +84,9 @@ export async function vaultStateAction(): Promise<VaultState> {
         privateKey: row.privateKey,
         publicKey: row.publicKey,
         email: user.email,
-        unlockTimeout: row.unlockTimeout
+        unlockTimeout: row.unlockTimeout,
+        passkeys,
+        autoPasskey: security.autoPasskey
     };
 }
 
@@ -94,16 +111,22 @@ export async function setUnlockTimeoutAction(minutes: number): Promise<{ error?:
  * place that comparison can happen, since the master password never arrives
  * here - so this is what makes that comparison something more than a suggestion
  * the client could skip.
+ *
+ * It arrives typed or as an OPAQUE proof (`passwordToSend`); a proof runs the
+ * same check on its one-use stand-in, and one that does not check out is a wrong
+ * password.
  */
-async function accountPasswordOk(userId: string, password: string): Promise<boolean> {
-    return verifyAccountPassword(auth, userId, password);
+async function accountPasswordOk(userId: string, given: unknown): Promise<boolean> {
+    return (await withPasswordOrProof(userId, given, (password) => verifyAccountPassword(auth, userId, password))) ?? false;
 }
 
 export async function createAccountVaultAction(input: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("vault.use");
     const parsed = core.vaultSetupSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: await schemaRefusal(parsed.error.issues[0]?.message, "errors.keysUnusable") };
+        return {
+            error: await schemaRefusal(parsed.error.issues[0]?.message, "errors.keysUnusable")
+        };
     }
     if (!(await accountPasswordOk(user.id, parsed.data.accountPassword))) {
         return { error: await vaultRefusal("errors.wrongPolarisPassword") };
@@ -140,7 +163,9 @@ export async function changeMasterPasswordAction(input: unknown): Promise<{ erro
     const user = await requirePermission("vault.use");
     const parsed = core.vaultPasswordChangeSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: await schemaRefusal(parsed.error.issues[0]?.message, "errors.invalidRequest") };
+        return {
+            error: await schemaRefusal(parsed.error.issues[0]?.message, "errors.invalidRequest")
+        };
     }
     if (!(await accountPasswordOk(user.id, parsed.data.accountPassword))) {
         return { error: await vaultRefusal("errors.wrongPolarisPassword") };
@@ -149,6 +174,7 @@ export async function changeMasterPasswordAction(input: unknown): Promise<{ erro
     if (!current) return { error: await vaultRefusal("errors.accountNoVault") };
 
     const result = await account.changeMasterPassword(user.id, {
+        sameVaultKey: true,
         currentHash: parsed.data.masterPasswordHash,
         newHash: parsed.data.newMasterPasswordHash,
         newProtectedKey: parsed.data.key,
@@ -204,14 +230,18 @@ export async function vaultContentsAction(): Promise<{
     ciphers: Record<string, unknown>[];
     folders: Record<string, unknown>[];
     sends: Record<string, unknown>[];
+    /** Polaris's own address rules per Send, which the Send protocol has no
+     *  field for. */
+    sendRules: Record<string, sends.SendRulesView>;
 }> {
     const user = await requirePermission("vault.use");
-    const [items, folderRows, sendRows] = await Promise.all([
+    const [items, folderRows, sendRows, sendRules] = await Promise.all([
         ciphers.listCiphers(user.id),
         folders.listFolders(user.id),
-        sends.listSends(user.id)
+        sends.listSends(user.id),
+        sends.listSendRules(user.id)
     ]);
-    return { ciphers: items, folders: folderRows, sends: sendRows };
+    return { ciphers: items, folders: folderRows, sends: sendRows, sendRules };
 }
 
 /**
@@ -229,7 +259,9 @@ export async function saveItemAction(
     const user = await requirePermission("vault.use");
     const parsed = core.cipherSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: await schemaRefusal(parsed.error.issues[0]?.message, "errors.itemNotEncrypted") };
+        return {
+            error: await schemaRefusal(parsed.error.issues[0]?.message, "errors.itemNotEncrypted")
+        };
     }
     if (!itemId) {
         if (parsed.data.organizationId && collectionIds.length === 0) {
@@ -258,6 +290,32 @@ export async function setItemFavoriteAction(itemId: string, favorite: boolean): 
     const user = await requirePermission("vault.use");
     await ciphers.setFavorite(user.id, itemId, favorite);
     revalidatePath("/vault");
+}
+
+const defaultIdentitySchema = z.object({ itemId: z.string().uuid(), isDefault: z.boolean() });
+
+/**
+ * Make an identity the one sign-up forms are filled with in the vault it sits
+ * in, or stop it being that. Per person, like a star.
+ */
+export async function setDefaultIdentityAction(
+    itemId: string,
+    isDefault: boolean
+): Promise<{ error?: string }> {
+    const user = await requirePermission("vault.use");
+    const parsed = defaultIdentitySchema.safeParse({ itemId, isDefault });
+    if (!parsed.success) return { error: await vaultRefusal("errors.invalidRequest") };
+    if (!(await ciphers.setDefaultIdentity(user.id, parsed.data.itemId, parsed.data.isDefault))) {
+        return { error: await vaultRefusal("errors.itemNotYours") };
+    }
+    revalidatePath("/vault");
+    return {};
+}
+
+/** What this account already says about its owner, to start an identity from. */
+export async function accountIdentityAction(): Promise<AccountIdentity | null> {
+    const user = await requirePermission("vault.use");
+    return accountIdentity(user.id);
 }
 
 /** Send an item to the trash, or take it out for good. */
@@ -350,15 +408,24 @@ export async function passwordOpensVaultAction(clientHash: string): Promise<{ op
 }
 
 /** Create a Send and hand back the link to give somebody. */
+/** A Send's rules as the Sends screen sends them: where, from when, in which
+ *  hours and for whom it opens. Absent is no restriction. */
+const sendRulesSchema = z.object({ ...core.addressRuleFields, ...core.linkPeopleFields });
+
 export async function createSendAction(
-    input: unknown
+    input: unknown,
+    rules?: unknown
 ): Promise<{ send?: Record<string, unknown>; url?: string; error?: string }> {
     const user = await requirePermission("vault.use");
     const parsed = core.sendSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: await schemaRefusal(parsed.error.issues[0]?.message, "errors.sendNotEncrypted") };
+        return {
+            error: await schemaRefusal(parsed.error.issues[0]?.message, "errors.sendNotEncrypted")
+        };
     }
-    const send = await sends.createSend(user.id, parsed.data);
+    const parsedRules = sendRulesSchema.safeParse(rules ?? {});
+    if (!parsedRules.success) return { error: await vaultRefusal("errors.sendRules") };
+    const send = await sends.createSend(user.id, parsed.data, parsedRules.data);
     revalidatePath("/vault/sends");
     // A public path rather than the `<origin>/vault/#/send/...` an official
     // client mints: that one is inside the dashboard, which asks a stranger to
@@ -389,9 +456,24 @@ export async function itemUsesAction(itemId: string): Promise<ItemUseEntry[]> {
     return accessLog.listItemUses(user.id, itemId);
 }
 
+/** Replace the rules of one of this account's Sends. */
+export async function setSendRulesAction(
+    sendId: string,
+    rules: unknown
+): Promise<{ error?: string }> {
+    const user = await requirePermission("vault.use");
+    const parsed = sendRulesSchema.safeParse(rules);
+    if (!parsed.success) return { error: await vaultRefusal("errors.sendRules") };
+    if (!(await sends.setSendRules(user.id, String(sendId ?? ""), parsed.data)))
+        return { error: await vaultRefusal("errors.sendNotYours") };
+    revalidatePath("/vault/sends");
+    return {};
+}
+
 export async function deleteSendAction(sendId: string): Promise<{ error?: string }> {
     const user = await requirePermission("vault.use");
-    if (!(await sends.deleteSend(user.id, sendId))) return { error: await vaultRefusal("errors.sendNotYours") };
+    if (!(await sends.deleteSend(user.id, sendId)))
+        return { error: await vaultRefusal("errors.sendNotYours") };
     revalidatePath("/vault/sends");
     return {};
 }

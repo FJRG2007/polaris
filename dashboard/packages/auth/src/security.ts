@@ -11,7 +11,9 @@
  */
 
 import { prisma } from "@polaris/db";
+import { hashPassword, verifyPassword as verifyHash } from "better-auth/crypto";
 import type { Auth } from "./auth.js";
+import { repairCredentialAccounts } from "./provision.js";
 import {
     parseStringList,
     stringifyList,
@@ -27,6 +29,9 @@ import {
 /** The effective settings for a user, with the defaults an absent row implies. */
 export interface UserSecuritySettings {
     hasPin: boolean;
+    /** How many digits the PIN has, or null when none is set or it is not
+     *  known yet. Not a secret: the prompt shows it, as a phone does. */
+    pinLength: number | null;
     idleLockMinutes: number;
     sessionMaxMinutes: number;
     requireLoginApproval: boolean;
@@ -38,6 +43,9 @@ export interface UserSecuritySettings {
     emailLinkSignIn: boolean;
     /** Whether the username may stand in for the address at sign-in. */
     usernameSignIn: boolean;
+    /** Ask for a passkey as soon as a sign-in or vault unlock screen opens, on a
+     *  browser that has already used one of this account's passkeys itself. */
+    autoPasskey: boolean;
     /** Second-factor methods that send a code, beyond the authenticator. */
     twoFactorMethods: TwoFactorDeliveryMethod[];
     /** The method the challenge offers first. */
@@ -63,6 +71,7 @@ export interface UserSecuritySettings {
 
 const DEFAULTS: UserSecuritySettings = {
     hasPin: false,
+    pinLength: null,
     idleLockMinutes: 0,
     sessionMaxMinutes: 0,
     requireLoginApproval: false,
@@ -71,6 +80,9 @@ const DEFAULTS: UserSecuritySettings = {
     // On, because it is how every account has always worked: an account with no
     // row of its own must behave exactly as it did before this setting existed.
     usernameSignIn: true,
+    // On: it saves a press and nothing else - the passkey still asks for the
+    // face, finger or PIN that guards it.
+    autoPasskey: true,
     twoFactorMethods: [],
     twoFactorPreferred: "totp",
     // An account with no row of its own armed its factor through better-auth
@@ -108,16 +120,16 @@ async function verifyPassword(auth: Auth, userId: string, password: string): Pro
 /**
  * Hash a low-entropy secret (PIN, recovery answer, a sent code) with the password
  * hasher, so everything short enough to be guessed is stored the same slow way.
+ * better-auth's own hasher, not the account's (`ctx.password`): these are never
+ * an account password, so its OPAQUE fallback and timing floor are not theirs.
  */
-export async function hashSecret(auth: Auth, value: string): Promise<string> {
-    const ctx = await auth.$context;
-    return ctx.password.hash(value);
+export async function hashSecret(_auth: Auth, value: string): Promise<string> {
+    return hashPassword(value);
 }
 
 /** Check a value against a hash written by hashSecret. */
-export async function verifySecret(auth: Auth, hash: string, value: string): Promise<boolean> {
-    const ctx = await auth.$context;
-    return ctx.password.verify({ hash, password: value });
+export async function verifySecret(_auth: Auth, hash: string, value: string): Promise<boolean> {
+    return verifyHash({ hash, password: value });
 }
 
 /**
@@ -128,18 +140,23 @@ export async function verifySecret(auth: Auth, hash: string, value: string): Pro
 export async function getUserSecurity(userId: string): Promise<UserSecuritySettings> {
     const [row, bindings] = await Promise.all([
         prisma.userSecurity.findUnique({ where: { userId } }),
-        prisma.userAccessGroup.findMany({ where: { userId, enforced: false }, select: { groupId: true } })
+        prisma.userAccessGroup.findMany({
+            where: { userId, enforced: false },
+            select: { groupId: true }
+        })
     ]);
     const groupIds = bindings.map((binding) => binding.groupId);
     if (!row) return { ...DEFAULTS, groupIds };
     return {
         hasPin: row.pinHash !== null,
+        pinLength: row.pinHash !== null ? row.pinLength : null,
         idleLockMinutes: row.idleLockMinutes,
         sessionMaxMinutes: row.sessionMaxMinutes,
         requireLoginApproval: row.requireLoginApproval,
         challengeConnectionSignIn: row.challengeConnectionSignIn,
         emailLinkSignIn: row.emailLinkSignIn,
         usernameSignIn: row.usernameSignIn,
+        autoPasskey: row.autoPasskey,
         twoFactorMethods: parseDeliveryMethods(row.twoFactorMethods),
         twoFactorPreferred: parsePreferredMethod(row.twoFactorPreferred),
         totpUnclaimed: row.totpUnclaimed,
@@ -190,7 +207,10 @@ export async function setLoginApprovalRequired(userId: string, required: boolean
  * holding the session could not already do - they are signed in - and the
  * instance's own demand is read separately, so this cannot drop that.
  */
-export async function setConnectionSignInChallenge(userId: string, challenge: boolean): Promise<void> {
+export async function setConnectionSignInChallenge(
+    userId: string,
+    challenge: boolean
+): Promise<void> {
     await upsertSecurity(userId, { challengeConnectionSignIn: challenge });
 }
 
@@ -207,6 +227,17 @@ export async function setEmailLinkSignIn(userId: string, enabled: boolean): Prom
 
 export async function setUsernameSignIn(userId: string, enabled: boolean): Promise<void> {
     await upsertSecurity(userId, { usernameSignIn: enabled });
+}
+
+/**
+ * Ask for the passkey on its own when a sign-in or unlock screen opens, or wait
+ * for the button.
+ *
+ * Convenience only, in both directions: the passkey still proves who is there,
+ * so neither value lets anybody in who could not get in by pressing the button.
+ */
+export async function setAutoPasskey(userId: string, enabled: boolean): Promise<void> {
+    await upsertSecurity(userId, { autoPasskey: enabled });
 }
 
 /**
@@ -234,6 +265,38 @@ export async function emailForUsername(username: string): Promise<string | null>
 }
 
 /**
+ * The address behind a phone number, for signing in with the number and the
+ * password (or the phone approval) instead of the address.
+ *
+ * Only a number its owner has verified counts, and only when exactly one
+ * account holds it verified - any of its numbers, not only the primary. A
+ * number two accounts share names neither, so it
+ * never picks one of them at random. Null for a number nobody has, for one that
+ * is not verified, for one shared, and for a banned account - all the same
+ * answer, so the sign-in screen cannot be used to find out which is which.
+ *
+ * `phone` is already in international form (`phoneShapeField`); both the form
+ * it was typed in and its E.164 spelling are looked for, since numbers stored
+ * before that check existed are kept as they were typed.
+ */
+export async function emailForPhone(phone: string, e164: string | null): Promise<string | null> {
+    const spellings = [
+        ...new Set([phone, e164].filter((value): value is string => Boolean(value)))
+    ];
+    if (spellings.length === 0) return null;
+    const rows = await prisma.userPhone.findMany({
+        where: { phone: { in: spellings }, verifiedAt: { not: null } },
+        select: { user: { select: { email: true, bannedAt: true } } },
+        // Per account: one account may hold both spellings of the same number.
+        distinct: ["userId"],
+        take: 2
+    });
+    if (rows.length !== 1) return null;
+    const user = rows[0]!.user;
+    return user.bannedAt ? null : user.email;
+}
+
+/**
  * Whether an emailed link may sign this address in.
  *
  * Answered from the address rather than from a user id because that is all the
@@ -247,7 +310,115 @@ export async function emailLinkSignInAllowed(email: string): Promise<boolean> {
         select: { id: true, bannedAt: true }
     });
     if (!user || user.bannedAt) return false;
+    // Advanced protection only lets a passkey in, so a link that could never
+    // finish the sign-in is not sent at all.
+    if (await advancedProtectionEnrolled(user.id)) return false;
     return (await getUserSecurity(user.id)).emailLinkSignIn;
+}
+
+/**
+ * Whether the account enrolled itself in advanced protection: every session
+ * opened with a passkey or a security key, and no way in that a phished
+ * password, mailbox or connected account could stand in for.
+ */
+export async function advancedProtectionEnrolled(userId: string): Promise<boolean> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { advancedProtectionAt: true }
+    });
+    return Boolean(row?.advancedProtectionAt);
+}
+
+/**
+ * Whether advanced protection asks this session for a passkey sign-in: the
+ * account is enrolled, and the session was opened after it enrolled some way
+ * other than a passkey. Sessions already open when the owner enrolled keep
+ * working - enrolling is never what signs somebody out of their own devices.
+ */
+export async function advancedProtectionOwesKey(
+    userId: string,
+    sessionId: string
+): Promise<boolean> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { advancedProtectionAt: true }
+    });
+    if (!row?.advancedProtectionAt) return false;
+    const [session, passkey] = await Promise.all([
+        prisma.session.findUnique({ where: { id: sessionId }, select: { createdAt: true } }),
+        sessionOpenedWithPasskey(sessionId)
+    ]);
+    if (passkey) return false;
+    if (session && session.createdAt < row.advancedProtectionAt) return false;
+    return true;
+}
+
+/** Whether this session's sign-in was recorded as a passkey or a security key. */
+export async function sessionOpenedWithPasskey(sessionId: string): Promise<boolean> {
+    const state = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: { signInMethod: true }
+    });
+    return state?.signInMethod === "passkey";
+}
+
+/** The passkeys an account enrolled in advanced protection must always keep. */
+export const ADVANCED_PROTECTION_MIN_PASSKEYS = 2;
+
+/** What became of a passkey removal held to a floor. */
+export type FlooredPasskeyRemoval = "removed" | "floor" | "gone" | "retry";
+
+/**
+ * Remove one of an account's passkeys, and the vault's copy of it, only while
+ * more than `floor` remain. Serializable, so two removals racing over the last
+ * ones cannot both see a spare: one of them is retried by its caller instead.
+ * Every door that removes a passkey under a floor goes through here - the
+ * account page's action and better-auth's own endpoint alike.
+ */
+export async function removePasskeyAboveFloor(
+    userId: string,
+    passkeyId: string,
+    floor: number
+): Promise<FlooredPasskeyRemoval> {
+    return prisma
+        .$transaction(
+            async (tx) => {
+                const passkey = await tx.passkey.findFirst({
+                    where: { id: passkeyId, userId },
+                    select: { credentialID: true }
+                });
+                if (!passkey) return "gone" as const;
+                if ((await tx.passkey.count({ where: { userId } })) <= floor)
+                    return "floor" as const;
+                const removed = await tx.passkey.deleteMany({ where: { id: passkeyId, userId } });
+                if (removed.count === 0) return "gone" as const;
+                await tx.vaultPasskey.deleteMany({
+                    where: { userId, credentialId: passkey.credentialID }
+                });
+                return "removed" as const;
+            },
+            { isolationLevel: "Serializable" }
+        )
+        .catch(() => "retry" as const);
+}
+
+/** Enroll the account in advanced protection, or take it back out. */
+export async function setAdvancedProtection(userId: string, enrolled: boolean): Promise<void> {
+    await upsertSecurity(userId, { advancedProtectionAt: enrolled ? new Date() : null });
+}
+
+/** Whether Polar and the agents acting for this account are kept off the network. */
+export async function polarLockdownOn(userId: string): Promise<boolean> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { polarLockdown: true }
+    });
+    return row?.polarLockdown === true;
+}
+
+/** Keep Polar off the network for this account, or let it back on. */
+export async function setPolarLockdown(userId: string, on: boolean): Promise<void> {
+    await upsertSecurity(userId, { polarLockdown: on });
 }
 
 // ---------------------------------------------------------------------------
@@ -257,7 +428,9 @@ export async function emailLinkSignInAllowed(email: string): Promise<boolean> {
 /** Read the stored method list, dropping anything this build no longer knows. */
 function parseDeliveryMethods(stored: string): TwoFactorDeliveryMethod[] {
     const known: readonly string[] = TWO_FACTOR_DELIVERY_METHODS;
-    return parseStringList(stored).filter((value): value is TwoFactorDeliveryMethod => known.includes(value));
+    return parseStringList(stored).filter((value): value is TwoFactorDeliveryMethod =>
+        known.includes(value)
+    );
 }
 
 /** An unknown or absent preference falls back to the authenticator, which is the
@@ -409,7 +582,11 @@ export async function setQuickPin(
     if (!(await verifyPassword(auth, userId, currentPassword))) {
         return { error: "Current password is incorrect." };
     }
-    await upsertSecurity(userId, { pinHash: await hashSecret(auth, pin), pinUpdatedAt: new Date() });
+    await upsertSecurity(userId, {
+        pinHash: await hashSecret(auth, pin),
+        pinLength: pin.length,
+        pinUpdatedAt: new Date()
+    });
     return {};
 }
 
@@ -422,7 +599,7 @@ export async function clearQuickPin(
     if (!(await verifyPassword(auth, userId, currentPassword))) {
         return { error: "Current password is incorrect." };
     }
-    await upsertSecurity(userId, { pinHash: null, pinUpdatedAt: null });
+    await upsertSecurity(userId, { pinHash: null, pinLength: null, pinUpdatedAt: null });
     return {};
 }
 
@@ -430,17 +607,34 @@ export async function clearQuickPin(
  * Check a PIN against the stored hash. Returns false when no PIN is set, so a
  * caller can never unlock an account that never armed one. Guess-throttling is
  * the caller's responsibility - a 4-digit secret needs it.
+ *
+ * A PIN set before its length was kept records it here, the first time it is
+ * typed right, so the prompts learn it without anybody setting it again. Only
+ * for the PIN that was just checked: a change in between leaves it alone.
  */
 export async function verifyQuickPin(auth: Auth, userId: string, pin: string): Promise<boolean> {
-    const row = await prisma.userSecurity.findUnique({ where: { userId }, select: { pinHash: true } });
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { pinHash: true, pinLength: true }
+    });
     if (!row?.pinHash) return false;
-    const ctx = await auth.$context;
-    return ctx.password.verify({ hash: row.pinHash, password: pin });
+    const matched = await verifySecret(auth, row.pinHash, pin);
+    if (matched && row.pinLength === null) {
+        await prisma.userSecurity.updateMany({
+            where: { userId, pinHash: row.pinHash, pinLength: null },
+            data: { pinLength: pin.length }
+        });
+    }
+    return matched;
 }
 
 /** Whether the account password matches - the fallback unlock and the gate on
  *  every setting below. Exported so the lock screen can offer both factors. */
-export async function verifyAccountPassword(auth: Auth, userId: string, password: string): Promise<boolean> {
+export async function verifyAccountPassword(
+    auth: Auth,
+    userId: string,
+    password: string
+): Promise<boolean> {
     return verifyPassword(auth, userId, password);
 }
 
@@ -455,7 +649,9 @@ function normalizeAnswer(answer: string): string {
 }
 
 /** The questions a user has set, in a stable order. Never returns the answers. */
-export async function listSecurityQuestions(userId: string): Promise<Array<{ id: string; question: string }>> {
+export async function listSecurityQuestions(
+    userId: string
+): Promise<Array<{ id: string; question: string }>> {
     return prisma.securityQuestion.findMany({
         where: { userId },
         orderBy: { createdAt: "asc" },
@@ -516,25 +712,83 @@ export async function verifySecurityAnswers(
         select: { answerHash: true }
     });
     if (rows.length === 0 || rows.length !== answers.length) return false;
-    const ctx = await auth.$context;
     let allMatch = true;
     for (const [index, row] of rows.entries()) {
         // Verify every answer rather than short-circuiting, so the time taken
         // does not reveal which answer was the wrong one.
-        const match = await ctx.password.verify({
-            hash: row.answerHash,
-            password: normalizeAnswer(answers[index] ?? "")
-        });
+        const match = await verifySecret(
+            auth,
+            row.answerHash,
+            normalizeAnswer(answers[index] ?? "")
+        );
         if (!match) allMatch = false;
     }
     return allMatch;
+}
+
+/** A hash nothing matches, written once, so checking answers for an account
+ *  that does not exist costs what checking them for one that does costs. */
+let unmatchableHash: Promise<string> | null = null;
+
+/**
+ * Verify answers given without their questions, in any order - for the public
+ * recovery form, which never shows an account's questions to whoever types its
+ * address. Every answer has to match a different question and every question
+ * has to be answered.
+ *
+ * The same number of checks run whatever the outcome, and for an account that
+ * does not exist (`userId` null) they run against a hash nothing matches, so the
+ * time taken says nothing about whether the address belongs to anyone.
+ */
+export async function verifySecurityAnswersAnyOrder(
+    auth: Auth,
+    userId: string | null,
+    answers: readonly string[]
+): Promise<boolean> {
+    const rows = userId
+        ? await prisma.securityQuestion.findMany({
+              where: { userId },
+              select: { answerHash: true }
+          })
+        : [];
+    const hashes =
+        rows.length > 0
+            ? rows.map((row) => row.answerHash)
+            : Array.from({ length: answers.length }, () => null);
+    const dummy = await (unmatchableHash ??= hashSecret(
+        auth,
+        `unmatchable:${crypto.randomUUID()}`
+    ));
+    const typed = answers.map(normalizeAnswer);
+    const matches: boolean[][] = [];
+    for (const hash of hashes) {
+        const row: boolean[] = [];
+        for (const answer of typed) row.push(await verifySecret(auth, hash ?? dummy, answer));
+        matches.push(row);
+    }
+    if (rows.length === 0 || rows.length !== answers.length) return false;
+    return perfectMatch(matches, 0, new Set());
+}
+
+/** Whether each question from `index` on can take a different matching answer. */
+function perfectMatch(matches: boolean[][], index: number, used: Set<number>): boolean {
+    if (index === matches.length) return true;
+    return (matches[index] ?? []).some((hit, answer) => {
+        if (!hit || used.has(answer)) return false;
+        used.add(answer);
+        const rest = perfectMatch(matches, index + 1, used);
+        used.delete(answer);
+        return rest;
+    });
 }
 
 /**
  * Write a new password without knowing the old one. The caller MUST have proven
  * identity another way first (recovery questions or a verified authenticator
  * code) - this function performs no check of its own. Every other session is
- * revoked, since a password change is also how a user evicts an intruder.
+ * revoked, since a password change is also how a user evicts an intruder. An
+ * account that signs in only through a provider or a passkey is given a password
+ * sign-in here, so the password written is always one that can be used.
  */
 export async function resetUserPassword(
     auth: Auth,
@@ -547,7 +801,20 @@ export async function resetUserPassword(
     }
     const ctx = await auth.$context;
     const hash = await ctx.password.hash(newPassword);
-    await prisma.account.updateMany({ where: { userId, providerId: "credential" }, data: { password: hash } });
+    const { count } = await prisma.account.updateMany({
+        where: { userId, providerId: "credential" },
+        data: { password: hash }
+    });
+    if (count === 0) {
+        await ctx.internalAdapter.linkAccount({
+            userId,
+            providerId: "credential",
+            accountId: userId,
+            password: hash
+        });
+    } else {
+        await repairCredentialAccounts(userId);
+    }
     return {};
 }
 
@@ -634,7 +901,10 @@ export async function getEnforcedRules(userId: string): Promise<AccessRulesInput
             where: { userId },
             select: { adminCidrs: true, adminCountries: true, adminContinents: true }
         }),
-        prisma.userAccessGroup.findMany({ where: { userId, enforced: true }, select: { groupId: true } })
+        prisma.userAccessGroup.findMany({
+            where: { userId, enforced: true },
+            select: { groupId: true }
+        })
     ]);
     return {
         groupIds: bindings.map((binding) => binding.groupId),

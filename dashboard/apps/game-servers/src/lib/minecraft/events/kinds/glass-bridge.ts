@@ -72,6 +72,22 @@ const POOL_LIGHT = "minecraft:sea_lantern";
 const POOL_WALL = "minecraft:dark_prismarine";
 const WATER = "minecraft:water";
 
+/** The parts that only frame the game (`arena-decor.SEASON_TRIM`): the
+ *  arches and posts, their lanterns, the start's rim, the finish's squares,
+ *  the gallery's walls and the pool's lights. Never the glass panels, which
+ *  are the game. */
+export const TRIM: decor.Trim = {
+    [PILLAR]: "post",
+    [BEAM]: "beam",
+    [LANTERN]: "lantern",
+    [HANGING]: "hangingLantern",
+    [START_RIM]: "edge",
+    [FINISH_DARK]: "checkDark",
+    [FINISH_LIGHT]: "checkLight",
+    [GALLERY_WALL]: "pane",
+    [POOL_LIGHT]: "poolLight"
+};
+
 /** Every kind of block the bridge is built of, as bare ids: what hangs or
  *  stands on something first, so a teardown takes it before what holds it. */
 export const BRIDGE_BLOCKS: readonly string[] = [
@@ -545,7 +561,7 @@ export const WALKER_TAG = "pe_gb_walk";
 export const NO_PUSH_TEAM = "pe_glass";
 
 /** The team made, and each of `names` on it - only if they are on none of the
- *  server's own, whose colour and prefix are theirs to keep. */
+ *  server's own, whose color and prefix are theirs to keep. */
 export function noPushLines(names: readonly string[]): string[] {
     return [
         `team remove ${NO_PUSH_TEAM}`,

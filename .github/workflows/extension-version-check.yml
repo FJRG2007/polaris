@@ -1,0 +1,160 @@
+name: Extension version check
+
+# A pull request that changes what the extension ships has to bump its version,
+# because the version reaching main is what releases it (see
+# `extension-auto-release.yml`). Without the bump the change lands and never
+# reaches a browser. A bump for anything else is an update every browser is
+# offered for nothing, so "what the extension ships" is its build graph rather
+# than a list of folders: `.github/scripts/extension-closure.mjs` bundles the
+# entrypoints with Rollup (WXT's bundler) and lists the workspace modules that
+# render code into the output, the build's other inputs and the Rust crates its
+# WebAssembly binding is compiled from (docs/release-scope.md). A change to a
+# module of `@polaris/core` the bundle never renders - another app's schema, a
+# server-only helper - needs no bump. Tests and docs ship nothing either.
+#
+# The trigger `paths` are the same prefixes the job itself treats as able to
+# reach the bundle (and the scripts that read its graph), so a change to none
+# of them starts no run (BUG-0152): unfiltered, every pull request and every
+# push to main queued it only to print "no bump needed". Keep the two lists in
+# step. `bumped` is not a required check (main has no branch protection and no
+# ruleset); if it is ever made one, drop the trigger `paths` again - the job
+# already passes at once when nothing it could ship changed. A merge queue
+# (`merge_group`) has no path filter and still always runs it.
+#
+# A green check on a pull request is measured against main as it was when the
+# check ran, and nothing re-runs it when another pull request merges. In a merge
+# queue it runs again against the queued main; on every push to main it runs
+# once more over what that push changed, so a change that landed under a version
+# main already had turns main red instead of never reaching a browser.
+
+on:
+  pull_request:
+    paths:
+      - "dashboard/apps/extension/**"
+      - "dashboard/packages/**"
+      - "crates/**"
+      - "Cargo.lock"
+      - ".github/scripts/extension-closure*"
+      - ".github/scripts/lock-reaches*"
+      - ".github/scripts/tunnel-inputs*"
+      - ".github/workflows/extension-version-check.yml"
+  merge_group:
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/apps/extension/**"
+      - "dashboard/packages/**"
+      - "crates/**"
+      - "Cargo.lock"
+      - ".github/scripts/extension-closure*"
+      - ".github/scripts/lock-reaches*"
+      - ".github/scripts/tunnel-inputs*"
+      - ".github/workflows/extension-version-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit of a pull request replaces the check of the one before; a push
+# to main and a merge queue keep one run per commit, never canceled.
+concurrency:
+  group: extension-version-check-${{ github.ref }}${{ github.event_name != 'pull_request' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  bumped:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: The version moves when shipped files change
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        run: |
+          version() { git show "$1:dashboard/apps/extension/package.json" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version"; }
+          # Whether $1 sorts after $2 as a version (0.1.10 after 0.1.9).
+          newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$1" ]; }
+          # Measured from where the branch left main, not from main's tip: a
+          # branch a few merges behind would otherwise "change" every file main
+          # gained since, and fail on work that is not its own.
+          # Run by hand, a branch is measured against main.
+          if [ -z "$BASE" ]; then BASE="$(git rev-parse origin/main)"; fi
+          FORK="$(git merge-base "$BASE" "$HEAD")"
+          changed="$RUNNER_TEMP/changed.txt"
+          git diff --name-only "$FORK" "$HEAD" > "$changed"
+          git checkout --quiet "$HEAD"
+          # The bundler at the versions the extension builds with, installed on
+          # their own beside the checkout: the workspace's own install is minutes.
+          tools() {
+            lock="dashboard/package-lock.json"
+            rollup="$(node -p "require('./$lock').packages['node_modules/rollup'].version")"
+            esbuild="$(node -p "require('./$lock').packages['node_modules/esbuild'].version")"
+            export CLOSURE_TOOLS="$RUNNER_TEMP/closure-tools"
+            mkdir -p "$CLOSURE_TOOLS"
+            echo '{"private":true}' > "$CLOSURE_TOOLS/package.json"
+            npm install --prefix "$CLOSURE_TOOLS" --no-audit --no-fund --loglevel=error "rollup@$rollup" "esbuild@$esbuild"
+          }
+          # A change to how the graph is read is tested here, against the real one.
+          if grep -qE '^\.github/scripts/(extension-closure|lock-reaches|tunnel-inputs)' "$changed"; then
+            tools
+            node --test .github/scripts/extension-closure.test.mjs
+          fi
+          # Only the extension's folder, the workspace packages and the Rust
+          # crates can reach the bundle; anything else passes without the build
+          # graph being read at all.
+          if ! grep -qE '^dashboard/(apps/extension|packages)/|^crates/|^Cargo\.lock$' "$changed"; then
+            echo "Nothing the extension could ship changed; no bump needed."
+            exit 0
+          fi
+          [ -n "${CLOSURE_TOOLS:-}" ] || tools
+          # The graph before the change as well as after it: a change can take a
+          # module out of the bundle as well as bring one in.
+          git worktree add --quiet --detach "$RUNNER_TEMP/fork" "$FORK"
+          if ! shipped="$(node .github/scripts/extension-closure.mjs shipped "$RUNNER_TEMP/fork" . < "$changed")"; then
+            # A graph that cannot be read is no reason to let a change through
+            # unversioned: count every source the bundle could come from.
+            echo "::warning::The extension's build graph could not be read; counting every workspace source it could bundle."
+            shipped="$(grep -E '^dashboard/(apps/extension|packages/(core|ui|vault-crypto|core-rs))/' "$changed" \
+              | grep -v -E '^dashboard/apps/extension/(test/|vitest\.config\.ts$)|^dashboard/packages/[^/]+/test/|\.md$' || true)"
+          fi
+          # One Cargo.lock serves every crate: it counts when it moves what the
+          # WebAssembly binding is compiled from.
+          if grep -qx 'Cargo.lock' "$changed" \
+             && [ "$(python3 .github/scripts/lock-reaches.py polaris-core-wasm "$FORK" "$HEAD" || echo true)" = true ]; then
+            shipped="$(printf '%s\nCargo.lock\n' "$shipped" | sed '/^$/d')"
+          fi
+          if [ -z "$shipped" ]; then
+            echo "Nothing the extension's bundle is built from changed; no bump needed."
+            exit 0
+          fi
+          before="$(version "$FORK")"
+          main="$(version "$BASE")"
+          after="$(version "$HEAD")"
+          if [ "$before" = "$after" ]; then
+            echo "These files change what the extension ships, but its version is still $before:" >&2
+            echo "$shipped" >&2
+            echo "Bump \"version\" in dashboard/apps/extension/package.json (and the lockfile entry)." >&2
+            exit 1
+          fi
+          # Two pull requests bumping from the same version each pass on their
+          # own, and the second to merge ships under a number already released.
+          # Past main's version and past the latest release when the check runs.
+          # A push to main may already be tagged by the time this runs, so
+          # there the version only has to be past what main had before it.
+          released=""
+          if [ "$EVENT" != "push" ]; then
+            released="$(git tag -l 'extension-v*' | sed 's/^extension-v//' | sort -V | tail -n1)"
+          fi
+          for floor in "$main" ${released:+"$released"}; do
+            if ! newer "$after" "$floor"; then
+              echo "Version $after is not past $floor (main is at $main, latest release ${released:-none})." >&2
+              echo "Bump \"version\" in dashboard/apps/extension/package.json past both (and the lockfile entry)." >&2
+              exit 1
+            fi
+          done
+          echo "Version $before -> $after (main $main, latest release ${released:-none})."

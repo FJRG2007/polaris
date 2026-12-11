@@ -18,6 +18,7 @@ import { prisma } from "@polaris/db";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { resolveSeat } from "@/lib/chat/meeting-seat";
 import { subscribeMeetingEvents } from "@/lib/chat/meeting-events";
+import { untilShutdown } from "@/lib/shutdown";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +34,11 @@ export async function GET(
     const seat = await resolveSeat(meetingId);
     // A non-200 makes EventSource give up rather than reconnect forever against
     // a call it is not in.
-    if (!seat) return Response.json({ error: (await readerWords("chat"))("errors.notInThatCall") }, { status: 403 });
+    if (!seat)
+        return Response.json(
+            { error: (await readerWords("chat"))("errors.notInThatCall") },
+            { status: 403 }
+        );
 
     /** Settled by the request that proved the seat, and what everything below
      *  is about. Held on its own so the long-lived callbacks below do not each
@@ -78,7 +83,7 @@ export async function GET(
                 // A claim is about one seat and concerns only the browsers
                 // sitting in it. Sent to the whole room it did the opposite of
                 // its job: everybody else read a device id they could not
-                // recognise, concluded they had been replaced, and hung up - so
+                // recognize, concluded they had been replaced, and hung up - so
                 // a second person joining ended the call for the first. The
                 // browsers of this seat still compare the device id with their
                 // own, which is what separates "another of my devices took it"
@@ -87,17 +92,24 @@ export async function GET(
                 // What a moderator did to one seat is that seat's business. The
                 // rest of the room sees it on the roster.
                 if (event.kind === "moderated" && event.participantId !== participantId) return;
+                // The person's own controls, asked for from a deck: theirs
+                // alone, and never for a seat still at the door.
+                if (event.kind === "remote" && (event.participantId !== participantId || !admitted))
+                    return;
                 send({
                     kind: event.kind,
                     ...(event.deviceId ? { deviceId: event.deviceId } : {}),
-                    ...(event.action ? { action: event.action } : {})
+                    ...(event.action ? { action: event.action } : {}),
+                    // Only on its own kind, which the rule above already
+                    // narrowed to this seat.
+                    ...(event.kind === "remote" && event.remote ? { remote: event.remote } : {})
                 });
                 // The roster moving is the only thing that can admit somebody,
                 // and only a stream that is still waiting has to ask.
                 if (event.kind === "roster" && !admitted) void recheckAdmission();
             });
 
-            request.signal.addEventListener("abort", () => {
+            untilShutdown(request.signal).addEventListener("abort", () => {
                 stop();
                 try {
                     controller.close();

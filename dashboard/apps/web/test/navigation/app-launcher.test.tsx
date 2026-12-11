@@ -14,7 +14,7 @@
  * switcher draws each app once, as an icon and a name with no description.
  */
 
-import { AppSwitcher } from "@polaris/ui";
+import { AppSwitcher, hasAppLogo } from "@polaris/ui";
 import { describe, expect, it } from "vitest";
 import { reachableApps } from "@/lib/app-access";
 import { Gamepad2, HardDrive } from "lucide-react";
@@ -42,7 +42,7 @@ describe("Game servers in the switcher", () => {
         const games = POLARIS_APPS.find((app) => app.id === "games");
         expect(games).toMatchObject({
             label: "Game servers",
-            href: "/apps/games",
+            href: "/game-servers",
             requiresApp: "game-servers"
         });
         const reach = (installed: string[]) =>
@@ -56,12 +56,12 @@ describe("Game servers in the switcher", () => {
     });
 
     it("is no longer a screen of Apps", () => {
-        expect(APP_SECTIONS.apps?.some((section) => section.href === "/apps/games")).toBe(false);
+        expect(APP_SECTIONS.apps?.some((section) => section.href === "/game-servers")).toBe(false);
     });
 
     it("owns its path inside the Apps subtree, and Apps keeps the rest", () => {
-        expect(resolveActiveApp("/apps/games").id).toBe("games");
-        expect(resolveActiveApp("/apps/games/anything").id).toBe("games");
+        expect(resolveActiveApp("/game-servers").id).toBe("games");
+        expect(resolveActiveApp("/game-servers/anything").id).toBe("games");
         expect(resolveActiveApp("/apps/deploy").id).toBe("apps");
         expect(resolveActiveApp("/apps/gamesroom").id).toBe("apps");
         expect(resolveActiveApp("/apps/installed/abc").id).toBe("apps");
@@ -170,7 +170,7 @@ describe("the launcher's order", () => {
 });
 
 describe("app usage", () => {
-    it("counts listed apps only, so it never outgrows the catalogue", () => {
+    it("counts listed apps only, so it never outgrows the catalog", () => {
         expect(recordAppOpen({}, "nope", 1)).toEqual({});
         expect(recordAppOpen({}, "account", 1)).toEqual({});
         expect(recordAppOpen({}, "chat", 5)).toEqual({ chat: { score: 1, at: 5 } });
@@ -269,7 +269,7 @@ describe("stored favorites", () => {
 
     it("keeps a list stored before the menu could be arranged, in its order", () => {
         const stored = parseLauncherPrefs('["mail","drive","chat"]');
-        expect(stored).toEqual({ favorites: ["mail", "drive", "chat"], order: [] });
+        expect(stored).toEqual({ favorites: ["mail", "drive", "chat"], order: [], home: null });
         expect(
             launcherOrder({
                 available: ["drive", "chat", "mail", "notes"],
@@ -281,17 +281,31 @@ describe("stored favorites", () => {
     });
 
     it("stores the old list until the menu is arranged, and both lists after", () => {
-        expect(serializeLauncherPrefs({ favorites: [], order: [] })).toBeNull();
-        expect(serializeLauncherPrefs({ favorites: ["mail"], order: [] })).toBe('["mail"]');
-        const both = serializeLauncherPrefs({ favorites: ["mail"], order: ["chat", "mail"] });
-        expect(parseLauncherPrefs(both)).toEqual({ favorites: ["mail"], order: ["chat", "mail"] });
+        expect(serializeLauncherPrefs({ favorites: [], order: [], home: null })).toBeNull();
+        expect(serializeLauncherPrefs({ favorites: ["mail"], order: [], home: null })).toBe(
+            '["mail"]'
+        );
+        const both = serializeLauncherPrefs({
+            favorites: ["mail"],
+            order: ["chat", "mail"],
+            home: null
+        });
+        expect(parseLauncherPrefs(both)).toEqual({
+            favorites: ["mail"],
+            order: ["chat", "mail"],
+            home: null
+        });
     });
 
     it("reads a stored arrangement that is not usable as none, keeping what is", () => {
         const stored = JSON.stringify({ favorites: "mail", order: ["chat", "nope", "chat"] });
-        expect(parseLauncherPrefs(stored)).toEqual({ favorites: [], order: ["chat"] });
-        expect(parseLauncherPrefs("42")).toEqual({ favorites: [], order: [] });
-        expect(parseLauncherPrefs(JSON.stringify(null))).toEqual({ favorites: [], order: [] });
+        expect(parseLauncherPrefs(stored)).toEqual({ favorites: [], order: ["chat"], home: null });
+        expect(parseLauncherPrefs("42")).toEqual({ favorites: [], order: [], home: null });
+        expect(parseLauncherPrefs(JSON.stringify(null))).toEqual({
+            favorites: [],
+            order: [],
+            home: null
+        });
     });
 
     it("accepts a save of both lists, or of the favorites alone from an older tab", () => {
@@ -321,7 +335,7 @@ describe("the switcher", () => {
             label: "Game servers",
             description: "Servers",
             icon: Gamepad2,
-            href: "/apps/games"
+            href: "/game-servers"
         }
     ];
 
@@ -331,5 +345,22 @@ describe("the switcher", () => {
         );
         expect(html).toContain("Game servers");
         expect(html).not.toContain("Files across every NAS");
+        expect(html).toContain('data-app-logo="games"');
+    });
+
+    it("has a logo for every app in the registry", () => {
+        const missing = POLARIS_APPS.filter((app) => !hasAppLogo(app.id)).map((app) => app.id);
+        expect(missing).toEqual([]);
+    });
+
+    it("keeps the icon for an app without a logo", () => {
+        const html = renderToStaticMarkup(
+            <AppSwitcher
+                apps={[{ id: "installed-x", label: "Installed", icon: HardDrive, href: "/x" }]}
+                currentAppId="installed-x"
+            />
+        );
+        expect(html).not.toContain("data-app-logo");
+        expect(html).toContain("lucide");
     });
 });

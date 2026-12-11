@@ -26,7 +26,10 @@ import {
 
 /** Remove all history for a subject - called when the app/connection is deleted
  *  so orphaned series do not linger until retention sweeps them. */
-export async function deleteMetricsForSubject(subjectType: MetricSubjectType, subjectId: string): Promise<void> {
+export async function deleteMetricsForSubject(
+    subjectType: MetricSubjectType,
+    subjectId: string
+): Promise<void> {
     await prisma.metricSample.deleteMany({ where: { subjectType, subjectId } });
     await prisma.metricRollup.deleteMany({ where: { subjectType, subjectId } });
 }
@@ -49,9 +52,16 @@ export async function subjectBelongsToOwner(
         // "local" is the box Polaris itself runs on, which belongs to whoever is
         // asking - there is no Host row behind it to check ownership against.
         if (subjectId === LOCAL_HOST_SUBJECT) return true;
-        const host = await prisma.host.findFirst({ where: { id: subjectId, ownerId }, select: { id: true } });
+        const host = await prisma.host.findFirst({
+            where: { id: subjectId, ownerId },
+            select: { id: true }
+        });
         return host != null;
     }
+    // A container's subject is derived from the host it runs on, so it is never
+    // answered on an owner alone: its route authorizes that host first and reads
+    // through `getContainerMetricSeries`.
+    if (subjectType === "container") return false;
     if (subjectType === "volume") {
         // Ownership rides on the deploy target, which is where every other volume
         // query checks it too.
@@ -66,6 +76,18 @@ export async function subjectBelongsToOwner(
         select: { id: true }
     });
     return connection != null;
+}
+
+/** Whether every one of these server subjects is the owner's, in one read
+ *  rather than one per server. The box Polaris runs on is everybody's, as above. */
+export async function hostsBelongToOwner(
+    subjectIds: readonly string[],
+    ownerId: string
+): Promise<boolean> {
+    const ids = [...new Set(subjectIds)].filter((id) => id !== LOCAL_HOST_SUBJECT);
+    if (ids.length === 0) return true;
+    const owned = await prisma.host.count({ where: { id: { in: ids }, ownerId } });
+    return owned === ids.length;
 }
 
 function num(value: bigint | null): number | null {
@@ -97,7 +119,12 @@ function downsample(points: MetricPoint[], max: number): MetricPoint[] {
             diskTotalBytes: roundInt(avg(slice.map((point) => point.diskTotalBytes))),
             // Already rates by the time they get here, so averaging them is right.
             netRxBytesPerSecond: roundInt(avg(slice.map((point) => point.netRxBytesPerSecond))),
-            netTxBytesPerSecond: roundInt(avg(slice.map((point) => point.netTxBytesPerSecond)))
+            netTxBytesPerSecond: roundInt(avg(slice.map((point) => point.netTxBytesPerSecond))),
+            gpuPercent: round1(avg(slice.map((point) => point.gpuPercent ?? null))),
+            gpuMemUsedBytes: roundInt(avg(slice.map((point) => point.gpuMemUsedBytes ?? null))),
+            gpuMemTotalBytes: roundInt(avg(slice.map((point) => point.gpuMemTotalBytes ?? null))),
+            gpuTempC: round1(avg(slice.map((point) => point.gpuTempC ?? null))),
+            gpuPowerW: round1(avg(slice.map((point) => point.gpuPowerW ?? null)))
         });
     }
     return out;
@@ -122,15 +149,33 @@ export async function getMetricSeries(input: {
     from: Date;
     to: Date;
 }): Promise<MetricPoint[] | null> {
-    if (!(await subjectBelongsToOwner(input.subjectType, input.subjectId, input.ownerId))) return null;
+    if (!(await subjectBelongsToOwner(input.subjectType, input.subjectId, input.ownerId)))
+        return null;
 
     const spanMs = input.to.getTime() - input.from.getTime();
-    const points =
-        spanMs <= RAW_MAX_SPAN_MS ? await rawSeries(input) : await rollupSeries(input);
+    const points = spanMs <= RAW_MAX_SPAN_MS ? await rawSeries(input) : await rollupSeries(input);
     // What a service is actually storing lives on the volumes it mounts, and they
     // are measured as their own subjects. Only for a service: a volume asked about
     // directly already is that series, and a host reports its own disk.
-    return input.subjectType === "app" ? withVolumeDisk(input.subjectId, points, input.from, input.to) : points;
+    return input.subjectType === "app"
+        ? withVolumeDisk(input.subjectId, points, input.from, input.to)
+        : points;
+}
+
+/**
+ * One container's series over [from, to]. The caller has already authorized the
+ * host it runs on (`authorizeConnection`), which is the only ownership a
+ * container has - so there is no owner check here, and nothing else may call it.
+ */
+export async function getContainerMetricSeries(input: {
+    subjectId: string;
+    from: Date;
+    to: Date;
+}): Promise<MetricPoint[]> {
+    const read = { ...input, subjectType: "container" as const };
+    return input.to.getTime() - input.from.getTime() <= RAW_MAX_SPAN_MS
+        ? rawSeries(read)
+        : rollupSeries(read);
 }
 
 /** Full-resolution samples, with the counters differenced into rates. */
@@ -141,7 +186,11 @@ async function rawSeries(input: {
     to: Date;
 }): Promise<MetricPoint[]> {
     const rows = await prisma.metricSample.findMany({
-        where: { subjectType: input.subjectType, subjectId: input.subjectId, ts: { gte: input.from, lte: input.to } },
+        where: {
+            subjectType: input.subjectType,
+            subjectId: input.subjectId,
+            ts: { gte: input.from, lte: input.to }
+        },
         orderBy: { ts: "asc" }
     });
     const points = rows.map<MetricPoint>((row, index) => {
@@ -156,7 +205,12 @@ async function rawSeries(input: {
             diskUsedBytes: num(row.diskUsedBytes),
             diskTotalBytes: num(row.diskTotalBytes),
             netRxBytesPerSecond: counterRate(before?.netRxBytes ?? null, row.netRxBytes, elapsed),
-            netTxBytesPerSecond: counterRate(before?.netTxBytes ?? null, row.netTxBytes, elapsed)
+            netTxBytesPerSecond: counterRate(before?.netTxBytes ?? null, row.netTxBytes, elapsed),
+            gpuPercent: row.gpuPercent,
+            gpuMemUsedBytes: num(row.gpuMemUsedBytes),
+            gpuMemTotalBytes: num(row.gpuMemTotalBytes),
+            gpuTempC: row.gpuTempC,
+            gpuPowerW: row.gpuPowerW
         };
     });
     return downsample(points, MAX_POINTS);
@@ -187,7 +241,12 @@ async function rollupSeries(input: {
         diskUsedBytes: num(row.diskUsedBytesAvg),
         diskTotalBytes: num(row.diskTotalBytesAvg),
         netRxBytesPerSecond: perHour(row.netRxBytesSum),
-        netTxBytesPerSecond: perHour(row.netTxBytesSum)
+        netTxBytesPerSecond: perHour(row.netTxBytesSum),
+        gpuPercent: row.gpuPercentAvg,
+        gpuMemUsedBytes: num(row.gpuMemUsedBytesAvg),
+        gpuMemTotalBytes: num(row.gpuMemTotalBytesAvg),
+        gpuTempC: row.gpuTempCAvg,
+        gpuPowerW: row.gpuPowerWAvg
     }));
 }
 
@@ -212,7 +271,10 @@ async function withVolumeDisk(
     to: Date
 ): Promise<MetricPoint[]> {
     if (points.length === 0) return points;
-    const volumes = await prisma.volume.findMany({ where: { applicationId }, select: { id: true } });
+    const volumes = await prisma.volume.findMany({
+        where: { applicationId },
+        select: { id: true }
+    });
     if (volumes.length === 0) return points;
     const ids = volumes.map((volume) => volume.id);
 
@@ -229,15 +291,28 @@ async function withVolumeDisk(
     const rows =
         to.getTime() - from.getTime() <= RAW_MAX_SPAN_MS
             ? await prisma.metricSample.findMany({
-                  where: { subjectType: "volume", subjectId: { in: ids }, ts: { gte: since, lte: to } },
+                  where: {
+                      subjectType: "volume",
+                      subjectId: { in: ids },
+                      ts: { gte: since, lte: to }
+                  },
                   orderBy: { ts: "asc" },
                   select: { subjectId: true, ts: true, diskUsedBytes: true, diskTotalBytes: true }
               })
             : (
                   await prisma.metricRollup.findMany({
-                      where: { subjectType: "volume", subjectId: { in: ids }, bucket: { gte: since, lte: to } },
+                      where: {
+                          subjectType: "volume",
+                          subjectId: { in: ids },
+                          bucket: { gte: since, lte: to }
+                      },
                       orderBy: { bucket: "asc" },
-                      select: { subjectId: true, bucket: true, diskUsedBytesAvg: true, diskTotalBytesAvg: true }
+                      select: {
+                          subjectId: true,
+                          bucket: true,
+                          diskUsedBytesAvg: true,
+                          diskTotalBytesAvg: true
+                      }
                   })
               ).map((row) => ({
                   subjectId: row.subjectId,

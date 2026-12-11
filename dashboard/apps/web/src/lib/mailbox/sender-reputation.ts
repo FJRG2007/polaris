@@ -13,7 +13,7 @@
  *
  * **Nothing here decides whether a message arrives.** It is read by
  * `knowledgeFor` alongside what the mailbox already knows about the sender, and
- * what it answers is added to the local judgement as ordinary signals rather
+ * what it answers is added to the local judgment as ordinary signals rather
  * than overriding it. Every path through it that cannot answer answers nothing:
  * a provider that is unconfigured, out of quota, slow or broken leaves the
  * filter with exactly the verdict it would have reached on its own, and the
@@ -27,6 +27,7 @@
 
 import * as core from "@polaris/core";
 import { lookupDomain } from "@/lib/integrations/virustotal";
+import { takeServedLookup } from "@/lib/integrations/provider-pause";
 import { knownReputation, rememberReputation } from "@/lib/reputation";
 import { MAIL_DENY_RULES, verifyDomain, verifyEmail } from "@/lib/integrations/dymo";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
@@ -72,7 +73,7 @@ const WEIGHTS = {
  *
  * The cache stores what the provider said in the words the reader sees, not the
  * rule name behind it, so this constant is what a remembered answer is
- * recognised by on the way back out. Change it and a remembered fraud verdict
+ * recognized by on the way back out. Change it and a remembered fraud verdict
  * quietly demotes itself to the ordinary flagged weight, which is why it is one
  * constant rather than a sentence typed twice.
  */
@@ -125,7 +126,7 @@ export async function senderReputation(fromAddress: string): Promise<ReputationF
 }
 
 /** The opinions, or none of them once the deadline passes. The work is not
- *  cancelled - what it writes to the cache is still worth having for the next
+ *  canceled - what it writes to the cache is still worth having for the next
  *  message from that sender. */
 function inTime(
     work: Promise<(ReputationFinding | null)[]>
@@ -176,10 +177,11 @@ async function senderIsFraud(address: string, domain: string): Promise<Reputatio
 async function domainIsFraud(domain: string): Promise<ReputationFinding | null> {
     const said = `The domain it came from, ${domain}, is known for defrauding people`;
     const known = await knownReputation("domain", domain, DYMO, DOMAIN_RULES);
-    if (known) return known.allow ? null : { id: "domain_fraud", score: WEIGHTS.fraud, reason: said };
+    if (known)
+        return known.allow ? null : { id: "domain_fraud", score: WEIGHTS.fraud, reason: said };
 
     const apiKey = await getIntegrationSecret(DYMO);
-    if (!apiKey) return null;
+    if (!apiKey || !(await takeServedLookup(DYMO))) return null;
     try {
         const { fraud } = await verifyDomain(apiKey, domain);
         await rememberReputation(
@@ -212,7 +214,7 @@ async function domainOpinion(domain: string): Promise<ReputationFinding | null> 
     if (known) return fromVerdict("domain", domain, known);
 
     const apiKey = await getIntegrationSecret(VIRUSTOTAL);
-    if (!apiKey) return null;
+    if (!apiKey || !(await takeServedLookup(VIRUSTOTAL))) return null;
 
     const verdict = await lookupDomain(apiKey, domain);
     // An error or an unknown domain is remembered as nothing at all: writing it
@@ -240,7 +242,7 @@ async function addressOpinion(address: string): Promise<ReputationFinding | null
     if (known) return fromVerdict("email", address, known);
 
     const apiKey = await getIntegrationSecret(DYMO);
-    if (!apiKey) return null;
+    if (!apiKey || !(await takeServedLookup(DYMO))) return null;
 
     try {
         const { allow, reasons } = await verifyEmail(apiKey, address);
@@ -284,7 +286,7 @@ function fromVerdict(
         };
     }
     // Fraud is the one answer that is a verdict rather than evidence, and it is
-    // recognised by the sentence it was written down as - the cache keeps what
+    // recognized by the sentence it was written down as - the cache keeps what
     // was said, not the rule name it came from.
     if (verdict.reason === FRAUD_SAID) {
         return {

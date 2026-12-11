@@ -17,13 +17,28 @@ import { resetEnvCache } from "@polaris/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedServerModules } from "@/lib/app-bundles/shared-server";
 import { SHARED_CLIENT_MODULES } from "@/components/app-bundles/runtime";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync
+} from "node:fs";
 
 // What is installed here, as the lifecycle asks it.
 const installed = new Set<string>();
 vi.mock("@/lib/apps/install-presence", () => ({
     isAppInstalled: async (id: string) => installed.has(id),
     invalidateInstallPresence: () => undefined
+}));
+
+// The dashboard an update replaces, still serving: retired once `gate` settles.
+const predecessor = vi.hoisted(() => ({ gate: Promise.resolve() as Promise<void> }));
+vi.mock("@/lib/deploy/dashboard-peers", () => ({
+    afterPredecessor: () => predecessor.gate,
+    predecessorRetired: () => false
 }));
 
 const DASHBOARD = resolve(__dirname, "../../../..");
@@ -37,6 +52,7 @@ type Built = {
 
 let root = "";
 let built: Built[] = [];
+let appPackageDirs: string[] = [];
 const saved = {
     data: process.env.POLARIS_DATA_DIR,
     bundles: process.env.POLARIS_APP_BUNDLES_DIR,
@@ -51,7 +67,8 @@ beforeAll(async () => {
         buildAppBundle: (dir: string, out: string, build: string) => Promise<Built>;
     };
     built = [];
-    for (const dir of appPackages(DASHBOARD)) built.push(await buildAppBundle(dir, image, "test"));
+    appPackageDirs = appPackages(DASHBOARD);
+    for (const dir of appPackageDirs) built.push(await buildAppBundle(dir, image, "test"));
     const apps = Object.fromEntries(
         built.map((bundle) => [
             bundle.manifest.id,
@@ -78,11 +95,45 @@ afterAll(() => {
 describe("app bundles", () => {
     it("are built for every app package", () => {
         expect(built.map((bundle) => bundle.manifest.id).sort()).toEqual([
+            "arcade",
             "calendar",
+            "cloud-servers",
             "crm",
+            "finance",
             "game-servers",
-            "home"
+            "home",
+            "hospitality",
+            "remote-desktops",
+            "security-scans",
+            "status-pages",
+            "translate"
         ]);
+    });
+
+    // BUG-0229: how each app plugs into core's shared surfaces travels in its bundle.
+    it("carry each app's `polaris.integrations` as its package.json writes it", () => {
+        for (const bundle of built) {
+            const dir = appPackageDirs.find((one) => JSON.parse(readFileSync(join(one, "package.json"), "utf8")).polaris.id === bundle.manifest.id)!;
+            const declared = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).polaris.integrations;
+            expect((bundle.manifest as { integrations?: unknown }).integrations, bundle.manifest.id).toEqual(declared);
+        }
+        expect(built.some((bundle) => (bundle.manifest as { integrations?: unknown }).integrations)).toBe(true);
+    });
+
+    it("leave the Minecraft worlds out of Game servers, which downloads them on demand", async () => {
+        const game = built.find((bundle) => bundle.manifest.id === "game-servers");
+        const zip = await JSZip.loadAsync(readFileSync(join(root, "image", "game-servers.zip")));
+        const maps = Object.keys(zip.files)
+            .filter((name) => name.includes("minecraft-worlds/") && !name.endsWith("/"))
+            .map((name) => name.split("/").pop())
+            .sort();
+        // Only the two resource packs, a few kilobytes; every world is published
+        // on its own (docker/app-bundles.sh worlds).
+        expect(maps).toEqual([
+            "bedwars-treasure-island-resources.zip",
+            "luckyblock-towers-resources.zip"
+        ]);
+        expect(game?.size ?? Infinity).toBeLessThan(40 * 1024 * 1024);
     });
 
     it("ask only for libraries the dashboard provides", () => {
@@ -151,7 +202,11 @@ describe("app bundles", () => {
 
     it("leave only this build's copy on the volume", () => {
         for (const id of ["home", "game-servers"]) {
-            expect(readdirSync(join(root, "data", "apps", id))).toHaveLength(1);
+            expect(
+                readdirSync(join(root, "data", "apps", id)).filter(
+                    (entry) => entry !== "state.json"
+                )
+            ).toHaveLength(1);
         }
     });
 });
@@ -259,5 +314,31 @@ describe("uninstalling an app", () => {
         await appUninstalled("home");
         expect(loadedBundle("home")).toBeUndefined();
         expect(existsSync(join(root, "data", "apps", "home"))).toBe(false);
+    });
+});
+
+describe("the previous build of an app", () => {
+    it("stays on the volume until the dashboard still loading it is retired", async () => {
+        const id = built
+            .map((bundle) => bundle.manifest.id)
+            .find((candidate) => !existsSync(join(root, "data", "apps", candidate)));
+        expect(id).toBeDefined();
+        const previous = join(root, "data", "apps", id!, "previous-build");
+        mkdirSync(previous, { recursive: true });
+        writeFileSync(join(previous, "manifest.json"), "{}");
+        let retire = (): void => undefined;
+        predecessor.gate = new Promise<void>((done) => {
+            retire = done;
+        });
+
+        await (await import("@/lib/app-bundles/store")).ensureBundle(id!);
+        expect(existsSync(previous)).toBe(true);
+
+        retire();
+        await vi.waitFor(() => expect(existsSync(previous)).toBe(false));
+        expect(
+            readdirSync(join(root, "data", "apps", id!)).filter((entry) => entry !== "state.json")
+        ).toHaveLength(1);
+        predecessor.gate = Promise.resolve();
     });
 });

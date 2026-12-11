@@ -12,17 +12,37 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
+import { FAILURE_RECORDED } from "@/lib/connections/outcome-params";
 import { IntegrationLogo } from "@/components/logos";
-import { connectionSections, minecraftNameSchema, type ConnectionCategory } from "@polaris/core";
+import {
+    CONNECTION_CATEGORIES,
+    lastfmNameSchema,
+    minecraftNameSchema,
+    type ConnectionCategory
+} from "@polaris/core";
+import { strictSafeRedirect } from "@/lib/safe-redirect";
+import { RETURN_PARAM } from "@/lib/connections/hub-href";
+import { arrangeProviders } from "@/lib/connections/arrange";
 import { RelativeTime } from "@/components/relative-time";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
-import { ExternalLink, KeyRound, Loader2, Pencil, Plus, RefreshCw, Unlink } from "lucide-react";
+import {
+    ArrowLeft,
+    ExternalLink,
+    KeyRound,
+    Loader2,
+    Pencil,
+    Plus,
+    RefreshCw,
+    Search,
+    Unlink
+} from "lucide-react";
 import {
     connectAwsAction,
     connectTokenAction,
     disconnectAccountAction,
+    saveLastfmNameAction,
     saveMinecraftNameAction
 } from "./actions";
 import {
@@ -30,13 +50,15 @@ import {
     Button,
     Card,
     CardBody,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    Input
+    Input,
+    settingType
 } from "@polaris/ui";
 
 export interface LinkedAccount {
@@ -63,7 +85,7 @@ export interface LinkedAccount {
 export interface ConnectionProviderCard {
     slug: string;
     name: string;
-    /** Which section it is listed under, from the provider catalogue. */
+    /** Which section it is listed under, from the provider catalog. */
     category: ConnectionCategory;
     summary: string;
     description: string;
@@ -74,6 +96,8 @@ export interface ConnectionProviderCard {
     /** Whether a name may be typed instead of proved. Such a link is shown as not
      *  verified, and a proved account replaces it. */
     acceptsTypedName?: boolean;
+    /** A typed name is the only way this one is linked, so it is never "not verified". */
+    typedOnly?: boolean;
     /** What the operator has to connect first, for the card that cannot offer one. */
     requires: string;
     /** How many accounts of this service the person may link. */
@@ -83,10 +107,18 @@ export interface ConnectionProviderCard {
     /** Whether the operator allows this service as a way into Polaris at all. */
     canSignIn: boolean;
     accounts: LinkedAccount[];
+    /** Why the provider last refused an authorization, sent to administrators only. */
+    lastFailure?: string;
 }
 
 /** What the round trip to a provider came back with, as the callback flagged it. */
-const OUTCOMES: Record<string, { key: "linked" | "cancelled" | "stateError" | "taken" | "limit" | "unavailable" | "error"; bad: boolean }> = {
+const OUTCOMES: Record<
+    string,
+    {
+        key: "linked" | "cancelled" | "stateError" | "taken" | "limit" | "unavailable" | "error";
+        bad: boolean;
+    }
+> = {
     linked: { key: "linked", bad: false },
     cancelled: { key: "cancelled", bad: true },
     state_error: { key: "stateError", bad: true },
@@ -99,11 +131,62 @@ const OUTCOMES: Record<string, { key: "linked" | "cancelled" | "stateError" | "t
     error: { key: "error", bad: true }
 };
 
-export function ConnectionsView({ providers }: { providers: ConnectionProviderCard[] }) {
+/**
+ * The screen an app sent somebody here from, as `?return=` named it: only a path
+ * on this origin, and nothing when it would resolve anywhere else.
+ */
+export function readReturnTo(search: string): string | null {
+    return strictSafeRedirect(new URLSearchParams(search).get(RETURN_PARAM));
+}
+
+/** Where a card's Connect button starts the trip, carrying the way back. */
+export function linkHref(slug: string, returnTo: string | null): string {
+    const base = `/api/connections/${slug}/link`;
+    return returnTo ? `${base}?${RETURN_PARAM}=${encodeURIComponent(returnTo)}` : base;
+}
+
+export function ConnectionsView({
+    providers,
+    initialSearch = "",
+    appSections = null,
+    appSectionIds = []
+}: {
+    /** Empty on an organization's hub: the services here link a person, and an
+     *  organization only owns what its apps connect for it. */
+    providers: ConnectionProviderCard[];
+    /** The page's query string, so the first render already knows where it came
+     *  from and which service it was sent for. */
+    initialSearch?: string;
+    /** What the installed apps connect themselves, drawn after the services. */
+    appSections?: ReactNode;
+    /** The app ids among those sections, so `?provider=<app>` can point at one. */
+    appSectionIds?: readonly string[];
+}) {
     const t = useTranslations("account");
     const [notice, setNotice] = useState<{ provider: string; text: string; bad: boolean } | null>(
         null
     );
+    const [query, setQuery] = useState("");
+    const [category, setCategory] = useState<ConnectionCategory | null>(null);
+    const [returnTo] = useState<string | null>(() => readReturnTo(initialSearch));
+    const [focused] = useState<string | null>(() => {
+        const wanted = new URLSearchParams(initialSearch).get("provider");
+        return wanted &&
+            (providers.some((entry) => entry.slug === wanted) || appSectionIds.includes(wanted))
+            ? wanted
+            : null;
+    });
+
+    // `?provider=` is an app pointing at one service: that card is scrolled to
+    // and marked, so nobody has to find it among the rest.
+    useEffect(() => {
+        if (!focused) return;
+        document
+            .getElementById(`connection-${focused}`)
+            ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, []);
+
+    const sections = arrangeProviders(providers, { query, category });
 
     // The callbacks return here with ?provider=&connection=, read once and cleared
     // so a refresh does not keep re-announcing something that happened minutes ago.
@@ -113,20 +196,93 @@ export function ConnectionsView({ providers }: { providers: ConnectionProviderCa
         const provider = params.get("provider");
         if (!outcome || !provider) return;
         const known = OUTCOMES[outcome];
-        if (known) setNotice({ provider, text: t(`connections.outcomes.${known.key}` as const), bad: known.bad });
+        // An administrator is the person the reason was recorded for, so they
+        // read it here instead of being told that they have been told.
+        const reason =
+            outcome === "error" && params.get(FAILURE_RECORDED) === "1"
+                ? providers.find((entry) => entry.slug === provider)?.lastFailure
+                : undefined;
+        if (known)
+            setNotice({
+                provider,
+                text: reason
+                    ? t("connections.outcomes.errorReason", { reason })
+                    : t(`connections.outcomes.${known.key}` as const),
+                bad: known.bad
+            });
         const url = new URL(window.location.href);
         url.searchParams.delete("connection");
         url.searchParams.delete("provider");
+        url.searchParams.delete(FAILURE_RECORDED);
         window.history.replaceState(null, "", url.toString());
     }, []);
 
     // The accounts most people link come first; the ones for building and
     // shipping sit under a heading of their own below them. Which is which is
-    // the catalogue's to say, so a provider added later lands in its section
+    // the catalog's to say, so a provider added later lands in its section
     // without this screen being touched.
     return (
         <div className="flex flex-col gap-6">
-            {connectionSections(providers).map((section) => (
+            {returnTo ? (
+                <div>
+                    <Button asChild size="sm" variant="secondary">
+                        <Link data-swipe-back href={returnTo}>
+                            <ArrowLeft className="size-4" />
+                            {t("connections.hub.back")}
+                        </Link>
+                    </Button>
+                </div>
+            ) : null}
+            {providers.length > 0 ? (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <div className="relative min-w-0 flex-1">
+                        <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 shrink-0 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            type="search"
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            placeholder={t("connections.hub.search")}
+                            aria-label={t("connections.hub.search")}
+                            className="ps-8"
+                        />
+                    </div>
+                    <div
+                        role="group"
+                        aria-label={t("connections.hub.categories")}
+                        className="flex flex-wrap gap-1"
+                    >
+                        {[null, ...CONNECTION_CATEGORIES.map((entry) => entry.id)].map((id) => (
+                            <Button
+                                key={id ?? "all"}
+                                size="sm"
+                                variant={category === id ? "secondary" : "ghost"}
+                                aria-pressed={category === id}
+                                onClick={() => setCategory(id)}
+                            >
+                                {t(`connections.hub.category.${id ?? "all"}` as const)}
+                                <span
+                                    className={cn(settingType.hint, "tabular-nums")}
+                                    title={t("connections.hub.connectedCount")}
+                                >
+                                    {
+                                        providers.filter(
+                                            (entry) =>
+                                                (id === null || entry.category === id) &&
+                                                entry.accounts.length > 0
+                                        ).length
+                                    }
+                                </span>
+                            </Button>
+                        ))}
+                    </div>
+                </div>
+            ) : null}
+            {providers.length > 0 && sections.length === 0 ? (
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("connections.hub.noMatch", { query: query.trim() })}
+                </p>
+            ) : null}
+            {sections.map((section) => (
                 <section
                     key={section.id}
                     aria-labelledby={`connections-${section.id}`}
@@ -134,29 +290,36 @@ export function ConnectionsView({ providers }: { providers: ConnectionProviderCa
                 >
                     <h2
                         id={`connections-${section.id}`}
-                        className="text-sm font-medium text-muted-foreground"
+                        className={cn(settingType.body, "font-medium text-muted-foreground")}
                     >
-                        {section.label}
+                        {t(`connections.hub.category.${section.id}` as const)}
                     </h2>
                     {section.providers.map((provider) => (
                         <ProviderCard
                             key={provider.slug}
                             provider={provider}
                             notice={notice?.provider === provider.slug ? notice : null}
+                            returnTo={returnTo}
+                            focused={focused === provider.slug}
                         />
                     ))}
                 </section>
             ))}
+            {appSections}
         </div>
     );
 }
 
 function ProviderCard({
     provider,
-    notice
+    notice,
+    returnTo = null,
+    focused = false
 }: {
     provider: ConnectionProviderCard;
     notice: { text: string; bad: boolean } | null;
+    returnTo?: string | null;
+    focused?: boolean;
 }) {
     const router = useRouter();
     const t = useTranslations("account");
@@ -203,7 +366,11 @@ function ProviderCard({
     }
 
     return (
-        <Card>
+        <Card
+            id={`connection-${provider.slug}`}
+            data-focused={focused ? "" : undefined}
+            className={focused ? "ring-2 ring-primary/60" : undefined}
+        >
             <CardBody className="flex flex-col gap-3">
                 <div className="flex items-start gap-3">
                     <div className="grid size-10 shrink-0 place-items-center rounded-md border border-border bg-surface">
@@ -214,11 +381,14 @@ function ProviderCard({
                             <h3 className="truncate text-sm font-medium">{provider.name}</h3>
                             {provider.limit > 1 ? (
                                 <Badge variant="neutral">
-                                    {t("connections.ofLimit", { count: accounts.length, limit: provider.limit })}
+                                    {t("connections.ofLimit", {
+                                        count: accounts.length,
+                                        limit: provider.limit
+                                    })}
                                 </Badge>
                             ) : null}
                         </div>
-                        <p className="mt-0.5 text-xs text-muted-foreground">{provider.summary}</p>
+                        <p className={cn(settingType.hint, "mt-0.5")}>{provider.summary}</p>
                     </div>
                 </div>
 
@@ -242,7 +412,7 @@ function ProviderCard({
                                         className="size-5 shrink-0"
                                     />
                                 )}
-                                <span className="min-w-0 flex-1 truncate text-sm">
+                                <span className={cn(settingType.body, "min-w-0 flex-1 truncate")}>
                                     {account.label}
                                 </span>
                                 {account.needsReauthorization ? (
@@ -250,7 +420,9 @@ function ProviderCard({
                                         variant="warning"
                                         title={
                                             account.missingScopes?.length
-                                                ? t("connections.badges.notGranted", { scopes: account.missingScopes.join(", ") })
+                                                ? t("connections.badges.notGranted", {
+                                                      scopes: account.missingScopes.join(", ")
+                                                  })
                                                 : t("connections.badges.connectAgain")
                                         }
                                     >
@@ -258,7 +430,10 @@ function ProviderCard({
                                     </Badge>
                                 ) : null}
                                 {account.signsIn ? (
-                                    <Badge variant="neutral" title={t("connections.badges.signsInTitle")}>
+                                    <Badge
+                                        variant="neutral"
+                                        title={t("connections.badges.signsInTitle")}
+                                    >
                                         {t("connections.badges.signsIn")}
                                     </Badge>
                                 ) : null}
@@ -270,7 +445,7 @@ function ProviderCard({
                                         {t("connections.badges.token")}
                                     </Badge>
                                 ) : null}
-                                {provider.acceptsTypedName ? (
+                                {provider.acceptsTypedName && !provider.typedOnly ? (
                                     account.method === "manual" ? (
                                         <Badge
                                             variant="warning"
@@ -281,13 +456,15 @@ function ProviderCard({
                                     ) : (
                                         <Badge
                                             variant="success"
-                                            title={t("connections.badges.verifiedTitle", { provider: provider.name })}
+                                            title={t("connections.badges.verifiedTitle", {
+                                                provider: provider.name
+                                            })}
                                         >
                                             {t("connections.badges.verified")}
                                         </Badge>
                                     )
                                 ) : null}
-                                <span className="hidden text-xs text-muted-foreground sm:inline">
+                                <span className={cn(settingType.hint, "hidden sm:inline")}>
                                     <RelativeTime iso={account.linkedAt} />
                                 </span>
                                 {account.method === "oauth" && provider.canAuthorize ? (
@@ -314,17 +491,25 @@ function ProviderCard({
                                         }
                                         aria-label={
                                             account.needsReauthorization
-                                                ? t("connections.reconnectToApprove", { account: account.label })
-                                                : t("connections.reconnect", { account: account.label })
+                                                ? t("connections.reconnectToApprove", {
+                                                      account: account.label
+                                                  })
+                                                : t("connections.reconnect", {
+                                                      account: account.label
+                                                  })
                                         }
                                         title={
                                             account.needsReauthorization
-                                                ? t("connections.reconnectToApprove", { account: account.label })
-                                                : t("connections.reconnect", { account: account.label })
+                                                ? t("connections.reconnectToApprove", {
+                                                      account: account.label
+                                                  })
+                                                : t("connections.reconnect", {
+                                                      account: account.label
+                                                  })
                                         }
                                         disabled={pending}
                                         onClick={() =>
-                                            router.push(`/api/connections/${provider.slug}/link`)
+                                            router.push(linkHref(provider.slug, returnTo))
                                         }
                                     >
                                         <RefreshCw className="size-4" />
@@ -334,7 +519,9 @@ function ProviderCard({
                                     <Button
                                         size="sm"
                                         variant="ghost"
-                                        aria-label={t("connections.change", { account: account.label })}
+                                        aria-label={t("connections.change", {
+                                            account: account.label
+                                        })}
                                         title={t("connections.change", { account: account.label })}
                                         disabled={pending}
                                         onClick={() => setTyping(true)}
@@ -345,7 +532,9 @@ function ProviderCard({
                                 <Button
                                     size="sm"
                                     variant="ghost"
-                                    aria-label={t("connections.disconnect", { account: account.label })}
+                                    aria-label={t("connections.disconnect", {
+                                        account: account.label
+                                    })}
                                     title={t("connections.disconnect", { account: account.label })}
                                     disabled={pending}
                                     onClick={() => setConfirming(account)}
@@ -356,12 +545,12 @@ function ProviderCard({
                         ))}
                     </ul>
                 ) : (
-                    <p className="text-sm text-muted-foreground">
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
                         {t("connections.none", { provider: provider.name })}
                     </p>
                 )}
 
-                <p className="text-xs text-muted-foreground">
+                <p className={settingType.hint}>
                     {provider.description}
                     {provider.canSignIn ? (
                         <>
@@ -388,9 +577,7 @@ function ProviderCard({
                                 size="sm"
                                 variant="secondary"
                                 disabled={!canAdd || pending}
-                                onClick={() =>
-                                    router.push(`/api/connections/${provider.slug}/link`)
-                                }
+                                onClick={() => router.push(linkHref(provider.slug, returnTo))}
                             >
                                 <Plus className="size-4" />
                                 {t("connections.connectProvider", { provider: provider.name })}
@@ -416,11 +603,13 @@ function ProviderCard({
                                 onClick={() => setTyping(true)}
                             >
                                 <Pencil className="size-4" />
-                                {t("connections.typeUsername")}
+                                {provider.typedOnly
+                                    ? t("connections.enterUsername")
+                                    : t("connections.typeUsername")}
                             </Button>
                         ) : null}
                         {!canAdd && (provider.canAuthorize || provider.acceptsToken) ? (
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {needsApproval
                                     ? // The literal advice - disconnect one first - is true of
                                       // connecting a different account and useless here, where
@@ -435,14 +624,14 @@ function ProviderCard({
                 ) : null}
 
                 {!provider.canAuthorize && !provider.acceptsToken && !canType ? (
-                    <p className="text-sm text-muted-foreground">
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
                         {t("connections.availableOnce", { requires: provider.requires })}
                     </p>
                 ) : null}
 
-                {error ? <p className="text-sm text-danger">{error}</p> : null}
+                {error ? <p className={settingType.error}>{error}</p> : null}
                 {notice ? (
-                    <p className={`text-sm ${notice.bad ? "text-danger" : "text-success"}`}>
+                    <p className={cn(settingType.body, notice.bad ? "text-danger" : "text-success")}>
                         {notice.text}
                     </p>
                 ) : null}
@@ -469,8 +658,9 @@ function ProviderCard({
                 />
             ) : null}
 
-            {typing && provider.slug === "minecraft" ? (
-                <MinecraftNameDialog
+            {typing && (provider.slug === "minecraft" || provider.slug === "lastfm") ? (
+                <TypedNameDialog
+                    kind={provider.slug}
                     current={typed?.label ?? null}
                     onClose={() => setTyping(false)}
                     onDone={() => {
@@ -504,9 +694,14 @@ function ProviderCard({
  * One sentence served every service and spoke of repositories and runner pools
  * - true of GitHub and nonsense on a Minecraft name somebody typed.
  */
-function disconnectSays(account: LinkedAccount, providerName: string, t: NamespaceTranslator<"account">): string {
+function disconnectSays(
+    account: LinkedAccount,
+    providerName: string,
+    t: NamespaceTranslator<"account">
+): string {
     if (account.method === "manual") return t("connections.disconnectDialog.manual");
-    if (account.provider === "github") return t("connections.disconnectDialog.github", { provider: providerName });
+    if (account.provider === "github")
+        return t("connections.disconnectDialog.github", { provider: providerName });
     return account.signsIn
         ? t("connections.disconnectDialog.signsIn", { provider: providerName })
         : t("connections.disconnectDialog.other", { provider: providerName });
@@ -531,10 +726,14 @@ function DisconnectDialog({
                 <DialogHeader>
                     <DialogTitle>
                         {account.method === "manual"
-                            ? t("connections.disconnectDialog.removeTitle", { account: account.label })
+                            ? t("connections.disconnectDialog.removeTitle", {
+                                  account: account.label
+                              })
                             : t("connections.disconnectDialog.title", { account: account.label })}
                     </DialogTitle>
-                    <DialogDescription>{disconnectSays(account, providerName, t)}</DialogDescription>
+                    <DialogDescription>
+                        {disconnectSays(account, providerName, t)}
+                    </DialogDescription>
                 </DialogHeader>
                 <div className="flex justify-end gap-2">
                     <Button variant="ghost" onClick={onCancel}>
@@ -597,7 +796,9 @@ function AwsDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     <label className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium">{t("connections.aws.accessKeyId")}</span>
+                        <span className={cn(settingType.body, "font-medium")}>
+                            {t("connections.aws.accessKeyId")}
+                        </span>
                         <Input
                             autoComplete="off"
                             value={accessKeyId}
@@ -607,7 +808,9 @@ function AwsDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
                         />
                     </label>
                     <label className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium">{t("connections.aws.secretAccessKey")}</span>
+                        <span className={cn(settingType.body, "font-medium")}>
+                            {t("connections.aws.secretAccessKey")}
+                        </span>
                         <Input
                             type="password"
                             autoComplete="off"
@@ -616,16 +819,18 @@ function AwsDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
                         />
                     </label>
                     <label className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium">{t("connections.aws.region")}</span>
+                        <span className={cn(settingType.body, "font-medium")}>{t("connections.aws.region")}</span>
                         <Input
                             autoComplete="off"
                             value={region}
                             placeholder="eu-west-1"
                             onChange={(event) => setRegion(event.target.value)}
                         />
-                        <span className="text-xs text-muted-foreground">{t("connections.aws.regionHint")}</span>
+                        <span className={settingType.hint}>
+                            {t("connections.aws.regionHint")}
+                        </span>
                     </label>
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                 </div>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose} disabled={pending}>
@@ -641,19 +846,37 @@ function AwsDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
     );
 }
 
+/** What each service that takes a typed name checks it with and saves it through. */
+const TYPED_NAMES = {
+    minecraft: {
+        schema: minecraftNameSchema,
+        save: (name: string) => saveMinecraftNameAction(name),
+        maxLength: 32,
+        example: "Steve"
+    },
+    lastfm: {
+        schema: lastfmNameSchema,
+        save: (name: string) => saveLastfmNameAction(name),
+        maxLength: 64,
+        example: "listener_01"
+    }
+} as const;
+
 /**
- * A Minecraft username, typed rather than proved.
+ * A Minecraft or Last.fm username, typed rather than proved.
  *
  * Checked as it is typed against the same schema the action checks, so what the
  * form accepts is what gets saved. An empty field is unfinished rather than
  * wrong, so it says nothing until there is something to judge, and saving the
  * name that is already there is not offered.
  */
-function MinecraftNameDialog({
+function TypedNameDialog({
+    kind,
     current,
     onClose,
     onDone
 }: {
+    kind: keyof typeof TYPED_NAMES;
     /** The name typed before, when this is a change. */
     current: string | null;
     onClose: () => void;
@@ -665,10 +888,14 @@ function MinecraftNameDialog({
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
 
-    const checked = minecraftNameSchema.safeParse(name);
+    // A schema names its complaint by catalog key or, the older ones, in English.
+    const said = (message: string | undefined) =>
+        message && t.has(message) ? t(message as Parameters<typeof t>[0]) : message;
+    const typed = TYPED_NAMES[kind];
+    const checked = typed.schema.safeParse(name);
     const problem =
         name.trim().length > 0 && !checked.success
-            ? (checked.error.issues[0]?.message ?? null)
+            ? (said(checked.error.issues[0]?.message) ?? null)
             : null;
     const unchanged = checked.success && checked.data === current;
 
@@ -677,7 +904,7 @@ function MinecraftNameDialog({
         setError(null);
         startTransition(async () => {
             const result = await runAction(
-                () => saveMinecraftNameAction(checked.data),
+                () => typed.save(checked.data),
                 (message) => setError(message)
             );
             if (!result) return;
@@ -694,9 +921,11 @@ function MinecraftNameDialog({
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>
-                        {current ? t("connections.minecraft.changeTitle") : t("connections.minecraft.typeTitle")}
+                        {current
+                            ? t(`connections.${kind}.changeTitle`)
+                            : t(`connections.${kind}.typeTitle`)}
                     </DialogTitle>
-                    <DialogDescription>{t("connections.minecraft.description")}</DialogDescription>
+                    <DialogDescription>{t(`connections.${kind}.description`)}</DialogDescription>
                 </DialogHeader>
                 <form
                     className="flex flex-col gap-2"
@@ -705,29 +934,28 @@ function MinecraftNameDialog({
                         submit();
                     }}
                 >
-                    <label className="text-sm font-medium" htmlFor="minecraft-name">
-                        {t("connections.minecraft.username")}
+                    <label className={cn(settingType.body, "font-medium")} htmlFor={`${kind}-name`}>
+                        {t(`connections.${kind}.username`)}
                     </label>
                     <Input
-                        id="minecraft-name"
+                        id={`${kind}-name`}
                         autoFocus
                         autoComplete="off"
                         spellCheck={false}
-                        maxLength={32}
+                        maxLength={typed.maxLength}
                         value={name}
-                        // i18n-ignore: an example player name
-                        placeholder="Steve"
+                        placeholder={typed.example}
                         aria-invalid={problem ? true : undefined}
-                        aria-describedby="minecraft-name-hint"
+                        aria-describedby={`${kind}-name-hint`}
                         onChange={(event) => setName(event.target.value)}
                     />
                     <p
-                        id="minecraft-name-hint"
-                        className={`text-xs ${problem ? "text-danger" : "text-muted-foreground"}`}
+                        id={`${kind}-name-hint`}
+                        className={cn(settingType.small, problem ? "text-danger" : "text-muted-foreground")}
                     >
-                        {problem ?? t("connections.minecraft.hint")}
+                        {problem ?? t(`connections.${kind}.hint`)}
                     </p>
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                 </form>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose} disabled={pending}>
@@ -788,11 +1016,15 @@ function TokenDialog({
         <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{t("connections.token.title", { provider: providerName })}</DialogTitle>
-                    <DialogDescription>{t("connections.token.description", { provider: providerName })}</DialogDescription>
+                    <DialogTitle>
+                        {t("connections.token.title", { provider: providerName })}
+                    </DialogTitle>
+                    <DialogDescription>
+                        {t("connections.token.description", { provider: providerName })}
+                    </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-2">
-                    <label className="text-sm font-medium" htmlFor="connection-token">
+                    <label className={cn(settingType.body, "font-medium")} htmlFor="connection-token">
                         {label}
                     </label>
                     <Input
@@ -803,19 +1035,19 @@ function TokenDialog({
                         placeholder="ghp_..."
                         onChange={(event) => setToken(event.target.value)}
                     />
-                    {help ? <p className="text-xs text-muted-foreground">{help}</p> : null}
+                    {help ? <p className={settingType.hint}>{help}</p> : null}
                     {tokenUrl ? (
                         <a
                             href={tokenUrl}
                             target="_blank"
                             rel="noreferrer noopener"
-                            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                            className={cn(settingType.small, "inline-flex items-center gap-1 text-muted-foreground hover:text-foreground")}
                         >
                             {t("connections.token.createOne")}
                             <ExternalLink className="size-3" />
                         </a>
                     ) : null}
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                 </div>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose} disabled={pending}>

@@ -8,7 +8,7 @@
  * On a day or a time: a new event or all-day event there, a task due there,
  * pasting a copied event there, and going to that day. A range selected first
  * and then right-clicked is the range the new event takes. On an event: open,
- * edit, duplicate, copy, move to another calendar, colour, answer the
+ * edit, duplicate, copy, move to another calendar, color, answer the
  * invitation, download, delete.
  *
  * The wrapper also gives the grid its keyboard: the arrows step between days,

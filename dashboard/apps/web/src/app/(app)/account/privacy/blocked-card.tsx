@@ -16,6 +16,8 @@
  * do not want to see.
  */
 
+import { ListFilter, ListFilterEmpty, useListFilter } from "@/components/list-filter";
+import type { SearchField } from "@polaris/core/search-text";
 import { useState } from "react";
 import { ShieldBan } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -25,13 +27,17 @@ import { unblockPersonAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { BlockedPerson } from "@/lib/blocks";
 import { PersonName, PersonRow, RealNames } from "@/components/person-name";
-import { Button, Card, CardBody, CardHeader, CardTitle } from "@polaris/ui";
+import { Button, Card, CardBody, CardHeader, CardTitle, cn, settingType } from "@polaris/ui";
+
+/** A blocked person is found by name. */
+const PERSON_FIELDS: readonly SearchField<BlockedPerson>[] = [{ text: (person) => person.name }];
 
 export function BlockedCard({ people }: { people: readonly BlockedPerson[] }) {
     const router = useRouter();
     const t = useTranslations("accountPrivacy");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState("");
+    const blockedFilter = useListFilter(people, PERSON_FIELDS);
 
     const letThrough = async (person: BlockedPerson) => {
         setBusy(person.id);
@@ -55,15 +61,18 @@ export function BlockedCard({ people }: { people: readonly BlockedPerson[] }) {
                 this way. See `contact-names` for where a nickname does belong. */}
             <RealNames>
                 <CardBody className="flex flex-col gap-3 p-3">
-                    <p className="text-xs text-muted-foreground">{t("blocked.description")}</p>
+                    <p className={settingType.hint}>{t("blocked.description")}</p>
 
+                    {blockedFilter.offered && (
+                        <ListFilter value={blockedFilter.query} onChange={blockedFilter.setQuery} />
+                    )}
                     {people.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">
-                            {t("blocked.empty")}
-                        </p>
+                        <p className={settingType.hint}>{t("blocked.empty")}</p>
+                    ) : blockedFilter.shown.length === 0 ? (
+                        <ListFilterEmpty query={blockedFilter.term} className={settingType.hint} />
                     ) : (
                         <ul className="flex flex-col gap-1">
-                            {people.map((person) => (
+                            {blockedFilter.shown.map((person) => (
                                 <PersonRow
                                     as="li"
                                     key={person.id}
@@ -72,7 +81,7 @@ export function BlockedCard({ people }: { people: readonly BlockedPerson[] }) {
                                 >
                                     <Avatar person={person} size={24} />
                                     <span
-                                        className="min-w-0 flex-1 truncate text-sm"
+                                        className={cn(settingType.body, "min-w-0 flex-1 truncate")}
                                         title={person.name}
                                     >
                                         <PersonName id={person.id} name={person.name} />
@@ -81,7 +90,9 @@ export function BlockedCard({ people }: { people: readonly BlockedPerson[] }) {
                                         size="xs"
                                         variant="ghost"
                                         disabled={busy === person.id}
-                                        aria-label={t("blocked.unblockNamed", { name: person.name })}
+                                        aria-label={t("blocked.unblockNamed", {
+                                            name: person.name
+                                        })}
                                         title={t("blocked.unblock")}
                                         onClick={() => void letThrough(person)}
                                     >
@@ -93,7 +104,7 @@ export function BlockedCard({ people }: { people: readonly BlockedPerson[] }) {
                     )}
 
                     {error && (
-                        <p role="alert" className="text-sm text-danger">
+                        <p role="alert" className={settingType.error}>
                             {error}
                         </p>
                     )}

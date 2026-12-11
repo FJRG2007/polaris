@@ -36,7 +36,17 @@ const DEAD = {
     output: "ls: /app/secrets: Host is down\nls: /app/uploads: Host is down\n"
 };
 const FINE = { code: 0, output: "/app/secrets\n/app/uploads\n" };
+const ON_SHARE = [
+    "40 22 0:52 /p/secrets /app/secrets rw - cifs //nas/share rw",
+    "41 22 0:52 /p/uploads /app/uploads rw - cifs //nas/share rw"
+].join("\n");
+const ON_DISK = [
+    "40 22 8:1 /var/lib/x /app/secrets rw - ext4 /dev/sda1 rw",
+    "41 22 8:1 /var/lib/y /app/uploads rw - ext4 /dev/sda1 rw"
+].join("\n");
 
+/** What `cat /proc/self/mountinfo` inside the service answers. */
+let table = ON_SHARE;
 /** What `ls` inside the service answers, one entry per call, the last repeating. */
 let looks: Array<{ code: number; output: string } | Error> = [];
 let mount: () => Promise<boolean> = async () => false;
@@ -44,7 +54,8 @@ let restartedByShare: string[] = [];
 
 const ports = {
     ensureMount: vi.fn(() => mount()),
-    runIn: vi.fn(async () => {
+    runIn: vi.fn(async (_container: string, argv: readonly string[]) => {
+        if (argv[0] === "cat") return { code: 0, output: table };
         const next = looks.length > 1 ? looks.shift()! : looks[0]!;
         if (next instanceof Error) throw next;
         return next;
@@ -53,6 +64,7 @@ const ports = {
     dispose: vi.fn(async () => undefined)
 };
 const notifyVolumeHealth = vi.fn(async () => undefined);
+const openVolumeOutage = vi.fn(async (): Promise<"unreachable" | "detached" | null> => null);
 const restartAppsOnShare = vi.fn(async () => restartedByShare);
 
 vi.mock("@polaris/db", () => ({ prisma: { application: { findMany: vi.fn(async () => [row]) } } }));
@@ -60,10 +72,20 @@ let nativeMounts = true;
 vi.mock("@polaris/config", () => ({ getCapabilities: () => ({ nativeMounts }) }));
 vi.mock("@/lib/deploy/runtime", () => ({ getPorts: vi.fn(async () => ports) }));
 vi.mock("@/lib/storage-service", () => ({
-    resolveMountTarget: vi.fn(async (id: string) => ({ id, kind: "smb", source: "//nas/share" }))
+    resolveMountTarget: (id: string) => resolveMountTarget(id)
 }));
 vi.mock("@/lib/deploy-service", () => ({ restartAppsOnShare }));
-vi.mock("@/lib/notifications/volume-events", () => ({ notifyVolumeHealth }));
+vi.mock("@/lib/notifications/volume-events", () => ({ notifyVolumeHealth, openVolumeOutage }));
+const resolveMountTarget = vi.fn(async (id: string): Promise<unknown> => ({
+    id,
+    kind: "smb",
+    source: "//nas/share"
+}));
+const diagnoseShare = vi.fn(async (_host: string, _port: number): Promise<string | null> => null);
+vi.mock("@/lib/storage/share-reach", async (original) => ({
+    ...(await original<typeof import("@/lib/storage/share-reach")>()),
+    diagnoseShare
+}));
 
 /** A fresh watcher, as a fresh process would have: nothing said yet. */
 async function watcher() {
@@ -73,7 +95,14 @@ async function watcher() {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    openVolumeOutage.mockResolvedValue(null);
+    resolveMountTarget.mockImplementation(async (id: string) => ({
+        id,
+        kind: "smb",
+        source: "//nas/share"
+    }));
     looks = [FINE];
+    table = ON_SHARE;
     mount = async () => false;
     restartedByShare = [];
     nativeMounts = true;
@@ -108,6 +137,30 @@ describe("a service holding a dead mount", () => {
     });
 });
 
+describe("a service writing to the machine's own disk instead of the share", () => {
+    it("is restarted, and its owner told once when it stays off the share", async () => {
+        table = ON_DISK;
+        const { checkNasVolumes } = await watcher();
+        await checkNasVolumes();
+        await checkNasVolumes();
+        expect(ports.container).toHaveBeenCalledOnce();
+        expect(ports.container).toHaveBeenCalledWith(expect.stringContaining("orphion"), "restart");
+        expect(notifyVolumeHealth).toHaveBeenCalledOnce();
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(expect.anything(), "detached");
+    });
+
+    it("is said reconnected when the restart puts it on the share", async () => {
+        table = ON_DISK;
+        ports.container.mockImplementationOnce(async () => {
+            table = ON_SHARE;
+        });
+        const { checkNasVolumes } = await watcher();
+        await checkNasVolumes();
+        expect(notifyVolumeHealth).toHaveBeenCalledOnce();
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(expect.anything(), "reconnected");
+    });
+});
+
 describe("a share that does not answer", () => {
     it("is said once, without restarting the service onto nothing, and its return is said", async () => {
         mount = async () => {
@@ -123,6 +176,20 @@ describe("a share that does not answer", () => {
         mount = async () => false;
         await checkNasVolumes();
         expect(notifyVolumeHealth).toHaveBeenLastCalledWith(expect.anything(), "back");
+    });
+
+    it("says the NAS answers with its file sharing off, asking the SMB port of its host", async () => {
+        mount = async () => {
+            throw new Error("mounting //nas/share failed: Connection refused");
+        };
+        diagnoseShare.mockResolvedValueOnce("sharing-off");
+        const { checkNasVolumes } = await watcher();
+        await checkNasVolumes();
+        expect(diagnoseShare).toHaveBeenCalledWith("nas", 445);
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(
+            expect.objectContaining({ cause: "sharing-off" }),
+            "unreachable"
+        );
     });
 
     it("mounted again restarts everybody bound to it, who is not told twice", async () => {
@@ -183,5 +250,60 @@ describe("what does not count against a service", () => {
         await checkNasVolumes();
         await checkNasVolumes();
         expect(notifyVolumeHealth).not.toHaveBeenCalled();
+    });
+});
+
+describe("a NAS that answers, but is not the device its password belongs to", () => {
+    /** What the whereabouts check throws when the device at the address renamed
+     *  itself or was swapped: it answers, and it is refused the password. Taken
+     *  from the module the fresh watcher loaded, so `instanceof` holds. */
+    async function refuse() {
+        const { DeviceNotConfirmed } = await import("@/lib/storage-whereabouts/follow");
+        resolveMountTarget.mockRejectedValue(
+            new DeviceNotConfirmed("refused", "different", "192.0.2.21", "UNAS-63F86E5350")
+        );
+    }
+
+    it("is not said to be unreachable while the mount already made still reads", async () => {
+        const { checkNasVolumes } = await watcher();
+        await refuse();
+        await checkNasVolumes();
+        expect(diagnoseShare).not.toHaveBeenCalled();
+        expect(notifyVolumeHealth).not.toHaveBeenCalled();
+    });
+
+    it("says the device now calls itself something else once the volumes stop reading", async () => {
+        looks = [DEAD];
+        const { checkNasVolumes } = await watcher();
+        await refuse();
+        await checkNasVolumes();
+        await checkNasVolumes();
+        expect(notifyVolumeHealth).toHaveBeenCalledOnce();
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(
+            expect.objectContaining({ cause: "not-confirmed", device: "UNAS-63F86E5350" }),
+            "unreachable"
+        );
+        // Nothing is restarted onto a share Polaris would not sign in to.
+        expect(ports.container).not.toHaveBeenCalled();
+    });
+});
+
+describe("a restart of the dashboard during an outage", () => {
+    it("does not announce again what the bell already holds open, and still says its end", async () => {
+        openVolumeOutage.mockResolvedValue("unreachable");
+        mount = async () => {
+            throw new Error("mounting //nas/share failed: Host is down");
+        };
+        const { checkNasVolumes } = await watcher();
+        await checkNasVolumes();
+        expect(openVolumeOutage).toHaveBeenCalledWith("app-1");
+        expect(notifyVolumeHealth).not.toHaveBeenCalled();
+
+        mount = async () => false;
+        await checkNasVolumes();
+        expect(notifyVolumeHealth).toHaveBeenCalledOnce();
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(expect.anything(), "back");
+        // Read back once per service, not once per pass.
+        expect(openVolumeOutage).toHaveBeenCalledOnce();
     });
 });

@@ -12,15 +12,24 @@
  */
 
 import { z } from "zod";
-import { ENIGMA_SCOPES } from "../enigma.js";
+import { ENIGMA_SCOPES, ENIGMA_SKILL_NAME, ENIGMA_SKILLS_OFF_MOST } from "../enigma.js";
 import { AGENT_GATE_MODES } from "../agents.js";
-import { CUSTOM_AGENT_CLI, isKnownAgentCli } from "../agent-clis.js";
+import { isSafeModelId, SUBAGENT_MODES } from "../subagent-models.js";
+import {
+    AGENT_EFFORT_LEVELS,
+    agentTakesModel,
+    CUSTOM_AGENT_CLI,
+    isKnownAgentCli,
+    NATIVE_AGENT_CLI,
+    SAFE_MODEL_ID,
+    SESSION_PERMISSION_MODES
+} from "../agent-clis.js";
 import { AGENT_SESSION_EVENTS, AGENT_SESSION_PLACES } from "../agent-sessions.js";
 
 export const agentSessionPlaceSchema = z.enum(AGENT_SESSION_PLACES);
 export const agentSessionEventKindSchema = z.enum(AGENT_SESSION_EVENTS);
 
-/** The id of a catalogued tool, or `custom` for one the operator named. */
+/** The id of a cataloged tool, or `custom` for one the operator named. */
 export const agentCliIdSchema = z
     .string()
     .trim()
@@ -60,8 +69,51 @@ export const enigmaSettingsSchema = z.object({
         .record(z.string().trim().min(1).max(60), z.string().trim().max(200))
         .refine((value) => Object.keys(value).length <= 40, "Too many settings")
         .nullable()
+        .default(null),
+    /** Enigma skills switched off at this tier, by name. */
+    skillsOff: z
+        .array(z.string().regex(ENIGMA_SKILL_NAME))
+        .max(ENIGMA_SKILLS_OFF_MOST)
+        .nullable()
+        .default(null),
+    /** Which model each subagent runs on: by task, or one model for all. */
+    subagentModels: z
+        .object({
+            mode: z.enum(SUBAGENT_MODES),
+            model: z.string().trim().max(100).refine((value) => value === "" || isSafeModelId(value))
+        })
+        .nullable()
         .default(null)
 });
+
+/** As many files as one prompt carries into a session, the same as a chat turn. */
+export const SESSION_ATTACHMENTS_MOST = 6;
+
+/**
+ * Files attached to a prompt: ids of the person's own uploads (Polar's
+ * attachment store). The server reads them back as that person, so an id that
+ * is somebody else's is simply not found.
+ */
+export const sessionAttachmentsSchema = z
+    .array(z.string().uuid())
+    .max(SESSION_ATTACHMENTS_MOST, "Too many files")
+    .default([]);
+
+/**
+ * The provider and model a multi-provider agent works with, from the same list
+ * Polar's chat picks from. `payer` narrows whose key pays, as in the chat.
+ */
+export const sessionModelChoiceSchema = z.object({
+    provider: z.string().trim().min(1).max(64),
+    model: z.string().trim().min(1).max(200),
+    payer: z.enum(["own", "instance"]).nullable().default(null)
+});
+
+export type SessionModelChoice = z.infer<typeof sessionModelChoiceSchema>;
+
+/** The tools that can take a provider and model from Polaris rather than from
+ *  their own login. */
+export const MODEL_CHOICE_AGENT_CLIS: readonly string[] = ["opencode", NATIVE_AGENT_CLI];
 
 /**
  * Starting a session.
@@ -93,6 +145,14 @@ export const startAgentSessionSchema = z
         place: agentSessionPlaceSchema.default("local"),
         /** The enrolled server, for `host`. Checked against the place below. */
         hostId: z.string().uuid().nullable().default(null),
+        /** The paired computer, for `computer`. Checked against the place below. */
+        runnerId: z.string().uuid().nullable().default(null),
+        /**
+         * A folder on that computer to work in, instead of a clone. Empty for
+         * none. The runner only works in a folder the person chose there, so
+         * this is checked again on the computer itself.
+         */
+        localFolder: z.string().trim().max(1000).default(""),
         /** What the worktree branches from. Empty takes the repository's default. */
         baseRef: z
             .string()
@@ -111,6 +171,16 @@ export const startAgentSessionSchema = z
          * own server is their machine. See `agentRunsUnattended`.
          */
         unattended: z.boolean().nullable().default(null),
+        /**
+         * How the agent asks before it acts, for a tool whose prompt Polaris
+         * answers (Claude Code). Null leaves it to the place and to Enigma.
+         */
+        permissionMode: z.enum(SESSION_PERMISSION_MODES).nullable().default(null),
+        /**
+         * How hard the agent thinks, for a tool with an effort flag (Claude
+         * Code). Null leaves it to the tool's own default.
+         */
+        effort: z.enum(AGENT_EFFORT_LEVELS).nullable().default(null),
         /**
          * Which stored account signs the agent in.
          *
@@ -138,7 +208,17 @@ export const startAgentSessionSchema = z
          * other people's logins.
          */
         sharedHome: z.boolean().default(false),
-        enigma: enigmaSettingsSchema.optional()
+        enigma: enigmaSettingsSchema.optional(),
+        /** The provider and model, for a tool that takes them from Polaris. */
+        modelChoice: sessionModelChoiceSchema.nullable().default(null),
+        /** Files for the first prompt, placed in the working directory. */
+        attachments: sessionAttachmentsSchema,
+        /**
+         * The Code environment it runs in: an id, "none" for no environment,
+         * or null for whichever applies - the one kept for this repository,
+         * else the person's default. Only a container session takes one.
+         */
+        environmentId: z.union([z.string().uuid(), z.literal("none")]).nullable().default(null)
     })
     .refine((value) => value.cli !== CUSTOM_AGENT_CLI || Boolean(value.command), {
         message: "Enter the command that starts the agent",
@@ -147,6 +227,15 @@ export const startAgentSessionSchema = z
     .refine((value) => value.place !== "host" || Boolean(value.hostId), {
         message: "Pick the server it runs on",
         path: ["hostId"]
+    })
+    .refine((value) => value.place !== "computer" || Boolean(value.runnerId), {
+        message: "Pick the computer it runs on",
+        path: ["runnerId"]
+    })
+    // A folder is on one computer, so it means nothing anywhere else.
+    .refine((value) => !value.localFolder || (value.place === "computer" && Boolean(value.runnerId)), {
+        message: "A folder on a computer needs a session on that computer",
+        path: ["localFolder"]
     })
     // A branch is a thing a checkout has. Asking for one without a repository is
     // a form filled in wrong rather than a value to quietly drop, and dropping it
@@ -173,6 +262,28 @@ export const startAgentSessionSchema = z
     .refine((value) => !value.useMachineLogin || !value.accountId, {
         message: "Pick an account or the machine's own login, not both",
         path: ["accountId"]
+    })
+    // A model is a thing only some tools take from outside: a multi-provider
+    // tool from Polaris's keys, and a tool whose documentation names the flag
+    // or variable for it. Anything else would ignore it.
+    .refine(
+        (value) =>
+            !value.modelChoice ||
+            MODEL_CHOICE_AGENT_CLIS.includes(value.cli) ||
+            agentTakesModel(value.cli),
+        { message: "This agent picks its own model", path: ["modelChoice"] }
+    )
+    // A model handed to a tool's own flag or variable goes on its command line.
+    .refine(
+        (value) =>
+            !value.modelChoice ||
+            MODEL_CHOICE_AGENT_CLIS.includes(value.cli) ||
+            SAFE_MODEL_ID.test(value.modelChoice.model),
+        { message: "That is not a model id", path: ["modelChoice"] }
+    )
+    .refine((value) => value.attachments.length === 0 || Boolean(value.prompt), {
+        message: "Say something with the files",
+        path: ["prompt"]
     });
 
 export type StartAgentSessionInput = z.infer<typeof startAgentSessionSchema>;
@@ -187,7 +298,8 @@ export type StartAgentSessionInput = z.infer<typeof startAgentSessionSchema>;
  */
 export const agentSessionPromptSchema = z.object({
     sessionId: z.string().uuid(),
-    text: z.string().trim().min(1, "Say something").max(20_000)
+    text: z.string().trim().min(1, "Say something").max(20_000),
+    attachments: sessionAttachmentsSchema
 });
 
 export type AgentSessionPromptInput = z.infer<typeof agentSessionPromptSchema>;

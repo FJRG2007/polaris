@@ -4,8 +4,9 @@
  * Domains admin panel. The guided setup owns the decisions - where the box runs, how
  * it is exposed, which domain and zones - and everything else on the page is either a
  * separate question it does not answer (the dashboard's own address, the sharing
- * domain, the full list of names it answers on, trusting the LAN certificate) or the
- * manual controls behind it.
+ * domain, the full list of names it answers on, the DNS records) or the manual
+ * controls behind it. Remote access, ports, certificates and the security inventory
+ * each have a page of their own under the Domains heading, so this one stays short.
  *
  * Those manual controls sit under Advanced rather than beside the setup, because they
  * are the same settings a second time: an exposure mode the setup already stored and a
@@ -13,22 +14,25 @@
  * setting is the fastest way to leave an operator unsure which one won.
  *
  * The panel reads its own data once the page is on screen, and every section is drawn
- * before that read lands: the titles, the certificate section and the Advanced toggle do
- * not depend on it, and the ones that do hold a skeleton shaped like the fields that
- * are coming. What this replaced was rendered on the server, so the navigation itself
- * waited on a tunnel daemon and a probe of every configured hostname before the
- * browser was handed anything at all - the previous page sat there, and Domains looked
+ * before that read lands: the titles and the Advanced toggle do not depend on it, and
+ * the ones that do hold a skeleton shaped like the fields that are coming. What this
+ * replaced was rendered on the server, so the navigation itself waited on a tunnel
+ * daemon and a probe of every configured hostname before the browser was handed
+ * anything at all - the previous page sat there, and Domains looked
  * like a link that did nothing.
  */
 
+import Link from "next/link";
 import { readJson } from "@/lib/read-json";
-import { CallPortsCard } from "./call-ports-card";
-import { GamePortsCard } from "./game-ports-card";
 import { DomainSetupWizard } from "./setup-wizard";
+import { ApiHostCard } from "./api-host-card";
 import { DnsRecordsCard } from "./dns-records-card";
+import { AddressFollowCard } from "./address-follow-card";
+import { LanSignInCard } from "./lan-sign-in-card";
+import { PublicIpAccessCard } from "./public-ip-access-card";
+import { LanNameCheckCard } from "./lan-name-check-card";
 import { AddressList } from "@/components/address-list";
 import { OwnerDomainsCard } from "./owner-domains-card";
-import { CertificateContactCard } from "./certificate-contact-card";
 import { PageSection } from "@/components/page-section";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -36,10 +40,26 @@ import type { DomainConfig } from "@/lib/domain-service";
 import type { CheckedAddress } from "@/lib/address-health";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { DOMAINS_OVERVIEW_URL, type DomainsOverview } from "./overview";
+import { baseDomainField, duckSubdomainField, siteAddressField } from "@/lib/domain-fields";
 import type { NetworkMode, NetworkStatus } from "@/lib/network-service";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { domainSuggestions, type DomainSuggestions } from "@/lib/domain-suggestions";
-import { Badge, Button, DnsRecordTable, Input, Select, Skeleton } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    cn,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    DnsRecordTable,
+    Input,
+    Select,
+    settingType,
+    Skeleton,
+    useResetOnOpen
+} from "@polaris/ui";
 import {
     CheckCircle2,
     ChevronDown,
@@ -47,6 +67,7 @@ import {
     Download,
     Link2,
     Loader2,
+    Plus,
     RefreshCw,
     TriangleAlert
 } from "lucide-react";
@@ -59,6 +80,7 @@ import {
     saveNetworkConfigAction,
     syncDuckDnsAction
 } from "./actions";
+import * as polls from "../admin-polls";
 
 /** How stale a kept read may be and still be worth painting while the fresh one is
  *  on its way. Past a few minutes an address that has gone down since misleads
@@ -172,11 +194,21 @@ export function DomainsView() {
                 </PendingCard>
             )}
 
-            <LocalCertificate />
+            <ApiHostCard />
 
-            {/* Beside the other certificate, and read on its own: it asks the host
-                daemon about the edge, which the overview above does not wait on. */}
-            <CertificateContactCard />
+            <LanSignInCard
+                view={overview?.lanSignIn}
+                onSaved={(lanSignIn) => apply({ lanSignIn })}
+            />
+
+            <PublicIpAccessCard
+                view={overview?.publicIp}
+                onSaved={(publicIp) => apply({ publicIp })}
+            />
+
+            <LanNameCheckCard />
+
+            <AddressFollowCard />
 
             <DnsRecordsCard />
 
@@ -185,16 +217,23 @@ export function DomainsView() {
                     type="button"
                     aria-expanded={advanced}
                     onClick={() => setAdvanced((value) => !value)}
-                    className="inline-flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                    className={cn(settingType.small, "inline-flex w-fit items-center gap-1 text-muted-foreground hover:text-foreground")}
                 >
-                    {advanced ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                    {advanced ? (
+                        <ChevronDown className="size-3.5" />
+                    ) : (
+                        <ChevronRight className="size-3.5" />
+                    )}
                     {t("domains.advancedToggle")}
                 </button>
                 {advanced && (
                     <>
                         <NetworkExposure nonce={setupNonce} />
                         {overview ? (
-                            <DuckDns config={overview.config} onConfig={(config) => apply({ config })} />
+                            <DuckDns
+                                config={overview.config}
+                                onConfig={(config) => apply({ config })}
+                            />
                         ) : (
                             // i18n-ignore: a brand name
                             <PendingCard title="DuckDNS">
@@ -205,17 +244,6 @@ export function DomainsView() {
                     </>
                 )}
             </div>
-
-            {/* The zone check above is finished once 80 and 443 arrive, and a game
-                server answers on neither - so what it needs is asked for here
-                rather than folded into advice that disappears when the website
-                works. Renders nothing when no game server exists. */}
-            <GamePortsCard />
-
-            {/* Same reason again, for the other traffic 443 does not carry: a
-                call's audio. Renders nothing when calls run through a server
-                somebody else operates. */}
-            <CallPortsCard />
 
             {/* Below the instance's own addresses, because it is a different
                 decision: not what Polaris answers on, but what other people are
@@ -249,7 +277,15 @@ export function DomainsView() {
  * a page an operator can already navigate by is the entire point of painting before
  * the data lands. Only what is genuinely waiting pulses, in the shape it will take.
  */
-function PendingCard({ title, wide, children }: { title: ReactNode; wide?: boolean; children: ReactNode }) {
+function PendingCard({
+    title,
+    wide,
+    children
+}: {
+    title: ReactNode;
+    wide?: boolean;
+    children: ReactNode;
+}) {
     return (
         <PageSection title={title} wide={wide}>
             {children}
@@ -257,7 +293,7 @@ function PendingCard({ title, wide, children }: { title: ReactNode; wide?: boole
     );
 }
 
-/** A labelled field's shape: the label, the box, and the line of help under it. */
+/** A labeled field's shape: the label, the box, and the line of help under it. */
 function FieldSkeleton() {
     return (
         <div className="flex flex-col gap-1">
@@ -277,7 +313,7 @@ function AddressesSkeleton() {
                 <div key={row} className="flex items-center gap-2">
                     <Skeleton className="h-4 w-56 max-w-[60%]" />
                     <Skeleton className="h-3 w-24" />
-                    <Skeleton className="ml-auto h-6 w-6" />
+                    <Skeleton className="ms-auto h-6 w-6" />
                 </div>
             ))}
         </div>
@@ -317,7 +353,7 @@ function useStoredField(stored: string) {
  * The two addresses Polaris itself uses, which the guided setup does not decide: where
  * the dashboard answers, and which domain the links it hands out are built from.
  */
-function AppDomains({
+export function AppDomains({
     config,
     suggestions,
     effectiveAppUrl,
@@ -339,9 +375,14 @@ function AppDomains({
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const appCheck = siteAddressField(appDomain.value);
+    const sharingCheck = siteAddressField(sharingDomain.value);
     /** Nothing to save until a field differs from what is stored. */
+    // Against the stored value read the same way, so one saved before this check
+    // (`https://...`, a trailing slash) does not count as an edit nobody made.
     const changed =
-        appDomain.value.trim() !== config.appDomain || sharingDomain.value.trim() !== config.sharingDomain;
+        appCheck.value !== siteAddressField(config.appDomain).value ||
+        sharingCheck.value !== siteAddressField(config.sharingDomain).value;
 
     async function save() {
         setSaving(true);
@@ -365,21 +406,35 @@ function AppDomains({
 
     return (
         <PageSection title={t("domains.own.title")}>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className={cn(settingType.body, "flex flex-col gap-1")}>
                 {t("domains.own.appDomain")}
                 <Input
                     value={appDomain.value}
                     onChange={(event) => appDomain.setValue(event.target.value)}
                     placeholder={suggestions.app ?? "polaris.example.com"}
                     autoComplete="off"
+                    aria-invalid={!appCheck.ok}
                 />
-                <span className="text-xs text-muted-foreground">
+                {!appCheck.ok ? (
+                    <span className={settingType.error}>{t("domains.own.invalidAddress")}</span>
+                ) : null}
+                <span className={settingType.hint}>
                     {t("domains.own.appDomainHint", { url: effectiveAppUrl })}
                 </span>
-                <Suggestion value={appDomain.value} suggestion={suggestions.app} onUse={appDomain.setValue} />
+                <Suggestion
+                    value={appDomain.value}
+                    suggestion={suggestions.app}
+                    onUse={appDomain.setValue}
+                />
             </label>
+            <p className={settingType.hint}>
+                {t("domains.own.noDomain")}{" "}
+                <Link href="/admin/domains/remote-access#polaris-cloud" className="text-primary hover:underline">
+                    {t("domains.own.getCloudName")}
+                </Link>
+            </p>
 
-            <label className="flex flex-col gap-1 text-sm">
+            <label className={cn(settingType.body, "flex flex-col gap-1")}>
                 <span className="flex items-center gap-1.5">
                     <Link2 className="size-3.5 text-muted-foreground" />
                     {t("domains.own.sharingDomain")}
@@ -389,8 +444,14 @@ function AppDomains({
                     onChange={(event) => sharingDomain.setValue(event.target.value)}
                     placeholder={suggestions.sharing ?? "share.example.com"}
                     autoComplete="off"
+                    aria-invalid={!sharingCheck.ok}
                 />
-                <span className="text-xs text-muted-foreground">{t("domains.own.sharingDomainHint")}</span>
+                {!sharingCheck.ok ? (
+                    <span className={settingType.error}>{t("domains.own.invalidAddress")}</span>
+                ) : null}
+                <span className={settingType.hint}>
+                    {t("domains.own.sharingDomainHint")}
+                </span>
                 <Suggestion
                     value={sharingDomain.value}
                     suggestion={suggestions.sharing}
@@ -401,8 +462,13 @@ function AppDomains({
             {error ? <ErrorNote message={error} /> : null}
 
             <div className="flex items-center justify-end gap-3">
-                {saved && !changed ? <span className="text-sm text-success">{t("domains.saved")}</span> : null}
-                <Button onClick={save} disabled={saving || !changed}>
+                {saved && !changed ? (
+                    <span className={cn(settingType.body, "text-success")}>{t("domains.saved")}</span>
+                ) : null}
+                <Button
+                    onClick={save}
+                    disabled={saving || !changed || !appCheck.ok || !sharingCheck.ok}
+                >
                     {saving ? tc("actions.saving") : tc("actions.save")}
                 </Button>
             </div>
@@ -438,11 +504,22 @@ function DashboardDomains({
     const t = useTranslations("admin");
     const [draft, setDraft] = useState("");
     const [adding, setAdding] = useState(false);
+    const [open, setOpen] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setDraft("");
+        setError(null);
+    });
 
-    const candidate = draft.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    const candidate = draft
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, "")
+        .replace(/\/.*$/, "");
     const known = addresses.some((address) => address.host === candidate);
-    const valid = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(candidate);
+    const valid = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(
+        candidate
+    );
 
     /**
      * Add one name to the stored list and re-read the addresses, so the row appears
@@ -457,6 +534,7 @@ function DashboardDomains({
             const result = await saveExtraDomainsAction([...config.extraDomains, candidate]);
             onConfig(result.config);
             setDraft("");
+            setOpen(false);
             onAddresses(await deploymentAddressesAction());
         } catch (caught) {
             setError(caught instanceof Error ? caught.message : t("domains.answers.addFailed"));
@@ -466,34 +544,85 @@ function DashboardDomains({
     }
 
     return (
-        <PageSection title={t("domains.answers.title")} wide>
+        <PageSection
+            title={t("domains.answers.title")}
+            wide
+            actions={
+                <Button size="sm" onClick={() => setOpen(true)}>
+                    <Plus className="size-4 shrink-0" />
+                    {t("domains.answers.addLabel")}
+                </Button>
+            }
+        >
             <AddressList addresses={addresses} onChanged={onAddresses} />
 
-            <div className="flex max-w-2xl flex-col gap-1 text-sm">
-                {t("domains.answers.addLabel")}
-                <div className="flex gap-2">
-                    <Input
-                        value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
-                        onKeyDown={(event) => event.key === "Enter" && void add()}
-                        // Not the app domain's example: two fields on one page
-                        // showing the same name reads as the same field twice.
-                        placeholder="another.example.com"
-                        autoComplete="off"
-                        aria-invalid={draft.trim() !== "" && !valid}
-                    />
-                    <Button onClick={() => void add()} disabled={adding || !valid || known}>
-                        {adding ? <Loader2 className="size-4 animate-spin" /> : null} {t("domains.answers.add")}
-                    </Button>
-                </div>
-                <span className="text-xs text-muted-foreground">{t("domains.answers.addHint")}</span>
-                {draft.trim() !== "" && !valid ? (
-                    <span className="text-xs text-danger">{t("domains.answers.notADomain")}</span>
-                ) : null}
-                {known ? <span className="text-xs text-muted-foreground">{t("domains.answers.known")}</span> : null}
-            </div>
-
-            {error ? <ErrorNote message={error} /> : null}
+            <Dialog
+                open={open}
+                onOpenChange={(next) => {
+                    if (adding) return;
+                    setOpen(next);
+                    if (!next) {
+                        setDraft("");
+                        setError(null);
+                    }
+                }}
+            >
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{t("domains.answers.addLabel")}</DialogTitle>
+                        <DialogDescription>{t("domains.answers.addHint")}</DialogDescription>
+                    </DialogHeader>
+                    <form
+                        className="flex flex-col gap-3"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            void add();
+                        }}
+                    >
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
+                            {t("domains.answers.domain")}
+                            <Input
+                                autoFocus
+                                value={draft}
+                                onChange={(event) => setDraft(event.target.value)}
+                                // Not the app domain's example: two fields on one page
+                                // showing the same name reads as the same field twice.
+                                placeholder="another.example.com"
+                                autoComplete="off"
+                                aria-invalid={draft.trim() !== "" && !valid}
+                            />
+                        </label>
+                        {draft.trim() !== "" && !valid ? (
+                            <span className={settingType.error}>{t("domains.answers.notADomain")}</span>
+                        ) : null}
+                        {known ? (
+                            <span className={settingType.hint}>
+                                {t("domains.answers.known")}
+                            </span>
+                        ) : null}
+                        {error ? <ErrorNote message={error} /> : null}
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={adding}
+                                onClick={() => setOpen(false)}
+                            >
+                                {t("domains.answers.cancel")}
+                            </Button>
+                            <Button
+                                type="submit"
+                                aria-disabled={!valid || known}
+                                disabled={adding}
+                                aria-busy={adding}
+                            >
+                                {adding ? <Loader2 className="size-4 animate-spin" /> : null}
+                                {t("domains.answers.add")}
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </PageSection>
     );
 }
@@ -519,7 +648,7 @@ function Suggestion({
         <button
             type="button"
             onClick={() => onUse(suggestion)}
-            className="w-fit text-xs text-primary underline-offset-2 hover:underline"
+            className={cn(settingType.small, "w-fit text-primary underline-offset-2 hover:underline")}
         >
             {t("domains.own.use", { suggestion })}
         </button>
@@ -533,21 +662,24 @@ function Suggestion({
  */
 function ErrorNote({ message }: { message: string }) {
     return (
-        <p className="flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-xs text-danger-ink">
+        <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> {message}
         </p>
     );
 }
 
-/** The root certificate that makes the LAN hostname trusted, once, per device. */
-function LocalCertificate() {
+/** The root certificate that makes the LAN hostname trusted, once, per device.
+ *  Drawn on the Certificates page, beside the public certificate's contact. */
+export function LocalCertificate({ localName = "polaris.local" }: { localName?: string }) {
     const t = useTranslations("admin");
     return (
-        <PageSection title={t("domains.certificate.title")}>
-            <p className="text-xs text-muted-foreground">{t.rich("domains.certificate.body", { code })}</p>
+        <PageSection title={t("domains.certificate.title", { name: localName })}>
+            <p className={settingType.hint}>
+                {t.rich("domains.certificate.body", { code, name: localName })}
+            </p>
             <a
                 href="/api/system/local-ca"
-                className="inline-flex w-fit items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                className={cn(settingType.small, "inline-flex w-fit items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-medium text-foreground transition-colors hover:bg-muted")}
             >
                 <Download className="size-3.5" /> {t("domains.certificate.download")}
             </a>
@@ -560,7 +692,13 @@ function LocalCertificate() {
  * the chosen strategy, and this is where an operator who uses it for something else -
  * or who only wants to replace the token - edits it.
  */
-function DuckDns({ config, onConfig }: { config: DomainConfig; onConfig: (next: DomainConfig) => void }) {
+export function DuckDns({
+    config,
+    onConfig
+}: {
+    config: DomainConfig;
+    onConfig: (next: DomainConfig) => void;
+}) {
     const t = useTranslations("admin");
     const tc = useTranslations("common");
     // The guided setup asks for the same subdomain, so a save there has to land here
@@ -574,7 +712,8 @@ function DuckDns({ config, onConfig }: { config: DomainConfig; onConfig: (next: 
     const [syncResult, setSyncResult] = useState<{ ok: boolean; detail: string } | null>(null);
 
     /** A token is only ever typed, never read back, so any entry counts as a change. */
-    const changed = duckSub.value.trim() !== config.duckdnsSubdomain || duckToken !== "";
+    const subCheck = duckSubdomainField(duckSub.value);
+    const changed = subCheck.value !== config.duckdnsSubdomain || duckToken !== "";
 
     async function save() {
         setSaving(true);
@@ -602,7 +741,10 @@ function DuckDns({ config, onConfig }: { config: DomainConfig; onConfig: (next: 
         try {
             setSyncResult(await syncDuckDnsAction());
         } catch (caught) {
-            setSyncResult({ ok: false, detail: caught instanceof Error ? caught.message : t("domains.duckdns.syncFailed") });
+            setSyncResult({
+                ok: false,
+                detail: caught instanceof Error ? caught.message : t("domains.duckdns.syncFailed")
+            });
         } finally {
             setSyncing(false);
         }
@@ -624,39 +766,58 @@ function DuckDns({ config, onConfig }: { config: DomainConfig; onConfig: (next: 
                 <>
                     {/* i18n-ignore: a brand name */}
                     DuckDNS
-                    {config.hasDuckdnsToken ? <Badge variant="success">{t("domains.duckdns.configured")}</Badge> : null}
+                    {config.hasDuckdnsToken ? (
+                        <Badge variant="success">{t("domains.duckdns.configured")}</Badge>
+                    ) : null}
                 </>
             }
             actions={
-                <Button size="sm" variant="secondary" onClick={sync} disabled={syncing || !config.hasDuckdnsToken}>
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={sync}
+                    disabled={syncing || !config.hasDuckdnsToken}
+                >
                     <RefreshCw className={`size-4 ${syncing ? "animate-spin" : ""}`} />
                     {syncing ? t("domains.duckdns.syncing") : t("domains.duckdns.sync")}
                 </Button>
             }
         >
-            <p className="text-xs text-muted-foreground">
+            <p className={settingType.hint}>
                 {t.rich("domains.duckdns.description", {
                     base: <code key="base">{DUCKDNS_BASE}</code>,
                     wildcard: <code key="wildcard">*.{DUCKDNS_BASE}</code>
                 })}
             </p>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className={cn(settingType.body, "flex flex-col gap-1")}>
                 {t("domains.duckdns.subdomain")}
                 <Input
                     value={duckSub.value}
                     onChange={(event) => duckSub.setValue(event.target.value)}
                     placeholder="mypolaris"
                     autoComplete="off"
+                    aria-invalid={!subCheck.ok}
                 />
-                <span className="text-xs text-muted-foreground">{t.rich("domains.duckdns.subdomainHint", { code })}</span>
+                {!subCheck.ok ? (
+                    <span className={settingType.error}>
+                        {t("domainsSetup.errors.subdomainOnly")}
+                    </span>
+                ) : null}
+                <span className={settingType.hint}>
+                    {t.rich("domains.duckdns.subdomainHint", { code })}
+                </span>
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className={cn(settingType.body, "flex flex-col gap-1")}>
                 {t("domains.duckdns.token")}
                 <Input
                     type="password"
                     value={duckToken}
                     onChange={(event) => setDuckToken(event.target.value)}
-                    placeholder={config.hasDuckdnsToken ? t("domains.duckdns.tokenSaved") : t("domains.duckdns.tokenPlaceholder")}
+                    placeholder={
+                        config.hasDuckdnsToken
+                            ? t("domains.duckdns.tokenSaved")
+                            : t("domains.duckdns.tokenPlaceholder")
+                    }
                     autoComplete="off"
                 />
             </label>
@@ -664,22 +825,30 @@ function DuckDns({ config, onConfig }: { config: DomainConfig; onConfig: (next: 
                 <button
                     type="button"
                     onClick={clearToken}
-                    className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
+                    className={cn(settingType.small, "self-start text-muted-foreground underline-offset-2 hover:underline")}
                 >
                     {t("domains.duckdns.removeToken")}
                 </button>
             ) : null}
             {syncResult ? (
-                <p className={`flex items-center gap-1.5 text-sm ${syncResult.ok ? "text-success" : "text-danger"}`}>
-                    {syncResult.ok ? <CheckCircle2 className="size-4" /> : <TriangleAlert className="size-4" />}
+                <p
+                    className={cn(settingType.body, "flex items-center gap-1.5", syncResult.ok ? "text-success" : "text-danger")}
+                >
+                    {syncResult.ok ? (
+                        <CheckCircle2 className="size-4" />
+                    ) : (
+                        <TriangleAlert className="size-4" />
+                    )}
                     {syncResult.ok ? t("domains.duckdns.updated") : syncResult.detail}
                 </p>
             ) : null}
             {error ? <ErrorNote message={error} /> : null}
 
             <div className="flex items-center justify-end gap-3">
-                {saved && !changed ? <span className="text-sm text-success">{t("domains.saved")}</span> : null}
-                <Button onClick={save} disabled={saving || !changed}>
+                {saved && !changed ? (
+                    <span className={cn(settingType.body, "text-success")}>{t("domains.saved")}</span>
+                ) : null}
+                <Button onClick={save} disabled={saving || !changed || !subCheck.ok}>
                     {saving ? tc("actions.saving") : tc("actions.save")}
                 </Button>
             </div>
@@ -729,16 +898,21 @@ function NetworkExposure({ nonce }: { nonce: number }) {
         // failed with, or the error stays under a panel that has just loaded fine.
         setError(null);
         setLoading(true);
-        void networkStatusAction()
+        void polls
+            .networkStatus()
             .then((next) => {
                 const previous = loaded.current;
                 loaded.current = { mode: next.mode, wildcard: next.wildcardDomain };
                 setStatus(next);
                 setMode((current) => (current === previous.mode ? next.mode : current));
-                setWildcard((current) => (current === previous.wildcard ? next.wildcardDomain : current));
+                setWildcard((current) =>
+                    current === previous.wildcard ? next.wildcardDomain : current
+                );
             })
             .catch((caught: unknown) => {
-                setError(caught instanceof Error ? caught.message : t("domains.network.readFailed"));
+                setError(
+                    caught instanceof Error ? caught.message : t("domains.network.readFailed")
+                );
             })
             .finally(() => setLoading(false));
     }
@@ -753,7 +927,9 @@ function NetworkExposure({ nonce }: { nonce: number }) {
         try {
             setStatus(await networkStatusAction(true));
         } catch (caught) {
-            setError(caught instanceof Error ? caught.message : t("domains.network.redetectFailed"));
+            setError(
+                caught instanceof Error ? caught.message : t("domains.network.redetectFailed")
+            );
         } finally {
             setBusy(false);
         }
@@ -765,9 +941,13 @@ function NetworkExposure({ nonce }: { nonce: number }) {
         setError(null);
         try {
             // A zone-managed wildcard is not editable here, so it is not written back:
-            // storing a copy would leave two values for one setting.
+            // storing a copy would leave two values for one setting. Nor is a wildcard
+            // the chosen mode does not use: its field is hidden, so whatever is left in
+            // it can be neither seen nor corrected.
             const next = await saveNetworkConfigAction(
-                status?.wildcardManaged ? { mode } : { mode, wildcardDomain: wildcard }
+                status?.wildcardManaged || mode !== "wildcard"
+                    ? { mode }
+                    : { mode, wildcardDomain: wildcard }
             );
             loaded.current = { mode: next.mode, wildcard: next.wildcardDomain };
             setStatus(next);
@@ -815,20 +995,26 @@ function NetworkExposure({ nonce }: { nonce: number }) {
     const publiclyReachable = effective === "public" || effective === "wildcard";
     /** Nothing to save until a control differs from what the last read or save left.
      *  A zone-managed wildcard is not written back, so it cannot be a change either. */
+    const wildcardCheck = baseDomainField(wildcard);
     const changed =
         mode !== loaded.current.mode ||
-        (!status.wildcardManaged && wildcard.trim() !== loaded.current.wildcard);
+        (mode === "wildcard" &&
+            !status.wildcardManaged &&
+            wildcardCheck.value !== baseDomainField(loaded.current.wildcard).value);
+    // Only a wildcard that is used and typed here can stop the save.
+    const wildcardBad = mode === "wildcard" && !status.wildcardManaged && !wildcardCheck.ok;
 
     return (
         <PageSection
             title={t("domains.network.title")}
             actions={
                 <Button size="sm" variant="secondary" onClick={redetect} disabled={busy}>
-                    <RefreshCw className={`size-4 ${busy ? "animate-spin" : ""}`} /> {t("domains.network.redetect")}
+                    <RefreshCw className={`size-4 ${busy ? "animate-spin" : ""}`} />{" "}
+                    {t("domains.network.redetect")}
                 </Button>
             }
         >
-            <div className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-md border border-border/60 p-3 text-xs">
+            <div className={cn(settingType.small, "grid grid-cols-2 gap-x-6 gap-y-2 rounded-md border border-border/60 p-3")}>
                 <StatusRow
                     label={t("domains.network.status.hosting")}
                     value={
@@ -849,7 +1035,11 @@ function NetworkExposure({ nonce }: { nonce: number }) {
                 />
                 <StatusRow
                     label={t("domains.network.status.behindNat")}
-                    value={status.natted ? t("domains.network.status.yes") : t("domains.network.status.no")}
+                    value={
+                        status.natted
+                            ? t("domains.network.status.yes")
+                            : t("domains.network.status.no")
+                    }
                     tone={status.natted ? "warn" : "ok"}
                 />
                 <StatusRow
@@ -860,32 +1050,48 @@ function NetworkExposure({ nonce }: { nonce: number }) {
                 <StatusRow
                     // i18n-ignore: a brand name
                     label="DuckDNS"
-                    value={status.duckdns ? t("domains.network.status.configured") : t("domains.network.status.notSet")}
+                    value={
+                        status.duckdns
+                            ? t("domains.network.status.configured")
+                            : t("domains.network.status.notSet")
+                    }
                     tone={status.duckdns ? "ok" : undefined}
                 />
             </div>
 
             {status.natted && status.mode === "auto" && (
-                <p className="flex items-start gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-xs text-muted-foreground">
+                <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-muted-foreground")}>
                     <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
                     {t("domains.network.natWarning", { ip: status.subdomainIp ?? "" })}
                 </p>
             )}
 
-            {status.placement === "home" && !status.duckdns && status.effectiveMode !== "wildcard" && (
-                <p className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
-                    <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                    <span>{t.rich("domains.network.homeAdvice", { base: DUCKDNS_BASE, b: bold, code })}</span>
-                </p>
-            )}
+            {status.placement === "home" &&
+                !status.duckdns &&
+                status.effectiveMode !== "wildcard" && (
+                    <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-muted-foreground")}>
+                        <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                        <span>
+                            {t.rich("domains.network.homeAdvice", {
+                                base: DUCKDNS_BASE,
+                                b: bold,
+                                code
+                            })}
+                        </span>
+                    </p>
+                )}
 
-            <label className="flex flex-col gap-1 text-sm">
+            <label className={cn(settingType.body, "flex flex-col gap-1")}>
                 {t("domains.network.exposureMode")}
-                <Select value={mode} onValueChange={(value) => setMode(value as NetworkMode)} options={modeOptions(t)} />
+                <Select
+                    value={mode}
+                    onValueChange={(value) => setMode(value as NetworkMode)}
+                    options={modeOptions(t)}
+                />
             </label>
 
             {mode === "wildcard" && (
-                <label className="flex flex-col gap-1 text-sm">
+                <label className={cn(settingType.body, "flex flex-col gap-1")}>
                     {t("domains.network.wildcardBase")}
                     <Input
                         value={wildcard}
@@ -893,12 +1099,22 @@ function NetworkExposure({ nonce }: { nonce: number }) {
                         placeholder="apps.example.com"
                         autoComplete="off"
                         disabled={status.wildcardManaged}
+                        aria-invalid={wildcardBad}
                     />
+                    {wildcardBad ? (
+                        <span className={settingType.error}>
+                            {t("domains.network.invalidWildcard")}
+                        </span>
+                    ) : null}
                     {status.wildcardManaged && (
-                        <span className="text-xs text-muted-foreground">{t("domains.network.wildcardManaged")}</span>
+                        <span className={settingType.hint}>
+                            {t("domains.network.wildcardManaged")}
+                        </span>
                     )}
                     {status.wildcardManaged && !status.wildcardReady && (
-                        <span className="text-xs text-warning">{t("domains.network.wildcardNotReady")}</span>
+                        <span className={cn(settingType.small, "text-warning")}>
+                            {t("domains.network.wildcardNotReady")}
+                        </span>
                     )}
                 </label>
             )}
@@ -908,8 +1124,10 @@ function NetworkExposure({ nonce }: { nonce: number }) {
             {error ? <ErrorNote message={error} /> : null}
 
             <div className="flex items-center justify-end gap-3">
-                {saved && !changed ? <span className="text-sm text-success">{t("domains.saved")}</span> : null}
-                <Button onClick={save} disabled={busy || !changed}>
+                {saved && !changed ? (
+                    <span className={cn(settingType.body, "text-success")}>{t("domains.saved")}</span>
+                ) : null}
+                <Button onClick={save} disabled={busy || !changed || wildcardBad}>
                     {busy ? tc("actions.saving") : t("domains.network.saveExposure")}
                 </Button>
             </div>
@@ -918,7 +1136,8 @@ function NetworkExposure({ nonce }: { nonce: number }) {
 }
 
 function StatusRow({ label, value, tone }: { label: string; value: string; tone?: "ok" | "warn" }) {
-    const color = tone === "ok" ? "text-success" : tone === "warn" ? "text-warning" : "text-foreground";
+    const color =
+        tone === "ok" ? "text-success" : tone === "warn" ? "text-warning" : "text-foreground";
     return (
         <div className="flex items-center justify-between gap-2">
             <span className="text-muted-foreground">{label}</span>
@@ -927,21 +1146,31 @@ function StatusRow({ label, value, tone }: { label: string; value: string; tone?
     );
 }
 
-function ExposureGuidance({ status, mode, wildcard }: { status: NetworkStatus; mode: NetworkMode; wildcard: string }) {
+function ExposureGuidance({
+    status,
+    mode,
+    wildcard
+}: {
+    status: NetworkStatus;
+    mode: NetworkMode;
+    wildcard: string;
+}) {
     const t = useTranslations("admin");
     const effective = mode === "auto" ? status.effectiveMode : mode;
     const base = wildcard.trim() || "apps.example.com";
 
     if (effective === "public") {
         return (
-            <GuidanceNote ok>{t("domains.guidance.public", { ip: status.publicIp ?? status.subdomainIp ?? "" })}</GuidanceNote>
+            <GuidanceNote ok>
+                {t("domains.guidance.public", { ip: status.publicIp ?? status.subdomainIp ?? "" })}
+            </GuidanceNote>
         );
     }
     if (effective === "wildcard") {
         return (
             <GuidanceNote>
                 <b>{t("domains.guidance.wildcardTitle")}</b>
-                <ol className="mt-1 list-decimal space-y-1 pl-4">
+                <ol className="mt-1 list-decimal space-y-1 ps-4">
                     <li>
                         {t("domains.guidance.wildcardRecord")}
                         <DnsRecordTable
@@ -958,12 +1187,23 @@ function ExposureGuidance({ status, mode, wildcard }: { status: NetworkStatus; m
                     </li>
                     <li>
                         {status.subdomainIp
-                            ? t.rich("domains.guidance.wildcardForwardIp", { ip: status.subdomainIp, code })
+                            ? t.rich("domains.guidance.wildcardForwardIp", {
+                                  ip: status.subdomainIp,
+                                  code
+                              })
                             : t.rich("domains.guidance.wildcardForward", { code })}
                     </li>
-                    <li>{t.rich("domains.guidance.wildcardSave", { host: `<app>.${base}`, code })}</li>
+                    <li>
+                        {t.rich("domains.guidance.wildcardSave", { host: `<app>.${base}`, code })}
+                    </li>
                 </ol>
-                <p className="mt-2">{t.rich("domains.guidance.wildcardNoDomain", { base: DUCKDNS_BASE, b: bold, code })}</p>
+                <p className="mt-2">
+                    {t.rich("domains.guidance.wildcardNoDomain", {
+                        base: DUCKDNS_BASE,
+                        b: bold,
+                        code
+                    })}
+                </p>
             </GuidanceNote>
         );
     }
@@ -972,7 +1212,11 @@ function ExposureGuidance({ status, mode, wildcard }: { status: NetworkStatus; m
             <GuidanceNote>
                 {t.rich("domains.guidance.tunnel", {
                     link: (chunks) => (
-                        <a key="link" className="text-primary hover:underline" href="/admin/integrations">
+                        <a
+                            key="link"
+                            className="text-primary hover:underline"
+                            href="/admin/integrations"
+                        >
                             {chunks}
                         </a>
                     ),
@@ -983,7 +1227,9 @@ function ExposureGuidance({ status, mode, wildcard }: { status: NetworkStatus; m
     }
     return (
         <GuidanceNote>
-            {t("domains.guidance.lan", { ip: status.subdomainIp ?? t("domains.network.status.unknown") })}
+            {t("domains.guidance.lan", {
+                ip: status.subdomainIp ?? t("domains.network.status.unknown")
+            })}
         </GuidanceNote>
     );
 }
@@ -1000,9 +1246,11 @@ function bold(chunks: ReactNode[]) {
 function GuidanceNote({ children, ok }: { children: ReactNode; ok?: boolean }) {
     return (
         <div
-            className={`rounded-md border px-3 py-2 text-xs text-muted-foreground ${
+            className={cn(
+                settingType.small,
+                "rounded-md border px-3 py-2 text-muted-foreground",
                 ok ? "border-success-edge bg-success-soft" : "border-border/60 bg-surface/40"
-            }`}
+            )}
         >
             {children}
         </div>

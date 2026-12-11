@@ -11,7 +11,7 @@
  * thing: it posts what it was handed to this instance. Nothing is parsed on the
  * machine - not the event, not the tool name, nothing - because the machine may
  * not have `jq`, may not have `python`, and is the last place a parsing bug
- * should be discovered. Normalising is done here, where it is a pure function
+ * should be discovered. Normalizing is done here, where it is a pure function
  * with tests on it.
  *
  * The script itself has to be about as simple as a script gets. It runs on every
@@ -19,7 +19,16 @@
  * slow one is felt as the agent being slow.
  */
 
-import type { AgentSessionEventKind } from "@polaris/core";
+import type { HooksConfig } from "@/lib/polar/user-hooks/schema";
+import { TOOLS_SERVER_NAME } from "@/lib/agents/session-tools-mcp";
+import { BROWSER_SERVER_NAME } from "@/lib/agents/session-browser-protocol";
+import {
+    hookGroup,
+    isTranscriptPath,
+    isVendorSessionId,
+    WORKFLOW_SIZE_GUIDELINES,
+    type AgentSessionEventKind
+} from "@polaris/core";
 
 /**
  * The events Polaris asks Claude Code to report.
@@ -38,10 +47,22 @@ export const CLAUDE_HOOK_EVENTS = [
     { event: "UserPromptSubmit", matcher: null },
     { event: "PreToolUse", matcher: "*" },
     { event: "PostToolUse", matcher: "*" },
+    // The permission prompt itself, with the tool and what it would do. The
+    // reliable source for "Needs you"; Notification is the fallback for a
+    // question the agent asked.
+    { event: "PermissionRequest", matcher: "*" },
     { event: "Notification", matcher: null },
     { event: "Stop", matcher: null },
+    // A turn that ended on an API error or a usage limit. Without it such a
+    // session stayed on "Working" with nothing left running.
+    { event: "StopFailure", matcher: null },
+    // A subagent's launch and end, which the Code thread draws as a tree
+    // (session-subagents). Start names the agent its tool events then carry.
+    { event: "SubagentStart", matcher: null },
     { event: "SubagentStop", matcher: null },
-    { event: "PreCompact", matcher: null },
+    // After, not before: a manual /compact never sends Stop, so the end of the
+    // compaction is the only thing that says the agent is back at its prompt.
+    { event: "PostCompact", matcher: null },
     { event: "SessionEnd", matcher: null }
 ] as const;
 
@@ -49,6 +70,13 @@ export const CLAUDE_HOOK_EVENTS = [
  *  short: this is on the agent's own hot path, and a Polaris that is slow to
  *  answer must show up as missing events rather than as a slow agent. */
 const HOOK_TIMEOUT_SECONDS = 5;
+
+/** The permission prompt is the one hook that waits on purpose: for an answer
+ *  from the session page or a phone (see session-permissions). Longer than the
+ *  script's own curl, which is longer than the server's wait, so it is always
+ *  Polaris that gives up first and the agent falls back to its own prompt. */
+export const PERMISSION_HOOK_TIMEOUT_SECONDS = 130;
+const PERMISSION_CURL_SECONDS = 125;
 
 /**
  * The settings file that registers the hooks, as an object.
@@ -58,18 +86,77 @@ const HOOK_TIMEOUT_SECONDS = 5;
  * nothing of the operator's to preserve, and a merge would be a way to inherit
  * configuration nobody meant to give it.
  */
-export function claudeHookSettings(scriptPath: string): Record<string, unknown> {
-    const hook = { type: "command", command: scriptPath, timeout: HOOK_TIMEOUT_SECONDS };
+export function claudeHookSettings(
+    scriptPath: string,
+    {
+        headless = false,
+        memoryDir = "",
+        permissions = null,
+        workflowSize = null,
+        userHooks = []
+    }: {
+        headless?: boolean;
+        memoryDir?: string;
+        /** The person's subagent size guideline; null leaves Claude Code's own default. */
+        workflowSize?: string | null;
+        /** A Polar agent's rules as Claude Code's `permissions` lists. */
+        permissions?: { allow: string[]; ask: string[]; deny: string[] } | null;
+        /** The person's own hooks from Polar's settings (`lib/polar/user-hooks`),
+         *  account first: Claude Code merges hooks across settings files, so
+         *  they run beside Polaris's own and the repository's. */
+        userHooks?: readonly HooksConfig[];
+    } = {}
+): Record<string, unknown> {
     const hooks: Record<string, unknown[]> = {};
     for (const { event, matcher } of CLAUDE_HOOK_EVENTS) {
-        hooks[event] = [matcher ? { matcher, hooks: [hook] } : { hooks: [hook] }];
+        // A session that runs each prompt as a process of its own ends one of
+        // those with every answer, and that is not the session ending.
+        if (headless && event === "SessionEnd") continue;
+        // PreToolUse too: an AskUserQuestion or ExitPlanMode call waits there
+        // for the person's answer (session-asks). Every other call returns
+        // as fast as ever, since the script's own curl is what bounds it.
+        const timeout =
+            event === "PermissionRequest" || event === "PreToolUse"
+                ? PERMISSION_HOOK_TIMEOUT_SECONDS
+                : HOOK_TIMEOUT_SECONDS;
+        hooks[event] = [hookGroup(scriptPath, timeout, { matcher })];
     }
-    // The tools below are registered in the worktree, and a project's MCP servers
-    // normally wait for somebody to approve them. Nobody is there: this is a
-    // worktree Polaris made, in a container Polaris started, holding one server
-    // Polaris wrote. Waiting for an approval that cannot arrive is just an agent
-    // that never gets its tools.
-    return { hooks, enableAllProjectMcpServers: true };
+    for (const config of userHooks) {
+        for (const [event, groups] of Object.entries(config)) {
+            if (!groups || groups.length === 0) continue;
+            hooks[event] = [...(hooks[event] ?? []), ...groups];
+        }
+    }
+    // The bypass-permissions warning opens on "No, exit", and the first prompt's
+    // Enter chose it: the agent quit before reading the message. Claude Code now
+    // reads the acceptance from this settings key (user, local, flag or policy
+    // settings) rather than from `bypassPermissionsModeAccepted`, so the flag
+    // file Polaris passes with `--settings` carries it. It only skips the
+    // warning; whether permissions are bypassed is still the launch flags' call.
+    // The repository's own memory folder, which the session carries between
+    // boxes (session-memory.ts). Claude Code reads this key from user, local,
+    // flag or policy settings - never from a repository's own - so the flag
+    // file is where it goes.
+    return {
+        hooks,
+        // The custom tools ask on the session themselves, by each tool's own
+        // setting (session-tools.ts); a second prompt from the agent would ask
+        // the same question twice. The worker browser only reaches what the
+        // container can already reach, so it asks nothing either.
+        permissions: { allow: [`mcp__${TOOLS_SERVER_NAME}`, `mcp__${BROWSER_SERVER_NAME}`] },
+        skipDangerousModePermissionPrompt: true,
+        ...(memoryDir ? { autoMemoryDirectory: memoryDir } : {}),
+        // Claude Code's own key and values
+        // (https://code.claude.com/docs/en/workflows#set-a-size-guideline);
+        // a settings file's value wins over its /config row, as the person's
+        // pick in Polar should.
+        ...(workflowSize && (WORKFLOW_SIZE_GUIDELINES as readonly string[]).includes(workflowSize)
+            ? { workflowSizeGuideline: workflowSize }
+            : {}),
+        ...(permissions && permissions.allow.length + permissions.ask.length + permissions.deny.length > 0
+            ? { permissions }
+            : {})
+    };
 }
 
 /**
@@ -85,14 +172,47 @@ export function claudeHookSettings(scriptPath: string): Record<string, unknown> 
  * key would: enough to work the board it was pointed at, and not enough to start
  * more sessions.
  */
-export function mcpConfig(url: string, token: string): Record<string, unknown> {
+export function mcpConfig(
+    url: string,
+    token: string,
+    tools?: { script: string; url: string },
+    browser?: { script: string; key: string; install: boolean }
+): Record<string, unknown> {
     return {
         mcpServers: {
             polaris: {
                 type: "http",
                 url,
                 headers: { Authorization: `Bearer ${token}` }
-            }
+            },
+            // The person's custom tools, served from inside the sandbox
+            // (session-tools-mcp.ts). Every call is checked, and asked about,
+            // by Polaris before the command it answers runs here.
+            ...(tools
+                ? {
+                      [TOOLS_SERVER_NAME]: {
+                          type: "stdio",
+                          command: "node",
+                          args: [tools.script],
+                          env: { POLARIS_TOOLS_URL: tools.url, POLARIS_TOOLS_TOKEN: token }
+                      }
+                  }
+                : {}),
+            // The worker browser (session-browser-mcp.ts): a headless Chromium
+            // the agent drives and the person watches on the session page.
+            ...(browser
+                ? {
+                      [BROWSER_SERVER_NAME]: {
+                          type: "stdio",
+                          command: "node",
+                          args: [browser.script],
+                          env: {
+                              POLARIS_BROWSER_KEY: browser.key,
+                              POLARIS_BROWSER_INSTALL: browser.install ? "1" : "0"
+                          }
+                      }
+                  }
+                : {})
         }
     };
 }
@@ -107,14 +227,120 @@ export function mcpConfig(url: string, token: string): Record<string, unknown> {
  * and Polaris being unreachable must never be a reason for somebody's agent to
  * change what it was doing.
  */
-export function hookScript(ingestUrl: string, token: string): string {
+export function hookScript(
+    ingestUrl: string,
+    token: string,
+    askUrl?: string,
+    { memorySync = false }: { memorySync?: boolean } = {}
+): string {
     return [
         "#!/bin/sh",
-        "# Written by Polaris. Reports this session's lifecycle events; parses nothing.",
-        `curl -sS -m 4 -X POST ${shellQuote(ingestUrl)} \\`,
+        "# Written by Polaris. Reports this session's lifecycle events.",
+        // When the hook ran, taken here: posts can overtake each other on the
+        // way, and this is what puts them back in order. See applySessionEvents.
+        "seq=$(date +%s%N 2>/dev/null || true)",
+        'payload="$(cat)"',
+        // A tool whose payload does not name the event (Copilot CLI), or names
+        // it in its own words (every tool written from AGENT_HOOK_FILES), has
+        // its configuration name it in the environment. Stamped last, so the
+        // name Polaris reads wins over a native key of the same name.
+        'event="${POLARIS_HOOK_EVENT:-}"',
+        'case "$event" in *[!A-Za-z]*) event="" ;; esac',
+        'if [ -n "$event" ]; then',
+        '  payload="${payload%"${payload##*[![:space:]]}"}"',
+        "  inner=\"${payload#\\{}\"",
+        "  inner=\"${inner%\\}}\"",
+        "  case \"$inner\" in",
+        "    *[![:space:]]*) payload=\"{$inner,\\\"hook_event_name\\\":\\\"$event\\\"}\" ;;",
+        "    *) payload=\"{\\\"hook_event_name\\\":\\\"$event\\\"}\" ;;",
+        "  esac",
+        "fi",
+        // The agent's own id for the conversation, kept beside this script, so a
+        // machine that restarts under the session reopens that conversation
+        // rather than a blank one (see LAUNCH_SCRIPT). The first match is the
+        // payload's own: every hook puts it before anything the agent said.
+        // Only a hint for the reboot - Polaris stores what it parses itself.
+        `id="$(printf %s "$payload" | grep -o '"session_\\{0,1\\}[iI]d" *: *"[A-Za-z0-9_-]*"' | head -n 1 | cut -d '"' -f 4)"`,
+        'if [ -n "$id" ]; then printf %s "$id" > "$(dirname "$0")/agent-session-id" 2>/dev/null || true; fi',
+        // The end of a turn carries the repository's memory to Polaris
+        // (`memorySyncScript`). In the background and detached: it is an
+        // upload, and the agent must not wait on it.
+        ...(memorySync
+            ? [
+                  `if printf %s "$payload" | grep -Eq '"hook_event_name" *: *"(Stop|SessionEnd)"'; then`,
+                  '    (sh "$(dirname "$0")/memory-sync.sh" >/dev/null 2>&1 &)',
+                  "fi"
+              ]
+            : []),
+        `printf %s "$payload" | curl -sS -m 4 -X POST ${shellQuote(ingestUrl)} \\`,
+        '  -H "X-Polaris-Seq: $seq" \\',
         `  -H ${shellQuote(`Authorization: Bearer ${token}`)} \\`,
         '  -H "Content-Type: application/json" \\',
         "  --data-binary @- >/dev/null 2>&1",
+        // A permission prompt is then handed to Polaris to answer. Whatever it
+        // prints is the hook's decision; `-f` keeps an error page off standard
+        // output. No answer is `{}`: Codex and Gemini CLI read a hook's output
+        // as JSON, and an empty object decides nothing, so the agent asks in
+        // its terminal.
+        'answer=""',
+        ...(askUrl
+            ? [
+                  // And a question or a plan, answered before the tool runs.
+                  `ask=""`,
+                  `if printf %s "$payload" | grep -q '"hook_event_name" *: *"PermissionRequest"'; then ask=1; fi`,
+                  `if printf %s "$payload" | grep -q '"hook_event_name" *: *"PreToolUse"' && printf %s "$payload" | grep -Eq '"tool_name" *: *"(AskUserQuestion|ExitPlanMode)"'; then ask=1; fi`,
+                  `if [ -n "$ask" ]; then`,
+                  `    answer=$(printf %s "$payload" | curl -sf -m ${PERMISSION_CURL_SECONDS} -X POST ${shellQuote(askUrl)} \\`,
+                  `      -H ${shellQuote(`Authorization: Bearer ${token}`)} \\`,
+                  '      -H "Content-Type: application/json" \\',
+                  "      --data-binary @- 2>/dev/null || true)",
+                  "fi"
+              ]
+            : []),
+        'if [ -n "$answer" ]; then printf %s "$answer"; else printf "{}"; fi',
+        "exit 0",
+        ""
+    ].join("\n");
+}
+
+/**
+ * The git credential helper a session's checkout is given.
+ *
+ * The agent never holds a GitHub token of its own. When its git needs one - a
+ * fetch, a push of its branch - git runs this, and this asks Polaris for a fresh
+ * token with the session's own reporting token. Polaris mints it for the one
+ * repository the session works in, with permission to read and write its
+ * contents and nothing else, so a token an agent is talked into printing is
+ * worth an hour on one repository rather than every repository of the
+ * installation. Only `get` is answered: git's `store` and `erase` have nothing
+ * to keep here. And only for https://github.com: a remote or submodule pointed
+ * anywhere else is handed nothing.
+ *
+ * `token` is the session's `gh` asking (see `session-gh.ts`): the same mint,
+ * with the issue and pull request permissions the GitHub CLI needs, answered as
+ * the bare token for `GH_TOKEN` rather than in git's format.
+ */
+export function gitCredentialScript(url: string, token: string): string {
+    return [
+        "#!/bin/sh",
+        "# Written by Polaris. Hands git a short-lived token for this session's repository.",
+        'if [ "$1" = "token" ]; then',
+        `  curl -sS -f -m 15 -X POST ${shellQuote(`${url}?tool=gh`)} \\`,
+        `    -H ${shellQuote(`Authorization: Bearer ${token}`)} 2>/dev/null | sed -n 's/^password=//p' | head -n 1`,
+        "  exit 0",
+        "fi",
+        '[ "$1" = "get" ] || exit 0',
+        'protocol=""',
+        'host=""',
+        'while IFS= read -r line && [ -n "$line" ]; do',
+        '    case "$line" in',
+        '        protocol=*) protocol="${line#protocol=}" ;;',
+        '        host=*) host="${line#host=}" ;;',
+        "    esac",
+        "done",
+        '[ "$protocol" = "https" ] && [ "$host" = "github.com" ] || exit 0',
+        `curl -sS -f -m 15 -X POST ${shellQuote(url)} \\`,
+        `  -H ${shellQuote(`Authorization: Bearer ${token}`)} 2>/dev/null`,
         "exit 0",
         ""
     ].join("\n");
@@ -124,6 +350,20 @@ export function hookScript(ingestUrl: string, token: string): string {
  *  a single quote, which is closed, escaped and reopened. */
 export function shellQuote(value: string): string {
     return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
+/**
+ * A directory as the shell should see it.
+ *
+ * A container checkout is an absolute path, but a server's is stored as
+ * `$HOME/.polaris/...` - the one place a session's directory is relative to
+ * whoever it runs as - and quoting the whole of that would hand `cd` a directory
+ * literally named `$HOME`.
+ */
+export function shellPath(path: string): string {
+    if (path === "$HOME") return '"$HOME"';
+    if (path.startsWith("$HOME/")) return `"$HOME"/${shellQuote(path.slice("$HOME/".length))}`;
+    return shellQuote(path);
 }
 
 // ---------------------------------------------------------------------------
@@ -139,13 +379,37 @@ const CLAUDE_EVENT_KINDS: Record<string, AgentSessionEventKind> = {
     UserPromptSubmit: "prompt",
     PreToolUse: "tool.start",
     PostToolUse: "tool.end",
+    // Stamped by the hook script for tools registered from AGENT_HOOK_FILES
+    // whose native event reports a failed tool call on its own.
+    PostToolUseFailure: "tool.failed",
     // Blocked on a person: a permission prompt, or a question it asked and is
     // waiting on. The one event that should reach somebody.
     Notification: "question",
+    PermissionRequest: "permission",
     Stop: "turn.end",
+    StopFailure: "turn.failed",
+    SubagentStart: "subagent.start",
     SubagentStop: "subagent.end",
-    PreCompact: "compact",
-    SessionEnd: "session.end"
+    PostCompact: "compact",
+    SessionEnd: "session.end",
+    // Codex uses Claude Code's names; these are the ones it adds.
+    Interrupt: "turn.end",
+    // Gemini CLI.
+    BeforeAgent: "prompt",
+    BeforeTool: "tool.start",
+    AfterTool: "tool.end",
+    AfterAgent: "turn.end",
+    PreCompress: "compact",
+    // Copilot CLI, camelCase.
+    sessionStart: "session.start",
+    userPromptSubmitted: "prompt",
+    preToolUse: "tool.start",
+    postToolUse: "tool.end",
+    permissionRequest: "permission",
+    notification: "question",
+    agentStop: "turn.end",
+    errorOccurred: "turn.failed",
+    sessionEnd: "session.end"
 };
 
 export interface NormalizedHookEvent {
@@ -167,7 +431,7 @@ function clip(value: string, max = 160): string {
  *
  * Per tool rather than generic, because the useful half of the input is a
  * different key in each one and dumping the whole object gives a screen a wall of
- * JSON. Anything unrecognised falls back to the tool's name alone, which is
+ * JSON. Anything unrecognized falls back to the tool's name alone, which is
  * honest and still worth showing.
  */
 function toolDetail(tool: string, input: Record<string, unknown>): string {
@@ -175,17 +439,31 @@ function toolDetail(tool: string, input: Record<string, unknown>): string {
         typeof input[key] === "string" ? (input[key] as string) : "";
     switch (tool) {
         case "Bash":
+        case "PowerShell":
             return clip(str("command"));
         case "Read":
         case "Write":
         case "Edit":
-        case "NotebookEdit":
             return clip(str("file_path"));
+        case "NotebookEdit":
+            return clip(str("notebook_path") || str("file_path"));
+        case "LSP":
+            return clip([str("operation"), str("filePath")].filter(Boolean).join(" "));
         case "Glob":
         case "Grep":
             return clip(str("pattern"));
         case "WebFetch":
             return clip(str("url"));
+        case "WebSearch":
+            return clip(str("query"));
+        case "Monitor":
+            return clip(str("description"));
+        case "Skill":
+            return clip(str("skill"));
+        case "TaskCreate":
+            return clip(str("subject"));
+        // The subagent launcher: `Agent`, called `Task` before Claude Code 2.1.
+        case "Agent":
         case "Task":
             return clip(str("description"));
         default:
@@ -193,10 +471,31 @@ function toolDetail(tool: string, input: Record<string, unknown>): string {
     }
 }
 
+/** A tool call's arguments, as an object or as the JSON string Copilot CLI sends. */
+function toolInput(value: unknown): Record<string, unknown> {
+    if (typeof value === "string") {
+        try {
+            value = JSON.parse(value);
+        } catch {
+            return {};
+        }
+    }
+    return value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+}
+
+/** An error as text, whether it came as a string or as `{ message }`. */
+function errorText(value: unknown): unknown {
+    if (value && typeof value === "object" && "message" in value)
+        return (value as { message: unknown }).message;
+    return value;
+}
+
 /**
  * Turn what a machine posted into an event, or null.
  *
- * Null for anything unrecognised, and that is the whole contract: this is fed by
+ * Null for anything unrecognized, and that is the whole contract: this is fed by
  * a program running against somebody's repository, so the safe reading of an
  * unfamiliar payload is that it says nothing. An event that cannot be placed in
  * the vocabulary must not move the session.
@@ -208,13 +507,50 @@ export function normalizeHookEvent(payload: unknown): NormalizedHookEvent | null
     const kind = CLAUDE_EVENT_KINDS[name];
     if (!kind) return null;
 
-    const tool = typeof record.tool_name === "string" ? record.tool_name : "";
-    const input =
-        record.tool_input && typeof record.tool_input === "object"
-            ? (record.tool_input as Record<string, unknown>)
-            : {};
+    const tool =
+        typeof record.tool_name === "string"
+            ? record.tool_name
+            : typeof record.toolName === "string"
+              ? record.toolName
+              : "";
+    const input = toolInput(record.tool_input ?? record.toolArgs);
 
-    if (kind === "tool.start" || kind === "tool.end") {
+    // Gemini CLI tells an approval prompt apart from any other notice only by
+    // its type.
+    if (name === "Notification" && record.notification_type === "ToolPermission")
+        return {
+            kind: "permission",
+            detail: clip(typeof record.message === "string" ? record.message : tool),
+            subject: tool
+        };
+
+    // The 60-second "still waiting for your input" nudge fires after a turn
+    // has already ended. It says nothing Stop did not, and reading it as a
+    // permission prompt would interrupt somebody about a finished turn.
+    if (kind === "question" && record.notification_type === "idle_prompt") return null;
+    // An automatic compaction happens mid-turn and the turn carries on.
+    if (kind === "compact" && record.trigger === "auto") return null;
+    // Clearing or swapping the conversation is the tool starting over, not
+    // ending: the agent is still running in the same terminal.
+    if (kind === "session.end" && (record.reason === "clear" || record.reason === "resume"))
+        return { kind: "session.clear", detail: "", subject: "" };
+    // Why the tool says it ended (`prompt_input_exit`, `logout`, `other`), kept
+    // on the event: a session that ends seconds after it starts is otherwise a
+    // bare "ended" with nothing to say what ended it.
+    if (kind === "session.end")
+        return {
+            kind,
+            detail: typeof record.reason === "string" ? clip(record.reason) : "",
+            subject: ""
+        };
+    if (kind === "turn.failed") {
+        const said = [errorText(record.error), record.error_details]
+            .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+            .join(": ");
+        return { kind, detail: clip(said || "The turn stopped on an error"), subject: "" };
+    }
+
+    if (kind === "tool.start" || kind === "tool.end" || kind === "tool.failed" || kind === "permission") {
         const detail = toolDetail(tool, input);
         return { kind, detail: detail ? `${tool}: ${detail}` : tool, subject: tool };
     }
@@ -224,6 +560,13 @@ export function normalizeHookEvent(payload: unknown): NormalizedHookEvent | null
             detail: clip(typeof record.prompt === "string" ? record.prompt : ""),
             subject: ""
         };
+    }
+    // The subagent's type ("Explore", "general-purpose") as the subject, which
+    // the thread shows beside the line; never the detail, which would become
+    // the session's own one-line status.
+    if (kind === "subagent.start" || kind === "subagent.end") {
+        const type = typeof record.agent_type === "string" ? clip(record.agent_type, 80) : "";
+        return { kind, detail: "", subject: type };
     }
     if (kind === "question") {
         return {
@@ -249,4 +592,31 @@ export function hookEventFailed(payload: unknown): boolean {
     if (!response || typeof response !== "object") return false;
     const record = response as Record<string, unknown>;
     return record.success === false || typeof record.error === "string";
+}
+
+/** What a hook said about the conversation itself, rather than about a turn. */
+export interface HookConversation {
+    readonly vendorSessionId: string | null;
+    readonly transcriptPath: string | null;
+}
+
+/**
+ * The agent's own id for its conversation and where it keeps the transcript.
+ *
+ * Every Claude hook carries both, whatever the event. Each is kept only if it
+ * passes its check - the id ends up typed into a shell by the Resume button - and
+ * one that does not is read as absent rather than as a reason to drop the event.
+ */
+export function hookConversation(payload: unknown): HookConversation {
+    if (!payload || typeof payload !== "object")
+        return { vendorSessionId: null, transcriptPath: null };
+    const record = payload as Record<string, unknown>;
+    return {
+        vendorSessionId: isVendorSessionId(record.session_id)
+            ? record.session_id
+            : isVendorSessionId(record.sessionId)
+              ? record.sessionId
+              : null,
+        transcriptPath: isTranscriptPath(record.transcript_path) ? record.transcript_path : null
+    };
 }

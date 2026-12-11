@@ -1,4 +1,8 @@
+import { leaveIfPolarisProject } from "./polaris-redirect";
 import { notFound } from "next/navigation";
+import { localServerName } from "@/lib/local-server";
+import { targetLabel } from "@/lib/deploy-target-service";
+import { parsePrivateAccess } from "@/lib/deploy/private-domain";
 import type { AppDomain } from "../domain-rank";
 import { ProjectDetail } from "../project-detail";
 import { getPublicIp } from "@/lib/domain-service";
@@ -13,6 +17,7 @@ import { elsewhereByService, refreshStale } from "@/lib/deploy/external-services
 import { serviceAttention } from "@/lib/deploy/project-glance";
 import type { TunnelDomain } from "@/lib/deploy/tunnel-domains";
 import { requirePermission, userHasManage } from "@/lib/session";
+import { PolarRecord } from "@/components/polar/polar-state";
 import { listActiveTunnelDomains } from "@/lib/deploy/tunnel-domains";
 import {
     containerPortOf,
@@ -68,6 +73,7 @@ export default async function DeployProjectPage({
         searchParams,
         requirePermission("deploy.read")
     ]);
+    await leaveIfPolarisProject(projectId, query.service);
     // Three reads that need nothing from one another, taken together.
     const [canManage, project, access] = await Promise.all([
         userHasManage(user, "deploy.manage"),
@@ -114,7 +120,10 @@ export default async function DeployProjectPage({
         ]);
     const localReady = Boolean(caps?.deploy);
     // Whether each service is up, apart from how its last deploy went.
-    const runStates = await serviceRunStates(allApps, statuses);
+    const [runStates, machine] = await Promise.all([
+        serviceRunStates(allApps, statuses),
+        localServerName()
+    ]);
 
     const summary: ProjectSummary = {
         id: project.id,
@@ -141,9 +150,10 @@ export default async function DeployProjectPage({
                 targetId: app.targetId,
                 serverId:
                     app.target.kind === "local" || !app.target.hostId ? "local" : app.target.hostId,
-                serverName: app.target.name,
+                serverName: targetLabel(app.target, machine),
                 containerRef: serving.get(app.id)?.name ?? "",
                 autoDeploy: app.autoDeploy,
+                waitForCi: app.waitForCi,
                 deployBranch: app.deployBranch,
                 commitFilter: app.commitFilter,
                 watchPaths: app.watchPaths,
@@ -182,6 +192,7 @@ export default async function DeployProjectPage({
                             // Whether one was supplied, never the material itself: the
                             // panel only needs to say which certificate is in use.
                             hasCertificate: domain.certPem !== null,
+                            privateAccess: parsePrivateAccess(domain.privateAccess),
                             servedBy: domain.servedBy,
                             cdn: domain.cdn,
                             // What the edge dials for it: its own port where one was
@@ -221,6 +232,7 @@ export default async function DeployProjectPage({
                 engine: database.engine,
                 status: database.status,
                 hostedOnInstance: database.parentId !== null,
+                cloud: database.provider !== "",
                 hostedCount: database._count.children
             }))
         }))
@@ -229,13 +241,17 @@ export default async function DeployProjectPage({
     // Both are only ever matched against this project's own ids, so an id that
     // belongs to nobody (or to another project) simply opens the default view.
     return (
-        <ProjectDetail
-            project={summary}
-            canManage={canManage}
-            capabilities={access.capabilities}
-            localReady={localReady}
-            activeEnvironmentId={pick(query.env)}
-            openService={pick(query.service)}
-        />
+        <>
+            <PolarRecord kind="deploy project" id={summary.id} name={summary.name} />
+            <ProjectDetail
+                project={summary}
+                canManage={canManage}
+                capabilities={access.capabilities}
+                isOwner={access.isOwner}
+                localReady={localReady}
+                activeEnvironmentId={pick(query.env)}
+                openService={pick(query.service)}
+            />
+        </>
     );
 }

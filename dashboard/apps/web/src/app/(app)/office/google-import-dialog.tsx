@@ -11,7 +11,7 @@
 
 import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -36,12 +36,9 @@ import {
     Skeleton,
     useToast
 } from "@polaris/ui";
-import {
-    importGoogleFileAction,
-    listGoogleFilesAction,
-    officeGoogleStateAction
-} from "./google-actions";
+import { importGoogleFileAction, listGoogleFilesAction } from "./google-actions";
 import type { GoogleOfficeFile, OfficeGoogleAccount } from "@/lib/office/google";
+import * as polls from "./office-polls";
 
 /** Where linking Google for Office starts. It returns to `/office`. */
 export const OFFICE_GOOGLE_LINK = "/api/connections/google/link?scope=office";
@@ -52,9 +49,23 @@ const MIME_ICONS: Record<GoogleOfficeFile["mime"], typeof FileText> = {
     "application/vnd.google-apps.presentation": Presentation
 };
 
+/**
+ * How long an answer may take before the dialog says it failed. The server
+ * gives up on Google well inside this, so it only fires when the answer itself
+ * never arrives - a dropped connection, or a request the browser lost - which
+ * would otherwise leave the skeleton up for good.
+ */
+export const GOOGLE_ANSWER_DEADLINE_MS = 60_000;
+
+/** A server action's answer, or a rejection once the deadline passes. */
+function inTime<T>(answer: Promise<T>): Promise<T> {
+    return core.withTimeout(answer, GOOGLE_ANSWER_DEADLINE_MS, "Google answer timed out");
+}
+
 type State =
     | { status: "loading" }
     | { status: "unavailable" }
+    | { status: "failed"; error: string }
     | { status: "ready"; accounts: OfficeGoogleAccount[] };
 
 export function GoogleImportDialog({
@@ -76,23 +87,37 @@ export function GoogleImportDialog({
     const [failure, setFailure] = useState<{ error: string; relink: boolean } | null>(null);
     const [more, setMore] = useState(false);
     const [opening, setOpening] = useState<string | null>(null);
+    // Which list request is the current one: an answer to an older search, or
+    // to an account no longer chosen, is dropped rather than shown.
+    const asked = useRef(0);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let live = true;
-        void officeGoogleStateAction().then((answer) => {
-            if (!live) return;
-            if (answer.error || !answer.available) {
-                setState({ status: "unavailable" });
-                return;
+        setState({ status: "loading" });
+        void (async () => {
+            try {
+                const answer = await inTime(polls.googleState());
+                if (!live) return;
+                if (answer.error) {
+                    setState({ status: "failed", error: answer.error });
+                    return;
+                }
+                if (!answer.available) {
+                    setState({ status: "unavailable" });
+                    return;
+                }
+                const accounts = answer.accounts ?? [];
+                setState({ status: "ready", accounts });
+                setAccountId(accounts.find((account) => account.canImport)?.id ?? null);
+            } catch {
+                if (live) setState({ status: "failed", error: t("google.errors.failed") });
             }
-            const accounts = answer.accounts ?? [];
-            setState({ status: "ready", accounts });
-            setAccountId(accounts.find((account) => account.canImport)?.id ?? null);
-        });
+        })();
         return () => {
             live = false;
         };
-    }, []);
+    }, [attempt, t]);
 
     const usable =
         state.status === "ready" ? state.accounts.filter((account) => account.canImport) : [];
@@ -100,11 +125,16 @@ export function GoogleImportDialog({
     const load = useCallback(
         async (page: string | null) => {
             if (!accountId) return;
-            const answer = await listGoogleFilesAction({
-                connectionId: accountId,
-                search,
-                pageToken: page
-            });
+            const request = ++asked.current;
+            let answer: Awaited<ReturnType<typeof listGoogleFilesAction>>;
+            try {
+                answer = await inTime(
+                    polls.googleFiles({ connectionId: accountId, search, pageToken: page })
+                );
+            } catch {
+                answer = { error: t("google.errors.failed") };
+            }
+            if (request !== asked.current) return;
             if (answer.error) {
                 setFailure({ error: answer.error, relink: Boolean(answer.relink) });
                 if (!page) setFiles([]);
@@ -114,12 +144,13 @@ export function GoogleImportDialog({
             setFiles((held) => [...(page ? (held ?? []) : []), ...(answer.files ?? [])]);
             setNext(answer.next ?? null);
         },
-        [accountId, search]
+        [accountId, search, t]
     );
 
     // Searched as they type, after a beat, like the document list.
     useEffect(() => {
         if (!accountId) return;
+        asked.current++;
         setFiles(null);
         const timer = setTimeout(() => void load(null), search ? 300 : 0);
         return () => clearTimeout(timer);
@@ -128,11 +159,16 @@ export function GoogleImportDialog({
     async function open(file: GoogleOfficeFile): Promise<void> {
         if (!accountId || opening) return;
         setOpening(file.id);
-        const answer = await importGoogleFileAction({
-            connectionId: accountId,
-            fileId: file.id,
-            orgId
-        });
+        let answer: Awaited<ReturnType<typeof importGoogleFileAction>>;
+        try {
+            answer = await importGoogleFileAction({
+                connectionId: accountId,
+                fileId: file.id,
+                orgId
+            });
+        } catch {
+            answer = { error: t("google.errors.failed") };
+        }
         setOpening(null);
         if (answer.error || !answer.id || !answer.kind) {
             toast.show({ title: answer.error ?? t("google.errors.failed") });
@@ -154,6 +190,18 @@ export function GoogleImportDialog({
                     <Skeleton className="h-9 w-full" />
                 ) : state.status === "unavailable" ? (
                     <p className="text-sm text-foreground-muted">{t("google.unavailable")}</p>
+                ) : state.status === "failed" ? (
+                    <div className="space-y-2" role="alert">
+                        <p className="text-sm text-danger">{state.error}</p>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => setAttempt((count) => count + 1)}
+                        >
+                            <RefreshCw className="size-4 shrink-0" aria-hidden />
+                            {t("google.retry")}
+                        </Button>
+                    </div>
                 ) : usable.length === 0 ? (
                     <div className="space-y-3">
                         <p className="text-sm text-foreground-muted">
@@ -192,11 +240,11 @@ export function GoogleImportDialog({
                             )}
                             <div className="relative min-w-0 flex-1">
                                 <Search
-                                    className="pointer-events-none absolute left-2 top-1/2 size-4 shrink-0 -translate-y-1/2 text-foreground-subtle"
+                                    className="pointer-events-none absolute start-2 top-1/2 size-4 shrink-0 -translate-y-1/2 text-foreground-subtle"
                                     aria-hidden
                                 />
                                 <Input
-                                    className="pl-8"
+                                    className="ps-8"
                                     value={search}
                                     placeholder={t("google.search")}
                                     aria-label={t("google.search")}
@@ -208,20 +256,25 @@ export function GoogleImportDialog({
                         {failure ? (
                             <div className="space-y-2" role="alert">
                                 <p className="text-sm text-danger">{failure.error}</p>
-                                {failure.relink ? (
-                                    <Button asChild size="sm" variant="secondary">
-                                        <a href={OFFICE_GOOGLE_LINK}>{t("google.connect")}</a>
-                                    </Button>
-                                ) : (
+                                <div className="flex flex-wrap gap-2">
+                                    {failure.relink ? (
+                                        <Button asChild size="sm" variant="secondary">
+                                            <a href={OFFICE_GOOGLE_LINK}>{t("google.connect")}</a>
+                                        </Button>
+                                    ) : null}
                                     <Button
                                         size="sm"
-                                        variant="secondary"
-                                        onClick={() => void load(null)}
+                                        variant={failure.relink ? "ghost" : "secondary"}
+                                        onClick={() => {
+                                            setFailure(null);
+                                            setFiles(null);
+                                            void load(null);
+                                        }}
                                     >
                                         <RefreshCw className="size-4 shrink-0" aria-hidden />
                                         {t("google.retry")}
                                     </Button>
-                                )}
+                                </div>
                             </div>
                         ) : null}
 
@@ -247,7 +300,7 @@ export function GoogleImportDialog({
                                         <li key={file.id}>
                                             <button
                                                 type="button"
-                                                className="flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-option-hover disabled:cursor-not-allowed disabled:opacity-60"
+                                                className="flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2 text-start hover:bg-option-hover disabled:cursor-not-allowed disabled:opacity-60"
                                                 disabled={!file.importable || opening !== null}
                                                 title={
                                                     file.importable

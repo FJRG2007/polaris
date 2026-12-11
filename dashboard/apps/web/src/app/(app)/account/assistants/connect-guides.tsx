@@ -12,19 +12,21 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { CodeView } from "@/components/json-view";
 import { CopyButton } from "@/components/copy-button";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { ArrowLeft, ExternalLink, Search, Plug } from "lucide-react";
-import { ClaudeMark, CursorMark, OpenAiMark } from "@/components/model-marks";
+import { ArrowLeft, ExternalLink, Search } from "lucide-react";
+import { LogoTile } from "@/components/client-logo-tile";
 import {
     Button,
     Card,
     CardBody,
     CardHeader,
     CardTitle,
+    cn,
     Input,
     SegmentedControl,
-    cn
+    settingType
 } from "@polaris/ui";
 import {
     CLIENT_GUIDES,
@@ -42,7 +44,14 @@ import {
 const OTHER = "other";
 const HASH_PREFIX = "#connect-";
 
-/** A value somebody copies: one line or a block, with its copy button. */
+/** The grammar a whole-step value is painted in. A name, an address or a
+ *  transport is a short value typed into a form, not code, and stays plain. */
+const CODE_LANGUAGE: Partial<Record<CopyField["kind"], string>> = {
+    command: "bash",
+    config: "json"
+};
+
+/** A short value somebody copies, with its copy button. */
 function Copyable({ value, label }: { value: string; label: string }) {
     return (
         <div className="flex items-start gap-2 rounded-md border border-border bg-background px-3 py-2">
@@ -51,38 +60,6 @@ function Copyable({ value, label }: { value: string; label: string }) {
             </code>
             <CopyButton value={value} label={label} />
         </div>
-    );
-}
-
-/** A client's mark on a light tile, so marks drawn in black read in dark mode
- *  without being recoloured. */
-function LogoTile({ logo, className }: { logo: ClientLogo | null; className?: string }) {
-    const mark =
-        logo === null ? (
-            <Plug className="size-5 text-neutral-500" aria-hidden />
-        ) : "mark" in logo ? (
-            logo.mark === "claude" ? (
-                <ClaudeMark className="size-5" />
-            ) : logo.mark === "openai" ? (
-                <OpenAiMark className="size-5" />
-            ) : (
-                <CursorMark className="size-5" />
-            )
-        ) : (
-            // The vendors' own files, served as they ship: their gradients and
-            // clip paths carry ids that would collide inline.
-            <img src={logo.src} alt="" className="size-5 object-contain" />
-        );
-    return (
-        <span
-            className={cn(
-                "grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-white text-neutral-900",
-                className
-            )}
-            aria-hidden
-        >
-            {mark}
-        </span>
     );
 }
 
@@ -123,7 +100,7 @@ function OfficialLink({ href }: { href: string }) {
             href={href}
             target="_blank"
             rel="noreferrer noopener"
-            className="inline-flex w-fit items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:underline"
+            className={cn(settingType.small, "inline-flex w-fit items-center gap-1 text-muted-foreground underline-offset-2 hover:underline")}
         >
             {t("official")}
             <ExternalLink className="size-3" aria-hidden />
@@ -135,11 +112,21 @@ function OfficialLink({ href }: { href: string }) {
  *  it has one. */
 function Field({ field, urls }: { field: CopyField; urls: ServerUrls }) {
     const t = useTranslations("mcpConnect");
-    const copyable = <Copyable value={field.value(urls)} label={t(`copy.${field.kind}`)} />;
+    const language = CODE_LANGUAGE[field.kind];
+    const copyable = language ? (
+        <CodeView
+            value={field.value(urls)}
+            language={language}
+            label={t(`copy.${field.kind}`)}
+            className={settingType.small}
+        />
+    ) : (
+        <Copyable value={field.value(urls)} label={t(`copy.${field.kind}`)} />
+    );
     if (!LABELLED_KINDS.has(field.kind)) return copyable;
     return (
         <div className="flex min-w-0 flex-col gap-1">
-            <span className="text-xs text-muted-foreground">
+            <span className={settingType.hint}>
                 {t(`fields.${field.kind}` as never)}
             </span>
             {copyable}
@@ -188,7 +175,7 @@ function ClientSteps({ guide, urls }: { guide: ClientGuide; urls: ServerUrls }) 
                 ))}
             </Steps>
             {guide.notes?.map((note) => (
-                <p key={note} className="text-xs text-muted-foreground">
+                <p key={note} className={settingType.hint}>
                     {say(note)}
                 </p>
             ))}
@@ -219,14 +206,19 @@ function OtherSteps({ urls }: { urls: ServerUrls }) {
                             label: t(`other.types.${candidate.id}.label`)
                         }))}
                     />
-                    <p className="text-xs text-muted-foreground">{t(`other.types.${type}.hint`)}</p>
+                    <p className={settingType.hint}>{t(`other.types.${type}.hint`)}</p>
                 </Step>
                 <Step number={3} text={t("other.step3")}>
-                    <Copyable value={chosen.value(urls)} label={t("copy.config")} />
+                    <CodeView
+                        value={chosen.value(urls)}
+                        language="json"
+                        label={t("copy.config")}
+                        className={settingType.small}
+                    />
                 </Step>
                 <Step number={4} text={t("other.step4")} />
             </Steps>
-            <p className="text-xs text-muted-foreground">
+            <p className={settingType.hint}>
                 {t.rich("other.key", {
                     header: (
                         <code key="header" className="text-xs">
@@ -301,16 +293,16 @@ export function ConnectGuides({ urls }: { urls: ServerUrls }) {
         <Card>
             <CardHeader>
                 <CardTitle>{t("title")}</CardTitle>
-                <p className="text-sm text-muted-foreground">{t("intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{t("intro")}</p>
             </CardHeader>
-            <CardBody className="flex flex-col gap-4 text-sm">
+            <CardBody className={cn(settingType.body, "flex flex-col gap-4")}>
                 {name ? (
                     <section
                         className="flex flex-col gap-4"
                         aria-label={t("guideFor", { client: name })}
                     >
                         <div className="flex min-w-0 items-center gap-3">
-                            <Button
+                            <Button data-swipe-back
                                 ref={back}
                                 variant="ghost"
                                 size="icon"
@@ -336,7 +328,7 @@ export function ConnectGuides({ urls }: { urls: ServerUrls }) {
                         <p className="font-medium">{t("pick")}</p>
                         <span className="relative">
                             <Search
-                                className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                                className="pointer-events-none absolute start-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                                 aria-hidden
                             />
                             <Input
@@ -347,7 +339,7 @@ export function ConnectGuides({ urls }: { urls: ServerUrls }) {
                                 placeholder={t("search")}
                                 aria-label={t("search")}
                                 autoComplete="off"
-                                className="pl-8"
+                                className="ps-8"
                             />
                         </span>
                         {shown.length === 0 ? (
@@ -368,7 +360,7 @@ export function ConnectGuides({ urls }: { urls: ServerUrls }) {
                                     <button
                                         type="button"
                                         onClick={() => choose(item.id)}
-                                        className="flex w-full min-w-0 items-center gap-2.5 rounded-lg border border-border p-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        className="flex w-full min-w-0 items-center gap-2.5 rounded-lg border border-border p-2 text-start transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     >
                                         <LogoTile logo={item.logo} className="size-8" />
                                         <span

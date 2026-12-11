@@ -16,7 +16,7 @@
  *   back after a restart, before the block it stands on.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as catalog from "@polaris-app/game-servers/src/lib/minecraft/events/catalog";
 import * as boss from "@polaris-app/game-servers/src/lib/minecraft/events/kinds/boss";
 import * as hill from "@polaris-app/game-servers/src/lib/minecraft/events/kinds/hill";
@@ -39,6 +39,18 @@ import * as netherMaze from "@polaris-app/game-servers/src/lib/minecraft/events/
 import * as elytraRace from "@polaris-app/game-servers/src/lib/minecraft/events/kinds/elytra-race";
 import * as stageService from "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stage-service";
 import * as arenaService from "@polaris-app/game-servers/src/lib/minecraft/events/kinds/arena-service";
+
+// These runs play the arenas Polaris generates; a spleef or TNT run drawn to
+// be played on a build is covered in minecraft-build-catalogue and -events-run.
+vi.mock(
+    "@polaris-app/game-servers/src/lib/minecraft/world-builds/arenas",
+    async (importOriginal) => ({
+        ...(await importOriginal<
+            typeof import("@polaris-app/game-servers/src/lib/minecraft/world-builds/arenas")
+        >()),
+        layoutIdFor: () => null
+    })
+);
 
 const SITE = { x: 300, y: 120, z: -120 };
 const SEEDS = 4;
@@ -633,7 +645,7 @@ describe("an event's arena dressed for the season", () => {
                     if (!dressing.era.soulLanterns)
                         expect(piece.block).not.toBe("minecraft:soul_lantern");
                 }
-                // Halloween in its colours, winter in its own: never the other's.
+                // Halloween in its colors, winter in its own: never the other's.
                 const blocks = pieces.map((piece) => piece.block).join(" ");
                 if (dressing.season === "halloween")
                     expect(blocks).not.toMatch(/red_|green_|spruce/);
@@ -771,4 +783,24 @@ describe("an arena's season taken down with it", () => {
             }
         }
     );
+});
+
+describe("the trim's teardown order", () => {
+    it("takes a lantern first and a jack o'lantern with the full blocks", () => {
+        const ids = decor.trimIds([
+            "minecraft:jack_o_lantern",
+            "minecraft:soul_lantern[hanging=true]",
+            "minecraft:lantern"
+        ]);
+        expect(ids.first).toEqual(["minecraft:soul_lantern"]);
+        expect(ids.last).toContain("minecraft:jack_o_lantern");
+        const order = decor.TRIM_BLOCKS;
+        const jack = order.indexOf("minecraft:jack_o_lantern");
+        if (jack >= 0) {
+            for (const lantern of ["minecraft:lantern", "minecraft:soul_lantern"]) {
+                const at = order.indexOf(lantern);
+                if (at >= 0) expect(at).toBeLessThan(jack);
+            }
+        }
+    });
 });

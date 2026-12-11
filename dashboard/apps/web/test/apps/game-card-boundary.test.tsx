@@ -10,7 +10,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { CardBoundary } from "@polaris-app/game-servers/src/components/card-boundary";
 
 vi.mock("@polaris/app-host/client", () => ({
-    hostUi: { i18nProvider: { useLocale: () => "en-US" } }
+    hostUi: { i18nProvider: { useClient: () => "browser", useLocale: () => "en-US" } }
 }));
 
 afterEach(() => cleanup());
@@ -20,7 +20,7 @@ function Broken(): never {
 }
 
 describe("a card that fails", () => {
-    it("is replaced by a note naming it, and its neighbours still draw", () => {
+    it("is replaced by a note naming it, and its neighbors still draw", () => {
         const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
         render(
             <div>

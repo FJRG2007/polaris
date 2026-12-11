@@ -27,8 +27,10 @@
  */
 
 import { Composer } from "./composer";
+import { knownPeopleOf } from "./known-people";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Avatar } from "@/components/avatar";
+import { PersonPressable } from "@/components/person-press";
 import type { CallState } from "./call-state";
 import { useAppUrl } from "@/components/app-url";
 import { MessageSquare, Download } from "lucide-react";
@@ -138,6 +140,20 @@ export function MeetingChat({
         [call.meeting]
     );
 
+    // Who @ offers before the roster is asked: the people admitted to the call
+    // that this page already draws, and whoever has written here.
+    const knownPeople = useMemo(
+        () =>
+            knownPeopleOf({
+                viewerId: null,
+                members: (call.meeting?.participants ?? [])
+                    .filter((person) => person.admission === "admitted" && person.userId !== null)
+                    .map((person) => ({ id: person.userId!, name: person.name })),
+                authors: (lines ?? []).map((line) => ({ authorId: line.userId, authorName: line.name }))
+            }),
+        [call.meeting, lines]
+    );
+
     const mentions = useCallback(
         async (_kinds: readonly string[], query: string) => {
             const result = await mentionsInMeetingAction(meetingId, query);
@@ -225,6 +241,10 @@ export function MeetingChat({
                     <ol className="flex flex-col gap-2">
                         {lines.map((line) => (
                             <li key={line.id} className="flex gap-2">
+                                <PersonPressable
+                                    person={{ id: line.userId, name: line.name }}
+                                    className="flex shrink-0 self-start rounded-full"
+                                >
                                 <Avatar
                                     decorated
                                     size={22}
@@ -239,11 +259,12 @@ export function MeetingChat({
                                         // is no account behind them, so a face
                                         // would be one request per line that can
                                         // only ever be refused - the initials
-                                        // and the colour come off the name.
+                                        // and the color come off the name.
                                         id: line.userId,
                                         name: line.name
                                     }}
                                 />
+                                </PersonPressable>
                                 <span className="min-w-0 flex-1">
                                     <span className="flex items-baseline gap-1.5">
                                         <span
@@ -253,7 +274,11 @@ export function MeetingChat({
                                                     "text-primary"
                                             )}
                                         >
-                                            <PersonName id={line.userId} name={line.name} />
+                                            <PersonPressable
+                                                person={{ id: line.userId, name: line.name }}
+                                            >
+                                                <PersonName id={line.userId} name={line.name} />
+                                            </PersonPressable>
                                         </span>
                                         {/* Said beside the name, because who is
                                             from outside decides how somebody
@@ -311,8 +336,10 @@ export function MeetingChat({
                     inCall
                     channelId={meetingId}
                     rules={rules}
+                    fixedLimits
                     disabled={false}
                     mentionSource={mentions}
+                    knownPeople={knownPeople}
                     placeholder={t("meetingChat.saySomething")}
                     onSend={send}
                     onPoll={ask}
@@ -442,7 +469,7 @@ function Poll({
                         onClick={() => void vote(option.id)}
                         aria-pressed={option.mine}
                         className={cn(
-                            "relative overflow-hidden rounded px-2 py-1 text-left text-xs transition-colors",
+                            "relative overflow-hidden rounded px-2 py-1 text-start text-xs transition-colors",
                             option.mine ? "bg-primary/15 font-medium" : "hover:bg-muted",
                             (busy || poll.closed) && "cursor-default"
                         )}
@@ -454,7 +481,7 @@ function Poll({
                             <span
                                 aria-hidden
                                 style={{ width: `${share}%` }}
-                                className="absolute inset-y-0 left-0 bg-primary/10"
+                                className="absolute inset-y-0 start-0 bg-primary/10"
                             />
                         )}
                         <span className="relative flex items-center gap-2">

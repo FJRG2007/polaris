@@ -121,7 +121,7 @@ export interface Criterion {
  *
  * The four fields are the whole point. `value` is the claim, `evidence` is why
  * anybody believes it, `source` is where to check, and `checkedAt` is how old it
- * is. A comparison without the last two is a rumour in a table.
+ * is. A comparison without the last two is a rumor in a table.
  */
 export interface Cell {
     readonly value: string;
@@ -308,7 +308,7 @@ export function comparisonRows(
                 const cell = cells.get(cellKey(subject.id, criterion.id)) ?? EMPTY_CELL;
                 const read = cellReads(cell, criterion.kind);
                 // The evidence travels with the claim. A table exported without
-                // it is the rumour again.
+                // it is the rumor again.
                 return cell.evidence ? `${read} - ${cell.evidence}` : read;
             })
         ]);

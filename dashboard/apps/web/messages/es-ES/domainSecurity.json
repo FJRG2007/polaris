@@ -71,7 +71,22 @@
         "applied": "{ok, plural, one {# cambio hecho} other {# cambios hechos}}",
         "someFailed": "{failed, plural, one {# cambio no se hizo} other {# cambios no se hicieron}}: {detail}",
         "cannotOwner": "Polaris los publica por ti cuando este dominio tenga un token de Cloudflare (en su certificado).",
-        "cannotAdmin": "Polaris los publica por ti cuando la cuenta de Cloudflare conectada en Integraciones tenga esta zona."
+        "cannotAdmin": "Polaris los publica por ti cuando la cuenta de Cloudflare conectada en Integraciones tenga esta zona.",
+        "noneButReports": "No hay nada que cambiar mientras la política siga igual. Añade arriba una dirección para los informes y el cambio del registro aparecerá aquí.",
+        "reportTo": {
+            "label": "Enviar los informes DMARC a",
+            "placeholder": "informes@{domain}",
+            "hint": "Un buzón que leas. Los receptores envían un resumen diario de quién envía correo como {domain}. Una dirección de otro dominio tiene que estar autorizada por ese dominio; la siguiente comprobación dirá si lo está.",
+            "invalid": "Escribe una dirección de correo."
+        },
+        "advice": {
+            "title": "Recomendado",
+            "use": "Usar la recomendada",
+            "option": "{label} (recomendada)",
+            "state": "{state, select, ready {Pasa a {to, select, quarantine {Cuarentena} other {Rechazar}}. Todos los remitentes llevan {days} días pasando, así que el correo que aún falla es falso.} failing {Mantenla por ahora. Arregla antes los remitentes que fallan en el dominio; Polaris te avisa cuando sea seguro endurecerla.} noReports {Mantenla por ahora. Los informes aún no llegan a Polaris: aplica abajo el cambio de dirección de informes y Polaris te avisa cuando sea seguro endurecerla.} unread {Mantenla por ahora. Polaris no recibe informes de {domain}, así que no puede saber cuándo es seguro endurecerla. Los lee para los dominios de su propio servidor de correo.} other {Mantenla por ahora. Polaris está leyendo los informes y te avisa cuando sea seguro endurecerla, tras {days} días con todos los remitentes pasando ({left, plural, one {falta # día} other {faltan # días}}).}}"
+        },
+        "waiting": "{state, select, failing {Nada que aplicar aquí. Cada remitente que falla se arregla en sus propios ajustes; Polaris vuelve a comprobarlo cada día.} unread {Nada que Polaris pueda aplicar. No recibe los informes de este dominio.} other {Nada que aplicar todavía. Polaris te avisa cuando sea seguro endurecerla.}}",
+        "close": "Cerrar"
     },
     "dedicated": {
         "label": "Mantenerlo arreglado solo",
@@ -106,7 +121,6 @@
         "empty": "Polaris aún no conoce ningún dominio. Configura uno arriba, conecta una cuenta de Cloudflare o despliega en un dominio propio.",
         "loading": "Cargando dominios",
         "domain": "Dominio",
-        "known": "Conocido por",
         "state": "Estado",
         "show": "Ver {domain}",
         "hide": "Ocultar {domain}",
@@ -130,7 +144,11 @@
         "worse": "{domain}: {count, plural, one {# problema de seguridad nuevo} other {# problemas de seguridad nuevos}}",
         "worseBody": "{fixed, plural, =0 {Abre el dominio para ver qué corregir.} one {Polaris arregló # registro por su cuenta. Abre el dominio para ver lo que queda.} other {Polaris arregló # registros por su cuenta. Abre el dominio para ver lo que queda.}}",
         "fixed": "{domain}: Polaris arregló {count, plural, one {# registro} other {# registros}}",
-        "fixedBody": "La revisión diaria encontró problemas que podía arreglar y publicó los arreglos."
+        "fixedBody": "La revisión diaria encontró problemas que podía arreglar y publicó los arreglos.",
+        "ready": "{domain}: lista para endurecer DMARC",
+        "readyBody": "Todos los remitentes llevan dos semanas pasando. Abre el dominio para aplicar la política más estricta.",
+        "sender": "{domain}: {host} falla DMARC",
+        "senderBody": "Un servicio que envía como el dominio falla. Abre el dominio para ver cómo arreglarlo."
     },
     "findings": {
         "mxOk": {
@@ -253,14 +271,14 @@
             "fix": "Corrige el registro: empieza por v=DMARC1 seguido de p=."
         },
         "dmarcNone": {
-            "title": "DMARC solo observa",
-            "risk": "Con p=none el correo falso se sigue entregando; solo pide informes.",
-            "fix": "Cuando todos los remitentes pasen, sube a cuarentena y luego a rechazar."
+            "title": "{state, select, ready {Lista para pasar DMARC a cuarentena} other {DMARC está observando}}",
+            "risk": "{state, select, ready {Todos los remitentes pasaron en las últimas dos semanas, así que el correo que aún falla es falso.} failing {El correo falso se sigue entregando mientras se arreglan los remitentes que fallan.} noReports {El correo falso se sigue entregando. Los informes aún no llegan a Polaris, así que no puede saber cuándo es seguro endurecerla.} unread {El correo falso se sigue entregando. Polaris no recibe los informes de este dominio, así que no puede saber cuándo es seguro endurecerla.} other {El correo falso se sigue entregando por ahora. Polaris está leyendo los informes.}}",
+            "fix": "{state, select, ready {Aplica Cuarentena desde Revisar arreglos.} failing {Arregla antes los remitentes que fallan de esta lista.} noReports {Envía también los informes a Polaris.} unread {Polaris solo lee informes de dominios de su propio servidor de correo.} other {Nada que hacer. Polaris te avisa cuando sea seguro endurecerla.}}"
         },
         "dmarcQuarantine": {
-            "title": "DMARC en cuarentena",
-            "risk": "El correo falso va a spam en vez de rechazarse.",
-            "fix": "Pasa a rechazar cuando nada legítimo acabe en cuarentena."
+            "title": "{state, select, ready {Lista para pasar DMARC a rechazar} other {DMARC pone en cuarentena}}",
+            "risk": "{state, select, ready {Todos los remitentes pasaron en las últimas dos semanas, así que el correo que aún falla es falso y se puede rechazar.} failing {El correo falso va a spam en vez de rechazarse mientras se arreglan los remitentes que fallan.} other {El correo falso va a spam en vez de rechazarse.}}",
+            "fix": "{state, select, ready {Aplica Rechazar desde Revisar arreglos.} failing {Arregla antes los remitentes que fallan de esta lista.} noReports {Envía también los informes a Polaris.} unread {Polaris solo lee informes de dominios de su propio servidor de correo.} other {Nada que hacer. Polaris te avisa cuando sea seguro endurecerla.}}"
         },
         "dmarcPct": {
             "title": "DMARC cubre parte",
@@ -281,6 +299,16 @@
             "title": "Dirección sin autorizar",
             "risk": "{host} no ha publicado que acepta informes de este dominio, así que los receptores los descartan.",
             "fix": "Publica el registro de autorización en {host}, o usa una dirección de este dominio."
+        },
+        "dmarcReportsElsewhere": {
+            "title": "Los informes DMARC no llegan a Polaris",
+            "risk": "Los informes solo van a otras direcciones, así que Polaris no puede saber cuándo es seguro endurecer la política.",
+            "fix": "Añade {address} al rua del registro, junto a lo que ya hay."
+        },
+        "dmarcSenderFailing": {
+            "title": "{host} falla DMARC",
+            "risk": "{failed, plural, one {# mensaje} other {# mensajes}} de {host} ({name}) fallaron en las últimas dos semanas. Una política más estricta perdería su correo.",
+            "fix": "Si usas este servicio, añádelo al registro SPF del dominio o activa la firma DKIM del dominio en sus ajustes. Si no, es falso y no hace falta nada."
         },
         "parkedOk": {
             "title": "Bloqueado, no envía correo",

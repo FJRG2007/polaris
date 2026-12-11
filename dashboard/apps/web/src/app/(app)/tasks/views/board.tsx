@@ -9,7 +9,7 @@
  * to express any position, which is all a board needs, and it costs no
  * dependency and no bundle.
  *
- * The drop reports the two neighbours rather than an index. The server turns
+ * The drop reports the two neighbors rather than an index. The server turns
  * those into an order key, so two people dragging at the same moment cannot
  * renumber each other's rows.
  *
@@ -18,9 +18,10 @@
  * how work moves, so the sequence of its columns has to be too.
  */
 
+import { TaskReference } from "../task-write-mark";
 import * as core from "@polaris/core";
 import type { TaskRow } from "@/lib/tasks/facts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useDisplayFormat } from "@/components/display-format";
 import { optionLabel } from "../option-label";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -32,12 +33,20 @@ import {
     type ViewProps
 } from "./shared";
 import { dropEdge, neighbours as edgeNeighbours, type DropEdge } from "../drop-edge";
-import { commandsFor, TaskMenu, TaskStatusMarker, type TaskCommands } from "./task-actions";
+import { descendants } from "./subtasks";
 import {
+    commandsFor,
+    TaskControls,
+    TaskMenu,
+    TaskStatusMarker,
+    type TaskCommands
+} from "./task-actions";
+import {
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
+    GitBranch,
     GripVertical,
-    ListTree,
     MessageSquare,
     MoreHorizontal,
     Pencil,
@@ -61,7 +70,6 @@ import {
     ContextMenu,
     ContextMenuContent,
     ContextMenuItem,
-    MenuShortcut,
     ContextMenuSeparator,
     ContextMenuTrigger,
     DropdownMenu,
@@ -69,13 +77,16 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
     Select,
+    ShortcutHint,
     cn,
     keepFocusOnClose,
+    isDirty,
+    shortcutPressed,
     useDeferredFocus
 } from "@polaris/ui";
 
 /**
- * Where a card was dropped, as neighbours rather than an index.
+ * Where a card was dropped, as neighbors rather than an index.
  *
  * A card says which half of it the pointer was in, so a card dragged downwards
  * lands under the one it was released over rather than above it. The body of a
@@ -128,7 +139,7 @@ export function columnStatusIds(columns: readonly core.StatusColumn[], key: stri
 }
 
 /** What a column is: a name, what it means for the work sitting in it, and the
- *  colour it is read by. */
+ *  color it is read by. */
 interface ColumnDraft {
     readonly name: string;
     readonly type: core.TaskStatusType;
@@ -213,7 +224,8 @@ function ColumnEditor({
                 />
                 <button
                     type="button"
-                    disabled={!draft.name.trim() || busy}
+                    // The column as it already is: nothing to save.
+                    disabled={!draft.name.trim() || busy || !isDirty(initial, draft)}
                     onClick={() => void submit()}
                     className="rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground disabled:opacity-50"
                 >
@@ -233,7 +245,7 @@ function ColumnEditor({
 
 /**
  * A control in the card's corner. What is set reads as information and stays
- * visible; what is empty would only be a pair of grey placeholders on every
+ * visible; what is empty would only be a pair of gray placeholders on every
  * card, so it waits for the pointer, and never appears at all to somebody who
  * cannot edit the task.
  */
@@ -273,9 +285,13 @@ export function TaskCard({
     selected,
     landed = false,
     showLocation,
+    subtasks,
     onSelect
 }: {
     commands: TaskCommands;
+    /** The footer that opens this card's subtasks under it, when it has any on
+     *  the screen. */
+    subtasks?: { count: number; open: boolean; onToggle: () => void };
     /** Whether this card is a drop target at all. False while a column is being
      *  dragged, so the drop falls through to the column underneath instead of
      *  being swallowed by a card that has nothing to do with it. */
@@ -317,11 +333,11 @@ export function TaskCard({
     );
     const { task, context, canEdit, onOpen } = commands;
     // The bottom line only earns its space when there is something on it.
+    // A card whose subtasks can be opened says how many on the footer that
+    // opens them, so the count is not drawn twice.
+    const countsSubtasks = !subtasks && task.subtaskCount > 0;
     const hasMeta =
-        task.dueDate !== null ||
-        task.subtaskCount > 0 ||
-        task.commentCount > 0 ||
-        task.points !== null;
+        task.dueDate !== null || countsSubtasks || task.commentCount > 0 || task.points !== null;
 
     return (
         <TaskMenu commands={commands}>
@@ -364,7 +380,7 @@ export function TaskCard({
                     <span
                         aria-hidden
                         className={cn(
-                            "pointer-events-none absolute left-0 z-10 h-0.5 w-full rounded bg-primary animate-in fade-in-0 duration-fast",
+                            "pointer-events-none absolute start-0 z-10 h-0.5 w-full rounded bg-primary animate-in fade-in-0 duration-fast",
                             over === "before" ? "-top-1" : "-bottom-1"
                         )}
                     />
@@ -385,7 +401,7 @@ export function TaskCard({
                         }
                     }}
                     className={cn(
-                        "group flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 text-left transition-[border-color,background-color,opacity] duration-fast hover:border-border-strong active:bg-card-hover",
+                        "group flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 text-start transition-[border-color,background-color,opacity] duration-fast hover:border-border-strong active:bg-card-hover",
                         landed && "border-border-strong bg-card-hover",
                         lifted && "border-dashed opacity-40",
                         selected && "border-primary ring-1 ring-primary"
@@ -402,7 +418,7 @@ export function TaskCard({
                             <TaskStatusMarker commands={commands} />
                         </span>
                         <span className="font-mono text-[0.625rem] text-muted-foreground">
-                            {task.reference}
+                            <TaskReference taskId={task.id} reference={task.reference} />
                         </span>
                         <span className="flex-1" />
                         <BlockedMarker task={task} format={format.date} />
@@ -489,12 +505,12 @@ export function TaskCard({
                                 timed={task.timed}
                                 format={format.date}
                             />
-                            {task.subtaskCount > 0 && (
+                            {countsSubtasks && (
                                 <span
                                     className="inline-flex items-center gap-0.5 tabular-nums"
                                     title={t("board.subtasks", { count: task.subtaskCount })}
                                 >
-                                    <ListTree className="size-3" />
+                                    <GitBranch className="size-3" />
                                     {task.subtaskCount}
                                 </span>
                             )}
@@ -514,6 +530,100 @@ export function TaskCard({
                             )}
                         </div>
                     )}
+
+                    {subtasks && subtasks.count > 0 && (
+                        <button
+                            type="button"
+                            aria-expanded={subtasks.open}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                subtasks.onToggle();
+                            }}
+                            onKeyDown={(event) => event.stopPropagation()}
+                            className="-mx-1 -mb-1 inline-flex items-center gap-1 self-start rounded px-1 py-0.5 text-[0.6875rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                            {subtasks.open ? (
+                                <ChevronDown className="size-3" />
+                            ) : (
+                                <ChevronRight className="size-3" />
+                            )}
+                            <GitBranch className="size-3" />
+                            {t("board.subtasks", { count: subtasks.count })}
+                        </button>
+                    )}
+                </div>
+            </li>
+        </TaskMenu>
+    );
+}
+
+/**
+ * A subtask under its open parent, smaller than a card and indented beside it,
+ * so it reads as part of that task rather than as work of its own in the column.
+ * It carries the same quick controls a card does: status, people, date,
+ * priority and tags, each one the picker that changes it.
+ */
+function SubtaskCard({
+    commands,
+    depth,
+    selected,
+    onSelect
+}: {
+    commands: TaskCommands;
+    depth: number;
+    selected: boolean;
+    onSelect: (mode: SelectMode) => void;
+}) {
+    const { task, onOpen } = commands;
+    return (
+        <TaskMenu commands={commands}>
+            <li style={{ marginLeft: `${0.75 * depth}rem` }} className="min-w-0">
+                <div
+                    role="button"
+                    tabIndex={0}
+                    onMouseDown={(event) => (event.shiftKey ? event.preventDefault() : undefined)}
+                    onClick={(event) => {
+                        const mode = clickMode(event);
+                        if (mode) onSelect(mode);
+                        else onOpen();
+                    }}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            onOpen();
+                        }
+                    }}
+                    className={cn(
+                        "flex min-w-0 cursor-pointer flex-col gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-start transition-colors duration-fast hover:border-border-strong active:bg-card-hover",
+                        selected && "border-primary ring-1 ring-primary"
+                    )}
+                >
+                    <div className="flex min-w-0 items-center gap-2">
+                        <span
+                            onClick={(event) => event.stopPropagation()}
+                            onKeyDown={(event) => event.stopPropagation()}
+                            role="presentation"
+                        >
+                            <TaskStatusMarker commands={commands} />
+                        </span>
+                        <p
+                            title={task.name}
+                            className={cn(
+                                "min-w-0 flex-1 truncate text-xs",
+                                core.isFinishedStatus(task.statusType) && "text-muted-foreground"
+                            )}
+                        >
+                            {task.name}
+                        </p>
+                    </div>
+                    <span
+                        onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
+                        role="presentation"
+                        className="flex min-w-0 flex-wrap items-center gap-0.5 text-[0.6875rem] text-muted-foreground"
+                    >
+                        <TaskControls commands={commands} />
+                    </span>
                 </div>
             </li>
         </TaskMenu>
@@ -529,8 +639,6 @@ export function TaskCard({
  * lives here: an item this board cannot do is not rendered rather than rendered
  * dead, so a column that only takes new work shows one line.
  */
-/** The key that deletes a focused column, drawn beside the menu item. */
-const DELETE_SHORTCUT = "Del"; // i18n-ignore
 
 function ColumnMenu({
     label,
@@ -614,7 +722,7 @@ function ColumnMenu({
                             {/* The key that does the same thing to the column
                                 whose header has the focus, said out loud - the
                                 way chat says it, drawn by the same component. */}
-                            <MenuShortcut>{DELETE_SHORTCUT}</MenuShortcut>
+                            <ShortcutHint id="tasks.delete" />
                         </ContextMenuItem>
                     </>
                 )}
@@ -694,9 +802,25 @@ export function BoardView(props: ViewProps) {
 
     // A board is read down each column and then on to the next, which is the
     // order a shift-click spans.
+    // An open parent's subtasks are drawn under it, and are part of that run.
+    const subtasks = props.subtasks;
+    const underCard = (taskId: string) =>
+        subtasks && subtasks.isOpen(taskId)
+            ? descendants(taskId, subtasks.children, () => true)
+            : [];
     const rendered = useMemo(
-        () => shown.flatMap((group) => group.tasks.map((task) => task.id)),
-        [shown]
+        () =>
+            shown.flatMap((group) =>
+                group.tasks.flatMap((task) => [
+                    task.id,
+                    ...(subtasks && subtasks.isOpen(task.id)
+                        ? descendants(task.id, subtasks.children, () => true).map(
+                              (row) => row.task.id
+                          )
+                        : [])
+                ])
+            ),
+        [shown, subtasks]
     );
 
     const drop = (
@@ -736,7 +860,7 @@ export function BoardView(props: ViewProps) {
 
     /** Move a column one place, for the reader who reached for the right button
      *  rather than for the header. The same reorder the drag writes, aimed at the
-     *  neighbour instead of at wherever the pointer was let go. */
+     *  neighbor instead of at wherever the pointer was let go. */
     const shiftColumn = async (key: string, delta: -1 | 1) => {
         if (!props.onReorderStatuses) return;
         const ids = columns.map((column) => column.id);
@@ -760,8 +884,14 @@ export function BoardView(props: ViewProps) {
         <>
             {/* On a phone one column fills the screen with the next one showing
                 at the edge, and a swipe settles on a column rather than between
-                two - a board is read one stage at a time there. */}
-            <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-4 sm:snap-none">
+                two - a board is read one stage at a time there.
+
+                From a tablet up the board is no taller than the screen and each
+                column scrolls its own cards: a board as tall as its longest
+                column put its horizontal scrollbar below the fold, so the
+                columns past the right edge had nothing on screen to reach them
+                with. */}
+            <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-4 sm:max-h-[calc(100dvh-19rem-var(--notice-height))] sm:min-h-[16rem] sm:snap-none">
                 {shown.map((group) => {
                     // The pile of work with no status is not a column of the space:
                     // there is nothing there to rename, remove or move.
@@ -806,7 +936,7 @@ export function BoardView(props: ViewProps) {
                         >
                             <section
                                 className={cn(
-                                    "group/column flex w-[85vw] shrink-0 snap-start flex-col rounded-lg bg-muted/40 transition-[box-shadow,background-color,opacity] duration-fast sm:w-72",
+                                    "group/column flex w-[85vw] shrink-0 snap-start flex-col rounded-lg bg-muted/40 sm:min-h-0 transition-[box-shadow,background-color,opacity] duration-fast sm:w-72",
                                     draggingColumn === group.key && "opacity-60",
                                     columnOver === group.key && "ring-2 ring-primary",
                                     cardOver === group.key && "bg-muted/70 ring-1 ring-primary/50"
@@ -872,7 +1002,7 @@ export function BoardView(props: ViewProps) {
                                         // the menu can honestly advertise.
                                         tabIndex={0}
                                         onKeyDown={(event) => {
-                                            if (event.key !== "Delete") return;
+                                            if (!shortcutPressed(event, "tasks.delete")) return;
                                             if (event.target !== event.currentTarget) return;
                                             if (!isColumn || props.onDeleteStatus === undefined)
                                                 return;
@@ -928,7 +1058,7 @@ export function BoardView(props: ViewProps) {
                                                     setAddingTo(group.key);
                                                     setDraft("");
                                                 }}
-                                                className="rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted"
+                                                className="tap-target rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted"
                                             >
                                                 <Plus className="size-3.5" />
                                             </button>
@@ -942,7 +1072,7 @@ export function BoardView(props: ViewProps) {
                                                             name: group.label
                                                         })}
                                                         title={t("board.options")}
-                                                        className="rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted data-[state=open]:bg-background data-[state=open]:text-foreground"
+                                                        className="tap-target rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted data-[state=open]:bg-background data-[state=open]:text-foreground"
                                                     >
                                                         <MoreHorizontal className="size-3.5" />
                                                     </button>
@@ -976,6 +1106,7 @@ export function BoardView(props: ViewProps) {
                                                         >
                                                             <Trash2 className="size-3.5" />
                                                             {t("board.deleteColumn")}
+                                                            <ShortcutHint id="tasks.delete" />
                                                         </DropdownMenuItem>
                                                     )}
                                                 </DropdownMenuContent>
@@ -984,7 +1115,7 @@ export function BoardView(props: ViewProps) {
                                     </header>
                                 )}
 
-                                <ul className="flex min-h-24 flex-col gap-2 px-2 pb-2">
+                                <ul className="flex min-h-24 flex-col gap-2 px-2 pb-2 sm:overflow-y-auto sm:overscroll-contain">
                                     {addingTo === group.key && (
                                         <li>
                                             <input
@@ -1004,26 +1135,56 @@ export function BoardView(props: ViewProps) {
                                             />
                                         </li>
                                     )}
-                                    {group.tasks.map((task) => (
-                                        <TaskCard
-                                            key={task.id}
-                                            commands={commandsFor(props, task)}
-                                            accepting={draggingColumn === null}
-                                            selected={selection.has(task.id)}
-                                            landed={landed === task.id}
-                                            showLocation={props.showLocation}
-                                            positioned={orderable && dragging !== task.id}
-                                            onSelect={(mode) => onSelect(task.id, mode, rendered)}
-                                            onDragStart={() => setDragging(task.id)}
-                                            onDragEnd={() => {
-                                                setDragging(null);
-                                                setCardOver(null);
-                                            }}
-                                            onDropAt={(edge) =>
-                                                drop(group.key, group.tasks, { id: task.id, edge })
-                                            }
-                                        />
-                                    ))}
+                                    {group.tasks.map((task) => {
+                                        const count = subtasks?.children.get(task.id)?.length ?? 0;
+                                        return (
+                                            <Fragment key={task.id}>
+                                                <TaskCard
+                                                    commands={commandsFor(props, task)}
+                                                    subtasks={
+                                                        subtasks && count > 0
+                                                            ? {
+                                                                  count,
+                                                                  open: subtasks.isOpen(task.id),
+                                                                  onToggle: () =>
+                                                                      subtasks.toggle(task.id)
+                                                              }
+                                                            : undefined
+                                                    }
+                                                    accepting={draggingColumn === null}
+                                                    selected={selection.has(task.id)}
+                                                    landed={landed === task.id}
+                                                    showLocation={props.showLocation}
+                                                    positioned={orderable && dragging !== task.id}
+                                                    onSelect={(mode) =>
+                                                        onSelect(task.id, mode, rendered)
+                                                    }
+                                                    onDragStart={() => setDragging(task.id)}
+                                                    onDragEnd={() => {
+                                                        setDragging(null);
+                                                        setCardOver(null);
+                                                    }}
+                                                    onDropAt={(edge) =>
+                                                        drop(group.key, group.tasks, {
+                                                            id: task.id,
+                                                            edge
+                                                        })
+                                                    }
+                                                />
+                                                {underCard(task.id).map((row) => (
+                                                    <SubtaskCard
+                                                        key={row.task.id}
+                                                        commands={commandsFor(props, row.task)}
+                                                        depth={row.depth}
+                                                        selected={selection.has(row.task.id)}
+                                                        onSelect={(mode) =>
+                                                            onSelect(row.task.id, mode, rendered)
+                                                        }
+                                                    />
+                                                ))}
+                                            </Fragment>
+                                        );
+                                    })}
                                     {group.tasks.length === 0 && addingTo !== group.key && (
                                         <li
                                             className={cn(
@@ -1046,7 +1207,7 @@ export function BoardView(props: ViewProps) {
 
                 {canAddColumn &&
                     (creating ? (
-                        <section className="flex w-72 shrink-0 flex-col rounded-lg border border-dashed border-primary/50 bg-muted/20">
+                        <section className="flex w-[85vw] shrink-0 flex-col rounded-lg border border-dashed border-primary/50 bg-muted/20 sm:w-72">
                             <ColumnEditor
                                 initial={{ name: "", type: "open", color: "#64748b" }}
                                 submitLabel={t("board.add")}

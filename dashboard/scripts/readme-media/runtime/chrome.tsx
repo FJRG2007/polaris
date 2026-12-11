@@ -46,6 +46,10 @@ import {
 } from "@polaris/ui";
 import { shelfKey } from "@/lib/shelf";
 import { ORG, VIEWER } from "../fixtures/people";
+import { scenePath } from "./route";
+import { drawsPlainly } from "../plain-routes.mjs";
+import { shellUnread } from "../fixtures/chrome";
+import { PlainNames } from "@/components/person-name";
 
 /** Every app a full install shows its administrator. */
 export const APP_IDS = [
@@ -57,15 +61,19 @@ export const APP_IDS = [
     "drive",
     "office",
     "notes",
+    "polar",
     "vault",
     "apps",
     "games",
     "agents",
     "runners",
     "watch",
+    "automations",
     "crm",
+    "status-pages",
     "inbox",
     "tools",
+    "router",
     "admin",
     "account"
 ];
@@ -94,6 +102,8 @@ export function Chrome({
     // As the app chrome resolves them: the reader's language decides how a date
     // and "3 days ago" are written, not only which catalog the labels come from.
     const locale = useLocale();
+    shellUnread.chat = unread?.chat ?? 0;
+    shellUnread.mail = unread?.mail ?? 0;
     return (
         <CapabilityProvider capabilities={CAPABILITIES as never}>
             <AppUrlProvider baseUrl="https://polaris.example.com">
@@ -201,7 +211,8 @@ function Frame({ children }: { children: ReactNode }) {
                 {/* As the app layout does: an installable app's screens find the
                     dashboard's pieces through it. */}
                 <ProvideAppHostUi />
-                {children}
+                {/* As the route's own layout does under /admin and /tasks. */}
+                {drawsPlainly(scenePath.current()) ? <PlainNames>{children}</PlainNames> : children}
             </AppShell>
         </>
     );

@@ -5,20 +5,26 @@
 //! talks to it to broker host-level operations it cannot perform from inside
 //! its sandbox: reading and writing host files, and mounting network shares.
 //! Its mere presence is what flips the dashboard from the sandboxed edition to
-//! the "full" edition - one image, two behaviours.
+//! the "full" edition - one image, two behaviors.
 //!
 //! Design constraints (see the module docs for detail): no HTTP framework, std
 //! only plus serde, static-musl friendly, and every input treated as hostile
 //! because this process runs effectively as root.
 
+mod addresses;
 mod config;
 mod deploy;
+mod deploy_dirs;
 mod docker;
+mod gpu;
 mod handlers;
+mod host_security;
 mod http;
 mod networks;
+mod packages;
 mod security;
 mod server;
+mod ups;
 
 use std::sync::Arc;
 

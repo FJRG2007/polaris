@@ -7,7 +7,7 @@
  * describing what to draw.
  *
  * **The bytes come in the request rather than being read from Drive here**, and
- * that is deliberate. The reader has already been authorised for this file: the
+ * that is deliberate. The reader has already been authorized for this file: the
  * browser fetched it through Drive's own byte route, or through a share token's,
  * and either way that check has happened. Reading it again from a path in a
  * query string would be a second way into somebody's files, with its own access

@@ -2,7 +2,7 @@
  * Polaris design tokens.
  *
  * A control plane is read for hours at a time, so the surfaces are quiet and the
- * colour is spent where it carries meaning: the active section, the primary
+ * color is spent where it carries meaning: the active section, the primary
  * action, focus, and status. Neutrals carry a faint cool cast rather than a
  * violet one - a wash of hue across every surface is what makes an interface
  * read as decoration rather than instrumentation - and the violet is kept for
@@ -16,12 +16,12 @@
  *              card it opens over, which is what `elevated` exists for.
  *   Text       foreground -> muted-foreground -> subtle-foreground. Three steps,
  *              because a table has a value, a label and a hint, and collapsing
- *              the last two into one grey is what makes a dense screen unreadable.
+ *              the last two into one gray is what makes a dense screen unreadable.
  *   Radius     4/6/8/12px. Tight enough to look drawn rather than defaulted.
  *   Motion     one easing curve and two durations, so nothing animates on its
  *              own timing.
  *
- * Dark is the default; the .light class flips it. Colours are HSL channels so
+ * Dark is the default; the .light class flips it. Colors are HSL channels so
  * Tailwind utilities can compose them with alpha via hsl(var(--token) / <alpha>).
  */
 
@@ -71,14 +71,14 @@
     --border-strong: 225 10% 24%;
     --ring: 258 88% 66%;
 
-    /* Accent. One violet, used sparingly; `accent` is its warmer neighbour, for
+    /* Accent. One violet, used sparingly; `accent` is its warmer neighbor, for
        the rare place two related hues are needed rather than one. */
     --primary: 258 82% 62%;
     --primary-foreground: 0 0% 100%;
     --accent: 275 70% 62%;
     --accent-foreground: 0 0% 100%;
 
-    /* Status. The bare name is the colour itself, for a line of text or an icon.
+    /* Status. The bare name is the color itself, for a line of text or an icon.
        Each status also has the four parts a status CHIP is made of, set per
        theme rather than mixed at each site with an alpha: a 15% tint of a light
        green is a chip on a dark card and a smudge on a white one, and the text
@@ -88,7 +88,7 @@
          soft       the tinted fill behind it
          edge       the chip's border
          solid      a filled badge, a dot, a progress bar - desaturated in the
-                    dark themes so it reads as colour rather than as neon
+                    dark themes so it reads as color rather than as neon
          foreground text on the solid */
     --success: 152 52% 44%;
     --success-ink: 150 52% 64%;
@@ -118,6 +118,54 @@
        gap under one aside and not the other. */
     --header-height: 3rem;
 
+    /* The band the desktop app's window buttons are drawn in, across the top of
+       the page; 0px in a browser. Anything fixed to the top right starts below
+       it, or the buttons cover it. */
+    --window-controls-height: env(titlebar-area-height, 0px);
+    /* Their width, from the right edge; 0px in a browser. */
+    --window-controls-width: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+
+    /* The edges of the screen a notch, a punch-hole, a Dynamic Island, the
+       status bar or the home indicator take, in whichever orientation the phone
+       is held (the viewport is `viewport-fit=cover`, see the root layout). 0px
+       on a plain rectangle, in a desktop browser, and inside the Android app,
+       whose window already keeps its WebView clear of all of them. The model is
+       one: the chrome's backgrounds run to the edge and their contents stay
+       inside these - the top bar takes the top, the shell the sides and the
+       bottom, and anything fixed to an edge adds the one it touches. Start and
+       end follow the reading direction, like the rest of the layout. */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-start: var(--safe-left);
+    --safe-end: var(--safe-right);
+
+    /* What the shell's notices above a page take, published by the page-notices
+       strip while one is up (see PAGE_NOTICES), plus the connection strip above
+       the whole shell. Screens that fill the window subtract it. */
+    --page-notice-height: 0px;
+    --connection-banner-height: 0px;
+    /* The top bar's share of the top inset: all of it, unless the connection
+       strip is up and has already taken it (its measured height includes it). */
+    --header-safe-top: max(0px, calc(var(--safe-top) - var(--connection-banner-height)));
+    /* The shell's tab bar along the bottom of a phone, less the inset it pads
+       itself with (that one is --safe-bottom, already counted below): its
+       1px border over a 3.5rem row (see BottomTabs). 0px everywhere it is not
+       drawn - set below, from whether the bar is on the page. */
+    --bottom-bar-height: 0px;
+    /* Where the toast stack starts: the top corner, clear of the desktop app's
+       window buttons - and, on a page with the top bar, under it (set below),
+       so a notice that stays until it is closed never covers the bell or the
+       account menu. */
+    --toast-top: calc(1rem + var(--window-controls-height) + var(--safe-top));
+    /* Also the screen edges above and below the shell, and the phone's tab bar,
+       so a screen that fills the window is never taller than what is left of it. */
+    --notice-height: calc(
+        var(--page-notice-height) + var(--connection-banner-height) + var(--header-safe-top) + var(--safe-bottom) +
+            var(--bottom-bar-height)
+    );
+
     /* Elevation. A popover reads as lifted; a modal reads as detached. */
     --shadow-popover: 0 8px 24px -6px hsl(225 30% 2% / 0.55), 0 2px 6px -2px hsl(225 30% 2% / 0.45);
     --shadow-modal: 0 24px 56px -12px hsl(225 30% 2% / 0.7), 0 8px 20px -8px hsl(225 30% 2% / 0.5);
@@ -131,6 +179,25 @@
        it is what renders before the font arrives and if it never does. */
     --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", monospace;
+}
+
+/* On the root rather than the shell, because --notice-height is worked out on
+   the root: a value set lower down would never reach the sum. Only the shell's
+   own bar counts - a screen drawing its own tabs inside the page already sits
+   inside the height it was given. */
+@media (max-width: 639px) {
+    :root:has([data-shell-tabs="global"]) {
+        --bottom-bar-height: calc(3.5rem + 1px);
+    }
+}
+
+:root:has(.app-titlebar) {
+    --toast-top: calc(0.5rem + var(--connection-banner-height) + var(--header-safe-top) + var(--header-height));
+}
+
+[dir="rtl"] {
+    --safe-start: var(--safe-right);
+    --safe-end: var(--safe-left);
 }
 
 :root.light {
@@ -178,9 +245,10 @@
     --danger-solid: 356 64% 48%;
     --danger-foreground: 0 0% 100%;
 
-    --shadow-popover: 0 8px 24px -6px hsl(225 30% 20% / 0.14), 0 2px 6px -2px hsl(225 30% 20% / 0.1);
-    --shadow-modal: 0 24px 56px -12px hsl(225 30% 20% / 0.2),
-        0 8px 20px -8px hsl(225 30% 20% / 0.12);
+    --shadow-popover:
+        0 8px 24px -6px hsl(225 30% 20% / 0.14), 0 2px 6px -2px hsl(225 30% 20% / 0.1);
+    --shadow-modal:
+        0 24px 56px -12px hsl(225 30% 20% / 0.2), 0 8px 20px -8px hsl(225 30% 20% / 0.12);
 }
 
 /*
@@ -192,7 +260,7 @@
  * block repeated inside the query. Repeated rather than shared because CSS has
  * no way to apply one rule set from another, and the alternative (a class the
  * browser cannot set on its own) would need JavaScript and would flash the wrong
- * colours before it ran.
+ * colors before it ran.
  */
 @media (prefers-color-scheme: light) {
     :root.system {
@@ -240,10 +308,10 @@
         --danger-solid: 356 64% 48%;
         --danger-foreground: 0 0% 100%;
 
-        --shadow-popover: 0 8px 24px -6px hsl(225 30% 20% / 0.14),
-            0 2px 6px -2px hsl(225 30% 20% / 0.1);
-        --shadow-modal: 0 24px 56px -12px hsl(225 30% 20% / 0.2),
-            0 8px 20px -8px hsl(225 30% 20% / 0.12);
+        --shadow-popover:
+            0 8px 24px -6px hsl(225 30% 20% / 0.14), 0 2px 6px -2px hsl(225 30% 20% / 0.1);
+        --shadow-modal:
+            0 24px 56px -12px hsl(225 30% 20% / 0.2), 0 8px 20px -8px hsl(225 30% 20% / 0.12);
     }
 }
 
@@ -283,7 +351,7 @@
  * a dark interface reading as a switched-off television - and which some people
  * see as a cast they cannot unsee. This is the neutral version: the same steps,
  * the same contrast, four percent of saturation instead of twelve. The accent
- * stays violet; a grey interface with no colour at all in it is a different
+ * stays violet; a gray interface with no color at all in it is a different
  * decision and not one worth making by accident.
  */
 :root.graphite {
@@ -348,6 +416,22 @@ thead th {
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: hsl(var(--subtle-foreground));
+}
+
+/* The column of a list table that takes the leftover width (`w-full max-w-0` on
+   its heading) still has a floor once the page is wide enough to have columns.
+   `max-w-0` is what stops its truncated lines from widening the table, and on its
+   own it lets every other column take its full width first - so on a laptop the
+   name column came out 24px wide and every badge in it read "Tem...", one per
+   line, while the columns beside it had room to spare. With the floor the table
+   scrolls instead of shredding the one column that says what the row is.
+
+   Below lg a table has dropped its other columns, so nothing needs a floor there.
+   Zero specificity: a table that wants a different floor sets `min-w-*`. */
+@media (min-width: 1024px) {
+    :where(th.w-full.max-w-0) {
+        min-width: 12rem;
+    }
 }
 
 /* An icon is a fixed size, not slack to be taken up when a row runs out of room.
@@ -447,11 +531,17 @@ thead th {
 
 /* A screen that is an application inside the application - Mail, Chat, a document
    (see PAGE_BLEED in shell/app-shell.tsx) - owns every scrollbar on it: its list,
-   its conversation, its pages each scroll inside themselves. The window must not
-   scroll as well, whatever else lands on the page, or one wheel moves the whole
-   screen and its panes together. */
+   its conversation, its pages each scroll inside themselves. The shell's content
+   area must not scroll as well, whatever else lands on the page, or one wheel
+   moves the whole screen and its panes together. */
 html:has(.page-bleed) {
     overflow: hidden;
+}
+
+@media screen {
+    [data-shell-scroll]:has(.page-bleed) {
+        overflow: hidden;
+    }
 }
 
 /* One focus ring for the whole application, on the token that names it, drawn
@@ -462,8 +552,49 @@ html:has(.page-bleed) {
     outline-offset: 2px;
 }
 
+/* After a tap, no ring at all. A phone moves focus by script whenever a sheet
+   or dialog closes, and browsers count that as focus-visible, so the button that
+   opened it (the chat's "+", every round icon button) kept a ring around it
+   until the next tap. `data-input` is written by the document's input-modality
+   script; a key press brings the ring back. Tailwind's `focus-visible:ring-*`
+   is a box shadow, cleared through the variables it is built from. */
+html[data-input="touch"] :is(a, button, [role="button"], [role="tab"], [role="menuitem"], summary, [tabindex]):focus-visible {
+    outline: none;
+    --tw-ring-offset-shadow: 0 0 #0000;
+    --tw-ring-shadow: 0 0 #0000;
+}
+
+/* A field you type in shows focus on a mouse click too, so a ring drawn outside
+   it reads as a second box around the field, and a toolbar or card that clips
+   its overflow cuts that box in half. Fields draw the ring on their own edge. */
+:where(
+    input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="range"],
+        [type="color"],
+        [type="file"],
+        [type="button"],
+        [type="submit"],
+        [type="reset"]
+    ),
+    select,
+    textarea
+):focus-visible {
+    outline-width: 1px;
+    outline-offset: -1px;
+    border-color: hsl(var(--ring));
+}
+
+/* A strip that scrolls sideways clips whatever leaves it, which an outside ring
+   on a tab does by two pixels on every side. Inside a ScrollRow the ring is drawn
+   on the item's own edge instead. Zero specificity, like the rule above. */
+:where([data-scroll-row] :is(a, button, [role="button"], [role="tab"], [tabindex])):focus-visible {
+    outline-offset: -2px;
+}
+
 /* Something that appears or leaves moves on the same curve as everything that
-   changes colour. tailwindcss-animate sets a name and a duration and leaves the
+   changes color. tailwindcss-animate sets a name and a duration and leaves the
    timing to the browser's default `ease`, which is a second curve nobody chose.
    Zero specificity, so an element that asks for another one still gets it.
    Matched on the class text rather than the class, because most of them carry it
@@ -484,4 +615,132 @@ html:has(.page-bleed) {
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
     }
+}
+
+/* The light sweeping along a progress bar's fill (`ProgressBar`). The band
+   starts fully left of the fill and ends fully right of it, so the loop restarts
+   off screen with no visible jump. With reduced motion the one remaining
+   iteration ends off the fill, which leaves a plain bar. */
+.progress-shimmer {
+    position: relative;
+    overflow: hidden;
+}
+
+.progress-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+    transform: translateX(-100%);
+    animation: progress-shimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes progress-shimmer {
+    to {
+        transform: translateX(100%);
+    }
+}
+
+/* The bar of the install guide's "install" picture, filling and starting over. */
+@keyframes guide-fill {
+    from {
+        width: 8%;
+    }
+    to {
+        width: 100%;
+    }
+}
+
+/* The desktop app's window has no title bar: the system's minimize, maximize and
+   close buttons are drawn over the top right of the page (Window Controls
+   Overlay), and the header is what the window is dragged by. The titlebar-area
+   values only exist there, so in a browser the strip and the reserved space
+   are zero wide and app-region is ignored. */
+.app-titlebar {
+    app-region: drag;
+}
+
+/* Every item in the bar takes the pointer - a badge that only has a tooltip
+   as much as a button - and only the gaps between them move the window. A
+   drag region swallows hover too, so anything left out of this showed its
+   tooltip in a browser and never in the app. */
+.app-titlebar > * > *,
+.app-titlebar
+    :is(
+        [title],
+        a,
+        button,
+        input,
+        select,
+        textarea,
+        label,
+        [role="button"],
+        [role="link"],
+        [role="combobox"],
+        [role="searchbox"],
+        [role="textbox"],
+        [role="menuitem"],
+        [role="option"],
+        [role="tab"],
+        [role="switch"],
+        [role="checkbox"],
+        [role="radio"],
+        [role="slider"],
+        [tabindex]:not([tabindex="-1"])
+    ) {
+    app-region: no-drag;
+}
+
+/* Whatever opens over the header - a dialog, the dimmed page behind it, a menu -
+   takes its own clicks instead of moving the window. */
+:is([role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper], .app-no-drag) {
+    app-region: no-drag;
+}
+
+/* The app shell's bar sits in this frame. The frame keeps the window buttons'
+   width clear, so the bar ends where they begin, and it is the container the
+   bar's `tb-*` widths are measured on: the window less the buttons, which is
+   the whole window in a browser. */
+.app-titlebar-frame {
+    container: titlebar / inline-size;
+    padding-inline-end: var(--window-controls-width);
+}
+
+/* On the last group of a header that is not in a frame, so it ends where the
+   window buttons begin. */
+.app-titlebar-end {
+    padding-inline-end: var(--window-controls-width);
+}
+
+/* A page with no header still has to be movable: a strip under the buttons'
+   height across the top, below any header that draws its own. */
+.app-drag-strip {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: 30;
+    width: env(titlebar-area-width, 0px);
+    height: env(titlebar-area-height, 0px);
+    app-region: drag;
+}
+
+/* Icons that point along the line - back, next, a disclosure chevron - point the
+   other way when the line runs right to left. `scale` composes with whatever
+   `transform` the icon already has, so a chevron rotated to point down still
+   points down. Icons that do not point (and media controls, which never mirror)
+   are left alone. Every lucide icon carries its own `lucide-<name>` class. */
+[dir="rtl"] :is(
+        .lucide-arrow-left,
+        .lucide-arrow-right,
+        .lucide-arrow-big-left,
+        .lucide-arrow-big-right,
+        .lucide-chevron-left,
+        .lucide-chevron-right,
+        .lucide-chevrons-left,
+        .lucide-chevrons-right,
+        .lucide-chevron-first,
+        .lucide-chevron-last,
+        .lucide-move-left,
+        .lucide-move-right
+    ) {
+    scale: -1 1;
 }

@@ -14,12 +14,14 @@
  * is the service's; this only draws it.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { StepUpProofInput } from "@polaris/core";
 import { StepUpFields } from "@/components/step-up-fields";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { proveStepUpAction } from "@/app/(app)/account/step-up-actions";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import {
     Button,
     Dialog,
@@ -27,7 +29,8 @@ import {
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    useResetOnOpen
 } from "@polaris/ui";
 
 export function StepUpDialog({
@@ -50,13 +53,22 @@ export function StepUpDialog({
     const tc = useTranslations("common");
     const [proof, setProof] = useState<StepUpProofInput | null>(null);
     const [busy, setBusy] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState("");
+    useResetOnOpen(open, () => {
+        setProof(null);
+        setError("");
+    });
 
     async function confirm(): Promise<void> {
-        if (!proof) return;
+        if (!proof || busy) return;
         setBusy(true);
+        setProtecting(false);
         setError("");
-        const result = await proveStepUpAction(purpose, proof);
+        // A typed password is proven over OPAQUE when the account can, so it
+        // never leaves this browser; loaded only when one was typed.
+        const sent = await stepUpProofToSend(proof, () => setProtecting(true));
+        const result = await proveStepUpAction(purpose, sent);
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -65,6 +77,15 @@ export function StepUpDialog({
         onOpenChange(false);
         await onProved();
     }
+
+    // A whole code confirms on its own, the way every code box does; a password
+    // waits for the button. Each new code is its own proof object, so a refused
+    // one is not sent again until it is retyped.
+    const confirmNow = useRef(confirm);
+    confirmNow.current = confirm;
+    useEffect(() => {
+        if (proof && proof.proof !== "password") void confirmNow.current();
+    }, [proof]);
 
     return (
         <Dialog
@@ -94,7 +115,11 @@ export function StepUpDialog({
                     </Button>
                     <Button disabled={busy || proof === null} onClick={() => void confirm()}>
                         {busy && <Loader2 className="size-4 animate-spin" />}
-                        {t("actions.confirm")}
+                        {busy ? (
+                            <SlowSubmitLabel busyLabel={t("actions.confirm")} protecting={protecting} />
+                        ) : (
+                            t("actions.confirm")
+                        )}
                     </Button>
                 </DialogFooter>
             </DialogContent>

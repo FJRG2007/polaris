@@ -27,7 +27,9 @@ import {
     statsRanking,
     type PlayerFigures
 } from "./rankings";
+import { readDeathValues } from "./player-read";
 import {
+    DEATH_PLACE_VARIABLES,
     DEATH_VARIABLES,
     LEVELS_VARIABLE,
     usesAccount,
@@ -36,7 +38,6 @@ import {
 } from "./text-vars";
 
 const { patchInstallConfig, readInstallConfig } = host.appsInstallConfig;
-const { voicePresence } = host.chatCalls;
 
 /** The names in a call, joined the way a line on screen reads them. */
 function joined(names: readonly string[]): string {
@@ -74,7 +75,7 @@ async function callSize(link: ChatLink): Promise<number | null> {
  * chat had stopped showing them.
  */
 async function callMembers(channelId: string): Promise<string[]> {
-    const byChannel = await voicePresence([channelId]);
+    const byChannel = await host.chatCalls.voicePresence([channelId]);
     return [...new Set((byChannel.get(channelId) ?? []).map((one) => one.name))];
 }
 
@@ -91,7 +92,7 @@ export async function liveContext(
     installedAppId: string,
     texts: readonly string[],
     players: PlayerList | null,
-    server?: Pick<ServerContainer, "say" | "run"> | null,
+    server?: Pick<ServerContainer, "say" | "run" | "sayEach"> | null,
     /** Every player's figures, for the rankings that read them. */
     readFigures?: () => Promise<readonly PlayerFigures[]>
 ): Promise<SendContext> {
@@ -153,10 +154,18 @@ export async function liveContext(
         const ranked = rankLines(eventWins(readEventState(config)));
         list(EVENTS_RANKING, ranked, ranked.slice(0, INLINE_TOP));
     }
-    if (DEATH_VARIABLES.some((name) => used.has(name))) {
+    const place = DEATH_PLACE_VARIABLES.some((name) => used.has(name));
+    if (place || DEATH_VARIABLES.some((name) => used.has(name))) {
         const death = await lastDeath(installedAppId, config, server ?? null);
         values["death.player"] = death?.player ?? null;
         values["death.message"] = death?.message ?? null;
+        // Where it was is the game's to say, and only while that player is on.
+        if (place) {
+            const where = server
+                ? await readDeathValues(server, death?.player ?? null).catch(() => null)
+                : null;
+            for (const name of DEATH_PLACE_VARIABLES) values[name] = where?.[name] ?? null;
+        }
     }
 
     const recipients =

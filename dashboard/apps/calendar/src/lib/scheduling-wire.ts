@@ -8,7 +8,7 @@
 import type { ResourceInfo } from "./wire";
 import type { PartStat } from "../engine/types";
 import type { Availability } from "../engine/booking";
-import type { BookingQuestion, Vote } from "./scheduling-schemas";
+import type { BookingQuestion, BookingRules, Vote } from "./scheduling-schemas";
 
 /** A booking page as its owner edits it. */
 export interface BookingPageView {
@@ -32,8 +32,19 @@ export interface BookingPageView {
     readonly questions: readonly BookingQuestion[];
     readonly meetingLink: boolean;
     readonly enabled: boolean;
+    readonly rules: BookingRules;
+    /** Whether visitors need an access code. The code itself never leaves the
+     *  server. */
+    readonly hasAccessCode: boolean;
+    readonly updatedAt: string;
     /** Confirmed bookings still ahead. */
     readonly upcoming: number;
+    /** Somebody else's page this reader co-hosts: "view" sees it and its
+     *  bookings, "edit" also changes it and cancels bookings. Absent on the
+     *  reader's own pages. */
+    readonly shared?: "view" | "edit";
+    /** The hosts the page names, with their names: read with one page. */
+    readonly hosts?: readonly { readonly id: string; readonly name: string }[];
 }
 
 /** One booking, as the page's owner sees it. */
@@ -43,12 +54,54 @@ export interface BookingView {
     readonly email: string;
     readonly start: string;
     readonly end: string;
-    readonly status: "pending" | "confirmed" | "cancelled";
+    readonly status: "pending" | "requested" | "confirmed" | "declined" | "cancelled";
     readonly timezone: string;
     /** The questions' labels with the visitor's answers, in the page's order. */
     readonly answers: readonly { readonly label: string; readonly value: string }[];
     readonly objectId: string | null;
     readonly createdAt: string;
+    /** The guests the visitor brought along. */
+    readonly guests: readonly string[];
+    /** The host a round-robin page gave it to; "" for the owner. */
+    readonly hostName: string;
+    /** Where the visitor gets text reminders; "" for none. */
+    readonly phone: string;
+}
+
+/** A single-use link of a page, as its owner sees it. */
+export interface BookingLinkView {
+    readonly id: string;
+    readonly label: string;
+    readonly url: string;
+    /** When somebody booked with it; null while it still works. */
+    readonly usedAt: string | null;
+    readonly createdAt: string;
+}
+
+/** A routing form as its owner edits it. */
+export interface RoutingFormView {
+    readonly id: string;
+    readonly slug: string;
+    readonly title: string;
+    readonly description: string;
+    readonly questions: readonly BookingQuestion[];
+    readonly routes: readonly { questionId: string; value: string; pageId: string }[];
+    readonly fallbackPageId: string | null;
+    readonly fallbackMessage: string;
+    readonly askContact: boolean;
+    readonly enabled: boolean;
+    readonly updatedAt: string;
+}
+
+/** A routing form as a visitor sees it. */
+export interface PublicRoutingForm {
+    readonly slug: string;
+    readonly title: string;
+    readonly description: string;
+    readonly questions: readonly BookingQuestion[];
+    readonly askContact: boolean;
+    readonly ownerName: string;
+    readonly ownerAvatar: string | null;
 }
 
 /** A booking page as a visitor sees it. Nothing about the owner's calendars. */
@@ -60,19 +113,51 @@ export interface PublicBookingPage {
     readonly durationMinutes: number;
     readonly timezone: string;
     readonly horizonDays: number;
+    /** First and last local date (page zone) it takes bookings on, if bounded. */
+    readonly firstDate: string | null;
+    readonly lastDate: string | null;
     readonly questions: readonly BookingQuestion[];
     readonly ownerName: string;
+    /** The host's photo, only when their privacy settings show it to anybody. */
+    readonly ownerAvatar: string | null;
+    /** Behind an access code not given yet: description and questions held back. */
+    readonly locked: boolean;
+    /** The host approves each booking before it counts. */
+    readonly requiresApproval: boolean;
+    /** People one slot takes. */
+    readonly seats: number;
+    /** The lengths offered, shortest first; one means no choice. */
+    readonly durations: readonly number[];
+    /** Guests one visitor may add; 0 when the page takes none. */
+    readonly guests: number;
+    /** Each time says how many seats are left in it. */
+    readonly showSeatsLeft: boolean;
+    /** Times stay in the page's zone; the visitor cannot change it. */
+    readonly lockTimezone: boolean;
+    /** The visitor may leave a phone number for reminders by text. */
+    readonly textReminders: boolean;
+    /** Opened through a single-use link: "open" books once, "used" no more. */
+    readonly once: "open" | "used" | null;
 }
 
 /** One open slot. */
 export interface SlotView {
     readonly start: string;
     readonly end: string;
+    /** On a page that shows them, the seats still free in it. */
+    readonly seatsLeft?: number;
 }
 
 /** A booking as its manage link shows it. */
 export interface ManagedBooking {
-    readonly state: "pending" | "expired" | "confirmed" | "cancelled" | "past";
+    readonly state:
+        | "pending"
+        | "requested"
+        | "expired"
+        | "confirmed"
+        | "declined"
+        | "cancelled"
+        | "past";
     /** Which token opened it: the confirmation link or the manage link. */
     readonly via: "confirm" | "manage";
     readonly name: string;
@@ -80,6 +165,13 @@ export interface ManagedBooking {
     readonly end: string;
     readonly timezone: string;
     readonly page: PublicBookingPage;
+    /** What the manage link may still do, by the page's rules and cutoff. */
+    readonly canCancel: boolean;
+    readonly canReschedule: boolean;
+    readonly cutoffMinutes: number;
+    /** Shown once the booking is confirmed, and where the visitor goes next. */
+    readonly confirmationMessage: string;
+    readonly redirectUrl: string;
 }
 
 /** A proposal in its owner's list. */

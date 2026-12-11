@@ -14,7 +14,8 @@ import { readReasonText, reasonFor } from "@/lib/read-json";
 import { everyLabel } from "@/lib/backups/words";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { formatBytes } from "@polaris/core";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Share2, Trash2 } from "lucide-react";
+import { ShareDialog } from "@/components/access/share-dialog";
 import { deletePlanAction, savePlanAction } from "./actions";
 import type { DestinationSummary, PlanSummary } from "./types";
 import { BACKUP_EVERY_OPTIONS, MAX_KEEP_DAYS, MAX_KEEP_LAST } from "@/lib/backups/policy";
@@ -33,7 +34,9 @@ import {
     Input,
     Select,
     Skeleton,
-    Switch
+    Switch,
+    isDirty,
+    Checkbox
 } from "@polaris/ui";
 
 export function PlansPanel({
@@ -51,6 +54,7 @@ export function PlansPanel({
     const tc = useTranslations("components");
     const [editing, setEditing] = useState<PlanSummary | "new" | null>(null);
     const [removing, setRemoving] = useState<PlanSummary | null>(null);
+    const [sharing, setSharing] = useState<PlanSummary | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     // Catches its own failure: an error thrown out of a Server Action is rethrown
@@ -72,10 +76,12 @@ export function PlansPanel({
     return (
         <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">
-                    {t("plans.intro")}
-                </p>
-                <Button size="sm" onClick={() => setEditing("new")} disabled={destinations.length === 0}>
+                <p className="text-xs text-muted-foreground">{t("plans.intro")}</p>
+                <Button
+                    size="sm"
+                    onClick={() => setEditing("new")}
+                    disabled={destinations.length === 0}
+                >
                     <Plus className="size-4" />
                     {t("plans.new")}
                 </Button>
@@ -96,38 +102,62 @@ export function PlansPanel({
                     </CardBody>
                 </Card>
             ) : (
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {plans.map((plan) => (
                         <Card key={plan.id}>
                             <CardBody className="flex flex-col gap-2">
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <p className="truncate font-medium" title={plan.name}>{plan.name}</p>
+                                        <p className="truncate font-medium" title={plan.name}>
+                                            {plan.name}
+                                        </p>
                                         <p className="text-xs text-muted-foreground">
                                             {everyLabel(t, plan.every)}
                                         </p>
                                     </div>
-                                    <div className="flex items-center gap-1">
-                                        <Button size="sm" variant="ghost" onClick={() => setEditing(plan)}>
-                                            {t("plans.edit")}
-                                        </Button>
-                                        <Button
-                                            size="icon"
-                                            variant="ghost"
-                                            aria-label={t("plans.deleteNamed", { name: plan.name })}
-                                            title={t("plans.delete")}
-                                            onClick={() => setRemoving(plan)}
-                                        >
-                                            <Trash2 className="size-4" />
-                                        </Button>
-                                    </div>
+                                    {plan.shared ? (
+                                        <Badge variant="neutral">{t("plans.sharedWithYou")}</Badge>
+                                    ) : (
+                                        <div className="flex items-center gap-1">
+                                            <Button
+                                                size="icon"
+                                                variant="ghost"
+                                                aria-label={t("plans.share")}
+                                                title={t("plans.share")}
+                                                onClick={() => setSharing(plan)}
+                                            >
+                                                <Share2 className="size-4" />
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => setEditing(plan)}
+                                            >
+                                                {t("plans.edit")}
+                                            </Button>
+                                            <Button
+                                                size="icon"
+                                                variant="ghost"
+                                                aria-label={t("plans.deleteNamed", {
+                                                    name: plan.name
+                                                })}
+                                                title={t("plans.delete")}
+                                                onClick={() => setRemoving(plan)}
+                                            >
+                                                <Trash2 className="size-4" />
+                                            </Button>
+                                        </div>
+                                    )}
                                 </div>
                                 <p className="text-xs text-muted-foreground">
                                     {t("plans.keeps", {
                                         copies: plan.keepLast,
                                         days: plan.keepDays,
                                         capped: plan.maxBytes > 0 ? "yes" : "no",
-                                        size: plan.maxBytes > 0 ? formatBytes(BigInt(plan.maxBytes)) : ""
+                                        size:
+                                            plan.maxBytes > 0
+                                                ? formatBytes(BigInt(plan.maxBytes))
+                                                : ""
                                     })}
                                 </p>
                                 <div className="flex flex-wrap items-center gap-1">
@@ -136,7 +166,7 @@ export function PlansPanel({
                                             {name}
                                         </Badge>
                                     ))}
-                                    <span className="ml-auto text-xs text-muted-foreground">
+                                    <span className="ms-auto text-xs text-muted-foreground">
                                         {t("plans.usedBy", { count: plan.usedBy })}
                                     </span>
                                 </div>
@@ -152,6 +182,18 @@ export function PlansPanel({
                     destinations={destinations}
                     onClose={() => setEditing(null)}
                     onSaved={onChanged}
+                />
+            ) : null}
+
+            {sharing ? (
+                <ShareDialog
+                    open
+                    onOpenChange={(open) => {
+                        if (!open) setSharing(null);
+                    }}
+                    subject="backup.plan"
+                    subjectId={sharing.id}
+                    name={sharing.name}
                 />
             ) : null}
 
@@ -209,11 +251,29 @@ function PlanDialog({
     const problems: string[] = [];
     if (!name.trim()) problems.push(t("plans.problems.name"));
     if (chosen.length === 0) problems.push(t("plans.problems.destination"));
-    if (Number(keepLast) < 0 || Number(keepLast) > MAX_KEEP_LAST) problems.push(t("plans.problems.copies"));
-    if (Number(keepDays) < 0 || Number(keepDays) > MAX_KEEP_DAYS) problems.push(t("plans.problems.days"));
+    if (Number(keepLast) < 0 || Number(keepLast) > MAX_KEEP_LAST)
+        problems.push(t("plans.problems.copies"));
+    if (Number(keepDays) < 0 || Number(keepDays) > MAX_KEEP_DAYS)
+        problems.push(t("plans.problems.days"));
     if (every !== "off" && Number(keepLast) === 0 && Number(keepDays) === 0 && !maxGb) {
         problems.push(t("plans.problems.limit"));
     }
+
+    // An edit put back to how the plan was saves nothing; which destinations, in no order.
+    const unchanged =
+        plan !== null &&
+        !isDirty(
+            {
+                name: plan.name,
+                every: plan.every,
+                keepLast: plan.keepLast,
+                keepDays: plan.keepDays,
+                maxGb: toGigabytes(plan.maxBytes),
+                notify: plan.notifyOnFailure,
+                chosen: new Set(plan.destinationIds)
+            },
+            { name, every, keepLast, keepDays, maxGb, notify, chosen: new Set(chosen) }
+        );
 
     async function onSave() {
         setPending(true);
@@ -248,7 +308,9 @@ function PlanDialog({
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{plan ? t("plans.editNamed", { name: plan.name }) : t("plans.new")}</DialogTitle>
+                    <DialogTitle>
+                        {plan ? t("plans.editNamed", { name: plan.name }) : t("plans.new")}
+                    </DialogTitle>
                     <DialogDescription>{t("plans.dialogIntro")}</DialogDescription>
                 </DialogHeader>
 
@@ -275,7 +337,7 @@ function PlanDialog({
                         />
                     </label>
 
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <label className="flex flex-col gap-1 text-sm">
                             <span className="font-medium">{t("plans.keep")}</span>
                             <Input
@@ -284,7 +346,9 @@ function PlanDialog({
                                 value={keepLast}
                                 onChange={(event) => setKeepLast(event.target.value)}
                             />
-                            <span className="text-xs text-muted-foreground">{t("plans.keepHint")}</span>
+                            <span className="text-xs text-muted-foreground">
+                                {t("plans.keepHint")}
+                            </span>
                         </label>
                         <label className="flex flex-col gap-1 text-sm">
                             <span className="font-medium">{t("plans.for")}</span>
@@ -294,7 +358,9 @@ function PlanDialog({
                                 value={keepDays}
                                 onChange={(event) => setKeepDays(event.target.value)}
                             />
-                            <span className="text-xs text-muted-foreground">{t("plans.forHint")}</span>
+                            <span className="text-xs text-muted-foreground">
+                                {t("plans.forHint")}
+                            </span>
                         </label>
                         <label className="flex flex-col gap-1 text-sm">
                             <span className="font-medium">{t("plans.under")}</span>
@@ -305,7 +371,9 @@ function PlanDialog({
                                 value={maxGb}
                                 onChange={(event) => setMaxGb(event.target.value)}
                             />
-                            <span className="text-xs text-muted-foreground">{t("plans.underHint")}</span>
+                            <span className="text-xs text-muted-foreground">
+                                {t("plans.underHint")}
+                            </span>
                         </label>
                     </div>
 
@@ -314,14 +382,15 @@ function PlanDialog({
                         <p className="text-xs text-muted-foreground">{t("plans.goToHint")}</p>
                         {destinations.map((destination) => (
                             <label key={destination.id} className="flex items-center gap-2">
-                                <input
-                                    type="checkbox"
+                                <Checkbox
                                     checked={chosen.includes(destination.id)}
                                     onChange={(event) =>
                                         setChosen((current) =>
                                             event.target.checked
                                                 ? [...current, destination.id]
-                                                : current.filter((entry) => entry !== destination.id)
+                                                : current.filter(
+                                                      (entry) => entry !== destination.id
+                                                  )
                                         )
                                     }
                                 />
@@ -335,7 +404,11 @@ function PlanDialog({
 
                     <div className="flex items-center justify-between gap-3 rounded-md border border-border p-3 text-sm">
                         <span>{t("plans.notify")}</span>
-                        <Switch checked={notify} onChange={setNotify} aria-label={t("plans.notifyLabel")} />
+                        <Switch
+                            checked={notify}
+                            onChange={setNotify}
+                            aria-label={t("plans.notifyLabel")}
+                        />
                     </div>
 
                     {problems.length > 0 ? (
@@ -347,7 +420,10 @@ function PlanDialog({
                         <DialogClose asChild>
                             <Button variant="ghost">{tcommon("actions.cancel")}</Button>
                         </DialogClose>
-                        <Button onClick={() => void onSave()} disabled={pending || problems.length > 0}>
+                        <Button
+                            onClick={() => void onSave()}
+                            disabled={pending || problems.length > 0 || unchanged}
+                        >
                             {pending ? <Loader2 className="size-4 animate-spin" /> : null}
                             {plan ? t("plans.saveChanges") : t("plans.create")}
                         </Button>

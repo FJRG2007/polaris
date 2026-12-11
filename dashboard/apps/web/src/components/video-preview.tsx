@@ -46,6 +46,8 @@ export function VideoPreview({
     download,
     poster,
     eager = false,
+    placeholder,
+    aspect,
     className
 }: {
     src: string;
@@ -59,6 +61,12 @@ export function VideoPreview({
     poster?: string;
     /** Draw the player straight away. For bytes that are already here. */
     eager?: boolean;
+    /** A blurred stand-in (an image address) drawn under the still while it
+     *  comes, or alone when there is no still. */
+    placeholder?: string;
+    /** Width over height, when known, for the frame to have its final shape
+     *  before anything has loaded. 16:9 otherwise. */
+    aspect?: number;
     className?: string;
 }) {
     const t = useTranslations("components");
@@ -76,7 +84,13 @@ export function VideoPreview({
                 poster={poster}
                 download={download}
                 preload="metadata"
-                className={cn("overflow-hidden rounded-md border border-border bg-black", className)}
+                // An upright clip attached in a message is never taller than
+                // most of the window.
+                maxVideoHeight="60dvh"
+                className={cn(
+                    "overflow-hidden rounded-md border border-border bg-black",
+                    className
+                )}
             />
         );
     }
@@ -100,25 +114,47 @@ export function VideoPreview({
                 )}
             <button
                 type="button"
-            onClick={() => setWatching(true)}
-            aria-label={name ? t("viewer.playNamed", { name }) : t("viewer.play")}
-            className={cn(
-                "group relative flex aspect-video w-full max-w-md items-center justify-center overflow-hidden rounded-md border border-border bg-black/80 transition-colors hover:bg-black",
-                className
-            )}
-            style={poster ? { backgroundImage: `url(${poster})`, backgroundSize: "cover" } : undefined}
-        >
-            <span className="grid size-14 place-items-center rounded-full bg-black/60 ring-1 ring-white/30 transition-transform group-hover:scale-105">
-                <Play className="size-6 translate-x-0.5 fill-white text-white" />
-            </span>
-            {(name || size !== undefined) && (
-                <span className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5 text-left text-[0.6875rem] text-white/90">
-                    <span className="truncate" title={name}>
-                        {name}
-                    </span>
-                    {size !== undefined && <span className="shrink-0">{readable(size)}</span>}
+                // What it would play, for a menu over it: a right-click on a clip
+                // that has not been opened yet is still a right-click on the clip,
+                // and offers the same save, copy and open as one on a picture.
+                data-video-src={src}
+                data-name={name}
+                onClick={() => setWatching(true)}
+                aria-label={name ? t("viewer.playNamed", { name }) : t("viewer.play")}
+                className={cn(
+                    "group relative flex w-full max-w-md items-center justify-center overflow-hidden rounded-md border border-border bg-black/80 transition-colors hover:bg-black",
+                    // A tall phone clip is not stretched into a wide box: kept
+                    // at its own shape, and no taller than a picture would be.
+                    aspect ? "max-h-72" : "aspect-video",
+                    className
+                )}
+                style={{
+                    ...(aspect
+                        ? { aspectRatio: String(aspect), maxWidth: `min(28rem, ${Math.round(288 * aspect)}px)` }
+                        : {}),
+                    ...(poster || placeholder
+                        ? {
+                              backgroundImage: [poster, placeholder]
+                                  .filter(Boolean)
+                                  .map((url) => `url(${url})`)
+                                  .join(", "),
+                              backgroundSize: "cover",
+                              backgroundPosition: "center"
+                          }
+                        : {})
+                }}
+            >
+                <span className="grid size-14 place-items-center rounded-full bg-black/60 ring-1 ring-white/30 transition-transform group-hover:scale-105">
+                    <Play className="size-6 translate-x-0.5 fill-white text-white" />
                 </span>
-            )}
+                {(name || size !== undefined) && (
+                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5 text-left text-[0.6875rem] text-white/90">
+                        <span className="truncate" title={name}>
+                            {name}
+                        </span>
+                        {size !== undefined && <span className="shrink-0">{readable(size)}</span>}
+                    </span>
+                )}
             </button>
         </>
     );

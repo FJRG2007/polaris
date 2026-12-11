@@ -15,6 +15,8 @@
             "issueOpened": "Issue abierta",
             "issueLabeled": "Issue etiquetada",
             "prOpened": "Pull request abierta",
+            "prUpdated": "Pull request actualizada",
+            "prMerged": "Pull request fusionada",
             "prReviewRequested": "Revisión pedida",
             "prReviewSubmitted": "Revisión enviada",
             "ciFailed": "Checks fallidos",
@@ -25,6 +27,8 @@
             "issueOpened": "Una issue nueva. Útil para clasificar, o para intentar un arreglo de inmediato.",
             "issueLabeled": "Se añade una etiqueta a una issue. Combínalo con una etiqueta para que solo se atiendan las que marques.",
             "prOpened": "Una pull request nueva, para una revisión automática.",
+            "prUpdated": "Commits nuevos en una pull request, para revisar lo que cambió. Solo si se revisan los nuevos push.",
+            "prMerged": "Una pull request se fusionó, para trabajo posterior como notas de versión o un backport.",
             "prReviewRequested": "Se pide una revisión a la app por su nombre.",
             "prReviewSubmitted": "Alguien revisó una pull request, para poder atender sus comentarios.",
             "ciFailed": "Falló un check, para leer los registros e intentar un arreglo.",
@@ -68,6 +72,7 @@
             "full": "Añade las pasadas de revisión, pruebas y documentación del gate. Minutos en vez de segundos, y los pasos se muestran en la ejecución."
         },
         "sessionState": {
+            "queued": "En cola",
             "starting": "Iniciando",
             "working": "Trabajando",
             "waiting": "Te necesita",
@@ -77,7 +82,8 @@
         },
         "sessionPlace": {
             "local": "Esta máquina Polaris",
-            "host": "Un servidor inscrito"
+            "host": "Un servidor inscrito",
+            "computer": "Este equipo"
         }
     },
     "notice": {
@@ -96,12 +102,6 @@
     },
     "overview": {
         "repositories": "Repositorios",
-        "off": "Inactivo",
-        "problem": "Problema",
-        "recentRuns": "Últimas ejecuciones",
-        "noRuns": "Aún no se ha ejecutado nada. Menciona la app en una issue o una pull request, o inicia una ejecución desde un repositorio.",
-        "emptyTitle": "Aún no hay ningún repositorio con un agente.",
-        "emptyHint": "Elige uno, decide dónde deben ocurrir sus ejecuciones y menciona la app en una issue para probarlo.",
         "setUp": "Configurar"
     },
     "page": {
@@ -109,6 +109,28 @@
         "description": "Pon un agente de código en tus repositorios. Revisa pull requests, responde issues, arregla checks que fallan y abre pull requests cuando se lo pides."
     },
     "text": {
+        "acpBusy": "El agente sigue con el último mensaje. Detenlo o espera a que termine.",
+        "acpNoMode": "Este agente no tiene ese modo en Chat.",
+        "acpExited": "El agente se cerró nada más empezar.",
+        "acpSlow": "El agente no arrancó a tiempo.",
+        "acpTooOld": "La versión de este agente es antigua para Chat. Usa Terminal en esta sesión.",
+        "acpUnavailable": "Este agente no puede usarse en Chat aquí.",
+        "acpTurnFailed": "El agente se detuvo antes de responder.",
+        "acpRefused": "El agente se negó a continuar.",
+        "computerOffline": "{name} no está conectado. Abre Polaris en ese equipo o inicia la sesión en otro sitio.",
+        "computerGone": "Ese equipo ya no está vinculado a tu cuenta.",
+        "runGateGone": "Esa tarea ya no espera una decisión.",
+        "runAnswered": "Esa pregunta ya tiene respuesta.",
+        "runNotVariant": "Esa tarea no es una de varias variantes.",
+        "runSessionEnded": "La sesión terminó antes de informar.",
+        "runRejected": "Rechazada en su aprobación.",
+        "runCancelled": "La ejecución se canceló.",
+        "runNoSession": "Polaris no pudo iniciar una sesión para ella.",
+        "runsFull": "Ya tienes {count} ejecuciones en marcha, el máximo por cuenta a la vez. Termina o cancela una primero.",
+        "runVariants": "Elige entre 2 y {max} agentes para comparar.",
+        "runOver": "Esa ejecución ya no está en marcha.",
+        "runTasksFull": "Esta ejecución ya tiene {count} tareas, y se creó para tener como mucho {max}.",
+        "runTooDeep": "Eso pondría la tarea {depth} pasos por debajo en una cadena de dependencias, y esta ejecución permite {max}.",
         "pickRepository": "Elige un repositorio",
         "notRepository": "No es un repositorio",
         "pickModel": "Elige un modelo",
@@ -126,6 +148,7 @@
         "typeSomething": "Escribe algo",
         "tooLongForCode": "Es más largo que un código",
         "limitStopped": "Un límite de uso detuvo esta ejecución.",
+        "pausedStopped": "Las ejecuciones automáticas están pausadas.",
         "cancelled": "Cancelada desde Polaris.",
         "stoppedReporting": "La ejecución dejó de informar y se cerró. Sus registros, si los hay, están en el trabajo con el que se ejecutó.",
         "workflowWrite": "No se pudo escribir el archivo de workflow",
@@ -144,13 +167,37 @@
         "hostWorkspaceTaken": "Ese servidor ya tiene abierta una sesión de espacio de trabajo, y un espacio de trabajo es un solo directorio. Detén esa sesión y esta se iniciará.",
         "sharedWorkspaceTaken": "Alguien ya tiene una sesión abierta en la máquina compartida, que tiene un solo espacio de trabajo. Espera a que termine o abre esta en tu propia máquina.",
         "ownWorkspaceTaken": "Ya tienes abierta una sesión de espacio de trabajo, y es el mismo directorio que usaría esta. Detén esa sesión y esta se iniciará.",
+        "badRepositoryName": "Polaris no reconoce {repo} como nombre de un repositorio de GitHub.",
+        "installationMissesRepository": "La GitHub App instalada en {owner} no llega a {repo}. Los administradores tienen que añadirlo a la instalación.",
+        "cloneTokenFailed": "GitHub no le dio a Polaris un token para {repo}. Vuelve a intentarlo en un momento.",
         "noInstallationSession": "Polaris no tiene ninguna instalación de la GitHub App para {owner}, así que no puede descargar el repositorio. Vuelve a conectarla en los ajustes de Agentes.",
+        "queueFull": "Ya tienes {count} sesiones esperando para iniciarse, que es lo máximo que una cuenta puede poner en cola. Cancela una o espera a que alguna se inicie.",
+        "queueCancelled": "Cancelada antes de iniciarse.",
+        "resumeSummary": "El agente no pudo reabrir esta conversación, así que recibió un resumen de ella.",
+        "handoffFileFailed": "Polaris no pudo escribir la conversación anterior en esta sesión. El agente recibió un resumen de ella.",
         "accountFull": "Ya tienes {count} sesiones en marcha, que es el máximo que puede tener una cuenta a la vez. Detén una y esta se iniciará.",
         "unknownAgent": "Polaris ya no conoce ningún agente llamado {cli}.",
         "noTerminal": "su agente nunca abrió un terminal donde escribir",
+        "machineSilent": "La máquina de esta sesión dejó de dar señales.",
+        "containerDeleted": "El contenedor de esta sesión fue eliminado.",
+        "startLost": "Esta sesión nunca tuvo máquina: Polaris se interrumpió al iniciarla. Envía un mensaje para iniciarla de nuevo.",
+        "startTimedOut": "La máquina de esta sesión tardó más de {minutes} minutos en arrancar y Polaris dejó de esperar. Envía un mensaje para reintentar.",
+        "bootStalled": "El agente no arrancó en {minutes} minutos y Polaris detuvo la sesión. Envía un mensaje para reintentar.",
+        "bootStalledStep": "El agente no arrancó en {minutes} minutos y Polaris detuvo la sesión. Envía un mensaje para reintentar. Último paso: {step}",
+        "serverReopened": "El servidor se reinició y Polaris reabrió la sesión en su copia.",
         "unknownReason": "desconocido",
         "firstPrompt": "Polaris no pudo enviar el primer prompt: {reason}. Vuelve a enviarlo desde el cuadro de abajo.",
-        "workflowFinished": "El workflow terminó como {conclusion}. Su log está en la ejecución de GitHub Actions."
+        "workflowFinished": "El workflow terminó como {conclusion}. Su log está en la ejecución de GitHub Actions.",
+        "reportedFailure": "La ejecución informó de un fallo sin decir por qué. Su log está en la ejecución de GitHub Actions.",
+        "accountSwitched": "Cambiado a {to} - {from} llegó a su límite, se restablece a las {at}.",
+        "accountSwitchedBack": "Cambiado a {to} - {from} llegó a su límite, vuelve a la rotación a las {at}.",
+        "accountsCooling": "Todas las cuentas de este agente están en su límite ({accounts}). La sesión espera y sigue a las {at} con {account}.",
+        "accountsOut": "Todas las cuentas de este agente están en su límite o rechazadas ({accounts}). La sesión espera a que una se vuelva a vincular o vuelva a la rotación.",
+        "accountResumed": "Sigue con {account} ahora que su límite se ha restablecido.",
+        "accountMoved": "Movida a {to} desde {from}.",
+        "accountMovedFresh": "Movida a {to}.",
+        "overloadedRetry": "El proveedor está saturado. Polaris vuelve a enviar el turno en {count} segundos.",
+        "resendYourself": "Vuelve a enviar tu último mensaje para seguir."
     },
     "errors": {
         "checkSettings": "Revisa los ajustes",
@@ -162,74 +209,97 @@
         "publicOff": "Los repositorios públicos están desactivados para esta cuenta. Cámbialo en los ajustes de Agentes.",
         "enable": "No se pudo activar el repositorio",
         "repoNotFound": "Repositorio no encontrado",
+        "repoOtherWorkspace": "Este repositorio ya está activado en otro espacio",
         "saveSettings": "No se pudieron guardar los ajustes",
         "checkRequest": "Revisa la solicitud",
-        "checkRule": "Revisa la regla",
         "notEnabled": "Ese repositorio no está activado para ejecuciones del agente",
         "runNotFound": "Ejecución no encontrada",
         "poolNotYours": "Ese grupo de runners no es tuyo.",
-        "hasRules": "Ese repositorio ya tiene reglas."
+        "githubAppMissing": "Polaris no está instalado en {owner} en GitHub, así que tu cuenta no llega a este repositorio. Instálalo allí y vuelve a probar.",
+        "githubAppPrivate": "La app de GitHub de Polaris es privada, así que no se puede instalar en {owner} y tu cuenta no llega a este repositorio. Hazla pública, instálala allí y vuelve a probar.",
+        "githubAppPrivateMember": "La app de GitHub de Polaris es privada, así que no se puede instalar en {owner} y tu cuenta no llega a este repositorio. Antes, un administrador tiene que hacerla pública.",
+        "githubRepoNotSelected": "{repository} no está entre los repositorios que Polaris tiene en {owner}. Añádelo a la instalación y vuelve a probar."
     },
     "sessions": {
         "errors": {
             "checkForm": "Revisa los datos",
-            "repoNotConnected": "Ese repositorio no está conectado a la app de Agentes.",
+            "repoNotConnected": "Ese repositorio no está conectado a la revisión de código.",
             "noSharedMachine": "Este Polaris no ofrece una máquina compartida.",
             "serverNotYours": "Ese servidor no es tuyo.",
-            "signInHost": "Nada de aquí inicia sesión en {agent}. Inicia sesión tú en ese servidor o añade {ways} en Claves de IA.",
-            "signInLocal": "Nada de aquí inicia sesión en {agent}, así que arrancaría y se quedaría en su propia pantalla de inicio de sesión. Añade {ways} en Claves de IA.",
+            "computerNotYours": "Ese equipo no es tuyo.",
+            "signInHost": "Nada de aquí inicia sesión en {agent}. Inicia sesión tú en ese servidor o añade {ways} en Proveedores de IA.",
+            "noModelKey": "No hay clave para el modelo elegido. Añade una en Proveedores de IA o elige otro.",
+            "files": {
+                "missing": "Falta uno de los archivos. Adjúntalo otra vez.",
+                "tooLarge": "Los archivos pasan de 10 MB. Envía menos."
+            },
+            "signInLocal": "Nada de aquí inicia sesión en {agent}, así que arrancaría y se quedaría en su propia pantalla de inicio de sesión. Añade {ways} en Proveedores de IA.",
             "or": "o",
             "taskUnreachable": "No tienes acceso a esa tarea.",
+            "shelfDenied": "Tu rol en esta organización no permite iniciar sesiones de agentes. Cambia a tu espacio personal o pide acceso a un propietario.",
             "saySomething": "Escribe algo",
             "gone": "Esa sesión ya no existe.",
+            "queueFull": "Ya hay {count} mensajes esperando. Envía este cuando el agente los reciba.",
             "ended": "Esa sesión ha terminado.",
-            "noAnswer": "La máquina que ejecuta esta sesión no respondió."
+            "queued": "Esta sesión aún espera un hueco libre. Recibe su primer mensaje al iniciarse; envía más cuando ya haya arrancado.",
+            "noAnswer": "La máquina que ejecuta esta sesión no respondió.",
+            "notResumable": "Esta sesión aún no tiene una conversación que reabrir.",
+            "stillRunning": "El agente sigue en marcha, así que no hay nada que reanudar.",
+            "permissionGone": "Esa petición ya no espera respuesta.",
+            "permissionAnswered": "Esa petición ya tiene respuesta."
         },
         "taskNote": "Entregada a un agente. Está trabajando en `{branch}` en {repo}: [la sesión]({href}).",
+        "taskNoteWorkspace": "Pasada a un agente: [la sesión]({href}).",
         "start": "Iniciar una sesión",
         "none": "Aún no hay sesiones",
-        "noneHint": "Una sesión pone un agente de código en una rama propia, en una máquina que ya tienes. Puedes verlo trabajar, responder a sus preguntas y enviarle lo siguiente.",
         "workspace": "Un espacio",
-        "aServer": "un servidor",
-        "thisBox": "este equipo",
+        "cancelQueued": "Cancelar",
         "stop": "Detener",
         "form": {
             "title": "En qué trabaja",
-            "titlePlaceholder": "Arreglar la redirección",
             "repository": "Repositorio",
-            "noRepo": "Sin repositorio - solo abrir el agente",
-            "workspaceHint": "Se abre en una máquina propia con un directorio vacío y nada descargado. La máquina conserva su carpeta personal, así que lo que instales y donde inicies sesión se queda para la próxima vez.",
-            "noRepos": "Aún no hay nada conectado. Añade uno en <link>Repositorios</link> para que un agente trabaje en él.",
+            "repoSearch": "Buscar repositorios",
+            "repoEmpty": "Ningún repositorio coincide",
             "agent": "Agente",
-            "command": "El comando que lo inicia. Tiene que estar ya instalado en la máquina.",
-            "where": "Dónde se ejecuta",
-            "shared": "Usar la máquina compartida",
-            "sharedOn": "Una sola carpeta personal para todo el despliegue: lo que tenga la sesión iniciada ahí te la inicia a ti, y los archivos que deje cualquiera son los que encuentras. Inicia sesión con una clave de API o un plan de equipo: una suscripción personal usada por varias personas es lo que acaba suspendido.",
-            "sharedOff": "Se abre en una máquina propia, con tus sesiones y tus archivos. Nadie más llega a ella.",
-            "whichServer": "Qué servidor",
-            "pickServer": "Elige un servidor",
             "branch": "Rama de la que partir. Déjala vacía para usar la principal del repositorio.",
             "prompt": "Con qué empezar. Déjalo vacío para abrir el agente y escribirle tú.",
-            "promptPlaceholder": "Lee el test que falla en auth.test.ts y arregla lo que indica.",
-            "unattended": "Dejar que trabaje sin preguntar",
             "unattendedEnigma": "Enigma está activado, así que esto lo decide él: tus propias políticas deciden qué puede ejecutar el agente sin preguntar, y Polaris no añade nada encima.",
-            "unattendedHost": "Este servidor es tu máquina: el agente se ejecuta como la cuenta que inscribió Polaris, junto a todo lo que alcanza esa cuenta. Desactivado, pregunta antes de cada comando, lo que obliga a ir al terminal para responder.",
-            "unattendedContainer": "Se ejecuta en su propio contenedor con una copia del repositorio, que se elimina al terminar la sesión. Desactivado, espera en sus propias peticiones de permiso, y nadie está mirando un contenedor.",
             "enigma": "Trabajar con tus estándares de Enigma",
-            "enigmaHint": "Instala tus políticas, convenciones y guardarraíles en la sesión antes de que empiece el agente. Sus ajustes vienen de este repositorio y de los ajustes de Agentes.",
             "submit": "Iniciar"
+        },
+        "usage": {
+            "tokens": "{tokens} tokens"
         }
     },
     "boot": {
         "workspace": "Preparando tu máquina",
         "fetch": "Descargando el repositorio",
         "opening": "Abriendo tu espacio",
+        "reopening": "Reabriendo la copia",
         "enigma": "Instalando Enigma",
+        "enigmaVersion": "Instalando Enigma {version}",
         "agent": "Instalando el agente",
         "agentHere": "El agente ya está aquí",
         "start": "Iniciando el agente"
     },
     "session": {
+        "account": {
+            "button": "Cuenta",
+            "title": "Cambiar cuenta",
+            "intro": "El siguiente turno usa la cuenta elegida y sigue la misma conversación.",
+            "current": "En uso",
+            "cooling": "En su límite hasta {at}",
+            "loadFailed": "Polaris no pudo listar las cuentas. Inténtalo de nuevo.",
+            "cancel": "Cancelar",
+            "errors": {
+                "unknown": "Esa cuenta no puede iniciar esta sesión.",
+                "busy": "Responde antes a la pregunta del agente.",
+                "machine": "Esta sesión entra con su máquina. Inicia otra para usar una cuenta guardada.",
+                "raced": "La sesión cambió de cuenta. Revísala e inténtalo de nuevo.",
+                "failed": "Polaris no pudo cambiar la cuenta. Inténtalo de nuevo."
+            }
+        },
+        "share": "Compartir sesión",
         "events": {
             "sessionStart": "Iniciada",
             "prompt": "Pregunta",
@@ -242,47 +312,411 @@
             "subagentEnd": "Subagente terminado",
             "compact": "Compactando su contexto",
             "turnEnd": "Terminó un turno",
+            "turnFailed": "Paró por un error",
+            "onAccount": "{detail} - con {account}",
+            "sessionClear": "Empezó de nuevo",
             "sessionEnd": "Terminó",
+            "endReason": {
+                "prompt_input_exit": "Cerrado desde su prompt",
+                "logout": "Sin sesión",
+                "other": "El agente salió"
+            },
             "error": "Error"
         },
         "detach": "Soltar",
         "attach": "Tomar el terminal",
         "look": "Ver su pantalla",
         "interrupt": "Interrumpir",
-        "gettingReady": "Preparando la máquina.",
-        "installsOnce": "Las instalaciones se hacen una vez. Esta máquina conserva su carpeta personal, así que tu próxima sesión se las salta y arranca en segundos.",
+        "resume": "Reanudar",
         "terminal": "El terminal del agente",
-        "signInHere": "Si el agente te pide iniciar sesión, hazlo aquí. Esta máquina conserva su carpeta personal entre sesiones, así que solo lo pide una vez.",
         "screen": "Lo que muestra el terminal del agente",
-        "screenEmpty": "Aún no muestra nada.",
         "conversation": "Conversación",
-        "nothingSaid": "Aún no se ha dicho nada. Lo que envíes abajo va directo al agente.",
         "you": "Tú",
         "activity": "Actividad",
         "noEvents": "El agente aún no ha informado de nada. Informa a través de sus propios hooks, que actúan una vez que ha arrancado.",
         "ended": "Esta sesión ha terminado. Su rama, {branch}, sigue ahí.",
-        "answerHere": "Te está esperando. Respóndele aquí.",
-        "sendNext": "Envíale lo siguiente.",
-        "send": "Enviar"
+        "send": "Enviar",
+        "work": {
+            "kept": "No se subió: trabajo guardado",
+            "reasons": {
+                "rejected": "GitHub rechazó la subida; suele ser que la rama avanzó o está protegida.",
+                "policy": "El repositorio no deja a los agentes subir esta rama.",
+                "auth": "Polaris no pudo acceder al repositorio en GitHub. Revisa la conexión en ajustes de Agentes.",
+                "unreachable": "Polaris no alcanzó la máquina de la sesión.",
+                "other": "La subida no salió bien."
+            },
+            "retryFailed": "Sigue sin subirse. El trabajo se guarda."
+        },
+        "views": {
+            "label": "Qué mostrar",
+            "session": "Sesión",
+            "changes": "Cambios"
+        },
+        "changes": {
+            "summary": "{count, plural, one {# archivo cambiado} other {# archivos cambiados}}",
+            "refresh": "Actualizar",
+            "empty": "Aún no hay cambios",
+            "emptyMore": "Nada difiere de donde empezó la rama.",
+            "pick": "Elige un archivo para ver su diff.",
+            "more": "Ver más archivos",
+            "binary": "Archivo binario, así que no hay diff que mostrar.",
+            "binaryCount": "binario",
+            "large": "Este diff es demasiado grande para mostrarlo aquí. Abre la pull request en GitHub para leerlo.",
+            "gone": "Este archivo ya no difiere. Actualiza la lista.",
+            "failed": "No se pudo leer este diff. Inténtalo de nuevo.",
+            "retry": "Reintentar",
+            "diffOf": "Diff de {path}",
+            "unreachable": "Polaris no pudo llegar a la máquina de la sesión. Comprueba que está encendida y actualiza.",
+            "nocheckout": "Falta la copia del repositorio en la máquina de la sesión.",
+            "nobase": "Polaris no encontró dónde empezó esta rama, así que no hay con qué compararla.",
+            "unavailable": {
+                "workspace": "Esta sesión no tiene repositorio, así que no hay cambios que comparar.",
+                "ended": "Esta sesión ha terminado y su máquina ya no existe. Lo que subió está en la rama {branch}.",
+                "starting": "La copia del repositorio aún no está lista. Los cambios aparecen cuando la sesión haya arrancado."
+            },
+            "errors": {
+                "invalid": "No se pudo leer esa petición. Recarga la página."
+            },
+            "justChanged": "Recién cambiado",
+            "accept": "Aceptar",
+            "accepted": "Aceptado",
+            "acceptFile": "Aceptar archivo",
+            "acceptHunk": "Aceptar cambio",
+            "revert": "Revertir",
+            "revertFile": "Revertir archivo",
+            "revertHunk": "Revertir cambio",
+            "hunk": "Cambio {number}",
+            "revertFileTitle": "¿Revertir {path}?",
+            "revertFileDescription": "El archivo vuelve a como estaba al crear la rama. Se pierde lo que escribió el agente.",
+            "revertHunkTitle": "¿Revertir este cambio?",
+            "revertHunkDescription": "Estas líneas de {path} vuelven a como estaban. El resto del archivo se queda.",
+            "revertStale": "El archivo cambió desde que se mostró. Míralo de nuevo y reintenta.",
+            "revertLarge": "Este cambio es muy grande para revertirlo solo. Revierte el archivo entero.",
+            "revertFailed": "No se pudo revertir. Inténtalo de nuevo.",
+            "revertOver": "La sesión terminó, así que ya no se pueden cambiar sus archivos."
+        },
+        "ship": {
+            "open": "Abrir una pull request",
+            "dialogTitle": "Abrir una pull request",
+            "dialogDescription": "Sube {branch} a GitHub y abre una pull request para ella. Lo que aún no esté en un commit se confirma antes.",
+            "title": "Título",
+            "body": "Descripción",
+            "submit": "Abrir pull request",
+            "opening": "Abriendo",
+            "opened": "Pull request #{number} abierta",
+            "existing": "Esta rama ya tenía la pull request #{number}, así que se enlaza esa.",
+            "view": "Pull request #{number}",
+            "states": {
+                "open": "Abierta",
+                "closed": "Cerrada",
+                "merged": "Fusionada"
+            },
+            "refusals": {
+                "workspace": "Solo una sesión sobre un repositorio de GitHub puede abrir una pull request.",
+                "readOnly": "La configuración de este repositorio no deja a los agentes subir esta rama, así que no se puede abrir una pull request desde aquí.",
+                "noAuth": "Polaris no tiene acceso de la GitHub App a este repositorio. Conéctalo en los ajustes de Agentes.",
+                "push": "No se pudo subir la rama.",
+                "noChanges": "No hay nada que proponer: la rama no tiene cambios respecto a su base.",
+                "missing": "La rama no está en GitHub y la máquina de la sesión ya no existe, así que no hay nada que subir.",
+                "github": "GitHub no abrió la pull request. Inténtalo de nuevo en un momento."
+            },
+            "errors": {
+                "invalid": "Ponle un título a la pull request."
+            },
+            "draftTitle": "Cambios de una sesión de agente",
+            "draftAsked": "Lo que se le pidió al agente:",
+            "draftFrom": "Abierta desde la sesión de agente en Polaris: {url}"
+        },
+        "history": {
+            "loadOlder": "Cargar mensajes anteriores",
+            "loadingOlder": "Cargando mensajes anteriores",
+            "olderFailed": "No se cargaron los mensajes anteriores. Vuelve a intentarlo.",
+            "fromTerminal": "Escrito en la terminal",
+            "tool": "Ejecutó {name}",
+            "result": "Resultado",
+            "resultError": "Falló",
+            "emptyResult": "No devolvió nada.",
+            "noResult": "Aún sin resultado.",
+            "markers": {
+                "compacted": "La conversación se compactó para liberar contexto.",
+                "interrupted": "Interrumpido."
+            },
+            "errors": {
+                "invalid": "Esa petición del historial no es válida."
+            }
+        },
+        "permission": {
+            "title": "El agente pide permiso",
+            "allow": "Permitir",
+            "always": "Permitir siempre",
+            "deny": "Denegar",
+            "hint": "\"Siempre\" dura hasta que acabe la sesión. Sin respuesta, el agente vuelve a preguntar en su terminal."
+        },
+        "review": {
+            "start": "Comentar líneas",
+            "stop": "Terminar",
+            "add": "Comentar la línea {line}",
+            "edit": "Editar",
+            "remove": "Quitar comentario",
+            "placeholder": "Qué debería cambiar aquí",
+            "save": "Añadir",
+            "waiting": "{count, plural, one {# comentario} other {# comentarios}} en {files, plural, one {# archivo} other {# archivos}}, sin enviar",
+            "discard": "Descartar",
+            "send": "Enviar al agente",
+            "sent": "Comentarios enviados al agente.",
+            "promptIntro": "Comentarios de revisión sobre tus cambios. Atiende cada uno:",
+            "promptLine": "línea {line}",
+            "promptRemoved": "línea eliminada {line}",
+            "errors": {
+                "invalid": "No se pudieron enviar estos comentarios. Revísalos e inténtalo de nuevo."
+            }
+        },
+        "checks": {
+            "none": "Sin checks",
+            "tally": "{passed} correctos, {failed} fallidos, {pending} en curso",
+            "states": {
+                "passed": "Correcto",
+                "failed": "Fallido",
+                "pending": "En curso"
+            },
+            "sendFailing": "Enviar checks fallidos al agente",
+            "sent": "Checks fallidos enviados al agente.",
+            "noPull": "Esta sesión aún no tiene pull request.",
+            "unreachable": "No se pudo contactar con GitHub para leer los checks.",
+            "noneFailing": "Ningún check está fallando.",
+            "promptIntro": "Estos checks fallaron en la pull request #{number}. Corrige lo que indican:",
+            "promptNoSummary": "El check no dio resumen. Abre su enlace para ver los detalles."
+        },
+        "feedback": {
+            "toggle": "Enviar al agente lo que falla",
+            "hint": "Checks fallidos, comentarios de revisión y conflictos llegan al agente solos, hasta 3 veces por push.",
+            "conflict": "La pull request #{number} tiene conflictos. Haz rebase sobre la rama base, resuélvelos y haz push.",
+            "changesRequested": "@{author} pidió cambios:"
+        },
+        "merge": {
+            "open": "Fusionar",
+            "title": "Fusionar la pull request #{number}",
+            "description": "Todos los checks pasaron. La rama se fusiona con su base en GitHub.",
+            "checksNotGreen": "Algunos checks fallaron o siguen en curso. Fusionar ahora los ignora.",
+            "method": "Tipo de fusión",
+            "methods": {
+                "squash": "Squash y fusionar",
+                "merge": "Commit de fusión",
+                "rebase": "Rebase y fusionar"
+            },
+            "submit": "Fusionar",
+            "merging": "Fusionando...",
+            "done": "Pull request #{number} fusionada.",
+            "githubSaid": "GitHub dijo: {message}",
+            "errors": {
+                "invalid": "No se pudo enviar la fusión. Inténtalo de nuevo.",
+                "notAllowed": "No tienes permiso para fusionar en este repositorio.",
+                "notMergeable": "GitHub aún no puede fusionar esta pull request.",
+                "conflict": "La rama cambió o tiene conflictos con su base. Actualiza e inténtalo de nuevo.",
+                "failed": "GitHub no fusionó la pull request. Inténtalo de nuevo en un momento."
+            }
+        },
+        "switch": {
+            "button": "Cambiar agente",
+            "title": "Cambiar agente",
+            "intro": "La sesión se detiene y su trabajo se guarda en su rama. El agente que elijas sigue allí con la conversación.",
+            "pick": "Agente y modelo",
+            "confirm": "Cambiar",
+            "cancel": "Cancelar",
+            "switching": "Cambiando...",
+            "loadFailed": "No se cargaron tus agentes. Reinténtalo.",
+            "none": "No tienes otro agente con sesión.",
+            "errors": {
+                "invalid": "Elige un agente al que cambiar.",
+                "notRunning": "Una sesión en cola aún no puede cambiar de agente.",
+                "place": "Solo las sesiones en Polaris cambian de agente.",
+                "noRepo": "Un espacio sin repositorio no tiene rama.",
+                "same": "Esta sesión ya usa ese agente y modelo.",
+                "busy": "Responde antes la pregunta del agente.",
+                "kept": "La sesión se detuvo, pero su trabajo no se subió. Súbelo de nuevo desde la sesión y continúa.",
+                "failed": "No se pudo cambiar de agente. Reinténtalo."
+            }
+        },
+        "restore": {
+            "kept": "El trabajo de esta sesión aún no se subió. Súbelo de nuevo desde la sesión y continúa."
+        },
+        "fork": {
+            "hint": "Abre una sesión nueva sobre este trabajo, con la conversación cuando el agente puede llevarla.",
+            "noRepo": "Un espacio de trabajo no tiene rama desde la que bifurcar."
+        },
+        "pr": {
+            "refresh": "Leer de nuevo",
+            "openOnGithub": "Abrir en GitHub",
+            "branches": "{source} en {target}",
+            "states": {
+                "open": "Abierta",
+                "closed": "Cerrada",
+                "merged": "Fusionada",
+                "draft": "Borrador"
+            },
+            "checksTitle": "Checks",
+            "checkStates": {
+                "passed": "Pasó",
+                "failed": "Falló",
+                "pending": "En curso",
+                "skipped": "Omitido",
+                "unknown": "Sin datos"
+            },
+            "review": {
+                "approved": "Aprobada",
+                "changes_requested": "Cambios pedidos",
+                "review_required": "Falta revisión",
+                "none": "Sin revisión"
+            },
+            "reviewStates": {
+                "approved": "aprobó",
+                "changes_requested": "pidió cambios",
+                "commented": "revisó",
+                "dismissed": "revisión descartada"
+            },
+            "activity": "Actividad",
+            "empty": "Aún no hay actividad.",
+            "pushed": "subió {sha}",
+            "commented": "comentó",
+            "onLine": "{path}, línea {line}",
+            "resolved": "Resuelto",
+            "moreReplies": "{count} más en GitHub",
+            "bot": "bot",
+            "commits": "{count} commits",
+            "reply": "Responder",
+            "replyPlaceholder": "Tu respuesta",
+            "commentPlaceholder": "Comenta en la pull request",
+            "comment": "Comentar",
+            "send": "Enviar",
+            "sending": "Enviando...",
+            "you": "Tú",
+            "mergeBlocks": {
+                "notOpen": "Esta pull request no está abierta.",
+                "readOnly": "Los ajustes de este repositorio no dejan a los agentes subir aquí.",
+                "draft": "Es un borrador. Márcala lista para revisión en GitHub antes.",
+                "conflicts": "Tiene conflictos con su rama base. Resuélvelos antes.",
+                "behind": "La rama base exige que esté al día. Actualízala antes.",
+                "protected": "La protección de rama la bloquea: falta una revisión o un check obligatorio."
+            },
+            "errors": {
+                "invalid": "No se pudo enviar. Inténtalo de nuevo.",
+                "unreachable": "No se pudo contactar con GitHub para esta pull request. Inténtalo en un momento."
+            },
+            "replyErrors": {
+                "unknownThread": "Ese hilo ya no está en esta pull request. Léela de nuevo.",
+                "notAllowed": "GitHub no te deja comentar en este repositorio.",
+                "limited": "Se alcanzó el límite de GitHub. Inténtalo en unos minutos.",
+                "failed": "GitHub no publicó el comentario. Inténtalo de nuevo."
+            },
+            "claim": {
+                "open": "Enlazar una pull request existente",
+                "title": "Enlazar una pull request",
+                "description": "Sus checks, revisiones y fusión se ven aquí, y el estado de la sesión la sigue.",
+                "label": "Número o enlace de la pull request",
+                "placeholder": "#123 o un enlace de GitHub",
+                "submit": "Enlazar",
+                "linking": "Enlazando...",
+                "takeover": "Traerla aquí",
+                "done": "Pull request #{number} enlazada.",
+                "refusals": {
+                    "ended": "Esta sesión ha terminado.",
+                    "workspace": "Esta sesión no tiene repositorio.",
+                    "invalid": "Escribe un número de pull request o su enlace de GitHub.",
+                    "otherRepo": "Esa pull request es de otro repositorio.",
+                    "noAuth": "Polaris no tiene acceso de GitHub a este repositorio. Conéctalo en los ajustes de Agentes.",
+                    "missing": "GitHub no tiene esa pull request, o Polaris no puede verla.",
+                    "notOpen": "Esa pull request está fusionada o cerrada. Solo se puede vincular una abierta.",
+                    "taken": "Otra sesión en curso tiene esta pull request. Tráela aquí para vincularla a esta."
+                }
+            }
+        },
+        "reviewer": {
+            "title": "Agente revisor",
+            "hint": "Revisa cada commit nuevo de esta PR en solo lectura, en un contenedor aparte que no puede hacer push.",
+            "tool": "Herramienta",
+            "off": "Sin revisor",
+            "model": "Modelo del revisor",
+            "modelPlaceholder": "Por defecto",
+            "save": "Guardar",
+            "again": "Nueva revisión",
+            "running": "Revisando",
+            "none": "Sin revisión aún. El próximo commit se revisa solo.",
+            "ownerOnly": "Solo el dueño del repositorio cambia su revisor.",
+            "fedBack": "Los cambios pedidos se enviaron a la sesión.",
+            "promptIntro": "El agente revisor pidió cambios en la pull request #{number}:",
+            "states": {
+                "running": "Revisando",
+                "approved": "Aprobada",
+                "changesRequested": "Pide cambios",
+                "failed": "Falló",
+                "cancelled": "Cancelada"
+            },
+            "errors": {
+                "invalid": "Esa configuración del revisor no es válida.",
+                "noRepo": "Esta sesión no tiene repositorio.",
+                "notOwner": "Solo el dueño del repositorio cambia su revisor.",
+                "start_failed": "La revisión no arrancó. Revisa el acceso de la herramienta.",
+                "timed_out": "La revisión tardó demasiado y se paró.",
+                "container_gone": "La revisión se paró antes de acabar.",
+                "no_result": "El revisor terminó sin resultado."
+            },
+            "refused": {
+                "missing_reviewer": "Elige antes una herramienta.",
+                "review_running": "Ya se está revisando este commit.",
+                "terminated": "Esta sesión terminó.",
+                "no_pr": "Esta sesión aún no tiene pull request.",
+                "closed_pr": "La pull request está cerrada.",
+                "merged_pr": "La pull request está fusionada.",
+                "start_failed": "La revisión no arrancó. Revisa el acceso de la herramienta.",
+                "other": "La revisión no pudo arrancar."
+            }
+        },
+        "turns": {
+            "title": "Turnos",
+            "undo": "Anular",
+            "redo": "Rehacer",
+            "refresh": "Actualizar turnos",
+            "undoTo": "Deshacer hasta antes de esto",
+            "undone": "Deshecho",
+            "unnamed": "Mensaje",
+            "empty": "Cada mensaje guarda antes los archivos para poder deshacerlo.",
+            "nothing": "No queda nada a lo que ir.",
+            "stale": "Ese turno ya no está en la sesión. Actualiza y elige otro.",
+            "failed": "No se pudieron mover los archivos. No cambió nada.",
+            "unreachable": "No se pudo contactar con la máquina de la sesión.",
+            "undoTitle": "¿Deshacer archivos?",
+            "undoDescription": "Los archivos vuelven a como estaban antes de tu último mensaje. Lo escrito después se guarda y Rehacer lo recupera hasta tu próximo mensaje.",
+            "undoToDescription": "Los archivos vuelven a como estaban antes de \"{label}\". Rehacer los recupera hasta tu próximo mensaje.",
+            "redoTitle": "¿Rehacer archivos?",
+            "redoDescription": "Los archivos avanzan un turno otra vez y sustituyen lo que hay ahora.",
+            "errors": {
+                "invalid": "La solicitud no es válida."
+            },
+            "unavailable": {
+                "workspace": "La sesión no tiene repositorio: no hay archivos que deshacer.",
+                "ended": "La copia de trabajo de la sesión ya no existe.",
+                "starting": "La sesión aún está arrancando.",
+                "computer": "Actualiza la app de Polaris en ese ordenador para deshacer turnos.",
+                "over": "La sesión terminó y sus archivos se quedan como están."
+            }
+        },
+        "selection": {
+            "picked": "Líneas {range} elegidas",
+            "note": "Qué debería pasar aquí (opcional)",
+            "send": "Enviar al agente",
+            "clear": "Quitar la selección",
+            "pick": "Elegir la línea {line}",
+            "pickHint": "Elige esta línea. Mayús+clic en otra elige las de en medio.",
+            "sent": "Líneas enviadas al agente.",
+            "promptNew": "Sobre estas líneas de {path} ({range}):",
+            "promptOld": "Sobre estas líneas quitadas de {path} ({range} de la versión anterior):"
+        },
+        "previewCommand": {
+            "none": "Este repositorio no tiene comando de vista previa.",
+            "failed": "El comando de vista previa no arrancó. Revísalo en los ajustes del repositorio."
+        }
     },
     "rules": {
-        "noRepos": "Añade antes un repositorio. Las reglas son por repositorio.",
-        "add": "Añadir regla",
-        "none": "Aún no hay reglas, así que estos repositorios solo responden cuando se menciona la app. Una regla es lo que hace que actúe por su cuenta: responder a una issue nueva, revisar una pull request nueva.",
-        "addUsual": "Añadir las reglas habituales a {name}",
-        "unknownRepo": "repositorio desconocido",
-        "remove": "Quitar esta regla",
-        "edit": "Editar regla",
-        "when": "Cuándo",
-        "labels": "Solo estas etiquetas",
-        "labelsHint": "Separadas por comas. Déjalo vacío para cualquier etiqueta.",
-        "branches": "Solo estas ramas base",
-        "branchesHint": "Separadas por comas. Déjalo vacío para cualquier rama.",
-        "instructions": "Instrucciones",
-        "instructionsPlaceholder": "Revisa la corrección y la seguridad. No comentes el formato.",
-        "instructionsHint": "Se dan al agente junto con lo que inició la ejecución. Son tuyas, no del autor de la issue.",
-        "isOn": "Regla activa",
-        "on": "Activa",
         "saving": "Guardando...",
         "save": "Guardar"
     },
@@ -315,7 +749,70 @@
         "hostedFree": "Los runners de GitHub son gratis para este repositorio.",
         "nothing": "Aún no hay nada que pueda ejecutar este repositorio. Resuelve uno de los motivos de abajo."
     },
+    "repoMemory": {
+        "title": "Memoria de tu agente",
+        "hint": "Lo que tu agente aprendió de este repositorio. Te sigue a cualquier máquina y nunca llega a otros repositorios.",
+        "empty": "Aún no recuerda nada.",
+        "summary": "{count} archivos, {size} KB, actualizada {when}",
+        "clear": "Borrar",
+        "confirm": "Borrar memoria",
+        "keep": "Conservar",
+        "clearFailed": "No se pudo borrar la memoria. Inténtalo de nuevo."
+    },
+    "repoSchedules": {
+        "title": "Sesiones programadas",
+        "hint": "Inicia una sesión de Code en este repositorio según un horario. Se ejecuta como tú y espera un hueco libre como cualquier otra.",
+        "empty": "No hay sesiones programadas.",
+        "new": "Programar sesión",
+        "add": "Programar",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "edit": "Editar",
+        "remove": "Quitar",
+        "keep": "Mantener",
+        "confirmRemove": "Quitar horario",
+        "enabled": "Programada",
+        "agent": "Agente",
+        "schedule": "Horario",
+        "prompt": "Prompt",
+        "promptPlaceholder": "Actualiza las dependencias y abre una pull request.",
+        "summary": "{agent}, {when} ({zone})",
+        "next": "Próxima {when}.",
+        "openSession": "Abrir sesión",
+        "status": {
+            "started": "Iniciada",
+            "queued": "En cola",
+            "skipped": "Omitida",
+            "failed": "Fallida"
+        },
+        "errors": {
+            "invalid": "Revisa el horario y la instrucción.",
+            "notFound": "Ese horario ya no existe. Vuelve a abrir el repositorio.",
+            "tooMany": "Un repositorio admite {max} horarios. Quita uno antes.",
+            "saveFailed": "No se pudo guardar el horario. Inténtalo de nuevo."
+        },
+        "newTitle": "Nuevo horario",
+        "editTitle": "Editar horario"
+    },
+    "repoRoles": {
+        "title": "Agentes por rol",
+        "intro": "Con qué trabajan aquí el coordinador, sus agentes y el revisor.",
+        "roles": {
+            "coordinator": "Coordinador",
+            "worker": "Ejecutor",
+            "reviewer": "Revisor"
+        },
+        "agent": "Agente: {role}",
+        "model": "Modelo: {role}",
+        "inherit": "Por defecto ({agent})",
+        "modelPlaceholder": "proveedor/modelo o vacío",
+        "modelInvalid": "Escríbelo como proveedor/modelo."
+    },
     "repoDialog": {
+        "setupPlaceholder": "npm ci",
+        "setup": "Preparación",
+        "setupHint": "Se ejecuta en la copia de cada sesión antes de que arranque el agente, por ejemplo para instalar dependencias. Su salida aparece en la terminal de la sesión.",
+        "setupRequired": "Parar la sesión si falla",
         "change": "Cambiar",
         "privateOff": "Los repositorios privados están desactivados para esta cuenta. Vuelve a activarlos en los ajustes de Agentes, o el agente nunca se ejecutará aquí.",
         "publicOff": "Los repositorios públicos están desactivados para esta cuenta. Vuelve a activarlos en los ajustes de Agentes, o el agente nunca se ejecutará aquí.",
@@ -337,7 +834,16 @@
         },
         "git": "Acceso a Git",
         "shell": "Shell",
-        "publicShell": "Este repositorio es público, así que cualquiera puede abrir una pull request que el agente leerá después. Un shell completo entrega a lo que ejecute las claves del proveedor de su entorno."
+        "publicShell": "Este repositorio es público, así que cualquiera puede abrir una pull request que el agente leerá después. Un shell completo entrega a lo que ejecute las claves del proveedor de su entorno.",
+        "learnings": "Lo que ha aprendido",
+        "learningsHint": "Notas que guardan las ejecuciones y leen al empezar la siguiente. Corrige o borra lo que esté mal.",
+        "learningsPlaceholder": "Nada aún. Aquí se anotan comandos, rarezas y correcciones.",
+        "cues": "Pautas de cada sesión",
+        "cuesPlaceholder": "Ejecuta los tests antes de hacer commit. No edites la carpeta generada.",
+        "cuesHint": "Cada sesión de este repositorio recibe estas instrucciones antes de su primer prompt.",
+        "previewCommand": "Comando de preview",
+        "previewCommandPlaceholder": "npm run dev",
+        "previewCommandHint": "Arranca el servidor de desarrollo desde la vista previa de una sesión, en su copia. Vacío para arrancarlo tú."
     },
     "settingsFields": {
         "on": "Sí",
@@ -356,6 +862,14 @@
         "state": "Estado",
         "openJob": "Abrir el trabajo que lo ejecutó",
         "stop": "Detener ejecución",
+        "paused": {
+            "title": "Ejecuciones automáticas en pausa",
+            "manual": "PRs, issues, menciones y automatizaciones no inician nada hasta reanudar. Las que lances aquí sí corren.",
+            "credits": "Tu proveedor se quedó sin crédito y Polaris las pausó. Añade crédito o cambia de proveedor y reanuda.",
+            "resume": "Reanudar",
+            "pause": "Pausar automáticas",
+            "pauseHint": "Evita que PRs, issues, menciones y automatizaciones inicien ejecuciones"
+        },
         "gate": {
             "verify": "Verificación",
             "review": "Revisión, pruebas y docs"
@@ -372,18 +886,81 @@
         "allHaveOwn": "Todas las cuentas en las que tienes repositorios ya tienen sus propios ajustes.",
         "pickAccount": "Elige una cuenta"
     },
+    "orchestration": {
+        "newRun": "Nueva ejecución",
+        "needsYou": "Te necesita",
+        "nothingNeeded": "Nada espera por ti.",
+        "sessionWaiting": "Sesión esperando una respuesta",
+        "open": "Abrir",
+        "runs": "Ejecuciones",
+        "none": "Aún no hay ejecuciones",
+        "noneHint": "Una ejecución divide un objetivo en tareas, cada una en su propia sesión de agente, que arrancan en orden según terminan las anteriores.",
+        "gateDefault": "Aprueba esta tarea para iniciarla.",
+        "approve": "Aprobar",
+        "reject": "Rechazar",
+        "answerPlaceholder": "Tu respuesta",
+        "send": "Enviar",
+        "compareReady": "{count} versiones de {title} listas para comparar",
+        "compare": "Comparar",
+        "coordinator": "Coordinador",
+        "addTask": "Nueva tarea",
+        "cancelRun": "Cancelar ejecución",
+        "planning": "El coordinador está planificando las tareas.",
+        "noTasks": "Aún no hay tareas. Añade una para empezar.",
+        "cancelTitle": "¿Cancelar esta ejecución?",
+        "cancelBody": "Sus sesiones activas se detienen y no arranca nada más. Las ramas ya subidas se quedan.",
+        "kept": "Elegida",
+        "after": "Después de {tasks}",
+        "openSession": "Abrir sesión",
+        "compareTitle": "Comparar: {title}",
+        "back": "Volver a ejecuciones",
+        "keep": "Quedarme con esta",
+        "noChanges": "Aún no hay sesión, así que no hay nada que comparar.",
+        "status": {
+            "pending": "Esperando tareas previas",
+            "ready": "Lista",
+            "dispatched": "En curso",
+            "blocked": "Bloqueada",
+            "completed": "Hecha",
+            "failed": "Falló",
+            "gate": "Esperando aprobación",
+            "queued": "Esperando un hueco libre"
+        },
+        "runStatus": {
+            "active": "Activa",
+            "completed": "Hecha",
+            "cancelled": "Cancelada"
+        },
+        "form": {
+            "objective": "Objetivo",
+            "objectivePlaceholder": "Qué hay que conseguir, en una o dos frases",
+            "coordinator": "Planificar con un coordinador",
+            "coordinatorHint": "Un agente divide el objetivo en tareas. Desactivado: las añades tú.",
+            "start": "Iniciar ejecución",
+            "taskTitle": "Tarea",
+            "spec": "Instrucciones",
+            "agents": "Agentes",
+            "agentsHint": "Elige dos o más para hacer la misma tarea en cada uno y quedarte con la mejor.",
+            "gate": "Pregunta de aprobación",
+            "gatePlaceholder": "Opcional: preguntar antes de que empiece",
+            "add": "Nueva tarea",
+            "addCompare": "Añadir y comparar"
+        },
+        "errors": {
+            "invalid": "Algo del formulario no es válido. Revísalo e inténtalo de nuevo.",
+            "gone": "Esa ejecución no es tuya o ya no existe."
+        }
+    },
     "pages": {
+        "orchestrationTitle": "Orquestación",
+        "orchestration": "Reparte un objetivo entre varios agentes, aprueba lo que haga falta y quédate con la mejor versión.",
+        "compare": "Lo que cambió cada agente para la misma tarea. Quédate con una; las demás se detienen.",
         "repos": "En qué repositorios trabaja el agente y dónde ocurren las ejecuciones de cada uno. Polaris recomienda la opción más barata que encaje; la elección es tuya.",
         "runsTitle": "Ejecuciones",
         "runs": "Cada vez que se ejecutó un agente, qué lo inició y cómo terminó.",
-        "sessionsTitle": "Sesiones",
         "sessions": "Agentes en marcha ahora mismo, cada uno en su propia rama. Mira uno, respóndele o envíale lo siguiente.",
         "settingsTitle": "Ajustes",
-        "settings": "Lo que heredan tus repositorios. Defínelo una vez aquí, acótalo por cuenta y sobrescríbelo en los repositorios que necesiten algo distinto.",
-        "automationsTitle": "Automatizaciones",
-        "automations": "Lo que inicia una ejecución, además de que alguien mencione la app. Un repositorio sin reglas sigue respondiendo a una mención.",
-        "sessionOn": "{repo} en {branch}",
-        "sessionWorkspace": "Un espacio de trabajo propio, sin nada descargado"
+        "settings": "Lo que heredan tus repositorios. Defínelo una vez aquí, acótalo por cuenta y sobrescríbelo en los repositorios que necesiten algo distinto."
     },
     "setup": {
         "description": "Tres cosas tienen que cumplirse para que un agente pueda ejecutarse. Aquí están.",
@@ -423,9 +1000,144 @@
         "enigmaHint": "Instala tus políticas, convenciones y guardarraíles en cada agente antes de que empiece.",
         "inherit": "Heredar",
         "howMuch": "Cuánto de él",
+        "subagents": "Modelos de subagentes",
+        "subagentsHint": "Por tarea manda las búsquedas a un modelo rápido y deja planificar a uno potente.",
+        "subagentsTask": "Por tarea",
+        "subagentsOne": "Un modelo",
+        "subagentModel": "Modelo de todos los subagentes",
+        "subagentModelHint": "Un nombre de modelo. Vacío es por tarea.",
         "noPools": "Aún no tienes grupos. Crea uno en Apps > Runners.",
         "fallback": "Si ese proveedor se niega",
         "fallbackHint": "Se prueban en orden cuando una ejecución se rechaza por el límite de la cuenta, un saldo vacío, una clave rechazada o una ventana en la que no cabía. Arrastra para reordenar.",
         "saved": "Guardado"
+    },
+    "issueSessions": {
+        "noAgent": "No hay ningún agente con sesión iniciada en Polaris, así que no se pudo abrir una sesión.",
+        "refused": "No se pudo abrir una sesión ahora: el propietario está en su límite de sesiones o de uso.",
+        "failed": "Se creó una sesión para esto pero no arrancó. Se puede reintentar desde Polaris.",
+        "started": "Una sesión está trabajando en esto. Síguela o dirígela aquí: {url}\n\nRama: `{branch}`",
+        "pullOpened": "La sesión abrió la pull request #{number}: {url}"
+    },
+    "review": {
+        "title": "Revisiones automáticas",
+        "intro": "Qué pull requests se revisan sin que nadie lo pida. Pedir una revisión por nombre o mencionar la app siempre funciona.",
+        "none": "ninguno",
+        "override": "Fijar aquí",
+        "useInherited": "Heredar",
+        "drafts": "Borradores",
+        "draftsHint": "Desactivado espera a que el borrador se marque listo y entonces lo revisa.",
+        "incremental": "Nuevos push",
+        "incrementalHint": "Volver a revisar cuando se suben commits a una pull request ya revisada.",
+        "pauseAfter": "Pausar tras",
+        "pauseAfterHint": "Deja de revisar nuevos push de una pull request tras este número. 0 no para nunca. Pedirlo sigue funcionando.",
+        "source": "Ajustes desde",
+        "sources": {
+            "saved": "Polaris",
+            "repo": "Archivo del repo",
+            "branch": "Archivo de la PR"
+        },
+        "sourceNotes": {
+            "saved": "Lo guardado aquí, en Polaris.",
+            "repo": "{path} en la rama por defecto manda en lo que fija. Sin el archivo, se aplica lo guardado aquí.",
+            "branch": "{path} en la rama de la pull request manda en lo que fija, así que un cambio en él se aplica a esa pull request."
+        },
+        "baseBranches": "Ramas destino",
+        "baseBranchesHint": "Solo pull requests hacia estas. * dentro de un nombre, ** cruzando barras. Vacío es cualquier rama.",
+        "baseBranchesPlaceholder": "main, release/*",
+        "labels": "Etiquetas",
+        "labelsHint": "Necesita una de estas etiquetas. Con ! delante, se omiten las que la tengan. Vacío no filtra.",
+        "labelsPlaceholder": "needs-review, !skip-review",
+        "ignoreTitleKeywords": "Omitir títulos con",
+        "ignoreTitleKeywordsHint": "Sin distinguir mayúsculas. Se omite la pull request cuyo título contenga una.",
+        "ignoreTitleKeywordsPlaceholder": "WIP, no fusionar",
+        "ignoreAuthors": "Omitir autores",
+        "ignoreAuthorsHint": "Usuarios de GitHub, normalmente bots, cuyas pull requests nunca se revisan solas.",
+        "ignoreAuthorsPlaceholder": "dependabot[bot]",
+        "askingTitle": "Quién pide",
+        "askingIntro": "Menciones y respuestas siempre llegan a la app salvo que esto diga otra cosa.",
+        "mentionsFromAnyone": "Cualquiera en repos públicos",
+        "mentionsFromAnyoneHint": "Desactivado responde solo a quien puede escribir en el repositorio, para que un desconocido no gaste tus créditos.",
+        "autoReply": "Respuestas en sus hilos",
+        "autoReplyHint": "Contesta a una respuesta a uno de sus comentarios de revisión sin que la nombren.",
+        "mentionsPerHour": "Menciones por hora",
+        "mentionsPerHourHint": "Máximo de menciones que un repositorio responde en una hora. 0 es sin límite.",
+        "ignoreMentionsFrom": "No responder",
+        "ignoreMentionsFromHint": "Usuarios de GitHub cuyas menciones se ignoran.",
+        "ignoreMentionsFromPlaceholder": "some-bot[bot]"
+    },
+    "reviewOutput": {
+        "title": "Qué dice la revisión",
+        "intro": "Todo empieza apagado: la revisión sale como siempre hasta que actives algo.",
+        "profile": "Perfil",
+        "profiles": {
+            "default": "Equilibrado",
+            "chill": "Solo lo importante",
+            "assertive": "Exhaustivo"
+        },
+        "profileNotes": {
+            "default": "El agente decide qué merece un comentario.",
+            "chill": "Errores, seguridad y fallos. Sin estilo ni gustos.",
+            "assertive": "Todo lo que valga la pena, detalles incluidos."
+        },
+        "bools": {
+            "describePr": "Escribir descripción",
+            "walkthrough": "Recorrido",
+            "collapseWalkthrough": "Plegar recorrido",
+            "changedFiles": "Tabla de archivos",
+            "sequenceDiagrams": "Diagramas de secuencia",
+            "effortEstimate": "Esfuerzo",
+            "linkedIssues": "Revisar issues",
+            "suggestLabels": "Sugerir etiquetas",
+            "applyLabels": "Poner etiquetas",
+            "suggestReviewers": "Sugerir revisores",
+            "scanners": "Escáneres",
+            "webSearch": "Buscar en la web"
+        },
+        "tone": "Tono",
+        "toneHint": "Cómo redactarla: idioma, longitud, voz.",
+        "tonePlaceholder": "Responde en inglés, breve.",
+        "checksTitle": "Checks previos",
+        "checksIntro": "Un aviso es una nota. Un error pide cambios.",
+        "checks": {
+            "titleCheck": "Título",
+            "descriptionCheck": "Descripción",
+            "issueCheck": "Issue enlazada",
+            "docstringCheck": "Docstrings"
+        },
+        "levels": {
+            "off": "No",
+            "warning": "Aviso",
+            "error": "Error"
+        },
+        "docstringThreshold": "% de docstrings",
+        "docstringThresholdHint": "Parte de funciones públicas nuevas que la necesitan.",
+        "customChecks": "Tus checks",
+        "customChecksHint": "Un nombre y qué significa pasarlo, en palabras.",
+        "checkName": "Nombre",
+        "pathFilters": "Excluir",
+        "pathFiltersHint": "Archivos que la revisión salta, como globs.",
+        "pathInstructions": "Por ruta",
+        "pathInstructionsHint": "Instrucciones extra para archivos que casan con un glob.",
+        "path": "Glob",
+        "recipes": "Recetas",
+        "recipesHint": "Trabajos con nombre que quien puede mencionar la app pide por su nombre.",
+        "recipeName": "Nombre",
+        "instructions": "Instrucciones",
+        "add": "Añadir",
+        "removeEntry": "Quitar {name}",
+        "incomplete": "Rellena ambos campos para guardarla.",
+        "count": "{count, plural, one {# entrada} other {# entradas}}",
+        "knowledgeTitle": "Qué sabe el agente",
+        "knowledgeIntro": "Vale para toda ejecución en el repo, no solo revisiones.",
+        "guidelineFiles": "Archivos de guía",
+        "guidelineFilesHint": "Normas de la casa que lee primero, como globs.",
+        "linkedRepos": "Repos enlazados",
+        "linkedReposHint": "Otros repos de la misma cuenta que puede leer como contexto. Nunca los escribe."
+    },
+    "environments": {
+        "errors": {
+            "notYours": "Ese entorno no es uno que puedas usar. Elige otro, o ninguno.",
+            "containerOnly": "Los entornos solo se aplican a sesiones en los contenedores de Polaris. No elijas entorno para una sesión en un servidor o un equipo."
+        }
     }
 }

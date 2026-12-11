@@ -15,7 +15,7 @@
  *   and the grid says so rather than offering an edit it cannot aim.
  * - **Every key column is required.** A partial key is a WHERE that matches a
  *   group, which is the same failure wearing a different hat.
- * - **Names are checked against the catalogue, values are bound.** A column name
+ * - **Names are checked against the catalog, values are bound.** A column name
  *   is compared to the ones the driver just read and then quoted; a value never
  *   touches the statement text. Neither half is optional: quoting a name that was
  *   never checked still lets somebody address a column they were not shown.

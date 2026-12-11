@@ -1,0 +1,304 @@
+:root {
+    --background: 225 12% 5%;
+    --foreground: 220 14% 94%;
+    --card: 225 12% 8%;
+    --muted: 225 10% 13%;
+    --muted-foreground: 220 9% 62%;
+    --border: 225 10% 16%;
+    --primary: 258 82% 62%;
+    --primary-foreground: 0 0% 100%;
+    --danger: 0 72% 58%;
+    --radius: 0.5rem;
+    --font-sans: system-ui, sans-serif;
+    color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+/* Part of the page around it: the same background, no edge, no scrollbar of its own. */
+html,
+body {
+    margin: 0;
+    overflow: hidden;
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font: 14px/1.4 var(--font-sans);
+}
+
+main {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0;
+    min-width: 0;
+}
+
+.screen {
+    width: 100%;
+    max-width: 480px;
+    aspect-ratio: 480 / 272;
+    border-radius: var(--radius);
+    border: 1px solid hsl(var(--border));
+    background: #050608;
+    color: #f2f4f8;
+    padding: 12px;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    gap: 10px;
+    overflow: hidden;
+    transition: opacity 120ms ease;
+}
+
+.screen .bar {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.screen .fill {
+    border-radius: 4px;
+    background: hsl(var(--primary));
+}
+
+.screen .name,
+.screen .note {
+    font-size: 11px;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.screen .note {
+    align-self: center;
+    white-space: normal;
+    opacity: 0.8;
+}
+
+.caption {
+    margin: 0;
+    font-size: 12px;
+    color: hsl(var(--muted-foreground));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.driver {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    max-width: 480px;
+    padding: 8px 12px;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+}
+
+.driver-line {
+    min-width: 0;
+    color: hsl(var(--muted-foreground));
+    overflow-wrap: anywhere;
+}
+
+.driver-failure {
+    font-size: 12px;
+    color: hsl(var(--danger));
+}
+
+/* Which programs each category and knob takes: chips dragged onto zones, or selected and put with a button. */
+.programs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    max-width: 720px;
+}
+
+.programs-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.programs .caption {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.programs-notice {
+    margin: 0;
+    font-size: 12px;
+    color: hsl(var(--danger));
+}
+
+.program-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.programs-running {
+    max-height: 132px;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px dashed hsl(var(--border));
+    border-radius: var(--radius);
+}
+
+.program {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background: hsl(var(--card));
+}
+
+.program button {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.program-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 220px;
+    padding: 3px 8px 3px 4px;
+    border-radius: var(--radius);
+}
+
+.program-chip[aria-pressed="true"] {
+    outline: 2px solid hsl(var(--primary));
+}
+
+.program-chip:focus-visible,
+.program-remove:focus-visible,
+.zone-put:focus-visible {
+    outline: 2px solid hsl(var(--primary));
+    outline-offset: 1px;
+}
+
+.program-badge {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: hsl(var(--muted));
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.program-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.program-sound {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: hsl(var(--muted));
+}
+
+.program-sound.program-playing {
+    background: hsl(var(--primary));
+}
+
+.program-remove {
+    flex: none;
+    padding: 2px 8px;
+    color: hsl(var(--muted-foreground));
+}
+
+.program-excluded .program-name {
+    text-decoration: line-through;
+    color: hsl(var(--muted-foreground));
+}
+
+.zones {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 8px;
+    min-width: 0;
+}
+
+.zone {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+}
+
+.zone-over {
+    border-color: hsl(var(--primary));
+    background: hsl(var(--muted));
+}
+
+.zone-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.zone-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.zone-put {
+    flex: none;
+    padding: 2px 8px;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.zone-put:disabled {
+    color: hsl(var(--muted-foreground));
+    cursor: default;
+}

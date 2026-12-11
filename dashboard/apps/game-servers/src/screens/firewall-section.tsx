@@ -19,7 +19,7 @@ import { playerAccessAction } from "./installed/minecraft-actions";
 
 export interface GamesFirewallSectionProps {
     readonly installedAppId: string;
-    /** Which game it plays, or null for one no game in the catalogue claims. */
+    /** Which game it plays, or null for one no game in the catalog claims. */
     readonly game: string | null;
     /** Minecraft's player list, read on the server so it paints with the page. */
     readonly access: PlayerAccessView | null;
@@ -34,7 +34,7 @@ export function GamesFirewallSection({ installedAppId, game, access }: GamesFire
             <p className="rounded-md border border-border px-4 py-3 text-sm text-muted-foreground">
                 {t("firewall.fivem")}{" "}
                 <Link
-                    href={`/apps/installed/${installedAppId}/security`}
+                    href={`/game-servers/${installedAppId}/security`}
                     className="text-primary hover:underline"
                 >
                     {t("firewall.openWhoMayJoin")}
@@ -48,7 +48,7 @@ export function GamesFirewallSection({ installedAppId, game, access }: GamesFire
             <p className="rounded-md border border-border px-4 py-3 text-sm text-muted-foreground">
                 {t("firewall.ark")}{" "}
                 <Link
-                    href={`/apps/installed/${installedAppId}/security`}
+                    href={`/game-servers/${installedAppId}/security`}
                     className="text-primary hover:underline"
                 >
                     {t("firewall.openWhoMayJoin")}

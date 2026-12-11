@@ -51,7 +51,8 @@ function readPackages() {
 
 /**
  * Group the packages into waves: everything in a wave can build at the same time,
- * and every wave depends only on the ones before it.
+ * and every wave depends only on the ones before it. Used to reject a cycle up
+ * front and to size the concurrency limit; the build itself is scheduled per package.
  */
 function planWaves(packages) {
     const remaining = new Map(packages.map((p) => [p.name, p]));
@@ -108,25 +109,58 @@ function build(name) {
 }
 
 const started = Date.now();
-const waves = planWaves(readPackages());
+const packages = readPackages();
+const waves = planWaves(packages);
+// As many builds at once as the widest wave, which is what the old wave-by-wave
+// loop peaked at: scheduling per package must not raise the process count (and so
+// peak memory, BUG-0308) on the runner.
+const limit = Math.max(...waves.map((w) => w.length));
+log(`${packages.length} packages, at most ${limit} at once`);
+
+// Each package starts the moment its own dependencies are built, not when the
+// whole previous wave is: @polaris/db (prisma generate + tsc) used to hold every
+// second-wave package back although only @polaris/auth needs it.
+const names = new Set(packages.map((p) => p.name));
+const pending = new Map(
+    packages.map((p) => [p.name, p.needs.filter((need) => names.has(need))])
+);
+const done = new Set();
+let running = 0;
 let broke = false;
 
-for (const [index, wave] of waves.entries()) {
-    log(`wave ${index + 1}/${waves.length}: ${wave.join(", ")}`);
-    const results = await Promise.all(wave.map(build));
-    const failed = results.filter((r) => !r.ok);
-    if (failed.length > 0) {
-        for (const failure of failed) {
-            process.stderr.write(`\n[build-packages] ${failure.name} failed\n${failure.output}\n`);
+await new Promise((finish) => {
+    const pump = () => {
+        if (broke) return running === 0 && finish();
+        for (const [name, needs] of pending) {
+            if (running >= limit) break;
+            if (!needs.every((need) => done.has(need))) continue;
+            pending.delete(name);
+            running += 1;
+            build(name).then((result) => {
+                running -= 1;
+                if (result.ok) {
+                    done.add(result.name);
+                    log(`${result.name} ${result.seconds}s`);
+                } else {
+                    process.stderr.write(
+                        `
+[build-packages] ${result.name} failed
+${result.output}
+`
+                    );
+                    // Not process.exit: stderr is a pipe under CI and under `npm run`, so
+                    // those writes are asynchronous and exiting discards whatever is still
+                    // queued - which is exactly the long compiler dump they were buffered
+                    // to keep intact. Builds already running are let finish.
+                    process.exitCode = 1;
+                    broke = true;
+                }
+                pump();
+            });
         }
-        // Not process.exit: stderr is a pipe under CI and under `npm run`, so those
-        // writes are asynchronous and exiting discards whatever is still queued -
-        // which is exactly the long compiler dump they were buffered to keep intact.
-        process.exitCode = 1;
-        broke = true;
-        break;
-    }
-    log(results.map((r) => `${r.name} ${r.seconds}s`).join(", "));
-}
+        if (running === 0 && (broke || pending.size === 0)) finish();
+    };
+    pump();
+});
 
 if (!broke) log(`done in ${((Date.now() - started) / 1000).toFixed(1)}s`);

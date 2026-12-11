@@ -13,6 +13,7 @@
  * replace the whole screen over one refused write (see run-action).
  */
 
+import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import * as access from "@/lib/tasks/access";
@@ -25,10 +26,14 @@ import { refusalText } from "@/lib/tasks/refusal";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { prisma } from "@polaris/db";
+import { isUuid } from "@/lib/uuid";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import { requirePermission, requireUser, sessionCan } from "@/lib/session";
 import { agentOptionsFor, type AgentOption } from "@/lib/agents/agent-readiness";
-import { startSessionAction } from "@/app/(app)/apps/agents/sessions/actions";
+import { codeSourcesFor, type CodeSource } from "@/lib/polar/agents/code-sources";
+import { resolvedStart } from "@/lib/polar/agents/resolve-start";
+import * as repoOptions from "@/lib/agents/repo-options";
+import { startSessionAction } from "@/components/agents/sessions/actions";
 import * as tasks from "@/lib/tasks/task-service";
 import * as views from "@/lib/tasks/view-service";
 import * as forms from "@/lib/tasks/form-service";
@@ -39,6 +44,7 @@ import * as commits from "@/lib/tasks/commit-service";
 import * as files from "@/lib/tasks/attachment-service";
 import * as planning from "@/lib/tasks/planning-service";
 import * as details from "@/lib/tasks/task-detail-service";
+import * as polarComment from "@/lib/tasks/polar-comment";
 import * as automations from "@/lib/tasks/automation-service";
 
 const TASKS_PATH = "/tasks";
@@ -242,92 +248,60 @@ export async function deleteSpaceAction(spaceId: string): Promise<{ error?: stri
 }
 
 /**
- * Who is on a space, for the dialog that opens on a right-click.
+ * What the access dialog says around the share dialog for one space or folder:
+ * its current name, the path to it and - for a folder - the grants made further up that already reach it.
  *
- * The settings screen reads this on the server, where it is already holding the
- * space. The dialog cannot: it is opened from a tree that has only a name and an
- * id, and it opens for whichever row was clicked.
- *
- * Reading it is `guest`, the same as the folder one: seeing who else is here is
- * part of being here, and hiding the list from the people in it only means they
- * ask in chat instead. Changing it still takes `admin`.
+ * Who it is handed to is read and written by the share dialog itself
+ * (`app/(app)/access-actions.ts`, subject `task.space` / `task.folder`), which
+ * is the one place Tasks keeps that. Reading this is `guest`: seeing who else is
+ * here is part of being here.
  */
-export async function listSpaceMembersAction(spaceId: string): Promise<{
-    space?: { id: string; name: string };
-    members?: spaces.SpaceMemberView[];
-    canManage?: boolean;
+export async function accessDetailAction(
+    kind: "space" | "folder",
+    id: string
+): Promise<{
+    name?: string;
+    path?: string;
+    inherited?: spaces.InheritedGrantView[];
     error?: string;
 }> {
     const caller = await actor("tasks.read");
     try {
-        const role = await access.requireSpace(caller, spaceId, "guest");
-        const [space, members] = await Promise.all([
-            spaces.getSpace(spaceId),
-            spaces.listSpaceMembers(spaceId, caller)
+        if (kind === "space") {
+            await access.requireSpace(caller, String(id), "guest");
+            const space = await spaces.getSpace(String(id));
+            if (!space) return { error: await errorText("errors.spaceGone") };
+            return {
+                name: space.name,
+                path: "",
+                inherited: []
+            };
+        }
+        const { spaceId } = await access.requireFolder(caller, String(id), "guest");
+        const [folder, space] = await Promise.all([
+            spaces.getFolder(String(id)),
+            spaces.getSpace(spaceId)
         ]);
-        const canManage = role === "owner" || role === "admin";
-        return space ? { space, members, canManage } : { error: await errorText("errors.spaceGone") };
+        if (!folder) return { error: await errorText("errors.folderGone") };
+        const inherited = await spaces.inheritedFolderGrants(folder, space?.name ?? "");
+        return {
+            name: folder.name,
+            path: folder.path.map((entry) => entry.name).join(" / "),
+            inherited
+        };
     } catch (caught) {
         return failure(caught, "errors.readAccess");
-    }
-}
-
-export async function addSpaceMemberAction(
-    spaceId: string,
-    identifier: string,
-    role: core.SpaceRole
-): Promise<{ error?: string }> {
-    const caller = await actor();
-    if (!(core.SPACE_ROLES as readonly string[]).includes(role)) return { error: await errorText("errors.pickRole") };
-    try {
-        await access.requireSpace(caller, spaceId, "admin");
-        await spaces.addSpaceMember(spaceId, identifier, role);
-        refresh(caller, spaceId);
-        return {};
-    } catch (caught) {
-        return failure(caught, "errors.addPerson");
-    }
-}
-
-export async function setSpaceMemberRoleAction(
-    spaceId: string,
-    userId: string,
-    role: core.SpaceRole
-): Promise<{ error?: string }> {
-    const caller = await actor();
-    if (!(core.SPACE_ROLES as readonly string[]).includes(role)) return { error: await errorText("errors.pickRole") };
-    try {
-        await access.requireSpace(caller, spaceId, "admin");
-        await spaces.setSpaceMemberRole(spaceId, userId, role);
-        refresh(caller, spaceId);
-        return {};
-    } catch (caught) {
-        return failure(caught, "errors.changeRole");
-    }
-}
-
-export async function removeSpaceMemberAction(
-    spaceId: string,
-    userId: string
-): Promise<{ error?: string }> {
-    const caller = await actor();
-    try {
-        await access.requireSpace(caller, spaceId, "admin");
-        await spaces.removeSpaceMember(spaceId, userId);
-        refresh(caller, spaceId);
-        return {};
-    } catch (caught) {
-        return failure(caught, "errors.removePerson");
     }
 }
 
 export async function createFolderAction(input: unknown): Promise<{ id?: string; error?: string }> {
     const caller = await actor();
     const parsed = core.folderSchema.safeParse(input);
-    if (!parsed.success) return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
+    if (!parsed.success)
+        return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
     try {
         // A subfolder is authorized against the folder it goes into, so somebody
-        // invited to one client can organise inside it without holding the space.
+        // invited to one client can organize inside it without holding the space.
         if (parsed.data.parentId)
             await access.requireFolder(caller, parsed.data.parentId, "member");
         else await access.requireSpace(caller, parsed.data.spaceId, "member");
@@ -345,7 +319,8 @@ export async function renameFolderAction(
 ): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.containerName.safeParse(name);
-    if (!parsed.success) return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
+    if (!parsed.success)
+        return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
     try {
         const { spaceId } = await access.requireFolder(caller, folderId, "member");
         await spaces.renameFolder(folderId, parsed.data);
@@ -410,85 +385,6 @@ export async function moveListAction(listId: string, move: unknown): Promise<{ e
     }
 }
 
-// ---------------------------------------------------------------------------
-// Folder members
-// ---------------------------------------------------------------------------
-
-export async function listFolderMembersAction(folderId: string): Promise<{
-    folder?: spaces.FolderDetail;
-    members?: spaces.FolderMemberView[];
-    canManage?: boolean;
-    error?: string;
-}> {
-    const caller = await actor("tasks.read");
-    try {
-        const { role } = await access.requireFolder(caller, folderId, "guest");
-        const [folder, members] = await Promise.all([
-            spaces.getFolder(folderId),
-            spaces.listFolderMembers(folderId, caller)
-        ]);
-        const canManage = role === "owner" || role === "admin";
-        return folder ? { folder, members, canManage } : { error: await errorText("errors.folderGone") };
-    } catch (caught) {
-        return failure(caught, "errors.readAccess");
-    }
-}
-
-export async function addFolderMemberAction(
-    folderId: string,
-    identifier: string,
-    role: core.SpaceRole
-): Promise<{ error?: string }> {
-    const caller = await actor();
-    if (!(core.SPACE_ROLES as readonly string[]).includes(role)) return { error: await errorText("errors.pickRole") };
-    try {
-        const { spaceId } = await access.requireFolder(caller, folderId, "admin");
-        await spaces.addFolderMember(folderId, identifier, role);
-        await recordAudit({
-            actorId: caller.id,
-            action: "tasks.folder.invite",
-            targetType: "folder",
-            targetId: folderId
-        });
-        refresh(caller, spaceId);
-        return {};
-    } catch (caught) {
-        return failure(caught, "errors.addPerson");
-    }
-}
-
-export async function setFolderMemberRoleAction(
-    folderId: string,
-    userId: string,
-    role: core.SpaceRole
-): Promise<{ error?: string }> {
-    const caller = await actor();
-    if (!(core.SPACE_ROLES as readonly string[]).includes(role)) return { error: await errorText("errors.pickRole") };
-    try {
-        const { spaceId } = await access.requireFolder(caller, folderId, "admin");
-        await spaces.setFolderMemberRole(folderId, userId, role);
-        refresh(caller, spaceId);
-        return {};
-    } catch (caught) {
-        return failure(caught, "errors.changeRole");
-    }
-}
-
-export async function removeFolderMemberAction(
-    folderId: string,
-    userId: string
-): Promise<{ error?: string }> {
-    const caller = await actor();
-    try {
-        const { spaceId } = await access.requireFolder(caller, folderId, "admin");
-        await spaces.removeFolderMember(folderId, userId);
-        refresh(caller, spaceId);
-        return {};
-    } catch (caught) {
-        return failure(caught, "errors.removePerson");
-    }
-}
-
 /** Who a new space could belong to besides the person making it. Fetched when
  *  the create form opens rather than sent with every page, because most people
  *  are in no organization at all and the form then asks nothing extra. */
@@ -521,132 +417,6 @@ export async function spaceOwnerOptionsAction(): Promise<{
         };
     } catch (caught) {
         return failure(caught, "errors.readOrganizations");
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Team grants
-// ---------------------------------------------------------------------------
-
-/**
- * Hand a whole space to a team, or change the role it carries there.
- *
- * Both ends are checked. Administering the space is what lets somebody give it
- * away, and the team has to belong to the organization that owns the space -
- * otherwise a space admin could grant their work to a team on somebody else's
- * roster, which is an invitation nobody in that organization agreed to.
- */
-export async function grantSpaceTeamAction(
-    spaceId: string,
-    teamId: string,
-    role: core.SpaceRole
-): Promise<{ error?: string }> {
-    const caller = await actor();
-    if (!(core.SPACE_ROLES as readonly string[]).includes(role)) return { error: await errorText("errors.pickRole") };
-    try {
-        await access.requireSpace(caller, spaceId, "admin");
-        const eligible = await orgs.teamsForSpace(spaceId);
-        if (!eligible.some((team) => team.id === teamId)) {
-            return { error: await errorText("errors.teamOutsideOrg") };
-        }
-        await orgs.grantTeamSpace(teamId, spaceId, role);
-        refresh(caller, spaceId);
-        return {};
-    } catch (caught) {
-        return failure(caught, "errors.grantTeam");
-    }
-}
-
-export async function revokeSpaceTeamAction(
-    spaceId: string,
-    teamId: string
-): Promise<{ error?: string }> {
-    const caller = await actor();
-    try {
-        await access.requireSpace(caller, spaceId, "admin");
-        await orgs.revokeTeamSpace(teamId, spaceId);
-        refresh(caller, spaceId);
-        return {};
-    } catch (caught) {
-        return failure(caught, "errors.revokeTeam");
-    }
-}
-
-/** The same for one branch, so a project inside a shared space goes to the team
- *  that works it without opening the rest. */
-export async function grantFolderTeamAction(
-    folderId: string,
-    teamId: string,
-    role: core.SpaceRole
-): Promise<{ error?: string }> {
-    const caller = await actor();
-    if (!(core.SPACE_ROLES as readonly string[]).includes(role)) return { error: await errorText("errors.pickRole") };
-    try {
-        const { spaceId } = await access.requireFolder(caller, folderId, "admin");
-        const eligible = await orgs.teamsForSpace(spaceId);
-        if (!eligible.some((team) => team.id === teamId)) {
-            return { error: await errorText("errors.teamOutsideOrg") };
-        }
-        await orgs.grantTeamFolder(teamId, folderId, role);
-        refresh(caller, spaceId);
-        return {};
-    } catch (caught) {
-        return failure(caught, "errors.grantTeam");
-    }
-}
-
-export async function revokeFolderTeamAction(
-    folderId: string,
-    teamId: string
-): Promise<{ error?: string }> {
-    const caller = await actor();
-    try {
-        const { spaceId } = await access.requireFolder(caller, folderId, "admin");
-        await orgs.revokeTeamFolder(teamId, folderId);
-        refresh(caller, spaceId);
-        return {};
-    } catch (caught) {
-        return failure(caught, "errors.revokeTeam");
-    }
-}
-
-/** Which teams hold this space and which could, so the access panel can be
- *  drawn in one round trip. Empty for a personal space, which is what makes the
- *  panel explain itself rather than show an empty picker. */
-export async function spaceTeamsAction(spaceId: string): Promise<{
-    granted?: { teamId: string; teamName: string; role: core.SpaceRole }[];
-    available?: { id: string; name: string }[];
-    error?: string;
-}> {
-    const caller = await actor("tasks.read");
-    try {
-        await access.requireSpace(caller, spaceId, "guest");
-        const [granted, available] = await Promise.all([
-            orgs.spaceTeamGrants(spaceId),
-            orgs.teamsForSpace(spaceId)
-        ]);
-        return { granted, available };
-    } catch (caught) {
-        return failure(caught, "errors.readTeams");
-    }
-}
-
-/** The same, for one folder's access dialog. */
-export async function folderTeamsAction(folderId: string): Promise<{
-    granted?: { teamId: string; teamName: string; role: core.SpaceRole }[];
-    available?: { id: string; name: string }[];
-    error?: string;
-}> {
-    const caller = await actor("tasks.read");
-    try {
-        const { spaceId } = await access.requireFolder(caller, folderId, "guest");
-        const [granted, available] = await Promise.all([
-            orgs.folderTeamGrants(folderId),
-            orgs.teamsForSpace(spaceId)
-        ]);
-        return { granted, available };
-    } catch (caught) {
-        return failure(caught, "errors.readTeams");
     }
 }
 
@@ -732,7 +502,9 @@ export async function updateListAction(
         const { spaceId } = await access.requireList(caller, listId, "member");
         const parsed = core.listSchema.safeParse({ ...(input as object), spaceId });
         if (!parsed.success)
-            return { error: await inputError(parsed.error.issues[0]?.message, "errors.checkDetails") };
+            return {
+                error: await inputError(parsed.error.issues[0]?.message, "errors.checkDetails")
+            };
         await spaces.updateList(listId, parsed.data);
         refresh(caller, spaceId);
         return {};
@@ -746,7 +518,8 @@ export async function updateListAction(
 export async function renameListAction(listId: string, name: string): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.containerName.safeParse(name);
-    if (!parsed.success) return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
+    if (!parsed.success)
+        return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
     try {
         const { spaceId } = await access.requireList(caller, listId, "member");
         await spaces.renameList(listId, parsed.data);
@@ -763,7 +536,8 @@ export async function renameSpaceAction(
 ): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.containerName.safeParse(name);
-    if (!parsed.success) return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
+    if (!parsed.success)
+        return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
     try {
         await access.requireSpace(caller, spaceId, "admin");
         await spaces.renameSpace(spaceId, parsed.data);
@@ -984,6 +758,13 @@ export async function createTaskAction(
         return { error: await inputError(parsed.error.issues[0]?.message, "errors.checkTask") };
     try {
         const { spaceId } = await access.requireList(caller, parsed.data.listId, "member");
+        // A subtask hangs under a task the caller can reach, in the same space:
+        // an id typed in from elsewhere would otherwise tie this work to a task
+        // in a space they have nothing to do with.
+        if (parsed.data.parentId) {
+            const parent = await access.requireTask(caller, parsed.data.parentId, "member");
+            if (parent.spaceId !== spaceId) throw new access.TaskAccessError();
+        }
         const created = await tasks.createTask(caller.id, spaceId, parsed.data);
         refresh(caller, spaceId);
         return created;
@@ -1184,7 +965,9 @@ export async function addCommentAction(
     const caller = await actor("tasks.read");
     const parsed = core.commentSchema.safeParse(input);
     if (!parsed.success)
-        return { error: await inputError(parsed.error.issues[0]?.message, "errors.writeSomething") };
+        return {
+            error: await inputError(parsed.error.issues[0]?.message, "errors.writeSomething")
+        };
     try {
         const { spaceId } = await access.requireTask(caller, parsed.data.taskId, "guest");
         // The id comes back so files sent with the comment can be attached to it.
@@ -1198,6 +981,36 @@ export async function addCommentAction(
     }
 }
 
+const polarPressSchema = z.object({
+    taskId: z.string().uuid(),
+    commentId: z.string().uuid(),
+    action: z.enum(["polar.retry", "polar.approve", "polar.cancel"]),
+    value: z.string().trim().min(1).max(200).nullable()
+});
+
+/**
+ * A button under Polar's comment: Try again, or Approve/Cancel for a change it
+ * offered. Only the person who asked may press it, and an approved change runs
+ * with their permissions, checked again now. Anything but a refusal written for
+ * people is logged and answered with one readable line.
+ */
+export async function pressPolarCommentAction(input: unknown): Promise<{ error?: string }> {
+    const caller = await actor("tasks.read");
+    const parsed = polarPressSchema.safeParse(input);
+    if (!parsed.success) return { error: await errorText("errors.polarPress") };
+    try {
+        await access.requireTask(caller, parsed.data.taskId, "guest");
+        await polarComment.pressTaskPolar(caller, parsed.data);
+        revalidatePath(TASKS_PATH, "layout");
+        return {};
+    } catch (caught) {
+        const refused = refusalText(await getTranslations("tasks"), caught);
+        if (refused) return { error: refused };
+        console.error("tasks: a Polar button failed:", caught);
+        return { error: await errorText("errors.polarPress") };
+    }
+}
+
 export async function editCommentAction(
     taskId: string,
     commentId: string,
@@ -1206,7 +1019,9 @@ export async function editCommentAction(
     const caller = await actor("tasks.read");
     const parsed = core.commentSchema.shape.body.safeParse(body);
     if (!parsed.success)
-        return { error: await inputError(parsed.error.issues[0]?.message, "errors.writeSomething") };
+        return {
+            error: await inputError(parsed.error.issues[0]?.message, "errors.writeSomething")
+        };
     try {
         const { spaceId } = await access.requireTask(caller, taskId, "guest");
         await details.editComment(caller.id, commentId, parsed.data);
@@ -1259,7 +1074,8 @@ export async function createChecklistAction(
 ): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.checklistSchema.safeParse({ taskId, name });
-    if (!parsed.success) return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
+    if (!parsed.success)
+        return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
     try {
         const { spaceId } = await access.requireTask(caller, taskId, "member");
         await details.createChecklist(taskId, parsed.data.name);
@@ -1267,6 +1083,46 @@ export async function createChecklistAction(
         return {};
     } catch (caught) {
         return failure(caught, "errors.addChecklist");
+    }
+}
+
+/** Rename a checklist. The same name rule as creating one. */
+export async function renameChecklistAction(
+    taskId: string,
+    checklistId: string,
+    name: unknown
+): Promise<{ error?: string }> {
+    const caller = await actor();
+    const parsed = core.checklistSchema.shape.name.safeParse(name);
+    if (!parsed.success)
+        return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
+    try {
+        const { spaceId } = await access.requireTask(caller, taskId, "member");
+        await details.renameChecklist(taskId, checklistId, parsed.data);
+        refresh(caller, spaceId);
+        return {};
+    } catch (caught) {
+        return failure(caught, "errors.renameChecklist");
+    }
+}
+
+/** Reword a checklist step. The same name rule as adding one. */
+export async function renameChecklistItemAction(
+    taskId: string,
+    itemId: string,
+    name: unknown
+): Promise<{ error?: string }> {
+    const caller = await actor();
+    const parsed = core.taskName.safeParse(name);
+    if (!parsed.success)
+        return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterStep") };
+    try {
+        const { spaceId } = await access.requireTask(caller, taskId, "member");
+        await details.renameChecklistItem(taskId, itemId, parsed.data);
+        refresh(caller, spaceId);
+        return {};
+    } catch (caught) {
+        return failure(caught, "errors.renameStep");
     }
 }
 
@@ -1330,7 +1186,8 @@ export async function addChecklistItemAction(
 ): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.taskName.safeParse(name);
-    if (!parsed.success) return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterStep") };
+    if (!parsed.success)
+        return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterStep") };
     try {
         const { spaceId } = await access.requireTask(caller, taskId, "member");
         await details.addChecklistItem(taskId, checklistId, parsed.data);
@@ -1425,6 +1282,25 @@ export async function addDependencyAction(input: unknown): Promise<{ error?: str
     }
 }
 
+/** Reorder one of a task's dependency lists after a drag. */
+export async function moveDependencyAction(
+    taskId: string,
+    dependencyId: string,
+    move: unknown
+): Promise<{ error?: string }> {
+    const caller = await actor();
+    const parsed = core.dependencyMoveSchema.safeParse(move);
+    if (!parsed.success) return { error: await errorText("errors.dropPlace") };
+    try {
+        const { spaceId } = await access.requireTask(caller, taskId, "member");
+        await details.moveDependency(taskId, dependencyId, parsed.data);
+        refresh(caller, spaceId);
+        return {};
+    } catch (caught) {
+        return failure(caught, "errors.moveLink");
+    }
+}
+
 export async function removeDependencyAction(
     taskId: string,
     dependencyId: string
@@ -1470,6 +1346,32 @@ export async function addReminderAction(
         return {};
     } catch (caught) {
         return failure(caught, "errors.setReminder");
+    }
+}
+
+/** The reader's own reminders on a task that have not gone off yet. */
+export async function taskRemindersAction(
+    taskId: string
+): Promise<{ reminders?: { id: string; remindAt: string }[]; error?: string }> {
+    const caller = await actor("tasks.read");
+    if (!isUuid(taskId)) return { error: await errorText("errors.loadReminders") };
+    try {
+        await access.requireTask(caller, taskId, "guest");
+        return { reminders: await details.pendingReminders(caller.id, taskId) };
+    } catch (caught) {
+        return failure(caught, "errors.loadReminders");
+    }
+}
+
+/** Call off one of the reader's own reminders. Somebody else's id deletes nothing. */
+export async function deleteReminderAction(reminderId: string): Promise<{ error?: string }> {
+    const caller = await actor("tasks.read");
+    if (!isUuid(reminderId)) return { error: await errorText("errors.cancelReminder") };
+    try {
+        await details.deleteReminder(caller.id, reminderId);
+        return {};
+    } catch (caught) {
+        return failure(caught, "errors.cancelReminder");
     }
 }
 
@@ -1534,7 +1436,9 @@ export async function sendTaskShareAction(input: unknown): Promise<{
     const caller: access.TaskActor = { id: user.id, isAdmin: user.isAdmin };
     const parsed = core.taskShareEmailSchema.safeParse(input);
     if (!parsed.success)
-        return { error: await inputError(parsed.error.issues[0]?.message, "errors.chooseRecipients") };
+        return {
+            error: await inputError(parsed.error.issues[0]?.message, "errors.chooseRecipients")
+        };
     try {
         await access.requireTask(caller, parsed.data.taskId, "member");
         const delivery = await shares.sendTaskByEmail(
@@ -2198,33 +2102,156 @@ export async function deleteFormAction(
  * one. Tasks talks to Tasks.
  */
 export async function agentHandoffChoicesAction(): Promise<{
+    /** Whether this account may start agents at all: what both handoff
+     *  buttons follow, and what the starts refuse on. */
+    allowed: boolean;
     repos: { id: string; name: string }[];
     agents: AgentOption[];
+    /** The same rows as the sources Code's model picker lists. */
+    sources: CodeSource[];
 }> {
     const user = await requirePermission("tasks.read");
     // An account with no standing in the Agents app is offered nothing rather
     // than being refused: the button is beside every task, and most people who
     // press it once are finding out what it does.
     const allowed = await sessionCan(user, "agents.manage");
-    if (!allowed) return { repos: [], agents: [] };
-    const repos = await prisma.agentRepo.findMany({
-        where: { ownerId: user.id, enabled: true },
-        select: { id: true, repoFullName: true },
-        orderBy: { repoFullName: "asc" }
-    });
-    return {
-        repos: repos.map((repo) => ({ id: repo.id, name: repo.repoFullName })),
+    if (!allowed) return { allowed: false, repos: [], agents: [], sources: [] };
+    // The first page only: the default and whether there are any. The picker
+    // reads the rest through `agentHandoffRepoOptionsAction`.
+    const [repos, agents] = await Promise.all([
+        repoOptions.firstRepoPage(user.id),
         // With whether this account can sign each one in, for the same reason the
         // sessions screen carries it: a task handed to an agent nobody can sign
         // in is a task that goes quiet, and the board never learns why.
-        agents: await agentOptionsFor(user.id)
-    };
+        agentOptionsFor(user.id)
+    ]);
+    return { allowed: true, repos: repos.items, agents, sources: codeSourcesFor(agents) };
 }
 
+/** A page of the repositories a task can be handed to an agent on. */
+export async function agentHandoffRepoOptionsAction(
+    input: unknown
+): Promise<{ items: repoOptions.RepoOption[]; next: string | null } | { error: string }> {
+    const user = await requirePermission("tasks.read");
+    if (!(await sessionCan(user, "agents.manage"))) return { items: [], next: null };
+    const parsed = repoOptions.repoOptionsInput.safeParse(input ?? {});
+    if (!parsed.success) return { error: "invalid" };
+    return repoOptions.repoOptionsPage(user.id, parsed.data);
+}
+
+/** Any object: the pick is checked by `resolvedStart`, the rest by the start. */
+const handoffBodySchema = z.record(z.string(), z.unknown());
+
 /** Start a session on a task. The Agents app owns what that means; this is the
- *  door to it from a task, and it is the same door the sessions screen uses. */
+ *  door to it from a task, and it is the same door the sessions screen uses.
+ *  The engine is resolved here from the picked source and model, as Polar Code
+ *  does, never taken from the client. */
 export async function handTaskToAgentAction(
     input: unknown
 ): Promise<{ id?: string; error?: string }> {
-    return startSessionAction(input);
+    const user = await requirePermission("tasks.read");
+    // Said in Tasks' words rather than thrown by the Agents app's own check.
+    if (!(await sessionCan(user, "agents.manage"))) return { error: await errorText("errors.agentRunNotAllowed") };
+    const body = handoffBodySchema.safeParse(input ?? {});
+    if (!body.success) return startSessionAction(input);
+    const resolved = await resolvedStart(user, body.data);
+    if ("error" in resolved) return { error: resolved.error };
+    const started = await startSessionAction(resolved.input);
+    const taskId = body.data.taskId;
+    if (started.id && typeof taskId === "string" && isUuid(taskId)) {
+        // From here the task's status follows the session. Best effort: the
+        // session is what was asked for, and it exists.
+        try {
+            const items = await import("@/lib/agents/task-items");
+            await items.linkItem({ ownerId: user.id, itemId: taskId, sessionId: started.id });
+        } catch (caught) {
+            console.error("[tasks] could not link a task to its session", caught);
+        }
+    }
+    return started;
+}
+
+/** The most tasks one run takes: `RUN_BOUNDS.maxTasks` in orchestration-plan. */
+const RUN_ITEMS_MAX = 20;
+
+const runFromTasksSchema = z
+    .object({
+        taskIds: z.array(z.string().uuid()).min(1).max(RUN_ITEMS_MAX),
+        mode: z.enum(["coordinator", "workers"]),
+        repoId: z.string().uuid(),
+        // Checked by `resolvedStart`, as a single handoff's is.
+        pick: z.unknown(),
+        brief: z.string().trim().max(4000).default("")
+    })
+    .strict();
+
+/**
+ * Start agents on a selection of tasks: one coordinator that takes them as its
+ * plan, or one worker per task. Every task's status then follows the session
+ * working on it (`lib/agents/task-items.ts`).
+ *
+ * Refused whole rather than started on part of the selection: a run over half
+ * of what somebody picked is not what they asked for, and nobody would notice
+ * which half.
+ */
+export async function startRunFromTasksAction(
+    input: unknown
+): Promise<{ runId?: string; sessionId?: string | null; error?: string }> {
+    const user = await requirePermission("tasks.manage");
+    if (!(await sessionCan(user, "agents.manage"))) return { error: await errorText("errors.agentRunNotAllowed") };
+    const parsed = runFromTasksSchema.safeParse(input ?? {});
+    if (!parsed.success) return { error: await errorText("errors.agentRunInvalid") };
+    const ids = [...new Set(parsed.data.taskIds)];
+    // The writes the run makes are writes to these tasks, so editing them is
+    // what is asked - the same rule a bulk edit applies.
+    const writable = await access.writableTasks({ id: user.id, isAdmin: user.isAdmin }, ids, "member");
+    if (writable.length !== ids.length) return { error: await errorText("errors.agentRunNoAccess") };
+    const repo = await prisma.agentRepo.findFirst({
+        where: { id: parsed.data.repoId, ownerId: user.id },
+        select: { id: true }
+    });
+    if (!repo) return { error: await errorText("errors.agentRunNoRepo") };
+    const resolved = await resolvedStart(user, { pick: parsed.data.pick });
+    if ("error" in resolved) return { error: resolved.error };
+    const cli = core.agentCliIdSchema.safeParse(resolved.input.cli);
+    if (!cli.success) return { error: await errorText("errors.agentRunInvalid") };
+    const choice = core.sessionModelChoiceSchema.safeParse(resolved.input.modelChoice);
+    const rows = await prisma.task.findMany({
+        where: { id: { in: ids }, archived: false },
+        select: { id: true, name: true, description: true, number: true, listId: true, space: { select: { prefix: true } } },
+        take: RUN_ITEMS_MAX
+    });
+    if (rows.length !== ids.length) return { error: await errorText("errors.agentRunNoAccess") };
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const items = ids.map((id) => {
+        const row = byId.get(id)!;
+        return {
+            id,
+            reference: `${row.space.prefix}-${row.number}`,
+            name: row.name,
+            description: row.description,
+            listId: row.listId
+        };
+    });
+    const orchestration = await import("@/lib/agents/orchestration-service");
+    try {
+        const run = await orchestration.startRunFromItems({
+            ownerId: user.id,
+            repoId: repo.id,
+            cli: cli.data,
+            modelChoice: choice.success ? choice.data : null,
+            mode: parsed.data.mode,
+            items,
+            brief: parsed.data.brief
+        });
+        revalidatePath(TASKS_PATH);
+        return { runId: run.id, sessionId: run.sessionId };
+    } catch (caught) {
+        if (caught instanceof orchestration.OrchestrationRefusal) {
+            const { agentText } = await import("@/lib/agents/words");
+            return { error: agentText(await getTranslations("agents"), caught.message) };
+        }
+        console.error(caught);
+        return { error: await errorText("errors.agentRunFailed") };
+    }
 }

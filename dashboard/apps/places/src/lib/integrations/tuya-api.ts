@@ -43,7 +43,7 @@ const EMPTY_BODY_SHA = createHash("sha256").update("").digest("hex");
  * to leave everything exactly where it was.
  */
 export class TuyaError extends Error {
-    readonly kind: "unauthorized" | "rate-limited" | "refused" | "unreachable";
+    readonly kind: "unauthorized" | "lapsed" | "rate-limited" | "refused" | "unreachable";
 
     constructor(message: string, kind: TuyaError["kind"]) {
         super(message);
@@ -56,6 +56,39 @@ export class TuyaError extends Error {
  *  ones that mean a device or a request was wrong. The first sort has to stop the
  *  connection and ask for new credentials; the second must not. */
 const UNAUTHORIZED_CODES = new Set([1001, 1002, 1003, 1004, 1005, 1010, 1011, 1013, 1106, 1114]);
+
+/** Their codes for "the project's plan has run out" - no plan, an expired or
+ *  unpaid one, a spent trial quota, and the same per API
+ *  (developer.tuya.com/en/docs/iot/error-code). Every device on the project
+ *  stops at once and new keys would not help, so it is its own sort: the
+ *  connection is marked and its owner is told where the fix is. */
+const LAPSED_CODES = new Set([
+    28841001, 28841002, 28841003, 28841004, 28841101, 28841102, 28841103, 28841104, 28841106
+]);
+
+/** Their words for a lapsed plan where the code is not one of the above: the
+ *  sentence they put on 28841002 ("No permissions. Your subscription to cloud
+ *  development plan has expired."), carried by whatever code they answer with. */
+const LAPSED_WORDS = /cloud development plan has expired|subscription[^.]*(?:expired|overdue)/i;
+
+/**
+ * What a lapsed plan is called on screen, whatever their own words were.
+ *
+ * No length is given for the trial: Tuya's own help pages disagree (one month,
+ * up to six months) and an owner was given one month after they said six. What
+ * holds is that it is limited, that it comes back, and that it only works again
+ * once Tuya approves the extension.
+ */
+export const TUYA_LAPSED =
+    "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, and Polaris picks it up once Tuya approves it. The free trial is limited, so it has to be extended again each time it ends - or connect the Smart Life app instead, which needs no subscription.";
+
+/**
+ * The sentence `TUYA_LAPSED` was before, which is still stored on accounts that
+ * lapsed under it (`statusNote`) until their next check writes the new one.
+ * Kept so those are still shown in the reader's language.
+ */
+export const TUYA_LAPSED_BEFORE =
+    "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period (the trial lasts about six months, so this comes back) - or connect the Smart Life app instead, which needs no subscription.";
 
 const envelopeSchema = z.object({
     success: z.boolean().optional(),
@@ -83,6 +116,8 @@ const deviceSchema = z.object({
     category: z.string().default(""),
     product_name: z.string().default(""),
     model: z.string().default(""),
+    /** The key the device encrypts its local protocol with (`tuya-local`). */
+    local_key: z.string().max(64).optional(),
     online: z.boolean().default(false),
     status: z.array(statusSchema).default([])
 });
@@ -190,26 +225,46 @@ async function call(
     if (!parsed.success) throw new TuyaError("Tuya answered with something unexpected.", "refused");
 
     if (parsed.data.success === false) {
-        const code = parsed.data.code ?? 0;
-        // Their own sentence where there is one: "sign invalid" and "no
-        // permissions" are worth reading, and one Polaris invented in their place
-        // would be a guess about somebody else's console.
-        const detail = parsed.data.msg?.trim();
-        if (UNAUTHORIZED_CODES.has(code)) {
-            throw new TuyaError(
-                detail
-                    ? `Tuya refused the keys: ${detail}.`
-                    : "Tuya refused the keys. They may have been revoked, or the project may not cover these devices.",
-                "unauthorized"
-            );
+        const failure = tuyaFailure(parsed.data);
+        // A token fetched while the plan had lapsed, or one their side has
+        // already let go, is not used again: the next call - the background
+        // check, or somebody pressing "Check again" after extending the trial -
+        // asks for a fresh one instead of carrying the refusal on for the two
+        // hours a held token lasts.
+        if (failure.kind === "lapsed" || failure.kind === "unauthorized") {
+            forgetTuyaToken(credentials);
         }
-        throw new TuyaError(
-            detail ? `Tuya refused the request: ${detail}.` : "Tuya refused the request.",
-            "refused"
-        );
+        throw failure;
     }
 
     return parsed.data.result;
+}
+
+/**
+ * What a refusal from Tuya is, from its code and its own words. Pure, so their
+ * answers can be asserted as fixtures.
+ */
+export function tuyaFailure(envelope: { code?: number; msg?: string }): TuyaError {
+    const code = envelope.code ?? 0;
+    // Their own sentence where there is one: "sign invalid" and "no
+    // permissions" are worth reading, and one Polaris invented in their place
+    // would be a guess about somebody else's console.
+    const detail = envelope.msg?.trim();
+    if (LAPSED_CODES.has(code) || (detail && LAPSED_WORDS.test(detail))) {
+        return new TuyaError(TUYA_LAPSED, "lapsed");
+    }
+    if (UNAUTHORIZED_CODES.has(code)) {
+        return new TuyaError(
+            detail
+                ? `Tuya refused the keys: ${detail}.`
+                : "Tuya refused the keys. They may have been revoked, or the project may not cover these devices.",
+            "unauthorized"
+        );
+    }
+    return new TuyaError(
+        detail ? `Tuya refused the request: ${detail}.` : "Tuya refused the request.",
+        "refused"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -329,6 +384,22 @@ export async function tuyaSpecification(
         credentials,
         "GET",
         `/v1.0/devices/${encodeURIComponent(deviceId)}/specifications`,
+        { accessToken: token }
+    );
+}
+
+/** A device's specification with each point's `dp_id`: which number every
+ *  code is on the local protocol (`GET /v1.1/devices/{device_id}/specifications`,
+ *  as tinytuya reads it). */
+export async function tuyaDpSpecification(
+    credentials: TuyaCredentials,
+    deviceId: string
+): Promise<unknown> {
+    const { token } = await tuyaToken(credentials);
+    return call(
+        credentials,
+        "GET",
+        `/v1.1/devices/${encodeURIComponent(deviceId)}/specifications`,
         { accessToken: token }
     );
 }

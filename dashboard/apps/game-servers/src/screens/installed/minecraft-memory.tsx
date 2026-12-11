@@ -13,7 +13,7 @@
  *
  * Automatic keeps the figure in step with what the server actually is, never
  * past the ceiling set here and never past what the machine can spare. Fixed is
- * the old behaviour, and is what every server keeps until somebody switches it.
+ * the old behavior, and is what every server keeps until somebody switches it.
  */
 
 import { hostUi } from "@polaris/app-host/client";

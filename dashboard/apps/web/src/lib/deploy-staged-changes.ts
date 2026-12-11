@@ -19,9 +19,8 @@
  * the reason attached.
  */
 
+import * as recycleBin from "@/lib/deploy/recycle-bin";
 import { prisma } from "@polaris/db";
-import { deleteDatabase } from "./database-service";
-import { deleteApplication } from "./deploy-service";
 import { deleteVolume } from "./deploy-volume-service";
 import {
     parseProjectFlags,
@@ -76,14 +75,19 @@ function toView(row: {
                 ? payload.wipe
                     ? "The data in it is destroyed."
                     : "The volume is detached and removed."
-                : null
+                : row.kind === "environment.sync"
+                  ? `${payload.items?.length ?? 0} changes from ${payload.sourceName ?? "another environment"}`
+                  : null
     };
 }
 
 /** Whether this project parks its destructive changes at all. Turning the flag
  *  off is a deliberate choice to have deletes take effect as they are clicked. */
 export async function projectStagesChanges(projectId: string): Promise<boolean> {
-    const project = await prisma.project.findUnique({ where: { id: projectId }, select: { flags: true } });
+    const project = await prisma.project.findUnique({
+        where: { id: projectId },
+        select: { flags: true }
+    });
     return parseProjectFlags(project?.flags).stageDestructiveChanges;
 }
 
@@ -152,14 +156,29 @@ export async function discardAllStagedChanges(environmentId: string): Promise<vo
     await prisma.stagedChange.deleteMany({ where: { environmentId } });
 }
 
+/** How a parked change that needs the person deploying it is carried out:
+ *  a sync is applied with what that person may do, checked again now. */
+export interface ApplyHandlers {
+    readonly sync?: (change: StagedChangeView) => Promise<void>;
+}
+
 /** Carry out one parked change against the real infrastructure. */
-async function applyOne(change: StagedChangeView, ownerId: string): Promise<void> {
+async function applyOne(
+    change: StagedChangeView,
+    ownerId: string,
+    handlers: ApplyHandlers
+): Promise<void> {
+    if (change.kind === "environment.sync") {
+        if (!handlers.sync) throw new Error(`Unsupported staged change: ${change.kind}`);
+        await handlers.sync(change);
+        return;
+    }
     if (change.kind === "service.delete") {
-        await deleteApplication(change.targetId, ownerId);
+        await recycleBin.binApplication(change.targetId, ownerId, ownerId);
         return;
     }
     if (change.kind === "database.delete") {
-        await deleteDatabase(change.targetId, ownerId);
+        await recycleBin.binDatabase(change.targetId, ownerId, ownerId);
         return;
     }
     if (change.kind === "volume.delete") {
@@ -175,7 +194,11 @@ async function applyOne(change: StagedChangeView, ownerId: string): Promise<void
  * the work that did not happen still staged - re-pressing deploy retries that and
  * nothing else.
  */
-export async function applyStagedChanges(environmentId: string, ownerId: string): Promise<ApplyResult> {
+export async function applyStagedChanges(
+    environmentId: string,
+    ownerId: string,
+    handlers: ApplyHandlers = {}
+): Promise<ApplyResult> {
     const changes = await listStagedChanges(environmentId);
     const failures: ApplyResult["failures"] = [];
     let applied = 0;
@@ -187,13 +210,16 @@ export async function applyStagedChanges(environmentId: string, ownerId: string)
 
     for (const change of ordered) {
         try {
-            await applyOne(change, ownerId);
+            await applyOne(change, ownerId, handlers);
             await prisma.stagedChange.deleteMany({ where: { id: change.id } });
             applied += 1;
         } catch (caught) {
             failures.push({
                 targetName: change.targetName,
-                error: caught instanceof Error ? caught.message : (await readerWords("api"))("refusals.deploy.changeFailed")
+                error:
+                    caught instanceof Error
+                        ? caught.message
+                        : (await readerWords("api"))("refusals.deploy.changeFailed")
             });
         }
     }
@@ -206,7 +232,8 @@ export async function applyStagedChanges(environmentId: string, ownerId: string)
 }
 
 function rank(kind: StagedChangeKind): number {
-    return kind === "volume.delete" ? 0 : 1;
+    // A sync before the removals already parked, so they go after what it adds.
+    return kind === "volume.delete" ? 0 : kind === "environment.sync" ? 1 : 2;
 }
 
 /** Drop staged changes whose target no longer exists, whatever removed it. */
@@ -217,11 +244,25 @@ export async function prunePhantomChanges(environmentId: string): Promise<void> 
     });
     for (const row of rows) {
         const exists =
-            row.targetType === "application"
-                ? await prisma.application.findUnique({ where: { id: row.targetId }, select: { id: true } })
+            row.targetType === "environment"
+                ? await prisma.environment.findUnique({
+                      where: { id: row.targetId },
+                      select: { id: true }
+                  })
+                : row.targetType === "application"
+                ? await prisma.application.findUnique({
+                      where: { id: row.targetId },
+                      select: { id: true }
+                  })
                 : row.targetType === "database"
-                  ? await prisma.managedDatabase.findUnique({ where: { id: row.targetId }, select: { id: true } })
-                  : await prisma.volume.findUnique({ where: { id: row.targetId }, select: { id: true } });
+                  ? await prisma.managedDatabase.findUnique({
+                        where: { id: row.targetId },
+                        select: { id: true }
+                    })
+                  : await prisma.volume.findUnique({
+                        where: { id: row.targetId },
+                        select: { id: true }
+                    });
         if (!exists) await prisma.stagedChange.deleteMany({ where: { id: row.id } });
     }
 }

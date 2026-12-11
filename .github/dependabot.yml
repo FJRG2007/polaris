@@ -20,6 +20,11 @@ updates:
       time: "07:00"
       timezone: Etc/UTC
     open-pull-requests-limit: 5
+    # Rebased only when asked ("@dependabot rebase"), never on every push to main:
+    # each automatic rebase reruns the whole Dashboard CI on that pull request,
+    # and with several merges an hour that was four extra suites per merge
+    # competing with the publish for runners.
+    rebase-strategy: disabled
     # Manifests pin exact versions (.npmrc save-exact); keep them exact.
     versioning-strategy: increase
     commit-message:
@@ -76,8 +81,12 @@ updates:
         applies-to: version-updates
         update-types: [patch]
         patterns:
+          - "@better-auth/utils"
+          - "@browsermt/bergamot-translator"
+          - "@devolutions/iron-remote-desktop*"
           - "@enigmax/primitives"
-          - "@mediapipe/selfie_segmentation"
+          - "@hpke/hybridkem-x-wing"
+          - "@jitl/quickjs-singlefile-cjs-release-sync"
           - "@sapphi-red/web-noise-suppressor"
           - "@univerjs/*"
           - "@xterm/addon-*"
@@ -92,7 +101,9 @@ updates:
           - "jotai-scope"
           - "katex"
           - "lucide-react"
+          - "quickjs-emscripten-core"
           - "sharp"
+          - "three"
           - "tunnel-rat"
           - "wasm-media-encoders"
           - "wxt"
@@ -122,8 +133,12 @@ updates:
           - "react-dom"
           - "@types/react"
           - "@types/react-dom"
+          - "@better-auth/utils"
+          - "@browsermt/bergamot-translator"
+          - "@devolutions/iron-remote-desktop*"
           - "@enigmax/primitives"
-          - "@mediapipe/selfie_segmentation"
+          - "@hpke/hybridkem-x-wing"
+          - "@jitl/quickjs-singlefile-cjs-release-sync"
           - "@sapphi-red/web-noise-suppressor"
           - "@univerjs/*"
           - "@xterm/addon-*"
@@ -138,10 +153,27 @@ updates:
           - "jotai-scope"
           - "katex"
           - "lucide-react"
+          - "quickjs-emscripten-core"
           - "sharp"
+          - "three"
           - "tunnel-rat"
           - "wasm-media-encoders"
           - "wxt"
+
+  # Polaris Terminal's own Cargo workspace (clients/terminal/Cargo.lock). Security
+  # updates only: every pull request here starts a full build of a workspace of
+  # about 80 crates, which a routine version bump is not worth.
+  - package-ecosystem: cargo
+    directory: /clients/terminal
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "⬆️ deps(terminal)"
+    labels: [dependencies]
 
   - package-ecosystem: github-actions
     directory: /
@@ -151,6 +183,7 @@ updates:
       time: "07:00"
       timezone: Etc/UTC
     open-pull-requests-limit: 2
+    rebase-strategy: disabled
     commit-message:
       prefix: "👷 ci"
     labels: [dependencies]

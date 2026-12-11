@@ -18,7 +18,7 @@
  * The handover itself is pinned where it can be pinned - `menu-search-focus` in
  * the design system, where it is a decision rather than a race. Here there is no
  * animation and no paint, so the losing order cannot be reproduced at all: what
- * these assert is the behaviour somebody depends on, whichever way it was won.
+ * these assert is the behavior somebody depends on, whichever way it was won.
  */
 
 import { useState } from "react";

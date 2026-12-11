@@ -47,13 +47,26 @@ export interface EdgePageFact {
     readonly value: string;
 }
 
+/** A way out the page offers. `href` is a link; without one it is a button the
+ *  page's own script drives, found by `id`. Both strings are prepared text. */
+export interface EdgePageAction {
+    readonly label: string;
+    readonly href?: string;
+    readonly id?: string;
+    /** Drawn as the main action rather than beside it. */
+    readonly primary?: boolean;
+}
+
 /** What the shell renders. Every string is already prepared text (see `edgeText`). */
 export interface EdgePageInput {
     /** Browser tab title. */
     readonly title: string;
+    /** The page's language and direction; English, left to right, when absent. */
+    readonly lang?: string;
+    readonly dir?: "ltr" | "rtl";
     /** The uppercase chip above the heading. */
     readonly badge: string;
-    /** Red for a refusal, grey for a name with nothing behind it. */
+    /** Red for a refusal, gray for a name with nothing behind it. */
     readonly tone: "danger" | "muted";
     /** The chip's icon, as the contents of a 24x24 stroked `<svg>`. */
     readonly icon: string;
@@ -63,6 +76,8 @@ export interface EdgePageInput {
     readonly facts: readonly EdgePageFact[];
     /** The last footer item, which carries no value of its own. */
     readonly note: string;
+    /** Buttons and links under the reasons, in order. */
+    readonly actions?: readonly EdgePageAction[];
     /** A script the page runs, allowed by the nonce in the response's own CSP. Only
      *  the challenge page has one; every other edge page is inert markup. */
     readonly script?: { readonly nonce: string; readonly source: string };
@@ -79,12 +94,21 @@ export function edgePage(input: EdgePageInput): string {
                 `<section>\n<h2>${section.heading}</h2>\n<p>${section.body}</p>\n</section>`
         )
         .join("\n");
+    const actions = (input.actions ?? [])
+        .map((action) => {
+            const kind = action.primary ? "action primary" : "action";
+            const id = action.id ? ` id="${action.id}"` : "";
+            return action.href
+                ? `<a class="${kind}"${id} href="${action.href}">${action.label}</a>`
+                : `<button type="button" class="${kind}"${id}>${action.label}</button>`;
+        })
+        .join("\n");
     const facts = input.facts
         .filter((fact) => fact.value !== "")
         .map((fact) => `<span>${fact.label} <code>${fact.value}</code></span>`)
         .join("\n");
     return `<!doctype html>
-<html lang="en">
+<html lang="${/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(input.lang ?? "") ? input.lang : "en"}" dir="${input.dir === "rtl" ? "rtl" : "ltr"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -151,6 +175,26 @@ h2 { margin: 0 0 0.25rem; font-size: 0.9375rem; }
 p { margin: 0; color: hsl(var(--muted)); font-size: 0.9375rem; }
 .lead { margin-bottom: 2rem; }
 section { margin-bottom: 1.5rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: -0.25rem 0 1.5rem; }
+.action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+    padding: 0 0.875rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 0.5rem;
+    background: transparent;
+    color: hsl(var(--fg));
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+}
+.action.primary { background: hsl(var(--fg)); color: hsl(var(--card)); border-color: transparent; }
+.action:disabled { cursor: default; opacity: 0.6; }
+.action:focus-visible { outline: 2px solid hsl(var(--fg)); outline-offset: 2px; }
 footer {
     display: flex;
     flex-wrap: wrap;
@@ -173,7 +217,7 @@ code {
 <h1>${input.heading}</h1>
 <p class="lead">${input.lead}</p>
 ${sections}
-<footer>
+${actions ? `<div class="actions">\n${actions}\n</div>\n` : ""}<footer>
 ${facts}
 <span>${input.note}</span>
 </footer>

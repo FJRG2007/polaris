@@ -24,6 +24,7 @@ import { notify } from "@/lib/notifications/dispatch";
 import { getLocalServerName } from "@/lib/local-server";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { publishNoticeChange } from "@/lib/shell-notices-live";
 import { ImageStoreBusy, LOCAL_MACHINE } from "@/lib/deploy/image-store-lock";
 import { hostSpace, reclaimHostSpace } from "@/lib/deploy/host-space";
 import { parseEngineSize, sweepReleaseImages } from "@/lib/deploy/release-retention";
@@ -199,17 +200,30 @@ export async function lastDiskReadings(): Promise<DiskReading[]> {
 export async function keepDiskReading(reading: DiskReading): Promise<void> {
     const kept = (await lastDiskReadings()).filter((one) => one.machine !== reading.machine);
     await setSetting(KEY, JSON.stringify([...kept, reading]));
+    publishNoticeChange({ topic: "disk", reach: { permission: "system.manage" } });
+}
+
+/** Whether the warning every administrator sees reads differently now: a machine's level moved. */
+export function diskLevelsChanged(before: DiskReading[], after: DiskReading[]): boolean {
+    const levels = (readings: DiskReading[]) =>
+        readings
+            .map((one) => `${one.machine}:${one.level}`)
+            .sort()
+            .join(",");
+    return levels(before) !== levels(after);
 }
 
 /**
- * Hand back what Polaris can safely remove on one machine: release images
- * nothing can still want, then build cache and images no container is on.
+ * Hand back what Polaris can safely remove on one machine that is running out:
+ * release images nothing can still want - the earlier ones kept only for a
+ * rollback included, since only the serving and pinned ones are needed to run -
+ * then build cache and images no container is on.
  * Never a volume. Returns the bytes freed, `busy` when nothing ran because a
  * deploy is fetching or building there, or null when the machine could not be
  * reached at all.
  */
 export async function freeDiskSpace(machine: string): Promise<number | "busy" | null> {
-    const releases = await sweepReleaseImages(machine).catch(() => []);
+    const releases = await sweepReleaseImages(machine, 0).catch(() => []);
     const fromReleases = releases.reduce((sum, one) => sum + one.freed, 0);
     let busy = releases.some((one) => one.busy);
     const reclaim =
@@ -252,7 +266,7 @@ async function tell(reading: DiskReading, freed: number | "busy" | null): Promis
                 body: t(body),
                 audience: "admins",
                 actionRequired: true,
-                href: "/apps/servers"
+                href: `/apps/servers/${encodeURIComponent(reading.machine)}`
             });
         })
     );
@@ -297,5 +311,7 @@ export async function watchDisks(): Promise<DiskReading[]> {
         readings.push(reading);
     }
     await setSetting(KEY, JSON.stringify(readings));
+    if (diskLevelsChanged([...last.values()], readings))
+        publishNoticeChange({ topic: "disk", reach: { permission: "system.manage" } });
     return readings;
 }

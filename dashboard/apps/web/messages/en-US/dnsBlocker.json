@@ -1,0 +1,574 @@
+{
+    "page": {
+        "title": "Network filter",
+        "description": "Blocks ads, trackers and malware for every device on your network."
+    },
+    "shared": {
+        "share": "Share statistics",
+        "sharedWithYou": "Shared with you",
+        "denied": "The network filter was not shared with you"
+    },
+    "install": {
+        "title": "Network filter is not installed",
+        "body": "Install it to block ads, trackers and malware on every device that uses your network. Installing starts nothing; you turn the filter on afterwards.",
+        "pending": "Installing...",
+        "install": "Install",
+        "view": "View in Polaris apps"
+    },
+    "status": {
+        "title": "Status",
+        "check": "Check again",
+        "stale": "The DNS server runs older settings than these, from before a clock change or an update.",
+        "apply": "Apply now"
+    },
+    "states": {
+        "off": {
+            "label": "Turned off",
+            "body": "The filter is off. Turn it on to start a DNS server on this machine at {address}."
+        },
+        "portTaken": {
+            "label": "Port in use",
+            "body": "Another DNS server already answers on port 53 at {address}, so the filter cannot start there. Turn that one off, then retry."
+        },
+        "starting": {
+            "label": "Starting",
+            "body": "The DNS server is starting at {address}. The first blocklists can take a minute to download."
+        },
+        "stalled": {
+            "label": "Not starting",
+            "body": "The DNS server at {address} has not answered for a minute. It may be failing to start with these settings. Try again, or turn it off."
+        },
+        "portHeld": {
+            "label": "Could not start",
+            "body": "The DNS server could not start at {address}. Another program on this machine may be using port 53, or a download failed. Nothing on your network changed. Try again."
+        },
+        "conflict": {
+            "label": "Not answering",
+            "body": "Something other than the filter answers on port 53 at {address}. Retry to start the filter again."
+        },
+        "blocking": {
+            "label": "Blocking",
+            "body": "Blocking at {address}. Devices that use this address as their DNS server are protected."
+        },
+        "noAddress": {
+            "label": "No address",
+            "body": "This machine has no address on your network that Polaris knows of yet, so there is nothing to point devices at. Check again in a minute."
+        }
+    },
+    "actions": {
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "retry": "Try again"
+    },
+    "router": {
+        "title": "Point your network at it",
+        "intro": "Devices use the filter once your router hands out its address as the DNS server.",
+        "dnsServer": "DNS server",
+        "noAddress": "Not known yet",
+        "step1": "Open your router's settings page and find the DHCP or LAN settings.",
+        "step2": "Set the primary DNS server to {address}.",
+        "step3": "Leave the secondary DNS server empty. Devices use it whenever they like, and it would let ads through.",
+        "step4": "Save, then reconnect your devices or wait for them to renew their address."
+    },
+    "lists": {
+        "title": "Lists to block",
+        "intro": "Lists are downloaded again on the schedule below. More lists block more, and break more sites.",
+        "custom": "Your lists",
+        "remove": "Remove list",
+        "url": "List address",
+        "category": "Category",
+        "add": "Add list",
+        "addTitle": "Add a list of your own"
+    },
+    "categories": {
+        "ads": "Advertising",
+        "trackers": "Trackers",
+        "malware": "Malware",
+        "adult": "Adult",
+        "gambling": "Gambling",
+        "social": "Social"
+    },
+    "sources": {
+        "hagezi-pro": "HaGeZi Pro",
+        "stevenblack": "StevenBlack hosts",
+        "oisd-big": "OISD big",
+        "hagezi-popupads": "HaGeZi pop-up ads",
+        "hagezi-native-windows": "Windows and Office telemetry",
+        "hagezi-tif": "HaGeZi threat intelligence",
+        "hagezi-nsfw": "HaGeZi adult",
+        "oisd-nsfw": "OISD adult",
+        "hagezi-gambling": "HaGeZi gambling",
+        "hagezi-social": "HaGeZi social networks"
+    },
+    "rules": {
+        "title": "Your rules",
+        "intro": "Names you always allow or always block. Allowed names win over every list.",
+        "allow": "Always allowed",
+        "deny": "Always blocked",
+        "add": "Add rule",
+        "addTitle": "Add a rule",
+        "editTitle": "Edit rule",
+        "syntax": "A name, *.name for everything under it, name.* for every ending, or /regex/. Several at once: separate them with commas.",
+        "actionLabel": "Action",
+        "value": "Name or pattern",
+        "valueMany": "Names or patterns",
+        "detected": "Read as: {kind}",
+        "cancel": "Cancel",
+        "addRule": "Add rule",
+        "saveRule": "Save rule",
+        "addMany": "{count, plural, one {Add # rule} other {Add # rules}}",
+        "preview": "{count, plural, one {# rule to add} other {# rules to add}}",
+        "skipped": "{count, plural, one {# entry left out} other {# entries left out}}",
+        "more": "+{count} more",
+        "problem": {
+            "invalidRule": "not a name, *.name, name.* or /regex/",
+            "repeated": "repeated in this list",
+            "present": "already a rule for this action"
+        },
+        "search": "Search rules",
+        "filter": "Show",
+        "filterAll": "All rules",
+        "noMatch": "No rule matches that search.",
+        "empty": "No rules yet",
+        "emptyHint": "Add a name to always allow it, or one to always block it.",
+        "edit": "Edit {rule}",
+        "remove": "Remove {rule}",
+        "action": {
+            "allow": "Allow",
+            "deny": "Block"
+        },
+        "kind": {
+            "exact": "Exact",
+            "wildcard": "Wildcard",
+            "anyEnding": "Any ending",
+            "regex": "Regex"
+        },
+        "covers": {
+            "wildcard": "{name} and everything under it",
+            "anyEnding": "{name} with any ending, like .com or .co.uk, and what is under it",
+            "regex": "Names that match this pattern"
+        },
+        "refusal": {
+            "duplicate": "That rule is already in the list.",
+            "tooMany": "That is as many rules as one list holds.",
+            "missing": "That rule changed meanwhile. Reload the page and try again."
+        }
+    },
+    "upstream": {
+        "title": "Resolver",
+        "intro": "Where allowed names are looked up. The encrypted ones keep your lookups private from your provider.",
+        "custom": "Your resolvers"
+    },
+    "upstreams": {
+        "cloudflare": "Cloudflare (encrypted)",
+        "quad9": "Quad9 (encrypted)",
+        "google": "Google (encrypted)",
+        "plain-cloudflare": "Cloudflare (unencrypted)",
+        "custom": "Your own"
+    },
+    "records": {
+        "title": "Local names",
+        "intro": "Names your network answers itself, like nas.home.",
+        "empty": "No local names yet.",
+        "remove": "Remove name",
+        "name": "Name",
+        "address": "Address",
+        "add": "Add name",
+        "addTitle": "New local name"
+    },
+    "settings": {
+        "refresh": "Refresh lists every (hours)",
+        "save": "Save",
+        "saveApply": "Save and apply",
+        "saved": "Saved.",
+        "unsaved": "Changes not saved yet."
+    },
+    "validation": {
+        "invalidUrl": "Enter an http or https address.",
+        "invalidRule": "Not a name, *.name, name.* or /regex/:",
+        "invalidUpstream": "Not a resolver address:",
+        "upstreamMissing": "Add at least one resolver.",
+        "tooMany": "Keep each list to {max} rules.",
+        "refresh": "Enter a whole number from 1 to 168.",
+        "aliasClash": "These names are both an alias and a local name: {names}. Keep one.",
+        "invalidClient": "Not an address, a range or a device name:",
+        "logDays": "Between 1 and {max} days.",
+        "invalidAddress": "Not an IPv4 address.",
+        "invalidDeviceAddress": "Not an IP address, like 192.168.1.20.",
+        "invalidDeviceName": "Letters, digits, dots and dashes; no spaces.",
+        "invalidDomain": "Not a domain name.",
+        "invalidForwardServer": "Not a server address, like 192.168.1.1.",
+        "invalidTime": "Enter a time like 21:00.",
+        "timePair": "Set both times, or neither for the whole day.",
+        "sameTime": "The start and the end cannot be the same time.",
+        "invalidTimeZone": "Not a known time zone.",
+        "cacheMinutes": "Enter whole minutes from 0 to 1440.",
+        "cacheRange": "The least time cannot be more than the most."
+    },
+    "errors": {
+        "notInstalled": "Network filter is not installed. Install it from Polaris apps first.",
+        "tooLarge": "These rules are too long to apply. Remove some of your own rules and save again.",
+        "noAddress": "This machine has no address on your network yet. Check again in a minute.",
+        "portTaken": "Another DNS server already answers on port 53 here. Turn it off, then retry.",
+        "portBusy": "Another program on this machine already uses port 53, so the DNS server cannot start. Stop it, then retry.",
+        "notApplied": "Your settings are saved, but the DNS server did not start with them. See the status above and try again.",
+        "invalid": "Some values are not valid. Fix the marked fields and save again.",
+        "generic": "That did not work. Try again in a moment.",
+        "notRunning": "The DNS server is not running. Turn blocking on first.",
+        "notAnswering": "The DNS server did not answer. Wait a moment and try again.",
+        "servicesOffline": "Could not download the services' domains, so nothing was saved. Check this machine's internet connection and save again.",
+        "servicesMissing": "Some services are no longer in the public list, so nothing was saved. Turn them off and save again."
+    },
+    "insights": {
+        "title": "Activity",
+        "refresh": "Refresh",
+        "queries": "Lookups",
+        "blocked": "Blocked",
+        "blockedPercent": "Blocked share",
+        "empty": "No lookups yet today. Once the router hands out this DNS server, they show up here.",
+        "topBlocked": "Top blocked",
+        "topClients": "Top devices",
+        "none": "Nothing yet",
+        "pausedFor": "Blocking paused, back on in {minutes} min",
+        "paused": "Blocking paused",
+        "active": "Blocking active",
+        "pause": "Pause",
+        "resume": "Resume now",
+        "pauseFor": "Pause for",
+        "minutes": "{count} min",
+        "hour": "1 hour",
+        "log": "Query log",
+        "search": "Search a domain",
+        "outcome": "Result",
+        "all": "All",
+        "blockedOnly": "Blocked",
+        "allowedOnly": "Allowed",
+        "client": "Device",
+        "allClients": "All devices",
+        "time": "Time",
+        "domain": "Domain",
+        "type": "Type",
+        "noMatches": "No lookups match this filter.",
+        "filterClient": "Show only this device",
+        "filterDomain": "Search this domain",
+        "logOff": "The DNS server is running settings from before the query log, so lookups are not recorded yet. Apply them to start recording.",
+        "apply": "Apply",
+        "untilResumed": "Until I resume",
+        "seconds": "{count} s",
+        "via": {
+            "cache": "Cache",
+            "local": "This network",
+            "blocked": "Blocked",
+            "other": "Other"
+        },
+        "ownList": "Your blocked names",
+        "range": "Range",
+        "ranges": {
+            "24h": "24 hours",
+            "7d": "7 days",
+            "30d": "30 days"
+        },
+        "rangeKept": "Only {days} days are kept. Keep more under History below.",
+        "kept": "Lookups are kept for {days} days.",
+        "nowAllowed": "{domain} is now allowed. The DNS server restarts to apply it.",
+        "nowBlocked": "{domain} is now blocked. The DNS server restarts to apply it.",
+        "listed": "Domains on lists",
+        "metricsOff": "Apply the settings once to count the names on your lists.",
+        "overTime": "Lookups over time",
+        "permitted": "Permitted",
+        "clientActivity": "Busiest devices over time",
+        "queryTypes": "Query types",
+        "filterType": "Show only this type",
+        "upstreams": "Answered by",
+        "blockedBy": "Blocked by",
+        "topPermitted": "Top permitted domains",
+        "topBlockedClients": "Devices blocked most",
+        "live": "Live",
+        "allTypes": "All types",
+        "liveHint": "The newest lookups today, read again every few seconds.",
+        "pageOf": "Page {page}, newest first",
+        "newer": "Newer lookups",
+        "older": "Older lookups",
+        "answeredBy": "Answered by",
+        "actions": "Actions",
+        "allowName": "Allow this domain",
+        "blockName": "Block this domain",
+        "lists": "Blocklists",
+        "listsSchedule": "Downloaded again every {hours} h.",
+        "listsLoaded": "Last loaded {when}.",
+        "listsRefresh": "Update lists now",
+        "listsRefreshing": "The lists are downloading again. Counts update when they finish.",
+        "domains": "{count} domains",
+        "listsFailed": "{count} list downloads failed since the DNS server started. Check that each list address still works.",
+        "listsPerCategory": "Counted per category: the DNS server reports each category's lists together, not list by list."
+    },
+    "aliases": {
+        "title": "Aliases (CNAME)",
+        "intro": "A name that answers with another name, like media.home pointing at nas.home.",
+        "empty": "No aliases yet.",
+        "remove": "Remove alias",
+        "name": "Alias",
+        "target": "Points to",
+        "add": "Add alias",
+        "addTitle": "New alias"
+    },
+    "groups": {
+        "title": "Device groups",
+        "intro": "Some devices can block other categories than the rest of the network. A device in no group uses the lists above.",
+        "empty": "No groups. Every device uses the lists above.",
+        "nothing": "Blocks only your own names",
+        "remove": "Remove group",
+        "name": "Group name",
+        "namePlaceholder": "Kids' tablets",
+        "clients": "Devices: an address, a range or a name, one per line",
+        "add": "Add group",
+        "addService": "Block a service too",
+        "removeService": "Stop blocking {name}",
+        "addTitle": "New device group"
+    },
+    "history": {
+        "title": "Long-term statistics",
+        "days": "Days of lookups to keep",
+        "namesFrom": "Router that knows device names",
+        "namesFromHint": "Its address. Devices then show by name instead of address. Leave empty to show addresses.",
+        "intro": "Each finished day, kept for a year. Today is in the card above.",
+        "empty": "Days show up here once each one has ended.",
+        "perDay": "Lookups per day",
+        "ranges": {
+            "30d": "30 days",
+            "90d": "90 days",
+            "365d": "1 year"
+        }
+    },
+    "routerGuide": {
+        "brand": "Your router",
+        "open": "Open the router",
+        "thisServer": "this server's address",
+        "ipv6Address": "this server's IPv6 address",
+        "signIn": "Open the router's settings page and sign in.",
+        "lan": "Go to <b>{path}</b> and set <b>{field}</b> to",
+        "relay": "Go to <b>{path}</b>, choose <b>{field}</b> and enter as the primary server",
+        "save": "Then press <b>{button}</b>.",
+        "ipv6": "If your network uses IPv6, go to <b>{path}</b> and put in <b>{field}</b>",
+        "conflict": "Go to <b>{path}</b> and turn off <b>{field}</b>. While it is on, the router sends devices to its own DNS and skips this one.",
+        "relayNote": "This router keeps handing out its own address and asks the filter on behalf of every device. Filtering still works, but every lookup shows up as coming from the router.",
+        "source": "Steps from the {brand} documentation",
+        "notes": {
+            "fritzbox": "For IPv6, also check \"Also announce DNSv6 server via router advertisement (RFC 5006)\". Afterwards fritz.box may stop opening on your devices; use 192.168.178.1 instead.",
+            "tplink": "On a Deco, the same field is in the app under More > Advanced > DHCP Server. Restart the main Deco after saving.",
+            "unifi": "Devices pick it up when their lease renews, usually within a day. Turning a device off and on again is quicker.",
+            "netgear": "Devices keep the router as their DNS server, so nothing changes on them and no reconnect is needed.",
+            "zte": "Some provider builds lock this page or quietly undo the change; if no device shows up below, ask your provider to set it. If phones still show ads, they get the provider's DNS over IPv6: ask your provider to turn IPv6 off.",
+            "eero": "Custom DNS is grayed out while any eero Plus filter is on: turn those off first. Saving restarts the network.",
+            "googlewifi": "If the network stops loading pages after saving, a phone on mobile data can still open the app and put the DNS back."
+        },
+        "check": {
+            "title": "Are devices using it?",
+            "failed": "Polaris could not read the log just now. Check again in a moment.",
+            "again": "Check again",
+            "none": "No device has asked the filter anything in the last 24 hours. The router is still handing out another DNS server, or devices have not renewed their address yet.",
+            "routerOnly": "Only the router ({router}) is asking the filter. Devices go through the router, so they are covered, but the filter cannot tell them apart. Set the DHCP DNS server above to see each device.",
+            "relayed": "The router ({router}) is asking the filter for your devices, as expected for this router. They are being filtered.",
+            "devices": "{count, plural, one {One device has} other {# devices have}} used the filter in the last 24 hours:",
+            "logOff": "The filter is not keeping a log yet, so Polaris cannot see which devices use it. Apply the settings below once and check again."
+        }
+    },
+    "devices": {
+        "title": "Device names",
+        "intro": "Name a device by its address. The log shows the name, and a group can hold it.",
+        "empty": "No names yet. Devices show by address, or by the name your router gives them.",
+        "name": "Device name",
+        "namePlaceholder": "ana-laptop",
+        "address": "Device address",
+        "add": "Name it",
+        "remove": "Remove name",
+        "addDevice": "Name a device",
+        "addTitle": "Name a device",
+        "cancel": "Cancel",
+        "actions": "Actions",
+        "full": "The list is full. Remove one to add another."
+    },
+    "forwards": {
+        "title": "Local domains",
+        "intro": "Send a domain to another server, like your router for home.lan or a reverse zone.",
+        "empty": "None. Every name goes to the resolvers above.",
+        "domain": "Domain",
+        "server": "Its server",
+        "add": "Forward",
+        "remove": "Stop forwarding",
+        "addTitle": "Ask another server"
+    },
+    "safe": {
+        "title": "Safe search filters",
+        "intro": "For every device on the network. A browser setting cannot turn it off.",
+        "search": "Filter explicit results on Google and Bing",
+        "youtube": "YouTube restricted mode",
+        "youtubeOff": "Off",
+        "youtubeModerate": "Moderate",
+        "youtubeStrict": "Strict"
+    },
+    "schedules": {
+        "title": "Schedules",
+        "intro": "Lists that block only at set hours, for every device. Outside those hours they let everything through.",
+        "empty": "No schedules. Every list that is on blocks all day.",
+        "noLists": "Turn on a list above to schedule it.",
+        "lists": "Block",
+        "days": "On these days",
+        "whole": "Whole day",
+        "from": "From",
+        "to": "Until",
+        "zone": "Time zone",
+        "zoneSearch": "Search time zones",
+        "zoneEmpty": "No time zone matches.",
+        "everyDay": "Every day",
+        "allDay": "the whole day",
+        "notOn": "{name} (no list on)",
+        "add": "Add schedule",
+        "remove": "Remove schedule"
+    },
+    "weekdays": {
+        "mon": "Mon",
+        "tue": "Tue",
+        "wed": "Wed",
+        "thu": "Thu",
+        "fri": "Fri",
+        "sat": "Sat",
+        "sun": "Sun"
+    },
+    "services": {
+        "title": "Blocked services",
+        "intro": "Block an app or site by name for every device, or only for a device group. Its domains are downloaded from AdGuard's public list when you save.",
+        "search": "Search services",
+        "none": "No service matches.",
+        "groups": {
+            "social": "Social networks",
+            "messaging": "Messaging",
+            "video": "Video and music",
+            "games": "Games",
+            "other": "Other"
+        }
+    },
+    "log": {
+        "off": "Lookups show up here once blocking is on.",
+        "overview": "Go to Overview"
+    },
+    "engine": {
+        "title": "Engine",
+        "intro": "How the filter answers, beyond what it blocks.",
+        "cacheMin": "Keep answers at least (min)",
+        "cacheMax": "Keep answers at most (min)",
+        "cacheHint": "0 keeps each answer as long as its own time to live.",
+        "prefetch": "Ask again early for popular names",
+        "dropTypes": "Answer these query types empty",
+        "dropTypesHint": "AAAA leaves devices on IPv4 only; HTTPS and ANY are rarely needed.",
+        "blockReply": "A blocked name answers",
+        "zeroIp": "0.0.0.0 (fastest)",
+        "nxDomain": "No such name",
+        "fqdnOnly": "Answer names without a dot as not found",
+        "dnssec": "Check the DNSSEC signature of each answer"
+    },
+    "lookup": {
+        "title": "Is this name blocked?",
+        "intro": "Ask the filter about one name, as a device with no group of its own would.",
+        "domain": "Name to check",
+        "ask": "Check",
+        "invalid": "Type one name, like ads.example.com, with no * or /.",
+        "blocked": "Blocked",
+        "allowed": "Allowed",
+        "byList": "Blocked by",
+        "answeredBy": "Answered by",
+        "answer": "Answer",
+        "allow": "Allow it",
+        "block": "Block it",
+        "inLog": "See the log"
+    },
+    "network": {
+        "title": "Seen on the network",
+        "intro": "Every device that asked the filter. Open one to see its lookups.",
+        "refresh": "Refresh",
+        "empty": "No device has asked in this range.",
+        "device": "Device",
+        "firstSeen": "First seen",
+        "lastSeen": "Last seen",
+        "queries": "Lookups",
+        "blocked": "Blocked",
+        "groups": "Group",
+        "everyone": "Everyone",
+        "openLog": "Open its lookups",
+        "name": "Name it"
+    },
+    "transfer": {
+        "title": "Back up and restore",
+        "intro": "Every setting of the filter as one file, to keep or to move to another Polaris.",
+        "export": "Download settings",
+        "import": "Restore from file",
+        "notJson": "That file is not a settings file.",
+        "notExport": "That file is not a network filter export.",
+        "invalid": "Nothing was loaded: these settings in the file are not valid: {fields}.",
+        "same": "The file matches what is saved.",
+        "changes": "Loading this file changes:",
+        "dropsEdits": "Your unsaved changes here are replaced.",
+        "load": "Load into the form",
+        "cancel": "Cancel",
+        "loaded": "Loaded. Check it, then Save to apply.",
+        "fields": {
+            "sources": "Blocklists",
+            "customLists": "Your lists",
+            "allow": "Allowed names",
+            "deny": "Blocked names",
+            "upstream": "Resolver",
+            "customUpstreams": "Your resolvers",
+            "records": "Local records",
+            "refreshHours": "List refresh",
+            "aliases": "Aliases",
+            "clientGroups": "Device groups",
+            "logDays": "Log history",
+            "devices": "Device names",
+            "forwards": "Forwarding",
+            "safeSearch": "Safe search mode",
+            "youtube": "YouTube mode",
+            "schedules": "Schedules",
+            "timeZone": "Time zone",
+            "services": "Services",
+            "serviceDomains": "Service names",
+            "namesFrom": "Names source",
+            "engine": "Engine"
+        }
+    },
+    "reputation": {
+        "title": "Reputation lookups",
+        "intro": "Block domains Dymo reports, on top of your lists. Each new domain is looked up once and remembered.",
+        "category": {
+            "fraud": "Fraud and scams",
+            "adult": "Adult content"
+        },
+        "logLabel": "{category} (Dymo)",
+        "firstVisit": "A domain is checked shortly after its first visit, so that first visit goes through. Blocking starts within a few minutes.",
+        "connect": "Open Integrations",
+        "off": {
+            "integrationOff": "Dymo is not connected, so nothing is blocked by reputation.",
+            "noKey": "Dymo has no API key yet, so nothing is blocked by reputation.",
+            "noCategory": "Turn on a category above and save first.",
+            "budget": "The lookups for now are spent. Try again in a minute.",
+            "failed": "Dymo did not answer. Try again in a minute."
+        },
+        "search": "Search flagged domains",
+        "none": "No domain has been flagged yet.",
+        "allowed": "Allowed",
+        "allow": "Always allow {domain}",
+        "recheck": "Check {domain} again"
+    },
+    "encrypted": {
+        "title": "Encrypted DNS for devices",
+        "intro": "Phones and TVs set to Private DNS send their lookups here encrypted, on port 853 of your network.",
+        "toggle": "Answer encrypted DNS (port 853)",
+        "noCertificate": "Needs a deploy domain with a wildcard certificate, which Polaris orders once your Cloudflare account is connected.",
+        "openDomains": "Open Domains",
+        "noAddress": "This machine has no address on your network yet, so devices would have nowhere to send their lookups.",
+        "ready": "Devices will use {hostname} as their Private DNS name.",
+        "serving": "Devices can set {hostname} as their Private DNS name.",
+        "notAnswering": "Saved, but nothing answers port 853 for {hostname} yet. Press Apply now under Status, then check again in a minute.",
+        "nameTaken": "{hostname} already belongs to an app or to this dashboard, so the filter cannot take it for encrypted DNS.",
+        "portTaken": "Something else on this machine already answers on port 853, so the filter cannot serve encrypted DNS there."
+    }
+}

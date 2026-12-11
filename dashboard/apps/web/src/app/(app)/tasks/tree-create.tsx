@@ -25,7 +25,17 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { TaskCreateDialog } from "./task-create-dialog";
 import type { CreateContext } from "@/lib/tasks/space-service";
 import { CheckSquare, FileText, FolderPlus, ListPlus, Loader2, Target, Timer } from "lucide-react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from "@polaris/ui";
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    DateInput
+} from "@polaris/ui";
+import * as polls from "./tasks-polls";
 
 /** Where a create menu was opened. */
 export interface CreateAt {
@@ -75,7 +85,14 @@ export function createOptionsFor(at: CreateAt, t: NamespaceTranslator<"tasks">):
     return [
         option("task"),
         option("list"),
-        ...(nestable ? [option("folder", at.kind === "folder" ? t("create.kind.subfolder") : t("create.kind.folder"))] : []),
+        ...(nestable
+            ? [
+                  option(
+                      "folder",
+                      at.kind === "folder" ? t("create.kind.subfolder") : t("create.kind.folder")
+                  )
+              ]
+            : []),
         option("doc"),
         option("sprint"),
         ...(at.kind === "space" ? [option("goal")] : [])
@@ -161,20 +178,18 @@ function SprintDialog({
                     <div className="flex gap-2">
                         <label className="flex flex-1 flex-col gap-1 text-xs text-muted-foreground">
                             {t("create.sprint.starts")}
-                            <input
-                                type="date"
+                            <DateInput
+                                mode="date"
                                 value={start}
                                 onChange={(event) => setStart(event.target.value)}
-                                className="h-9 rounded-md border border-border bg-field px-2 text-sm"
                             />
                         </label>
                         <label className="flex flex-1 flex-col gap-1 text-xs text-muted-foreground">
                             {t("create.sprint.ends")}
-                            <input
-                                type="date"
+                            <DateInput
+                                mode="date"
                                 value={end}
                                 onChange={(event) => setEnd(event.target.value)}
-                                className="h-9 rounded-md border border-border bg-field px-2 text-sm"
                             />
                         </label>
                     </div>
@@ -193,7 +208,15 @@ function SprintDialog({
     );
 }
 
-function GoalDialog({ at, onClose, onDone }: { at: CreateAt; onClose: () => void; onDone: () => void }) {
+function GoalDialog({
+    at,
+    onClose,
+    onDone
+}: {
+    at: CreateAt;
+    onClose: () => void;
+    onDone: () => void;
+}) {
     const t = useTranslations("tasks");
     const tc = useTranslations("common");
     const [name, setName] = useState("");
@@ -319,7 +342,10 @@ export function TreeCreate({
         }
         setLoading(true);
         void (async () => {
-            const result = await runAction(() => actions.createContextAction(at.spaceId, at.folderId), onError);
+            const result = await runAction(
+                () => polls.createContext(at.spaceId, at.folderId),
+                onError
+            );
             setLoading(false);
             if (!result?.context) {
                 onClose();
@@ -330,7 +356,10 @@ export function TreeCreate({
             // the list is made where the task was asked for and the dialog opens
             // on it, rather than sending them off to create one and come back.
             if (!at.listId && result.context.lists.length === 0) {
-                const made = await runAction(() => actions.ensureListAction(at.spaceId, at.folderId), onError);
+                const made = await runAction(
+                    () => actions.ensureListAction(at.spaceId, at.folderId),
+                    onError
+                );
                 if (made?.error) {
                     onError(made.error);
                     onClose();

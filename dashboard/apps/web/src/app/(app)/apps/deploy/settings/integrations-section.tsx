@@ -10,12 +10,15 @@
  * one place that fixes it is more useful than a second copy of the form.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
+import { cn, settingType } from "@polaris/ui";
 import Link from "next/link";
 import { useCallback } from "react";
 import { SettingsCard } from "../project-settings";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useConnectionsHref } from "@/components/use-connections-href";
 import { useLiveRead } from "@/components/use-live-resource";
-import { CheckCircle2, CircleDashed, ExternalLink, Loader2 } from "lucide-react";
+import { CheckCircle2, CircleDashed, ExternalLink } from "lucide-react";
 import { CloudflareMark, DockerMark, GitHubMark } from "@/components/brand-icons";
 import {
     cloudflareAccountStatusAction,
@@ -26,11 +29,12 @@ import {
 interface IntegrationState {
     github: { connected: boolean; login: string | null; repos: number };
     cloudflare: { connected: boolean; account: string | null; dnsReady: boolean };
-    registries: { registry: string; username: string }[];
+    registries: { name: string; username: string }[];
 }
 
 export function IntegrationsSection({ projectId }: { projectId: string }) {
     const t = useTranslations("deploySettings");
+    const connectionsLink = useConnectionsHref("github");
     // Instance-wide state with nothing secret in it - whether each is connected,
     // the account names and the registry logins - so the last answer paints at
     // once and the fresh one replaces only what moved.
@@ -53,7 +57,7 @@ export function IntegrationsSection({ projectId }: { projectId: string }) {
                     dnsReady: cloudflare?.dnsReady ?? false
                 },
                 registries: registries.map((entry) => ({
-                    registry: entry.registry,
+                    name: entry.name,
                     username: entry.username
                 }))
             };
@@ -69,10 +73,11 @@ export function IntegrationsSection({ projectId }: { projectId: string }) {
 
     if (!state) {
         return (
-            <SettingsCard title={t("integrations.title")} description={t("integrations.loadingHint")}>
-                <div className="flex justify-center py-6 text-muted-foreground">
-                    <Loader2 className="size-5 animate-spin" />
-                </div>
+            <SettingsCard
+                title={t("integrations.title")}
+                description={t("integrations.loadingHint")}
+            >
+                <RowSkeletons count={3} className="rounded-md border border-border/60" />
             </SettingsCard>
         );
     }
@@ -99,7 +104,7 @@ export function IntegrationsSection({ projectId }: { projectId: string }) {
                         }
                         // GitHub is the one here that is not instance-wide: it is
                         // whichever accounts the reader has connected themselves.
-                        href="/account/connections"
+                        href={connectionsLink}
                     />
                     <IntegrationRow
                         icon={<CloudflareMark className="size-5" />}
@@ -109,7 +114,9 @@ export function IntegrationsSection({ projectId }: { projectId: string }) {
                         detail={
                             state.cloudflare.connected
                                 ? (state.cloudflare.account ?? t("integrations.connected")) +
-                                  (state.cloudflare.dnsReady ? t("integrations.dnsReady") : t("integrations.dnsNotReady"))
+                                  (state.cloudflare.dnsReady
+                                      ? t("integrations.dnsReady")
+                                      : t("integrations.dnsNotReady"))
                                 : t("integrations.cloudflareHint")
                         }
                         href="/admin/integrations"
@@ -121,11 +128,11 @@ export function IntegrationsSection({ projectId }: { projectId: string }) {
                         detail={
                             state.registries.length > 0
                                 ? state.registries
-                                      .map((entry) => `${entry.registry} (${entry.username})`)
+                                      .map((entry) => `${entry.name} (${entry.username})`)
                                       .join(", ")
                                 : t("integrations.registriesHint")
                         }
-                        href="/apps/deploy"
+                        href="/apps/deploy/registries"
                     />
                 </div>
             </SettingsCard>
@@ -154,7 +161,7 @@ function IntegrationRow({
                     {icon}
                 </span>
                 <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 truncate text-sm font-medium">
+                    <p className={cn(settingType.body, "flex items-center gap-1.5 truncate font-medium")}>
                         {name}
                         {connected ? (
                             <CheckCircle2 className="size-3.5 shrink-0 text-success" />
@@ -162,14 +169,15 @@ function IntegrationRow({
                             <CircleDashed className="size-3.5 shrink-0 text-muted-foreground" />
                         )}
                     </p>
-                    <p className="truncate text-xs text-muted-foreground">{detail}</p>
+                    <p className={cn(settingType.hint, "truncate")}>{detail}</p>
                 </div>
             </div>
             <Link
                 href={href}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-primary transition-colors hover:bg-muted"
+                className={cn(settingType.small, "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-primary transition-colors hover:bg-muted")}
             >
-                {connected ? t("integrations.manage") : t("integrations.connect")} <ExternalLink className="size-3" />
+                {connected ? t("integrations.manage") : t("integrations.connect")}{" "}
+                <ExternalLink className="size-3" />
             </Link>
         </div>
     );

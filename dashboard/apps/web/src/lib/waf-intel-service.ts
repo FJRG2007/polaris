@@ -13,6 +13,7 @@
  * request - the guard keeps enforcing the last snapshot it read.
  */
 
+import { isOwnNetworkAddress, readOwnNetworks } from "@/lib/own-networks";
 import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
@@ -20,11 +21,20 @@ import { verifyIp } from "@/lib/integrations/dymo";
 import { EDGE_TOKEN_TTL_SECONDS } from "@polaris/core/waf";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import type { BudgetedProvider } from "@/lib/reputation-budget";
+import { providerPaused, takeServedLookup } from "@/lib/integrations/provider-pause";
 import { readDymoConfig } from "@/lib/integrations/registry";
 import { rememberedVerdict, rememberVerdict } from "@/lib/address-reputation";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
-import { checkCriminalIp, readCriminalIpConfig } from "@/lib/integrations/criminalip";
-import { buildWafIntel, type WafIntelEntry, type WafIntelReason } from "@polaris/core";
+import { checkCriminalIp } from "@/lib/integrations/criminalip";
+import { readCriminalIpConfig } from "@/lib/integrations/criminalip-rules";
+import {
+    buildWafIntel,
+    isCarrierGradeNat,
+    wafIntelCause,
+    type WafIntelEntry,
+    type WafIntelReason
+} from "@polaris/core";
 
 /** Where the snapshot is written. Mounted read-only into the edge guard as
  *  POLARIS_EDGE_INTEL_FILE. Kept out of Traefik's own dynamic directory on purpose:
@@ -56,7 +66,10 @@ function routable(ip: string): boolean {
         ip.startsWith("127.") ||
         ip.startsWith("169.254.") ||
         ip === "::1" ||
-        /^172\.(1[6-9]|2\d|3[01])\./.test(ip)
+        isContainerAddress(ip) ||
+        isCarrierGradeNat(ip) ||
+        /^f[cd]/i.test(ip) ||
+        /^fe[89ab]/i.test(ip)
     );
 }
 
@@ -131,7 +144,7 @@ export async function refreshWafFeeds(force = false): Promise<void> {
 
 /** One reputation provider, reduced to the only thing the firewall needs from it. */
 interface ReputationProvider {
-    readonly slug: string;
+    readonly slug: BudgetedProvider;
     /** The deny rules the operator set, carried so a verdict can be remembered
      *  against them - a cached answer to a different question is not an answer. */
     readonly deny: readonly string[];
@@ -144,7 +157,7 @@ async function reputationProviders(): Promise<ReputationProvider[]> {
     const providers: ReputationProvider[] = [];
 
     const dymo = await getIntegrationState("dymo");
-    if (dymo?.enabled) {
+    if (dymo?.enabled && !(await providerPaused("dymo"))) {
         const config = readDymoConfig(dymo.config);
         const apiKey = await getIntegrationSecret("dymo");
         if (apiKey && config.deny.length > 0) {
@@ -157,7 +170,7 @@ async function reputationProviders(): Promise<ReputationProvider[]> {
     }
 
     const criminalIp = await getIntegrationState("criminalip");
-    if (criminalIp?.enabled) {
+    if (criminalIp?.enabled && !(await providerPaused("criminalip"))) {
         const config = readCriminalIpConfig(criminalIp.config);
         const apiKey = await getIntegrationSecret("criminalip");
         if (apiKey && config.deny.length > 0) {
@@ -203,11 +216,19 @@ export async function checkReputation(ips: readonly string[]): Promise<void> {
             })
         ).map((row) => row.ip)
     );
+    // The same rule the jails follow: an address somebody is signed in from, or
+    // signed in from this month, is not banned on a provider's say-so. A reputation verdict on a shared address -
+    // a VPN, WARP, a relay, a carrier's NAT - is about other people on it, and banning
+    // it took the instance away from the member using it.
+    // Imported when needed: both reach the request context and the audit log, which
+    // nothing else in this module does and which its callers should not have to load.
+    const { addressesTrusted } = await import("@/lib/address-accounts");
+    const signedIn = await addressesTrusted(candidates.filter((ip) => !banned.has(ip)));
 
     let asked = 0;
     for (const ip of candidates) {
         if (asked >= REPUTATION_BATCH) break;
-        if (banned.has(ip)) continue;
+        if (banned.has(ip) || signedIn.has(ip)) continue;
         for (const provider of providers) {
             const remembered = await rememberedVerdict(ip, provider.slug, provider.deny);
             if (remembered) {
@@ -221,6 +242,7 @@ export async function checkReputation(ips: readonly string[]): Promise<void> {
                 });
                 break;
             }
+            if (!(await takeServedLookup(provider.slug, SWEEP_SHARE))) continue;
             try {
                 asked += 1;
                 const { allow, reasons } = await provider.check(ip);
@@ -250,6 +272,10 @@ export async function checkReputation(ips: readonly string[]): Promise<void> {
  *  bill; anything not asked about this time is asked about next time. */
 const REPUTATION_BATCH = 25;
 
+/** The part of each provider's budget the sweep may use. It can wait for the next
+ *  pass; a visitor at a share link and a message being filed cannot. */
+const SWEEP_SHARE = 0.5;
+
 export interface WafBanInput {
     readonly ip: string;
     readonly reason: WafIntelReason;
@@ -257,11 +283,13 @@ export interface WafBanInput {
     readonly note?: string;
     /** Null for an entry that stands until it is removed by hand. */
     readonly until: Date | null;
+    /** Answer it with the browser check rather than a refusal. */
+    readonly challenge?: boolean;
 }
 
 /**
  * Record a ban, counting it as a repeat if the address has been here before. The
- * offence count is what makes the next ban longer, so it is kept even after a ban
+ * offense count is what makes the next ban longer, so it is kept even after a ban
  * lapses - the row stays, holding an expiry in the past, until it is pruned.
  */
 export async function recordWafBan(input: WafBanInput): Promise<void> {
@@ -271,13 +299,21 @@ export async function recordWafBan(input: WafBanInput): Promise<void> {
     // ends up not doing it, and the address that gets through is by definition the one
     // somebody trusted enough to say so.
     if ((await wafTrustedAddresses()).includes(input.ip)) return;
+    // A container network's address is a Docker gateway standing in for whoever came
+    // through it, so a detector banning it bans them all. Only the operator may.
+    if (input.reason !== "manual" && isContainerAddress(input.ip)) return;
+    // The same for this box's own LAN and its router: behind hairpin NAT every LAN
+    // client arrives as the router, so a detector banning it bans the household.
+    if (input.reason !== "manual" && isOwnNetworkAddress(input.ip, await readOwnNetworks())) {
+        return;
+    }
     const existing = await prisma.wafBan.findUnique({
         where: { ip: input.ip },
         select: { until: true, offences: true }
     });
     // A ban that is still running is extended, not re-counted: one jail firing twice
-    // inside its own window is one offence, not two. A permanent ban is always still
-    // running - without that, re-detecting it on every pass would count an offence
+    // inside its own window is one offense, not two. A permanent ban is always still
+    // running - without that, re-detecting it on every pass would count an offense
     // every thirty seconds for as long as the evidence stayed in the log window.
     const stillRunning =
         existing !== null && (existing.until === null || existing.until > new Date());
@@ -289,13 +325,15 @@ export async function recordWafBan(input: WafBanInput): Promise<void> {
             reason: input.reason,
             source: input.source,
             note: input.note ?? null,
-            until: input.until
+            until: input.until,
+            challenge: input.challenge ?? false
         },
         update: {
             reason: input.reason,
             source: input.source,
             note: input.note ?? null,
             until: input.until,
+            challenge: input.challenge ?? false,
             offences
         }
     });
@@ -319,6 +357,69 @@ export async function wafBanFor(ip: string) {
     });
 }
 
+/**
+ * Lift the automatic ban on the address an account just signed in from.
+ *
+ * Signing in is the evidence the ban lacked: a person with an account is on that
+ * address. Two kinds are lifted, the same two the edge's block page offers a sign-in
+ * for (`signInLiftsBan`):
+ *
+ *   - reputation, which is a provider's verdict about whoever else shares the address;
+ *   - a jail ban that expires by itself. The jails count paths and failures, and the
+ *     person they caught first was the operator browsing their own Marketplace.
+ *
+ * Kept where it is: a permanent ban (a credential probe), Tor, and an operator's own
+ * manual entry. And a jail ban is only lifted by an account that existed before the
+ * ban did, in good standing - otherwise a scanner that can register would sign up and
+ * walk out of its own ban. An accepted invite is the operator vouching for the
+ * person, so it lifts both. Recorded in the audit log against the account, so the
+ * operator can see why a ban disappeared. Never throws - signing in must not fail
+ * because the firewall could not be updated.
+ */
+export async function liftBanOnSignIn(
+    ip: string | null | undefined,
+    userId: string,
+    via: "sign-in" | "invite" = "sign-in"
+): Promise<boolean> {
+    if (!ip) return false;
+    try {
+        const ban = await prisma.wafBan.findUnique({
+            where: { ip },
+            select: { reason: true, source: true, note: true, until: true, createdAt: true }
+        });
+        if (!ban || (ban.reason !== "reputation" && ban.reason !== "ban")) return false;
+        if (ban.until === null) {
+            if (ban.reason === "ban") return false;
+        } else if (ban.until <= new Date()) return false;
+        if (ban.reason === "ban" && via === "sign-in") {
+            const account = await prisma.user.findUnique({
+                where: { id: userId },
+                select: { createdAt: true, bannedAt: true }
+            });
+            if (!account || account.bannedAt !== null) return false;
+            if (ban.createdAt && account.createdAt >= ban.createdAt) return false;
+        }
+        const { count } = await prisma.wafBan.deleteMany({ where: { ip, reason: ban.reason } });
+        if (count === 0) return false;
+        await publishWafIntel();
+        const { recordAudit } = await import("@/lib/audit-service");
+        await recordAudit({
+            actorId: userId,
+            action: "waf.ban.lift.signin",
+            targetType: "ip",
+            targetId: ip,
+            metadata: { via, reason: ban.reason, source: ban.source, note: ban.note }
+        });
+        return true;
+    } catch (caught) {
+        console.error(
+            "polaris: could not lift a ban after a sign-in:",
+            caught instanceof Error ? caught.message : caught
+        );
+        return false;
+    }
+}
+
 /** Lift a ban by hand. */
 export async function removeWafBan(ip: string): Promise<void> {
     await removeWafBans([ip]);
@@ -334,6 +435,11 @@ export async function removeWafBans(ips: readonly string[]): Promise<number> {
 }
 
 const IGNORE_KEY = "waf.jails.ignore";
+
+/** Docker's default bridge range. */
+export function isContainerAddress(ip: string): boolean {
+    return /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
+}
 
 /** The addresses the firewall never bans, whatever they do. Loopback is here from the
  *  start: banning it would take out the instance's own health checks. */
@@ -393,7 +499,7 @@ export async function priorBanCounts(ips: readonly string[]): Promise<Record<str
     return Object.fromEntries(rows.map((row) => [row.ip, row.offences]));
 }
 
-/** Drop rows for bans that lapsed long enough ago that their offence history no
+/** Drop rows for bans that lapsed long enough ago that their offense history no
  *  longer says anything useful. */
 const HISTORY_RETENTION_MS = 30 * 24 * 3600 * 1000;
 
@@ -416,15 +522,20 @@ export async function publishWafIntel(): Promise<void> {
 
     const bans = await prisma.wafBan.findMany({
         where: { OR: [{ until: null }, { until: { gt: new Date(now) } }] },
-        select: { ip: true, reason: true, note: true, until: true }
+        select: { ip: true, reason: true, source: true, note: true, until: true, challenge: true }
     });
     for (const ban of bans) {
+        // Worked out on every publish rather than stored, so a ban recorded before
+        // the block page could name its cause gets one on the next snapshot.
+        const cause = wafIntelCause(ban);
         entries.push([
             ban.ip,
             {
                 reason: (ban.reason as WafIntelReason) ?? "ban",
                 until: ban.until ? ban.until.getTime() : null,
-                ...(ban.note ? { note: ban.note } : {})
+                ...(ban.note ? { note: ban.note } : {}),
+                ...(ban.challenge ? { challenge: true } : {}),
+                ...(cause ? { cause } : {})
             }
         ]);
     }
@@ -512,6 +623,7 @@ async function pushIntelToServers(json: string, snapshot: object): Promise<void>
                         kind: { not: "local" },
                         applications: {
                             some: {
+                                binnedAt: null,
                                 domains: { some: { enabled: true, servedBy: { not: "polaris" } } }
                             }
                         }

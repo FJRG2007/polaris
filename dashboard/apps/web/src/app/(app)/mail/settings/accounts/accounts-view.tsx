@@ -25,6 +25,7 @@
  */
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { SendCheck } from "./send-check";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -35,10 +36,36 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { MailAccountView } from "@/lib/mailbox/accounts";
+import { refusalCause } from "@/lib/mailbox/refusals";
 import { setWorkspaceScopeAction } from "@/app/(app)/scope-actions";
-import { Button, ConfirmDeleteDialog, Select, Switch, cn, useToast } from "@polaris/ui";
+import {
+    Button,
+    ConfirmDeleteDialog,
+    Select,
+    Switch,
+    cn,
+    settingType,
+    useToast
+} from "@polaris/ui";
+import { useOptimisticToggle } from "@polaris/ui";
 import { ConnectMailboxDialog, type LinkedAccount } from "@/app/(app)/mail/connect-dialog";
-import { AlertTriangle, CheckCircle2, Mail, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+    AlertTriangle,
+    CheckCircle2,
+    Mail,
+    Pencil,
+    Plus,
+    RefreshCw,
+    Share2,
+    Trash2
+} from "lucide-react";
+
+// Loaded on demand: the dialog reads the session's environment, which a test
+// that renders this screen does not have.
+const ShareDialog = dynamic(
+    () => import("@/components/access/share-dialog").then((module) => module.ShareDialog),
+    { ssr: false }
+);
 import {
     editAccountAction,
     removeAccountAction,
@@ -131,7 +158,9 @@ export function AccountsView({
     const shown = accounts
         .filter((account) => !removed.includes(account.id))
         .map((account) => ({ ...account, ...pending[account.id] }));
-    const editedAccount = editing ? accounts.find((account) => account.id === editing.id) : undefined;
+    const editedAccount = editing
+        ? accounts.find((account) => account.id === editing.id)
+        : undefined;
 
     function closeEditor(): void {
         setEditing(null);
@@ -143,13 +172,17 @@ export function AccountsView({
     return (
         <div className="space-y-4">
             {outcome === "linked" ? (
-                <p className="rounded-md border border-border bg-card px-3 py-2 text-[13px] text-muted-foreground">
-                    {t("accounts.linked", { provider: outcomeProvider === "microsoft" ? "Microsoft" : "Google" })}
+                <p className={cn(settingType.body, "rounded-md border border-border bg-card px-3 py-2 text-muted-foreground")}>
+                    {t("accounts.linked", {
+                        provider: outcomeProvider === "microsoft" ? "Microsoft" : "Google"
+                    })}
                 </p>
             ) : null}
             {outcome === "not_public" ? (
-                <p className="rounded-md border border-danger-edge bg-card px-3 py-2 text-[13px] text-danger">
-                    {t("accounts.notPublic", { provider: outcomeProvider === "microsoft" ? "Microsoft" : "Google" })}{" "}
+                <p className={cn(settingType.body, "rounded-md border border-danger-edge bg-card px-3 py-2 text-danger")}>
+                    {t("accounts.notPublic", {
+                        provider: outcomeProvider === "microsoft" ? "Microsoft" : "Google"
+                    })}{" "}
                     {canSetDomain ? (
                         <Link href="/admin/domains" className="underline">
                             {t("accounts.givePublic")}
@@ -159,19 +192,23 @@ export function AccountsView({
                     )}
                 </p>
             ) : outcome === "wrong_account" ? (
-                <p className="rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-[13px]">
-                    {t("accounts.wrongAccount", { provider: outcomeProvider === "microsoft" ? "Microsoft" : "Google" })}
+                <p className={cn(settingType.body, "rounded-md border border-warning-edge bg-warning-soft px-3 py-2")}>
+                    {t("accounts.wrongAccount", {
+                        provider: outcomeProvider === "microsoft" ? "Microsoft" : "Google"
+                    })}
                 </p>
             ) : outcome && outcome !== "linked" ? (
-                <p className="rounded-md border border-danger-edge bg-card px-3 py-2 text-[13px] text-danger">
+                <p className={cn(settingType.body, "rounded-md border border-danger-edge bg-card px-3 py-2 text-danger")}>
                     {t("accounts.unfinished")}
                 </p>
             ) : null}
 
             <div className="flex items-center justify-between">
                 <div>
-                    <h2 className="text-[15px] font-semibold tracking-tight">{t("accounts.title")}</h2>
-                    <p className="text-[13px] text-muted-foreground">{t("accounts.lead")}</p>
+                    <h2 className="text-[15px] font-semibold tracking-tight">
+                        {t("accounts.title")}
+                    </h2>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("accounts.lead")}</p>
                 </div>
                 <Button onClick={() => setAdding(true)}>
                     <Plus className="size-4 shrink-0" aria-hidden />
@@ -182,8 +219,10 @@ export function AccountsView({
             {accounts.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border px-4 py-8 text-center">
                     <Mail className="mx-auto size-5 shrink-0 text-foreground-subtle" aria-hidden />
-                    <p className="mt-2 text-[13px] font-medium">{t("noMailboxes.title")}</p>
-                    <p className="mt-1 text-[13px] text-muted-foreground">{t("accounts.emptyBody")}</p>
+                    <p className={cn(settingType.body, "mt-2 font-medium")}>{t("noMailboxes.title")}</p>
+                    <p className={cn(settingType.body, "mt-1 text-muted-foreground")}>
+                        {t("accounts.emptyBody")}
+                    </p>
                 </div>
             ) : (
                 <ul className="space-y-2">
@@ -191,7 +230,10 @@ export function AccountsView({
                         <AccountRow
                             key={account.id}
                             account={account}
-                            onEdit={(focusPassword) => setEditing({ id: account.id, focusPassword })}
+                            accounts={accounts}
+                            onEdit={(focusPassword) =>
+                                setEditing({ id: account.id, focusPassword })
+                            }
                             onRemoved={(gone) =>
                                 setRemoved((held) =>
                                     gone
@@ -248,10 +290,13 @@ export function AccountsView({
 
 function AccountRow({
     account,
+    accounts,
     onEdit,
     onRemoved
 }: {
     account: MailAccountView;
+    /** Every mailbox, since several refused together say something one does not. */
+    accounts: readonly MailAccountView[];
     /** Open the edit form, on the password box when that is what is wrong. */
     onEdit: (focusPassword: boolean) => void;
     /** Taken off the list now, and put back when the server refuses: removing a
@@ -265,8 +310,24 @@ function AccountRow({
     const tm = useTranslations("mail");
     const [busy, startBusy] = useBusy();
     const [removing, setRemoving] = useState(false);
-    const [unified, setUnified] = useState(account.unified);
-    const [notify, setNotify] = useState(account.notify);
+    const [sharing, setSharing] = useState(false);
+    // Each switch is its own patch, so the rest of the mailbox's settings are left
+    // alone. They move at once and go back, with a toast, if the edit is refused.
+    const patch = async (change: Parameters<typeof editAccountAction>[1]) => {
+        const said = refusalOf(await editAccountAction(account.id, change));
+        if (said) return { error: said };
+        router.refresh();
+        return null;
+    };
+    const [unified, setUnified] = useOptimisticToggle(account.unified, (next) =>
+        patch({ unified: next })
+    );
+    const [notify, setNotify] = useOptimisticToggle(account.notify, (next) =>
+        patch({ notify: next })
+    );
+    const [sendAs, setSendAs] = useOptimisticToggle(account.delegateSendAs, (next) =>
+        patch({ delegateSendAs: next })
+    );
     const [trashDays, setTrashDays] = useState(account.trashKeepDays);
 
     const refused = account.state === "auth";
@@ -275,8 +336,10 @@ function AccountRow({
     return (
         <li className="rounded-md border border-border bg-card px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-3">
-                <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 text-[13px] font-medium">
+                {/* A basis, so the switches wrap onto their own line before the
+                    address and its state are squeezed to a few letters. */}
+                <div className="min-w-0 flex-1 basis-64">
+                    <p className={cn(settingType.body, "flex items-center gap-2 font-medium")}>
                         {account.color ? (
                             <span
                                 className="size-2 shrink-0 rounded-full"
@@ -288,25 +351,25 @@ function AccountRow({
                             {account.label || account.address}
                         </span>
                         {account.serviceName ? (
-                            <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                            <span className={cn(settingType.small, "shrink-0 rounded bg-surface px-1.5 py-0.5 text-muted-foreground")}>
                                 {account.serviceName}
                             </span>
                         ) : null}
                         {account.auth === "oauth" ? (
-                            <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                            <span className={cn(settingType.small, "min-w-0 max-w-full shrink-0 truncate rounded bg-surface px-1.5 py-0.5 text-muted-foreground")} title={t("accounts.authorized")}>
                                 {t("accounts.authorized")}
                             </span>
                         ) : null}
                     </p>
                     <p
-                        className="truncate text-[12px] text-muted-foreground"
+                        className={cn(settingType.hint, "truncate")}
                         title={account.address}
                     >
                         {account.address}
                     </p>
                     <p
                         className={cn(
-                            "mt-0.5 flex items-center gap-1.5 text-[12px]",
+                            settingType.small, "mt-0.5 flex items-center gap-1.5",
                             broken ? "text-danger" : "text-foreground-subtle"
                         )}
                     >
@@ -317,63 +380,51 @@ function AccountRow({
                         ) : (
                             <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
                         )}
-                        {stateSentence(t, tm, account)}
+                        {stateSentence(t, tm, account, accounts)}
                     </p>
                 </div>
 
                 {refused ? (
                     <Button size="sm" variant="outline" onClick={() => onEdit(true)}>
-                        {account.auth === "oauth" ? tm("refused.reconnect") : tm("refused.updatePassword")}
+                        {account.auth === "oauth"
+                            ? tm("refused.reconnect")
+                            : tm("refused.updatePassword")}
                     </Button>
                 ) : null}
 
-                <label className="flex shrink-0 items-center gap-2 text-[12px] text-muted-foreground">
+                <label className={cn(settingType.hint, "flex shrink-0 items-center gap-2")}>
                     <Switch
                         checked={unified}
-                        onChange={(next) => {
-                            setUnified(next);
-                            startBusy(async () => {
-                                // Only this switch. The edit is a patch, so the
-                                // rest of the mailbox's settings are left alone.
-                                const answer = await editAccountAction(account.id, {
-                                    unified: next
-                                });
-                                const said = refusalOf(answer);
-                                if (said) {
-                                    setUnified(!next);
-                                    toast.show({ title: said });
-                                    return;
-                                }
-                                router.refresh();
-                            });
-                        }}
+                        onChange={setUnified}
                         aria-label={t("accounts.unifiedLabel")}
                     />
                     {t("accounts.unified")}
                 </label>
 
                 <label
-                    className="flex shrink-0 items-center gap-2 text-[12px] text-muted-foreground"
+                    className={cn(settingType.hint, "flex shrink-0 items-center gap-2")}
                     title={t("accounts.notifyHint")}
                 >
                     <Switch
                         checked={notify}
-                        onChange={(next) => {
-                            setNotify(next);
-                            startBusy(async () => {
-                                const answer = await editAccountAction(account.id, { notify: next });
-                                const said = refusalOf(answer);
-                                if (said) {
-                                    setNotify(!next);
-                                    toast.show({ title: said });
-                                    return;
-                                }
-                                router.refresh();
-                            });
-                        }}
+                        onChange={setNotify}
                         aria-label={t("accounts.notifyLabel")}
                     />
                     {t("accounts.notify")}
+                </label>
+
+                {/* How somebody this mailbox is lent to at Can reply or above
+                    sends: on its behalf (Sender names them) unless this is on. */}
+                <label
+                    className={cn(settingType.hint, "flex shrink-0 items-center gap-2")}
+                    title={t("accounts.delegateSendAsHint")}
+                >
+                    <Switch
+                        checked={sendAs}
+                        onChange={setSendAs}
+                        aria-label={t("accounts.delegateSendAs")}
+                    />
+                    {t("accounts.delegateSendAs")}
                 </label>
 
                 {/* What every mail service does, said where the mailbox's own
@@ -381,14 +432,14 @@ function AccountRow({
                     is what Polaris did before this existed and is still an
                     answer somebody can give. */}
                 <label
-                    className="flex shrink-0 items-center gap-2 text-[12px] text-muted-foreground"
+                    className={cn(settingType.hint, "flex shrink-0 items-center gap-2")}
                     title={t("accounts.trashHint")}
                 >
                     {t("accounts.trash")}
                     <Select
                         value={String(trashDays)}
                         aria-label={t("accounts.trashLabel")}
-                        className="h-7 w-44 text-[12px]"
+                        className={cn(settingType.body, "h-7 w-44")}
                         options={MAIL_TRASH_KEEP_CHOICES.map((choice) => ({
                             value: String(choice.days),
                             label: t("accounts.trashKeep", { days: choice.days })
@@ -445,6 +496,15 @@ function AccountRow({
                 <Button
                     variant="ghost"
                     size="icon"
+                    aria-label={t("accounts.share")}
+                    title={t("accounts.share")}
+                    onClick={() => setSharing(true)}
+                >
+                    <Share2 className="size-4 shrink-0" aria-hidden />
+                </Button>
+                <Button
+                    variant="ghost"
+                    size="icon"
                     aria-label={t("accounts.remove")}
                     title={t("accounts.remove")}
                     onClick={() => setRemoving(true)}
@@ -457,6 +517,15 @@ function AccountRow({
                 send a message that cannot be sent and report the refusal the
                 line above already states. */}
             {refused ? null : <SendCheck accountId={account.id} />}
+            {sharing ? (
+                <ShareDialog
+                    open
+                    onOpenChange={(next: boolean) => (next ? undefined : setSharing(false))}
+                    subject="mail.mailbox"
+                    subjectId={account.id}
+                    name={account.address}
+                />
+            ) : null}
 
             {removing ? (
                 <ConfirmDeleteDialog
@@ -477,9 +546,15 @@ function AccountRow({
                     // go with it.
                     question={t.rich("accounts.removeQuestion", {
                         address: account.address,
-                        strong: (chunks) => <span key="name" className="font-medium text-foreground">{chunks}</span>
+                        strong: (chunks) => (
+                            <span key="name" className="font-medium text-foreground">
+                                {chunks}
+                            </span>
+                        )
                     })}
-                    description={t("accounts.removeBody", { oauth: account.auth === "oauth" ? "yes" : "no" })}
+                    description={t("accounts.removeBody", {
+                        oauth: account.auth === "oauth" ? "yes" : "no"
+                    })}
                     confirmLabel={t("accounts.removeConfirm")}
                     onConfirm={() => {
                         setRemoving(false);
@@ -492,7 +567,9 @@ function AccountRow({
                                 toast.show({ title: said });
                                 return;
                             }
-                            toast.show({ title: t("accounts.removed", { address: account.address }) });
+                            toast.show({
+                                title: t("accounts.removed", { address: account.address })
+                            });
                             router.refresh();
                         })();
                     }}
@@ -505,20 +582,31 @@ function AccountRow({
 function stateSentence(
     t: NamespaceTranslator<"mailSettings">,
     tm: NamespaceTranslator<"mail">,
-    account: MailAccountView
+    account: MailAccountView,
+    accounts: readonly MailAccountView[]
 ): string {
     if (account.state === "checking") return t("accounts.state.checking");
     if (account.state === "auth") {
         // Said as what happened and what Polaris did about it. The detail is
         // the refusal's own sentence, which is Polaris' words, never the
         // server's.
+        // An authorized mailbox whose grant still works was turned away by its
+        // server, and reconnecting would change nothing: said as the server's.
+        if (account.auth === "oauth" && refusalCause(account, accounts) !== "authorization")
+            return tm("rail.serverMayBeFailing");
         return account.auth === "oauth"
             ? t("accounts.state.oauthRefused", {
-                  detail: account.stateDetail ? mailRefusalText(tm, account.stateDetail) : t("accounts.state.oauthDefault")
+                  detail: account.stateDetail
+                      ? mailRefusalText(tm, account.stateDetail)
+                      : t("accounts.state.oauthDefault")
               })
-            : t("accounts.state.passwordRefused", {
-                  detail: account.stateDetail ? mailRefusalText(tm, account.stateDetail) : t("accounts.state.passwordDefault")
-              });
+            : refusalCause(account, accounts) !== "password"
+              ? tm("rail.serverMayBeFailing")
+              : t("accounts.state.passwordRefused", {
+                    detail: account.stateDetail
+                        ? mailRefusalText(tm, account.stateDetail)
+                        : t("accounts.state.passwordDefault")
+                });
     }
     if (account.state === "unreachable") return tm("rail.unreachable");
     if (account.state === "never") return t("accounts.state.never");

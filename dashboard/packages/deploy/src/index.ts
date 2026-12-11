@@ -7,6 +7,14 @@
 
 export { slugify, shortHash, serviceName, imageTag } from "./naming.js";
 export {
+    ACCOUNT_TUNNEL_PROJECT,
+    BACKUP_TUNNEL_PROJECT,
+    SHARE_TUNNEL_PROJECT,
+    sidecarOf,
+    type Sidecar,
+    type SidecarFeature
+} from "./polaris-sidecars.js";
+export {
     RELEASE_LABEL,
     RELEASE_REPOSITORY,
     isReleaseImage,
@@ -15,8 +23,21 @@ export {
     singleFileTar
 } from "./release-image.js";
 export { RELEASE_IMAGE_GONE } from "./runtime/release.js";
+export {
+    COMPOSE_PROJECT_LABEL,
+    CONTAINER_ID,
+    RELEASE_PS_FORMAT,
+    STACK_NAMESPACE_LABEL,
+    orphanedReleaseContainers,
+    releaseBase,
+    releaseContainersFromPs,
+    releaseContainersIn,
+    removalPlan,
+    supersededContainers,
+    type ReleaseContainer
+} from "./release-containers.js";
 export { MAX_SHIPPED_BYTES, shipImage } from "./runtime/ship.js";
-export { archiveImageTags, manifestTags } from "./image-archive.js";
+export { archiveImageTags, manifestTags, readTarEntries } from "./image-archive.js";
 export { magicDomain, releaseDomain, isMagicBase, DEFAULT_SUBDOMAIN_BASE } from "./subdomain.js";
 export {
     defaultZones,
@@ -49,6 +70,7 @@ export {
 export {
     buildSpec,
     buildCommand,
+    dockerfileBuildOptions,
     normalizeRoot,
     resolveDockerfilePath,
     DEFAULT_BUILDPACKS_BUILDER,
@@ -82,6 +104,7 @@ export type {
     RuntimeStatus,
     HealthcheckSpec,
     ResourceLimits,
+    RestartPolicy,
     MountTarget
 } from "./runtime/driver.js";
 export {
@@ -92,15 +115,21 @@ export {
     expandReplicas,
     deployBlockLines,
     forCompose,
+    forDaemon,
+    forSwarm,
+    composeRestart,
     replicaNames,
     clusterNodeNames,
     composeValue,
     renderComposeYaml,
+    validDevicePath,
+    deviceLines,
     type ComposeSpec,
     type ComposeSpecService,
     type ComposeSpecPort,
     type ComposeSpecVolume,
-    type ComposeSpecHealth
+    type ComposeSpecHealth,
+    type ComposePullPolicy
 } from "./compose-spec.js";
 export {
     NETWORK_MODES,
@@ -139,11 +168,18 @@ export {
 } from "./private-names.js";
 export { ComposeRuntime } from "./runtime/compose.js";
 export { mountFailureReason } from "./mount-failure.js";
-export { deployFailureReason, isOutOfSpace, parseReclaimedBytes } from "./deploy-failure.js";
+export {
+    deployFailureReason,
+    isOutOfSpace,
+    isPortTaken,
+    parseReclaimedBytes
+} from "./deploy-failure.js";
 export { SwarmRuntime } from "./runtime/swarm.js";
 export { parseContainerState, type ContainerState } from "./runtime/status.js";
 export {
     onboardingScript,
+    renderChallengeRoutes,
+    CHALLENGE_ROUTES_FILE,
     DYNAMIC_DIR,
     EDGE_INTEL_DIR,
     EDGE_INTEL_FILE,
@@ -181,3 +217,15 @@ export { nixpacksConfig, type NixpacksConfig } from "./nixpacks.js";
 export { INSTALL_ENV } from "./install-env.js";
 export { generateDockerfile, GENERATED_DOCKERFILE, type DockerfilePlan } from "./dockerfile.js";
 export type { BuildContext } from "./build-context.js";
+export {
+    decodeLockfiles,
+    dependencyContext,
+    encodeLockfiles,
+    isLockfilePath,
+    lockfileDirs,
+    LOCKFILE_NAMES,
+    MAX_LOCKFILE_BYTES,
+    MAX_STORED_BYTES,
+    MAX_TOTAL_BYTES,
+    type Lockfile
+} from "./lockfiles.js";

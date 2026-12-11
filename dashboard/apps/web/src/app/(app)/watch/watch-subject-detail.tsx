@@ -10,8 +10,9 @@
  */
 
 import Link from "next/link";
-import { Button, cn } from "@polaris/ui";
-import { useMemo, useState } from "react";
+import { Button, cn, ScrollRow } from "@polaris/ui";
+import { useEffect, useMemo, useState } from "react";
+import { LINKED_RECORD_CLASS, useLinkedRecord } from "@/components/use-linked-record";
 import type { AlarmView } from "@/lib/watch-service";
 import { ArrowLeft, Bell, ExternalLink } from "lucide-react";
 import { useDisplayFormat } from "@/components/display-format";
@@ -25,7 +26,7 @@ import {
     breakdownTitle,
     MetricBreakdownDialog,
     type OpenBreakdown
-} from "@/app/(app)/watch/watch-metric-breakdown";
+} from "@/components/metrics/metric-breakdown";
 
 export function WatchSubjectDetail({
     kind,
@@ -52,7 +53,17 @@ export function WatchSubjectDetail({
 }) {
     const display = useDisplayFormat();
     const t = useTranslations("watch");
+    // `?alarm=<id>` is an alarm's notice pointing at the alarm itself: the page
+    // opens on the Alarms tab with that one marked and scrolled to.
+    const linked = useLinkedRecord(
+        "alarm",
+        (wanted) => alarms.some((alarm) => alarm.id === wanted),
+        (wanted) => `alarm-${wanted}`
+    );
     const [tab, setTab] = useState<"metrics" | "alarms" | "webhooks">("metrics");
+    useEffect(() => {
+        if (linked) setTab("alarms");
+    }, [linked]);
     const [opened, setOpened] = useState<OpenBreakdown | null>(null);
     const tabs: { id: typeof tab; label: string }[] = [
         { id: "metrics", label: t("subject.metrics") },
@@ -63,10 +74,14 @@ export function WatchSubjectDetail({
     // A server's series is keyed by host id under a subject of its own; a service
     // reuses the endpoint the Deploy panel already reads.
     const endpoint =
-        kind === "server" ? `/api/watch/hosts/${id}/metrics/history` : `/api/deploy/apps/${id}/metrics/history`;
+        kind === "server"
+            ? `/api/watch/hosts/${id}/metrics/history`
+            : `/api/deploy/apps/${id}/metrics/history`;
     // The collector's word that there is something new to draw.
     const live =
-        kind === "server" ? `/api/watch/hosts/${id}/metrics/stream` : `/api/deploy/apps/${id}/metrics/stream`;
+        kind === "server"
+            ? `/api/watch/hosts/${id}/metrics/stream`
+            : `/api/deploy/apps/${id}/metrics/stream`;
 
     // The same four charts every consumption screen draws, with a way in under
     // the ones that have something behind them. The window comes from the chart
@@ -92,16 +107,22 @@ export function WatchSubjectDetail({
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                    <Link
+                    <Link data-swipe-back
                         href="/watch"
                         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                     >
                         <ArrowLeft className="size-3" /> {t("overview.title")}
                     </Link>
-                    <h1 title={name} className="mt-1 truncate text-[1.0625rem] font-semibold tracking-tight">
+                    <h1
+                        title={name}
+                        className="mt-1 truncate text-[1.0625rem] font-semibold tracking-tight"
+                    >
                         {name}
                     </h1>
-                    <p title={watchText(t, detail)} className="truncate text-sm text-muted-foreground">
+                    <p
+                        title={watchText(t, detail)}
+                        className="truncate text-sm text-muted-foreground"
+                    >
                         {watchText(t, detail)}
                     </p>
                 </div>
@@ -114,7 +135,7 @@ export function WatchSubjectDetail({
                 )}
             </div>
 
-            <div className="flex gap-1 border-b border-border/60">
+            <ScrollRow className="no-scrollbar flex gap-1 border-b border-border/60">
                 {tabs.map((entry) => (
                     <button
                         key={entry.id}
@@ -122,7 +143,7 @@ export function WatchSubjectDetail({
                         onClick={() => setTab(entry.id)}
                         aria-current={tab === entry.id ? "page" : undefined}
                         className={cn(
-                            "-mb-px border-b-2 px-3 py-1.5 text-sm transition-colors",
+                            "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm transition-colors",
                             tab === entry.id
                                 ? "border-primary font-medium text-foreground"
                                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -131,7 +152,7 @@ export function WatchSubjectDetail({
                         {entry.label}
                     </button>
                 ))}
-            </div>
+            </ScrollRow>
 
             {tab === "metrics" && (
                 <div className="flex flex-col gap-2">
@@ -157,18 +178,31 @@ export function WatchSubjectDetail({
                             {alarms.map((alarm) => (
                                 <div
                                     key={alarm.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
+                                    id={`alarm-${alarm.id}`}
+                                    aria-current={linked === alarm.id ? "true" : undefined}
+                                    className={cn(
+                                        "flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0",
+                                        linked === alarm.id && LINKED_RECORD_CLASS
+                                    )}
                                 >
                                     <div className="min-w-0">
                                         <p className="truncate text-sm font-medium">{alarm.name}</p>
                                         <p className="truncate text-xs text-muted-foreground">
                                             {t("alarms.line", {
                                                 target:
-                                                    alarm.threshold != null && alarmUnit(alarm.metric, alarm.targetType)
-                                                        ? thresholdWords(t, { ...alarm, threshold: alarm.threshold })
+                                                    alarm.threshold != null &&
+                                                    alarmUnit(alarm.metric, alarm.targetType)
+                                                        ? thresholdWords(t, {
+                                                              ...alarm,
+                                                              threshold: alarm.threshold
+                                                          })
                                                         : metricWord(t, alarm.metric),
                                                 summary: alarm.lastEvaluatedAt
-                                                    ? t("subject.checked", { time: display.dateTime(alarm.lastEvaluatedAt) })
+                                                    ? t("subject.checked", {
+                                                          time: display.dateTime(
+                                                              alarm.lastEvaluatedAt
+                                                          )
+                                                      })
                                                     : t("subject.notEvaluated")
                                             })}
                                         </p>

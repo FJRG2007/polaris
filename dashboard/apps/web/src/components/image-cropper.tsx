@@ -12,7 +12,7 @@
  * So the crop is a question now, asked once, in the shape the answer will be
  * drawn in. Drag to move, zoom to fill, and what is inside the frame is exactly
  * what everybody else will see. Doing nothing and pressing Save gives the middle
- * - the old behaviour is the default, not the only option.
+ * - the old behavior is the default, not the only option.
  *
  * The framing is held as a point of the image (0..1 on each axis) plus a zoom
  * rather than as pixels on screen, so the frame can be measured, resized by a
@@ -36,7 +36,8 @@ import {
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    Slider
 } from "@polaris/ui";
 
 /** What a picture is being cut to, wherever it will be drawn. */
@@ -98,8 +99,8 @@ const CENTRED: Framing = { x: 0.5, y: 0.5, zoom: 1 };
  * The part of the picture the frame is over, in source pixels.
  *
  * At zoom 1 this is the largest rectangle of the wanted shape that fits inside
- * the picture, centred - which is the crop Polaris used to take without asking.
- * Zooming shrinks it; the centre is clamped so the frame can never hang off the
+ * the picture, centered - which is the crop Polaris used to take without asking.
+ * Zooming shrinks it; the center is clamped so the frame can never hang off the
  * edge and leave a strip of nothing in somebody's banner.
  *
  * The whole of the cropping is this function: everything else is pointers and
@@ -187,7 +188,7 @@ export function ImageCropDialog({
 
     const frameWidth = Math.max(0, Math.min(boardWidth - SPILL * 2, frameCap(shape.ratio)));
     const frameHeight = frameWidth / shape.ratio;
-    // Centred sideways in whatever the dialog is wide, so the two halves of the
+    // Centered sideways in whatever the dialog is wide, so the two halves of the
     // picture that are being cut off are shown in equal measure.
     const frameLeft = Math.max(0, (boardWidth - frameWidth) / 2);
     const crop = source ? cropRect(source.width, source.height, shape, framing) : null;
@@ -384,16 +385,17 @@ export function ImageCropDialog({
 
                 <label className="mt-3 flex items-center gap-3 text-xs">
                     <span className="text-foreground-subtle font-medium">{t("cropper.zoom")}</span>
-                    <input
-                        type="range"
+                    <Slider
                         min={100}
                         max={MAX_ZOOM * 100}
                         step={1}
                         value={Math.round(framing.zoom * 100)}
                         disabled={!source}
                         aria-label={t("cropper.zoom")}
-                        onChange={(event) => setZoom(Number(event.target.value) / 100)}
-                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-border accent-primary"
+                        format={(zoom) => `${zoom}%`}
+                        onValueChange={(zoom) => setZoom(zoom / 100)}
+                        className="flex-1"
+                        inputClassName="bg-border"
                     />
                 </label>
 

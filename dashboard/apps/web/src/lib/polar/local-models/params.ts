@@ -1,0 +1,300 @@
+/**
+ * What a local model is loaded with and answers with - LM Studio's load
+ * settings and inference presets - validated, clamped to the machine it runs
+ * on, and mapped to what the model server actually reads.
+ *
+ * Polaris runs Ollama on its servers (`server-models/`). Ollama reads the load
+ * settings per model through a profile Polaris creates for it (`/api/create`
+ * with `from` and `parameters`, see `profile.ts`), reads a few inference
+ * settings per request on its OpenAI-compatible API, and reads flash attention
+ * and the KV cache's type once for the whole server, from its environment.
+ *
+ * A model downloaded from Hugging Face can be run by llama.cpp instead: a
+ * `llama-server` of its own, started with every load setting as a flag
+ * (`llama-args.ts`), which is what makes speculative decoding, mlock, RoPE and
+ * a per-model KV cache real. It reads every sampling setting per request.
+ *
+ * What an engine does not read at all is said on screen, never silently
+ * dropped: `ENGINE_SUPPORT` is the one table both the mapping and the screen use.
+ *
+ * Pure: imports only zod and core.
+ */
+
+import { z } from "zod";
+import * as core from "@polaris/core";
+import { FLASH_ATTENTION, KV_CACHE_TYPES, MAX_CONTEXT, MIN_CONTEXT } from "@polaris/core";
+
+// The engine's own settings live in core, shared with the desktop app's Ollama.
+export {
+    DEFAULT_ENGINE_SETTINGS,
+    FLASH_ATTENTION,
+    KV_CACHE_TYPES,
+    MAX_CONTEXT,
+    MIN_CONTEXT,
+    engineSettingsSchema,
+    ollamaEnvironment,
+    readOllamaEnvironment,
+    type EngineSettings,
+    type KvCacheType
+} from "@polaris/core";
+
+export const ENGINES = ["ollama", "llamacpp"] as const;
+export type Engine = (typeof ENGINES)[number];
+
+export const loadParamsSchema = z
+    .object({
+        contextLength: z.number().int().min(MIN_CONTEXT).max(MAX_CONTEXT).optional(),
+        /** Layers on the GPU; -1 is "as many as fit", the server's own choice. */
+        gpuLayers: z.number().int().min(-1).max(1024).optional(),
+        threads: z.number().int().min(1).max(512).optional(),
+        batchSize: z.number().int().min(16).max(16_384).optional(),
+        seed: z.number().int().min(-1).max(2_147_483_647).optional(),
+        useMmap: z.boolean().optional(),
+        useMlock: z.boolean().optional(),
+        ropeFreqBase: z.number().min(1).max(100_000_000).optional(),
+        ropeFreqScale: z.number().min(0.001).max(100).optional(),
+        /** A smaller model of the same family that drafts tokens the main one checks. */
+        draftModel: z.string().min(1).max(240).optional(),
+        /** Most and fewest tokens the draft model proposes at a time. */
+        draftMax: z.number().int().min(1).max(64).optional(),
+        draftMin: z.number().int().min(0).max(64).optional(),
+        /** Per model where the engine allows it; else the server's own (`EngineSettings`). */
+        flashAttention: z.enum(FLASH_ATTENTION).optional(),
+        kvCacheType: z.enum(KV_CACHE_TYPES).optional()
+    })
+    .strict();
+export type LoadParams = z.infer<typeof loadParamsSchema>;
+
+
+/** The largest JSON schema a preset may carry for structured output. */
+export const JSON_SCHEMA_MAX_CHARS = 16_000;
+
+const jsonSchemaSchema = z
+    .record(z.string(), z.unknown())
+    .refine((value) => JSON.stringify(value).length <= JSON_SCHEMA_MAX_CHARS, { message: "too-large" })
+    .refine((value) => value.type === "object" || value.type === "array" || "properties" in value || "$ref" in value || "anyOf" in value, {
+        message: "not-a-schema"
+    });
+
+export const inferenceParamsSchema = core.samplingParamsSchema
+    .extend({
+        /** Structured output: every answer is JSON matching this schema. */
+        jsonSchema: jsonSchemaSchema.optional()
+    })
+    .strict();
+export type InferenceParams = z.infer<typeof inferenceParamsSchema>;
+
+export const SYSTEM_PROMPT_MAX = 8_000;
+export const PRESET_NAME_MAX = 60;
+
+export const presetSchema = z
+    .object({
+        name: z.string().trim().min(1).max(PRESET_NAME_MAX),
+        inference: inferenceParamsSchema.default({}),
+        systemPrompt: z.string().max(SYSTEM_PROMPT_MAX).default("")
+    })
+    .strict();
+export type PresetInput = z.infer<typeof presetSchema>;
+
+/** What an administrator sets for one model on a model server. */
+export const modelSettingSchema = z
+    .object({
+        /** Whether the picker offers it at all. */
+        offered: z.boolean().default(true),
+        /** Loaded on its first answer; off, it is offered only while loaded. */
+        loadOnDemand: z.boolean().default(true),
+        /** Minutes unused before it is unloaded; 0 is the server's own time. */
+        idleMinutes: z.number().int().min(0).max(1440).default(0),
+        /** The engine that runs it; absent is Ollama, as every model set up before llama.cpp. */
+        engine: z.enum(ENGINES).optional(),
+        load: loadParamsSchema.default({}),
+        inference: inferenceParamsSchema.default({}),
+        systemPrompt: z.string().max(SYSTEM_PROMPT_MAX).default("")
+    })
+    .strict();
+export type ModelSettingInput = z.infer<typeof modelSettingSchema>;
+
+/** A stored JSON column as params, or nothing when it does not read. Pure. */
+export function readLoadParams(raw: unknown): LoadParams {
+    const parsed = loadParamsSchema.safeParse(raw ?? {});
+    return parsed.success ? parsed.data : {};
+}
+
+/** A stored JSON column as inference params, or nothing when it does not read. Pure. */
+export function readInference(raw: unknown): InferenceParams {
+    const parsed = inferenceParamsSchema.safeParse(raw ?? {});
+    return parsed.success ? parsed.data : {};
+}
+
+export type LoadKey = keyof LoadParams;
+export type InferenceKey = keyof InferenceParams;
+
+/**
+ * How each engine reads each setting:
+ * - `model`: per model, baked into the profile it loads.
+ * - `request`: on every answer, from the request itself.
+ * - `server`: once for the whole server (`EngineSettings`), not per model.
+ * - `ignored`: not read at all.
+ */
+export type Reach = "model" | "request" | "model+request" | "server" | "ignored";
+
+export const ENGINE_SUPPORT: Record<Engine, { load: Record<LoadKey, Reach>; inference: Record<InferenceKey, Reach> }> = {
+    ollama: {
+        load: {
+            contextLength: "model",
+            gpuLayers: "model",
+            threads: "model",
+            batchSize: "model",
+            seed: "model",
+            useMmap: "model",
+            // Ollama dropped `use_mlock` and reads RoPE from the GGUF itself.
+            useMlock: "ignored",
+            ropeFreqBase: "ignored",
+            ropeFreqScale: "ignored",
+            // Ollama has no speculative decoding.
+            draftModel: "ignored",
+            draftMax: "ignored",
+            draftMin: "ignored",
+            // Read once for the whole server, from its environment.
+            flashAttention: "server",
+            kvCacheType: "server"
+        },
+        inference: {
+            temperature: "model+request",
+            topP: "model+request",
+            // Not on Ollama's OpenAI-compatible API: only as the model's default.
+            topK: "model",
+            minP: "model",
+            repeatPenalty: "model",
+            presencePenalty: "model+request",
+            frequencyPenalty: "model+request",
+            maxTokens: "model+request",
+            stop: "model+request",
+            seed: "model+request",
+            jsonSchema: "request"
+        }
+    },
+    // Every load setting is one of `llama-server`'s flags (`llama-args.ts`); a
+    // model's defaults and a person's preset both ride each request, which
+    // llama-server reads whole, top-k and min-p included.
+    llamacpp: {
+        load: {
+            contextLength: "model",
+            gpuLayers: "model",
+            threads: "model",
+            batchSize: "model",
+            seed: "model",
+            useMmap: "model",
+            useMlock: "model",
+            ropeFreqBase: "model",
+            ropeFreqScale: "model",
+            draftModel: "model",
+            draftMax: "model",
+            draftMin: "model",
+            flashAttention: "model",
+            kvCacheType: "model"
+        },
+        inference: {
+            temperature: "model+request",
+            topP: "model+request",
+            topK: "model+request",
+            minP: "model+request",
+            repeatPenalty: "model+request",
+            presencePenalty: "model+request",
+            frequencyPenalty: "model+request",
+            maxTokens: "model+request",
+            stop: "model+request",
+            seed: "model+request",
+            jsonSchema: "request"
+        }
+    }
+};
+
+/** The engine a stored value names; anything else is Ollama. Pure. */
+export function engineOf(value: unknown): Engine {
+    return value === "llamacpp" ? "llamacpp" : "ollama";
+}
+
+/** The load settings an engine does not read, of those set. Pure. */
+export function ignoredLoad(engine: Engine, params: LoadParams): LoadKey[] {
+    return (Object.keys(params) as LoadKey[]).filter((key) => params[key] !== undefined && ENGINE_SUPPORT[engine].load[key] === "ignored");
+}
+
+/** The inference settings a person's preset sets that the engine cannot take per request. Pure. */
+export function notPerRequest(engine: Engine, params: InferenceParams): InferenceKey[] {
+    return (Object.keys(params) as InferenceKey[]).filter((key) => {
+        const reach = ENGINE_SUPPORT[engine].inference[key];
+        return params[key] !== undefined && reach !== "request" && reach !== "model+request";
+    });
+}
+
+// ---- Ollama ---------------------------------------------------------------------
+
+/**
+ * The `parameters` of an Ollama profile: load settings and the model's default
+ * inference settings, in Ollama's names. Only what is set, and only what
+ * Ollama reads. Pure.
+ */
+export function ollamaParameters(load: LoadParams, inference: InferenceParams): Record<string, number | boolean | string[]> {
+    return core.ollamaParameters(load, inference);
+}
+
+/**
+ * The body of one answer to Ollama's OpenAI-compatible API with a person's
+ * inference settings and system prompt laid over it: the settings the request
+ * itself carries win (a gateway caller who asked for a temperature gets it),
+ * then the person's preset; the model's own defaults are in its profile. The
+ * system prompt goes in front of the first system message, or as one. Pure.
+ */
+export function overlayRequest(
+    body: Record<string, unknown>,
+    preset: { inference: InferenceParams; systemPrompt: string } | null,
+    model: string,
+    engine: Engine = "ollama"
+): Record<string, unknown> {
+    const out: Record<string, unknown> = { ...body, model };
+    if (out.stream === true) {
+        // The usage line is what tokens per second is measured from.
+        out.stream_options = { ...(typeof out.stream_options === "object" && out.stream_options !== null ? out.stream_options : {}), include_usage: true };
+    }
+    if (!preset) return out;
+    const { inference } = preset;
+    const unset = (key: string) => out[key] === undefined || out[key] === null;
+    if (inference.temperature !== undefined && unset("temperature")) out.temperature = inference.temperature;
+    if (inference.topP !== undefined && unset("top_p")) out.top_p = inference.topP;
+    if (inference.presencePenalty !== undefined && unset("presence_penalty")) out.presence_penalty = inference.presencePenalty;
+    if (inference.frequencyPenalty !== undefined && unset("frequency_penalty")) out.frequency_penalty = inference.frequencyPenalty;
+    if (inference.maxTokens !== undefined && unset("max_tokens") && unset("max_completion_tokens")) out.max_tokens = inference.maxTokens;
+    if (inference.stop?.length && unset("stop")) out.stop = [...inference.stop];
+    if (inference.seed !== undefined && inference.seed >= 0 && unset("seed")) out.seed = inference.seed;
+    // llama-server reads its own samplers on the OpenAI-compatible route too;
+    // Ollama's drops them there, and has them from the profile instead.
+    if (engine === "llamacpp") {
+        if (inference.topK !== undefined && unset("top_k")) out.top_k = inference.topK;
+        if (inference.minP !== undefined && unset("min_p")) out.min_p = inference.minP;
+        if (inference.repeatPenalty !== undefined && unset("repeat_penalty")) out.repeat_penalty = inference.repeatPenalty;
+    }
+    // Structured output only where the call is not using tools: a schema on
+    // every answer would stop the model from ever calling one.
+    const tools = Array.isArray(out.tools) && out.tools.length > 0;
+    if (inference.jsonSchema && unset("response_format") && !tools) {
+        out.response_format = { type: "json_schema", json_schema: { name: "answer", schema: inference.jsonSchema, strict: true } };
+    }
+    const system = preset.systemPrompt.trim();
+    if (system && Array.isArray(out.messages)) {
+        const messages = [...(out.messages as unknown[])];
+        const first = messages.findIndex((message) => (message as { role?: unknown } | null)?.role === "system");
+        if (first >= 0) {
+            const message = messages[first] as { role: string; content?: unknown };
+            const content = typeof message.content === "string" ? `${system}\n\n${message.content}` : message.content;
+            messages[first] = { ...message, content: typeof content === "string" ? content : system };
+            if (typeof message.content !== "string" && Array.isArray(message.content)) {
+                messages[first] = { ...message, content: [{ type: "text", text: system }, ...(message.content as unknown[])] };
+            }
+        } else {
+            messages.unshift({ role: "system", content: system });
+        }
+        out.messages = messages;
+    }
+    return out;
+}

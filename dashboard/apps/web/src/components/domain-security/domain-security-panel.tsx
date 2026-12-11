@@ -27,6 +27,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import type { DomainSecurityView } from "@/lib/domain-security/service";
 import { Button, DnsRecordTable, SegmentedControl, Skeleton, Switch } from "@polaris/ui";
+import { useOptimisticToggle } from "@polaris/ui";
 import {
     SECURITY_SECTIONS,
     severityRank,
@@ -34,11 +35,12 @@ import {
     type SecuritySection
 } from "@/lib/domain-security/types";
 import {
-    readDomainSecurityAction,
     recheckDomainSecurityAction,
     setDomainDedicatedAction,
     type SecurityRef
 } from "@/app/(app)/account/domains/security-actions";
+import { PLANNABLE } from "@/lib/domain-security/plan";
+import * as polls from "../shared-polls";
 
 /** How long an answer is shown again without asking. */
 const SNAPSHOT_MS = 30_000;
@@ -64,12 +66,28 @@ function counts(finding: Finding): boolean {
     return severityRank(finding.severity) >= severityRank("low");
 }
 
-/** What a finding says, with its parameters filled in. */
-function words(t: Words, finding: Finding, part: "title" | "risk" | "fix"): string {
-    return t(
-        key(`findings.${finding.code}.${part}`),
-        finding.params as Record<string, string | number>
+/** A DMARC policy finding Polaris has not cleared for tightening: a calm status
+ *  with nothing to apply, not a fix. */
+function waitingPolicy(finding: Finding): boolean {
+    return (
+        (finding.code === "dmarcNone" || finding.code === "dmarcQuarantine") &&
+        finding.params.state !== "ready"
     );
+}
+
+/** Whether the fix dialog has something to offer for it - what "Review fixes"
+ *  is shown for, so it never opens onto nothing. */
+function applicable(finding: Finding): boolean {
+    return open(finding) && PLANNABLE.has(finding.code) && !waitingPolicy(finding);
+}
+
+/** What a finding says, with its parameters filled in. An audit stored before
+ *  the DMARC state existed reads as the plain status. */
+function words(t: Words, finding: Finding, part: "title" | "risk" | "fix"): string {
+    return t(key(`findings.${finding.code}.${part}`), {
+        state: "other",
+        ...finding.params
+    } as Record<string, string | number>);
 }
 
 function whereText(t: Words, finding: Finding, canFix: boolean): string | null {
@@ -92,7 +110,7 @@ function whereText(t: Words, finding: Finding, canFix: boolean): string | null {
 function FindingRow({ finding, canFix }: { finding: Finding; canFix: boolean }) {
     const t = useTranslations("domainSecurity");
     const fixable = open(finding);
-    const where = fixable ? whereText(t, finding, canFix) : null;
+    const where = fixable && !waitingPolicy(finding) ? whereText(t, finding, canFix) : null;
     // A passed check has no fix; its words are only a title and what it means.
     const hasFix =
         fixable &&
@@ -143,8 +161,22 @@ export function DomainSecurityPanel({ scope, domain }: { scope: SecurityRef; dom
     const [section, setSection] = useState<SecuritySection>("email");
     const [showPassed, setShowPassed] = useState(false);
     const [fixing, setFixing] = useState(false);
-    const [savingDedicated, setSavingDedicated] = useState(false);
     const firstCheck = useRef(false);
+    const [dedicated, toggleDedicated] = useOptimisticToggle(
+        view?.dedicated ?? false,
+        async (next) => {
+            setError("");
+            const result = await runAction(
+                () => setDomainDedicatedAction(scope, domain, next),
+                setError
+            );
+            if (!result || result.error) return result ?? { error: true };
+            if (!result.view) return { ok: false };
+            accept(result.view);
+            return null;
+        },
+        { onRefused: setError }
+    );
 
     const accept = (next: DomainSecurityView) => {
         setView(next);
@@ -163,7 +195,7 @@ export function DomainSecurityPanel({ scope, domain }: { scope: SecurityRef; dom
     useEffect(() => {
         let cancelled = false;
         void (async () => {
-            const result = await readDomainSecurityAction(scope, domain).catch(() => null);
+            const result = await polls.domainSecurity(scope, domain).catch(() => null);
             if (cancelled) return;
             if (result?.view) {
                 accept(result.view);
@@ -189,26 +221,11 @@ export function DomainSecurityPanel({ scope, domain }: { scope: SecurityRef; dom
         .filter(open)
         .sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
     const sectionPassed = inSection.filter((finding) => !open(finding));
-    const fixable = findings.filter(
-        (finding) =>
-            open(finding) &&
-            (finding.where === "dns" || finding.where === "dnssec" || finding.where === "edge")
-    );
+    const fixable = findings.filter(applicable);
     const needsZone = findings.some(
         (finding) => open(finding) && finding.where === "dns" && finding.records.length > 0
     );
 
-    async function toggleDedicated(next: boolean) {
-        setSavingDedicated(true);
-        setError("");
-        const result = await runAction(
-            () => setDomainDedicatedAction(scope, domain, next),
-            setError
-        );
-        setSavingDedicated(false);
-        if (result?.view) accept(result.view);
-        else if (result?.error) setError(result.error);
-    }
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
@@ -233,7 +250,7 @@ export function DomainSecurityPanel({ scope, domain }: { scope: SecurityRef; dom
                 <Button
                     size="icon-sm"
                     variant="ghost"
-                    className="ml-auto"
+                    className="ms-auto"
                     disabled={checking}
                     aria-label={t("recheckNamed", { domain })}
                     title={t("recheck")}
@@ -281,7 +298,7 @@ export function DomainSecurityPanel({ scope, domain }: { scope: SecurityRef; dom
                             <Button
                                 size="sm"
                                 variant="secondary"
-                                className="ml-auto"
+                                className="ms-auto"
                                 onClick={() => setFixing(true)}
                             >
                                 <Wrench className="size-4 shrink-0" aria-hidden /> {t("fix.review")}
@@ -357,11 +374,10 @@ export function DomainSecurityPanel({ scope, domain }: { scope: SecurityRef; dom
                     {view.canFix && (
                         <div className="flex items-start gap-3 border-t border-border pt-3">
                             <Switch
-                                checked={view.dedicated}
-                                disabled={savingDedicated}
+                                checked={dedicated}
                                 aria-label={t("dedicated.label")}
                                 aria-describedby={`dedicated-${domain}`}
-                                onChange={(next) => void toggleDedicated(next)}
+                                onChange={toggleDedicated}
                             />
                             <div className="min-w-0">
                                 <p className="text-sm">{t("dedicated.label")}</p>
@@ -392,6 +408,7 @@ export function DomainSecurityPanel({ scope, domain }: { scope: SecurityRef; dom
                     scope={scope}
                     domain={domain}
                     report={report}
+                    view={view}
                     onClose={() => setFixing(false)}
                     onApplied={(next) => accept(next)}
                 />

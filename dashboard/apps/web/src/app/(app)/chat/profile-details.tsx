@@ -10,7 +10,7 @@
  *
  * The shape is Discord's: a band across the top, the face cut out of its lower
  * edge on the left, and everything about them reading down from there. Almost
- * nobody uploads a banner, so the band is a colour taken from their own face -
+ * nobody uploads a banner, so the band is a color taken from their own face -
  * see `ProfileBanner`.
  *
  * What it shows is what the server decided this reader may be told (see
@@ -21,17 +21,22 @@
 
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { AtSign } from "lucide-react";
-import { profileAction } from "./actions";
-import { useEffect, useState } from "react";
+import { AtSign, Lock } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { Badge, cn, Skeleton } from "@polaris/ui";
 import { PersonName } from "@/components/person-name";
+import { ProfileLink } from "@/components/profile-link";
+import { useRouter } from "next/navigation";
+import { useChat } from "./chat-context";
 import type { ChatProfile } from "@/lib/chat/profiles";
-import { MutualPanel } from "@/components/mutual-panel";
+import { LastSeen } from "@/components/last-seen";
 import { usePresence } from "@/components/presence-store";
 import { ActivityCards } from "@/components/activity-card";
 import { ProfileBanner } from "@/components/profile-banner";
+import { BadgeStrip } from "@/components/badges/badges-dialog";
+import { ProfileSectionHeading, SinceRow } from "@/components/profile-sections";
+import * as polls from "./chat-reads";
 
 /** Somebody, as far as the screen already knows them. */
 export interface ProfilePerson {
@@ -48,22 +53,41 @@ export interface ProfilePerson {
  */
 export function useChatProfile(
     channelId: string,
-    userId: string | null
+    userId: string | null,
+    /** Also what they did lately - only the larger view has a place for it. */
+    recent = false,
+    /** A meeting with no conversation, asked through in place of one. */
+    meetingId?: string
 ): { profile: ChatProfile | null; loading: boolean } {
-    const [profile, setProfile] = useState<ChatProfile | null>(null);
+    const base = userId ? `${meetingId ? `m:${meetingId}` : channelId}|${userId}` : null;
+    const key = base ? `${base}|${recent ? 1 : 0}` : null;
+    /** The larger view opened from the card starts from the card's answer: the
+     *  same person, minus what they did lately, which the read then adds. */
+    const known = (): ChatProfile | null =>
+        key && base ? (seen.get(key) ?? (recent ? (seen.get(`${base}|0`) ?? null) : null)) : null;
+    // The last answer for this person in this place, drawn at once: the card
+    // opens already holding what the page knew (their name and face, from what
+    // was pressed) and what it was told last time, and the read below only
+    // fills in or corrects the rest.
+    const [profile, setProfile] = useState<ChatProfile | null>(known);
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        if (!userId) {
+        if (!userId || !key) {
             setProfile(null);
             return;
         }
         let live = true;
-        setLoading(true);
-        setProfile(null);
-        void profileAction(channelId, userId)
+        const cached = known();
+        setProfile(cached);
+        // Still loading while what they did lately is missing from it.
+        setLoading(cached === null || (recent && cached.recent === null));
+        void polls
+            .chatProfile(channelId, userId, undefined, { recent, meetingId })
             .then((result) => {
-                if (live) setProfile(result.profile ?? null);
+                const fresh = result.profile ?? null;
+                remember(key, fresh);
+                if (live) setProfile(fresh);
             })
             .catch(() => undefined)
             .finally(() => {
@@ -72,9 +96,23 @@ export function useChatProfile(
         return () => {
             live = false;
         };
-    }, [channelId, userId]);
+    }, [channelId, userId, recent, meetingId, key]);
 
     return { profile, loading };
+}
+
+/** Profiles read this session, newest last, so a card opened twice opens full.
+ *  Bounded: a long session presses a lot of names. */
+const seen = new Map<string, ChatProfile | null>();
+const SEEN_MAX = 200;
+
+function remember(key: string, profile: ChatProfile | null): void {
+    seen.delete(key);
+    // A refusal is not kept: it would be drawn as "nothing to show" the next
+    // time, before the read that might now say otherwise.
+    if (!profile) return;
+    seen.set(key, profile);
+    if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
 }
 
 /** How big it is drawn. The column and the card are the same size; the expanded
@@ -88,7 +126,10 @@ export function ProfileDetails({
     size = "panel",
     role,
     actions,
-    onAvatar
+    onAvatar,
+    bannerActions,
+    footer,
+    onMutual
 }: {
     person: ProfilePerson;
     profile: ChatProfile | null;
@@ -103,18 +144,35 @@ export function ProfileDetails({
      *  Discord, rather than a button of its own. Without it the face opens
      *  their picture. */
     onAvatar?: () => void;
+    /** Buttons laid over the band's top right corner, Discord's place for them. */
+    bannerActions?: ReactNode;
+    /** What closes the profile off at the bottom - the column's way to the
+     *  larger view. */
+    footer?: ReactNode;
+    /** Opens the larger view on what the two of them have in common. Given, the
+     *  column draws Discord's one line of counts under the name instead of the
+     *  lists that open in place. */
+    onMutual?: (tab: MutualTab) => void;
 }) {
     const t = useTranslations("chat");
     const where = usePresence(person.id);
     const name = profile?.name || person.name;
     const full = size === "full";
+    const panel = size === "panel";
 
     return (
         <div className="flex flex-col">
-            <ProfileBanner
-                person={{ id: person.id, name }}
-                className={cn("shrink-0", full ? "h-28" : "h-16")}
-            />
+            <div className="relative shrink-0">
+                <ProfileBanner
+                    person={{ id: person.id, name }}
+                    className={cn("shrink-0", full ? "h-28" : panel ? "h-24" : "h-16")}
+                />
+                {bannerActions ? (
+                    <div className="absolute end-2 top-2 flex items-center gap-1">
+                        {bannerActions}
+                    </div>
+                ) : null}
+            </div>
 
             <div className={cn("flex flex-col gap-3 pb-4", full ? "px-5" : "px-4")}>
                 {/* Cut out of the band's lower edge, on the left, where a profile
@@ -169,19 +227,25 @@ export function ProfileDetails({
                     </p>
                     {loading && !profile ? (
                         <Skeleton className="h-3 w-24" />
-                    ) : (
-                        profile?.username && (
-                            // The handle is the address of their own page, so it
-                            // is the way to it.
-                            <Link
-                                href={`/u/${profile.username}`}
-                                className="flex items-center gap-0.5 truncate text-xs text-muted-foreground hover:text-foreground hover:underline"
-                            >
-                                <AtSign className="size-3 shrink-0" />
-                                {profile.username}
-                            </Link>
-                        )
-                    )}
+                    ) : profile?.username || profile?.badges.length ? (
+                        // The handle, and the badges in a row beside it - the
+                        // same strip the profile page draws.
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            {profile.username ? (
+                                // The handle is the address of their own page,
+                                // so it is the way to it.
+                                <Link
+                                    href={`/u/${profile.username}`}
+                                    title={profile.username}
+                                    className="flex min-w-0 items-center gap-0.5 truncate text-xs text-muted-foreground hover:text-foreground hover:underline"
+                                >
+                                    <AtSign className="size-3 shrink-0" />
+                                    <span className="min-w-0 truncate">{profile.username}</span>
+                                </Link>
+                            ) : null}
+                            <BadgeStrip badges={profile.badges} />
+                        </div>
+                    ) : null}
                     {/* Their name, when it is not already what they are called
                         here and they allow this reader to see it. */}
                     {profile?.fullName && profile.fullName !== name && (
@@ -204,11 +268,19 @@ export function ProfileDetails({
                     ) : null}
                 </div>
 
+                {/* Discord's line of counts under the name, each the way to
+                    that tab of the larger view. */}
+                {panel && onMutual && profile?.mutual && !profile.restricted ? (
+                    <MutualLine mutual={profile.mutual} onOpen={onMutual} />
+                ) : null}
+
                 {actions}
 
                 {/* What they are showing, and only that. Where they are is
                     already on the face above; the note is what this person chose
                     to say, and only there while they are here. */}
+                {/* Away: when they were last here, if they and the reader allow it. */}
+                <LastSeen personId={person.id} />
                 {where?.note && (
                     <p className="w-full whitespace-pre-wrap break-words rounded-md bg-muted/40 px-3 py-2 text-xs text-foreground">
                         {where.note}
@@ -218,41 +290,236 @@ export function ProfileDetails({
                 {/* What they are playing or listening to, when they share it
                     with this reader - under what they said, which is theirs and
                     wins the top spot. */}
-                <ActivityCards personId={person.id} />
-
-                {/* What the two of them have in common, from the same module the
-                    profile page draws it from. Not on the card: a glance is the
-                    name, the face and what they said, and this is the part of a
-                    profile somebody reads when they have sat down with it. */}
-                {size !== "card" && profile?.mutual ? (
-                    <div className="w-full text-left">
-                        <MutualPanel
-                            compact={!full}
-                            friends={profile.mutual.friends}
-                            spaces={profile.mutual.spaces}
-                        />
-                    </div>
-                ) : null}
+                {/* The larger view has a pane of its own for this, beside the
+                    profile rather than under it - see ProfileActivityPane. */}
+                {full ? null : <ActivityCards personId={person.id} />}
 
                 {profile?.description && (
-                    <div className="w-full text-left">
-                        <p className="text-[0.6875rem] font-medium uppercase tracking-[0.04em] text-foreground-subtle">
-                            {t("profileDetails.about")}
-                        </p>
-                        <p
-                            className={cn(
-                                "mt-1 whitespace-pre-wrap break-words text-muted-foreground",
-                                full ? "text-sm" : "text-xs",
-                                // A card is a glance; the whole of it is one press
-                                // away in the larger view.
-                                size === "card" && "line-clamp-4"
-                            )}
-                        >
-                            {profile.description}
-                        </p>
+                    <div className="w-full text-start">
+                        <ProfileSectionHeading>{t("profileDetails.about")}</ProfileSectionHeading>
+                        {panel ? (
+                            <ClampedBio text={profile.description} />
+                        ) : (
+                            <p
+                                className={cn(
+                                    "mt-1 whitespace-pre-wrap break-words text-muted-foreground",
+                                    full ? "text-sm" : "text-xs",
+                                    // A card is a glance; the whole of it is one
+                                    // press away in the larger view.
+                                    size === "card" && "line-clamp-4"
+                                )}
+                            >
+                                {profile.description}
+                            </p>
+                        )}
                     </div>
                 )}
+
+                {size !== "card" && profile?.memberSince ? (
+                    <SinceRow
+                        label={t("profileDetails.memberSince")}
+                        iso={profile.memberSince}
+                        large={full}
+                    />
+                ) : null}
+
+                {/* Under it in the larger view, and only between friends. */}
+                {full && profile?.friendsSince ? (
+                    <SinceRow
+                        label={t("profileDetails.friendsSince")}
+                        iso={profile.friendsSince}
+                        large
+                    />
+                ) : null}
+
+                {profile?.restricted ? (
+                    <p className="flex w-full items-center gap-1.5 text-start text-xs text-muted-foreground">
+                        <Lock className="size-3.5 shrink-0" />
+                        {t("profileDetails.restricted")}
+                    </p>
+                ) : null}
+
+                {footer}
             </div>
         </div>
+    );
+}
+
+/** How many lines of a bio the column shows before offering the rest. */
+const BIO_LINES = 6;
+
+/**
+ * What they wrote, cut to a few lines in the column, with the way to the rest
+ * only when something was actually cut. Measured after drawing rather than
+ * guessed from a character count: a short bio of long lines and a long one of
+ * short lines wrap nothing alike.
+ */
+export function ClampedBio({ text }: { text: string }) {
+    const t = useTranslations("chat");
+    const box = useRef<HTMLParagraphElement>(null);
+    const [whole, setWhole] = useState(false);
+    const [cut, setCut] = useState(false);
+
+    useLayoutEffect(() => {
+        const element = box.current;
+        if (!element || whole) return;
+        const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
+        measure();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [text, whole]);
+
+    return (
+        <>
+            <p
+                ref={box}
+                className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground"
+                style={
+                    whole
+                        ? undefined
+                        : {
+                              display: "-webkit-box",
+                              WebkitBoxOrient: "vertical",
+                              WebkitLineClamp: BIO_LINES,
+                              overflow: "hidden"
+                          }
+                }
+            >
+                {text}
+            </p>
+            {cut || whole ? (
+                <button
+                    type="button"
+                    onClick={() => setWhole((current) => !current)}
+                    className="mt-1 text-xs font-medium text-primary hover:underline"
+                >
+                    {whole ? t("profileDetails.showLess") : t("profileDetails.viewFullBio")}
+                </button>
+            ) : null}
+        </>
+    );
+}
+
+/** The two halves of what you have in common, as the column draws them. */
+type Shared = ChatProfile["mutual"];
+
+/** The tabs of the larger view that list what two people have in common. */
+export type MutualTab = "friends" | "spaces";
+
+/**
+ * Discord's line under a name in the column: a few faces and "1 friend in
+ * common", a dot, "6 spaces in common". Each half opens the larger view on its
+ * own tab rather than unfolding a list in a narrow column. Nothing is drawn for
+ * a half with nobody in it.
+ */
+export function MutualLine({
+    mutual,
+    onOpen
+}: {
+    mutual: Shared;
+    onOpen: (tab: MutualTab) => void;
+}) {
+    const t = useTranslations("chat");
+    const friends = mutual.friends.total;
+    const spaces = mutual.spaces.total;
+    if (friends === 0 && spaces === 0) return null;
+    const link =
+        "flex min-w-0 items-center gap-1.5 rounded text-start hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+    return (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+            {friends > 0 ? (
+                <button type="button" onClick={() => onOpen("friends")} className={link}>
+                    <span aria-hidden className="flex shrink-0 -space-x-1 rtl:space-x-reverse">
+                        {mutual.friends.people.slice(0, 3).map((person) => (
+                            <Avatar
+                                key={person.id}
+                                person={person}
+                                size={16}
+                                className="ring-2 ring-background"
+                            />
+                        ))}
+                    </span>
+                    <span className="min-w-0 truncate">
+                        {t("profileDetails.mutualFriends", { count: friends })}
+                    </span>
+                </button>
+            ) : null}
+            {friends > 0 && spaces > 0 ? (
+                <span aria-hidden className="size-1 shrink-0 rounded-full bg-muted-foreground/60" />
+            ) : null}
+            {spaces > 0 ? (
+                <button type="button" onClick={() => onOpen("spaces")} className={link}>
+                    <span className="min-w-0 truncate">
+                        {t("profileDetails.mutualServers", { count: spaces })}
+                    </span>
+                </button>
+            ) : null}
+        </div>
+    );
+}
+
+/** The friends you have in common, each the way to their page. Items of a list
+ *  the caller draws. */
+export function FriendRows({ people }: { people: Shared["friends"]["people"] }) {
+    return (
+        <>
+            {people.map((person) => (
+                <li key={person.id}>
+                    <ProfileLink
+                        href={`/u/${person.username}`}
+                        className="flex min-w-0 items-center gap-2 rounded px-1.5 py-1 text-sm transition-colors hover:bg-muted"
+                    >
+                        <Avatar person={person} size={20} />
+                        <span className="min-w-0 flex-1 truncate" title={person.name}>
+                            <PersonName id={person.id} name={person.name} />
+                        </span>
+                    </ProfileLink>
+                </li>
+            ))}
+        </>
+    );
+}
+
+/** The spaces you are both in, each opening in the chat. Items of a list the
+ *  caller draws. */
+export function SpaceRows({ spaces }: { spaces: Shared["spaces"]["spaces"] }) {
+    const router = useRouter();
+    const { channels, setActiveSpaceId } = useChat();
+
+    /** A space opens where its first channel is, the way picking it on the
+     *  rail does. */
+    const openSpace = (spaceId: string) => {
+        setActiveSpaceId(spaceId);
+        const first = channels.find(
+            (channel) =>
+                channel.spaceId === spaceId && !channel.archived && channel.kind !== "voice"
+        );
+        router.push(first ? `/chat/c/${first.id}` : "/chat");
+    };
+
+    return (
+        <>
+            {spaces.map((space) => (
+                <li key={space.id}>
+                    <button
+                        type="button"
+                        onClick={() => openSpace(space.id)}
+                        className="flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-start text-sm transition-colors hover:bg-muted"
+                    >
+                        <span
+                            aria-hidden
+                            className="size-2 shrink-0 rounded-full"
+                            style={{ background: space.color }}
+                        />
+                        <span className="min-w-0 flex-1 truncate" title={space.name}>
+                            {space.name}
+                        </span>
+                    </button>
+                </li>
+            ))}
+        </>
     );
 }

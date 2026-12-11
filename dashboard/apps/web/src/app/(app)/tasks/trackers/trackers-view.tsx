@@ -4,7 +4,7 @@
  * The connected trackers, and the form that adds one.
  *
  * The form is generated from what each provider says it needs rather than written
- * twice, so a third tracker is an entry in the catalogue and nothing here. Which
+ * twice, so a third tracker is an entry in the catalog and nothing here. Which
  * also means the hints on screen are the ones the provider's own settings page
  * uses - the operator is being told where to click in a product Polaris does not
  * own, and being vague about that is how an integration goes unused.
@@ -23,8 +23,7 @@ import {
     deleteTrackerAction,
     saveTrackerAction,
     setTrackerEnabledAction,
-    syncTrackerAction,
-    trackerTargetsAction
+    syncTrackerAction
 } from "./actions";
 import {
     Badge,
@@ -39,9 +38,11 @@ import {
     DialogTitle,
     EmptyState,
     Input,
+    isDirty,
     Select,
     Switch
 } from "@polaris/ui";
+import * as polls from "../tasks-polls";
 
 interface Space {
     id: string;
@@ -70,7 +71,13 @@ export function TrackersView({ trackers }: { trackers: TrackerView[] }) {
             void runAction(() => syncTrackerAction(tracker.id), setError).then((result) => {
                 if (!result) return;
                 if (result.error) setError(result.error);
-                else setNote(t("trackers.pulled", { added: result.added ?? 0, updated: result.updated ?? 0 }));
+                else
+                    setNote(
+                        t("trackers.pulled", {
+                            added: result.added ?? 0,
+                            updated: result.updated ?? 0
+                        })
+                    );
             });
         });
     };
@@ -104,7 +111,7 @@ export function TrackersView({ trackers }: { trackers: TrackerView[] }) {
                     {trackers.map((tracker) => (
                         <Card key={tracker.id}>
                             <CardBody className="flex flex-wrap items-center gap-3">
-                                <div className="min-w-0 flex-1">
+                                <div className="min-w-0 flex-1 basis-64">
                                     <p
                                         className="truncate text-sm font-medium"
                                         title={tracker.label}
@@ -114,13 +121,15 @@ export function TrackersView({ trackers }: { trackers: TrackerView[] }) {
                                     <p className="truncate text-xs text-muted-foreground">
                                         {tracker.syncedAt
                                             ? t("trackers.summary", {
-                                                  provider: core.ISSUE_TRACKER_LABELS[tracker.provider],
+                                                  provider:
+                                                      core.ISSUE_TRACKER_LABELS[tracker.provider],
                                                   space: tracker.spaceName,
                                                   list: tracker.listName,
                                                   linked: tracker.linked
                                               })
                                             : t("trackers.summaryNeverPulled", {
-                                                  provider: core.ISSUE_TRACKER_LABELS[tracker.provider],
+                                                  provider:
+                                                      core.ISSUE_TRACKER_LABELS[tracker.provider],
                                                   space: tracker.spaceName,
                                                   list: tracker.listName,
                                                   linked: tracker.linked
@@ -171,7 +180,9 @@ export function TrackersView({ trackers }: { trackers: TrackerView[] }) {
                                     size="sm"
                                     variant="ghost"
                                     onClick={() => setRemoving(tracker)}
-                                    aria-label={t("trackers.disconnectNamed", { name: tracker.label })}
+                                    aria-label={t("trackers.disconnectNamed", {
+                                        name: tracker.label
+                                    })}
                                     title={t("trackers.disconnect")}
                                 >
                                     <Trash2 className="size-4 shrink-0" />
@@ -228,11 +239,29 @@ function TrackerDialog({ tracker, onClose }: { tracker: TrackerView | null; onCl
     const [busy, startTransition] = useTransition();
 
     useEffect(() => {
-        void trackerTargetsAction().then((targets) => {
+        void polls.trackerTargets().then((targets) => {
             setSpaces(targets.spaces);
             setSpaceId((current) => current || (targets.spaces[0]?.id ?? ""));
         });
     }, []);
+
+    // A tracker put back as it is saves nothing; a new secret is always a change,
+    // since the stored one is never read back.
+    const unchanged =
+        tracker !== null &&
+        !secret &&
+        !isDirty(
+            {
+                provider: tracker.provider,
+                label: tracker.label,
+                spaceId: tracker.spaceId,
+                listId: tracker.listId,
+                query: tracker.query,
+                config: tracker.config,
+                pushStatus: tracker.pushStatus
+            },
+            { provider, label, spaceId, listId, query, config, pushStatus }
+        );
 
     const lists = spaces?.find((space) => space.id === spaceId)?.lists ?? [];
     useEffect(() => {
@@ -267,13 +296,17 @@ function TrackerDialog({ tracker, onClose }: { tracker: TrackerView | null; onCl
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>
-                        {tracker ? t("trackers.editNamed", { name: tracker.label }) : t("trackers.connect")}
+                        {tracker
+                            ? t("trackers.editNamed", { name: tracker.label })
+                            : t("trackers.connect")}
                     </DialogTitle>
                 </DialogHeader>
 
                 <div className="space-y-3">
                     <label className="block space-y-1">
-                        <span className="text-xs text-muted-foreground">{t("trackers.tracker")}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t("trackers.tracker")}
+                        </span>
                         <Select
                             value={provider}
                             onValueChange={(value) => setProvider(value as core.IssueTracker)}
@@ -286,7 +319,9 @@ function TrackerDialog({ tracker, onClose }: { tracker: TrackerView | null; onCl
                     </label>
 
                     <label className="block space-y-1">
-                        <span className="text-xs text-muted-foreground">{t("trackers.nameIt")}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t("trackers.nameIt")}
+                        </span>
                         <Input
                             value={label}
                             onChange={(event) => setLabel(event.target.value)}
@@ -298,8 +333,12 @@ function TrackerDialog({ tracker, onClose }: { tracker: TrackerView | null; onCl
                         <label key={field.key} className="block space-y-1">
                             <span className="text-xs text-muted-foreground">
                                 {t("trackers.fieldLine", {
-                                    label: t(`trackers.fields.${field.key}.label` as NamespaceKey<"tasks">),
-                                    hint: t(`trackers.fields.${field.key}.hint` as NamespaceKey<"tasks">)
+                                    label: t(
+                                        `trackers.fields.${field.key}.label` as NamespaceKey<"tasks">
+                                    ),
+                                    hint: t(
+                                        `trackers.fields.${field.key}.hint` as NamespaceKey<"tasks">
+                                    )
                                 })}
                             </span>
                             <Input
@@ -320,7 +359,9 @@ function TrackerDialog({ tracker, onClose }: { tracker: TrackerView | null; onCl
 
                     <label className="block space-y-1">
                         <span className="text-xs text-muted-foreground">
-                            {provider === "linear" ? t("trackers.linearQuery") : t("trackers.jiraQuery")}
+                            {provider === "linear"
+                                ? t("trackers.linearQuery")
+                                : t("trackers.jiraQuery")}
                         </span>
                         <Input
                             value={query}
@@ -359,7 +400,9 @@ function TrackerDialog({ tracker, onClose }: { tracker: TrackerView | null; onCl
                     <div className="flex items-start justify-between gap-3 rounded-md border border-border p-3">
                         <div className="min-w-0">
                             <p className="text-sm">{t("trackers.push")}</p>
-                            <p className="text-xs text-muted-foreground">{t("trackers.pushHint")}</p>
+                            <p className="text-xs text-muted-foreground">
+                                {t("trackers.pushHint")}
+                            </p>
                         </div>
                         <Switch checked={pushStatus} onChange={setPushStatus} />
                     </div>
@@ -371,7 +414,10 @@ function TrackerDialog({ tracker, onClose }: { tracker: TrackerView | null; onCl
                     <Button variant="ghost" onClick={onClose}>
                         {tc("actions.cancel")}
                     </Button>
-                    <Button onClick={submit} disabled={busy || !label || !spaceId || !listId}>
+                    <Button
+                        onClick={submit}
+                        disabled={busy || !label || !spaceId || !listId || unchanged}
+                    >
                         {busy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
                         {tc("actions.save")}
                     </Button>

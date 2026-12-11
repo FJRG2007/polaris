@@ -11,11 +11,16 @@
  * about. Everything here is a type, so this module is shared by core and apps.
  */
 
+import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
+import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import type { McpTool } from "@/lib/mcp/protocol";
-import type { McpSearchProvider } from "@/lib/mcp/search";
-import type { Locale, PendingAppLink } from "@polaris/core";
+import type { AppDeckAction } from "@/lib/deck/types";
+import type { McpSearchHit, McpSearchProvider } from "@/lib/mcp/search";
+import type { BusyEvent, Locale, PendingAppLink } from "@polaris/core";
 import type { BackupSource } from "@/lib/backups/sources/types";
-import type { GamePortRow, GamePortsReading } from "@/lib/apps/port-advice";
+import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
+import type { GamePortsQuery } from "@/lib/apps/game-ports-query";
+import type { FramePlayer } from "@/lib/chat/call-activity";
 
 /** A scheduled job an app runs. Keyed like core's own; the key names the lease. */
 export interface AppJob {
@@ -23,6 +28,10 @@ export interface AppJob {
     readonly everyMs: number;
     readonly leaseMs: number | null;
     readonly run: () => Promise<unknown>;
+    /** See `ScheduledJob.timeoutMs`. */
+    readonly timeoutMs?: number;
+    /** See `ScheduledJob.heavy`. */
+    readonly heavy?: boolean;
 }
 
 /**
@@ -49,6 +58,24 @@ export interface GameServerSummary {
     readonly serverName: string | null;
     readonly running: boolean;
     readonly slots: number | null;
+    /** Who was on it at the last reading, when that reading is recent; null when
+     *  nobody could tell. Absent from an app that does not read it. */
+    readonly online?: number | null;
+}
+
+/** What a chat card says about one game server: how to reach it and with what. */
+export interface GameServerCardFacts {
+    readonly id: string;
+    readonly name: string;
+    /** The game it plays (`minecraft`, `fivem`...), or null when none claims it. */
+    readonly game: string | null;
+    /** java | bedrock for Minecraft, null for the games with one edition. */
+    readonly edition: string | null;
+    /** What a player types to connect, or null while there is none yet. */
+    readonly address: string | null;
+    /** The release a client has to match, for the games where that matters. */
+    readonly release: string | null;
+    readonly running: boolean;
 }
 
 /** One event coming up, as the Overview card lists it. */
@@ -70,12 +97,139 @@ export interface ExtensionInstall {
     readonly ownerId: string;
 }
 
+/** One run an app's own engine ran before its automation moved. */
+export interface LegacyRunRow {
+    readonly id: string;
+    /** A run status (`core.RUN_STATUSES`); anything else reads as failed. */
+    readonly status: string;
+    readonly startedAt: string;
+    readonly finishedAt: string | null;
+}
+
+/** The app side of the central automations list filtered to one app. */
+export interface AppAutomationsFilter {
+    /** The app's name, in the reader's language. */
+    readonly name: string;
+    /** The name of the thing `ref` names; null when the filter names none, or
+     *  when it names one this viewer cannot see. */
+    readonly refName: string | null;
+    /** Drawn in the list's toolbar: the app's own ways to start one. */
+    readonly actions: AppSlot | null;
+    /** Drawn under the list: what the app still keeps of its own. */
+    readonly after: AppSlot | null;
+}
+
+/**
+ * Whose connections a hub is listing: the reader's own, or one organization's.
+ * `canManage` is the organization's own answer (`lib/connections/org-scope`);
+ * an app may narrow it further with its own rules, never widen it.
+ */
+export type ConnectionsScope =
+    | { readonly kind: "personal" }
+    | {
+          readonly kind: "org";
+          readonly orgId: string;
+          readonly orgSlug: string;
+          readonly orgName: string;
+          readonly canManage: boolean;
+      };
+
+/** Who is reading a connections hub, and the screen it was opened from. */
+export interface ConnectionsViewer {
+    readonly userId: string;
+    readonly scope: ConnectionsScope;
+    /** A same-origin path already checked by the hub, or null. */
+    readonly returnTo: string | null;
+}
+
+/** A game people in a call can play together, named in the reader's language. */
+export interface CallActivityGame {
+    readonly id: string;
+    readonly name: string;
+    /** The game's page, same origin, framed inside the call. */
+    readonly src: string;
+    /** Rooms people open from the game's own page to play it together, and
+     *  how many may sit in one. Absent for a game played together only in a
+     *  call. */
+    readonly rooms?: { readonly maxPlayers: number };
+}
+
+/** A call game as a call offers it: with the slot that draws it. */
+export interface CallActivityOffer extends CallActivityGame {
+    /** Kind `call-activity`, props `{ gameId }`, drawn with a `CallActivityHost`. */
+    readonly slot: AppSlot;
+}
+
+/** What a call hands the game it draws in its `call-activity` slot. */
+export interface CallActivityHost {
+    /** The reader, as the other players see them. */
+    readonly self: { readonly id: string; readonly name: string };
+    /** Called with every list of the other players and where they are, the
+     *  first one soon after subscribing; returns how to stop. */
+    readonly onPlayers: (listener: (players: readonly FramePlayer[]) => void) => () => void;
+    /** Where the reader is, as the game's frame said it (`polaris-game:state`).
+     *  Checked by the call before it is passed on. */
+    readonly onState: (state: unknown) => void;
+    /** The call's own controls, for the game to offer inside its frame, where
+     *  the keyboard, a gamepad or a touch screen can reach them while the
+     *  call's bar cannot. Absent where there is no call to control (a lobby). */
+    readonly controls?: CallActivityControls;
+}
+
+/** What a game may do to the call it is played in. */
+export interface CallActivityControls {
+    readonly micOn: boolean;
+    readonly toggleMic: () => void;
+    /** Stop playing and go back to the call. */
+    readonly leaveGame: () => void;
+    readonly leaveCall: () => void;
+}
+
 export interface AppExtension {
     /** The catalog id of the app, the one its install row carries. */
     readonly id: string;
 
     /** The scheduled jobs it runs. They only run while it is installed. */
     readonly jobs?: () => readonly AppJob[];
+
+    /**
+     * The automation node types it contributes (triggers, conditions, actions).
+     * Import the implementations lazily inside: the registry loads every
+     * extension module on boot.
+     */
+    readonly automationNodes?: () => Promise<readonly AutomationServerNode[]>;
+
+    /**
+     * What does each automation step its manifest declares (`automationSteps`),
+     * by step type. The dashboard checks the settings against the declared
+     * fields, the run-as account against the step's permission and the answer
+     * against its declared output before and after asking; a handler only does
+     * the work. Import the implementations lazily inside.
+     */
+    readonly automationSteps?: () => Promise<Readonly<Record<string, AppStepHandler>>>;
+
+    /**
+     * The answers to the data feeds its manifest provides (`feeds.provides`),
+     * keyed by contract ("venue-ledger/1"). The host has already checked that
+     * the consumer declared the contract and that the person holds the feed's
+     * permission. Import the implementations lazily inside.
+     */
+    readonly feedHandlers?: () => Promise<Readonly<Record<string, AppFeedHandler>>>;
+
+    /**
+     * The runs an automation it moved to the central engine had before the
+     * move, newest first, read-only: `legacyRef` is the one it imported it with.
+     */
+    readonly automationHistory?: (legacyRef: string) => Promise<readonly LegacyRunRow[]>;
+
+    /**
+     * What the central automations list shows when it is filtered to the
+     * automations this app made (`/automations?app=<id>&ref=<ref>`): the names
+     * its filter chips read, and what it draws beside the list. `ref` is the
+     * thing of the app the filter names, such as a place; null is all of them.
+     * Null when this viewer has nothing of the app to filter by.
+     */
+    readonly automationsFilter?: (ref: string | null) => Promise<AppAutomationsFilter | null>;
 
     /** The backup sources it provides, by resource kind. */
     readonly backupSources?: () => Readonly<Partial<Record<BackupSource["kind"], BackupSource>>>;
@@ -89,9 +243,11 @@ export interface AppExtension {
 
     /** Variables a release running this image always gets, over the stored
      *  environment, so an install made before they existed has them on its next
-     *  deploy. Undefined adds nothing. */
+     *  deploy. Undefined adds nothing. `env` is the stored environment, for a
+     *  variable that has to be rewritten for the image rather than added. */
     readonly releaseEnv?: (
-        imageRef: string | undefined
+        imageRef: string | undefined,
+        env: Readonly<Record<string, string>>
     ) => Readonly<Record<string, string>> | undefined;
 
     /** Whether an install's settings describe a server that loads plugins, which
@@ -105,6 +261,22 @@ export interface AppExtension {
 
     /** When one of its installs is started by hand. */
     readonly afterStart?: (installedAppId: string) => Promise<void>;
+
+    /** After an install was started or stopped from its screen: tell what listens
+     *  (its automation events). Each app checks the install is one of its own. */
+    /**
+     * The routes of its own REST API that answer a Polaris API key (host API
+     * 1.5), for the API reference and the OpenAPI document. Listed only while it
+     * is installed; each path must be under `/api/<its id>/`.
+     */
+    readonly apiRoutes?: () => Promise<readonly AppApiRoute[]>;
+
+    readonly afterPowerSwitched?: (ownerId: string, installedAppId: string, running: boolean) => Promise<void>;
+
+    /** Before an install's data is purged: remove the files it wrote outside the
+     *  database (recordings, pictures), while the rows that find them still exist.
+     *  Throws when any file could not be removed, so those rows are kept. */
+    readonly purgeInstallFiles?: (installedAppId: string) => Promise<void>;
 
     /**
      * A container was found running under one of its services that is recorded
@@ -125,11 +297,55 @@ export interface AppExtension {
         ids: readonly string[]
     ) => Promise<Readonly<Record<string, string>>>;
 
+    /** The busy events reaching a window, by person, for automatic status
+     *  ("In a meeting"). Titles are for the account itself; the dashboard
+     *  never says them to anybody else. */
+    readonly presenceBusy?: (
+        asks: readonly {
+            readonly userId: string;
+            readonly calendarIds: readonly string[] | null;
+            readonly zone: string;
+        }[],
+        window: { from: Date; to: Date }
+    ) => Promise<ReadonlyMap<string, readonly BusyEvent[]>>;
+
+    /** The calendars a person may pick from for automatic status. */
+    readonly presenceCalendars?: (
+        userId: string
+    ) => Promise<readonly { id: string; name: string; color: string }[]>;
+
     /** The reader's next events, for the Overview card, soonest first. */
     readonly upcomingEvents?: (userId: string, limit: number) => Promise<readonly UpcomingEvent[]>;
 
+    /** What this account pinned inside it, for its rail, in order. Only what
+     *  the account may open. */
+    readonly favorites?: (userId: string) => Promise<readonly AppFavorite[]>;
+
+    /** Its records whose name matches, for search's `/records`; with no query,
+     *  the ones changed most recently. Only what this account may open. */
+    readonly searchRecords?: (
+        userId: string,
+        query: string,
+        limit: number
+    ) => Promise<readonly AppRecordHit[]>;
+
     /** Its servers, for the overview card. */
     readonly gameServerSummaries?: (userId: string) => Promise<readonly GameServerSummary[]>;
+
+    /** One server's address and release, for the card a person gets in Chat when
+     *  they are let onto it. The caller has already checked who may read it. */
+    readonly gameServerCard?: (
+        ownerId: string,
+        installedAppId: string
+    ) => Promise<GameServerCardFacts | null>;
+
+    /** Where one player on a server may connect from, for the invite card the
+     *  player gets in Chat. The caller has already checked who may read it. */
+    readonly gamePlayerJoinFrom?: (
+        ownerId: string,
+        installedAppId: string,
+        player: string
+    ) => Promise<GamePlayerJoinFrom | null>;
 
     /**
      * The tools it offers connected assistants over MCP. Listed, callable and
@@ -139,6 +355,23 @@ export interface AppExtension {
      * not imported with the registry. See docs/installable-apps-plan.md.
      */
     readonly mcpTools?: () => Promise<readonly AppMcpTool[]>;
+
+    /**
+     * What does each MCP tool its manifest declares (`mcpTools`), by tool name.
+     * The dashboard lists the tool from the manifest, checks the caller's scope
+     * and permission and the input against the declared fields before asking,
+     * and the answer against the declared output after; a handler only does the
+     * work. Import the implementations lazily inside.
+     */
+    readonly mcpToolHandlers?: () => Promise<Readonly<Record<string, AppMcpToolHandler>>>;
+
+    /**
+     * What answers each Chat slash command its manifest declares
+     * (`chatCommands`), by name. Chat has already checked the writer is in the
+     * conversation, holds the command's permission and is within the rate
+     * limit; the answer is posted under the app's name as a reply.
+     */
+    readonly chatCommandHandlers?: () => Promise<Readonly<Record<string, AppChatCommandHandler>>>;
 
     /**
      * What a person reads for each of those tools, by tool name, in their
@@ -157,6 +390,36 @@ export interface AppExtension {
      */
     readonly mcpSearch?: () => Promise<readonly AppMcpSearchProvider[]>;
 
+    /**
+     * What answers each `polaris_search` provider its manifest declares
+     * (`mcpSearch`), by provider id. The host has already checked the caller
+     * holds the provider's permission; the handler enforces anything finer and
+     * answers candidates, each checked against the hit shape (its `next` naming
+     * only the app's own tools). An app the catalog delivers is searched only
+     * through these: its bundle's `mcpSearch` is not asked.
+     */
+    readonly mcpSearchHandlers?: () => Promise<Readonly<Record<string, AppMcpSearchHandler>>>;
+
+    /**
+     * What each MCP resource its manifest declares (`mcpResources`) reads, by
+     * resource name. The host has already checked the caller holds the
+     * resource's permission and matched the address; a JSON resource answers
+     * `data`, a text one `text`. Prompts need nothing here: they are the
+     * manifest's own words.
+     */
+    readonly mcpResourceHandlers?: () => Promise<Readonly<Record<string, AppMcpResourceHandler>>>;
+
+    /**
+     * What it offers a Stream Deck: keys and dials bound to its own MCP tools
+     * (`AppDeckAction`), so a deck reaches exactly what an assistant does,
+     * through the same checks. Asked only while the app is installed.
+     */
+    readonly deckActions?: () => Promise<readonly AppDeckAction[]>;
+
+    /** The games people in a call can play together. Asked only when somebody
+     *  in a call opens the games button. */
+    readonly callActivities?: (locale: Locale) => Promise<readonly CallActivityGame[]>;
+
     /** The ports the router has to forward for it. */
     readonly forwardedPorts?: () => Promise<readonly GamePortRow[]>;
 
@@ -165,6 +428,10 @@ export interface AppExtension {
 
     /** The same, with the advice the Domains card shows, knocking when asked. */
     readonly readForwardedPorts?: (probe: boolean) => Promise<GamePortsReading>;
+
+    /** One bounded page of that reading - searched, filtered and sorted in the
+     *  database - knocking only on the page's running, unproven servers. */
+    readonly readForwardedPortsPage?: (query: GamePortsQuery, probe: boolean) => Promise<GamePortsPage>;
 
     /** What the firewall shows above the web rules for a service it runs. */
     readonly firewallSlot?: (ownerId: string, applicationId: string) => Promise<AppSlot | null>;
@@ -177,8 +444,22 @@ export interface AppExtension {
      */
     readonly headerSlot?: () => AppSlot | null;
 
+    /**
+     * Text translation it offers the rest of Polaris: the selection menu, a
+     * chat message's menu and live chat translation call it. Plain data, so it
+     * crosses to the browser as it is.
+     */
+    readonly textTranslation?: () => TextTranslationOffer;
+
     /** The panel an installed-app page draws for one of its installs. */
     readonly installedPanelSlot?: (install: ExtensionInstall) => Promise<AppSlot | null>;
+    /**
+     * The section it adds to a connections hub - Profile > Connections, or an
+     * organization's - for the accounts it connects itself. The slot's root
+     * element carries `id="connection-<app id>"` so `?provider=<app id>` can
+     * point at it. Null when this viewer has nothing of it to see.
+     */
+    readonly connectionsSlot?: (viewer: ConnectionsViewer) => Promise<AppSlot | null>;
 
     /** Work started once when the dashboard boots. Must not wait on anything:
      *  the server is still starting. */
@@ -212,6 +493,12 @@ export interface AppExtension {
      *  chooses which messages go there is not offered. */
     readonly chatRelayReady?: (userId: string) => Promise<boolean>;
 
+    /** The accounts with a player on one of this app's servers right now, by
+     *  its own record of who is on: the only accounts a message in a channel
+     *  could reach in the game. Bounded by who is playing, not by how many
+     *  accounts there are. */
+    readonly chatRelayAccounts?: () => Promise<readonly string[]>;
+
     /**
      * Which of these accounts are playing on one of this app's servers right
      * now, by the app's own record of who is on and its own rule for which
@@ -219,6 +506,17 @@ export interface AppExtension {
      * be one or two indexed reads rather than a question to any server.
      */
     readonly playingNow?: (userIds: readonly string[]) => Promise<readonly PlayingNow[]>;
+
+    /**
+     * The servers of this app one account played on lately, newest first and
+     * one entry per server, by the same rule `playingNow` uses for which player
+     * is which account. Visits that ended at or after `since`, at most `limit`.
+     */
+    readonly playedRecently?: (
+        userId: string,
+        since: Date,
+        limit: number
+    ) => Promise<readonly PlayedRecently[]>;
 
     /**
      * Which of these Chat conversations one of its things is linked to - a game
@@ -246,19 +544,101 @@ export interface AppExtension {
     readonly relayChannelMessage?: (message: RelayedChannelMessage) => Promise<void>;
 
     /**
+     * Whether one of its things shows this conversation's messages to everybody
+     * inside what it runs right now - what `relayChannelMessage` would show it
+     * on. In a sealed conversation that is what lets the game bridge, a member
+     * the server runs, join the group and open what it shows. One or two
+     * indexed reads: it is asked on every MLS operation of the bridge.
+     */
+    readonly showsChatChannel?: (channelId: string) => Promise<boolean>;
+
+    /**
      * The bans, timeouts and kicks its servers put on the players linked to this
      * account, for its Account standing page: those in force, and recent ones.
      * They are the servers' decisions, not Polaris's, and are drawn apart.
      */
     readonly gameSanctions?: (userId: string) => Promise<readonly GameSanction[]>;
+
+    /* ---------------------------------------------------------------------- */
+    /* Update timing (refactor/apps-automations-hooks)                        */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * Whether people are in the middle of work in it right now that an
+     * update's restart would cut - a venue taking orders. A scheduled install
+     * steps back while any installed app says so (`lib/update-busy.ts`). One or
+     * two indexed reads: asked every time an install comes due.
+     */
+    readonly busyNow?: (now: Date) => Promise<boolean>;
+
+    /**
+     * Moments people worked in it since `since`, at most `limit` per kind of
+     * record, for working out the hour an update waits for
+     * (`quietHour` in `lib/update-changelog.ts`). Bounded reads of one column.
+     */
+    readonly activitySamples?: (since: Date, limit: number) => Promise<readonly Date[]>;
+
+    /* ---------------------------------------------------------------------- */
+    /* Profile badges (refactor/apps-automations-shortcuts-badges)            */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * The raw value of each progress badge its manifest declares
+     * (`polaris.integrations.badges`), by badge id, for one account: games
+     * joined, hours on a server. Bounded, indexed reads on the account; an id
+     * it leaves out is not counted this time, and nothing earned is taken back.
+     */
+    readonly badgeValues?: (userId: string) => Promise<Readonly<Record<string, number>>>;
+}
+
+/**
+ * Where an app translates text, as core's screens reach it - over HTTP, never
+ * by importing the app.
+ *
+ * `endpoint` answers GET with `{ engines[], defaultTarget, charLimit }` and
+ * POST `{ texts[], from, to }` with `{ texts[], detected }`; `page` is where
+ * the app's own screen opens.
+ */
+export interface TextTranslationOffer {
+    readonly appId: string;
+    readonly endpoint: string;
+    readonly page: string;
+    /**
+     * The app's browser module whose export makes the engines that run on the
+     * reader's device: the app names it by module id (its path under `src/`,
+     * no extension), and core answers the shell with where it is served. Its
+     * export is called with one argument, the sentence a failure without a
+     * reason is shown as, and returns `{ browser, local }`.
+     */
+    readonly device?: { readonly module: string; readonly name: string; readonly src?: string };
 }
 
 /** A tool an app offers over MCP, its input type already erased by
  *  `defineTool` (`host.mcp.defineTool`). */
 export type AppMcpTool = McpTool<never>;
 
+/** A key or dial an app offers a Stream Deck. */
+export type { AppDeckAction };
+
 /** A search provider an app offers `polaris_search`. */
 export type AppMcpSearchProvider = McpSearchProvider;
+
+/** Something pinned inside an app, as its rail lists it. */
+export interface AppFavorite {
+    readonly id: string;
+    /** As the app's reader named it: drawn as it is. */
+    readonly label: string;
+    readonly href: string;
+}
+
+/** One record an app found for search. */
+export interface AppRecordHit {
+    readonly id: string;
+    readonly label: string;
+    /** What kind of record it is, and where it lives. */
+    readonly detail: string;
+    readonly href: string;
+}
 
 /** A sanction a game server put on a player linked to an account. */
 export interface GameSanction {
@@ -300,6 +680,9 @@ export interface ChatGameLink {
     readonly logo: string;
     /** The commands it answers here. Empty where it only feeds the call. */
     readonly commands: readonly ChatCommandSpec[];
+    /** Whether it shows this conversation's messages to everybody playing
+     *  (`showsChatChannel`). Absent from an older app: taken as not. */
+    readonly shows?: boolean;
 }
 
 /** One message said in a conversation, on its way to everybody in a game. */
@@ -329,6 +712,20 @@ export interface PlayingNow {
     /** The game catalog's id (`minecraft`), for its mark. */
     readonly gameId?: string;
     /** Where the server's own picture is served from, when it can have one. */
+    readonly imageUrl?: string | null;
+}
+
+/** A visit that has ended, as a profile's "Recent activity" draws it. */
+export interface PlayedRecently {
+    /** The game, as people call it: "Minecraft". */
+    readonly game: string;
+    /** The server, as its owner named it. */
+    readonly server: string;
+    /** When the visit ended. */
+    readonly endedAt: Date;
+    readonly installedAppId: string;
+    /** The game catalog's id (`minecraft`), for its mark. */
+    readonly gameId?: string;
     readonly imageUrl?: string | null;
 }
 
@@ -372,11 +769,80 @@ export interface RelayedChatMessage {
  * Every function runs inside the reader's request, so an app checks the session
  * the way its own screens and actions do.
  */
+/** One manifest-declared automation step's work, handed settings already checked. */
+export type AppStepHandler = (
+    input: Readonly<Record<string, unknown>>,
+    context: {
+        /** The account the automation runs as, already holding the step's permission. */
+        readonly actorId: string;
+        readonly automationId: string;
+        /** What started the run: the trigger's payload. */
+        readonly trigger: Readonly<Record<string, unknown>>;
+    }
+) => Promise<{ readonly output?: Record<string, unknown>; readonly refused?: string }>;
+
+/**
+ * One provided data feed's answer to a consumer, for one person. What goes in
+ * and out is the contract's, which core never reads: plain JSON, capped.
+ */
+export type AppFeedHandler = (
+    input: Readonly<Record<string, unknown>>,
+    context: {
+        /** The person the consumer reads for, already holding the feed's permission. */
+        readonly userId: string;
+        /** The app asking, which declared it consumes the contract. */
+        readonly consumer: string;
+    }
+) => Promise<{ readonly output?: unknown; readonly refused?: string }>;
+
+/** One manifest-declared Chat command's answer: a reply, or a refusal only the writer sees. */
+export type AppChatCommandHandler = (input: {
+    /** What followed the command's name, trimmed. */
+    readonly text: string;
+    readonly channelId: string;
+    /** The writer, already holding the command's permission. */
+    readonly userId: string;
+}) => Promise<{ readonly reply?: string; readonly refused?: string }>;
+
+/** One manifest-declared MCP resource's text, for the values its address took. */
+export type AppMcpResourceHandler = (
+    values: Readonly<Record<string, string>>,
+    context: {
+        /** The caller's account, already holding the resource's permission. */
+        readonly userId: string;
+    }
+) => Promise<{ readonly data?: unknown; readonly text?: string; readonly refused?: string }>;
+
+/** One manifest-declared `polaris_search` provider's work: candidates for the query, at most `limit`. */
+export type AppMcpSearchHandler = (
+    query: string,
+    context: {
+        /** The caller's account, already holding the provider's permission. */
+        readonly userId: string;
+    },
+    limit: number
+) => Promise<readonly (Omit<McpSearchHit, "kind"> & { readonly kind?: string })[]>;
+
+/** One manifest-declared MCP tool's work, handed input already checked. */
+export type AppMcpToolHandler = (
+    input: Readonly<Record<string, unknown>>,
+    context: {
+        /** The caller's account, already holding the tool's permission. */
+        readonly userId: string;
+    }
+) => Promise<{ readonly output?: Record<string, unknown>; readonly refused?: string }>;
+
 export interface AppWidgetDefinition {
     /** Unique within the app, and stable: it is stored in layouts. */
     readonly kind: string;
     /** How wide it starts. */
     readonly defaultSize: "sm" | "md" | "lg" | "xl";
+    /**
+     * What a reader needs to add it, see it and press it: one of the app's own
+     * permissions. Checked by the dashboard before the app is asked; a card
+     * already on an Overview whose reader lost it says so instead of reading.
+     */
+    readonly permission?: string;
     /** The name and one line about it, in the reader's language. */
     readonly describe: () => Promise<{ readonly label: string; readonly hint: string }>;
     /** What the reader may pick for it, or an empty list when there is nothing
@@ -428,6 +894,25 @@ export type AppWidgetControl =
           readonly step: number;
           readonly unit: string;
           readonly disabled?: string | null;
+      }
+    | {
+          /** One of a few named settings, such as an air conditioner's mode. */
+          readonly kind: "choice";
+          readonly id: string;
+          readonly label: string;
+          readonly value: string | null;
+          readonly options: readonly { readonly value: string; readonly label: string }[];
+          readonly disabled?: string | null;
+      }
+    | {
+          /** A button that does one thing, such as locking a door. `confirm` is
+           *  what the button says on a second press it waits for, for an action
+           *  nobody should set off by brushing it. */
+          readonly kind: "action";
+          readonly id: string;
+          readonly label: string;
+          readonly confirm?: string;
+          readonly disabled?: string | null;
       };
 
 /** One target as a card draws it. */
@@ -452,5 +937,61 @@ export interface AppWidgetView {
 export interface AppWidgetInput {
     readonly item: string;
     readonly control: string;
-    readonly value: boolean | number;
+    /** A toggle's on, a number's value, a choice's option; an action sends true. */
+    readonly value: boolean | number | string;
+}
+
+// ---------------------------------------------------------------------------
+// Sharing an app's own things (BUG-0230)
+//
+// Declared here by interface merging, apart from the hooks above, so the
+// sharing layer's additions stay in one block. The vocabulary of a subject
+// (its capabilities, who it may go to, its table) is the app's manifest
+// (`polaris.shareSubjects`, registered with `registerAppShareSubjects`); what
+// only code can answer is here.
+// ---------------------------------------------------------------------------
+
+/** What only the app can say about one of its share subjects. */
+export interface AppShareResolver {
+    /**
+     * Whether this account may hand the thing to somebody else: the strongest
+     * standing it has, never being able to open it. False refuses the share.
+     */
+    readonly mayShare: (user: { readonly id: string; readonly isAdmin: boolean }, subjectId: string) => Promise<boolean>;
+    /** The owner's account id for each of these ids, for "People with access". */
+    readonly owners?: (subjectIds: readonly string[]) => Promise<readonly (readonly [string, string | null])[]>;
+    /** Whether an id has the shape this subject names; a UUID when absent. */
+    readonly validId?: (subjectId: string) => boolean;
+    /** Where the person it was shared with finds it, or null for no link. */
+    readonly href?: (subjectId: string) => string | null;
+    /**
+     * The organization that owns it, or null for a personal one: the share
+     * dialog then offers that organization's people, teams and roles only.
+     * Absent means no organization owns this subject's things.
+     */
+    readonly ownerOrg?: (subjectId: string) => Promise<string | null>;
+}
+
+export interface AppExtension {
+    /** By subject (`crm.record`), what only its code answers about sharing it.
+     *  Each subject must also be declared in the app's `shareSubjects`. */
+    readonly shareResolvers?: () => Promise<Readonly<Record<string, AppShareResolver>>>;
+    /** What its public pages preview as in a chat: its manifest's `linkPreview`,
+     *  per locale (`en-US` at least). Never the page's own name. */
+    readonly linkPreview?: {
+        readonly label: Readonly<Record<string, string>>;
+        readonly description: Readonly<Record<string, string>>;
+    };
+}
+
+/** One route of an app's REST API, as the Polaris API reference lists it. */
+export interface AppApiRoute {
+    readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+    /** OpenAPI path template, `{name}` for a segment, under `/api/<app id>/`. */
+    readonly path: string;
+    readonly summary: string;
+    /** The permission a key needs: one of the app's own. */
+    readonly scope: string;
+    /** Changes something. */
+    readonly changes: boolean;
 }

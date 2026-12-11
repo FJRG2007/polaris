@@ -150,7 +150,7 @@
         "notOrganizer": "No eres quien organiza: los cambios quedan en tu copia y no llegan a los demás.",
         "openAttachment": "Abrir {name}",
         "openLink": "Abrir",
-        "openLinkBody": "Se abre {host} en otra pestaña.",
+        "openLinkBody": "{surface, select, app {Se abre {host} en tu navegador.} other {Se abre {host} en otra pestaña.}}",
         "openLinkTitle": "¿Abrir este enlace?",
         "pending": "Sin sincronizar",
         "pendingHint": "Pendiente de escribirse en la cuenta vinculada. Se reintenta solo.",
@@ -478,7 +478,7 @@
         "defaultView": "Abrir en",
         "defaultViewHint": "Cambia al cambiar de vista.",
         "description": "Cómo se ve tu calendario y con qué empiezan los eventos nuevos.",
-        "dimPast": "Atenuar días y eventos pasados",
+        "fadePast": "Atenuar días y eventos pasados",
         "display": "Vista",
         "endAfterStart": "El fin debe ser posterior al inicio.",
         "eventLimit": "Eventos por día en el mes",
@@ -538,7 +538,6 @@
     },
     "sidebar": {
         "add": "Añadir calendario",
-        "addElsewhere": "De otro sitio",
         "calendars": "Calendarios",
         "color": "Color",
         "colorFailed": "No se ha cambiado el color",
@@ -694,11 +693,30 @@
         "list": "Lista",
         "month": "Mes",
         "week": "Semana",
-        "year": "Año"
+        "year": "Año",
+        "schedule": "Agenda"
     },
     "zonePicker": {
         "floating": "Sin zona (flotante)",
         "none": "Ninguna zona coincide.",
         "search": "Buscar zona horaria"
+    },
+    "offline": {
+        "title": "Pendiente de guardar",
+        "create": "Nuevo: {title}",
+        "save": "Cambiado: {title}",
+        "move": "Movido: {title}",
+        "delete": "Borrado: {title}",
+        "waiting": "Espera a Polaris",
+        "notMade": "No se hizo",
+        "keepMine": "Dejar el mío",
+        "drop": "Quitar",
+        "kept": "Guardado aquí. Se hará cuando vuelva Polaris."
+    },
+    "phone": {
+        "dayCell": "{day}, {count, plural, =0 {nada previsto} one {# evento} other {# eventos}}",
+        "emptyRange": "Nada previsto para estos días.",
+        "from": "Desde las {time}",
+        "until": "Hasta las {time}"
     }
 }

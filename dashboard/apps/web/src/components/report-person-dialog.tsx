@@ -18,7 +18,8 @@ import { Loader2 } from "lucide-react";
 import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { BlockAfterReport } from "@/components/block-after-report";
-import { reportPersonAction } from "@/app/(app)/account/report-actions";
+import { personReportSealedAction, reportPersonAction } from "@/app/(app)/account/report-actions";
+import { discloseSealedMany, sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
 import {
     Button,
     Dialog,
@@ -28,17 +29,22 @@ import {
     DialogHeader,
     DialogTitle,
     Select,
-    Textarea
+    Textarea,
+    useResetOnOpen
 } from "@polaris/ui";
 
 export function ReportPersonDialog({
     open,
     person,
+    channelId,
     onOpenChange,
     onReported
 }: {
     open: boolean;
     person: { id: string; name: string };
+    /** The conversation it is reported from: their last messages there that
+     *  the reader can see go with it. */
+    channelId?: string;
     onOpenChange: (open: boolean) => void;
     onReported?: () => void;
 }) {
@@ -48,12 +54,32 @@ export function ReportPersonDialog({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [sent, setSent] = useState(false);
+    useResetOnOpen(open, () => {
+        setReason("abuse");
+        setNote("");
+        setError(null);
+        setSent(false);
+    });
 
     async function send(): Promise<void> {
         setBusy(true);
         setError(null);
+        // Their sealed lines go with their own keys, so the moderators read them.
+        const disclosures =
+            channelId && sealedChatActive()
+                ? await personReportSealedAction({ subjectId: person.id, channelId })
+                      .then((answer) => discloseSealedMany(channelId, answer.ids))
+                      .catch(() => ({}))
+                : {};
         const result = await runAction(
-            () => reportPersonAction({ subjectId: person.id, reason, note }),
+            () =>
+                reportPersonAction({
+                    subjectId: person.id,
+                    reason,
+                    note,
+                    channelId,
+                    ...(Object.keys(disclosures).length ? { disclosures } : {})
+                }),
             setError
         );
         setBusy(false);

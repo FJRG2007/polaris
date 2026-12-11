@@ -32,11 +32,14 @@ describe("dropping a row", () => {
     });
 
     it("asks the server a second time before deleting", async () => {
-        const source = await sync;
+        const source = await readFile(`${SRC}lib/mailbox/reconcile-deletions.ts`, "utf8");
         const reconcile = source.slice(source.indexOf("async function reconcileDeletions"));
         const body = reconcile.slice(0, reconcile.indexOf("\n}\n"));
-        expect(body.indexOf("client.fetch(")).toBeGreaterThan(-1);
-        expect(body.indexOf("client.fetch(")).toBeLessThan(body.indexOf("deleteMany"));
+        expect(body.indexOf("goneFromPage(")).toBeGreaterThan(-1);
+        expect(body.indexOf("goneFromPage(")).toBeLessThan(body.indexOf("deleteMany"));
+        const page = source.slice(source.indexOf("async function goneFromPage"));
+        expect(page.indexOf("client.search(")).toBeLessThan(page.indexOf("client.fetch("));
+        expect(page.indexOf("client.fetch(")).toBeLessThan(page.indexOf("confirmedGone("));
     });
 });
 
@@ -55,10 +58,10 @@ describe("the newest window", () => {
 
     it("is refilled on every pass, and as old mail rather than arrivals", async () => {
         const source = await sync;
-        expect(source).toContain(
-            "await refillWindow(client, account, folder, mailbox.exists, extraHeaders, cursor);"
+        expect(source).toMatch(
+            /await refillWindow\(\s*client,\s*account,\s*folder,\s*mailbox\.exists,\s*extraHeaders,\s*cursor\s*\)/
         );
-        expect(source).toContain("await storeMessages(client, account, folder, fetched, false);");
+        expect(source).toContain("return storeMessages(client, account, folder, fetched, false);");
         expect(source).toContain("if (isNew && arrivals) {");
     });
 

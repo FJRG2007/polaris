@@ -10,19 +10,16 @@
  */
 
 import Link from "next/link";
+import { captchaProof } from "@/lib/captcha/client";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { passwordIsBreached } from "@/lib/pwned-passwords";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import * as polls from "./recover-polls";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
 import { SECURITY_QUESTION_COUNT, type AccountRecoveryStatus } from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import {
-    completeRecoveryAction,
-    lookupRecoveryAction,
-    recoveryStatusAction,
-    requestRecoveryAction
-} from "./actions";
+import { completeRecoveryAction, requestRecoveryAction } from "./actions";
 
 /**
  * How often the waiting screen asks whether a decision has been made.
@@ -50,9 +47,13 @@ const MIN_PASSWORD = 10;
 
 type Step = "identify" | "prove" | "waiting" | "reset" | "done";
 
+function emptyAnswers(): string[] {
+    return Array.from({ length: SECURITY_QUESTION_COUNT }, () => "");
+}
+
 function Shell({ title, children }: { title: string; children: React.ReactNode }) {
     return (
-        <main className="grid min-h-dvh place-items-center p-4">
+        <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />
@@ -70,8 +71,10 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
     const tv = useTranslations("validation");
     const [step, setStep] = useState<Step>(initialTicket ? "waiting" : "identify");
     const [identifier, setIdentifier] = useState("");
-    const [questions, setQuestions] = useState<string[]>([]);
-    const [answers, setAnswers] = useState<string[]>([]);
+    // Always the same number of boxes, for every address: the account's own
+    // questions are never shown here, so this page cannot tell anybody whether
+    // an address has an account, or what its owner chose to be asked.
+    const [answers, setAnswers] = useState<string[]>(() => emptyAnswers());
     const [ticket, setTicket] = useState(initialTicket);
     const [status, setStatus] = useState<AccountRecoveryStatus>("pending");
     const [password, setPassword] = useState("");
@@ -113,11 +116,13 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
         if (step !== "waiting" || !ticket) return;
         let current = true;
         let timer: ReturnType<typeof setTimeout> | undefined;
+        const controller = new AbortController();
         const opened = Date.now();
 
         const check = async () => {
-            const next = await recoveryStatusAction(ticket);
-            if (!current) return;
+            // A failed ask keeps the wait going; the next one may land.
+            const next = await polls.recoveryStatus(ticket, controller.signal).catch(() => null);
+            if (!current || next === null) return;
             setStatus(next);
             if (next === "approved") setStep("reset");
             if (next === "used") setStep("done");
@@ -143,39 +148,36 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
         document.addEventListener("visibilitychange", onVisible);
         return () => {
             current = false;
+            controller.abort();
             clearTimeout(timer);
             document.removeEventListener("visibilitychange", onVisible);
         };
     }, [step, ticket]);
 
-    async function onIdentify(event: FormEvent) {
+    function onIdentify(event: FormEvent) {
         event.preventDefault();
         if (!identifier.trim()) {
             setError(t("recover.errors.enterIdentifier"));
             return;
         }
-        setPending(true);
         setError(null);
-        const result = await lookupRecoveryAction({ identifier });
-        setPending(false);
-        if (result.error) {
-            setError(result.error);
-            return;
-        }
-        setQuestions(result.questions);
-        setAnswers(Array.from({ length: result.questions.length }, () => ""));
         setStep("prove");
     }
 
     async function onRequest(event: FormEvent) {
         event.preventDefault();
-        if (questions.length > 0 && answers.some((answer) => answer.trim().length < 2)) {
+        // All of them or none: somebody who never set questions leaves them empty.
+        const typed = answers.filter((answer) => answer.trim().length > 0);
+        if (typed.length > 0 && answers.some((answer) => answer.trim().length < 2)) {
             setError(t("recover.errors.answerAll"));
             return;
         }
         setPending(true);
         setError(null);
-        const result = await requestRecoveryAction({ identifier, answers });
+        const result = await requestRecoveryAction(
+            { identifier, answers: typed.length > 0 ? answers : [] },
+            await captchaProof(identifier)
+        );
         setPending(false);
         if (result.error) {
             setError(result.error);
@@ -210,8 +212,7 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
 
     function startOver() {
         setStep("identify");
-        setQuestions([]);
-        setAnswers([]);
+        setAnswers(emptyAnswers());
         setTicket("");
         setError(null);
         window.history.replaceState(null, "", "/oauth/recover");
@@ -246,16 +247,15 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
     if (step === "prove") {
         return (
             <Shell title={t("recover.title")}>
-                {questions.length === SECURITY_QUESTION_COUNT ? (
-                    <p className="text-sm text-muted-foreground">{t("recover.questionsIntro")}</p>
-                ) : (
-                    <p className="text-sm text-muted-foreground">{t("recover.noQuestions")}</p>
-                )}
+                <p className="text-sm text-muted-foreground">{t("recover.questionsIntro")}</p>
                 <form onSubmit={onRequest} noValidate className="mt-3 flex flex-col gap-3">
-                    {questions.map((question, index) => (
-                        <div key={question} className="flex flex-col gap-1">
-                            <label className="text-sm">{question}</label>
+                    {answers.map((_, index) => (
+                        <div key={index} className="flex flex-col gap-1">
+                            <label className="text-sm" htmlFor={`recover-answer-${index}`}>
+                                {t("recover.answerLabel", { number: index + 1 })}
+                            </label>
                             <Input
+                                id={`recover-answer-${index}`}
                                 autoComplete="off"
                                 value={answers[index] ?? ""}
                                 onChange={(event) =>

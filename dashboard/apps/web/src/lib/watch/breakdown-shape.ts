@@ -35,7 +35,12 @@ export const BREAKDOWN_METRICS = ["cpu", "mem", "disk", "net"] as const;
 export type BreakdownMetric = (typeof BREAKDOWN_METRICS)[number];
 
 /** What a row is, which is what decides its icon and whether it says so. */
-export type BreakdownKind = "container" | "volume" | "store" | "rest";
+export type BreakdownKind = "container" | "volume" | "store" | "process" | "rest";
+
+/** Whose it is, where the list can tell. Free memory is nobody's. */
+export const BREAKDOWN_GROUPS = ["polaris", "apps", "sessions", "other", "machine", "free"] as const;
+
+export type BreakdownGroup = (typeof BREAKDOWN_GROUPS)[number];
 
 /** One thing using the metric, and what a reader can do about it. */
 export interface BreakdownRow {
@@ -51,6 +56,40 @@ export interface BreakdownRow {
     readonly share: number | null;
     /** Where this thing lives, when it has a page of its own. */
     readonly href: string | null;
+    readonly group?: BreakdownGroup;
+    /** The engine's own name for the container behind the row, so two rows of
+     *  one project can be told apart. Shown when it is not the label. */
+    readonly container?: string | null;
+    /** What a container nobody deployed runs from. */
+    readonly image?: string | null;
+    /** The part of Polaris this is, by its catalog key, so the screen names it in
+     *  the reader's words. Null for a part the catalog does not know. */
+    readonly part?: string | null;
+    /** A service Polaris deployed: how Deploy draws it and what the reader may do. */
+    readonly service?: BreakdownService | null;
+    /** An official app's container: which app, and which of its installs, by
+     *  catalog id, so the reader gets the app's name in their language. */
+    readonly app?: { readonly owner: string; readonly install: string } | null;
+    /** A Code session's container. Absent fields are said as unknown. */
+    readonly session?: BreakdownSession | null;
+    /** For a container nobody here can name: whether Polaris started it. */
+    readonly origin?: "polaris" | "elsewhere" | null;
+    /** The memory cap set on it, in bytes. Null when it may use the whole machine. */
+    readonly limit?: number | null;
+}
+
+/** The deployed service behind a row. */
+export interface BreakdownSession {
+    /** False for a container with no session row: a spare, or one left behind. */
+    readonly known: boolean;
+    readonly repository: string | null;
+    readonly owner: string | null;
+}
+
+export interface BreakdownService {
+    readonly id: string;
+    readonly source: "github" | "image";
+    readonly canRestart: boolean;
 }
 
 /** A row before it knows how big a part of the whole it is. */
@@ -105,7 +144,8 @@ export function ranked(parts: readonly BreakdownPart[], total: number | null): B
  */
 export function wholeOf(measured: number | null, parts: readonly BreakdownPart[]): number | null {
     const sum = parts.reduce((total, part) => total + Math.max(0, part.value), 0);
-    if (measured === null || !Number.isFinite(measured) || measured <= 0) return sum > 0 ? sum : null;
+    if (measured === null || !Number.isFinite(measured) || measured <= 0)
+        return sum > 0 ? sum : null;
     return measured >= sum ? measured : sum;
 }
 

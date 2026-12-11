@@ -25,44 +25,42 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import { useState, type FormEvent } from "react";
 import { beginSessionRotationAction } from "./actions";
+import { passwordToSend } from "@/lib/password-proof-client";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { startAuthenticatorOpaqueAction, turnOffAuthenticatorOpaqueAction } from "./two-factor-actions";
 import { BackupCodesPanel } from "./backup-codes-panel";
+import { groupSecret, secretFromUri } from "@/lib/authenticator/totp-uri";
+import { AuthenticatorGuide } from "@/components/authenticator-guide";
 import { CodeInput, isWholeCode } from "@/components/code-input";
 import { noteAuthenticatorArmedAction } from "@/app/oauth/enroll/actions";
 import {
     Button,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    Input
+    Input,
+    settingType,
+    useResetOnOpen
 } from "@polaris/ui";
-
-/** The `secret` query parameter of an otpauth:// URI, for manual entry. */
-function secretFromUri(uri: string): string {
-    try {
-        return new URL(uri).searchParams.get("secret") ?? "";
-    } catch {
-        return "";
-    }
-}
-
-/** Format a base32 secret in groups of four so it can be typed without losing place. */
-function groupSecret(secret: string): string {
-    return secret.replace(/(.{4})/g, "$1 ").trim();
-}
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export function EnableTwoFactorDialog({
     open,
     onOpenChange,
     onDone,
-    account
+    account,
+    vaultHere
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onDone: () => void;
     /** Who the backup codes minted here belong to, for the file they are saved to. */
     account: string;
+    /** This account already has a vault on this instance, so it cannot hold its own second factor. */
+    vaultHere: boolean;
 }) {
     const t = useTranslations("accountSecurity");
     const tc = useTranslations("common");
@@ -71,7 +69,15 @@ export function EnableTwoFactorDialog({
     const [backupCodes, setBackupCodes] = useState<string[]>([]);
     const [code, setCode] = useState("");
     const [busy, setBusy] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setStep("password");
+        setTotpUri("");
+        setBackupCodes([]);
+        setCode("");
+        setError(null);
+    });
 
     function reset() {
         setStep("password");
@@ -86,15 +92,35 @@ export function EnableTwoFactorDialog({
         event.preventDefault();
         const password = String(new FormData(event.currentTarget).get("password") ?? "");
         setBusy(true);
+        setProtecting(false);
         setError(null);
-        const { data, error: enableError } = await authClient.twoFactor.enable({ password });
+        const sent = await passwordToSend(password, () => setProtecting(true));
+        // A proof goes to the server action, which runs the same endpoint on it;
+        // a typed password (no OPAQUE here) goes to the endpoint as before.
+        let started: { totpURI: string; backupCodes: string[] } | { error: string };
+        if (typeof sent === "string") {
+            const { data, error: enableError } = await authClient.twoFactor.enable({
+                password: sent,
+                method: "totp"
+            });
+            started =
+                enableError || data?.method !== "totp"
+                    ? { error: enableError?.message ?? t("authenticator.startFailed") }
+                    : { totpURI: data.totpURI, backupCodes: data.backupCodes };
+        } else {
+            const result = await startAuthenticatorOpaqueAction(sent);
+            started =
+                result.totpURI && result.backupCodes
+                    ? { totpURI: result.totpURI, backupCodes: result.backupCodes }
+                    : { error: result.error ?? t("authenticator.startFailed") };
+        }
         setBusy(false);
-        if (enableError || !data) {
-            setError(enableError?.message ?? t("authenticator.startFailed"));
+        if ("error" in started) {
+            setError(started.error);
             return;
         }
-        setTotpUri(data.totpURI);
-        setBackupCodes(data.backupCodes);
+        setTotpUri(started.totpURI);
+        setBackupCodes(started.backupCodes);
         setStep("verify");
     }
 
@@ -135,23 +161,38 @@ export function EnableTwoFactorDialog({
                 <DialogHeader>
                     <DialogTitle>{t("authenticator.setUpTitle")}</DialogTitle>
                     <DialogDescription>
-                        {step === "password" ? t("authenticator.confirmPassword") : t("authenticator.addSecret")}
+                        {step === "password"
+                            ? t("authenticator.confirmPassword")
+                            : t("authenticator.addSecret")}
                     </DialogDescription>
                 </DialogHeader>
 
                 {step === "password" ? (
                     <form onSubmit={onPassword} className="flex flex-col gap-3">
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("authenticator.password")}
-                            <Input name="password" type="password" required autoComplete="current-password" />
+                            <Input
+                                name="password"
+                                type="password"
+                                required
+                                autoComplete="current-password"
+                            />
                         </label>
                         <Feedback error={error} />
                         <div className="flex justify-end gap-2">
-                            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => onOpenChange(false)}
+                            >
                                 {tc("actions.cancel")}
                             </Button>
                             <Button type="submit" disabled={busy}>
-                                {busy ? t("authenticator.working") : t("dialog.continue")}
+                                {busy ? (
+                                    <SlowSubmitLabel busyLabel={t("authenticator.working")} protecting={protecting} />
+                                ) : (
+                                    t("dialog.continue")
+                                )}
                             </Button>
                         </div>
                     </form>
@@ -160,17 +201,24 @@ export function EnableTwoFactorDialog({
                         <div className="flex flex-col items-center gap-2">
                             {/* Fixed light colors: a QR has to stay readable in dark mode. */}
                             <div className="rounded-md bg-white p-3">
-                                <QRCodeSVG value={totpUri} size={148} bgColor="#ffffff" fgColor="#000000" />
+                                <QRCodeSVG
+                                    value={totpUri}
+                                    size={148}
+                                    bgColor="#ffffff"
+                                    fgColor="#000000"
+                                />
                             </div>
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {t("authenticator.scan")}
                             </span>
                         </div>
 
                         <div className="flex flex-col gap-1">
-                            <span className="text-xs text-muted-foreground">{t("authenticator.setupKey")}</span>
+                            <span className={settingType.hint}>
+                                {t("authenticator.setupKey")}
+                            </span>
                             <div className="flex items-center gap-2">
-                                <code className="flex-1 break-all rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-sm">
+                                <code className="flex-1 break-all rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-xs">
                                     {groupSecret(secret)}
                                 </code>
                                 <Button
@@ -178,25 +226,58 @@ export function EnableTwoFactorDialog({
                                     variant="ghost"
                                     size="icon"
                                     aria-label={t("authenticator.copyKey")}
-                                    onClick={() => void navigator.clipboard.writeText(secret)}
+                                    onClick={() => void writeClipboardText(secret)}
                                 >
                                     <Copy className="size-4" />
                                 </Button>
                             </div>
-                            <a href={totpUri} className="text-xs text-primary underline-offset-2 hover:underline">
+                            <a
+                                href={totpUri}
+                                className={cn(settingType.small, "text-primary underline-offset-2 hover:underline")}
+                            >
                                 {t("authenticator.openInApp")}
                             </a>
                         </div>
 
+                        <AuthenticatorGuide
+                            totpUri={totpUri}
+                            vaultHere={vaultHere}
+                            labels={{
+                                title: t("authenticator.guide.title"),
+                                desktopHint: t("authenticator.guide.desktopHint"),
+                                get: t("authenticator.guide.get"),
+                                openApp: t("authenticator.guide.openApp"),
+                                openAppNote: t("authenticator.guide.openAppNote"),
+                                aegisNote: t("authenticator.guide.aegisNote"),
+                                twofasDesktopNote: t("authenticator.guide.twofasDesktopNote"),
+                                protonDesktopNote: t("authenticator.guide.protonDesktopNote"),
+                                vaultName: t("authenticator.guide.vaultName"),
+                                vaultCopy: t("authenticator.guide.vaultCopy"),
+                                vaultCopied: t("authenticator.guide.vaultCopied"),
+                                vaultHint: t("authenticator.guide.vaultHint"),
+                                vaultBlocked: t("authenticator.guide.vaultBlocked")
+                            }}
+                        />
+
                         <BackupCodesPanel codes={backupCodes} account={account} />
 
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("authenticator.codeFromApp")}
-                            <CodeInput name="code" value={code} onValueChange={setCode} required />
+                            <CodeInput
+                                name="code"
+                                autoSubmit
+                                value={code}
+                                onValueChange={setCode}
+                                required
+                            />
                         </label>
                         <Feedback error={error} />
                         <div className="flex justify-end gap-2">
-                            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => onOpenChange(false)}
+                            >
                                 {tc("actions.cancel")}
                             </Button>
                             <Button type="submit" disabled={busy || !isWholeCode(code)}>
@@ -222,19 +303,28 @@ export function DisableTwoFactorDialog({
     const t = useTranslations("accountSecurity");
     const tc = useTranslations("common");
     const [busy, setBusy] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const password = String(new FormData(event.currentTarget).get("password") ?? "");
         setBusy(true);
+        setProtecting(false);
         setError(null);
+        const sent = await passwordToSend(password, () => setProtecting(true));
         // Removing the factor replaces this session too.
         await beginSessionRotationAction();
-        const { error: disableError } = await authClient.twoFactor.disable({ password });
+        let failure: string | null = null;
+        if (typeof sent === "string") {
+            const { error: disableError } = await authClient.twoFactor.disable({ password: sent });
+            if (disableError) failure = disableError.message ?? t("authenticator.turnOffFailed");
+        } else {
+            failure = (await turnOffAuthenticatorOpaqueAction(sent)).error ?? null;
+        }
         setBusy(false);
-        if (disableError) {
-            setError(disableError.message ?? t("authenticator.turnOffFailed"));
+        if (failure !== null) {
+            setError(failure);
             return;
         }
         onOpenChange(false);
@@ -249,9 +339,14 @@ export function DisableTwoFactorDialog({
                     <DialogDescription>{t("authenticator.turnOffDescription")}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("authenticator.password")}
-                        <Input name="password" type="password" required autoComplete="current-password" />
+                        <Input
+                            name="password"
+                            type="password"
+                            required
+                            autoComplete="current-password"
+                        />
                     </label>
                     <Feedback error={error} />
                     <div className="flex justify-end gap-2">
@@ -259,7 +354,11 @@ export function DisableTwoFactorDialog({
                             {tc("actions.cancel")}
                         </Button>
                         <Button type="submit" variant="danger" disabled={busy}>
-                            {busy ? t("authenticator.working") : t("view.turnOff")}
+                            {busy ? (
+                                <SlowSubmitLabel busyLabel={t("authenticator.working")} protecting={protecting} />
+                            ) : (
+                                t("view.turnOff")
+                            )}
                         </Button>
                     </div>
                 </form>

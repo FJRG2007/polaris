@@ -12,6 +12,7 @@ import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import * as moves from "@/lib/storage-moves/service";
+import * as appStorage from "@/lib/storage-moves/app-storage";
 import { createConnectionSchema } from "@polaris/core";
 import { createConnection } from "@/lib/storage-service";
 import {
@@ -116,6 +117,8 @@ export async function startMoveAction(input: unknown): Promise<{ id?: string; er
         serverLabel: t("storage.thisServer")
     });
     if ("refused" in result) return { error: t(`storage.move.refused.${result.refused}`) };
+    const volume = await moves.volumeApplication(parsed.data.volumeId);
+    if (volume) await appStorage.followManualMove(volume, parsed.data.destination);
     await recordAudit({
         actorId: admin.id,
         action: "storage.move.start",
@@ -145,6 +148,34 @@ export async function answerMoveAction(input: unknown): Promise<{ error?: string
                 : "storage.move.keep-original",
         targetType: "storage-move",
         targetId: parsed.data.id
+    });
+    return {};
+}
+
+const keepWhileStoppedSchema = z.object({
+    applicationId: z.string().uuid(),
+    connectionId: z.string().uuid()
+});
+
+/** Keep a service on a NAS only while it is stopped (`park`), from the move dialog. */
+export async function keepOnNasWhileStoppedAction(input: unknown): Promise<{ error?: string }> {
+    const admin = await requireAdmin();
+    const t = await getTranslations("admin");
+    const parsed = keepWhileStoppedSchema.safeParse(input);
+    if (!parsed.success) return { error: t("storage.move.refused.notOffered") };
+    const result = await appStorage.chooseAppStorage({
+        applicationId: parsed.data.applicationId,
+        choice: { mode: "park", connectionId: parsed.data.connectionId },
+        actorId: admin.id,
+        serverLabel: t("storage.thisServer")
+    });
+    if ("refused" in result) return { error: t(`storage.policy.refused.${result.refused}`) };
+    await recordAudit({
+        actorId: admin.id,
+        action: "storage.mode.park",
+        targetType: "application",
+        targetId: parsed.data.applicationId,
+        metadata: { connectionId: parsed.data.connectionId }
     });
     return {};
 }

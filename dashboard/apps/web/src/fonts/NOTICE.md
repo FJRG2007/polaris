@@ -13,13 +13,13 @@ self-hosted rather than fetched from a font service for two reasons: a build has
 to work with no network, and a request per visitor to a third party is a record
 of who uses this instance, held somewhere the operator does not control.
 
-`app/layout.tsx` loads them through `next/font/local`, which fingerprints and
+`app/fonts.ts` loads them through `next/font/local`, which fingerprints and
 preloads them and exposes each as a CSS variable that `globals.css` folds into
 `--font-sans` and `--font-mono`.
 
 The Office diagram canvas draws its text with the same faces - Plex Sans, Plex
 Mono and the Playpen Sans below - so `packages/diagrams/src/editor/fonts`
-carries its own copies of those three files, under the same licence. Its
+carries its own copies of those three files, under the same license. Its
 Playpen Sans also carries the `latin-ext`, `vietnamese`, `cyrillic`,
 `cyrillic-ext` and `greek` subsets from Google Fonts, so hand-drawn text in
 those scripts stays in one face.
@@ -51,3 +51,7 @@ interface faces above, and **Small caps** is a typographic variation of Default.
 Unlike the interface faces these are declared but **not preloaded**, so a browser
 only fetches one the first time a name on the page is actually set in it. A
 deployment where nobody has chosen a face downloads none of them.
+
+`og/` holds WOFF copies of Plex Sans Regular and SemiBold, converted from the
+`woff2` files above. They are for the link-preview pictures (`lib/link-preview`),
+whose renderer cannot read WOFF2 and must never fetch a font over the network.

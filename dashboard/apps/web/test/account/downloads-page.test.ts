@@ -23,12 +23,20 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
-const page = readFile(`${SRC}app/(app)/account/downloads/page.tsx`, "utf8");
+const page = // The page and the shared layout it renders, which the public site draws too.
+    Promise.all([
+        readFile(`${SRC}app/(app)/account/downloads/page.tsx`, "utf8"),
+        readFile(`${SRC}../../../packages/ui/src/downloads/account/downloads-page.tsx`, "utf8")
+    ]).then((parts) => parts.join(" "));
+const extensionCard = readFile(
+    `${SRC}../../../packages/ui/src/downloads/account/extension-card.tsx`,
+    "utf8"
+);
 // The offer is drawn by `app-download-offers` and awaited by `app-download`, and
 // its sentences live in the English catalog, so all three are what it says.
 const files = Promise.all([
     readFile(`${SRC}components/app-download.tsx`, "utf8"),
-    readFile(`${SRC}components/app-download-offers.tsx`, "utf8"),
+    readFile(`${SRC}../../../packages/ui/src/downloads/account/app-download-offers.tsx`, "utf8"),
     readFile(`${SRC}../messages/en-US/components.json`, "utf8")
 ]).then((parts) => parts.join(" "));
 
@@ -50,12 +58,12 @@ describe("when nothing has been published", () => {
             "No version has been published yet. The files appear here, one per browser, as soon as one is."
         );
         expect(source).toContain(
-            "No version has been published yet. Installing Polaris as an app above"
+            "Not available yet. To use Polaris in its own window today, install it as an app below."
         );
     });
 
     it("no longer sends the reader to the repository to build it", async () => {
-        // Said in two places, and only one of them was the download centre: the
+        // Said in two places, and only one of them was the download center: the
         // offer drawn on the preferences and clients screens carried the same
         // instruction to go and build it from a checkout.
         expect(flat(await files)).not.toContain("It is built from this repository");
@@ -70,10 +78,37 @@ describe("when nothing has been published", () => {
     });
 });
 
+describe("waiting on GitHub", () => {
+    it("holds nothing back: every card is drawn whole, and only versions and links fill in", async () => {
+        // The cards, their rows, their buttons and the steps are all in the first
+        // paint. A Suspense boundary here put the whole body of a card - its
+        // Android and iOS rows, every description - behind a skeleton until GitHub
+        // and the stores answered (BUG-0260).
+        const source = flat(await page);
+        for (const lookup of [
+            "<ExtensionFiles repo={repo} />",
+            "<DesktopFiles repo={repo} />",
+            "<AndroidFiles repo={repo} />",
+            "<TerminalFiles repo={repo} />",
+            "<StreamDeckRelease repo={repo} />",
+            "<CompanionRelease repo={repo} />"
+        ]) {
+            expect(source).toContain(lookup);
+        }
+        expect(source).not.toContain("<Suspense");
+        expect(source).not.toContain("Skeleton");
+    });
+});
+
 describe("loading it by hand", () => {
     it("is a guided sequence, not a paragraph with the steps inside it", async () => {
-        const source = await page;
-        expect(source).toContain("<ExtensionSteps />");
+        // Under the browser picked on the card, which starts on the reader's own.
+        const source = await extensionCard;
+        expect(source).toContain(
+            "<ExtensionSteps key={browser} initial={browser} picker={false} />"
+        );
+        expect(source).toContain("<ExtensionCommand repo={repo} browser={browser} />");
+        expect(await page).toContain("<ExtensionCard");
     });
 
     it("no longer writes one browser's steps into the page itself", async () => {
@@ -88,7 +123,7 @@ describe("loading it by hand", () => {
 describe("when there is a version", () => {
     it("names it, and links what changed in it", async () => {
         const source = await files;
-        expect(source).toContain("<Badge variant=\"neutral\">{download.version}</Badge>");
+        expect(source).toContain('<Badge variant="neutral">{download.version}</Badge>');
         expect(source).toContain("What changed");
     });
 });

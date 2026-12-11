@@ -14,13 +14,16 @@
  */
 
 import { saveFile, sendFile } from "@/components/transfers/move-file";
+import * as flying from "@polaris/ui/image-flight";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { ViewModeToggle } from "@/app/(app)/drive/view-toggle";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { TransfersView } from "@/components/transfers/transfers-view";
-import { formatBytes } from "@polaris/core";
+import { baseName, formatBytes } from "@polaris/core";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { RelativeTime } from "@/components/relative-time";
 import type { DriveEntry } from "@/app/(app)/drive/types";
+import { plainTap } from "@/lib/plain-tap";
 import { filesToItems, gatherDropItems } from "@/lib/drop-items";
 import { iconColorClass, iconComponent } from "@/app/(app)/drive/item-icons";
 import { searchItems } from "@polaris/core/search-text";
@@ -31,6 +34,15 @@ import {
     PATH_SEARCH
 } from "@/app/(app)/drive/search-query";
 import { FileViewer, isViewable, type ViewerTarget } from "@/app/(app)/drive/file-viewer";
+import { PhotoGrid, type PhotoGridHandle } from "@/app/(app)/drive/photo-grid";
+import { EntryThumbnail, type ThumbnailUrls } from "@/app/(app)/drive/entry-thumbnail";
+import { drawsItsOwnFrame, thumbnailKind } from "@/lib/drive-thumbnail-kind";
+import { fileSteps, isMediaFolder, steppedFile } from "@/lib/drive-media";
+import {
+    rememberViewMode,
+    rememberedViewMode,
+    type DriveViewMode
+} from "@/app/(app)/drive/view-mode";
 import {
     FILE_CATEGORIES,
     categoryOfExtension,
@@ -59,8 +71,6 @@ import {
     FolderPlus,
     FolderTree,
     Info,
-    LayoutGrid,
-    List,
     Loader2,
     Pencil,
     Search,
@@ -87,9 +97,13 @@ import {
     DialogTitle,
     Input,
     Skeleton,
+    ShortcutHint,
     cn,
-    shortcutPressed
+    shortcutPressed,
+    DateInput,
+    useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type SortKey = "name" | "created" | "modified" | "size";
 type SortDir = "asc" | "desc";
@@ -101,6 +115,57 @@ function fileUrl(token: string, path: string, inline: boolean): string {
     const query = new URLSearchParams({ p: path });
     if (inline) query.set("disposition", "inline");
     return `/api/s/${token}/download?${query.toString()}`;
+}
+
+/**
+ * Where a tile's picture is read from on a share: the share's own thumbnail
+ * route, and for a video the file itself, marked as a frame being taken so it is
+ * neither counted as a download nor logged as a visit.
+ */
+function shareThumbnailUrls(token: string, path: string, version: string): ThumbnailUrls {
+    const picture = new URLSearchParams({ p: path, v: version });
+    return {
+        picture: `/api/s/${token}/thumbnail?${picture.toString()}`,
+        video: `${fileUrl(token, path, true)}&purpose=thumbnail`
+    };
+}
+
+/** What makes a file this version of itself, for an address that can be cached. */
+function versionOf(entry: DriveEntry): string {
+    return `${entry.modifiedAt}-${entry.size}`;
+}
+
+/**
+ * A grid tile's face: the picture where one can be drawn, else the icon. Outside
+ * the explorer so a re-render of it keeps the tile (and the picture it already
+ * has) rather than making a new one.
+ */
+function ShareTileFace({
+    token,
+    entry,
+    allowPreview,
+    icon
+}: {
+    readonly token: string;
+    readonly entry: DriveEntry;
+    readonly allowPreview: boolean;
+    readonly icon: React.ReactNode;
+}) {
+    const moving = entry.kind === "file" && drawsItsOwnFrame(entry.name);
+    if (!allowPreview || entry.kind !== "file" || (!moving && !thumbnailKind(entry.name))) {
+        return <>{icon}</>;
+    }
+    return (
+        <EntryThumbnail
+            urls={shareThumbnailUrls(token, entry.path, versionOf(entry))}
+            path={entry.path}
+            version={versionOf(entry)}
+            moving={moving}
+            className="h-24 w-full overflow-hidden rounded-md"
+        >
+            {icon}
+        </EntryThumbnail>
+    );
 }
 
 /** URL of the token ZIP route bundling several paths (files and/or folders). */
@@ -149,6 +214,7 @@ export function ShareExplorer({
     rootName,
     rootPath,
     initialPath,
+    initialMissing = null,
     allowDownload,
     allowPreview,
     allowUpload,
@@ -160,6 +226,8 @@ export function ShareExplorer({
     rootName: string;
     rootPath: string;
     initialPath: string;
+    /** The address the link pointed at when it no longer exists (landed on an ancestor). */
+    initialMissing?: string | null;
     allowDownload: boolean;
     allowPreview: boolean;
     allowUpload: boolean;
@@ -170,6 +238,9 @@ export function ShareExplorer({
     const t = useTranslations("publicPages");
     const td = useTranslations("drive");
     const [path, setPath] = useState(initialPath);
+    // The folder or file the visitor had open that is gone now; the page landed
+    // on the nearest ancestor and says so until they move on or dismiss it.
+    const [missing, setMissing] = useState<string | null>(initialMissing);
     const [entries, setEntries] = useState<DriveEntry[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -184,7 +255,10 @@ export function ShareExplorer({
 
     const [sortKey, setSortKey] = useState<SortKey>("name");
     const [sortDir, setSortDir] = useState<SortDir>("asc");
-    const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+    // Until the visitor picks an order, each layout opens in its own, as on the
+    // owner's side: the photo view newest first, the others by name.
+    const sortChosen = useRef(false);
+    const [viewMode, setViewMode] = useState<DriveViewMode>("list");
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [categories, setCategories] = useState<Set<FileCategory>>(new Set());
     const [extFilter, setExtFilter] = useState("");
@@ -208,6 +282,9 @@ export function ShareExplorer({
     const fileInput = useRef<HTMLInputElement>(null);
     const [newFolderOpen, setNewFolderOpen] = useState(false);
     const [newFolderName, setNewFolderName] = useState("");
+    useResetOnOpen(newFolderOpen, () => {
+        setNewFolderName("");
+    });
     const [renameTarget, setRenameTarget] = useState<DriveEntry | null>(null);
     const [renameValue, setRenameValue] = useState("");
     const [deleteTargets, setDeleteTargets] = useState<DriveEntry[] | null>(null);
@@ -225,12 +302,19 @@ export function ShareExplorer({
     const navigate = useCallback(
         (next: string) => {
             setPath(next);
+            setMissing(null);
             window.history.pushState({}, "", urlForPath(next));
         },
         [urlForPath]
     );
 
     const reload = useCallback(() => setReloadKey((key) => key + 1), []);
+
+    // The server already landed on a surviving ancestor; put that in the address
+    // bar so a refresh or a copied URL no longer points at what is gone.
+    useEffect(() => {
+        if (initialMissing) window.history.replaceState({}, "", urlForPath(initialPath));
+    }, [initialMissing, initialPath, urlForPath]);
 
     // Keep the view in sync with back/forward navigation.
     useEffect(() => {
@@ -255,6 +339,19 @@ export function ShareExplorer({
             .then(async (res) => {
                 const body = await res.json();
                 if (controller.signal.aborted) return;
+                // Renamed, moved or deleted while open (or reached with Back):
+                // land on the nearest folder that still exists, and say so.
+                if (
+                    res.status === 404 &&
+                    body?.error === "folder_missing" &&
+                    typeof body.nearest === "string"
+                ) {
+                    const nearest = body.nearest as string;
+                    setMissing(path);
+                    setPath(nearest);
+                    window.history.replaceState({}, "", urlForPath(nearest));
+                    return;
+                }
                 if (!res.ok) {
                     setEntries([]);
                     setError(t("share.errors.folder"));
@@ -272,7 +369,7 @@ export function ShareExplorer({
                 }
             });
         return () => controller.abort();
-    }, [token, path, rootPath, reloadKey, t]);
+    }, [token, path, rootPath, reloadKey, t, urlForPath]);
 
     // Drop selection whenever the folder or the searched result set changes.
     useEffect(() => {
@@ -379,6 +476,51 @@ export function ShareExplorer({
         });
     }, [source, categories, extFilter, minMb, maxMb, dateFrom, dateTo, query, sortKey, sortDir]);
 
+    /*
+     * The layout is chosen per folder, as on the owner's side: the one this
+     * visitor last picked for it on this device, else the photo view for a
+     * folder that is mostly pictures and videos, else list or grid as last used.
+     * A link with previews off shows no pictures, so it is never a photo view.
+     */
+    const mediaFolder = useMemo(
+        () => allowPreview && isMediaFolder(entries),
+        [allowPreview, entries]
+    );
+    const lastPlainView = useRef<DriveViewMode>("list");
+    const photoGrid = useRef<PhotoGridHandle>(null);
+    /** Where the keyboard is in the photo view, apart from the range anchor. */
+    const photoCursor = useRef<number | null>(null);
+    const viewKey = `share:${token}`;
+    useEffect(() => {
+        if (loading) return;
+        photoCursor.current = null;
+        const remembered = rememberedViewMode(viewKey, path);
+        const mode = remembered ?? (mediaFolder ? "photos" : lastPlainView.current);
+        setViewMode(mode === "photos" && !allowPreview ? lastPlainView.current : mode);
+    }, [viewKey, path, loading, mediaFolder, allowPreview]);
+
+    useEffect(() => {
+        if (sortChosen.current) return;
+        const photos = viewMode === "photos";
+        setSortKey(photos ? "modified" : "name");
+        setSortDir(photos ? "desc" : "asc");
+    }, [viewMode]);
+
+    function chooseView(mode: DriveViewMode) {
+        if (mode !== "photos") lastPlainView.current = mode;
+        setViewMode(mode);
+        rememberViewMode(viewKey, path, mode);
+    }
+
+    /** The files the preview steps through: the viewable ones, in display order. */
+    const viewable = useMemo(
+        () =>
+            allowPreview
+                ? visible.filter((entry) => entry.kind === "file" && isViewable(entry.name))
+                : [],
+        [allowPreview, visible]
+    );
+
     const selectedEntries = visible.filter((entry) => selected.has(entry.path));
     const allSelected = visible.length > 0 && selectedEntries.length === visible.length;
     const searchError = useMemo(() => parseSearch(query).error, [query]);
@@ -407,6 +549,30 @@ export function ShareExplorer({
             modifiedAt: entry.modifiedAt,
             locationLabel: parentRel ? `${rootName}/${parentRel}` : rootName
         });
+    }
+
+    function stepViewer(by: -1 | 1) {
+        const next = viewerTarget ? steppedFile(viewable, viewerTarget.path, by) : null;
+        if (next) openViewer(next);
+    }
+
+    /** A tile clicked in the grid or the photo view. */
+    function tileClick(event: MouseEvent, index: number, entry: DriveEntry) {
+        photoCursor.current = index;
+        rowClick(event, index, entry);
+    }
+
+    /** The photo view's arrow keys landed on a listing position. */
+    function movePhotoCursor(index: number, extend: boolean) {
+        const entry = visible[index];
+        if (!entry) return;
+        photoCursor.current = index;
+        if (extend) selectRange(index);
+        else {
+            setSelected(new Set([entry.path]));
+            lastIndex.current = index;
+        }
+        photoGrid.current?.scrollToIndex(index);
     }
 
     /** Open an item: folders navigate; files preview when allowed, else download. */
@@ -590,8 +756,17 @@ export function ShareExplorer({
         });
     }
 
-    /** Windows-style click: plain selects only this, ctrl toggles, shift extends. */
+    /** Windows-style click: plain selects only this, ctrl toggles, shift extends. A finger opens. */
     function rowClick(event: MouseEvent, index: number, entry: DriveEntry) {
+        if (plainTap(event)) {
+            // The second tap of a double tap: the first already opened it.
+            if (event.detail > 1) return;
+            // Once something is picked a tap picks, as in any phone's file manager.
+            if (selectedEntries.length > 0) toggleOne(entry.path);
+            else openEntry(entry);
+            lastIndex.current = index;
+            return;
+        }
         if (event.shiftKey) {
             selectRange(index);
             return;
@@ -601,6 +776,15 @@ export function ShareExplorer({
             lastIndex.current = index;
             return;
         }
+        setSelected(new Set([entry.path]));
+        lastIndex.current = index;
+    }
+
+    /** Right button on an entry outside the selection makes it the selection, as
+     *  Explorer and Drive do - so the keys the menu shows act on what was
+     *  pointed at, not on something selected earlier. */
+    function rowContextMenu(index: number, entry: DriveEntry) {
+        if (selected.has(entry.path)) return;
         setSelected(new Set([entry.path]));
         lastIndex.current = index;
     }
@@ -660,12 +844,16 @@ export function ShareExplorer({
     /** Icon + color for an entry (custom folder icon, or a type-derived default). */
     function EntryIcon({ entry, className }: { entry: DriveEntry; className?: string }) {
         const custom = iconComponent(entry.icon);
+        // What a preview grows out of and shrinks back into.
+        const thumbnail = { "data-share-thumbnail": entry.path };
         if (custom) {
             const Custom = custom;
-            return <Custom className={cn(className, iconColorClass(entry.iconColor))} />;
+            return (
+                <Custom {...thumbnail} className={cn(className, iconColorClass(entry.iconColor))} />
+            );
         }
         if (entry.kind === "dir") return <Folder className={cn(className, "text-primary")} />;
-        return <File className={cn(className, "text-muted-foreground")} />;
+        return <File {...thumbnail} className={cn(className, "text-muted-foreground")} />;
     }
 
     const rowActions = (entry: DriveEntry) => (
@@ -705,6 +893,7 @@ export function ShareExplorer({
             <ContextMenuItem onSelect={() => openEntry(entry)}>
                 {entry.kind === "dir" ? <Folder className="size-4" /> : <Eye className="size-4" />}
                 {td("filesView.menu.open")}
+                <ShortcutHint id="drive.open" />
             </ContextMenuItem>
             {allowDownload ? (
                 <ContextMenuItem onSelect={() => downloadSelection([entry])}>
@@ -718,9 +907,10 @@ export function ShareExplorer({
                 <ContextMenuItem onSelect={() => startRename(entry)}>
                     <Pencil className="size-4" />
                     {td("filesView.menu.rename")}
+                    <ShortcutHint id="general.rename" />
                 </ContextMenuItem>
             ) : null}
-            <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(entry.name)}>
+            <ContextMenuItem onSelect={() => void writeClipboardText(entry.name)}>
                 <ClipboardCopy className="size-4" />
                 {t("share.copyName")}
             </ContextMenuItem>
@@ -735,6 +925,7 @@ export function ShareExplorer({
                     >
                         <Trash2 className="size-4" />
                         {td("filesView.menu.delete")}
+                        <ShortcutHint id="drive.delete" />
                     </ContextMenuItem>
                 </>
             ) : null}
@@ -825,13 +1016,13 @@ export function ShareExplorer({
             {/* Search + sort + view + filters toolbar */}
             <div className="mb-3 flex flex-wrap items-center gap-2">
                 <div className="relative min-w-[12rem] flex-1">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder={td("filesView.search.placeholder")}
                         title={td("filesView.search.help")}
-                        className={cn("pl-8 pr-9", searchError && "border-danger")}
+                        className={cn("ps-8 pe-9", searchError && "border-danger")}
                     />
                     <button
                         type="button"
@@ -845,7 +1036,7 @@ export function ShareExplorer({
                                 : td("filesView.search.current")
                         }
                         className={cn(
-                            "absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 transition-colors hover:bg-muted",
+                            "absolute end-1.5 top-1/2 -translate-y-1/2 rounded p-1 transition-colors hover:bg-muted",
                             searchScope === "recursive" ? "text-primary" : "text-muted-foreground"
                         )}
                     >
@@ -861,7 +1052,10 @@ export function ShareExplorer({
                         <button
                             key={key}
                             type="button"
-                            onClick={() => setSortKey(key)}
+                            onClick={() => {
+                                sortChosen.current = true;
+                                setSortKey(key);
+                            }}
                             className={cn(
                                 "rounded px-2 py-1 text-xs capitalize transition-colors hover:bg-muted",
                                 sortKey === key && "bg-muted font-medium"
@@ -872,7 +1066,10 @@ export function ShareExplorer({
                     ))}
                     <button
                         type="button"
-                        onClick={() => setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))}
+                        onClick={() => {
+                            sortChosen.current = true;
+                            setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+                        }}
                         className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted"
                         aria-label={
                             sortDir === "asc"
@@ -887,34 +1084,17 @@ export function ShareExplorer({
                         )}
                     </button>
                 </div>
-                <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
-                    <button
-                        type="button"
-                        onClick={() => setViewMode("list")}
-                        aria-label={td("filesView.view.list")}
-                        className={cn(
-                            "rounded p-1 transition-colors hover:bg-muted",
-                            viewMode === "list"
-                                ? "bg-muted text-foreground"
-                                : "text-muted-foreground"
-                        )}
-                    >
-                        <List className="size-4" />
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setViewMode("grid")}
-                        aria-label={td("filesView.view.grid")}
-                        className={cn(
-                            "rounded p-1 transition-colors hover:bg-muted",
-                            viewMode === "grid"
-                                ? "bg-muted text-foreground"
-                                : "text-muted-foreground"
-                        )}
-                    >
-                        <LayoutGrid className="size-4" />
-                    </button>
-                </div>
+                {/* Photos is offered where it means something - a folder of
+                    photos - and kept while it is the one in use. */}
+                <ViewModeToggle
+                    mode={viewMode}
+                    modes={
+                        mediaFolder || viewMode === "photos"
+                            ? ["list", "grid", "photos"]
+                            : ["list", "grid"]
+                    }
+                    onChoose={chooseView}
+                />
                 <Button
                     size="sm"
                     variant={hasFilters ? "secondary" : "ghost"}
@@ -987,18 +1167,18 @@ export function ShareExplorer({
                         </label>
                         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                             {td("filesView.filters.after")}
-                            <Input
+                            <DateInput
+                                mode="date"
                                 value={dateFrom}
                                 onChange={(e) => setDateFrom(e.target.value)}
-                                type="date"
                             />
                         </label>
                         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                             {td("filesView.filters.before")}
-                            <Input
+                            <DateInput
+                                mode="date"
                                 value={dateTo}
                                 onChange={(e) => setDateTo(e.target.value)}
-                                type="date"
                             />
                         </label>
                     </div>
@@ -1035,7 +1215,7 @@ export function ShareExplorer({
                         <span className="font-medium">
                             {t("share.selected", { count: selectedEntries.length })}
                         </span>
-                        <div className="ml-auto flex items-center gap-1">
+                        <div className="ms-auto flex items-center gap-1">
                             {allowDownload ? (
                                 <Button
                                     size="sm"
@@ -1090,6 +1270,27 @@ export function ShareExplorer({
                 )}
             </div>
 
+            {missing ? (
+                <div
+                    role="status"
+                    data-share-missing
+                    className="flex items-start gap-2 rounded-md border border-warning-edge bg-warning-soft p-3 text-sm text-warning-ink"
+                >
+                    <Info className="mt-0.5 size-4 shrink-0" />
+                    <span className="min-w-0 flex-1 break-words">
+                        {t("share.missing", { name: baseName(missing) })}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => setMissing(null)}
+                        className="shrink-0 rounded p-0.5 hover:bg-warning-soft"
+                        aria-label={td("explorer.dismiss")}
+                    >
+                        <X className="size-4" />
+                    </button>
+                </div>
+            ) : null}
+
             {/* Listing (also the upload drop zone when the share allows uploads). */}
             <div
                 className="relative"
@@ -1099,13 +1300,13 @@ export function ShareExplorer({
             >
                 {dragUpload ? (
                     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md border-2 border-dashed border-primary bg-primary/5 text-sm font-medium text-primary">
-                        <Upload className="mr-2 size-4" />
+                        <Upload className="me-2 size-4" />
                         {td("filesView.dropHere")}
                     </div>
                 ) : null}
 
                 {loading ? (
-                    <ListingSkeleton viewMode={viewMode} />
+                    <ListingSkeleton viewMode={viewMode === "list" ? "list" : "grid"} />
                 ) : error ? (
                     <p className="rounded-md border border-border bg-card p-8 text-center text-sm text-muted-foreground">
                         {error}
@@ -1118,23 +1319,71 @@ export function ShareExplorer({
                               ? t("share.empty.dropHere")
                               : td("filesView.empty.folderEmpty")}
                     </p>
+                ) : viewMode === "photos" ? (
+                    <div onKeyDown={onListKeyDown}>
+                        <PhotoGrid
+                            handle={photoGrid}
+                            entries={visible}
+                            selected={selected}
+                            cursor={() => photoCursor.current ?? lastIndex.current ?? -1}
+                            byDate={
+                                sortKey === "created"
+                                    ? "createdAt"
+                                    : sortKey === "modified"
+                                      ? "modifiedAt"
+                                      : null
+                            }
+                            source={(entry) => ({
+                                path: entry.path,
+                                urls: shareThumbnailUrls(token, entry.path, versionOf(entry))
+                            })}
+                            icon={(entry) => <EntryIcon entry={entry} className="size-10" />}
+                            onTileClick={tileClick}
+                            onOpen={openEntry}
+                            onCursor={movePhotoCursor}
+                            wrap={(entry, index, tile) => (
+                                <ContextMenu key={entry.path}>
+                                    <ContextMenuTrigger asChild>
+                                        <div
+                                            onContextMenu={() => rowContextMenu(index, entry)}
+                                            className="relative shrink-0 rounded-md"
+                                        >
+                                            {tile}
+                                        </div>
+                                    </ContextMenuTrigger>
+                                    {entryMenu(entry)}
+                                </ContextMenu>
+                            )}
+                        />
+                    </div>
                 ) : viewMode === "grid" ? (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+                    <div
+                        onKeyDown={onListKeyDown}
+                        className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+                    >
                         {visible.map((entry, index) => (
                             <ContextMenu key={entry.path}>
                                 <ContextMenuTrigger asChild>
                                     <button
                                         type="button"
-                                        onClick={(event) => rowClick(event, index, entry)}
-                                        onDoubleClick={() => openEntry(entry)}
+                                        onClick={(event) => tileClick(event, index, entry)}
+                                        onContextMenu={() => rowContextMenu(index, entry)}
+                                        onDoubleClick={(event) => {
+                                            if (!plainTap(event)) openEntry(entry);
+                                        }}
                                         className={cn(
-                                            "group flex flex-col items-center gap-2 rounded-lg border p-3 text-center transition-colors",
+                                            "group flex min-w-0 flex-col items-center gap-2 rounded-lg border p-3 text-center transition-colors",
                                             selected.has(entry.path)
                                                 ? "border-primary/50 bg-primary/5"
                                                 : "border-border hover:bg-card-hover"
                                         )}
                                     >
-                                        <EntryIcon entry={entry} className="size-10" />
+                                        <ShareTileFace
+                                            token={token}
+                                            entry={entry}
+                                            allowPreview={allowPreview}
+                                            icon={<EntryIcon entry={entry} className="size-10" />}
+                                        />
                                         <span className="line-clamp-2 w-full break-words text-xs">
                                             {entry.name}
                                         </span>
@@ -1166,7 +1415,7 @@ export function ShareExplorer({
                             <span className="hidden w-40 sm:block">
                                 {td("filesView.details.modified")}
                             </span>
-                            <span className="w-20 text-right">{td("filesView.details.size")}</span>
+                            <span className="w-20 text-end">{td("filesView.details.size")}</span>
                             <span className="w-16" />
                         </div>
                         <div
@@ -1191,7 +1440,12 @@ export function ShareExplorer({
                                                     onClick={(event) =>
                                                         rowClick(event, row.index, entry)
                                                     }
-                                                    onDoubleClick={() => openEntry(entry)}
+                                                    onContextMenu={() =>
+                                                        rowContextMenu(row.index, entry)
+                                                    }
+                                                    onDoubleClick={(event) => {
+                                                        if (!plainTap(event)) openEntry(entry);
+                                                    }}
                                                     style={{
                                                         position: "absolute",
                                                         top: 0,
@@ -1226,7 +1480,7 @@ export function ShareExplorer({
                                                     <span className="hidden w-40 text-xs text-muted-foreground sm:block">
                                                         <RelativeTime iso={entry.modifiedAt} />
                                                     </span>
-                                                    <span className="w-20 text-right text-xs text-muted-foreground">
+                                                    <span className="w-20 text-end text-xs text-muted-foreground">
                                                         {entry.kind === "dir"
                                                             ? "-"
                                                             : formatBytes(BigInt(entry.size))}
@@ -1342,7 +1596,7 @@ export function ShareExplorer({
 
             {/* Background upload indicator */}
             {uploading ? (
-                <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-lg border border-border-strong bg-elevated p-3 text-sm shadow-popover">
+                <div className="fixed bottom-[calc(1rem+var(--safe-bottom))] end-[calc(1rem+var(--safe-end))] z-50 flex items-center gap-2 rounded-lg border border-border-strong bg-elevated p-3 text-sm shadow-popover">
                     <Loader2 className="size-4 animate-spin text-primary" />
                     {td("filesView.toolbar.uploading")}
                 </div>
@@ -1350,7 +1604,7 @@ export function ShareExplorer({
 
             {/* Error toast for a failed write */}
             {opError ? (
-                <div className="fixed bottom-4 right-4 z-50 flex w-80 items-start gap-2 rounded-lg border border-danger-edge bg-danger-soft p-3 text-sm text-danger-ink shadow-popover">
+                <div className="fixed bottom-[calc(1rem+var(--safe-bottom))] end-[calc(1rem+var(--safe-end))] z-50 flex w-80 items-start gap-2 rounded-lg border border-danger-edge bg-danger-soft p-3 text-sm text-danger-ink shadow-popover">
                     <Info className="mt-0.5 size-4 shrink-0" />
                     <span className="min-w-0 flex-1 break-words">{opError}</span>
                     <button
@@ -1370,6 +1624,19 @@ export function ShareExplorer({
                 urlFor={(target, inline) => fileUrl(token, target.path, inline)}
                 token={token}
                 readOnly
+                allowDownload={allowDownload}
+                steps={
+                    viewerTarget
+                        ? { ...fileSteps(viewable, viewerTarget.path), onStep: stepViewer }
+                        : undefined
+                }
+                thumbnailFor={(target) =>
+                    flying.thumbnailBy(
+                        "data-drive-thumbnail",
+                        target.path,
+                        "img:not([data-pending])"
+                    ) ?? flying.thumbnailBy("data-share-thumbnail", target.path)
+                }
             />
         </div>
     );

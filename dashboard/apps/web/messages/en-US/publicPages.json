@@ -1,4 +1,7 @@
 {
+    "continueSession": {
+        "gone": "This link no longer works."
+    },
     "layout": {
         "signIn": "Sign in",
         "about": "About",
@@ -60,7 +63,12 @@
         "edit": "Edit",
         "orgHere": "An organization on this Polaris",
         "typedCompany": "Typed by them. Polaris knows nothing about it.",
+        "restricted": "This profile is private.",
         "hereSince": "Here since {date}",
+        "about": "About me",
+        "memberSince": "Member since",
+        "friendsSince": "Friends since",
+        "recentActivity": "Recent activity",
         "followersCount": "{count, plural, other {followers}}",
         "followingCount": "{count, plural, other {following}}",
         "followersTitle": "People following {name}",
@@ -85,13 +93,16 @@
         "scheduled": "This link is not open yet.",
         "network": "This link is not available from your network.",
         "location": "This link is not available from your location.",
-        "signIn": "This snippet was shared with specific people. Sign in to open it.",
-        "notInvited": "This snippet was not shared with your account.",
+        "signIn": "This link is only for people with an account. Sign in to open it.",
+        "notInvited": "This link was not shared with your account.",
         "protected": "This link is protected.",
         "unavailable": "This link is not available.",
-        "downloadLimit": "This link has reached its download limit."
+        "downloadLimit": "This link has reached its download limit.",
+        "closed": "This link is outside its hours. Try again during the times it opens.",
+        "rateLimited": "This link is being opened too often. Try again in a minute."
     },
     "share": {
+        "missing": "\"{name}\" is not here any more. It was renamed, moved or deleted, so this is the nearest folder.",
         "unreadable": "The shared item could not be read. It may have been moved or deleted.",
         "title": "Shared with you",
         "downloadsLeft": "{count} download(s) left",
@@ -154,6 +165,9 @@
         "signInFirst": "This drop point requires you to sign in first.",
         "signIn": "Sign in",
         "restricted": "This drop point is limited to specific accounts, and yours is not one of them.",
+        "outsideHoursTitle": "Closed right now",
+        "outsideHours": "This drop point only accepts files at set times. Try again during them.",
+        "location": "This drop point is not available from your location.",
         "anyType": "Any file type",
         "denied": "No {extensions}",
         "upTo": "Up to {size} each",
@@ -168,6 +182,7 @@
             "full": "This drop point is full",
             "account": "Not allowed for your account",
             "notOpen": "Not open yet",
+            "hours": "Outside its opening hours",
             "signIn": "Sign-in required",
             "location": "Not allowed from your location",
             "network": "Not allowed from your network",
@@ -182,6 +197,7 @@
     "textDrop": {
         "closedTitle": "Closed",
         "closed": "This drop point is no longer accepting anything.",
+        "outsideHours": "This drop point only accepts text at set times. Try again during them.",
         "signInTitle": "Sign in to continue",
         "signIn": "Whoever set this up asked that senders identify themselves.",
         "account": "This drop point does not accept submissions from your account.",
@@ -198,11 +214,14 @@
         "text": "Text",
         "textPlaceholder": "Paste it here",
         "tooLong": "{count} / {max} - too long to send",
-        "seal": "Seal it in this browser",
+        "seal": "{surface, select, app {Seal it in this app} other {Seal it in this browser}}",
         "sealHint": "Polaris stores it unreadable and gives you a key to pass on separately. Without the key nobody can open it.",
         "send": "Send"
     },
     "task": {
+        "typePassword": "Type the password",
+        "tooMany": "Too many attempts. Wait a few minutes and try again.",
+        "wrongPassword": "Incorrect password.",
         "signIn": "Sign in",
         "unavailableTitle": "This task is not available",
         "unavailable": "The link may have been turned off, or the task may have been deleted.",
@@ -213,7 +232,15 @@
     "note": {
         "lastChanged": "Last changed {time}"
     },
+    "meetingLink": {
+        "typePassword": "Type the password",
+        "tooMany": "Too many attempts. Wait a few minutes and try again.",
+        "wrongPassword": "Incorrect password."
+    },
     "form": {
+        "typePassword": "Type the password",
+        "tooManyTries": "Too many attempts. Wait a few minutes and try again.",
+        "wrongPassword": "Incorrect password.",
         "unavailableTitle": "This form is not available",
         "unavailable": "The link may have expired, or the form may have been closed.",
         "tooMany": "Too many submissions from here. Try again in a little while.",
@@ -230,6 +257,9 @@
         "incomplete": "This link is incomplete. The part after the # is the key it needs.",
         "unavailable": "This link is not available. It may have expired or been used up.",
         "mismatch": "This link could not be opened. Its key does not match.",
+        "blocked": "This link is not available from your network or location.",
+        "signInButton": "Sign in",
+        "anotherAccount": "Use another account",
         "opening": "Opening it...",
         "passwordTitle": "Password required",
         "passwordHint": "Whoever sent this put a password on it.",
@@ -275,5 +305,82 @@
         "opening": "Opening the document",
         "canEdit": "You can edit this",
         "canRead": "You can read this"
+    },
+    "polarShare": {
+        "typePassword": "Type the password",
+        "tooMany": "Too many attempts. Wait a few minutes and try again.",
+        "wrongPassword": "Incorrect password.",
+        "sharedOn": "Shared on {date}",
+        "readOnly": "A read-only copy of a conversation with Polar.",
+        "busy": "Too many requests. Wait a minute and reload the page."
+    },
+    "guestLink": {
+        "gone": "This link does not open anything. It may have been taken back.",
+        "standing": {
+            "waiting": "This link does not work yet. Try again on the day it starts.",
+            "expired": "This link has run out.",
+            "closed": "This link does not work at this hour. Try again later.",
+            "spent": "This link has been used as many times as it allowed.",
+            "elsewhere": "This link does not open from where you are.",
+            "signin": "This link opens for signed-in people. Sign in to open it.",
+            "denied": "This link is not for the account you are signed in with.",
+            "password": "This link asks for a password."
+        },
+        "until": "Works until {when}.",
+        "nearby": "Only works within {meters} m of the place. Your browser will ask for your location when you press.",
+        "errors": {
+            "closed": "This link does not open anything right now.",
+            "notThat": "This link does not allow that.",
+            "tooMany": "Too many presses. Wait a minute and try again.",
+            "nearbyUnasked": "This only works near the place. Allow your location to go on.",
+            "nearbyFar": "This only works near the place, and you are not there.",
+            "nearbyVague": "Your location is not precise enough to tell.",
+            "nearbyUnplaced": "The place has no location yet, so this cannot check."
+        }
+    },
+    "guestStatus": {
+        "state": {
+            "up": "Online",
+            "down": "Offline",
+            "unknown": "Unknown"
+        },
+        "kind": {
+            "nas": "Storage",
+            "server": "Server",
+            "domain": "Website"
+        },
+        "upFor": "Up for {span}.",
+        "checked": "Last checked {when} UTC.",
+        "seeOnly": "This link only shows how it is doing.",
+        "units": {
+            "days": "{n} d",
+            "hours": "{n} h",
+            "minutes": "{n} min"
+        }
+    },
+    "guestConnectivity": {
+        "title": "Connectivity",
+        "kind": {
+            "line": "Internet line",
+            "dns": "DNS",
+            "address": "Public address"
+        },
+        "periods": {
+            "24h": "Last 24 hours",
+            "7d": "Last 7 days",
+            "30d": "Last 30 days",
+            "90d": "Last 90 days"
+        },
+        "uptime": "{period}: {share} online",
+        "recent": "Recent outages",
+        "none": "No outages recorded.",
+        "started": "From {when}",
+        "lasted": "Lasted {span}",
+        "ongoing": "Still down",
+        "seeOnly": "This link only shows the connection's record."
+    },
+    "analytics": {
+        "wrongPassword": "That password is not right.",
+        "tooManyAttempts": "Too many attempts. Try again in a few minutes."
     }
 }

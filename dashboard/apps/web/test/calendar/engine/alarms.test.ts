@@ -104,7 +104,7 @@ describe("alarmsFor", () => {
         ]);
     });
 
-    it("skips cancelled occurrences", () => {
+    it("skips canceled occurrences", () => {
         const cancelled = item(
             "BEGIN:VEVENT",
             "UID:c",

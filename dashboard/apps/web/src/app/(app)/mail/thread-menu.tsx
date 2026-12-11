@@ -24,6 +24,7 @@
 import * as core from "@polaris/core";
 import type { ReactNode } from "react";
 import { useMail } from "./mail-shell";
+import { filterLikeHref } from "./filter-like";
 import { useRouter } from "next/navigation";
 import { useAppUrl } from "@/components/app-url";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -52,25 +53,29 @@ import {
     Pin,
     PinOff,
     Copy,
-    CornerUpLeft,
-    CornerUpRight,
+    Reply,
+    ReplyAll,
     Forward,
     Link2,
+    ListFilter,
     Mail,
     MailOpen,
     Search,
+    ShieldCheck,
     ShieldOff,
     Star,
     Tag,
     Trash2,
     Undo2
 } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export function ThreadContextMenu({
     thread,
     canArchive,
     permanentDelete,
     restorable,
+    inJunk,
     onAct,
     onSnooze,
     onLabel,
@@ -89,6 +94,8 @@ export function ThreadContextMenu({
     permanentDelete: boolean;
     /** Whether these can go back where they were deleted from. */
     restorable: boolean;
+    /** Whether this is the spam folder, where the answer is "not spam". */
+    inJunk: boolean;
     onAct: (action: MailAction, messageIds: readonly string[], announce: string) => void;
     onSnooze: (messageIds: readonly string[], until: Date) => void;
     onLabel: (labelId: string, messageIds: readonly string[]) => void;
@@ -97,7 +104,7 @@ export function ThreadContextMenu({
      *  something to a row without opening it first. */
     onAnswer: (kind: "reply" | "reply-all" | "forward", messageId: string) => void;
     /** Refuse this sender from now on, and clear out what they have sent. */
-    onBlock: (accountId: string, address: string) => void;
+    onBlock: (accountId: string, address: string, name?: string) => void;
     /** Pin the conversations to the top, or mute them - Polaris' own, so nothing
      *  is asked of the mail server. */
     onConversation: (
@@ -131,7 +138,7 @@ export function ThreadContextMenu({
 
     async function copy(what: string, said: string): Promise<void> {
         try {
-            await navigator.clipboard.writeText(what);
+            await writeClipboardText(what);
             toast.show({ title: said });
         } catch {
             // A browser that refuses the clipboard is not something the reader
@@ -148,7 +155,7 @@ export function ThreadContextMenu({
                     onSelect={() => onAnswer("reply", thread.leadMessageId)}
                     disabled={!thread.leadMessageId}
                 >
-                    <CornerUpLeft className="size-3.5 shrink-0" aria-hidden />
+                    <Reply className="size-3.5 shrink-0" aria-hidden />
                     {t("thread.reply")}
                     <MenuShortcut keys={keyFor("reply")} />
                 </ContextMenuItem>
@@ -156,7 +163,7 @@ export function ThreadContextMenu({
                     onSelect={() => onAnswer("reply-all", thread.leadMessageId)}
                     disabled={!thread.leadMessageId}
                 >
-                    <CornerUpRight className="size-3.5 shrink-0" aria-hidden />
+                    <ReplyAll className="size-3.5 shrink-0" aria-hidden />
                     {t("thread.replyAll")}
                     <MenuShortcut keys={keyFor("replyAll")} />
                 </ContextMenuItem>
@@ -173,7 +180,11 @@ export function ThreadContextMenu({
 
                 <ContextMenuItem
                     onSelect={() =>
-                        onAct(unread ? "read" : "unread", ids, unread ? t("thread.announce.read") : t("thread.announce.unread"))
+                        onAct(
+                            unread ? "read" : "unread",
+                            ids,
+                            unread ? t("thread.announce.read") : t("thread.announce.unread")
+                        )
                     }
                 >
                     {unread ? (
@@ -191,7 +202,9 @@ export function ThreadContextMenu({
                         onAct(
                             thread.starred ? "unstar" : "star",
                             ids,
-                            thread.starred ? t("thread.announce.unstarred") : t("thread.announce.starred")
+                            thread.starred
+                                ? t("thread.announce.unstarred")
+                                : t("thread.announce.starred")
                         )
                     }
                 >
@@ -206,7 +219,9 @@ export function ThreadContextMenu({
                         onAct(
                             thread.important ? "unimportant" : "important",
                             ids,
-                            thread.important ? t("thread.announce.unimportant") : t("thread.announce.important")
+                            thread.important
+                                ? t("thread.announce.unimportant")
+                                : t("thread.announce.important")
                         )
                     }
                 >
@@ -221,7 +236,9 @@ export function ThreadContextMenu({
                         onConversation(
                             ids,
                             { pinned: !thread.pinned },
-                            thread.pinned ? t("thread.announce.unpinned") : t("thread.announce.pinned")
+                            thread.pinned
+                                ? t("thread.announce.unpinned")
+                                : t("thread.announce.pinned")
                         )
                     }
                 >
@@ -240,9 +257,7 @@ export function ThreadContextMenu({
                         onConversation(
                             ids,
                             { muted: !thread.muted },
-                            thread.muted
-                                ? t("thread.announce.unmuted")
-                                : t("thread.announce.muted")
+                            thread.muted ? t("thread.announce.unmuted") : t("thread.announce.muted")
                         )
                     }
                 >
@@ -264,7 +279,10 @@ export function ThreadContextMenu({
                     </ContextMenuSubTrigger>
                     <ContextMenuSubContent>
                         {SNOOZES.map((snooze) => (
-                            <ContextMenuItem key={snooze.id} onSelect={() => onSnooze(ids, snooze.when())}>
+                            <ContextMenuItem
+                                key={snooze.id}
+                                onSelect={() => onSnooze(ids, snooze.when())}
+                            >
                                 {t(`thread.snoozes.${snooze.id}`)}
                             </ContextMenuItem>
                         ))}
@@ -279,7 +297,10 @@ export function ThreadContextMenu({
                         </ContextMenuSubTrigger>
                         <ContextMenuSubContent>
                             {labels.map((label) => (
-                                <ContextMenuItem key={label.id} onSelect={() => onLabel(label.id, ids)}>
+                                <ContextMenuItem
+                                    key={label.id}
+                                    onSelect={() => onLabel(label.id, ids)}
+                                >
                                     <Tag
                                         className="size-3.5 shrink-0"
                                         style={{ color: label.color }}
@@ -295,7 +316,9 @@ export function ThreadContextMenu({
                 <ContextMenuSeparator />
 
                 {canArchive ? (
-                    <ContextMenuItem onSelect={() => onAct("archive", ids, t("thread.announce.archived"))}>
+                    <ContextMenuItem
+                        onSelect={() => onAct("archive", ids, t("thread.announce.archived"))}
+                    >
                         <Archive className="size-3.5 shrink-0" aria-hidden />
                         {t("thread.archive", { count: shown })}
                         <MenuShortcut keys={keyFor("archive")} />
@@ -305,9 +328,18 @@ export function ThreadContextMenu({
                     they are. Spam is destructive twice over: it moves the
                     message AND teaches a provider about the sender. */}
                 {restorable ? (
-                    <ContextMenuItem onSelect={() => onAct("restore", ids, t("thread.announce.restored"))}>
+                    <ContextMenuItem
+                        onSelect={() => onAct("restore", ids, t("thread.announce.restored"))}
+                    >
                         <Undo2 className="size-3.5 shrink-0" aria-hidden />
                         {t("thread.restore", { count: shown })}
+                    </ContextMenuItem>
+                ) : inJunk ? (
+                    <ContextMenuItem
+                        onSelect={() => onAct("not-junk", ids, t("thread.announce.notJunk"))}
+                    >
+                        <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
+                        {t("thread.notJunk", { count: shown })}
                     </ContextMenuItem>
                 ) : (
                     <ContextMenuItem
@@ -325,7 +357,9 @@ export function ThreadContextMenu({
                         onAct(
                             permanentDelete ? "delete" : "trash",
                             ids,
-                            permanentDelete ? t("thread.announce.deleted") : t("thread.announce.trashed")
+                            permanentDelete
+                                ? t("thread.announce.deleted")
+                                : t("thread.announce.trashed")
                         )
                     }
                 >
@@ -347,8 +381,27 @@ export function ThreadContextMenu({
                 </ContextMenuItem>
 
                 <ContextMenuItem
+                    onSelect={() =>
+                        router.push(
+                            filterLikeHref(
+                                thread.accountId,
+                                sender,
+                                thread.subject,
+                                thread.participants[0]?.name ?? ""
+                            )
+                        )
+                    }
+                    disabled={!sender}
+                >
+                    <ListFilter className="size-3.5 shrink-0" aria-hidden />
+                    {t("view.filterLike")}
+                </ContextMenuItem>
+
+                <ContextMenuItem
                     variant="danger"
-                    onSelect={() => onBlock(thread.accountId, sender)}
+                    onSelect={() =>
+                        onBlock(thread.accountId, sender, thread.participants[0]?.name ?? "")
+                    }
                     disabled={!sender}
                 >
                     <ShieldOff className="size-3.5 shrink-0" aria-hidden />
@@ -368,7 +421,9 @@ export function ThreadContextMenu({
                     // Built on the address this Polaris is configured with rather
                     // than on the tab's hostname, so a link handed to somebody
                     // else opens for them too.
-                    onSelect={() => void copy(`${appUrl}/mail/t/${thread.id}`, t("thread.announce.linkCopied"))}
+                    onSelect={() =>
+                        void copy(`${appUrl}/mail/t/${thread.id}`, t("thread.announce.linkCopied"))
+                    }
                 >
                     <Link2 className="size-3.5 shrink-0" aria-hidden />
                     {t("thread.copyLink")}
@@ -387,7 +442,10 @@ function SEARCH_FOR(address: string): string {
 
 /** The snoozes worth having on a menu. Anything finer belongs in a picker, and
  *  nobody has ever wanted one on a right-click. */
-const SNOOZES: readonly { id: "laterToday" | "tomorrow" | "weekend" | "nextWeek"; when: () => Date }[] = [
+const SNOOZES: readonly {
+    id: "laterToday" | "tomorrow" | "weekend" | "nextWeek";
+    when: () => Date;
+}[] = [
     {
         id: "laterToday",
         when: () => {

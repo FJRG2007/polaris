@@ -8,10 +8,11 @@
  */
 
 import { useCrmT } from "./i18n";
+import { useCustomFields } from "./custom-fields";
 import { messageOf } from "./call";
 import { useState, type FormEvent } from "react";
 import type { CrmObject } from "../model/objects";
-import { Check, ChevronDown, Kanban, Pencil, Plus, Table2, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Kanban, Pencil, Plus, Star, Table2, Trash2 } from "lucide-react";
 import {
     groupFields,
     normalizeViewName,
@@ -21,6 +22,7 @@ import {
 } from "../model/views";
 import {
     Button,
+    cn,
     Dialog,
     DialogContent,
     DialogFooter,
@@ -53,6 +55,8 @@ export function ViewPicker({
     onCreate,
     onRename,
     onDelete,
+    pinned,
+    onTogglePin,
     disabled
 }: {
     object: CrmObject;
@@ -64,6 +68,9 @@ export function ViewPicker({
     onCreate: (name: string, kind: ViewKind) => Promise<void>;
     onRename: (view: ViewSummary, name: string) => Promise<void>;
     onDelete: (view: ViewSummary) => void;
+    /** Whether the current view is pinned to the rail, and the toggle. */
+    pinned: boolean;
+    onTogglePin: () => void;
     disabled?: boolean;
 }) {
     const t = useCrmT();
@@ -117,6 +124,20 @@ export function ViewPicker({
                             </DropdownMenuItem>
                         );
                     })}
+                    {current ? (
+                        <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={onTogglePin}>
+                                <Star
+                                    className={cn(
+                                        "size-3.5",
+                                        pinned && "fill-current text-warning"
+                                    )}
+                                />
+                                {t(pinned ? "favorites.remove" : "favorites.add")}
+                            </DropdownMenuItem>
+                        </>
+                    ) : null}
                     {canEdit ? (
                         <>
                             <DropdownMenuSeparator />
@@ -185,6 +206,7 @@ function ViewNameDialog({
     onClose: () => void;
 }) {
     const t = useCrmT();
+    const custom = useCustomFields();
     const [name, setName] = useState(initialName);
     const [kind, setKind] = useState<ViewKind | null>(initialKind);
     const [busy, setBusy] = useState(false);
@@ -193,7 +215,7 @@ function ViewNameDialog({
     const duplicate = clean !== "" && taken(clean);
     const unchanged = initialKind === null && clean === normalizeViewName(initialName);
     const blocked = clean === "" || duplicate || unchanged || busy;
-    const boardable = groupFields(object).length > 0;
+    const boardable = groupFields(object, custom).length > 0;
 
     const submit = (event: FormEvent) => {
         event.preventDefault();

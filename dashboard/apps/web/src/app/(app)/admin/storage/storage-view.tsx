@@ -44,7 +44,8 @@ import {
     SegmentedControl,
     Select,
     Skeleton,
-    cn
+    cn,
+    settingType
 } from "@polaris/ui";
 import * as actions from "./actions";
 
@@ -137,7 +138,7 @@ function NasSpace({ id, t, version }: { id: string; t: T; version: number }) {
                 ) : null}
                 <p
                     className={cn(
-                        "mt-1 truncate text-xs",
+                        settingType.small, "mt-1 truncate",
                         failed ? "text-danger-ink" : "text-muted-foreground"
                     )}
                     title={text}
@@ -243,7 +244,7 @@ function AddLocationDialog({
     ) => {
         const shown = touched[key] ? message(errors[key]) : undefined;
         return (
-            <label className="flex min-w-0 flex-col gap-1 text-sm">
+            <label className={cn(settingType.body, "flex min-w-0 flex-col gap-1")}>
                 <span className="font-medium">
                     {label}
                     {options.required ? <span aria-hidden> *</span> : null}
@@ -256,7 +257,7 @@ function AddLocationDialog({
                     aria-invalid={shown ? true : undefined}
                     onChange={(event) => set(key, event.target.value)}
                 />
-                {shown ? <span className="text-xs text-danger-ink">{shown}</span> : null}
+                {shown ? <span className={cn(settingType.small, "text-danger-ink")}>{shown}</span> : null}
             </label>
         );
     };
@@ -304,7 +305,7 @@ function AddLocationDialog({
                               placeholder: "/volume1/data"
                           })}
                     {form.protocol === "smb" ? (
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {field("username", t("storage.form.username"), {
                                 autoComplete: "username"
                             })}
@@ -314,11 +315,11 @@ function AddLocationDialog({
                             })}
                         </div>
                     ) : (
-                        <p className="text-xs text-muted-foreground">{t("storage.form.nfsHint")}</p>
+                        <p className={settingType.hint}>{t("storage.form.nfsHint")}</p>
                     )}
                     {form.protocol === "smb" ? field("domain", t("storage.form.domain")) : null}
                     {error ? (
-                        <p role="alert" className="text-sm text-danger-ink">
+                        <p role="alert" className={cn(settingType.body, "text-danger-ink")}>
                             {error}
                         </p>
                     ) : null}
@@ -357,19 +358,31 @@ function MoveDialog({
     t: T;
 }) {
     const [destination, setDestination] = useState("");
+    const [keep, setKeep] = useState<"always" | "stopped">("always");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         setDestination(volume?.destinations[0]?.value ?? "");
+        setKeep("always");
         setError(null);
     }, [volume]);
     if (!volume) return null;
+    // Only to a NAS, and only for a service with this one volume: bringing it home
+    // before it starts is then one move.
+    const canPark = destination !== "server" && destination !== "" && volume.single;
+    const parking = canPark && keep === "stopped";
 
     const start = async () => {
         setPending(true);
         setError(null);
         const result = await runAction(
-            () => actions.startMoveAction({ volumeId: volume.id, destination }),
+            () =>
+                parking
+                    ? actions.keepOnNasWhileStoppedAction({
+                          applicationId: volume.applicationId,
+                          connectionId: destination
+                      })
+                    : actions.startMoveAction({ volumeId: volume.id, destination }),
             setError
         );
         setPending(false);
@@ -390,7 +403,7 @@ function MoveDialog({
                         {t("storage.move.description", { app: volume.appName })}
                     </DialogDescription>
                 </DialogHeader>
-                <div className="flex flex-col gap-3 text-sm">
+                <div className={cn(settingType.body, "flex flex-col gap-3")}>
                     <p className="text-muted-foreground">
                         {t("storage.move.from", { location: serverName(volume.locationLabel) })}
                     </p>
@@ -406,6 +419,24 @@ function MoveDialog({
                             }))}
                         />
                     </label>
+                    {canPark ? (
+                        <div className="flex flex-col gap-1">
+                            <SegmentedControl
+                                value={keep}
+                                onValueChange={setKeep}
+                                aria-label={t("storage.move.keepLabel")}
+                                options={[
+                                    { value: "always", label: t("storage.move.keepAlways") },
+                                    { value: "stopped", label: t("storage.move.keepStopped") }
+                                ]}
+                            />
+                            <p className={settingType.hint}>
+                                {parking
+                                    ? t("storage.move.keepStoppedHint")
+                                    : t("storage.move.keepAlwaysHint")}
+                            </p>
+                        </div>
+                    ) : null}
                     {error ? (
                         <p role="alert" className="text-danger-ink">
                             {error}
@@ -437,7 +468,11 @@ function errorText(t: T, error: MoveError): string {
                       })
                     : t("storage.errors.noSpace");
             case "mismatch":
-                return t("storage.errors.mismatch");
+                return error.file
+                    ? t("storage.errors.mismatchFile", { file: error.file })
+                    : t("storage.errors.mismatch");
+            case "noLinks":
+                return t("storage.errors.noLinks", { file: error.file ?? "" });
             case "unreadable":
                 return t("storage.errors.unreadable");
             case "unwritable":
@@ -519,7 +554,7 @@ function MoveRow({
                 : "neutral";
     return (
         <li className="flex flex-col gap-2 py-3">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <div className={cn(settingType.body, "flex flex-wrap items-center gap-x-2 gap-y-1")}>
                 <span
                     className="min-w-0 truncate font-medium"
                     title={`${move.volumeName} - ${move.appName}`}
@@ -534,15 +569,15 @@ function MoveRow({
                     <ArrowRight className="size-3.5 shrink-0" aria-label={t("storage.moves.to")} />
                     <span className="truncate">{serverName(move.targetLabel)}</span>
                 </span>
-                <Badge variant={tone} className="ml-auto">
-                    {working ? <Loader2 className="mr-1 size-3 animate-spin" aria-hidden /> : null}
+                <Badge variant={tone} className="ms-auto">
+                    {working ? <Loader2 className="me-1 size-3 animate-spin" aria-hidden /> : null}
                     {stateLabel(t, move.state)}
                 </Badge>
             </div>
             {move.state === "copying" ? (
                 <div className="flex flex-col gap-1">
                     <Meter used={move.percent ?? 0} total={100} />
-                    <p className="text-xs text-muted-foreground">
+                    <p className={settingType.hint}>
                         {move.totalBytes !== null && move.copiedBytes !== null
                             ? t("storage.moves.progress", {
                                   copied: formatBytes(Math.min(move.copiedBytes, move.totalBytes)),
@@ -553,7 +588,7 @@ function MoveRow({
                 </div>
             ) : null}
             {move.error && !(move.originShared && move.error.code === "originShared") ? (
-                <div className="text-xs text-danger-ink">
+                <div className={cn(settingType.small, "text-danger-ink")}>
                     <p>{errorText(t, move.error)}</p>
                     {move.error.detail ? (
                         <p className="mt-0.5 break-words font-mono opacity-80">
@@ -564,7 +599,7 @@ function MoveRow({
             ) : null}
             {move.state === "moved" ? (
                 <div className="flex flex-wrap items-center gap-2">
-                    <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                    <p className={cn(settingType.hint, "min-w-0 flex-[1_1_16rem]")}>
                         {move.originShared
                             ? t("storage.moves.sharedHint", {
                                   origin: serverName(move.originLabel)
@@ -572,6 +607,7 @@ function MoveRow({
                             : t("storage.moves.keptHint", { origin: serverName(move.originLabel) })}
                     </p>
                     <Button
+                        className="ms-auto"
                         size="sm"
                         variant="ghost"
                         disabled={pending !== null}
@@ -595,13 +631,13 @@ function MoveRow({
                 </div>
             ) : null}
             {move.state === "finished" ? (
-                <p className="text-xs text-muted-foreground">
+                <p className={settingType.hint}>
                     {move.originRemoved
                         ? t("storage.moves.removedHint")
                         : t("storage.moves.keptDone", { origin: serverName(move.originLabel) })}
                 </p>
             ) : null}
-            {error && !confirming ? <p className="text-xs text-danger-ink">{error}</p> : null}
+            {error && !confirming ? <p className={cn(settingType.small, "text-danger-ink")}>{error}</p> : null}
             <ConfirmDeleteDialog
                 open={confirming}
                 onOpenChange={setConfirming}
@@ -627,7 +663,7 @@ function MoveRow({
 
 export function StorageView() {
     const t = useTranslations("admin");
-    const serverName = useCallback((label: string | null) => label ?? t("storage.thisServer"), [t]);
+    const serverName = useCallback((label: string | null) => label || t("storage.thisServer"), [t]);
     const [adding, setAdding] = useState(false);
     const [moving, setMoving] = useState<VolumeLocationView | null>(null);
     const [version, setVersion] = useState(0);
@@ -675,7 +711,7 @@ export function StorageView() {
                             <Skeleton className="h-10 w-full" />
                         </div>
                     ) : locations.error ? (
-                        <p className="py-2 text-sm text-danger-ink">{t("storage.loadFailed")}</p>
+                        <p className={cn(settingType.body, "py-2 text-danger-ink")}>{t("storage.loadFailed")}</p>
                     ) : (
                         <>
                             {(locations.data?.servers ?? []).map((server) => (
@@ -685,10 +721,10 @@ export function StorageView() {
                                         aria-hidden
                                     />
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm font-medium">
+                                        <p className={cn(settingType.body, "truncate font-medium")}>
                                             {serverName(server.name)}
                                         </p>
-                                        <p className="text-xs text-muted-foreground">
+                                        <p className={settingType.hint}>
                                             {t("storage.locations.serverKind")}
                                         </p>
                                     </div>
@@ -704,7 +740,7 @@ export function StorageView() {
                                                       : undefined
                                             }
                                         />
-                                        <p className="mt-1 truncate text-xs text-muted-foreground">
+                                        <p className={cn(settingType.hint, "mt-1 truncate")}>
                                             {t("storage.locations.freeOf", {
                                                 free: formatBytes(server.free),
                                                 total: formatBytes(server.total)
@@ -720,14 +756,14 @@ export function StorageView() {
                                         aria-hidden
                                     />
                                     <div className="min-w-0 flex-1">
-                                        <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                                        <p className={cn(settingType.body, "flex min-w-0 items-center gap-2 font-medium")}>
                                             <span className="truncate" title={nas.name}>
                                                 {nas.name}
                                             </span>
                                             <Badge>{protocolLabel(t, nas.kind)}</Badge>
                                         </p>
                                         <p
-                                            className="truncate text-xs text-muted-foreground"
+                                            className={cn(settingType.hint, "truncate")}
                                             title={nas.address}
                                         >
                                             {nas.address}
@@ -744,11 +780,11 @@ export function StorageView() {
                                 </div>
                             ))}
                             {(locations.data?.nas ?? []).length === 0 ? (
-                                <p className="py-3 text-sm text-muted-foreground">
+                                <p className={cn(settingType.body, "py-3 text-muted-foreground")}>
                                     {t("storage.locations.noNas")}
                                 </p>
                             ) : (
-                                <p className="pt-3 text-xs text-muted-foreground">
+                                <p className={cn(settingType.hint, "pt-3")}>
                                     {t("storage.locations.manageHint")}{" "}
                                     <Link href="/drive" className="underline">
                                         {t("storage.locations.manageLink")}
@@ -768,9 +804,9 @@ export function StorageView() {
                     {moves.loading ? (
                         <Skeleton className="h-12 w-full" />
                     ) : moves.error ? (
-                        <p className="text-sm text-danger-ink">{t("storage.loadFailed")}</p>
+                        <p className={cn(settingType.body, "text-danger-ink")}>{t("storage.loadFailed")}</p>
                     ) : (moves.data ?? []).length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t("storage.moves.empty")}</p>
+                        <p className={cn(settingType.body, "text-muted-foreground")}>{t("storage.moves.empty")}</p>
                     ) : (
                         <ul className="flex flex-col divide-y divide-border">
                             {(moves.data ?? []).map((move) => (
@@ -790,7 +826,7 @@ export function StorageView() {
             <Card>
                 <CardHeader>
                     <CardTitle>{t("storage.volumes.title")}</CardTitle>
-                    <p className="text-sm text-muted-foreground">
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
                         {t("storage.volumes.description")}
                     </p>
                 </CardHeader>
@@ -802,7 +838,7 @@ export function StorageView() {
                             <Skeleton className="h-10 w-full" />
                         </div>
                     ) : volumes.error ? (
-                        <p className="text-sm text-danger-ink">{t("storage.loadFailed")}</p>
+                        <p className={cn(settingType.body, "text-danger-ink")}>{t("storage.loadFailed")}</p>
                     ) : (volumes.data ?? []).length === 0 ? (
                         <EmptyState
                             icon={<HardDrive className="size-5" aria-hidden />}
@@ -825,8 +861,8 @@ export function StorageView() {
                                         key={volume.id}
                                         className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3"
                                     >
-                                        <div className="min-w-0 flex-1">
-                                            <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                                        <div className="min-w-0 flex-[1_1_16rem]">
+                                            <p className={cn(settingType.body, "flex min-w-0 items-center gap-2 font-medium")}>
                                                 <Link
                                                     href={`/apps/deploy/${volume.projectId}?service=${encodeURIComponent(volume.applicationId)}`}
                                                     className="truncate hover:underline"
@@ -839,21 +875,25 @@ export function StorageView() {
                                                         {t("storage.volumes.game")}
                                                     </Badge>
                                                 ) : null}
+                                                {volume.mode === "park" ? (
+                                                    <Badge>{t("storage.volumes.parked")}</Badge>
+                                                ) : null}
                                             </p>
                                             <p
-                                                className="truncate text-xs text-muted-foreground"
+                                                className={cn(settingType.hint, "truncate")}
                                                 title={`${volume.name} - ${volume.mountPath}`}
                                             >
                                                 {volume.name} - {volume.mountPath}
                                             </p>
                                         </div>
                                         <span
-                                            className="min-w-0 max-w-full truncate text-sm text-muted-foreground sm:max-w-[14rem]"
+                                            className={cn(settingType.body, "min-w-0 max-w-full truncate text-muted-foreground sm:max-w-[14rem]")}
                                             title={serverName(volume.locationLabel)}
                                         >
                                             {serverName(volume.locationLabel)}
                                         </span>
                                         <Button
+                                            className="ms-auto"
                                             size="sm"
                                             variant="secondary"
                                             disabled={blocked !== null}
@@ -863,7 +903,7 @@ export function StorageView() {
                                             {t("storage.volumes.move")}
                                         </Button>
                                         {blocked ? (
-                                            <p className="w-full text-xs text-muted-foreground">
+                                            <p className={cn(settingType.hint, "w-full")}>
                                                 {blocked}
                                             </p>
                                         ) : null}

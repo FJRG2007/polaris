@@ -18,6 +18,7 @@
  * process, and a client that loses one opens another.
  */
 
+import { onAppSetChanged } from "@/lib/apps/app-set-changes";
 import { createHash } from "node:crypto";
 import { SSE_PATH } from "@/lib/mcp/oauth/urls";
 import type { ServerResponse } from "node:http";
@@ -41,6 +42,8 @@ const LIFETIME_MS = 12 * 60 * 60 * 1000;
 interface Session {
     owner: string;
     transport: SSEServerTransport;
+    /** Ends the stream and forgets the session. */
+    close: () => void;
 }
 
 const sessions = new Map<string, Session>();
@@ -134,7 +137,7 @@ export async function openSession(
         async start(controller) {
             const sink = streamSink(controller, closers);
             transport = new SSEServerTransport(SSE_PATH, sink);
-            sessions.set(transport.sessionId, { owner, transport });
+            sessions.set(transport.sessionId, { owner, transport, close: finish });
             await transport.start();
             // The transport registered its own close listener on the sink; this
             // one is ours, and both run when the stream ends.
@@ -187,7 +190,45 @@ export async function deliver(sessionId: string, messages: JSONRPCMessage[]): Pr
     }
 }
 
+/**
+ * End every stream `owner` holds. Called when a connection is disconnected: its
+ * POSTs are already refused, and this is what stops its streams holding a slot
+ * and a timer until their lifetime runs out.
+ */
+export function closeSessionsOf(owner: string): number {
+    let closed = 0;
+    for (const [id, session] of [...sessions]) {
+        if (session.owner !== owner) continue;
+        sessions.delete(id);
+        session.close();
+        closed++;
+    }
+    return closed;
+}
+
 /** How many streams are open; for tests. */
 export function openSessionCount(): number {
     return sessions.size;
 }
+
+/** What an open stream is told when the installed apps change: re-read the lists. */
+export const LIST_CHANGED: readonly JSONRPCMessage[] = [
+    { jsonrpc: "2.0", method: "notifications/tools/list_changed" },
+    { jsonrpc: "2.0", method: "notifications/resources/list_changed" },
+    { jsonrpc: "2.0", method: "notifications/prompts/list_changed" }
+];
+
+/**
+ * Tell every open stream its lists changed, so a client that cached
+ * `tools/list` asks again: an app installed, uninstalled or updated adds,
+ * removes or reshapes tools without anybody reconnecting. A client that
+ * ignores it still gets the current list on its next `tools/list`, and every
+ * call is checked against the current catalog and scopes either way.
+ */
+export async function announceListsChanged(): Promise<number> {
+    let told = 0;
+    for (const id of [...sessions.keys()]) if (await deliver(id, [...LIST_CHANGED])) told++;
+    return told;
+}
+
+onAppSetChanged(() => void announceListsChanged().catch(() => undefined));

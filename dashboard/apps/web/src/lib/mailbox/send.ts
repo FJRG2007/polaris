@@ -25,7 +25,7 @@ import type Mail from "nodemailer/lib/mailer";
 import { MailAuthError } from "./credentials";
 import { asMailFailure, isLoopback } from "./imap";
 import MailComposer from "nodemailer/lib/mail-composer";
-import { mailCredential, type MailCredentialSource } from "./credentials";
+import { withMailCredential, type MailCredential, type MailCredentialSource } from "./credentials";
 
 /** What an account has to carry to send. */
 export interface MailSendSource extends MailCredentialSource {
@@ -61,7 +61,7 @@ const IMPLICIT_TLS_PORT = 465;
 const CONNECT_TIMEOUT_MS = 20_000;
 const SOCKET_TIMEOUT_MS = 60_000;
 
-function transportFor(account: MailSendSource, credential: Awaited<ReturnType<typeof mailCredential>>) {
+function transportFor(account: MailSendSource, credential: MailCredential) {
     return createTransport({
         host: account.smtpHost,
         port: account.smtpPort,
@@ -69,7 +69,11 @@ function transportFor(account: MailSendSource, credential: Awaited<ReturnType<ty
         auth:
             credential.kind === "password"
                 ? { user: credential.user, pass: credential.pass }
-                : { type: "OAuth2" as const, user: credential.user, accessToken: credential.accessToken },
+                : {
+                      type: "OAuth2" as const,
+                      user: credential.user,
+                      accessToken: credential.accessToken
+                  },
         // A server that offers STARTTLS is taken up on it: without this a
         // downgrade would put the credential on a plain socket.
         requireTLS: account.smtpSecurity !== "tls" && account.smtpPort !== IMPLICIT_TLS_PORT,
@@ -86,20 +90,25 @@ function transportFor(account: MailSendSource, credential: Awaited<ReturnType<ty
  *  message. Used by the account form so a mailbox that can read but not send is
  *  found out on the form rather than on somebody's first reply. */
 export async function checkSmtp(account: MailSendSource): Promise<void> {
-    const credential = await mailCredential(account);
-    const transport = transportFor(account, credential);
-    try {
-        await transport.verify();
-    } catch (caught) {
-        throw asMailFailure(caught);
-    } finally {
-        transport.close();
-    }
+    await withMailCredential(account, async (credential) => {
+        const transport = transportFor(account, credential);
+        try {
+            await transport.verify();
+        } catch (caught) {
+            throw asMailFailure(caught);
+        } finally {
+            transport.close();
+        }
+    });
 }
 
 /** One outgoing message, as this app holds it before it becomes MIME. */
 export interface OutgoingMessage {
     readonly from: core.MailAddress;
+    /** Who actually sent it, when that is not `from`: a delegate writing on the
+     *  mailbox holder's behalf (RFC 5322 3.6.2), which a reader's client shows
+     *  as "sent by ... on behalf of ...". Absent for everything else. */
+    readonly sender?: core.MailAddress;
     readonly to: readonly core.MailAddress[];
     readonly cc: readonly core.MailAddress[];
     readonly bcc: readonly core.MailAddress[];
@@ -118,6 +127,27 @@ export interface OutgoingMessage {
     /** The conversation so far, oldest first, with angle brackets. */
     readonly references: readonly string[];
     readonly requestReceipt: boolean;
+    /** One emoji when this is a reaction to `inReplyTo` - see `mail-reaction`
+     *  in core. Absent or "" for an ordinary message. */
+    readonly reaction?: string;
+}
+
+/**
+ * The parts of a reaction, in the order Google asks for: the reaction between
+ * the plain text and the HTML, because some clients show the first part of an
+ * alternative and some the last, and either should land on the emoji itself.
+ * Passed as alternatives rather than as `text` and `html`, which nodemailer
+ * would put ahead of anything else.
+ */
+function reactionParts(emoji: string): Mail.Options["alternatives"] {
+    return [
+        { contentType: "text/plain; charset=utf-8", content: emoji },
+        {
+            contentType: `${core.MAIL_REACTION_TYPE}; charset=utf-8`,
+            content: core.mailReactionJson(emoji)
+        },
+        { contentType: "text/html; charset=utf-8", content: htmlFrom(emoji) }
+    ];
 }
 
 /**
@@ -172,13 +202,15 @@ export async function composeMime(
     const options: Mail.Options = {
         ...(extra.messageId ? { messageId: extra.messageId } : {}),
         from: core.formatAddress(message.from),
+        ...(message.sender ? { sender: core.formatAddress(message.sender) } : {}),
         to: message.to.map(core.formatAddress),
         ...(message.cc.length > 0 ? { cc: message.cc.map(core.formatAddress) } : {}),
         ...(message.bcc.length > 0 ? { bcc: message.bcc.map(core.formatAddress) } : {}),
         ...(message.replyTo ? { replyTo: message.replyTo } : {}),
         subject: message.subject,
-        text: textFrom(message.body),
-        html: htmlFrom(message.body),
+        ...(message.reaction
+            ? { alternatives: reactionParts(message.reaction) }
+            : { text: textFrom(message.body), html: htmlFrom(message.body) }),
         ...(message.inReplyTo ? { inReplyTo: message.inReplyTo } : {}),
         ...(message.references.length > 0 ? { references: [...message.references] } : {}),
         attachments: message.attachments.map((file) => ({
@@ -187,7 +219,7 @@ export async function composeMime(
             content: file.content,
             ...(file.cid ? { cid: file.cid, contentDisposition: "inline" as const } : {})
         })),
-        // Both headers, because clients are split on which one they honour, and
+        // Both headers, because clients are split on which one they honor, and
         // only when the sender asked on this message.
         ...(message.requestReceipt
             ? {
@@ -220,7 +252,19 @@ export async function sendMime(
     message: OutgoingMessage,
     mime: Buffer
 ): Promise<MailSendOutcome> {
-    const credential = await mailCredential(account);
+    // A refused login happens before the envelope, so nothing has gone when an
+    // authorized mailbox is tried once more with a fresh token.
+    return withMailCredential(account, (credential) =>
+        sendWith(account, credential, message, mime)
+    );
+}
+
+async function sendWith(
+    account: MailSendSource,
+    credential: MailCredential,
+    message: OutgoingMessage,
+    mime: Buffer
+): Promise<MailSendOutcome> {
     const transport = transportFor(account, credential);
     const envelope = [...message.to, ...message.cc, ...message.bcc].map((entry) => entry.address);
     try {
@@ -243,7 +287,11 @@ export async function sendMime(
                 })
             );
         }
-        return { accepted, refused, response: typeof info.response === "string" ? info.response : "" };
+        return {
+            accepted,
+            refused,
+            response: typeof info.response === "string" ? info.response : ""
+        };
     } catch (caught) {
         if (caught instanceof MailRejectedError) throw caught;
         const failure = asMailFailure(caught);

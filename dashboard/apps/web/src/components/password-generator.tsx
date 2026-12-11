@@ -6,7 +6,7 @@
  * The reason a vault is worth having is that nothing in it has to be memorable,
  * so this is not a garnish - it is how most items get their password. It draws
  * from `crypto.getRandomValues` rather than `Math.random`, and it rejects the
- * modulo shortcut that would quietly favour the first characters of the
+ * modulo shortcut that would quietly favor the first characters of the
  * alphabet.
  *
  * Passphrases are here for the handful of passwords a person still has to type
@@ -14,10 +14,11 @@
  * sixteen random characters nobody can read off a screen.
  */
 
-import { Button, Input, Select } from "@polaris/ui";
+import { Button, Input, Select, Checkbox } from "@polaris/ui";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const LOWER = "abcdefghijkmnopqrstuvwxyz";
 const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -146,7 +147,7 @@ export function PasswordGenerator({ onUse }: { onUse?: (value: string) => void }
                     title={t("ui.copy")}
                     aria-label={t("generator.copy")}
                     onClick={async () => {
-                        await navigator.clipboard.writeText(value);
+                        await writeClipboardText(value);
                         setCopied(true);
                     }}
                 >
@@ -193,20 +194,20 @@ export function PasswordGenerator({ onUse }: { onUse?: (value: string) => void }
 
             <div className="flex flex-wrap gap-4 text-sm">
                 <label className="flex items-center gap-2">
-                    <input
-                        type="checkbox"
-                        className="size-4"
+                    <Checkbox
                         checked={options.upper}
                         onChange={(event) =>
                             setOptions((prev) => ({ ...prev, upper: event.target.checked }))
                         }
                     />
-                    {options.kind === "passphrase" ? t("generator.capitalize") : "A-Z" /* i18n-ignore a character range */}
+                    {
+                        options.kind === "passphrase"
+                            ? t("generator.capitalize")
+                            : "A-Z" /* i18n-ignore a character range */
+                    }
                 </label>
                 <label className="flex items-center gap-2">
-                    <input
-                        type="checkbox"
-                        className="size-4"
+                    <Checkbox
                         checked={options.digits}
                         onChange={(event) =>
                             setOptions((prev) => ({ ...prev, digits: event.target.checked }))
@@ -216,9 +217,7 @@ export function PasswordGenerator({ onUse }: { onUse?: (value: string) => void }
                 </label>
                 {options.kind === "password" ? (
                     <label className="flex items-center gap-2">
-                        <input
-                            type="checkbox"
-                            className="size-4"
+                        <Checkbox
                             checked={options.symbols}
                             onChange={(event) =>
                                 setOptions((prev) => ({ ...prev, symbols: event.target.checked }))

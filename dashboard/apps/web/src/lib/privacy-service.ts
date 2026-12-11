@@ -23,7 +23,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { friendIds } from "@/lib/friends-service";
 import { memberOrgIds } from "@/lib/orgs/org-service";
-import { getSetting, setSetting } from "@/lib/setting-store";
+import { getSetting, getSettings, setSetting } from "@/lib/setting-store";
 
 /**
  * What a new account's follower lists are visible to.
@@ -40,12 +40,84 @@ import { getSetting, setSetting } from "@/lib/setting-store";
  */
 export const FOLLOWERS_DEFAULT_KEY = "profiles.followers.default";
 
+/**
+ * Where the administrator's default for one field is kept.
+ *
+ * The follower lists were the first field with one and keep the key they had,
+ * so an instance that already set it keeps what it set. Every other field
+ * followed the same rule from then on: a null column is "never chosen", and
+ * resolves to this.
+ */
+export function privacyDefaultKey(field: core.PrivacyField): string {
+    return field === "followers" ? FOLLOWERS_DEFAULT_KEY : `privacy.defaults.${field}`;
+}
+
+/** Every field's administrator default as stored, in one read. A field with
+ *  none is absent, and `core.resolvedAudience` falls back to the code's. */
+export async function privacyDefaults(): Promise<Map<core.PrivacyField, string>> {
+    const stored = await getSettings(core.PRIVACY_FIELDS.map(privacyDefaultKey));
+    const answer = new Map<core.PrivacyField, string>();
+    for (const field of core.PRIVACY_FIELDS) {
+        const value = stored.get(privacyDefaultKey(field));
+        if (value !== undefined) answer.set(field, value);
+    }
+    return answer;
+}
+
+/**
+ * Where the administrator's lock on one field is kept: "true" holds every
+ * account to the default above, whatever it chose. Absent - which is every
+ * instance until an administrator says otherwise - leaves the choice with the
+ * person, exactly as before locks existed.
+ */
+export function privacyLockKey(field: core.PrivacyField): string {
+    return `privacy.locks.${field}`;
+}
+
+/** Whether a stored lock value means locked. Anything but "true" is not. */
+export function isLockValue(value: string | null | undefined): boolean {
+    return value === "true";
+}
+
+/** Every field an administrator locked, in one read. */
+export async function privacyLocks(): Promise<Set<core.PrivacyField>> {
+    const stored = await getSettings(core.PRIVACY_FIELDS.map(privacyLockKey));
+    return new Set(
+        core.PRIVACY_FIELDS.filter((field) => isLockValue(stored.get(privacyLockKey(field))))
+    );
+}
+
+/** Whether one field is locked. */
+export async function privacyLocked(field: core.PrivacyField): Promise<boolean> {
+    return isLockValue(await getSetting(privacyLockKey(field)));
+}
+
+/** Lock a field to its default, or hand it back to each account. */
+export async function setPrivacyLock(field: core.PrivacyField, locked: boolean): Promise<void> {
+    await setSetting(privacyLockKey(field), locked ? "true" : null);
+}
+
+/** What one field resolves to for an account that never chose it. */
+export async function defaultAudience(field: core.PrivacyField): Promise<core.PrivacyAudience> {
+    return core.resolvedAudience(field, null, await getSetting(privacyDefaultKey(field)));
+}
+
+export async function setDefaultAudience(
+    field: core.PrivacyField,
+    audience: core.PrivacyAudience
+): Promise<void> {
+    if (!core.defaultAudiencesFor(field).includes(audience)) {
+        throw new PrivacyError("That audience cannot be a default.");
+    }
+    await setSetting(privacyDefaultKey(field), audience);
+}
+
 export async function defaultFollowerAudience(): Promise<core.PrivacyAudience> {
-    return core.storedAudience("followers", await getSetting(FOLLOWERS_DEFAULT_KEY));
+    return defaultAudience("followers");
 }
 
 export async function setDefaultFollowerAudience(audience: core.PrivacyAudience): Promise<void> {
-    await setSetting(FOLLOWERS_DEFAULT_KEY, audience);
+    await setDefaultAudience("followers", audience);
 }
 
 /** Something the person doing it can be told about, in a sentence. */
@@ -58,6 +130,7 @@ export class PrivacyError extends Error {
 
 /** The columns holding one row's audiences, which is every field there is. */
 const AUDIENCE_COLUMNS = {
+    profile: true,
     avatar: true,
     photoFullSize: true,
     fullName: true,
@@ -68,15 +141,22 @@ const AUDIENCE_COLUMNS = {
     friendRequests: true,
     lastSeen: true,
     activity: true,
+    badges: true,
     forwarding: true,
     fileTransfers: true,
     calls: true,
+    groupAdds: true,
+    messages: true,
     discoverable: true,
-    readReceipts: true
+    findByEmail: true,
+    findByPhone: true,
+    readReceipts: true,
+    lastActive: true,
+    typing: true
 } as const;
 
 export async function privacyFor(userId: string): Promise<core.PrivacySettings> {
-    const [row, links] = await Promise.all([
+    const [row, links, defaults, locks] = await Promise.all([
         prisma.userPrivacy.findUnique({ where: { userId }, select: AUDIENCE_COLUMNS }),
         prisma.privacyFieldList.findMany({
             where: { userId },
@@ -85,20 +165,10 @@ export async function privacyFor(userId: string): Promise<core.PrivacySettings> 
                 listId: true,
                 list: { select: { name: true, members: { select: { userId: true } } } }
             }
-        })
+        }),
+        privacyDefaults(),
+        privacyLocks()
     ]);
-    // Read whether or not there is a row: a `null` column and a missing row both
-    // mean nobody has chosen, and both resolve to what the operator set.
-    const followers = core.storedAudience(
-        "followers",
-        row?.followers ?? (await defaultFollowerAudience())
-    );
-    if (!row && links.length === 0) {
-        return {
-            ...core.DEFAULT_PRIVACY,
-            followers: { audience: followers, listId: null, people: [] }
-        };
-    }
 
     // A named list comes back as the id it is; a setting's own unnamed one comes
     // back as the people on it, because that is what its row draws and the id is
@@ -116,14 +186,17 @@ export async function privacyFor(userId: string): Promise<core.PrivacySettings> 
             core.PRIVACY_FIELDS.map((field) => [
                 field,
                 {
-                    // The follower lists are the one field whose "unset" answer
-                    // is the operator's rather than the schema's - see
-                    // `defaultFollowerAudience`.
-                    audience:
-                        field === "followers"
-                            ? core.storedAudience(field, row?.followers ?? followers)
-                            : core.storedAudience(field, row?.[field]),
-                    ...(linked.get(field) ?? {})
+                    // A `null` column and a missing row both mean nobody has
+                    // chosen, and both resolve to what the operator set.
+                    // A locked field is the administrator's default and never a
+                    // list, so the person's own list does not come along.
+                    audience: core.resolvedAudience(
+                        field,
+                        row?.[field],
+                        defaults.get(field),
+                        locks.has(field)
+                    ),
+                    ...(locks.has(field) ? {} : (linked.get(field) ?? {}))
                 }
             ])
         )
@@ -229,17 +302,23 @@ export async function allowedBy(
         where: { userId: { in: wanted } },
         select: { userId: true, ...AUDIENCE_COLUMNS }
     });
-    const stored = new Map(rows.map((row) => [row.userId, row[field]]));
-    // The follower lists fall to the operator's default rather than the schema's
-    // when nobody has chosen - the one field on this screen where "unset" is an
-    // instance decision. Asked once, and only for the field it is about.
-    const unset = field === "followers" ? await defaultFollowerAudience() : null;
-    // An account with no row of its own falls to the field's own default, which
-    // for an address and a number is nobody. Read through `storedAudience` and
-    // never by parsing a rule around it: a default on the whole rule does not
-    // fire for a rule that is present with an empty audience.
+    const stored = new Map(rows.map((row) => [row.userId, row[field] ?? null]));
+    // A locked field is the administrator's default for everybody, whatever
+    // they stored - asked every time, since it overrides even a chosen value.
+    const locked = await privacyLocked(field);
+    // Anybody who never chose - no row, or a null column - falls to the
+    // operator's default for the field, and to the code's where there is none:
+    // for an address and a number that is nobody. Asked once, and only when
+    // somebody here actually needs it.
+    const unset =
+        locked || wanted.some((userId) => (stored.get(userId) ?? null) === null)
+            ? await getSetting(privacyDefaultKey(field))
+            : null;
     const audiences = new Map(
-        wanted.map((userId) => [userId, core.storedAudience(field, stored.get(userId) ?? unset)])
+        wanted.map((userId) => [
+            userId,
+            core.resolvedAudience(field, stored.get(userId) ?? null, unset, locked)
+        ])
     );
     // Only what an audience in play actually asks for. A page of results whose
     // settings are all "everybody" costs the one read above and nothing else.
@@ -250,25 +329,37 @@ export async function allowedBy(
         return (
             audience === "friends" ||
             audience === "friendsExcept" ||
-            audience === "friendsOfFriends"
+            audience === "friendsOfFriends" ||
+            core.audienceNeedsSpaces(audience)
         );
     });
+    const needsSpaces = wanted.filter((userId) => core.audienceNeedsSpaces(audiences.get(userId)!));
 
-    const [listed, friends, reach, shared] = await Promise.all([
+    const anonymous = viewer.id === "";
+    const [listed, friends, reach, shared, rooms] = await Promise.all([
         listingViewer(
             viewer.id,
             field,
-            wanted.filter((userId) => core.audienceNeedsList(audiences.get(userId)!))
+            anonymous
+                ? []
+                : wanted.filter((userId) => core.audienceNeedsList(audiences.get(userId)!))
         ),
-        needsFriends.length > 0 ? friendIds(viewer.id) : Promise.resolve(new Set<string>()),
+        !anonymous && needsFriends.length > 0
+            ? friendIds(viewer.id)
+            : Promise.resolve(new Set<string>()),
         reachBetween(
             viewer.id,
-            needsReach.filter((userId) => audiences.get(userId) !== "friendsOfFriends")
+            anonymous
+                ? []
+                : needsReach.filter((userId) => audiences.get(userId) !== "friendsOfFriends")
         ),
         sharingAFriend(
             viewer.id,
-            needsReach.filter((userId) => audiences.get(userId) === "friendsOfFriends")
-        )
+            anonymous
+                ? []
+                : needsReach.filter((userId) => audiences.get(userId) === "friendsOfFriends")
+        ),
+        sharingASpace(viewer.id, anonymous ? [] : needsSpaces)
     ]);
 
     return new Set(
@@ -280,7 +371,9 @@ export async function allowedBy(
                 inList: listed.has(userId),
                 subjectFollowsViewer: reach.subjectFollows.has(userId),
                 viewerFollowsSubject: reach.viewerFollows.has(userId),
-                sharesAFriend: shared.has(userId)
+                sharesAFriend: shared.has(userId),
+                sharesSpace: rooms.any.has(userId),
+                sharesSmallSpace: rooms.small.has(userId)
             })
         )
     );
@@ -365,6 +458,79 @@ async function sharingAFriend(
         if (wanted.has(row.addresseeId)) shared.add(row.addresseeId);
     }
     return shared;
+}
+
+/**
+ * Which of these subjects share a chat space with the viewer, and which share a
+ * small one (`core.isSmallSpace`).
+ *
+ * Owning a space counts as being in it - the owner is never a member row, the
+ * same arrangement `mutualSpaces` reads - and archived spaces are left out for
+ * the same reason they are there: a room nobody uses is not one the two of them
+ * are in today.
+ *
+ * Four reads whatever the number of subjects, and never one per subject: the
+ * viewer's spaces, the subjects' places in those, and - only when somebody's
+ * answer turns on size - one grouped count over the spaces they share, served by
+ * the `(spaceId, userId)` index. The count only covers shared spaces, so a viewer
+ * in one huge space costs one indexed count, not a scan of the instance.
+ */
+export async function sharingASpace(
+    viewerId: string,
+    subjectIds: readonly string[]
+): Promise<{ any: Set<string>; small: Set<string> }> {
+    const none = { any: new Set<string>(), small: new Set<string>() };
+    if (subjectIds.length === 0) return none;
+
+    const mine = await prisma.chatSpace.findMany({
+        where: {
+            archived: false,
+            OR: [{ ownerId: viewerId }, { members: { some: { userId: viewerId } } }]
+        },
+        select: { id: true, ownerId: true }
+    });
+    if (mine.length === 0) return none;
+
+    const ids = [...subjectIds];
+    const spaceIds = mine.map((space) => space.id);
+    const memberships = await prisma.chatSpaceMember.findMany({
+        where: { spaceId: { in: spaceIds }, userId: { in: ids } },
+        select: { spaceId: true, userId: true }
+    });
+
+    // Which spaces each subject shares with the viewer, owners included.
+    const wanted = new Set(ids);
+    const sharedBy = new Map<string, Set<string>>();
+    const note = (userId: string, spaceId: string) => {
+        if (!wanted.has(userId)) return;
+        const spaces = sharedBy.get(userId) ?? new Set<string>();
+        spaces.add(spaceId);
+        sharedBy.set(userId, spaces);
+    };
+    for (const row of memberships) note(row.userId, row.spaceId);
+    for (const space of mine) note(space.ownerId, space.id);
+    if (sharedBy.size === 0) return none;
+
+    const counted = [...new Set([...sharedBy.values()].flatMap((spaces) => [...spaces]))];
+    const counts = await prisma.chatSpaceMember.groupBy({
+        by: ["spaceId"],
+        where: { spaceId: { in: counted } },
+        _count: { _all: true }
+    });
+    const rows = new Map(counts.map((row) => [row.spaceId, row._count._all]));
+    // The owner is the one person a space holds who is not a row.
+    const small = new Set(
+        counted.filter((spaceId) => core.isSmallSpace((rows.get(spaceId) ?? 0) + 1))
+    );
+
+    return {
+        any: new Set(sharedBy.keys()),
+        small: new Set(
+            [...sharedBy]
+                .filter(([, spaces]) => [...spaces].some((id) => small.has(id)))
+                .map(([userId]) => userId)
+        )
+    };
 }
 
 /**
@@ -459,8 +625,13 @@ export async function discoverableBy(
  * changes again.
  */
 export async function setPrivacy(userId: string, settings: core.PrivacySettings): Promise<void> {
-    const naming = core.PRIVACY_FIELDS.filter((field) =>
-        core.audienceNeedsList(settings[field].audience)
+    // A field the administrator locked is not this person's to change: whatever
+    // the form sent for it is ignored, and the column and list they had stay as
+    // they were, ready for the day the lock is lifted. Enforced here rather than
+    // in the form, which only grays the row out.
+    const locks = await privacyLocks();
+    const naming = core.PRIVACY_FIELDS.filter(
+        (field) => !locks.has(field) && core.audienceNeedsList(settings[field].audience)
     );
     const saved = naming
         .map((field) => ({ field, listId: settings[field].listId }))
@@ -482,9 +653,25 @@ export async function setPrivacy(userId: string, settings: core.PrivacySettings)
     }
 
     const named = [...saved, ...own];
+    // Only what the person actually chose is written. A field they never set is
+    // left null - following the operator's default, now and after it changes -
+    // unless this save moves it off that default. A form sends every row, and
+    // writing them all would freeze the untouched ones at today's default.
+    const [current, defaults] = await Promise.all([
+        prisma.userPrivacy.findUnique({ where: { userId }, select: AUDIENCE_COLUMNS }),
+        privacyDefaults()
+    ]);
     const audiences = Object.fromEntries(
-        core.PRIVACY_FIELDS.map((field) => [field, settings[field].audience])
-    ) as Record<core.PrivacyField, core.PrivacyAudience>;
+        core.PRIVACY_FIELDS.map((field) => {
+            if (locks.has(field)) return [field, current?.[field] ?? null];
+            const audience = settings[field].audience;
+            const chosen =
+                (current?.[field] ?? null) !== null ||
+                core.audienceNeedsList(audience) ||
+                audience !== core.resolvedAudience(field, null, defaults.get(field));
+            return [field, chosen ? audience : null];
+        })
+    ) as Record<core.PrivacyField, core.PrivacyAudience | null>;
 
     await prisma.$transaction([
         prisma.userPrivacy.upsert({
@@ -493,7 +680,10 @@ export async function setPrivacy(userId: string, settings: core.PrivacySettings)
             update: audiences
         }),
         prisma.privacyFieldList.deleteMany({
-            where: { userId, field: { notIn: named.map((entry) => entry.field) } }
+            where: {
+                userId,
+                field: { notIn: [...named.map((entry) => entry.field), ...locks] }
+            }
         }),
         ...named.map((entry) =>
             prisma.privacyFieldList.upsert({
@@ -583,6 +773,151 @@ export async function receiptsBetween(viewer: PrivacyViewer, otherId: string): P
         maySee(viewer.id, "readReceipts", { id: otherId, isAdmin: false })
     ]);
     return theirs && mine;
+}
+
+/**
+ * `receiptsBetween` for many people at once: which of them the viewer and they
+ * may exchange ticks with. For a list of conversations, where asking one at a
+ * time is a round trip per row.
+ *
+ * Their side is one batched check. The viewer's side is one setting, so
+ * "everyone" and "nobody" settle every row from a single read; only an audience
+ * that depends on who is asking falls back to asking about each candidate left.
+ */
+export async function receiptsAmong(
+    viewer: PrivacyViewer,
+    otherIds: readonly string[],
+    chatRule: core.ChatPrivacyRule = "follow"
+): Promise<Set<string>> {
+    // A conversation's own rule wins inside it: "on" shows everybody's, even
+    // to somebody whose account says nobody, and "off" shows nobody's.
+    if (chatRule === "on") return new Set(otherIds);
+    if (chatRule === "off") return new Set();
+    return reciprocalAmong(viewer, "readReceipts", otherIds);
+}
+
+/**
+ * The reciprocal rule the ticks follow, for any field that follows it: which of
+ * these people show the viewer this, AND are shown the viewer's own. "Last seen"
+ * and typing are the other two - hide yours and you see nobody's, the way every
+ * messenger with these settled it. An administrator sees through, as everywhere.
+ *
+ * Batched: one read for their side, one for the viewer's own setting, and only
+ * an audience that depends on who is asking costs more.
+ */
+export async function reciprocalAmong(
+    viewer: PrivacyViewer,
+    field: core.PrivacyField,
+    otherIds: readonly string[]
+): Promise<Set<string>> {
+    const wanted = [...new Set(otherIds)];
+    if (viewer.isAdmin) return new Set(wanted);
+    const [theirs, row] = await Promise.all([
+        allowedBy(viewer, field, wanted),
+        prisma.userPrivacy.findUnique({
+            where: { userId: viewer.id },
+            select: AUDIENCE_COLUMNS
+        })
+    ]);
+    const candidates = wanted.filter((id) => theirs.has(id));
+    if (candidates.length === 0) return new Set();
+    const own = row?.[field] ?? null;
+    const locked = await privacyLocked(field);
+    const audience = core.resolvedAudience(
+        field,
+        own,
+        own === null || locked ? await getSetting(privacyDefaultKey(field)) : null,
+        locked
+    );
+    if (audience === "nobody") return new Set();
+    if (audience === "everyone") return new Set(candidates);
+    return admittedBy(viewer.id, field, audience, candidates);
+}
+
+/**
+ * Whether the viewer may be told this person is typing.
+ *
+ * Reciprocal like the ticks. The one place the answer is made: the
+ * conversation's own rule (`lib/chat/vanish` `chatPrivacyOf`) is passed in and
+ * wins inside that conversation - "on" for everybody in it, "off" for nobody,
+ * an administrator included, since the conversation decided it for everyone.
+ */
+export async function typingAllowed(
+    viewer: PrivacyViewer,
+    typerId: string,
+    chatRule: core.ChatPrivacyRule = "follow"
+): Promise<boolean> {
+    if (viewer.id === typerId) return true;
+    if (chatRule === "on") return true;
+    if (chatRule === "off") return false;
+    if (viewer.isAdmin) return true;
+    return (await reciprocalAmong(viewer, "typing", [typerId])).has(typerId);
+}
+
+/**
+ * `allowedBy` turned round: which of these viewers one subject's audience lets
+ * in. The same reads, each asked once for the whole set, so a list of people
+ * asking about one account costs what one of them would.
+ */
+async function admittedBy(
+    subjectId: string,
+    field: keyof core.PrivacySettings,
+    audience: core.PrivacyAudience,
+    viewerIds: readonly string[]
+): Promise<Set<string>> {
+    const ids = [...new Set(viewerIds)].filter((id) => id !== "" && id !== subjectId);
+    const reaching = core.audienceNeedsReach(audience);
+    const needsFriends =
+        audience === "friends" ||
+        audience === "friendsExcept" ||
+        audience === "friendsOfFriends" ||
+        core.audienceNeedsSpaces(audience);
+    const [listed, friends, reach, shared, rooms] = await Promise.all([
+        core.audienceNeedsList(audience)
+            ? listedBy(subjectId, field, ids)
+            : Promise.resolve(new Set<string>()),
+        needsFriends && ids.length > 0 ? friendIds(subjectId) : Promise.resolve(new Set<string>()),
+        reachBetween(subjectId, reaching && audience !== "friendsOfFriends" ? ids : []),
+        sharingAFriend(subjectId, reaching && audience === "friendsOfFriends" ? ids : []),
+        sharingASpace(subjectId, core.audienceNeedsSpaces(audience) ? ids : [])
+    ]);
+    // Asked from the subject's side, so each direction of following reads the
+    // other way round: the subject is the one `reachBetween` calls the viewer.
+    return new Set(
+        viewerIds.filter((viewerId) =>
+            core.audienceAllows(audience, {
+                self: viewerId === subjectId,
+                friends: friends.has(viewerId),
+                viewerIsAdmin: false,
+                inList: listed.has(viewerId),
+                subjectFollowsViewer: reach.viewerFollows.has(viewerId),
+                viewerFollowsSubject: reach.subjectFollows.has(viewerId),
+                sharesAFriend: shared.has(viewerId),
+                sharesSpace: rooms.any.has(viewerId),
+                sharesSmallSpace: rooms.small.has(viewerId)
+            })
+        )
+    );
+}
+
+/** Which of these viewers are on the list one subject's rule names. Two reads,
+ *  whatever the number of viewers. */
+async function listedBy(
+    subjectId: string,
+    field: keyof core.PrivacySettings,
+    viewerIds: readonly string[]
+): Promise<Set<string>> {
+    if (viewerIds.length === 0) return new Set();
+    const link = await prisma.privacyFieldList.findUnique({
+        where: { userId_field: { userId: subjectId, field } },
+        select: { listId: true }
+    });
+    if (!link) return new Set();
+    const rows = await prisma.privacyListMember.findMany({
+        where: { listId: link.listId, userId: { in: [...viewerIds] } },
+        select: { userId: true }
+    });
+    return new Set(rows.map((row) => row.userId));
 }
 
 // ---------------------------------------------------------------------------
@@ -753,4 +1088,91 @@ async function realPeople(ids: readonly string[]): Promise<string[]> {
     });
     const real = new Set(found.map((person) => person.id));
     return wanted.filter((id) => real.has(id));
+}
+
+/** `assertOwnLists` for a rule kept outside the privacy settings themselves. */
+export async function assertOwnPrivacyLists(
+    userId: string,
+    listIds: readonly string[]
+): Promise<void> {
+    await assertOwnLists(userId, listIds);
+}
+
+/**
+ * Whether a rule somebody keeps outside their privacy settings lets this viewer
+ * through - a badge's own audience, for one.
+ *
+ * The same decision `allowedBy` makes, from the same facts: the audience is the
+ * rule's, and "in the list" is the rule's own people or the members of the
+ * saved list it names, which must belong to the subject.
+ */
+export async function ruleAllows(
+    viewer: PrivacyViewer,
+    subjectId: string,
+    rule: core.PrivacyRule
+): Promise<boolean> {
+    if (subjectId === viewer.id || viewer.isAdmin) return true;
+    const audience = rule.audience;
+    if (audience === "everyone") return true;
+    if (audience === "nobody") return false;
+    const anonymous = viewer.id === "";
+    if (anonymous) return core.audienceAllows(audience, ANONYMOUS_FACTS);
+
+    const needsFriends =
+        audience === "friends" ||
+        audience === "friendsExcept" ||
+        audience === "friendsOfFriends" ||
+        core.audienceNeedsSpaces(audience);
+    const [inList, friends, reach, shared, rooms] = await Promise.all([
+        core.audienceNeedsList(audience) ? ruleNamesViewer(viewer.id, subjectId, rule) : false,
+        needsFriends ? friendIds(viewer.id) : Promise.resolve(new Set<string>()),
+        core.audienceNeedsReach(audience) && audience !== "friendsOfFriends"
+            ? reachBetween(viewer.id, [subjectId])
+            : Promise.resolve({
+                  subjectFollows: new Set<string>(),
+                  viewerFollows: new Set<string>()
+              }),
+        audience === "friendsOfFriends"
+            ? sharingAFriend(viewer.id, [subjectId])
+            : Promise.resolve(new Set<string>()),
+        core.audienceNeedsSpaces(audience)
+            ? sharingASpace(viewer.id, [subjectId])
+            : Promise.resolve({ any: new Set<string>(), small: new Set<string>() })
+    ]);
+    return core.audienceAllows(audience, {
+        self: false,
+        friends: friends.has(subjectId),
+        viewerIsAdmin: false,
+        inList,
+        subjectFollowsViewer: reach.subjectFollows.has(subjectId),
+        viewerFollowsSubject: reach.viewerFollows.has(subjectId),
+        sharesAFriend: shared.has(subjectId),
+        sharesSpace: rooms.any.has(subjectId),
+        sharesSmallSpace: rooms.small.has(subjectId)
+    });
+}
+
+const ANONYMOUS_FACTS = {
+    self: false,
+    friends: false,
+    viewerIsAdmin: false,
+    inList: false,
+    subjectFollowsViewer: false,
+    viewerFollowsSubject: false,
+    sharesAFriend: false,
+    sharesSpace: false,
+    sharesSmallSpace: false
+} as const;
+
+async function ruleNamesViewer(
+    viewerId: string,
+    subjectId: string,
+    rule: core.PrivacyRule
+): Promise<boolean> {
+    if (rule.listId === null) return rule.people.includes(viewerId);
+    const member = await prisma.privacyListMember.findFirst({
+        where: { userId: viewerId, listId: rule.listId, list: { userId: subjectId } },
+        select: { listId: true }
+    });
+    return member !== null;
 }

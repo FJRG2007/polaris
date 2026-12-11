@@ -1,6 +1,7 @@
 {
     "database": {
         "unreadable": "Could not read this database",
+        "unexpected": "It stopped on an error Polaris did not expect. Try again.",
         "tabs": {
             "version": "Version",
             "settings": "Settings",
@@ -9,7 +10,10 @@
             "copy": "Copy data in",
             "buckets": "Buckets",
             "activity": "Activity",
-            "database": "Database"
+            "database": "Database",
+            "users": "Users",
+            "processes": "Connections",
+            "tuning": "Tuning"
         },
         "hosted": "Lives inside {host}. Its version and settings are the instance's.",
         "anotherInstance": "another instance",
@@ -24,8 +28,8 @@
             "scheduleTitle": "Schedule the move to {engine} {version}?",
             "refreshTitle": "Update to the newest {version} release?",
             "upgradeTitle": "Upgrade to {engine} {version}?",
-            "refreshMembers": "Every member restarts on the newest release of the version it runs, at the same time. Their data stays where it is.",
-            "refreshInstance": "The instance restarts on the newest release of the version it runs. Its data stays where it is.",
+            "refreshMembers": "Every member restarts on the latest release of the version it runs, at the same time. Their data stays where it is.",
+            "refreshInstance": "The instance restarts on the latest release of the version it runs. Its data stays where it is.",
             "replicaSet": "Each member restarts on {engine} {version} in turn, secondaries first, while the set keeps a primary. Then its feature compatibility version is raised, and from there it cannot go back to {current}. If a member does not come back before that, every member returns to {current}.",
             "store": "The store restarts on {version} with the data it has. If it does not start, it goes back to {current}.",
             "dumpRestore": "Its data is copied out, {engine} {version} starts on a new volume, and the copy is loaded into it. It is unavailable while that runs. If any step fails it goes back to {current} on its old data, which is kept either way.",
@@ -42,7 +46,7 @@
             "when": "When",
             "now": "Now",
             "later": "In a window",
-            "startAt": "Start at (this browser's time)",
+            "startAt": "{surface, select, app {Start at (this computer's time)} other {Start at (this browser's time)}}",
             "previousKept": "{engine} {version} is still kept",
             "previousHint": "Its data is on the volume {volume}, as it was before the upgrade. Remove that volume from the server's Storage tab once you no longer need it.",
             "revertTitle": "Go back to {engine} {version}?",
@@ -133,7 +137,7 @@
             "firstBackup": "Taking the first base backup. Nothing can be recovered until it finishes.",
             "recoverTitle": "Recover to a moment",
             "recoverHint": "The recovery lands in a new database beside this one, with the same accounts. This one is not touched.",
-            "moment": "Moment (this browser's time)",
+            "moment": "{surface, select, app {Moment (this computer's time)} other {Moment (this browser's time)}}",
             "newName": "New database name",
             "outsideWindow": "Pick a moment inside the window above.",
             "confirmTitle": "Recover {name} as it was at {time}?",
@@ -162,7 +166,15 @@
             "openDatabases": "Add one in Databases",
             "savedViaSsh": "{name} (through SSH via {server})",
             "throughSsh": "Polaris opens the SSH tunnel and hands it to this database's container only, so nothing has to be published.",
-            "sshNeedsLocal": "Connections through SSH can only be copied into a database on the machine Polaris runs on."
+            "sshNeedsLocal": "Connections through SSH can only be copied into a database on the machine Polaris runs on.",
+            "skipTables": "Leave out these tables",
+            "emptyTables": "Copy these tables empty",
+            "tablesPlaceholder": "sessions, audit_log",
+            "skipHint": "Not copied at all. Separate names with commas.",
+            "emptyHint": "Copied with their columns and indexes, but no rows - sessions, logs and queues, say.",
+            "tablesInvalid": "Use table names: letters, digits and underscores, or schema.name.",
+            "tablesTwice": "A table is either left out or copied empty, not both.",
+            "confirmTables": "Left out: {skipped} tables. Copied empty: {emptied} tables."
         },
         "running": "Running",
         "failed": "Failed",
@@ -229,10 +241,99 @@
             "replicate": "Replicate...",
             "noCandidates": "No bucket in another store on this server. Create a second object store here first.",
             "replicateInto": "Replicate into...",
-            "deleteTitle": "Delete bucket"
+            "deleteTitle": "Delete bucket",
+            "addBucket": "New bucket",
+            "create": "Create",
+            "name": "Name",
+            "newKeyTitle": "New access key",
+            "keyName": "Key name",
+            "access": "Access",
+            "prefix": "Prefix",
+            "deleteAfter": "Delete after"
         },
         "fullScreen": "Full screen",
-        "exitFullScreen": "Exit full screen"
+        "exitFullScreen": "Exit full screen",
+        "users": {
+            "title": "Accounts",
+            "hint": "Who can sign in to this instance, and which databases each one reaches.",
+            "name": "Account name",
+            "namePlaceholder": "reporting",
+            "nameInvalid": "Lowercase letters, digits and underscores, starting with a letter.",
+            "nameReserved": "That name belongs to the engine. Pick another.",
+            "add": "Add account",
+            "created": "{name} is ready. Copy its password now:",
+            "shownOnce": "This is the only time the password is shown.",
+            "dismiss": "Close",
+            "unreadable": "Could not read the accounts.",
+            "retry": "Try again",
+            "empty": "No accounts yet.",
+            "protected": "Managed by Polaris",
+            "grant": "Give access",
+            "grantConfirm": "Give access",
+            "noDatabases": "There is no database to give access to.",
+            "noAccess": "No databases yet.",
+            "remove": "Remove {name}",
+            "removeTitle": "Remove {name}?",
+            "removeBody": "Apps signing in with it stop connecting. Its data stays.",
+            "removeConfirm": "Remove",
+            "revoke": "Remove access to {database}",
+            "revokeTitle": "Remove access to {database}?",
+            "revokeBody": "{name} can no longer read or change {database}.",
+            "revokeConfirm": "Remove access",
+            "database": "Database name",
+            "access": "Access",
+            "privileges": {
+                "owner": "Full",
+                "readwrite": "Read and write",
+                "readonly": "Read only"
+            },
+            "addUser": "New account",
+            "addTitle": "New account on this database",
+            "cancel": "Cancel"
+        },
+        "processes": {
+            "title": "Open connections",
+            "hint": "The {count} longest-running, refreshed every few seconds.",
+            "unreadable": "Could not read the connections.",
+            "empty": "Nothing is connected.",
+            "self": "This list",
+            "system": "system",
+            "seconds": "{seconds}s",
+            "kill": "End",
+            "killTitle": "End connection #{id}?",
+            "killBody": "Whatever {user} is running is canceled and the app has to reconnect.",
+            "killConfirm": "End connection"
+        },
+        "tuning": {
+            "title": "Memory settings",
+            "fromLimit": "Sized for its {size} memory limit.",
+            "fromContainer": "Sized for the {size} its container reports. Set a memory limit to size it for less.",
+            "unreadable": "Could not read the settings.",
+            "setting": "Setting",
+            "current": "Now",
+            "suggested": "Suggested",
+            "changes": "Changes",
+            "upToDate": "Already set as suggested.",
+            "apply": "Apply suggestions",
+            "applyTitle": "Apply and restart?",
+            "applyBody": "The settings are saved and the database restarts. It is unavailable for a few seconds while it does.",
+            "applyConfirm": "Apply and restart",
+            "refusal": {
+                "mariadb": "Applying is not available: MariaDB cannot save a setting from a connection.",
+                "mysqlOld": "Applying is not available: it needs MySQL 8 or later.",
+                "noLimit": "Set a memory limit to apply these. Without one they are sized for the whole server, which runs everything else too."
+            }
+        },
+        "cloud": {
+            "runsIn": "Runs in {provider}",
+            "creating": "Being created in the cloud. This page updates when it is ready.",
+            "failed": {
+                "lost": "Polaris lost what it needed to create this instance. Delete it and create it again.",
+                "timeout": "{provider} did not finish creating this instance within 30 minutes. Delete it here to remove it there too.",
+                "keyRefused": "{provider} refused the key. Delete this instance and create it with a valid key.",
+                "createRefused": "{provider} refused the request. Delete this instance and create it again."
+            }
+        }
     },
     "volume": {
         "tabs": {
@@ -537,6 +638,43 @@
             "portInvalid": "Use 1024 to 65535, outside 20000 to 39999.",
             "noAddress": "Published on port {port}, but Polaris does not know this server's address. Set it under Domains.",
             "hostedPrivate": "This database lives inside another instance. Publish that instance to reach it from outside."
+        }
+    },
+    "fileAccess": {
+        "title": "SFTP access",
+        "intro": "Accounts that reach this service's volumes from an SFTP client, and nothing else.",
+        "add": "Add account",
+        "address": "Address",
+        "port": "Port {port} on this server",
+        "username": "Username",
+        "password": "Password",
+        "publicKey": "Public key",
+        "readOnly": "Read only",
+        "readOnlyBadge": "Read only",
+        "readWriteBadge": "Read and write",
+        "cancel": "Cancel",
+        "create": "Create account",
+        "withPassword": "Signs in with a password",
+        "withKey": "Signs in with a key",
+        "remove": "Remove account",
+        "removeNamed": "Remove {name}",
+        "kind": "SFTP account",
+        "empty": "No accounts yet. Nothing runs until you add one.",
+        "noVolumes": "This service has no volumes. Add one to reach its files over SFTP.",
+        "firstStarts": "The first account starts the SFTP server, which can take a minute while it downloads.",
+        "lastStops": "This is the last account, so the SFTP server stops too.",
+        "unreadable": "Could not read the SFTP accounts.",
+        "issues": {
+            "username": "Use 3 to 32 lowercase letters, digits, - or _, starting with a letter.",
+            "reservedName": "That name is kept for the system. Pick another.",
+            "passwordLong": "Use at most 128 characters.",
+            "passwordLineBreak": "A password cannot contain a line break.",
+            "passwordShort": "Use at least 12 characters.",
+            "keyLong": "That key is too long.",
+            "keyShape": "That is not an OpenSSH public key line.",
+            "needOne": "Give a password, a public key, or both.",
+            "passwordHasName": "The password cannot contain the username.",
+            "invalid": "Check the account's details."
         }
     }
 }

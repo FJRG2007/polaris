@@ -54,7 +54,7 @@ export const MAIL_BODY_KEEP_MAX = 5000;
  * and the failure it would cause - a sync pass that dies before it writes what
  * arrived - is far worse than the wrong window.
  *
- * Zero is honoured and means hold nothing ahead of time: every message is
+ * Zero is honored and means hold nothing ahead of time: every message is
  * fetched when somebody opens it. A deployment short of disk, or one whose mail
  * server is on the same LAN and answers in a millisecond, has nothing to gain
  * from the window and can say so.

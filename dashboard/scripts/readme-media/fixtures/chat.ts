@@ -9,6 +9,7 @@
  */
 
 import type { SceneContext } from "../runtime/scene";
+import { barsFrom } from "@/app/(app)/chat/voice-recorder";
 import { CREW, TEAM, VIEWER, ago, id } from "./people";
 import type { ChatProfile } from "@/lib/chat/profiles";
 import type { VoicePresence } from "@/lib/chat/meetings";
@@ -90,6 +91,9 @@ function channel(
         membersMayInvite: true,
         mayInvite: true,
         membersMayMention: true,
+        membersMaySend: true,
+        maySend: true,
+        advancedPrivacy: false,
         mayMentionRoom: true,
         slowmode: 0,
         userLimit: 0,
@@ -98,6 +102,9 @@ function channel(
         others: [],
         blocked: false,
         gameLinks: [],
+        newcomerHistory: "inherit",
+        spaceNewcomerHistory: true,
+        mayManageSpaceDefault: false,
         ...extra
     };
 }
@@ -175,6 +182,33 @@ export function chatSpaces(ctx: SceneContext): ChatSpaceView[] {
     ];
 }
 
+/**
+ * One soundboard sound's clip (`/api/chat/sounds/:id`), fetched ahead when a
+ * call opens so the first press plays at once. A tenth of a second of silence:
+ * the picture only needs the fetch answered, and nothing in it plays.
+ */
+export function soundClip(): Response {
+    const rate = 8_000;
+    const samples = rate / 10;
+    const bytes = new DataView(new ArrayBuffer(44 + samples * 2));
+    const text = (at: number, word: string) =>
+        [...word].forEach((char, index) => bytes.setUint8(at + index, char.charCodeAt(0)));
+    text(0, "RIFF");
+    bytes.setUint32(4, 36 + samples * 2, true);
+    text(8, "WAVE");
+    text(12, "fmt ");
+    bytes.setUint32(16, 16, true);
+    bytes.setUint16(20, 1, true);
+    bytes.setUint16(22, 1, true);
+    bytes.setUint32(24, rate, true);
+    bytes.setUint32(28, rate * 2, true);
+    bytes.setUint16(32, 2, true);
+    bytes.setUint16(34, 16, true);
+    text(36, "data");
+    bytes.setUint32(40, samples * 2, true);
+    return new Response(bytes.buffer, { headers: { "content-type": "audio/wav" } });
+}
+
 /** The soundboard a call offers: Polaris's own sounds and the team space's.
  *  Every call screen asks for it when the call opens. */
 export function callSoundboard(ctx: SceneContext): CallSoundboard {
@@ -186,6 +220,8 @@ export function callSoundboard(ctx: SceneContext): CallSoundboard {
         volume: 1,
         durationMs: 2_400,
         uploaderName: TEAM.ana.name,
+        sourceUrl: null,
+        sourceTitle: null,
         createdAt: ago(ctx.now, minutes)
     });
     return {
@@ -195,6 +231,7 @@ export function callSoundboard(ctx: SceneContext): CallSoundboard {
             {
                 spaceId: SPACE_ID,
                 spaceName: chatSpaces(ctx)[0]!.name,
+                spaceColor: chatSpaces(ctx)[0]!.color,
                 here: true,
                 sounds: [
                     sound(1, "Ship it", "A producción", "\u{1F680}", 900),
@@ -288,13 +325,52 @@ function file(
     };
 }
 
-/** A voice note's shape, one digit a bar, the way the recorder writes it. */
-const WAVE = "135797531246897642135798643124687975312468975421357986421357986531";
+/**
+ * The loudness a recorder would have sampled while somebody talked: words of a
+ * few syllables, each with its own stress, short gaps between words and longer
+ * breaths between phrases, over a quiet room. Seeded, so a picture is the same
+ * on every run, and different for every note.
+ */
+function speechLevels(seed: number, seconds: number): number[] {
+    let state = seed >>> 0 || 1;
+    const random = () => {
+        state = (state * 1664525 + 1013904223) >>> 0;
+        return state / 2 ** 32;
+    };
+    const frames = Math.round(seconds * 20); // 50 ms a frame
+    const levels: number[] = [];
+    const quiet = () => 0.02 + random() * 0.03;
+    // A short breath before the first word, the way a recording starts.
+    for (let at = 0; at < 4; at += 1) levels.push(quiet());
+    while (levels.length < frames) {
+        const words = 2 + Math.floor(random() * 6);
+        const phrase = 0.55 + random() * 0.45;
+        for (let word = 0; word < words && levels.length < frames; word += 1) {
+            const syllables = 1 + Math.floor(random() * 3);
+            for (let syllable = 0; syllable < syllables; syllable += 1) {
+                const length = 2 + Math.floor(random() * 4);
+                const stress = phrase * (0.35 + random() * 0.65);
+                for (let at = 0; at < length; at += 1) {
+                    const shape = Math.sin(((at + 0.5) / length) * Math.PI);
+                    levels.push(Math.max(quiet(), stress * shape));
+                }
+            }
+            const gap = random() < 0.7 ? 1 : 2 + Math.floor(random() * 2);
+            for (let at = 0; at < gap; at += 1) levels.push(quiet());
+        }
+        // Between phrases: a breath, now and then a longer pause to think.
+        const pause =
+            random() < 0.25 ? 14 + Math.floor(random() * 10) : 5 + Math.floor(random() * 6);
+        for (let at = 0; at < pause; at += 1) levels.push(quiet());
+    }
+    for (let at = 0; at < 3; at += 1) levels.push(quiet());
+    return levels.slice(0, frames);
+}
 
 function voiceNote(fileId: string, seconds: number): ChatAttachmentView {
     return file(fileId, "voice-message.webm", "audio/webm", seconds * 4_000, {
         durationMs: seconds * 1000,
-        waveform: WAVE.slice(0, 48)
+        waveform: barsFrom(speechLevels(Number.parseInt(fileId.slice(-6), 16), seconds))
     });
 }
 
@@ -331,6 +407,8 @@ export function message(
         preview: null,
         previewPending: false,
         receipt: null,
+        invites: [],
+        flaggedLinks: [],
         createdAt: ago(ctx.now, minutesAgo),
         ...extra
     };
@@ -586,6 +664,7 @@ export function generalConversation(ctx: SceneContext): ChatMessageView[] {
                 poll: {
                     multiple: false,
                     hideResults: false,
+                    anonymous: true,
                     closed: false,
                     closesAt: new Date(ctx.now + 26 * 60 * 60_000).toISOString(),
                     endedEarly: false,
@@ -714,6 +793,25 @@ export function groupConversation(ctx: SceneContext): ChatMessageView[] {
                 "Llamo ahora. Alex, ¿lo grabas para Yuki?"
             ),
             at
+        ),
+        message(
+            ctx,
+            73,
+            CREW.mateo,
+            9,
+            say("On the train, joining with audio only.", "En el tren, entro solo con audio."),
+            at
+        ),
+        message(
+            ctx,
+            74,
+            VIEWER,
+            3,
+            say(
+                "Recording. Yuki, the link will be here after.",
+                "Grabando. Yuki, el enlace estará aquí después."
+            ),
+            { ...at, receipt: "read" }
         )
     ];
 }
@@ -776,7 +874,12 @@ export function profileOf(ctx: SceneContext, userId: string): ChatProfile {
                 total: 1
             }
         },
-        role: null
+        role: null,
+        restricted: false,
+        badges: [],
+        recent: null,
+        memberSince: new Date(ctx.now - 400 * 24 * 60 * 60 * 1000).toISOString(),
+        friendship: "friends"
     };
 }
 

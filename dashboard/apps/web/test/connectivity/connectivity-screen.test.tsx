@@ -12,11 +12,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectivityReport } from "@/lib/connectivity/outage-tracker";
 
 let report: ConnectivityReport | null = null;
+// What the speed card's own read answers; `undefined` is a server from before
+// speed tests, which answers that URL with something else entirely.
+let speed: unknown = null;
 
 vi.mock("@/components/use-live-resource", () => ({
-    useLiveResource: () => ({
-        data: report,
-        loading: report === null,
+    useLiveResource: ({ url }: { url: string }) => ({
+        data: url.includes("/speed") ? speed : report,
+        loading: (url.includes("/speed") ? speed : report) === null,
         error: null,
         stale: null,
         refreshing: false,
@@ -43,10 +46,15 @@ vi.mock("@/components/display-format", () => ({
             new Intl.NumberFormat("en-US", options).format(value)
     })
 }));
+vi.mock("@/app/(app)/automations/actions", () => ({
+    createAutomationAction: async () => ({ ok: true, id: "a1" })
+}));
 vi.mock("@/app/(app)/watch/connectivity/actions", () => ({
     checkConnectivityAction: async () => ({}),
     setMergeGapAction: async () => ({ seconds: 60 })
 }));
+
+vi.mock("@/components/access/share-dialog", () => ({ ShareDialog: () => null }));
 
 const { ConnectivityView } = await import("@/app/(app)/watch/connectivity/connectivity-view");
 
@@ -95,11 +103,35 @@ function sample(): ConnectivityReport {
 
 beforeEach(() => {
     report = null;
+    speed = null;
+});
+
+describe("the speed card", () => {
+    it("waits in a skeleton of its own while its read is out", () => {
+        report = sample();
+        const html = renderToStaticMarkup(withMessages(<ConnectivityView admin />));
+        expect(html).toContain("Line speed");
+        expect(html).toContain("animate-pulse");
+    });
+
+    it("takes an answer without speed fields as no tests yet, never a crash", () => {
+        report = sample();
+        speed = { now: iso(NOW) };
+        const html = renderToStaticMarkup(withMessages(<ConnectivityView admin />));
+        expect(html).toContain("Line speed");
+        expect(html).toContain("Online");
+    });
+
+    it("is not offered to somebody who cannot run it", () => {
+        report = sample();
+        const html = renderToStaticMarkup(withMessages(<ConnectivityView admin={false} />));
+        expect(html).not.toContain("Line speed");
+    });
 });
 
 describe("the first paint", () => {
     it("draws the chrome with nothing loaded, and skeletons only where the figures go", () => {
-        const html = renderToStaticMarkup(withMessages(<ConnectivityView />));
+        const html = renderToStaticMarkup(withMessages(<ConnectivityView admin />));
         for (const words of [
             "Connectivity",
             "Right now",
@@ -121,7 +153,7 @@ describe("the first paint", () => {
 describe("with the record in", () => {
     it("shows the state, the uptime and the outages the filters keep", () => {
         report = sample();
-        const html = renderToStaticMarkup(withMessages(<ConnectivityView />));
+        const html = renderToStaticMarkup(withMessages(<ConnectivityView admin />));
         expect(html).toContain("Online");
         // Floored, never rounded up: 99.305...% is 99.30%.
         expect(html).toContain("99.30%");
@@ -136,7 +168,7 @@ describe("with the record in", () => {
 
     it("draws in Spanish", () => {
         report = sample();
-        const html = renderToStaticMarkup(withMessages(<ConnectivityView />, "es-ES"));
+        const html = renderToStaticMarkup(withMessages(<ConnectivityView admin />, "es-ES"));
         expect(html).toContain("Disponibilidad");
         expect(html).toContain("En línea");
         expect(html).toContain("Caída por día");
@@ -152,7 +184,7 @@ describe("with the record in", () => {
             firstBack: null
         };
         report = { ...base, open, outages: [open], lastPass: { at: iso(NOW - 10_000), up: false } };
-        const html = renderToStaticMarkup(withMessages(<ConnectivityView />));
+        const html = renderToStaticMarkup(withMessages(<ConnectivityView admin />));
         expect(html).toContain("Offline");
         expect(html).toMatch(/Down for 1 h/);
         expect(html).toContain("Noticed at polaris.example.com: Timed out");

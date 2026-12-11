@@ -12,36 +12,55 @@
  * place already on screen is furniture.
  */
 
+import * as core from "@polaris/core";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as actions from "./actions";
-import * as core from "@polaris/core";
+import { EditGroupDialog } from "./edit-group-dialog";
 import { useChat } from "./chat-context";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { Avatar } from "@/components/avatar";
 import { ActivityLine } from "@/components/activity-card";
+import { LastSeen } from "@/components/last-seen";
 import { PersonName, PersonRealName } from "@/components/person-name";
 import { LeaveDialog } from "./leave-dialog";
 import { NicknameDialog } from "./nickname-dialog";
+import { TranslationDialog } from "./translation-dialog";
+import { useTextTranslator } from "@/components/text-translation/provider";
 import { channelLink, copyText } from "./links";
 import { useAppUrl } from "@/components/app-url";
-import { ChatPictureDialog } from "./picture-dialog";
 import { AddPeopleDialog } from "./add-people-dialog";
+import { FollowDialog } from "./follow-dialog";
 import { ChatAvatar } from "@/components/chat-avatar";
+import { conversationFace } from "./conversation-face";
 import { NotifyOptions } from "./notify-menu";
 import { GameLinkChips } from "./game-link-badge";
 import { MuteOptions, type MenuParts } from "./mute-menu";
 import { GroupSettingsDialog } from "./group-settings-dialog";
+import { ReportDialog } from "./report-dialog";
+import { ConversationInfo, type SharedKind } from "./conversation-info";
+import { TOUCH_TARGET, usePhone } from "@/components/use-phone";
 import type { ChatChannelView } from "@/lib/chat/chat-service";
+import * as conversationList from "@/lib/chat/conversation-list";
+import type { DirectRulesView } from "@/lib/chat/vanish";
+import type { VanishDuration } from "@/lib/chat/vanish-rules";
+import { VanishBadge } from "./vanish-controls";
+import { SealedMark } from "./sealed-notice";
 import {
     ArrowLeft,
     Hash,
-    Image as ImageIcon,
+    House,
+    Info,
+    Languages,
     Link2,
     LogOut,
     Lock,
+    Megaphone,
+    Images,
+    MessagesSquare,
     MoreHorizontal,
     Pencil,
     Phone,
@@ -54,16 +73,11 @@ import {
     UserPlus,
     UserRound,
     Users,
-    Video
+    Video,
+    Flag
 } from "lucide-react";
 import {
-    Button,
     ConfirmDeleteDialog,
-    Dialog,
-    DialogContent,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -72,7 +86,7 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
-    Input
+    cn
 } from "@polaris/ui";
 
 /** How the shared mute list draws itself inside a dropdown. */
@@ -91,7 +105,12 @@ export function ChannelHeader({
     onStartCall,
     onSearch,
     onPins,
-    onMembers
+    onMembers,
+    membersOpen = false,
+    searchInPanel = false,
+    onShared,
+    info: infoControl,
+    vanish
 }: {
     channel: ChatChannelView;
     /** Who is reading, which decides one thing here: a group's owner is the only
@@ -107,38 +126,121 @@ export function ChannelHeader({
     onStartCall: (withVideo: boolean) => void;
     /** Absent where there is nothing to search - a voice room holds no
      *  messages, and a button that does nothing is worse than no button. */
-    onSearch?: () => void;
+    onSearch?: (term: string) => void;
     /** Open the list of every message pinned here - Discord's pin button. */
     onPins?: () => void;
     /** Show or hide who is in here. Absent in a one-to-one conversation, where
      *  the roster is the two people already named at the top. */
     onMembers?: () => void;
+    /** Whether that panel is showing, so its button reads as a switch. */
+    membersOpen?: boolean;
+    /** What has been shared here, narrowed to one kind - the info page's
+     *  photos, files and links, answered by the search. */
+    onShared?: (kind: SharedKind) => void;
+    /** The panel on the right is open as a column and carries the search box
+     *  at its top, the way Discord draws it, so the bar leaves it out. */
+    searchInPanel?: boolean;
+    /** The info page, held by the conversation so that beside the chat it can
+     *  be drawn as a panel of the row - into `slot`, which the conversation
+     *  puts where its side panels go. Without it the page is this header's own
+     *  and only a phone opens it. */
+    info?: {
+        readonly open: boolean;
+        readonly onOpenChange: (open: boolean) => void;
+        readonly slot: HTMLElement | null;
+    };
+    /** A direct conversation's disappearing timer and deleting it, as its
+     *  rules allow. Absent where it has none - a space's channel. */
+    vanish?: {
+        readonly rules: DirectRulesView;
+        readonly onTimer: (seconds: VanishDuration) => void;
+        readonly onAllowDelete: (allowed: boolean) => void;
+        readonly onDeleteChat: () => void;
+        readonly onLinkPreviews?: (on: boolean) => void;
+        /** The conversation's privacy section, drawn in a group's settings
+         *  so its owner and admins set it where the rest of the group is. */
+        readonly privacy?: React.ReactNode;
+    };
 }) {
     const t = useTranslations("chat");
     const router = useRouter();
     const baseUrl = useAppUrl();
-    const { may, callsOff } = useChat();
+    const { may, callsOff, callsOutside, viewerName, change } = useChat();
+    const face = conversationFace(channel, { id: viewerId, name: viewerName });
     const mayCall = may.call;
     const [adding, setAdding] = useState(false);
+    /** The Follow dialog of an announcement channel. */
+    const [following, setFollowing] = useState(false);
     const [renaming, setRenaming] = useState(false);
-    const [picturing, setPicturing] = useState(false);
     const [settings, setSettings] = useState(false);
     const [naming, setNaming] = useState(false);
-    const [name, setName] = useState("");
+    const [translating, setTranslating] = useState(false);
+    const [reportingChat, setReportingChat] = useState(false);
+    /** Live translation is offered only where the reader has an app that
+     *  translates. */
+    const translator = useTextTranslator();
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [leaving, setLeaving] = useState(false);
     const [error, setError] = useState("");
+    // The name at the top opens the conversation's info, the way WhatsApp's
+    // does: the whole screen on a phone, a panel beside the chat on a computer.
+    const phone = usePhone();
+    const [ownInfo, setOwnInfo] = useState(false);
+    const info = infoControl?.open ?? ownInfo;
+    const setInfo = infoControl?.onOpenChange ?? setOwnInfo;
+    const infoSlot = phone ? null : (infoControl?.slot ?? null);
 
     const named = channel.spaceId !== null;
     // A group belongs to everybody in it: any of them can walk out, and add
     // somebody unless its owner closed that. What none of them can do is turn
     // anybody else out.
     const group = channel.kind === "group";
+    const direct = channel.kind === "dm";
+    // The two call buttons, which only exist when a call can be started here
+    // and none is running.
+    const startable = mayCall && !callsOff && !call;
+    // Calls still start when outsiders cannot reach them: the house hears itself.
+    // What changes is the hover, which says who will not be able to join.
+    const outsideNote =
+        !mayCall || callsOff || !callsOutside
+            ? null
+            : callsOutside === "cgnat"
+              ? t("channelHeader.callsOutsideCgnat")
+              : t("channelHeader.callsOutsideBackup");
 
-    useEffect(() => {
-        if (renaming) setName(channel.name);
-    }, [renaming, channel.name]);
-    const Icon = channel.private ? Lock : named ? Hash : Users;
+    /**
+     * Whether "add people" is offered here, and why it is refused if it is.
+     *
+     * A channel or a group offers it to whoever may add to it. A one-to-one
+     * conversation offers it to anybody in it - it makes a new group, see
+     * `AddPeopleDialog` - and draws it refused, with the reason, to somebody
+     * who may not start groups or where the conversation cannot go on.
+     */
+    const adder: { reason: string | null } | null = channel.mayInvite
+        ? { reason: null }
+        : direct && channel.others.length === 1
+          ? {
+                reason: !may.groups
+                    ? t("channelHeader.groupsNotAllowed")
+                    : channel.blocked
+                      ? t("channelHeader.cannotReachThem")
+                      : null
+            }
+          : null;
+
+    // The same order as the rail's row: an announcement channel keeps its
+    // megaphone even when private.
+    const Icon = core.isAnnouncementChannel(channel)
+        ? Megaphone
+        : core.isMediaKind(channel.kind)
+          ? Images
+          : core.isForumKind(channel.kind)
+            ? MessagesSquare
+            : channel.private
+              ? Lock
+              : named
+                ? Hash
+                : Users;
 
     /**
      * Run one of these actions and say what happened.
@@ -149,6 +251,22 @@ export function ChannelHeader({
      * header was silent: the dialog closed, nothing changed, and the screen said
      * nothing about why. Returns whether it worked, so a form can stay open.
      */
+    /**
+     * One of this reader's own settings on the conversation - a mute, what
+     * notifies them. Drawn at once through the list, the same as from the
+     * row's menu, and put back with a toast on a refusal.
+     */
+    const set = async (
+        fields: Partial<ChatChannelView>,
+        run: () => Promise<{ error?: string }>
+    ): Promise<boolean> => {
+        setError("");
+        const refused = await change({ [channel.id]: fields }, run);
+        if (refused !== null) return false;
+        onChanged();
+        return true;
+    };
+
     const act = async (run: () => Promise<{ error?: string }>): Promise<boolean> => {
         setError("");
         const result = await runAction(run, setError);
@@ -164,45 +282,73 @@ export function ChannelHeader({
     return (
         <>
             <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-3">
-                <Link
+                <Link data-swipe-back
                     href="/chat"
                     aria-label={t("channelHeader.backToConversations")}
-                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
+                    className={cn(
+                        "flex items-center justify-center rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden",
+                        TOUCH_TARGET
+                    )}
                 >
-                    <ArrowLeft className="size-4" />
+                    <ArrowLeft className="size-4 shrink-0" />
                 </Link>
 
                 {/* A named channel is its hash; a conversation is who is in
                     it - one face for a direct message, the group's picture or
                     the faces of its people for a group. */}
-                {named ? (
-                    <Icon className="size-4 shrink-0 text-muted-foreground" />
-                ) : channel.others.length === 1 && channel.others[0] ? (
-                    <Avatar openable person={channel.others[0]} size={20} />
-                ) : (
-                    <ChatAvatar
-                        kind="channel"
-                        id={channel.id}
-                        name={channel.name}
-                        members={channel.others}
-                        size={20}
-                    />
-                )}
-                {/* A direct message is called after the person in it, so the bar
-                    has to follow a rename the way every other place their name
-                    is drawn does. A named channel is called what it is called,
-                    and `PersonName` with no id draws exactly the same span. */}
-                <span className="min-w-0 truncate" title={channel.name}>
-                    <PersonName
-                        id={
-                            !named && channel.others.length === 1
-                                ? (channel.others[0]?.id ?? null)
-                                : null
-                        }
-                        name={channel.name}
-                        className="text-sm font-semibold"
-                    />
-                </span>
+                {/* The face and the name are one button: the conversation's
+                    info - a page on a phone, a panel beside the chat on a
+                    computer. */}
+                <HeaderTitle
+                    openable={phone || infoControl !== undefined}
+                    expanded={info}
+                    label={t("info.open", { name: channel.name })}
+                    onOpen={() => setInfo(true)}
+                >
+                    {named ? (
+                        <Icon className="size-4 shrink-0 text-muted-foreground" />
+                    ) : face ? (
+                        <Avatar openable={!phone && infoControl === undefined} person={face} size={20} />
+                    ) : (
+                        <ChatAvatar
+                            kind="channel"
+                            id={channel.id}
+                            name={channel.name}
+                            members={channel.others}
+                            size={20}
+                        />
+                    )}
+                    {/* A direct message is called after the person in it, so the bar
+                        has to follow a rename the way every other place their name
+                        is drawn does. A named channel is called what it is called,
+                        and `PersonName` with no id draws exactly the same span. */}
+                    <span className="min-w-0 truncate" title={channel.name}>
+                        <PersonName
+                            id={
+                                !named && channel.others.length === 1
+                                    ? (channel.others[0]?.id ?? null)
+                                    : null
+                            }
+                            name={channel.name}
+                            className="text-sm font-semibold"
+                        />
+                    </span>
+                </HeaderTitle>
+                {vanish && <VanishBadge seconds={vanish.rules.vanishAfter} />}
+                <SealedMark channelId={channel.id} peer={channel.kind === "dm" ? (channel.others[0] ?? null) : null} />
+                {/* A call running in a one-to-one or a group, said beside who
+                    it is with. Only to somebody who may take calls - the same
+                    rule as the call button. */}
+                {call && mayCall && !named ? (
+                    <span
+                        className="flex shrink-0 items-center gap-1 text-xs font-medium text-success"
+                        title={t("channelHeader.inACall")}
+                    >
+                        <Phone className="size-3.5" aria-hidden />
+                        <span className="hidden sm:inline">{t("channelHeader.inACall")}</span>
+                        <span className="sr-only sm:hidden">{t("channelHeader.inACall")}</span>
+                    </span>
+                ) : null}
                 {/* And what they are actually called, when the name above is
                     this reader's own for them. A conversation headed by a
                     nickname is one where nothing on screen says whose account it
@@ -224,6 +370,13 @@ export function ChannelHeader({
                         className="hidden max-w-[16rem] shrink sm:flex"
                     />
                 ) : null}
+                {/* Or, while they are away, when they were last here. */}
+                {!named && channel.others.length === 1 && channel.others[0] ? (
+                    <LastSeen
+                        personId={channel.others[0].id}
+                        className="hidden max-w-[16rem] shrink sm:block"
+                    />
+                ) : null}
                 {/* Which game server talks through this conversation, and the
                     way to its page for somebody who may open it. */}
                 <GameLinkChips links={channel.gameLinks} />
@@ -239,55 +392,11 @@ export function ChannelHeader({
                     </>
                 )}
 
-                <div className="ml-auto flex shrink-0 items-center gap-0.5">
-                    {onMembers && (
-                        <button
-                            type="button"
-                            onClick={onMembers}
-                            // A conversation between two people has no roster:
-                            // the panel is the other person, and the control
-                            // says so rather than offering to list two names.
-                            aria-label={
-                                channel.kind === "dm"
-                                    ? t("channelHeader.profile")
-                                    : t("channelHeader.whoIsInHere")
-                            }
-                            title={
-                                channel.kind === "dm"
-                                    ? t("channelHeader.profile")
-                                    : t("channelHeader.whoIsInHere")
-                            }
-                            className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                            {channel.kind === "dm" ? (
-                                <UserRound className="size-4" />
-                            ) : (
-                                <Users className="size-4" />
-                            )}
-                        </button>
-                    )}
-                    {onSearch && (
-                        <button
-                            type="button"
-                            onClick={onSearch}
-                            aria-label={t("channelHeader.searchMessages")}
-                            title={t("channelHeader.searchMessages")}
-                            className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                            <Search className="size-4" />
-                        </button>
-                    )}
-                    {onPins && (
-                        <button
-                            type="button"
-                            onClick={onPins}
-                            aria-label={t("channelHeader.pinnedMessages")}
-                            title={t("channelHeader.pinnedMessages")}
-                            className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                            <Pin className="size-4" />
-                        </button>
-                    )}
+                <div className="ms-auto flex min-w-0 shrink-0 items-center gap-0.5">
+                    {/* Discord's row, in Discord's order: the call, what is
+                        pinned, more people, and who this is. Below `sm` all of
+                        it moves into the three dots, where the same items wait
+                        - see the end of that menu. */}
                     {/* An account that may not be in calls is not shown the way
                         in, and is not told a call is running either: it is a room
                         it cannot enter. */}
@@ -302,7 +411,7 @@ export function ChannelHeader({
                             disabled
                             aria-label={t("channelHeader.callsAreUnavailable")}
                             title={callsOff}
-                            className="cursor-not-allowed rounded p-1.5 text-foreground-subtle"
+                            className="hidden cursor-not-allowed rounded p-1.5 text-foreground-subtle sm:block"
                         >
                             <PhoneOff className="size-4" />
                         </button>
@@ -317,11 +426,13 @@ export function ChannelHeader({
                         // open the camera anyway - so joining a conversation to
                         // hear what was being said put your face on everybody's
                         // screen without a single press that said so.
+                        //
+                        // Kept on a phone too: it is news, not furniture.
                         <button
                             type="button"
                             onClick={() => onStartCall(false)}
                             aria-label={t("channelHeader.joinTheCall")}
-                            title={t("channelHeader.joinTheCall")}
+                            title={outsideNote ?? t("channelHeader.joinTheCall")}
                             className="flex items-center gap-1.5 rounded-md bg-primary/15 px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-primary/25"
                         >
                             <Phone className="size-4" />
@@ -329,48 +440,97 @@ export function ChannelHeader({
                         </button>
                     ) : (
                         <>
-                            <button
-                                type="button"
+                            {outsideNote && (
+                                <span
+                                    role="img"
+                                    aria-label={outsideNote}
+                                    title={outsideNote}
+                                    className="hidden p-1.5 text-warning sm:block"
+                                >
+                                    <House className="size-4" />
+                                </span>
+                            )}
+                            <HeaderButton
+                                label={t("channelHeader.startACall")}
+                                hint={outsideNote}
                                 onClick={() => onStartCall(false)}
-                                aria-label={t("channelHeader.startACall")}
-                                title={t("channelHeader.startACall")}
-                                className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             >
                                 <Phone className="size-4" />
-                            </button>
-                            <button
-                                type="button"
+                            </HeaderButton>
+                            <HeaderButton
+                                label={t("channelHeader.startAVideoCall")}
+                                hint={outsideNote}
                                 onClick={() => onStartCall(true)}
-                                aria-label={t("channelHeader.startAVideoCall")}
-                                title={t("channelHeader.startAVideoCall")}
-                                className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             >
                                 <Video className="size-4" />
-                            </button>
+                            </HeaderButton>
                         </>
                     )}
-                    {channel.mayInvite && (
-                        <button
-                            type="button"
-                            aria-label={t("channelHeader.addPeople")}
-                            title={t("channelHeader.addPeople")}
+                    {onPins && (
+                        <HeaderButton label={t("channelHeader.pinnedMessages")} onClick={onPins}>
+                            <Pin className="size-4" />
+                        </HeaderButton>
+                    )}
+                    {adder && (
+                        <HeaderButton
+                            label={t("channelHeader.addPeople")}
+                            reason={adder.reason}
                             onClick={() => setAdding(true)}
-                            className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
                             <UserPlus className="size-4" />
-                        </button>
+                        </HeaderButton>
+                    )}
+                    {onMembers && (
+                        // A conversation between two people has no roster: the
+                        // panel is the other person, and the control says so
+                        // rather than offering to list two names.
+                        <HeaderButton
+                            label={
+                                direct ? t("channelHeader.profile") : t("channelHeader.whoIsInHere")
+                            }
+                            pressed={membersOpen}
+                            onClick={onMembers}
+                        >
+                            {direct ? (
+                                <UserRound className="size-4" />
+                            ) : (
+                                <Users className="size-4" />
+                            )}
+                        </HeaderButton>
+                    )}
+                    {onSearch && !searchInPanel && (
+                        <HeaderSearch
+                            placeholder={t("channelHeader.searchIn", { name: channel.name })}
+                            label={t("channelHeader.searchMessages")}
+                            onSearch={onSearch}
+                        />
                     )}
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <button
                                 type="button"
                                 aria-label={t("channelHeader.moreForThisConversation")}
-                                className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                className={cn(
+                                    "flex items-center justify-center rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                                    TOUCH_TARGET
+                                )}
                             >
-                                <MoreHorizontal className="size-4" />
+                                <MoreHorizontal className="size-4 shrink-0" />
                             </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                            {/* Everything about the conversation - its timer,
+                                read receipts, typing, link previews, deleting
+                                it - is set on its details, not in this menu. */}
+                            {(phone || infoControl) && (
+                                <>
+                                    <DropdownMenuItem onSelect={() => setInfo(true)}>
+                                        <Info className="size-3.5" />
+                                        {t("info.title")}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                </>
+                            )}
                             {/* Every conversation has an address, whether it is
                                 a channel, a group or one person - they are one
                                 kind of thing with one id. */}
@@ -388,12 +548,25 @@ export function ChannelHeader({
                                     {t("channelHeader.starredMessages")}
                                 </Link>
                             </DropdownMenuItem>
+                            {translator && (
+                                <DropdownMenuItem onSelect={() => setTranslating(true)}>
+                                    <Languages className="size-3.5" />
+                                    {t("translation.settings")}
+                                </DropdownMenuItem>
+                            )}
                             <DropdownMenuSeparator />
                             <MuteOptions
                                 channel={channel}
                                 parts={DROPDOWN_PARTS}
                                 onChoose={(minutes) =>
-                                    void act(() => actions.setMutedAction(channel.id, minutes))
+                                    void set(conversationList.mutedFields(minutes), () =>
+                                        actions.setMutedAction(channel.id, minutes)
+                                    )
+                                }
+                                onMentions={(on) =>
+                                    set({ muteMentions: on }, () =>
+                                        actions.setMuteMentionsAction(channel.id, on)
+                                    )
                                 }
                             />
                             {/* Not in a one-to-one conversation, where the mute
@@ -406,8 +579,9 @@ export function ChannelHeader({
                                     parts={DROPDOWN_PARTS}
                                     inheritable={channel.spaceId !== null}
                                     onChoose={(level) =>
-                                        void act(() =>
-                                            actions.setChannelNotifyAction(channel.id, level)
+                                        void set(
+                                            { notifyLevel: level as ChatChannelView["notifyLevel"] },
+                                            () => actions.setChannelNotifyAction(channel.id, level)
                                         )
                                     }
                                 />
@@ -432,13 +606,7 @@ export function ChannelHeader({
                                     {channel.mayPicture && (
                                         <DropdownMenuItem onSelect={() => setRenaming(true)}>
                                             <Pencil className="size-3.5" />
-                                            {t("channelHeader.nameThisGroup")}
-                                        </DropdownMenuItem>
-                                    )}
-                                    {channel.mayPicture && (
-                                        <DropdownMenuItem onSelect={() => setPicturing(true)}>
-                                            <ImageIcon className="size-3.5" />
-                                            {t("channelHeader.groupPicture")}
+                                            {t("editGroup.menu")}
                                         </DropdownMenuItem>
                                     )}
                                     {/* Only the owner's. Offering a switch the
@@ -497,6 +665,90 @@ export function ChannelHeader({
                                     </DropdownMenuItem>
                                 </>
                             )}
+                            {/* The whole conversation, with its last messages:
+                                for what no single message shows. */}
+                            <DropdownMenuItem
+                                variant="danger"
+                                onSelect={() => setReportingChat(true)}
+                            >
+                                <Flag className="size-3.5" />
+                                {t("channelHeader.reportConversation")}
+                            </DropdownMenuItem>
+                            {/* The row above, on a phone, where it does not fit
+                                beside the name. Hidden at `sm` and up, where
+                                every one of these is a button of its own. */}
+                            {(startable || onPins || adder || onMembers) && (
+                                <DropdownMenuSeparator className="sm:hidden" />
+                            )}
+                            {startable && (
+                                <>
+                                    <DropdownMenuItem
+                                        className="sm:hidden"
+                                        onSelect={() => onStartCall(false)}
+                                    >
+                                        <Phone className="size-3.5" />
+                                        {t("channelHeader.startACall")}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        className="sm:hidden"
+                                        onSelect={() => onStartCall(true)}
+                                    >
+                                        <Video className="size-3.5" />
+                                        {t("channelHeader.startAVideoCall")}
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                            {outsideNote && (
+                                <DropdownMenuItem
+                                    className="whitespace-normal sm:hidden"
+                                    disabled
+                                    title={outsideNote}
+                                >
+                                    <House className="size-3.5 shrink-0" />
+                                    {t("channelHeader.callsHouseOnly")}
+                                </DropdownMenuItem>
+                            )}
+                            {mayCall && callsOff && (
+                                <DropdownMenuItem className="sm:hidden" disabled title={callsOff}>
+                                    <PhoneOff className="size-3.5" />
+                                    {t("channelHeader.callsAreUnavailable")}
+                                </DropdownMenuItem>
+                            )}
+                            {onPins && (
+                                <DropdownMenuItem className="sm:hidden" onSelect={onPins}>
+                                    <Pin className="size-3.5" />
+                                    {t("channelHeader.pinnedMessages")}
+                                </DropdownMenuItem>
+                            )}
+                            {core.isAnnouncementChannel(channel) && (
+                                <DropdownMenuItem onSelect={() => setFollowing(true)}>
+                                    <Megaphone className="size-3.5" />
+                                    {t("follow.menu")}
+                                </DropdownMenuItem>
+                            )}
+                            {adder && (
+                                <DropdownMenuItem
+                                    className="sm:hidden"
+                                    disabled={adder.reason !== null}
+                                    title={adder.reason ?? undefined}
+                                    onSelect={() => setAdding(true)}
+                                >
+                                    <UserPlus className="size-3.5" />
+                                    {t("channelHeader.addPeople")}
+                                </DropdownMenuItem>
+                            )}
+                            {onMembers && (
+                                <DropdownMenuItem className="sm:hidden" onSelect={onMembers}>
+                                    {direct ? (
+                                        <UserRound className="size-3.5" />
+                                    ) : (
+                                        <Users className="size-3.5" />
+                                    )}
+                                    {direct
+                                        ? t("channelHeader.profile")
+                                        : t("channelHeader.whoIsInHere")}
+                                </DropdownMenuItem>
+                            )}
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </div>
@@ -507,6 +759,86 @@ export function ChannelHeader({
                     {error}
                 </p>
             )}
+
+            {phone || infoSlot ? (
+                <InfoPlace slot={infoSlot}>
+                <ConversationInfo
+                    channel={channel}
+                    open={info}
+                    onOpenChange={setInfo}
+                    layout={phone ? "page" : "panel"}
+                    privacy={vanish?.privacy}
+                    entries={{
+                        onStartCall: startable ? onStartCall : undefined,
+                        onSearch: onSearch ? () => onSearch("") : undefined,
+                        onPins,
+                        onMembers,
+                        onShared,
+                        addPeople: adder
+                            ? { reason: adder.reason, onSelect: () => setAdding(true) }
+                            : undefined,
+                        onNickname:
+                            !named && !group && channel.others.length === 1
+                                ? () => setNaming(true)
+                                : undefined,
+                        onEditGroup:
+                            group && channel.mayPicture ? () => setRenaming(true) : undefined,
+                        onGroupSettings:
+                            group && channel.ownerId === viewerId
+                                ? () => setSettings(true)
+                                : undefined,
+                        channelSettingsHref:
+                            named && channel.mayAdminister
+                                ? `/chat/c/${channel.id}/settings`
+                                : undefined,
+                        onLeave: group ? () => setLeaving(true) : undefined,
+                        onDeleteChannel:
+                            named && channel.mayAdminister
+                                ? () => setConfirmDelete(true)
+                                : undefined,
+                        onCopyLink: () => void copyText(channelLink(baseUrl, channel.id)),
+                        onTranslation: translator ? () => setTranslating(true) : undefined,
+                        archive:
+                            named && channel.mayAdminister
+                                ? {
+                                      archived: channel.archived,
+                                      onSelect: () =>
+                                          void act(() =>
+                                              actions.updateChannelAction({
+                                                  channelId: channel.id,
+                                                  archived: !channel.archived
+                                              })
+                                          )
+                                  }
+                                : undefined,
+                        vanish: vanish
+                            ? {
+                                  rules: vanish.rules,
+                                  onTimer: vanish.onTimer,
+                                  onAllowDelete: vanish.onAllowDelete,
+                                  onLinkPreviews: vanish.onLinkPreviews
+                              }
+                            : undefined,
+                        onReport: () => setReportingChat(true),
+                        onDeleteChat: vanish?.onDeleteChat
+                    }}
+                />
+                </InfoPlace>
+            ) : null}
+
+            <ReportDialog
+                messageId={null}
+                channelId={channel.id}
+                open={reportingChat}
+                onOpenChange={setReportingChat}
+            />
+            <TranslationDialog
+                open={translating}
+                onOpenChange={setTranslating}
+                channelId={channel.id}
+                current={channel.translation}
+                onSaved={onChanged}
+            />
 
             <NicknameDialog
                 open={naming}
@@ -548,23 +880,18 @@ export function ChannelHeader({
                     open={settings}
                     onOpenChange={setSettings}
                     onChanged={onChanged}
+                    privacy={vanish?.privacy}
                 />
             )}
 
-            <ChatPictureDialog
-                open={picturing}
-                onOpenChange={setPicturing}
-                kind="channel"
-                id={channel.id}
-                name={channel.name}
-                members={channel.others}
-                // Drawn from one URL in half a dozen places, none of which will
-                // ask for it again on their own: the elements already on screen
-                // are pointed at exactly the address they were. The bytes in the
-                // browser have been replaced by now, so this is a redraw and not
-                // a round trip.
-                onChanged={() => window.location.reload()}
-            />
+            {core.isAnnouncementChannel(channel) && (
+                <FollowDialog
+                    open={following}
+                    onOpenChange={setFollowing}
+                    sourceChannelId={channel.id}
+                    sourceName={channel.name}
+                />
+            )}
 
             <AddPeopleDialog
                 open={adding}
@@ -573,47 +900,12 @@ export function ChannelHeader({
                 onAdded={onChanged}
             />
 
-            <Dialog open={renaming} onOpenChange={setRenaming}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{t("channelHeader.nameThisGroup")}</DialogTitle>
-                    </DialogHeader>
-                    <Input
-                        value={name}
-                        autoFocus
-                        maxLength={core.MAX_CHAT_CHANNEL_NAME}
-                        placeholder={t("channelHeader.leaveItEmptyToGo")}
-                        aria-label={t("channelHeader.whatThisGroupIsCalled")}
-                        onChange={(event) => setName(event.target.value)}
-                    />
-                    {/* Inside the dialog, not only in the banner behind it: the
-                        banner is covered by this while it is open, which is how a
-                        refusal used to reach nobody. */}
-                    {error && <p className="text-sm text-danger">{error}</p>}
-                    <DialogFooter>
-                        <Button variant="ghost" size="sm" onClick={() => setRenaming(false)}>
-                            {t("channelHeader.cancel")}
-                        </Button>
-                        <Button
-                            size="sm"
-                            onClick={async () => {
-                                // Closed only once it worked. A dialog that closes
-                                // on a refusal takes the typed name with it and
-                                // leaves the reader looking at an unchanged group.
-                                const done = await act(() =>
-                                    actions.renameGroupAction({
-                                        channelId: channel.id,
-                                        name
-                                    })
-                                );
-                                if (done) setRenaming(false);
-                            }}
-                        >
-                            {t("channelHeader.save")}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <EditGroupDialog
+                channel={channel}
+                open={renaming}
+                onOpenChange={setRenaming}
+                onSaved={onChanged}
+            />
 
             <ConfirmDeleteDialog
                 open={confirmDelete}
@@ -632,4 +924,192 @@ export function ChannelHeader({
             />
         </>
     );
+}
+
+/** The face and the name at the top: a button to the info page wherever there
+ *  is one to open, the avatar giving up opening the profile card for it. */
+function HeaderTitle({
+    openable,
+    expanded,
+    label,
+    onOpen,
+    children
+}: {
+    openable: boolean;
+    expanded: boolean;
+    label: string;
+    onOpen: () => void;
+    children: React.ReactNode;
+}) {
+    if (!openable) return <>{children}</>;
+    return (
+        <button
+            type="button"
+            onClick={onOpen}
+            aria-label={label}
+            aria-expanded={expanded}
+            className={cn(
+                "flex min-w-0 items-center gap-2 rounded px-1 text-start transition-colors hover:bg-muted",
+                TOUCH_TARGET
+            )}
+        >
+            {children}
+        </button>
+    );
+}
+
+/**
+ * One icon in the header's row.
+ *
+ * Hidden below `sm`, where the row moves into the three dots. `reason` draws it
+ * refused, with the reason on hover, rather than taking it away: a button that
+ * disappears leaves nobody anywhere to read why.
+ */
+function HeaderButton({
+    label,
+    onClick,
+    reason = null,
+    hint = null,
+    pressed,
+    children
+}: {
+    label: string;
+    onClick: () => void;
+    reason?: string | null;
+    /** A note for the hover that does not disable the button. */
+    hint?: string | null;
+    pressed?: boolean;
+    children: React.ReactNode;
+}) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={reason !== null}
+            aria-label={label}
+            aria-pressed={pressed}
+            title={reason ?? (hint ? `${label} - ${hint}` : label)}
+            className={cn(
+                "hidden items-center justify-center rounded p-1.5 transition-colors sm:flex",
+                TOUCH_TARGET,
+                reason !== null
+                    ? "cursor-not-allowed text-foreground-subtle"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                pressed && "bg-muted text-foreground"
+            )}
+        >
+            {children}
+        </button>
+    );
+}
+
+/**
+ * The search box at the top of the column on the right - Discord's place for it,
+ * above the profile or the member list rather than among the buttons. Same box
+ * and same behavior as the header's, only filling the column's width.
+ */
+export function PanelSearch({
+    channelName,
+    onSearch
+}: {
+    channelName: string;
+    onSearch: (term: string) => void;
+}) {
+    const t = useTranslations("chat");
+    return (
+        <SearchBox
+            className="min-w-0 flex-1"
+            placeholder={t("channelHeader.searchIn", { name: channelName })}
+            label={t("channelHeader.searchMessages")}
+            onSearch={onSearch}
+        />
+    );
+}
+
+/** The box itself: typed into where it is, and Enter hands the words on. */
+function SearchBox({
+    className,
+    placeholder,
+    label,
+    onSearch
+}: {
+    className: string;
+    placeholder: string;
+    label: string;
+    onSearch: (term: string) => void;
+}) {
+    const [term, setTerm] = useState("");
+    return (
+        <form
+            role="search"
+            className={cn("relative", className)}
+            onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = term.trim();
+                if (!trimmed) return;
+                onSearch(trimmed);
+                setTerm("");
+            }}
+        >
+            <input
+                type="search"
+                value={term}
+                aria-label={label}
+                placeholder={placeholder}
+                title={placeholder}
+                onChange={(event) => setTerm(event.target.value)}
+                className="h-7 w-full min-w-0 truncate rounded-md border border-border bg-muted/40 ps-2 pe-7 text-xs text-foreground placeholder:text-foreground-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <Search
+                aria-hidden
+                className="pointer-events-none absolute end-2 top-1/2 size-3.5 -translate-y-1/2 text-foreground-subtle"
+            />
+        </form>
+    );
+}
+
+/**
+ * Discord's search box in the header: typed into where it is, and Enter opens
+ * the search beside the conversation with what was typed already in it.
+ *
+ * A box from `md` up and an icon below, where a box would push the name off a
+ * narrow bar. The icon opens the same panel empty.
+ */
+function HeaderSearch({
+    placeholder,
+    label,
+    onSearch
+}: {
+    placeholder: string;
+    label: string;
+    onSearch: (term: string) => void;
+}) {
+    return (
+        <>
+            <SearchBox
+                className="ms-1 hidden w-40 min-w-0 md:block lg:w-48"
+                placeholder={placeholder}
+                label={label}
+                onSearch={onSearch}
+            />
+            <button
+                type="button"
+                onClick={() => onSearch("")}
+                aria-label={label}
+                title={label}
+                className={cn(
+                    "flex items-center justify-center rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden",
+                    TOUCH_TARGET
+                )}
+            >
+                <Search className="size-4 shrink-0" />
+            </button>
+        </>
+    );
+}
+
+/** Where the info page goes: in place on a phone, where it is a dialog of its
+ *  own, and into the conversation's side-panel slot on a computer. */
+function InfoPlace({ slot, children }: { slot: HTMLElement | null; children: React.ReactNode }) {
+    return slot ? createPortal(children, slot) : <>{children}</>;
 }

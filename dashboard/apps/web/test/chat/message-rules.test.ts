@@ -31,6 +31,7 @@ let message: {
     replyCount: number;
     deletedAt: Date | null;
     createdAt: Date;
+    e2eeEpoch?: number | null;
 };
 
 /** What the fake database was asked to do. */
@@ -83,6 +84,8 @@ vi.mock("@polaris/db", () => {
         // Nobody has blocked anybody here; blocking has its own test.
         userBlock: { findMany: async () => [] },
         chatChannel: {
+            // Nobody here joined too late to read: the history-visibility lookup finds no closed room.
+            findMany: async () => [],
             findUnique: async () => ({
                 id: "channel-1",
                 spaceId: moderator ? "space-1" : null,
@@ -100,12 +103,21 @@ vi.mock("@polaris/db", () => {
         chatSpaceMember: { findUnique: async () => null },
         chatChannelMember: {
             findUnique: async () => ({ role: "member" }),
+            updateMany: async () => ({ count: 0 }),
             findMany: async () => [],
             upsert: async () => undefined
         },
+        // The disappearing-messages mode, read on every send: never set here.
+        setting: { findUnique: async () => null },
         chatMessage: {
             findUnique: async () => message,
-            findFirst: async () => null,
+            // The readable check looks the message up by id; nothing else asked
+            // here finds one.
+            findFirst(args: { where?: { id?: unknown } } = {}) {
+                return typeof args.where?.id === "string"
+                    ? this.findUnique(args as never)
+                    : Promise.resolve(null);
+            },
             findMany: async () => [],
             count: async () => recent,
             create: async () => ({ id: "new", createdAt: SENT }),
@@ -133,6 +145,7 @@ vi.mock("@polaris/db", () => {
         },
         chatReaction: {
             findMany: async () => [],
+            groupBy: async () => [],
             deleteMany: async ({ where }: { where: { messageId: string } }) => {
                 written.cleared.push(where.messageId);
                 return { count: 0 };
@@ -142,6 +155,10 @@ vi.mock("@polaris/db", () => {
         // go with the text, on the same terms as the files and the reactions.
         chatPoll: {
             findMany: async () => [],
+            deleteMany: async () => ({ count: 0 })
+        },
+        // The rollback copy of a migrated message's words goes with them too.
+        chatMigrationRollback: {
             deleteMany: async () => ({ count: 0 })
         },
         chatAttachment: {
@@ -155,7 +172,7 @@ vi.mock("@polaris/db", () => {
         user: { findMany: async () => [] },
         $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(client)
     };
-    return { prisma: client };
+    return { prisma: client, Prisma: { DbNull: null } };
 });
 
 const actor = { id: "ada" };
@@ -235,6 +252,14 @@ describe("editing", () => {
         await expect(edit(actor, { messageId: "message-1", body: "after" })).rejects.toThrow(
             /your own/
         );
+    });
+
+    it("is refused for a sealed message, which a plain edit would put in the clear", async () => {
+        const { edit } = await import("@/lib/chat/messages");
+        message.e2eeEpoch = 3;
+        await expect(edit(actor, { messageId: "message-1", body: "after" })).rejects.toBeInstanceOf(ChatRuleError);
+        expect(written.updates).toHaveLength(0);
+        expect(written.edits).toHaveLength(0);
     });
 });
 

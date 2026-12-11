@@ -10,14 +10,14 @@
  *
  * That property is not enforced by anything at runtime. It holds because
  * `credentialsForAgent` narrows the stored secrets to the variables a tool's own
- * catalogue entry names, and because `secretForAccount` resolves an account's
+ * catalog entry names, and because `secretForAccount` resolves an account's
  * provider through the same list. Both are one edit away from carrying something
  * else: the model-key store next door DOES hold `OPENAI_COMPATIBLE_BASE_URL`,
  * for runs, and the day that leaks into a session is the day every request from
  * it goes somewhere the person did not choose - through a machine that holds
  * their subscription.
  *
- * So it is pinned here. A new credential in the catalogue that is a URL, an
+ * So it is pinned here. A new credential in the catalog that is a URL, an
  * endpoint or a proxy fails this, and the failure is the conversation.
  */
 
@@ -36,7 +36,7 @@ vi.mock("@polaris/db", () => ({ prisma: {} }));
  *
  * Matched on shape rather than listed exactly, because the list that matters is
  * the one nobody has written yet - a vendor adds `*_BASE_URL` next year and a
- * catalogue entry picks it up without anybody here noticing.
+ * catalog entry picks it up without anybody here noticing.
  */
 const REDIRECTS = /(BASE_?URL|ENDPOINT|PROXY|HOST|GATEWAY|_URL)$/;
 
@@ -65,7 +65,9 @@ describe("what a session's environment may carry", () => {
         const carried = credentialsForAgent(claude, available);
 
         expect(carried.CLAUDE_CODE_OAUTH_TOKEN).toBe("sub-token");
-        expect(carried.ANTHROPIC_API_KEY).toBe("sk-ant");
+        // The plan beside a key: the key stays behind, since the tool would
+        // read it first and the plan would never be used.
+        expect(carried.ANTHROPIC_API_KEY).toBeUndefined();
         // Everything else in the store stayed in the store.
         expect(carried.OPENAI_COMPATIBLE_BASE_URL).toBeUndefined();
         expect(carried.OPENAI_COMPATIBLE_API_KEY).toBeUndefined();
@@ -88,5 +90,24 @@ describe("what a session's environment may carry", () => {
         const claude = core.agentCliById("claude")!;
         expect(claude.credentials[0]?.env).toBe("CLAUDE_CODE_OAUTH_TOKEN");
         expect(claude.credentials[0]?.subscription).toBe(true);
+    });
+
+    it("carries an Anthropic key's workspace with that key, and only with it", () => {
+        // A key not tied to one workspace is refused every request without the
+        // header; Claude Code reads extra headers from ANTHROPIC_CUSTOM_HEADERS.
+        const claude = core.agentCliById("claude")!;
+        const header = "anthropic-workspace-id: wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ";
+        expect(
+            credentialsForAgent(claude, {
+                ANTHROPIC_API_KEY: "sk-ant-usr",
+                ANTHROPIC_CUSTOM_HEADERS: header
+            }).ANTHROPIC_CUSTOM_HEADERS
+        ).toBe(header);
+        expect(
+            credentialsForAgent(claude, {
+                CLAUDE_CODE_OAUTH_TOKEN: "sub-token",
+                ANTHROPIC_CUSTOM_HEADERS: header
+            }).ANTHROPIC_CUSTOM_HEADERS
+        ).toBeUndefined();
     });
 });

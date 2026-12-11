@@ -9,7 +9,7 @@
  * Pure on purpose. The value is read out of extension storage, which is an input
  * like any other - it outlives updates, it can hold what an older build wrote, and
  * a profile can be edited by hand - so everything that reads it goes through
- * `readGeneratorOptions`, and a stored value this build does not recognise becomes
+ * `readGeneratorOptions`, and a stored value this build does not recognize becomes
  * the defaults rather than a generator that makes nothing.
  */
 
@@ -22,6 +22,9 @@ import {
 /** Where the choices live: `storage.local`, because they are not a secret and
  *  choosing them again on every browser start would be a chore. */
 export const GENERATOR_KEY = "local:generator.options";
+
+/** How long a password copied from the generator stays on the clipboard. */
+export const CLIPBOARD_CLEAR_MS = 30_000;
 
 /** The choices the popup offers. The minimums are the core's defaults and are
  *  not offered: one of each is what the forms that ask for them ask for. */

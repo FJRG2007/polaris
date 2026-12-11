@@ -16,7 +16,9 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { SEARCH_SCOPES, type SearchScope } from "@polaris/core";
 import {
     AtSign,
+    Contact,
     Boxes,
+    FolderSearch,
     Hash,
     MessageCircle,
     MessagesSquare,
@@ -33,6 +35,8 @@ import {
     type LucideIcon
 } from "lucide-react";
 
+import { recordSearchApps } from "@/lib/apps/app-integrations";
+
 export interface SearchScopeDefinition {
     readonly id: SearchScope;
     /** Everything that activates it, first one being the canonical spelling. */
@@ -43,6 +47,11 @@ export interface SearchScopeDefinition {
     readonly resourceKind?: SearchResourceKind;
     /** Typed instead of a command word, the way @ opens people. */
     readonly sigil?: string;
+    /** Answered by the installed apps that search their records (`searchRecords`),
+     *  so offered only to somebody who can open one of them. */
+    readonly recordSearch?: true;
+    /** Offered only to somebody who can open this app. */
+    readonly app?: string;
 }
 
 export const SEARCH_SCOPE_LIST: readonly SearchScopeDefinition[] = [
@@ -98,10 +107,23 @@ export const SEARCH_SCOPE_LIST: readonly SearchScopeDefinition[] = [
         icon: StickyNote
     },
     {
+        id: "files",
+        keywords: ["files", "file", "drive"],
+        icon: FolderSearch,
+        app: "drive"
+    },
+    {
         id: "users",
         keywords: ["users", "user", "people", "person"],
         icon: AtSign,
         sigil: "@"
+    },
+    {
+        id: "records",
+        // An app that answers it adds its own words (`polaris.integrations.recordWords`).
+        keywords: ["records", "record"],
+        icon: Contact,
+        recordSearch: true
     },
     {
         id: "chat",
@@ -146,6 +168,12 @@ for (const id of SEARCH_SCOPES) {
     if (!BY_ID.has(id)) throw new Error(`Search scope "${id}" has no definition`);
 }
 
+/** Whether somebody who can open these apps is offered this command. */
+export function scopeOffered(scope: SearchScopeDefinition, appIds: readonly string[]): boolean {
+    if (scope.app && !appIds.includes(scope.app)) return false;
+    return !scope.recordSearch || recordSearchApps().some((app) => appIds.includes(app));
+}
+
 export function searchScope(id: SearchScope): SearchScopeDefinition {
     // Every id in the type is in the map, which the loop above guarantees.
     return BY_ID.get(id)!;
@@ -159,5 +187,8 @@ export function scopeWords(
     t: NamespaceTranslator<"components">,
     id: SearchScope
 ): { label: string; placeholder: string } {
-    return { label: t(`search.scopes.${id}.label`), placeholder: t(`search.scopes.${id}.placeholder`) };
+    return {
+        label: t(`search.scopes.${id}.label`),
+        placeholder: t(`search.scopes.${id}.placeholder`)
+    };
 }

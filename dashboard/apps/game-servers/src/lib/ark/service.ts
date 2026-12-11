@@ -633,7 +633,7 @@ export function mintJoinPassword(): string {
 export async function revealArkPasswords(
     ownerId: string,
     installedAppId: string
-): Promise<{ joinPassword: string | null; adminPassword: string | null }> {
+): Promise<{ joinPassword: string | null; adminPassword: string | null; adminReplaced: boolean }> {
     const applicationId = await requireApplication(ownerId, installedAppId);
     const rows = await prisma.envVar.findMany({
         where: {
@@ -654,7 +654,16 @@ export async function revealArkPasswords(
         read("SERVER_PASSWORD"),
         read("ADMIN_PASSWORD")
     ]);
-    return { joinPassword, adminPassword };
+    // Servers created before the create flow minted its own admin password got the
+    // install's 48 hex characters, which `enablecheats` refuses - nobody could
+    // administer them from inside the game. Replaced the first time the owner looks,
+    // so every one of those servers is repaired without anybody having to notice.
+    if (adminPassword && arkAccess.isLegacyAdminPassword(adminPassword)) {
+        const fresh = mintJoinPassword();
+        await setAdminPassword(ownerId, installedAppId, fresh);
+        return { joinPassword, adminPassword: fresh, adminReplaced: true };
+    }
+    return { joinPassword, adminPassword, adminReplaced: false };
 }
 
 /** Write the world to disk now, for before a stop or a settings change. */
@@ -762,7 +771,7 @@ export async function killArkPlayer(
  *
  * All three of what the game counts separately - the bag, the item slots and what
  * they are wearing - because a moderator asking for this wants them empty, and
- * leaving the armour on is the version of it nobody meant.
+ * leaving the armor on is the version of it nobody meant.
  */
 export async function clearArkPlayerInventory(
     ownerId: string,
@@ -797,7 +806,7 @@ export async function giveArkExperience(
 }
 
 /** An in-game player id is digits and nothing else. It comes from a file Polaris
- *  read rather than from a form, so this is the second line of defence rather than
+ *  read rather than from a form, so this is the second line of defense rather than
  *  the first - but it is what stops a malformed one reaching the console. */
 function assertPlayerId(playerId: string): string {
     if (!/^\d{1,20}$/.test(playerId)) throw new Error(gameMessage("games", "lib.notInGameId"));

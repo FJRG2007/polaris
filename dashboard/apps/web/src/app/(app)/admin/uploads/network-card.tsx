@@ -17,32 +17,37 @@ import { Loader2 } from "lucide-react";
 import { runAction } from "@/lib/run-action";
 import { isLocalAddress } from "@polaris/core";
 import { RelativeTime } from "@/components/relative-time";
-import { Button, Card, CardBody, Input, cn } from "@polaris/ui";
+import { Button, Card, CardBody, Input, cn, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useDisplayFormat } from "@/components/display-format";
 import { findStorageAgainAction, setStorageAddressAction } from "./actions";
 import type { SearchOutcome, WhereaboutsView } from "@/lib/storage-whereabouts/follow";
+import type { SignInState } from "@/lib/storage-alert";
 
 /** What the last look found, in a sentence. */
 function Outcome({
     outcome,
     onUse,
+    onConfirm,
     busy
 }: {
     outcome: SearchOutcome;
     onUse: (address: string) => void;
+    /** "This is my device": remember who answers at the storage's own address. */
+    onConfirm: (address: string) => void;
     busy: boolean;
 }) {
     const t = useTranslations("admin");
     switch (outcome.kind) {
         case "answering":
             return (
-                <p className="text-xs text-muted-foreground">
+                <p className={settingType.hint}>
                     {t("uploads.network.answering", { address: outcome.address })}
                 </p>
             );
         case "followed":
             return (
-                <p className="text-xs text-muted-foreground">
+                <p className={settingType.hint}>
                     {outcome.mac
                         ? t("uploads.network.followed", {
                               from: outcome.from,
@@ -56,26 +61,43 @@ function Outcome({
                 </p>
             );
         case "impostor":
+            // A NAS that renamed itself or was reset reads as somebody else; the
+            // person who knows the box is the one who can say it is theirs.
             return (
-                <p className="text-xs text-danger">
-                    {t("uploads.network.impostor", {
-                        address: outcome.address,
-                        device: outcome.label ?? outcome.address
-                    })}
-                </p>
+                <div className="flex flex-col items-start gap-2">
+                    <p className={settingType.error}>
+                        {t("uploads.network.impostor", {
+                            address: outcome.address,
+                            device: outcome.label ?? outcome.address
+                        })}
+                    </p>
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        className="max-w-full"
+                        onClick={() => onConfirm(outcome.address)}
+                    >
+                        <span className="truncate">
+                            {t("uploads.network.thisIsMine", {
+                                device: outcome.label ?? outcome.address
+                            })}
+                        </span>
+                    </Button>
+                </div>
             );
         case "gone":
             return (
-                <p className="text-xs text-danger">
+                <p className={settingType.error}>
                     {t("uploads.network.gone", { address: outcome.address })}
                 </p>
             );
         case "unsupported":
-            return <p className="text-xs text-danger">{t("uploads.network.unsupported")}</p>;
+            return <p className={settingType.error}>{t("uploads.network.unsupported")}</p>;
         case "candidates":
             return (
                 <div className="flex flex-col gap-1.5">
-                    <p className="text-xs text-muted-foreground">
+                    <p className={settingType.hint}>
                         {t("uploads.network.candidates")}
                     </p>
                     <ul className="flex flex-col gap-1">
@@ -92,7 +114,7 @@ function Outcome({
                                         {candidate.address}
                                     </span>
                                     <span
-                                        className="truncate text-xs text-muted-foreground"
+                                        className={cn(settingType.hint, "truncate")}
                                         title={[candidate.label, candidate.mac]
                                             .filter(Boolean)
                                             .join(" - ")}
@@ -118,8 +140,61 @@ function Outcome({
     }
 }
 
+/**
+ * Whether the storage signs in, from the refusal still open on the bell - so it
+ * is on screen right after a restart, before any search has run. The confirm
+ * is offered here too, unless the last search's answer already offers it.
+ */
+function SignInLine({
+    state,
+    address,
+    offerConfirm,
+    onConfirm,
+    busy
+}: {
+    state: SignInState | null;
+    address: string;
+    offerConfirm: boolean;
+    onConfirm: (address: string) => void;
+    busy: boolean;
+}) {
+    const t = useTranslations("admin");
+    if (!state) return <p className={settingType.hint}>{t("uploads.network.signInOk")}</p>;
+    const at = state.address ?? address;
+    const device = state.device ?? at;
+    const sentence =
+        state.cause === "identity"
+            ? t("uploads.network.signInIdentity", { device, address: at })
+            : state.cause === "unverified"
+              ? t("uploads.network.signInUnverified", { device, address: at })
+              : state.cause === "auth"
+              ? t("uploads.network.signInAuth")
+              : t("uploads.network.signInUnreachable", { address: at });
+    return (
+        <div className="flex flex-col items-start gap-2">
+            <p className={settingType.error}>
+                {sentence} <RelativeTime iso={state.at} />
+            </p>
+            {(state.cause === "identity" || state.cause === "unverified") && offerConfirm ? (
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    className="max-w-full"
+                    onClick={() => onConfirm(address)}
+                >
+                    <span className="truncate">
+                        {t("uploads.network.thisIsMine", { device })}
+                    </span>
+                </Button>
+            ) : null}
+        </div>
+    );
+}
+
 function StorageRow({ initial }: { initial: WhereaboutsView }) {
     const t = useTranslations("admin");
+    const format = useDisplayFormat();
     const tc = useTranslations("common");
     const [view, setView] = useState(initial);
     const [address, setAddress] = useState(initial.address);
@@ -176,15 +251,18 @@ function StorageRow({ initial }: { initial: WhereaboutsView }) {
 
     const busy = searching || saving;
     const known = view.remembered;
+    // The last look found it nowhere: say since when it has not been seen,
+    // rather than a "last seen" that reads like nothing is wrong.
+    const unreachable = known !== null && view.last?.outcome.kind === "gone";
 
     return (
         <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
             <div className="flex min-w-0 items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-sm font-medium" title={view.name}>
+                    <span className={cn(settingType.body, "truncate font-medium")} title={view.name}>
                         {view.name}
                     </span>
-                    <span className="text-xs text-muted-foreground">
+                    <span className={settingType.hint}>
                         {known ? (
                             <>
                                 {known.label && known.mac
@@ -195,7 +273,18 @@ function StorageRow({ initial }: { initial: WhereaboutsView }) {
                                     : t("uploads.network.knownAs", {
                                           device: known.label ?? known.mac ?? view.name
                                       })}{" "}
-                                {t("uploads.network.lastSeen")} <RelativeTime iso={known.seenAt} />
+                                {unreachable ? (
+                                    <span className="text-danger">
+                                        {t("uploads.network.unreachableSince", {
+                                            since: format.dateTime(known.seenAt)
+                                        })}
+                                    </span>
+                                ) : (
+                                    <>
+                                        {t("uploads.network.lastSeen")}{" "}
+                                        <RelativeTime iso={known.seenAt} />
+                                    </>
+                                )}
                             </>
                         ) : (
                             t("uploads.network.unknown")
@@ -213,18 +302,27 @@ function StorageRow({ initial }: { initial: WhereaboutsView }) {
                 </Button>
             </div>
 
+            <SignInLine
+                state={view.signIn}
+                address={view.address}
+                offerConfirm={view.last?.outcome.kind !== "impostor"}
+                busy={busy}
+                onConfirm={(at) => void save(at, true)}
+            />
+
             {searching ? (
-                <p className="text-xs text-muted-foreground">{t("uploads.network.searching")}</p>
+                <p className={settingType.hint}>{t("uploads.network.searching")}</p>
             ) : view.last ? (
                 <Outcome
                     outcome={view.last.outcome}
                     busy={busy}
                     onUse={(next) => void save(next, false)}
+                    onConfirm={(at) => void save(at, true)}
                 />
             ) : null}
 
             <label className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium">{t("uploads.network.address")}</span>
+                <span className={cn(settingType.body, "font-medium")}>{t("uploads.network.address")}</span>
                 <div className="flex items-start gap-2">
                     <Input
                         className="max-w-48 font-mono"
@@ -248,11 +346,11 @@ function StorageRow({ initial }: { initial: WhereaboutsView }) {
                     </Button>
                 </div>
                 {typed.length > 0 && !valid ? (
-                    <span className="text-xs text-danger">
+                    <span className={settingType.error}>
                         {t("uploads.network.addressFormat")}
                     </span>
                 ) : (
-                    <span className="text-xs text-muted-foreground">
+                    <span className={settingType.hint}>
                         {t("uploads.network.addressHint")}
                     </span>
                 )}
@@ -260,7 +358,7 @@ function StorageRow({ initial }: { initial: WhereaboutsView }) {
 
             {asking && (
                 <div className="flex flex-col gap-2 rounded-md bg-muted/50 p-3">
-                    <p className="text-xs">
+                    <p className={settingType.small}>
                         {t("uploads.network.unproven", {
                             device: asking.device,
                             address: asking.address,
@@ -288,9 +386,9 @@ function StorageRow({ initial }: { initial: WhereaboutsView }) {
                 </div>
             )}
 
-            {error && <p className={cn("text-xs text-danger")}>{error}</p>}
+            {error && <p className={cn(settingType.error)}>{error}</p>}
             {saved && !error && (
-                <p className="text-xs text-muted-foreground">{t("uploads.saved")}</p>
+                <p className={settingType.hint}>{t("uploads.saved")}</p>
             )}
         </li>
     );
@@ -303,7 +401,7 @@ export function NetworkStorageCard({ storages }: { storages: WhereaboutsView[] }
             <CardBody className="flex flex-col gap-4 p-4">
                 <div>
                     <h2 className="text-sm font-medium">{t("uploads.network.title")}</h2>
-                    <p className="text-xs text-muted-foreground">{t("uploads.network.intro")}</p>
+                    <p className={settingType.hint}>{t("uploads.network.intro")}</p>
                 </div>
                 <ul className="flex flex-col divide-y divide-border">
                     {storages.map((storage) => (

@@ -491,7 +491,7 @@ describe("an air conditioner in an automation", () => {
     };
 
     it("watches its power and its mode, and can be a threshold's sensor", () => {
-        expect(auto.attributesFor("climate")).toEqual(["state", "mode"]);
+        expect(auto.attributesFor("climate", {})).toEqual(["state", "mode", "online"]);
         expect(auto.measures("climate")).toBe(true);
         expect(
             issues({
@@ -667,7 +667,7 @@ describe("an air purifier", () => {
     };
 
     it("watches its power, its preset and its filters, and offers each figure to compare", () => {
-        expect(auto.attributesFor("air")).toEqual(["state", "mode", "filter"]);
+        expect(auto.attributesFor("air", {})).toEqual(["state", "mode", "filter", "online"]);
         expect(auto.measures("air")).toBe(true);
         expect(auto.measuresFor("air")).toEqual([
             "pm25",
@@ -860,5 +860,163 @@ describe("an air purifier", () => {
         );
         expect(words.valueText("mode", "air", "sleep", es)).toBe("Sueño");
         expect(words.valueText("filter", "air", "soon", en)).toBe("Replace soon");
+    });
+});
+
+describe("ranges and held conditions", () => {
+    const threshold = (extra: object) =>
+        input({
+            triggers: [
+                { id: "trig01", kind: "threshold", deviceId: "temp", value: 18, ...extra }
+            ] as auto.Trigger[]
+        });
+
+    it("reads an automation stored before ranges and durations exactly as it was", () => {
+        const stored = input({
+            triggers: [
+                { id: "trig01", kind: "threshold", deviceId: "temp", direction: "above", value: 25 }
+            ],
+            conditions: {
+                match: "all",
+                groups: [
+                    {
+                        id: "group1",
+                        match: "all",
+                        items: [
+                            {
+                                id: "cond01",
+                                kind: "device",
+                                deviceId: "lock",
+                                attribute: "state",
+                                is: "locked",
+                                negate: false
+                            }
+                        ]
+                    }
+                ]
+            }
+        }) as { definition: unknown };
+        const parsed = parse(stored);
+        expect(parsed.success).toBe(true);
+        expect(parsed.success && parsed.data.definition).toEqual(stored.definition);
+    });
+
+    it("takes a range with its top, and refuses one without it or upside down", () => {
+        expect(messages(threshold({ direction: "between", upper: 22 }))).toEqual([]);
+        expect(messages(threshold({ direction: "outside" }))).toEqual(["automations.errors.upper"]);
+        expect(messages(threshold({ direction: "between", upper: 10 }))).toEqual([
+            "automations.errors.upperBelow"
+        ]);
+    });
+
+    it("takes a reading condition over a range, and refuses one without its top", () => {
+        const reading = (extra: object) =>
+            messages(
+                input({
+                    conditions: {
+                        match: "all",
+                        groups: [
+                            {
+                                id: "group1",
+                                match: "all",
+                                items: [
+                                    {
+                                        id: "cond01",
+                                        kind: "reading",
+                                        deviceId: "temp",
+                                        value: 18,
+                                        ...extra
+                                    } as auto.Condition
+                                ]
+                            }
+                        ]
+                    }
+                })
+            );
+        expect(reading({ op: "between", upper: 24 })).toEqual([]);
+        expect(reading({ op: "outside" })).toEqual(["automations.errors.upper"]);
+        expect(reading({ op: "between", upper: 18 })).toEqual(["automations.errors.upperBelow"]);
+        // A line keeps whatever top it was once given, and never reads it.
+        expect(reading({ op: "gt", upper: 2 })).toEqual([]);
+    });
+
+    it("takes a change and a crossing that have to last, in whole minutes", () => {
+        const held = (trigger: object) => messages(input({ triggers: [trigger as auto.Trigger] }));
+        const change = {
+            id: "trig01",
+            kind: "change",
+            deviceId: "lock",
+            attribute: "state",
+            from: "",
+            to: "unlocked"
+        };
+        expect(held({ ...change, forMinutes: 10 })).toEqual([]);
+        expect(held({ ...change, forMinutes: 0 }).length).toBeGreaterThan(0);
+        expect(
+            held({
+                id: "trig01",
+                kind: "threshold",
+                deviceId: "temp",
+                direction: "above",
+                value: 25,
+                forMinutes: 5
+            })
+        ).toEqual([]);
+    });
+
+    it("takes a held condition in whole minutes", () => {
+        const held = (forMinutes: number) =>
+            messages(
+                input({
+                    conditions: {
+                        match: "all",
+                        groups: [
+                            {
+                                id: "group1",
+                                match: "all",
+                                items: [
+                                    {
+                                        id: "cond01",
+                                        kind: "device",
+                                        deviceId: "lock",
+                                        attribute: "state",
+                                        is: "locked",
+                                        negate: false,
+                                        forMinutes
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                })
+            );
+        expect(held(10)).toEqual([]);
+        expect(held(0).length).toBeGreaterThan(0);
+    });
+});
+
+describe("the figures a device offers beside its attributes", () => {
+    const en = placesCatalogs.translator("en-US", "places");
+
+    it("gives an air conditioner its room temperature", () => {
+        expect(auto.figuresFor("climate")).toEqual([undefined]);
+        expect(words.figureOptionText("climate", undefined, en)).toBe("Its temperature");
+    });
+
+    it("gives a purifier each of its figures", () => {
+        expect(auto.figuresFor("air")).toEqual(auto.READING_MEASURES);
+        expect(words.figureOptionText("air", "pm25", en)).toBe("Reading: PM2.5");
+    });
+
+    it("gives a sensor its reading only while that reading is a number", () => {
+        expect(auto.figuresFor("sensor", "21.5")).toEqual([undefined]);
+        expect(auto.figuresFor("sensor", "21,5")).toEqual([undefined]);
+        expect(auto.figuresFor("sensor", "Open")).toEqual([]);
+        expect(auto.figuresFor("sensor", null)).toEqual([]);
+    });
+
+    it("gives a device with only a state none", () => {
+        expect(auto.figuresFor("lock")).toEqual([]);
+        expect(auto.figuresFor("outlet")).toEqual([]);
     });
 });

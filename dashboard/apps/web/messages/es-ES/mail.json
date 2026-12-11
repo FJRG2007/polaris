@@ -1,4 +1,74 @@
 {
+    "delegate": {
+        "title": "Buzones compartidos contigo",
+        "back": "Volver a Correo",
+        "none": "Nadie ha compartido un buzón contigo.",
+        "sharedWithYou": "Compartido contigo",
+        "allShared": "Todos los compartidos",
+        "inbox": "Entrada",
+        "empty": "Aún no hay mensajes aquí.",
+        "unknownSender": "Sin remitente",
+        "attachments": "Con adjuntos",
+        "noSubject": "(sin asunto)",
+        "older": "Más antiguos",
+        "message": "Mensaje",
+        "from": "De",
+        "to": "Para",
+        "cc": "Cc",
+        "date": "Fecha",
+        "bodyPending": "De momento solo se ha descargado la vista previa.",
+        "pick": "Elige un mensaje para leerlo.",
+        "level": {
+            "view": "Puede ver",
+            "respond": "Responder",
+            "manage": "Gestionar"
+        },
+        "levelNote": {
+            "view": "Puedes leer esta bandeja. Responder, enviar y cambiarla queda en manos de su dueño.",
+            "respond": "Puedes leer esta bandeja y escribir desde su dirección. Mover y borrar queda en manos de su dueño.",
+            "manage": "Puedes leer, escribir desde esta dirección, marcar, archivar y borrar. Los ajustes son de su dueño."
+        },
+        "needsRespond": "Requiere Responder: pídelo al dueño",
+        "needsManage": "Requiere Gestionar: pídelo al dueño",
+        "write": "Escribir",
+        "compose": "Mensaje nuevo",
+        "fromOnBehalf": "Desde {address}, enviado por ti en su nombre",
+        "fromAs": "Desde {address}, como su dueño",
+        "toPlaceholder": "Direcciones, separadas por comas",
+        "subject": "Asunto",
+        "body": "Mensaje",
+        "send": "Enviar",
+        "cancel": "Cancelar",
+        "queued": "Enviando",
+        "undo": "Deshacer",
+        "tooLate": "Ya se envió",
+        "retry": "Reintentar",
+        "edit": "Editar",
+        "discard": "Descartar",
+        "unsent": "Tus mensajes sin enviar",
+        "state": {
+            "draft": "Borrador",
+            "queued": "En espera",
+            "sending": "Enviando",
+            "failed": "No enviado"
+        },
+        "actions": "Acciones",
+        "reply": "Responder",
+        "markRead": "Marcar leído",
+        "markUnread": "No leído",
+        "star": "Destacar",
+        "unstar": "No destacar",
+        "starred": "Destacado",
+        "archive": "Archivar",
+        "junk": "Spam",
+        "trash": "Borrar",
+        "errors": {
+            "notAllowed": "Este buzón no se ha compartido contigo para eso. Pídeselo a su dueño.",
+            "failed": "No ha funcionado. Inténtalo de nuevo.",
+            "input": "Revisa el mensaje e inténtalo de nuevo.",
+            "to": "Añade al menos una dirección válida."
+        }
+    },
     "labels": {
         "signatureAuto": {
             "never": "Solo cuando la inserto",
@@ -96,7 +166,10 @@
         "serverRefused": "El servidor de correo no lo aceptó.",
         "moveFailed": "No se pudieron mover.",
         "filesCarry": "No se pudieron traer esos archivos.",
-        "shortcutsSave": "No se pudieron guardar esos atajos."
+        "shortcutsSave": "No se pudieron guardar esos atajos.",
+        "notBlockable": "Escribe un correo o un dominio como example.com.",
+        "blockedList": "No se pudo cargar la lista de bloqueados.",
+        "blockedImport": "No se pudo importar esa lista."
     },
     "refusals": {
         "folderNotYours": "Esa carpeta no es tuya.",
@@ -122,6 +195,12 @@
         "folderIsStructural": "Esa carpeta es una de las que forman este buzón.",
         "folderHasChildren": "Esa carpeta tiene carpetas dentro. Elimínalas primero.",
         "credentialsRefused": "El servidor de correo rechazó las credenciales de esta cuenta.",
+        "actionQuota": "El servidor lo rechazó: este buzón está lleno. No se movió nada.",
+        "actionFolderGone": "El servidor lo rechazó: esa carpeta ya no existe. No se movió nada.",
+        "actionReadOnly": "El servidor lo rechazó: este buzón no admite cambios. No se movió nada.",
+        "actionLimit": "El servidor lo rechazó: demasiados a la vez. Prueba con menos mensajes.",
+        "actionServer": "El servidor de correo lo rechazó. No se movió nada.",
+        "signedOut": "Este buzón no tiene la sesión iniciada y su correo no se puede cambiar. Reconéctalo desde su aviso.",
         "serverUnreachable": "Polaris no pudo contactar con este servidor de correo.",
         "alreadySendsAs": "Este buzón ya puede enviar como esa dirección.",
         "addressNotHere": "Esa dirección no está en este buzón.",
@@ -166,7 +245,10 @@
         "labelNotYours": "Esa etiqueta no es tuya.",
         "forwardLoop": "Esa dirección es un buzón de aquí. Reenviar a ella crearía un bucle.",
         "forwardUnverified": "Reenvía solo a una dirección que hayas verificado en tu cuenta.",
-        "filtersFull": "Este buzón ya tiene todos los filtros que puede tener."
+        "filtersFull": "Este buzón ya tiene todos los filtros que puede tener.",
+        "noLongerShared": "No enviado. Este buzón ya no se comparte contigo.",
+        "shareUnchecked": "Todavía no se ha enviado. Polaris no pudo comprobar que este buzón se sigue compartiendo y lo volverá a intentar.",
+        "blockedFull": "Este buzón ya tiene todos los bloqueados que admite."
     },
     "schema": {
         "matchOn": "Añade algo con lo que coincidir",
@@ -214,7 +296,10 @@
         "noCapitals": "Esa comparación no distingue mayúsculas",
         "alternativeInvalid": "Uno de esos patrones no es válido",
         "alternativeUnsafe": "Uno de esos patrones podría tardar mucho. Hazlo más sencillo",
-        "tooManyValues": "Son más valores de los que admite una condición"
+        "tooManyValues": "Son más valores de los que admite una condición",
+        "addressedAs": "Elige cómo iba dirigido",
+        "ageDays": "Indica la antigüedad en días enteros",
+        "spamScore": "Indica una puntuación numérica, como 5 o 4,5"
     },
     "noSubject": "(sin asunto)",
     "notify": {
@@ -279,10 +364,18 @@
     },
     "refused": {
         "label": "Buzones que necesitan atención",
-        "authorization": "{address} ha dejado de aceptar su autorización",
-        "password": "{address} ha dejado de aceptar su contraseña",
         "reconnect": "Reconectar",
-        "updatePassword": "Cambiar contraseña"
+        "updatePassword": "Cambiar contraseña",
+        "passwordTitle": "Contraseña rechazada",
+        "passwordBody": "El servidor no la acepta. Actualízala para seguir.",
+        "authorizationTitle": "Hay que reconectar",
+        "authorizationBody": "Su autorización dejó de funcionar.",
+        "serverTitle": "Fallo del servidor",
+        "serverBody": "Se rechazaron {count} buzones a la vez, así que seguramente es el servidor y no tus contraseñas. Polaris sigue probando.",
+        "recentTitle": "Acceso rechazado",
+        "recentBody": "Es reciente, así que puede ser el servidor. Polaris reintenta solo.",
+        "retry": "Probar ya",
+        "stillRefused": "Reintentar"
     },
     "delivery": {
         "accepted": "Tu servidor de salida lo aceptó a las {time} y desde entonces no ha vuelto nada. Es todo lo que Polaris puede saber de un mensaje una vez entregado.",
@@ -313,15 +406,18 @@
         "and": " y ",
         "trackers": "Los rastreadores de {named} se sirvieron a través de Polaris, así que no supieron nada de ti.",
         "opening": "Abriendo el mensaje",
-        "frameTitle": "Mensaje"
+        "frameTitle": "Mensaje",
+        "showTrimmed": "Ver contenido recortado",
+        "hideTrimmed": "Ocultar lo recortado"
     },
     "address": {
-        "copyRefused": "Este navegador no dejó que Polaris lo copiara.",
+        "copyRefused": "{surface, select, app {Esta app no dejó que Polaris lo copiara.} other {Este navegador no dejó que Polaris lo copiara.}}",
         "copyNamed": "Copiar {address}",
         "copy": "Copiar correo",
         "newMessage": "Nuevo mensaje",
         "findMail": "Buscar su correo",
-        "block": "Bloquear"
+        "block": "Bloquear",
+        "filterFrom": "Filtrar su correo"
     },
     "onboarding": {
         "title": "Lee tu correo aquí",
@@ -388,6 +484,7 @@
         "archive": "{count, plural, one {Archivar} other {Archivar #}}",
         "restore": "{count, plural, one {Devolver a donde estaba} other {Devolver #}}",
         "junk": "{count, plural, one {Marcar como spam} other {Marcar # como spam}}",
+        "notJunk": "{count, plural, one {No es spam} other {# no son spam}}",
         "delete": "{count, plural, one {Eliminar para siempre} other {Eliminar # para siempre}}",
         "trash": "{count, plural, one {Mover a la papelera} other {Mover # a la papelera}}",
         "announce": {
@@ -404,12 +501,13 @@
             "archived": "Archivado.",
             "restored": "Devuelto.",
             "junk": "Movido a spam.",
+            "notJunk": "Movido a la bandeja de entrada.",
             "deleted": "Eliminado.",
             "trashed": "Movido a la papelera.",
             "addressCopied": "Dirección copiada.",
             "linkCopied": "Enlace copiado."
         },
-        "copyRefused": "Este navegador no dejó que Polaris lo copiara.",
+        "copyRefused": "{surface, select, app {Esta app no dejó que Polaris lo copiara.} other {Este navegador no dejó que Polaris lo copiara.}}",
         "reply": "Responder",
         "replyAll": "Responder a todos",
         "forward": "Reenviar",
@@ -507,7 +605,40 @@
         "link": "Con enlace",
         "clearAll": "Borrarlo todo",
         "search": "Buscar",
-        "syntax": "Todo esto también se puede escribir en la caja: <code>from:ana</code>, <code>has:attachment</code>, <code>after:2026-01-01</code>, <code>\"palabras exactas\"</code>, <code>-excluido</code>."
+        "syntax": "Todo esto también se puede escribir en la caja: <code>from:ana</code>, <code>has:attachment</code>, <code>after:2026-01-01</code>, <code>\"palabras exactas\"</code>, <code>-excluido</code>.",
+        "matchCount": "{count, plural, one {# coincide} other {# coinciden}}",
+        "matchOf": "{at} de {count}",
+        "previousMatch": "Anterior",
+        "nextMatch": "Siguiente",
+        "matchesHere": "{count, plural, one {# mensaje coincide} other {# mensajes coinciden}}",
+        "removeFilter": "Quitar {filter}",
+        "recent": "Recientes",
+        "clearRecent": "Borrar lista",
+        "order": "Orden",
+        "byDate": "Fecha",
+        "byRelevance": "Relevancia",
+        "operators": "Operadores",
+        "op": {
+            "from": "De un remitente",
+            "to": "Enviado a",
+            "cc": "Con copia a",
+            "subject": "En el asunto",
+            "hasAttachment": "Tiene un adjunto",
+            "hasLink": "Con enlace",
+            "filename": "Nombre de adjunto",
+            "label": "Con etiqueta",
+            "unread": "No leídos",
+            "read": "Leídos",
+            "starred": "Destacados",
+            "after": "Desde una fecha",
+            "before": "Antes de fecha",
+            "newer": "Última semana"
+        },
+        "filename": "Nombre de adjunto",
+        "label": "Etiqueta",
+        "anyLabel": "Cualquiera",
+        "findLabel": "Buscar etiqueta",
+        "noLabel": "Ninguna"
     },
     "rail": {
         "all": "Todos los buzones",
@@ -541,7 +672,8 @@
         "renameHint": "Se cambia en el servidor de correo, así que todos los programas con los que leas este buzón lo siguen.",
         "unreachable": "Polaris no puede contactar con este servidor de correo.",
         "needsConnecting": "Este buzón necesita volver a conectarse.",
-        "passwordRefused": "Este buzón ha dejado de aceptar su contraseña."
+        "passwordRefused": "Este buzón ha dejado de aceptar su contraseña.",
+        "serverMayBeFailing": "El servidor lo rechazó, seguramente por un fallo suyo. Polaris sigue probando."
     },
     "palette": {
         "indigo": "Añil",
@@ -694,7 +826,21 @@
         "thisSender": "este remitente",
         "saveZip": "Guardar todo en .zip",
         "saveMessage": "Guardar este mensaje",
-        "filterLike": "Filtrar mensajes como este"
+        "filterLike": "Filtrar mensajes como este",
+        "starMessage": "Destacar este mensaje",
+        "unstarMessage": "Quitar destacado",
+        "react": "Reaccionar con un emoji",
+        "messageMore": "Más de este mensaje",
+        "markMessageUnread": "Marcar este como no leído",
+        "trashMessage": "Eliminar este mensaje",
+        "blockMessageSender": "Bloquear a {sender}",
+        "reactions": "Reacciones",
+        "reacted": "Reacción {emoji} enviada",
+        "undoReaction": "Deshacer",
+        "reactionGone": "Esa reacción ya se ha enviado.",
+        "reactedBy": "{emoji} de {names}",
+        "you": "Tú",
+        "messageActFailed": "No se pudo cambiar el mensaje. Reinténtalo."
     },
     "spam": {
         "spf": "La dirección de la que dice venir no permite que este servidor envíe en su nombre",
@@ -723,6 +869,7 @@
         "learned": "Su texto se parece a lo que has marcado como spam",
         "blocked": "Bloqueaste a este remitente",
         "marked": "Lo marcaste como spam",
+        "dymoSpam": "Dymo API marca a este remitente como spam",
         "linkSays": "Un enlace dice {said} y va a {target}",
         "subjectAddress": "El asunto contiene una dirección de correo ({address})",
         "subjectUrgent": "El asunto presiona para que decidas (\"{words}\")",
@@ -739,6 +886,8 @@
         "flagged": "Los motores de seguridad marcan {subject}"
     },
     "list": {
+        "picked": "{count, plural, one {# elegida} other {# elegidas}}",
+        "changeFailed": "No se pudo cambiar el correo, así que vuelve a estar como antes. Reinténtalo.",
         "blockTitle": "¿Bloquear a {address}?",
         "blockQuestion": "¿Enviar todo lo de {address} a la papelera?",
         "blockBody": "Lo que ya ha enviado también va a la papelera. El correo no se puede rechazar antes de que llegue (solo tu proveedor puede hacerlo), así que seguirá llegando a tu buzón; simplemente no lo verás.",
@@ -759,6 +908,7 @@
         "markRead": "Marcar leído",
         "snoozeTomorrow": "Posponer hasta mañana por la mañana",
         "junk": "Marcar como spam",
+        "notJunk": "No es spam",
         "failedTitle": "No se pudo cargar esta lista",
         "retry": "Reintentar",
         "fetching": "Descargando este buzón. Los mensajes aparecen a medida que llegan, los más recientes primero.",

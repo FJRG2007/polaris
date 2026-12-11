@@ -18,8 +18,10 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useRef, useState } from "react";
 import { micDevice } from "./mic-device";
 import { MicSettings } from "./mic-settings";
+import { worthChoosing } from "./device-choice";
 import { MediaPlayer } from "@/components/media-player";
 import { MAX_CLIP_SECONDS, useClipRecorder, type ClipSources } from "./clip-recorder";
+import { useViewOnceTimerLabel, ViewOnceMenu } from "./view-once-menu";
 import {
     Camera,
     CameraOff,
@@ -29,7 +31,8 @@ import {
     Pause,
     Play,
     RotateCcw,
-    Square
+    Square,
+    Timer
 } from "lucide-react";
 import {
     Button,
@@ -84,6 +87,7 @@ export function ClipDialog({
     open,
     onOpenChange,
     onReady,
+    canViewOnce = false,
     maxBytes,
     maxMib
 }: {
@@ -91,13 +95,18 @@ export function ClipDialog({
     onOpenChange: (open: boolean) => void;
     /** The finished clip, handed to the composer to be staged like any other
      *  file. The dialog closes itself once it has been taken. */
-    onReady: (file: File) => void;
+    onReady: (file: File, viewOnce: number | null | undefined) => void;
+    /** Whether this conversation takes a file to be seen once. */
+    canViewOnce?: boolean;
     maxBytes: number;
     maxMib: number;
 }) {
     const t = useTranslations("chat");
     const clip = useClipRecorder({ maxBytes });
     const [sources, setSources] = useState<ClipSources>({ camera: false, microphone: true });
+    /** The view-once timer it is attached with; undefined is sent normally. */
+    const [once, setOnce] = useState<number | null | undefined>(undefined);
+    const timerLabel = useViewOnceTimerLabel();
     /**
      * What this machine has to record with.
      *
@@ -113,6 +122,8 @@ export function ClipDialog({
 
     useEffect(() => {
         if (!open) return;
+        // View once is chosen for each clip, not carried over from the last one.
+        setOnce(undefined);
         let live = true;
         const look = () => {
             void callDevices().then((found) => {
@@ -215,7 +226,7 @@ export function ClipDialog({
                             {/* Which one, where there is more than one to choose
                                 between. A machine with a single camera is not
                                 asked a question it has no answer to. */}
-                            {sources.camera && devices.cameras.length > 1 && (
+                            {sources.camera && worthChoosing(devices.cameras) && (
                                 <label className="flex w-full flex-col gap-1 text-xs">
                                     {t("clip.camera")}
                                     <Select
@@ -275,6 +286,9 @@ export function ClipDialog({
                             kind="video"
                             src={clip.preview}
                             download={clip.preview}
+                            // Room left in the dialog for its title and the
+                            // record and send controls under the clip.
+                            maxVideoHeight="calc(100dvh - 16rem)"
                             className="overflow-hidden rounded-md border border-border bg-black"
                         />
                     )}
@@ -328,13 +342,28 @@ export function ClipDialog({
                             <>
                                 <Button
                                     onClick={() => {
-                                        onReady(clip.file as File);
+                                        onReady(clip.file as File, canViewOnce ? once : undefined);
                                         clip.discard();
                                         onOpenChange(false);
                                     }}
                                 >
                                     {t("clip.attachIt")}
                                 </Button>
+                                {canViewOnce && (
+                                    <ViewOnceMenu seconds={once} onChange={setOnce}>
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            aria-pressed={once !== undefined}
+                                            className={cn(once !== undefined && "text-primary")}
+                                        >
+                                            <Timer className="size-4" />
+                                            {once === undefined
+                                                ? t("viewOnce.label")
+                                                : `${t("viewOnce.label")} - ${timerLabel(once)}`}
+                                        </Button>
+                                    </ViewOnceMenu>
+                                )}
                                 <Button size="sm" variant="secondary" onClick={clip.discard}>
                                     <RotateCcw className="size-4" />
                                     {t("clip.recordAgain")}

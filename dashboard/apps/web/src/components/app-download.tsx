@@ -1,45 +1,107 @@
 /**
- * The offer to download one of Polaris's own apps - the desktop app, and the
- * browser extension.
+ * The offer to download one of Polaris's own apps, as Downloads draws it.
  *
- * Both wait on GitHub (`lib/app-releases.ts`), and neither is what the screen
- * around it is for: the preferences page is about how Polaris is drawn, and the
- * clients page is about an address to paste into an app. So each offer is a
- * component of its own, streamed in behind a Suspense boundary instead of held in
- * front of the page. Everything saying what the app is renders at once, and the
- * only thing missing for as long as the lookup takes is the button itself.
- *
- * Each one is split in two. The half that decides what to draw takes the answer
- * rather than fetching it, so both of its states can be asserted without a network;
- * the half above it does nothing but await.
+ * The lookups wait on GitHub and the Android stores (`lib/app-releases.ts`,
+ * `store-listings`), and nothing on the page waits with them: every component
+ * here hands its lookup to a client list unawaited, so the card - rows, labels,
+ * buttons - is drawn in the first paint and only the version and the links fill
+ * in when the answer lands. The halves that decide what to draw take the answer
+ * rather than fetching it, so every state can be asserted without a network.
  */
 
-import { desktopDownload, extensionDownload } from "@/lib/app-releases";
+import { androidStores } from "@polaris/ui/account-downloads/store-listings";
+import { LiveDeckFile } from "@polaris/ui/account-downloads/deck-card";
 import {
+    ANDROID_TAG_PREFIX,
+    COMPANION_TAG_PREFIX,
+    DESKTOP_TAG_PREFIX,
+    EXTENSION_TAG_PREFIX,
+    STREAMDECK_TAG_PREFIX,
+    TERMINAL_TAG_PREFIX,
+    appLookup,
+    type AppLookup
+} from "@/lib/app-releases";
+import {
+    AndroidFilesOffer,
     DesktopDownloadOffer,
     DesktopFilesOffer,
     ExtensionDownloadOffer,
-    ExtensionFilesOffer
+    ExtensionFilesOffer,
+    LiveAndroidFiles,
+    LiveFiles,
+    TerminalFilesOffer
 } from "@/components/app-download-offers";
 
-export { DesktopDownloadOffer, DesktopFilesOffer, ExtensionDownloadOffer, ExtensionFilesOffer };
+export {
+    AndroidFilesOffer,
+    DesktopDownloadOffer,
+    DesktopFilesOffer,
+    ExtensionDownloadOffer,
+    ExtensionFilesOffer,
+    TerminalFilesOffer
+};
 
-/** The same, once GitHub has answered. Render inside a Suspense boundary. */
-export async function DesktopDownload({ repo }: { repo: string }) {
-    return <DesktopDownloadOffer download={await desktopDownload(repo)} />;
+/** A lookup that cannot fail into the page: a throw reads as "could not ask". */
+function lookup(repo: string, prefix: string): Promise<AppLookup> {
+    return appLookup(repo, prefix).catch(() => ({ download: null, reached: false }));
 }
 
-/** The same, once GitHub has answered. Render inside a Suspense boundary. */
-export async function ExtensionDownload({ repo }: { repo: string }) {
-    return <ExtensionDownloadOffer download={await extensionDownload(repo)} />;
+/**
+ * The files of each app on Downloads. None of these waits: each hands its
+ * lookup, unawaited, to a client list that draws every row and button at once,
+ * fills the version in from what this browser saw last, and swaps in the fresh
+ * answer when it lands (`useLiveAnswer`). The lookups themselves serve the
+ * server's held answer at once and refresh behind it (`lib/app-releases.ts`).
+ */
+export function DesktopFiles({ repo }: { repo: string }) {
+    return <LiveFiles app="desktop" repo={repo} lookup={lookup(repo, DESKTOP_TAG_PREFIX)} />;
 }
 
-/** The same, once GitHub has answered. Render inside a Suspense boundary. */
-export async function DesktopFiles({ repo }: { repo: string }) {
-    return <DesktopFilesOffer download={await desktopDownload(repo)} />;
+/** Polaris Terminal's installers. */
+export function TerminalFiles({ repo }: { repo: string }) {
+    return <LiveFiles app="terminal" repo={repo} lookup={lookup(repo, TERMINAL_TAG_PREFIX)} />;
 }
 
-/** The same, once GitHub has answered. Render inside a Suspense boundary. */
-export async function ExtensionFiles({ repo }: { repo: string }) {
-    return <ExtensionFilesOffer download={await extensionDownload(repo)} />;
+/** The extension's packages. */
+export function ExtensionFiles({ repo }: { repo: string }) {
+    return (
+        <LiveFiles app="extension" repo={repo} lookup={lookup(repo, EXTENSION_TAG_PREFIX)} />
+    );
+}
+
+/** Every way to install it on Android: the APK from GitHub, and the stores. */
+export function AndroidFiles({ repo }: { repo: string }) {
+    return (
+        <LiveAndroidFiles
+            repo={repo}
+            lookup={lookup(repo, ANDROID_TAG_PREFIX)}
+            // Never rejects into the page: a store that cannot be asked is a
+            // store not offered, as it was before.
+            stores={androidStores().catch(() => ({ play: null, fdroid: null }))}
+        />
+    );
+}
+
+/** The Stream Deck plugin's installer. */
+export function StreamDeckRelease({ repo }: { repo: string }) {
+    return (
+        <LiveDeckFile
+            app="streamdeck"
+            repo={repo}
+            lookup={lookup(repo, STREAMDECK_TAG_PREFIX)}
+            suffix=".streamDeckPlugin"
+        />
+    );
+}
+
+/** The Companion module's package. */
+export function CompanionRelease({ repo }: { repo: string }) {
+    return (
+        <LiveDeckFile
+            app="companion"
+            repo={repo}
+            lookup={lookup(repo, COMPANION_TAG_PREFIX)}
+            suffix=".tgz"
+        />
+    );
 }

@@ -14,7 +14,7 @@
  */
 
 /** As much of a shape as the merge cares about. Everything else on it - the
- *  points, the colours, the text - travels along and is never inspected. */
+ *  points, the colors, the text - travels along and is never inspected. */
 export interface SceneElement {
     readonly id: string;
     readonly version?: number;

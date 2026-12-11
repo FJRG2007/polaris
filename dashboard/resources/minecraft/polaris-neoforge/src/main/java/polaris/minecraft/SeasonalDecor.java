@@ -14,14 +14,24 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -30,12 +40,15 @@ import net.minecraft.world.level.block.SnowyDirtBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.ChunkWatchEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import polaris.minecraft.mixin.BlockDisplayInvoker;
 
 /**
  * The season Polaris says it is, drawn on each player's screen and nowhere else.
@@ -49,8 +62,11 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * world: nothing reaches a region file, and a chunk the game loads again shows
  * the world as it is. Pumpkins take the place of a grass block in the ground (the
  * same full block underfoot, so nobody walks into one); cobwebs hang under the
- * leaves of a natural tree, at least three blocks clear of the ground, and a
- * player's game loses one before they can reach it ({@link #websNear}); in winter
+ * leaves of a natural tree, at least three blocks clear of the ground, drawn as a
+ * block display only that player's game has ({@link #show}). A web block slowed
+ * whoever passed through it on their screen while the server, which holds air
+ * there, did not, so it had to vanish before they reached it; a display has
+ * nothing to walk into and stays in sight up close. In winter
  * a thin layer of snow, which nothing collides with, lies on some grass and snow
  * falls around a player standing under the open sky. Only on ground whose every
  * neighbour is natural - a block anybody placed nearby, a path, a fence, keeps
@@ -64,17 +80,20 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * straight after it, and what was sent is sent again now and then - a block
  * that changed since loses it.
  *
- * A decoration a player hits comes down on that first hit, for everybody, and
- * stays down for the rest of the season ({@link BrokenDecor}, kept beside the
- * world): the hit is called off, so the real block under it - the grass under a
- * pumpkin, the leaves under a light - is neither broken nor dropped. Left to the
- * game, the hit broke that real block instead (a hole, and dirt), or nothing at
- * all where the decoration stood in air, and the next time the chunk was
- * decided the decoration stood there again.
+ * A decoration a player breaks comes down for everybody and stays down for the
+ * rest of the season ({@link BrokenDecor}, kept beside the world). Every hit on
+ * one is called off, so the real block under it - the grass under a pumpkin,
+ * the leaves under a light - is neither broken nor dropped. Left to the game,
+ * the hit broke that real block instead (a hole, and dirt), or nothing at all
+ * where the decoration stood in air, and the next time the chunk was decided
+ * the decoration stood there again. A pumpkin takes as long to dig as a real
+ * one and drops itself ({@link #onHit}); anything else comes down on the first
+ * hit. Pick block on one gives the decoration, not the real block under it
+ * ({@link #pick}).
  *
  * Server thread only: the commands and the tick both run there.
  */
-final class SeasonalDecor {
+public final class SeasonalDecor {
     enum Season {
         HALLOWEEN(0x5EA50171L), WINTER(0x5EA50172L);
 
@@ -102,30 +121,35 @@ final class SeasonalDecor {
     private static final int NEW_PER_PASS = 16;
     private static final int PASS_TICKS = 20;
     private static final int RESEND_TICKS = 600;
+    /** How often the decorations knocked down since the last write are written, so a
+     *  player breaking a row of them costs one write instead of one each. */
+    private static final int FLUSH_TICKS = 200;
     private static final int SNOW_TICKS = 5;
     private static final int ASH_TICKS = 40;
     /** Room kept round what an event built. */
     private static final int AVOID_PAD = 16;
     private static final int AVOID_KEPT = 64;
     private static final long MAX_HOLD_SECONDS = 24 * 60 * 60;
-    /** How near a cobweb a player comes before their game loses it, in blocks, and
-     *  how much further each block they moved in the last tick takes that. */
-    private static final double WEB_REACH = 6;
-    private static final double WEB_REACH_PER_SPEED = 12;
     /** Halloween chunks with a pumpkin, and of those, the ones with two, in percent. */
     private static final int PUMPKIN_CHUNKS = 45;
     private static final int TWO_PUMPKIN_CHUNKS = 30;
     /** Where the decorations players knocked down are kept, beside the world. */
     private static final String BROKEN_FILE = "polaris-season-broken.json";
 
-    /** One block a player's game was told is something else, and what it really was. */
-    private record Fake(BlockPos pos, BlockState real, BlockState shown) {}
+    /**
+     * One block a player's game was told is something else, and what it really
+     * was - or, for a cobweb, the display drawn there instead. The display is
+     * never added to the world: it only lends its id and its data to the packets.
+     */
+    private record Fake(BlockPos pos, BlockState real, BlockState shown, Display.BlockDisplay display) {
+        Fake(BlockPos pos, BlockState real, BlockState shown) {
+            this(pos, real, shown, null);
+        }
+    }
 
     private static final class Seen {
         ResourceKey<Level> dimension;
         final Map<Long, List<Fake>> chunks = new HashMap<>();
-        /** Where the player was on the last tick, for how fast they move. */
-        Vec3 last;
     }
 
     private static Season season;
@@ -138,6 +162,15 @@ final class SeasonalDecor {
     private static int ticks;
     private static BrokenDecor broken = new BrokenDecor();
     private static Path brokenFile;
+    /** Knocked down since the list was last written. */
+    private static boolean brokenDirty;
+
+    /** A pumpkin a player is digging: where, the tick they started, and how much of it each tick takes. */
+    private record Dig(BlockPos pos, long since, float perTick) {}
+
+    private static final Map<UUID, Dig> digs = new HashMap<>();
+    /** How much of a block a dig must have taken when the player's game says it is done, as the game's own check. */
+    private static final float DUG = 0.7f;
 
     // ------------------------------------------------------------------ commands
 
@@ -161,6 +194,7 @@ final class SeasonalDecor {
     /** {@code polaris season clear}. */
     static JsonObject clear(MinecraftServer server) {
         if (season != null) revertAll(server);
+        flushBroken();
         season = null;
         told = true;
         SeasonalMobs.revert(server);
@@ -249,10 +283,10 @@ final class SeasonalDecor {
                 return;
             }
             ticks++;
-            if (season == Season.HALLOWEEN) websNear(server);
             if (season == Season.WINTER && ticks % SNOW_TICKS == 0) particles(server, true);
             if (season == Season.HALLOWEEN && ticks % ASH_TICKS == 0) particles(server, false);
             if (ticks % PASS_TICKS == 0) pass(server, ticks % RESEND_TICKS == 0);
+            if (ticks % FLUSH_TICKS == 0) flushBroken();
         } catch (RuntimeException failed) {
             // A tick must never fail over a decoration: put everything back and stop.
             PolarisMod.LOG.error("Polaris seasonal decorations failed and are off until told again", failed);
@@ -267,8 +301,14 @@ final class SeasonalDecor {
     }
 
     @SubscribeEvent
+    public void onServerStopping(ServerStoppingEvent event) {
+        flushBroken();
+    }
+
+    @SubscribeEvent
     public void onLeave(PlayerEvent.PlayerLoggedOutEvent event) {
         seen.remove(event.getEntity().getUUID());
+        digs.remove(event.getEntity().getUUID());
     }
 
     private static void pass(MinecraftServer server, boolean resend) {
@@ -283,9 +323,12 @@ final class SeasonalDecor {
             }
             if (level.dimension() != Level.OVERWORLD) continue;
             ChunkPos at = player.chunkPosition();
-            one.chunks.keySet().removeIf(key -> {
-                ChunkPos pos = new ChunkPos(key);
-                return Math.abs(pos.x - at.x) > FORGET || Math.abs(pos.z - at.z) > FORGET;
+            one.chunks.entrySet().removeIf(chunk -> {
+                ChunkPos pos = new ChunkPos(chunk.getKey());
+                if (Math.abs(pos.x - at.x) <= FORGET && Math.abs(pos.z - at.z) <= FORGET) return false;
+                // Their game let the blocks go with the chunk; a display it keeps until told.
+                for (Fake fake : chunk.getValue()) if (fake.display() != null) restore(player, fake);
+                return true;
             });
             if (resend) resend(player, level, one, at);
             budget -= decorateAround(player, level, one, at, Math.min(budget, NEW_PER_PLAYER));
@@ -331,6 +374,7 @@ final class SeasonalDecor {
             for (List<Fake> fakes : one.chunks.values()) for (Fake fake : fakes) restore(player, fake);
         }
         seen.clear();
+        digs.clear();
     }
 
     /**
@@ -341,14 +385,10 @@ final class SeasonalDecor {
      * snowy grass), which the player is digging and is left to the game.
      */
     static BlockState takeDown(ServerPlayer player, BlockPos pos) {
+        Fake hit = shownAt(player, pos);
+        if (hit == null) return null;
         Seen one = seen.get(player.getUUID());
-        if (one == null || one.dimension != player.serverLevel().dimension()) return null;
-        List<Fake> fakes = one.chunks.get(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4));
-        if (fakes == null) return null;
-        Fake hit = null;
-        for (Fake fake : fakes) if (fake.pos().equals(pos)) hit = fake;
-        if (hit == null || redrawn(hit)) return null;
-        if (broken.add(pos.asLong())) writeBroken();
+        if (broken.add(pos.asLong())) brokenDirty = true;
         BlockPos under = hit.shown().is(Blocks.SNOW) ? pos.below() : null;
         for (ServerPlayer other : player.serverLevel().getServer().getPlayerList().getPlayers()) {
             Seen theirs = seen.get(other.getUUID());
@@ -357,6 +397,17 @@ final class SeasonalDecor {
             if (under != null) drop(other, theirs, under);
         }
         return hit.shown();
+    }
+
+    /** The decoration a player is shown at a block, or null - and null for a real block only drawn differently. */
+    private static Fake shownAt(ServerPlayer player, BlockPos pos) {
+        Seen one = seen.get(player.getUUID());
+        if (one == null || one.dimension != player.serverLevel().dimension()) return null;
+        List<Fake> fakes = one.chunks.get(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4));
+        if (fakes == null) return null;
+        Fake hit = null;
+        for (Fake fake : fakes) if (fake.pos().equals(pos)) hit = fake;
+        return hit == null || redrawn(hit) ? null : hit;
     }
 
     /** A real block only drawn in another state of itself, as grass drawn snowy. */
@@ -377,18 +428,61 @@ final class SeasonalDecor {
     }
 
     /**
-     * The first hit on a decoration takes it down and is called off, so the real
-     * block under it stays as it is and drops nothing. Before the game's own
-     * checks: a decoration standing in air never reaches them at all.
+     * Every hit on a decoration is called off, so the real block under it stays
+     * as it is and drops nothing. Before the game's own checks: a decoration
+     * standing in air never reaches them at all.
+     *
+     * A pumpkin is dug like a real one: the player's game digs what it is shown
+     * and says when it is done, and it comes down then - dropping itself, and
+     * only once as much time has gone as the game would have taken
+     * ({@link #DUG}, from the tool, enchantments and effects in hand). One dug
+     * in a single hit, or hit by a player in creative, comes down on that hit.
+     * Anything else comes down on the first hit, as before: nobody digs a web
+     * or a light out of leaves they cannot reach.
      */
     @SubscribeEvent
     public void onHit(PlayerInteractEvent.LeftClickBlock event) {
-        if (season == null || event.getAction() != PlayerInteractEvent.LeftClickBlock.Action.START) return;
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        BlockState shown = takeDown(player, event.getPos());
-        if (shown == null) return;
+        if (season == null || !(event.getEntity() instanceof ServerPlayer player)) return;
+        PlayerInteractEvent.LeftClickBlock.Action action = event.getAction();
+        if (action == PlayerInteractEvent.LeftClickBlock.Action.CLIENT_HOLD) return;
+        BlockPos pos = event.getPos();
+        Fake hit = shownAt(player, pos);
+        if (hit == null) return;
         event.setCanceled(true);
-        if (pumpkin(shown)) SeasonalHalloween.trap(player, player.serverLevel(), event.getPos());
+        BlockState shown = hit.shown();
+        if (!pumpkin(shown) || player.isCreative()) {
+            if (action == PlayerInteractEvent.LeftClickBlock.Action.START) knockDown(player, pos, shown, !player.isCreative());
+            return;
+        }
+        long now = player.serverLevel().getGameTime();
+        switch (action) {
+            case START -> {
+                float perTick = shown.getDestroyProgress(player, player.serverLevel(), pos);
+                if (perTick >= 1) knockDown(player, pos, shown, true);
+                else digs.put(player.getUUID(), new Dig(pos, now, perTick));
+            }
+            case STOP -> {
+                Dig dig = digs.remove(player.getUUID());
+                if (dig != null && dig.pos().equals(pos) && (now - dig.since() + 1) * dig.perTick() >= DUG) {
+                    knockDown(player, pos, shown, true);
+                } else {
+                    // Too soon: their game took it out already, so it is shown again.
+                    show(player, hit);
+                }
+            }
+            case ABORT -> {
+                Dig dig = digs.get(player.getUUID());
+                if (dig != null && dig.pos().equals(pos)) digs.remove(player.getUUID());
+            }
+            default -> {}
+        }
+    }
+
+    /** Down for everybody; a pumpkin dug out drops itself, and may be a trap. */
+    private static void knockDown(ServerPlayer player, BlockPos pos, BlockState shown, boolean dug) {
+        if (takeDown(player, pos) == null || !pumpkin(shown)) return;
+        if (dug) Block.popResourceFromFace(player.serverLevel(), pos, Direction.UP, new ItemStack(shown.getBlock()));
+        SeasonalHalloween.trap(player, player.serverLevel(), pos);
     }
 
     /** A chunk sent to a player's game again wiped what it was shown there: show it again, after it. */
@@ -431,7 +525,12 @@ final class SeasonalDecor {
         if (broken.keepFor(next.name().toLowerCase(Locale.ROOT), System.currentTimeMillis())) writeBroken();
     }
 
+    private static void flushBroken() {
+        if (brokenDirty) writeBroken();
+    }
+
     private static void writeBroken() {
+        brokenDirty = false;
         if (brokenFile == null) return;
         try {
             broken.write(brokenFile);
@@ -449,50 +548,88 @@ final class SeasonalDecor {
         return state.is(Blocks.PUMPKIN) || state.is(Blocks.CARVED_PUMPKIN) || state.is(Blocks.JACK_O_LANTERN);
     }
 
+    /**
+     * Draw a decoration on one player's screen: a block update, or for a cobweb
+     * its display. A display their game already has is replaced by the same one,
+     * so this is safe to send again.
+     */
     private static void show(ServerPlayer player, Fake fake) {
-        player.connection.send(new ClientboundBlockUpdatePacket(fake.pos(), fake.shown()));
+        Display.BlockDisplay display = fake.display();
+        if (display == null) {
+            player.connection.send(new ClientboundBlockUpdatePacket(fake.pos(), fake.shown()));
+            return;
+        }
+        player.connection.send(new ClientboundAddEntityPacket(display, 0, fake.pos()));
+        List<SynchedEntityData.DataValue<?>> data = display.getEntityData().getNonDefaultValues();
+        if (data != null) player.connection.send(new ClientboundSetEntityDataPacket(display.getId(), data));
     }
 
-    /** The block as it really is now, which is what the player's game shows after. */
+    /** The block as it really is now, which is what the player's game shows after; a display is taken away. */
     private static void restore(ServerPlayer player, Fake fake) {
-        player.connection.send(new ClientboundBlockUpdatePacket(player.serverLevel(), fake.pos()));
+        if (fake.display() != null) player.connection.send(new ClientboundRemoveEntitiesPacket(fake.display().getId()));
+        else player.connection.send(new ClientboundBlockUpdatePacket(player.serverLevel(), fake.pos()));
+    }
+
+    /** A cobweb as a block display: nothing collides with it, so nobody is slowed by a web the server does not have. */
+    private static Display.BlockDisplay webDisplay(ServerLevel level) {
+        Display.BlockDisplay display = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
+        ((BlockDisplayInvoker) display).polaris$setBlockState(Blocks.COBWEB.defaultBlockState());
+        return display;
     }
 
     /**
-     * Take a cobweb down for a player about to reach it, on every tick. A web
-     * slows whoever is in it, and their game would move them as slowed while the
-     * server, which holds air there, would not. The faster they go the earlier it
-     * goes; it stays down until the chunk is decided again.
+     * Pick block (middle click), from the packet's handler on the server thread:
+     * true when the player picked a decoration and it is answered here. The world
+     * holds the grass under a pumpkin, so left to the game the pick gave that. A
+     * cobweb is a display their game looks through, so its pick names the block
+     * behind it; a web on the line of sight nearer than that block is what they
+     * meant. Handed out as the game hands out a pick: selected where it already
+     * is in the inventory, and in creative put in the hotbar when it is not.
      */
-    private static void websNear(MinecraftServer server) {
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            Seen one = seen.get(player.getUUID());
-            if (one == null || one.dimension != player.serverLevel().dimension()) continue;
-            Vec3 center = player.getBoundingBox().getCenter();
-            double speed = one.last == null ? 0 : center.distanceTo(one.last);
-            one.last = center;
-            double reach = WEB_REACH + speed * WEB_REACH_PER_SPEED;
-            double reachSq = reach * reach;
-            ChunkPos at = player.chunkPosition();
-            int span = 1 + (int) Math.ceil(reach / 16);
-            for (int dx = -span; dx <= span; dx++) {
-                for (int dz = -span; dz <= span; dz++) {
-                    long key = ChunkPos.asLong(at.x + dx, at.z + dz);
-                    List<Fake> fakes = one.chunks.get(key);
-                    if (fakes == null || fakes.isEmpty()) continue;
-                    List<Fake> kept = null;
-                    for (int i = 0; i < fakes.size(); i++) {
-                        Fake fake = fakes.get(i);
-                        boolean near = fake.shown().is(Blocks.COBWEB)
-                                && center.distanceToSqr(Vec3.atCenterOf(fake.pos())) <= reachSq;
-                        if (near && kept == null) kept = new ArrayList<>(fakes.subList(0, i));
-                        if (near) restore(player, fake);
-                        else if (kept != null) kept.add(fake);
+    public static boolean pick(ServerPlayer player, BlockPos pos) {
+        if (season == null) return false;
+        Fake hit = shownAt(player, pos);
+        if (hit == null) hit = webInSight(player, pos);
+        if (hit == null || !player.canInteractWithBlock(hit.pos(), 1.0)) return false;
+        ItemStack item = new ItemStack(hit.shown().getBlock());
+        if (item.isEmpty() || !item.isItemEnabled(player.level().enabledFeatures())) return true;
+        Inventory inventory = player.getInventory();
+        int slot = inventory.findSlotMatchingItem(item);
+        if (slot != -1) {
+            if (Inventory.isHotbarSlot(slot)) inventory.selected = slot;
+            else inventory.pickSlot(slot);
+        } else if (player.hasInfiniteMaterials()) {
+            inventory.addAndPickItem(item);
+        }
+        player.connection.send(new ClientboundSetHeldSlotPacket(inventory.selected));
+        player.inventoryMenu.broadcastChanges();
+        return true;
+    }
+
+    /** The nearest cobweb a player is shown on their line of sight, before the block their game picked, or null. */
+    private static Fake webInSight(ServerPlayer player, BlockPos picked) {
+        Seen one = seen.get(player.getUUID());
+        if (one == null || one.dimension != player.serverLevel().dimension()) return null;
+        Vec3 eye = player.getEyePosition();
+        Vec3 end = eye.add(player.getViewVector(1).scale(player.blockInteractionRange() + 1));
+        double nearest = new AABB(picked).clip(eye, end).map(eye::distanceToSqr).orElse(Double.MAX_VALUE);
+        ChunkPos at = player.chunkPosition();
+        Fake web = null;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                List<Fake> fakes = one.chunks.get(ChunkPos.asLong(at.x + dx, at.z + dz));
+                if (fakes == null) continue;
+                for (Fake fake : fakes) {
+                    if (fake.display() == null) continue;
+                    double distance = new AABB(fake.pos()).clip(eye, end).map(eye::distanceToSqr).orElse(Double.MAX_VALUE);
+                    if (distance < nearest) {
+                        nearest = distance;
+                        web = fake;
                     }
-                    if (kept != null) one.chunks.put(key, kept);
                 }
             }
         }
+        return web;
     }
 
     private static void particles(MinecraftServer server, boolean snow) {
@@ -542,7 +679,7 @@ final class SeasonalDecor {
                 for (int tries = 0; tries < 6 && webs > 0; tries++) {
                     BlockPos web = webUnder(level, baseX + random.nextInt(16), baseZ + random.nextInt(16));
                     if (web == null) continue;
-                    fakes.add(new Fake(web, level.getBlockState(web), Blocks.COBWEB.defaultBlockState()));
+                    fakes.add(new Fake(web, level.getBlockState(web), Blocks.COBWEB.defaultBlockState(), webDisplay(level)));
                     webs--;
                 }
             }

@@ -78,6 +78,18 @@ vi.mock("@/lib/rich-text/mention-service", () => ({
     like: (term: string) => ({ contains: term })
 }));
 
+const endPendingRequests = vi.fn(async (_userId: string, _otherId: string) => undefined);
+
+vi.mock("@/lib/friends-service", () => ({
+    friendIds: async () => new Set<string>(),
+    endPendingRequests
+}));
+
+// No discovery policy stored: the defaults, whole username only.
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: async () => null,
+    setSetting: async () => {}
+}));
 vi.mock("@/lib/privacy-service", () => ({
     discoverableBy: async (_viewer: { id: string }, userIds: readonly string[]) => new Set(userIds)
 }));
@@ -93,16 +105,14 @@ vi.mock("@polaris/db", () => ({
                 accounts.find((person) => person.id === where.id) ?? null,
             findMany: async ({ where }: { where: Record<string, unknown> }) => {
                 const not = (where.id as { not?: string } | undefined)?.not;
-                const term = (
-                    (where.OR as { name?: { contains: string } }[] | undefined)?.[0]?.name
-                        ?.contains ?? ""
-                ).toLowerCase();
+                // Nobody here is a friend, so the search can only match a whole
+                // username - see `matchingPeople`.
+                const handle = (where.OR as { username?: unknown }[] | undefined)?.find(
+                    (clause) => typeof clause.username === "string"
+                )?.username;
                 return accounts.filter((person) => {
                     if (person.id === not) return false;
-                    if (!term) return true;
-                    return [person.name, person.email, person.username].some((field) =>
-                        field.toLowerCase().includes(term)
-                    );
+                    return handle === undefined || person.username === handle;
                 });
             }
         },
@@ -173,6 +183,13 @@ describe("setting one", () => {
         await blocking.block("ada", "grace");
         await blocking.block("ada", "grace");
         expect(blocks).toHaveLength(1);
+    });
+
+    it("holds even when the request between them could not be tidied", async () => {
+        endPendingRequests.mockRejectedValueOnce(new Error("database went away"));
+        vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+        await expect(blocking.block("ada", "grace")).resolves.toBeUndefined();
+        expect(await blocking.blockedBy("ada", ["grace"])).toEqual(new Set(["grace"]));
     });
 
     it("refuses to block yourself", async () => {

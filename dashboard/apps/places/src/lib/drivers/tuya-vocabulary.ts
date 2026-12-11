@@ -11,7 +11,7 @@
  *
  * Two things about their model are dealt with here and nowhere else. Their
  * taxonomy is a two-letter category per device, so what a screen may offer is
- * decided by translating that into a kind - and anything not recognised is left
+ * decided by translating that into a kind - and anything not recognized is left
  * out rather than listed with controls that would do nothing. And a switch is not
  * a device but a data point on one: a four-gang wall switch is one device with
  * four switches on it, so it arrives here as four, each addressed by the device
@@ -32,19 +32,22 @@ import type {
     ClimateUnit,
     DeviceAction
 } from "../device-kinds";
+import * as kinds from "../device-kinds";
+import type { TuyaReach } from "./tuya-local";
 import { TuyaError } from "../integrations/tuya-api";
 import { DriverError, type DeviceSnapshot } from "./contract";
 
 /**
  * Their categories, as kinds.
  *
- * The ones whose whole behavior is on and off, and air conditioners (`kt`),
- * which have controls of their own. A thermostat and a curtain motor are real
+ * The ones whose whole behavior is on and off, and air conditioners (`kt`)
+ * and dehumidifiers (`cs`), which have controls of their own. A thermostat and a curtain motor are real
  * devices on the same account and are deliberately left out: listing one with an
  * "On" would be a button that does something other than what it says.
  */
 const CATEGORY_KINDS: Readonly<Record<string, DeviceSnapshot["kind"]>> = {
     kt: "climate",
+    cs: "dehumidifier",
     kg: "switch",
     tdq: "switch",
     tgkg: "switch",
@@ -135,18 +138,31 @@ function climateSnapshot(
 
 /** Every row a set of Tuya devices becomes: one per switch on each device Places
  *  can honestly operate, one per air conditioner, and nothing for the rest. An
- *  air conditioner is read with its specification, where it was fetched. */
+ *  air conditioner is read with its specification, where it was fetched. Each
+ *  row says how its device was reached, where `reach` knows. */
 export function tuyaSnapshots(
     devices: readonly TuyaDeviceShape[],
-    specs: ReadonlyMap<string, TuyaSpec | null> = new Map()
+    specs: ReadonlyMap<string, TuyaSpec | null> = new Map(),
+    reach: ReadonlyMap<string, TuyaReach> = new Map()
 ): DeviceSnapshot[] {
     const snapshots: DeviceSnapshot[] = [];
     for (const device of devices) {
         const kind = CATEGORY_KINDS[device.category];
         if (!kind) continue;
         const byCode = new Map(device.status.map((point) => [point.code, point.value]));
+        const reached = tuyaReachWord(reach.get(device.id));
+        if (kind === "dehumidifier") {
+            snapshots.push({
+                ...dehumidifierSnapshot(device, byCode, specs.get(device.id) ?? null),
+                reach: reached
+            });
+            continue;
+        }
         if (kind === "climate") {
-            snapshots.push(climateSnapshot(device, byCode, specs.get(device.id) ?? null));
+            snapshots.push({
+                ...climateSnapshot(device, byCode, specs.get(device.id) ?? null),
+                reach: reached
+            });
             continue;
         }
         const codes = switchCodes([...byCode.keys()]);
@@ -168,12 +184,139 @@ export function tuyaSnapshots(
                 state: device.online ? (on ? "on" : "off") : "unknown",
                 doorState: "none",
                 batteryPercent: battery,
-                batteryCritical: battery !== null && battery <= 15,
-                online: device.online
+                batteryCritical: false,
+                online: device.online,
+                switchSettings: kinds.isSwitchSettingsKind(kind)
+                    ? tuyaSwitchSettings(byCode, code)
+                    : null,
+                reach: reached
             });
         }
     }
     return snapshots;
+}
+
+/** How a device was read, as the word a row stores. */
+export function tuyaReachWord(reach: TuyaReach | undefined): kinds.DeviceReach | null {
+    if (!reach) return null;
+    if (reach.route === "local") return "local";
+    if (reach.reason === "key") return "cloud-key";
+    if (reach.reason === "no-key") return "cloud-only";
+    return "cloud";
+}
+
+// --- a switch's settings beside on and off ---------------------------------------
+
+/**
+ * Tuya's standard points for a wall switch or a socket (categories `kg`, `cz`,
+ * `pc`): `relay_status` (what it does when power comes back), `light_mode` (its
+ * status light: `none`, `relay`, `pos`) or `switch_backlight` (a backlight, on
+ * or off), `child_lock`, and a timer per gang, `countdown_<n>` beside
+ * `switch_<n>`, in seconds. `relay_status` comes in three spellings depending
+ * on the firmware, each read and written back in the spelling the device uses.
+ */
+const POWER_ON_SPELLINGS: readonly Readonly<Record<kinds.PowerOnState, string>>[] = [
+    { off: "power_off", on: "power_on", last: "last" },
+    { off: "off", on: "on", last: "memory" },
+    { off: "0", on: "1", last: "2" }
+];
+
+const LIGHT_MODES: Readonly<Record<string, kinds.IndicatorMode>> = {
+    none: "off",
+    relay: "status",
+    pos: "position"
+};
+
+function powerOnOf(raw: unknown): kinds.PowerOnState | null {
+    if (typeof raw !== "string" && typeof raw !== "number") return null;
+    for (const spelling of POWER_ON_SPELLINGS) {
+        for (const [state, word] of Object.entries(spelling) as [kinds.PowerOnState, string][]) {
+            if (word === String(raw)) return state;
+        }
+    }
+    return null;
+}
+
+/** The timer beside a gang: `countdown_2` for `switch_2`, `countdown` (or
+ *  `countdown_1`) for a lone `switch`. */
+function countdownCodes(code: string): string[] {
+    const gang = /^switch_(\d+)$/.exec(code)?.[1];
+    if (gang) return [`countdown_${gang}`];
+    return code === "switch" ? ["countdown", "countdown_1"] : [];
+}
+
+/** One gang's settings, from its device's points: only what it reports. */
+export function tuyaSwitchSettings(
+    byCode: ReadonlyMap<string, unknown>,
+    code: string
+): kinds.SwitchSettings | null {
+    let indicator: kinds.IndicatorMode | null = null;
+    let indicators: kinds.IndicatorMode[] = [];
+    if (byCode.has("light_mode")) {
+        indicators = ["off", "status", "position"];
+        indicator = LIGHT_MODES[String(byCode.get("light_mode"))] ?? null;
+    } else if (typeof byCode.get("switch_backlight") === "boolean") {
+        indicators = ["off", "on"];
+        indicator = byCode.get("switch_backlight") ? "on" : "off";
+    }
+    const lock = byCode.get("child_lock");
+    const timer = countdownCodes(code).find((candidate) => byCode.has(candidate));
+    const seconds = timer ? numberOf(byCode.get(timer)) : null;
+    return kinds.switchSettingsView({
+        powerOn: byCode.has("relay_status") ? powerOnOf(byCode.get("relay_status")) : null,
+        indicator,
+        indicators,
+        childLock: typeof lock === "boolean" ? lock : null,
+        countdown: seconds === null ? null : Math.max(0, Math.round(seconds))
+    });
+}
+
+/**
+ * What to send for one setting on one gang, in the device's own codes and
+ * spelling. `status` is what the device last reported, which is how the
+ * spelling and the indicator point are chosen; with nothing reported, its
+ * specification where it can be read, and Tuya's standard spelling after that.
+ */
+export function tuyaSwitchCommands(
+    code: string,
+    command: kinds.SwitchCommand,
+    status: ReadonlyMap<string, unknown>,
+    spec: TuyaSpec | null
+): { code: string; value: unknown }[] {
+    const fn = (point: string) => spec?.functions.find((entry) => entry.code === point);
+    const offered = (point: string) => status.has(point) || !!fn(point);
+    const refused = () => new HomeError("That setting is not one this device has");
+    switch (command.setting) {
+        case "power-on": {
+            const current = String(status.get("relay_status"));
+            const range = enumOf(fn("relay_status"));
+            const spelling =
+                POWER_ON_SPELLINGS.find((words) => Object.values(words).includes(current)) ??
+                POWER_ON_SPELLINGS.find((words) =>
+                    Object.values(words).some((word) => range.includes(word))
+                ) ??
+                POWER_ON_SPELLINGS[0]!;
+            return [{ code: "relay_status", value: spelling[command.value] }];
+        }
+        case "indicator": {
+            const backlight = !offered("light_mode") && offered("switch_backlight");
+            if (backlight || command.value === "on") {
+                if (command.value !== "on" && command.value !== "off") throw refused();
+                return [{ code: "switch_backlight", value: command.value === "on" }];
+            }
+            const word = Object.entries(LIGHT_MODES).find(([, mode]) => mode === command.value);
+            if (!word) throw refused();
+            return [{ code: "light_mode", value: word[0] }];
+        }
+        case "child-lock":
+            return [{ code: "child_lock", value: command.on }];
+        case "countdown": {
+            const codes = countdownCodes(code);
+            const timer = codes.find(offered) ?? codes[0];
+            if (!timer) throw refused();
+            return [{ code: timer, value: command.seconds }];
+        }
+    }
 }
 
 /** What to send for one press on one row: the device, and its data point set to
@@ -283,10 +426,16 @@ export async function tuyaSpecFor(
     return parsed.data;
 }
 
-/** Whether a device is read as an air conditioner, and so needs its
- *  specification to be understood. */
+/** Whether Places draws devices of this category at all. */
+export function tuyaDraws(device: Pick<TuyaDeviceShape, "category">): boolean {
+    return CATEGORY_KINDS[device.category] !== undefined;
+}
+
+/** Whether a device is read as an air conditioner or a dehumidifier, and so
+ *  needs its specification to be understood. */
 export function needsSpec(device: Pick<TuyaDeviceShape, "category">): boolean {
-    return CATEGORY_KINDS[device.category] === "climate";
+    const kind = CATEGORY_KINDS[device.category];
+    return kind === "climate" || kind === "dehumidifier";
 }
 
 /** The temperature point a unit is set by: Celsius where it has it. */
@@ -385,6 +534,131 @@ export function tuyaClimateCommands(
     }
 }
 
+// --- dehumidifiers (category cs) --------------------------------------------------
+
+/*
+ * Tuya's standard instruction set for a dehumidifier (category `cs`): `switch`,
+ * `dehumidify_set_value` for the humidity to dry to, `mode` and
+ * `fan_speed_enum` as enums each product fills in, `humidity_indoor` for the
+ * reading, and `fault`, a bitmap whose `tankfull` bit is the full-tank warning
+ * (Home Assistant's Tuya integration reads the same bit for `cs`). A mode or
+ * speed is taken only where its word is already one of ours, since what the
+ * others mean differs product to product.
+ */
+
+const pointOf = (spec: TuyaSpec, code: string) =>
+    spec.functions.find((point) => point.code === code) ??
+    spec.status.find((point) => point.code === code);
+
+function ourWord<T extends string>(words: readonly T[], word: unknown): T | null {
+    return typeof word === "string" && (words as readonly string[]).includes(word)
+        ? (word as T)
+        : null;
+}
+
+const bitmapSchema = z.object({ label: z.array(z.string()).max(32) });
+
+/** Whether the bitmap `fault` has its `tankfull` bit set, or undefined where
+ *  the unit does not say which bit that is. */
+function tankFullOf(status: ReadonlyMap<string, unknown>, spec: TuyaSpec): boolean | undefined {
+    const labels = bitmapSchema.safeParse(valuesOf(pointOf(spec, "fault")));
+    const bit = labels.success ? labels.data.label.indexOf("tankfull") : -1;
+    const value = numberOf(status.get("fault"));
+    if (bit < 0 || value === null) return undefined;
+    return Math.floor(value / 2 ** bit) % 2 === 1;
+}
+
+/** One dehumidifier's data points and specification, as Places' `air` settings. */
+export function tuyaDehumidifier(
+    status: ReadonlyMap<string, unknown>,
+    spec: TuyaSpec | null
+): kinds.AirSettings | null {
+    if (!spec) return null;
+    const range = integerOf(pointOf(spec, "dehumidify_set_value"));
+    const factor = 10 ** (range?.scale ?? 0);
+    const reading = numberOf(status.get("humidity_indoor"));
+    const readingScale = integerOf(pointOf(spec, "humidity_indoor"))?.scale ?? 0;
+    const target = numberOf(status.get("dehumidify_set_value"));
+    const modes = enumOf(pointOf(spec, "mode")).flatMap((word) => {
+        const ours = ourWord(kinds.AIR_MODES, word);
+        return ours ? [ours] : [];
+    });
+    const speeds = enumOf(pointOf(spec, "fan_speed_enum")).flatMap((word) => {
+        const ours = ourWord(kinds.AIR_SPEEDS, word);
+        return ours ? [ours] : [];
+    });
+    return kinds.airSettings({
+        mode: ourWord(modes, status.get("mode")),
+        modes: [...new Set(modes)],
+        speed: ourWord(speeds, status.get("fan_speed_enum")),
+        speeds: [...new Set(speeds)],
+        humidity:
+            range && range.min < range.max
+                ? {
+                      target: target === null ? null : target / factor,
+                      min: range.min / factor,
+                      max: range.max / factor,
+                      step: range.step / factor
+                  }
+                : null,
+        options: {},
+        readings: reading === null ? {} : { humidity: reading / 10 ** readingScale },
+        filters: [],
+        tankFull: tankFullOf(status, spec)
+    });
+}
+
+function dehumidifierSnapshot(
+    device: TuyaDeviceShape,
+    byCode: ReadonlyMap<string, unknown>,
+    spec: TuyaSpec | null
+): DeviceSnapshot {
+    return {
+        externalId: device.id,
+        kind: "dehumidifier",
+        name: device.name.trim() || "Tuya device",
+        model: (device.product_name ?? "").trim() || (device.model ?? "").trim() || null,
+        firmware: null,
+        state: device.online ? (byCode.get("switch") === true ? "on" : "off") : "unknown",
+        doorState: "none",
+        batteryPercent: null,
+        batteryCritical: false,
+        online: device.online,
+        air: tuyaDehumidifier(byCode, spec)
+    };
+}
+
+/** What to send for one setting on one dehumidifier, in its own codes and scale. */
+export function tuyaDehumidifierCommands(
+    action: DeviceAction,
+    command: kinds.AirCommand | undefined,
+    spec: TuyaSpec | null
+): { code: string; value: unknown }[] {
+    if (action === "turn-on" || action === "turn-off")
+        return [{ code: "switch", value: action === "turn-on" }];
+    if (!command || command.action !== action) throw new HomeError("Say what to set it to");
+    if (!spec) throw new HomeError("That device has not said what it can be set to yet");
+    switch (command.action) {
+        case "set-mode":
+            if (!enumOf(pointOf(spec, "mode")).includes(command.mode))
+                throw new HomeError("That mode is not one this device has");
+            return [{ code: "mode", value: command.mode }];
+        case "set-fan":
+            if (!enumOf(pointOf(spec, "fan_speed_enum")).includes(command.speed))
+                throw new HomeError("That fan speed is not one this device has");
+            return [{ code: "fan_speed_enum", value: command.speed }];
+        case "set-humidity": {
+            const range = integerOf(pointOf(spec, "dehumidify_set_value"));
+            const value = range ? Math.round(command.target * 10 ** range.scale) : null;
+            if (!range || value === null || value < range.min || value > range.max)
+                throw new HomeError("That humidity is not one this device accepts");
+            return [{ code: "dehumidify_set_value", value }];
+        }
+        default:
+            throw new HomeError("That setting is not one this device has");
+    }
+}
+
 /** The specifications of the air conditioners among these devices. One that
  *  cannot be read leaves that unit drawn without its settings rather than the
  *  whole account unread. */
@@ -400,18 +674,40 @@ export async function tuyaSpecsFor(
     return found;
 }
 
-/** What to send for one press on one row, of any kind Places draws. */
+/** What to send for one press on one row, of any kind Places draws. `status`
+ *  is what a device last reported, where it is known, for a switch's settings. */
 export async function tuyaActionFor(
     device: { readonly externalId: string; readonly kind: string },
     action: DeviceAction,
-    command: ClimateCommand | undefined,
-    fetch: (deviceId: string) => Promise<unknown>
+    command: kinds.DeviceCommand | undefined,
+    fetch: (deviceId: string) => Promise<unknown>,
+    status: (deviceId: string) => TuyaDeviceShape["status"] | null = () => null
 ): Promise<{ deviceId: string; commands: { code: string; value: unknown }[] }> {
+    if (action === "set-option" && kinds.isSwitchSettingsKind(device.kind)) {
+        const parsed = kinds.switchCommandSchema.safeParse(command);
+        if (!parsed.success) throw new HomeError("Say what to set it to");
+        const { deviceId, code } = splitAddress(device.externalId);
+        const reported = new Map(
+            (status(deviceId) ?? []).map((point) => [point.code, point.value] as const)
+        );
+        // The specification is only asked for when nothing was reported to go
+        // by, and a cloud that cannot be reached leaves the standard spelling.
+        const spec =
+            reported.size > 0 ? null : await tuyaSpecFor(deviceId, fetch).catch(() => null);
+        return { deviceId, commands: tuyaSwitchCommands(code, parsed.data, reported, spec) };
+    }
+    if (device.kind === "dehumidifier") {
+        const spec = await tuyaSpecFor(device.externalId, fetch);
+        return {
+            deviceId: device.externalId,
+            commands: tuyaDehumidifierCommands(action, kinds.airCommandOf(command), spec)
+        };
+    }
     if (device.kind !== "climate") return tuyaCommandFor(device.externalId, action);
     const spec = await tuyaSpecFor(device.externalId, fetch);
     return {
         deviceId: device.externalId,
-        commands: tuyaClimateCommands(action, command, spec)
+        commands: tuyaClimateCommands(action, kinds.climateCommandOf(command), spec)
     };
 }
 
@@ -425,8 +721,8 @@ export async function tuyaSpeaking<T>(run: () => Promise<T>): Promise<T> {
         if (caught instanceof TuyaError) {
             throw new DriverError(
                 caught.message,
-                caught.kind === "unauthorized"
-                    ? "unauthorized"
+                caught.kind === "unauthorized" || caught.kind === "lapsed"
+                    ? caught.kind
                     : caught.kind === "unreachable"
                       ? "unreachable"
                       : "refused"

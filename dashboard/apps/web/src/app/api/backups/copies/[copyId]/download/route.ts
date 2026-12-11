@@ -32,7 +32,7 @@ export async function GET(
     }
 
     // The handle stays open for as long as the body is being read, and is closed
-    // when the stream ends either way - a cancelled download must not leave an
+    // when the stream ends either way - a canceled download must not leave an
     // SFTP session or an SMB share held open.
     const body = opened.stream.pipeThrough(
         new TransformStream({

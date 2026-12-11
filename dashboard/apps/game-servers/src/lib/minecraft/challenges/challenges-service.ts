@@ -45,7 +45,7 @@ import { randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { readSchedule } from "../schedule";
 import { parseProperties } from "../parse";
-import type * as plan from "../events/plan";
+import * as plan from "../events/plan";
 import * as settingsModule from "./settings";
 import * as replies from "../events/replies";
 import { heldNames, readEventState } from "../events/state";
@@ -1560,21 +1560,26 @@ function creditMeasure(
             return look(cells.length, { cells });
         }
         case "together": {
-            const me = seen;
-            const active = (one: plan.Seen) =>
-                one.movedAt !== null &&
-                sweep.now - one.movedAt <= sweep.settings.antiExploit.afkMinutes * 60_000;
-            const near = [...sweep.seen.values()].some(
-                (other) =>
-                    other.name !== me.name &&
-                    active(other) &&
-                    (other.dimension ?? "") === (me.dimension ?? "") &&
-                    Math.hypot(other.x - me.x, other.z - me.z) <= 64
+            // Both playing by the events' own rule: moved lately, in survival or
+            // adventure. Somebody flying by in creative or spectator is next to
+            // nobody, and nobody is next to them.
+            const me = seen.name.toLowerCase();
+            const playing = plan.activePlayers(
+                sweep.seen,
+                sweep.settings.antiExploit.afkMinutes,
+                sweep.now
             );
+            const self = playing.find((one) => one.name.toLowerCase() === me);
+            const near =
+                self !== undefined &&
+                playing.some(
+                    (other) =>
+                        other.name.toLowerCase() !== me &&
+                        (other.dimension ?? "") === (self.dimension ?? "") &&
+                        Math.hypot(other.x - self.x, other.z - self.z) <= 64
+                );
             const minutes =
-                active(me) && near && instance.readAt !== null
-                    ? Math.min(seconds, (READ_MS * 2) / 1000) / 60
-                    : 0;
+                near && instance.readAt !== null ? Math.min(seconds, (READ_MS * 2) / 1000) / 60 : 0;
             return look(instance.raw + minutes);
         }
         case "community-share": {
@@ -1927,7 +1932,8 @@ async function owe(
                     player: name,
                     reward: chunk,
                     event: language === "es" ? "Retos" : "Challenges",
-                    createdAt: now
+                    createdAt: now,
+                    trophy: null
                 }))
             ],
             now
@@ -2526,16 +2532,18 @@ export async function challengesView(installedAppId: string): Promise<Challenges
         await firstDayOf(settings, row.ownerId, state, clock, now),
         settings.season.weeks
     );
-    const rows = await prisma.minecraftChallengePlayer
-        .findMany({
-            where: { installedAppId },
-            select: { player: true, playerName: true, data: true },
-            orderBy: { updatedAt: "desc" },
-            take: 200
-        })
-        .catch(() => []);
+    const [rows, links] = await Promise.all([
+        prisma.minecraftChallengePlayer
+            .findMany({
+                where: { installedAppId },
+                select: { player: true, playerName: true, data: true },
+                orderBy: { updatedAt: "desc" },
+                take: 200
+            })
+            .catch(() => []),
+        linksOf(installedAppId)
+    ]);
     const records = rows.map((one) => stored.readPlayer(one.data, one.playerName, now));
-    const links = await linksOf(installedAppId);
     // One query per scope (this server's, and a shared season's), not one per player.
     const holders = new Map(
         records.map((record) => [
@@ -2547,13 +2555,18 @@ export async function challengesView(installedAppId: string): Promise<Challenges
     for (const holder of holders.values())
         byScope.set(holder.scope, (byScope.get(holder.scope) ?? new Set()).add(holder.holder));
     const found = new Map<string, string>();
-    for (const [scope, wanted] of byScope) {
-        const rows = await prisma.minecraftChallengeLedger
-            .findMany({
-                where: { scope, holder: { in: [...wanted] } },
-                select: { holder: true, data: true }
-            })
-            .catch(() => []);
+    const perScope = await Promise.all(
+        [...byScope].map(async ([scope, wanted]) => ({
+            scope,
+            rows: await prisma.minecraftChallengeLedger
+                .findMany({
+                    where: { scope, holder: { in: [...wanted] } },
+                    select: { holder: true, data: true }
+                })
+                .catch(() => [])
+        }))
+    );
+    for (const { scope, rows } of perScope) {
         for (const one of rows)
             found.set(
                 `${scope}

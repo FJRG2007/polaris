@@ -52,6 +52,8 @@ import {
 } from "lucide-react";
 import * as geometry from "./canvas-geometry";
 import { dbTone, StatusPill } from "./status-pill";
+import { useProjectCan } from "./access-context";
+import { offeredServiceTypes } from "./service-type-access";
 import {
     NewServiceDialog,
     SERVICE_TYPES,
@@ -64,6 +66,7 @@ import {
     type ServiceView
 } from "./deploy-view";
 import {
+    ProductMark,
     Button,
     ConfirmDeleteDialog,
     ContextMenu,
@@ -74,7 +77,10 @@ import {
     ContextMenuSubContent,
     ContextMenuSubTrigger,
     ContextMenuTrigger,
-    useBoardGestures
+    useBoardGestures,
+    MenuShortcut,
+    ShortcutHint,
+    shortcutPressed
 } from "@polaris/ui";
 
 const NODE_W = 280;
@@ -136,42 +142,38 @@ function nodesFromEnvironment(
     environment: ProjectSummary["environments"][number],
     t: NamespaceTranslator<"deploy">
 ): CanvasNode[] {
-    const apps = environment.applications.map(
-        (app): CanvasNode => ({
-            id: app.id,
-            name: app.name,
-            kind: serviceKindOf(app.sourceType),
-            // The production copy's domain first when the service also runs on another
-            // provider - that is where it answers people - then its own best address.
-            subtitle:
-                app.elsewhere.find((entry) => entry.domains.length > 0)?.domains[0] ??
-                primaryDomain(app.domains)?.hostname ??
-                (app.sourceType === "image" ? t("canvas.dockerImage") : t("canvas.gitRepository")),
-            elsewhere: app.elsewhere[0]
-                ? { provider: app.elsewhere[0].provider, status: app.elsewhere[0].status }
-                : undefined,
-            tone: runStateLabel(app, t).tone,
-            statusLabel: runStateLabel(app, t).label,
-            volumes: app.volumes
-        })
-    );
-    const databases = environment.databases.map(
-        (database): CanvasNode => ({
-            id: database.id,
-            name: database.name,
-            kind: "database",
-            engine: database.engine,
-            subtitle: dbEngineLabel(database.engine),
-            tone: dbTone(database.status),
-            statusLabel: database.status,
-            hostedCount: database.hostedCount ?? 0,
-            // A database living inside another instance has no volume of its own; the
-            // strip under the card would name one that does not exist.
-            volume: database.hostedOnInstance
-                ? undefined
-                : `${database.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-volume`
-        })
-    );
+    const apps = environment.applications.map((app): CanvasNode => ({
+        id: app.id,
+        name: app.name,
+        kind: serviceKindOf(app.sourceType),
+        // The production copy's domain first when the service also runs on another
+        // provider - that is where it answers people - then its own best address.
+        subtitle:
+            app.elsewhere.find((entry) => entry.domains.length > 0)?.domains[0] ??
+            primaryDomain(app.domains)?.hostname ??
+            (app.sourceType === "image" ? t("canvas.dockerImage") : t("canvas.gitRepository")),
+        elsewhere: app.elsewhere[0]
+            ? { provider: app.elsewhere[0].provider, status: app.elsewhere[0].status }
+            : undefined,
+        tone: runStateLabel(app, t).tone,
+        statusLabel: runStateLabel(app, t).label,
+        volumes: app.volumes
+    }));
+    const databases = environment.databases.map((database): CanvasNode => ({
+        id: database.id,
+        name: database.name,
+        kind: "database",
+        engine: database.engine,
+        subtitle: dbEngineLabel(database.engine),
+        tone: dbTone(database.status),
+        statusLabel: database.status,
+        hostedCount: database.hostedCount ?? 0,
+        // A database living inside another instance has no volume of its own; the
+        // strip under the card would name one that does not exist.
+        volume: database.hostedOnInstance
+            ? undefined
+            : `${database.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-volume`
+    }));
     return [...apps, ...databases];
 }
 
@@ -194,8 +196,8 @@ function parseLayout(raw: string): Layout {
     }
 }
 
-/** Seed a position for any node missing one, placed near the centre of the
- *  existing cluster (or the board centre when empty) and spiralled out to the
+/** Seed a position for any node missing one, placed near the center of the
+ *  existing cluster (or the board center when empty) and spiralled out to the
  *  nearest free slot so a new service never lands on top of another. */
 function withSeededPositions(
     nodes: CanvasNode[],
@@ -305,6 +307,7 @@ export function DeployCanvas({
         null
     );
     const [acting, setActing] = useState(false);
+    const can = useProjectCan();
     const [newService, setNewService] = useState<{ open: boolean; view: ServiceView }>({
         open: false,
         view: "list"
@@ -503,7 +506,7 @@ export function DeployCanvas({
             .filter((point): point is Point => Boolean(point));
         if (points.length === 0) return;
         framedFor.current = environment.id;
-        // Centred on the services, unless they spread wider than the frame - then the
+        // Centered on the services, unless they spread wider than the frame - then the
         // first one is put against the edge, so a phone opens on a whole card instead
         // of on the gap between two halves.
         const offset = (low: number, high: number, frame: number, extentOf: number): number =>
@@ -762,7 +765,7 @@ export function DeployCanvas({
                             <Plus className="size-4" /> {t("view.newService")}
                         </ContextMenuSubTrigger>
                         <ContextMenuSubContent>
-                            {SERVICE_TYPES.map((type) => (
+                            {offeredServiceTypes(SERVICE_TYPES, can).map((type) => (
                                 <ContextMenuItem
                                     key={type.id}
                                     onSelect={() => openNewService(type.id)}
@@ -814,7 +817,7 @@ export function DeployCanvas({
             <>
                 {boardMenu(
                     <div
-                        className="relative flex h-[calc(100dvh-11rem)] min-h-[460px] flex-col items-center justify-center overflow-hidden rounded-lg border border-border/60"
+                        className="relative flex h-[calc(100dvh-11rem-var(--notice-height))] min-h-[460px] flex-col items-center justify-center overflow-hidden rounded-lg border border-border/60"
                         style={DOT_BG}
                     >
                         <div className="pointer-events-none absolute inset-0" style={VIGNETTE} />
@@ -855,7 +858,7 @@ export function DeployCanvas({
                 </span>
             )}
             {boardMenu(
-                <div className="relative h-[calc(100dvh-11rem)] min-h-[460px] overflow-hidden rounded-lg border border-border/60">
+                <div className="relative h-[calc(100dvh-11rem-var(--notice-height))] min-h-[460px] overflow-hidden rounded-lg border border-border/60">
                     <div
                         ref={containerRef}
                         data-board-frame
@@ -1075,6 +1078,24 @@ export function DeployCanvas({
                                             }
                                             onKeyDown={(event) => {
                                                 if (event.target !== event.currentTarget) return;
+                                                // Delete asks, as the menu's own item does.
+                                                if (
+                                                    canManage &&
+                                                    !removing &&
+                                                    shortcutPressed(
+                                                        event.nativeEvent,
+                                                        "general.delete"
+                                                    )
+                                                ) {
+                                                    event.preventDefault();
+                                                    setDeleteTarget({
+                                                        id: node.id,
+                                                        name: node.name,
+                                                        kind: app ? "service" : "database",
+                                                        hostedCount: node.hostedCount ?? 0
+                                                    });
+                                                    return;
+                                                }
                                                 if (event.key !== "Enter" && event.key !== " ")
                                                     return;
                                                 event.preventDefault();
@@ -1183,6 +1204,7 @@ export function DeployCanvas({
                                                                 >
                                                                     <ScrollText className="size-4" />{" "}
                                                                     {t("canvas.openService")}
+                                                                    <MenuShortcut keys="Enter" />
                                                                 </ContextMenuItem>
                                                                 <ContextMenuItem
                                                                     onSelect={() => duplicate(app)}
@@ -1204,6 +1226,7 @@ export function DeployCanvas({
                                                             >
                                                                 <Settings2 className="size-4" />{" "}
                                                                 {t("view.manage")}
+                                                                <MenuShortcut keys="Enter" />
                                                             </ContextMenuItem>
                                                         )}
                                                         <ContextMenuSeparator />
@@ -1226,6 +1249,7 @@ export function DeployCanvas({
                                                             {removing
                                                                 ? t("view.removalPending")
                                                                 : t("canvas.delete")}
+                                                            <ShortcutHint id="general.delete" />
                                                         </ContextMenuItem>
                                                     </ContextMenuContent>
                                                 </ContextMenu>
@@ -1321,7 +1345,7 @@ export function DeployCanvas({
                                                                 )
                                                             }
                                                         >
-                                                            <HardDrive className="size-4" />{" "}
+                                                            <ProductMark app="drive" />{" "}
                                                             {t("canvas.viewInDrive")}
                                                         </ContextMenuItem>
                                                         {canManage && (

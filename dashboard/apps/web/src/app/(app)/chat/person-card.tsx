@@ -34,7 +34,13 @@ import { MemberMenu, type MenuPerson } from "./member-menu";
 import type { ChatChannelView } from "@/lib/chat/chat-service";
 import { PersonPressContext, type PersonPress } from "@/components/person-press";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ProfileDetails, useChatProfile, type ProfilePerson } from "./profile-details";
+import { ProfileActivityPane } from "./profile-activity-pane";
+import {
+    ProfileDetails,
+    useChatProfile,
+    type MutualTab,
+    type ProfilePerson
+} from "./profile-details";
 import { Button, Dialog, DialogContent, DialogFloating, DialogTitle } from "@polaris/ui";
 import { ArrowUpRight, MessageSquare, MoreHorizontal, Pencil } from "lucide-react";
 
@@ -42,6 +48,8 @@ import { ArrowUpRight, MessageSquare, MoreHorizontal, Pencil } from "lucide-reac
 interface Opened {
     readonly person: ProfilePerson;
     readonly anchor: HTMLElement;
+    /** The conversation it is asked through, when not the provider's own. */
+    readonly channelId?: string;
 }
 
 /**
@@ -56,11 +64,15 @@ interface Opened {
  */
 export function PersonCardProvider({
     channelId,
+    meetingId,
     viewerId,
     onMention,
     children
 }: {
     channelId: string;
+    /** A meeting with no conversation of its own: the card is asked through it,
+     *  and `channelId` is empty. */
+    meetingId?: string;
     viewerId: string;
     /** Put them into what is being written, from the card's menu. Absent where
      *  there is no box, and then the menu does not offer it. */
@@ -68,20 +80,26 @@ export function PersonCardProvider({
     children: ReactNode;
 }) {
     const [opened, setOpened] = useState<Opened | null>(null);
-    const [expanded, setExpanded] = useState<ProfilePerson | null>(null);
+    const [expanded, setExpanded] = useState<Opened | null>(null);
     /** Held here rather than in the card's menu: the menu is unmounted the moment
      *  an item is chosen, and a dialog opened by something about to disappear
      *  never appears. */
     const [naming, setNaming] = useState<MenuPerson | null>(null);
 
     // Pressing the same name again closes its card, the way a toggle does.
-    const press = useCallback<PersonPress>((person, anchor) => {
+    const press = useCallback<PersonPress>((person, anchor, found) => {
         setOpened((current) =>
             current && current.person.id === person.id && current.anchor === anchor
                 ? null
-                : { person, anchor }
+                : { person, anchor, channelId: found }
         );
     }, []);
+    // A conversation they were found in asks through that one; otherwise the
+    // place this provider is about - a conversation, or a meeting without one.
+    const placeOf = (shown: Opened) =>
+        shown.channelId
+            ? { channelId: shown.channelId, meetingId: undefined }
+            : { channelId, meetingId };
 
     return (
         <PersonPressContext.Provider value={press}>
@@ -93,21 +111,21 @@ export function PersonCardProvider({
                     key={opened.person.id}
                     person={opened.person}
                     anchor={opened.anchor}
-                    channelId={channelId}
+                    {...placeOf(opened)}
                     viewerId={viewerId}
                     onMention={onMention}
                     onNickname={setNaming}
                     onClose={() => setOpened(null)}
                     onExpand={() => {
-                        setExpanded(opened.person);
+                        setExpanded(opened);
                         setOpened(null);
                     }}
                 />
             )}
             {expanded && (
                 <PersonProfileDialog
-                    person={expanded}
-                    channelId={channelId}
+                    person={expanded.person}
+                    {...placeOf(expanded)}
                     viewerId={viewerId}
                     onMention={onMention}
                     onNickname={setNaming}
@@ -231,6 +249,7 @@ function PersonCard({
     person,
     anchor,
     channelId,
+    meetingId,
     viewerId,
     onMention,
     onNickname,
@@ -240,6 +259,7 @@ function PersonCard({
     person: ProfilePerson;
     anchor: HTMLElement;
     channelId: string;
+    meetingId?: string;
     viewerId: string;
     onMention?: (text: string) => void;
     onNickname: (person: MenuPerson) => void;
@@ -248,7 +268,7 @@ function PersonCard({
 }) {
     const { channels } = useChat();
     const channel = channels.find((entry) => entry.id === channelId);
-    const { profile, loading } = useChatProfile(channelId, person.id);
+    const { profile, loading } = useChatProfile(channelId, person.id, false, meetingId);
     /** The card's element, as state: it is drawn into a portal a render after
      *  this one, and placing it has to wait until it is there. */
     const [surface, setSurface] = useState<HTMLDivElement | null>(null);
@@ -345,62 +365,117 @@ function PersonCard({
 }
 
 /**
- * The same profile with room: everything the card had, what the two of you
- * have in common, the whole of what they wrote, and the way to their own page.
+ * The same profile with room: everything the card had, the whole of what they
+ * wrote and the way to their own page on the left; on the right, what they are
+ * doing and did lately and what the two of you have in common. Side by side
+ * where there is room, one under the other on a phone.
  */
-function PersonProfileDialog({
+export function PersonProfileDialog({
     person,
     channelId,
+    meetingId,
     viewerId,
     onMention,
     onNickname,
-    onClose
+    onClose,
+    initialTab
 }: {
     person: ProfilePerson;
     channelId: string;
+    /** A meeting with no conversation, asked through in place of one. */
+    meetingId?: string;
     viewerId: string;
     onMention?: (text: string) => void;
     onNickname: (person: MenuPerson) => void;
     onClose: () => void;
+    /** The tab the right half opens on; activity unless a count was pressed. */
+    initialTab?: "activity" | MutualTab;
 }) {
     const t = useTranslations("chat");
     const { channels } = useChat();
     const channel = channels.find((entry) => entry.id === channelId);
-    const { profile, loading } = useChatProfile(channelId, person.id);
+    const { profile, loading } = useChatProfile(channelId, person.id, true, meetingId);
+    const router = useRouter();
+    const [messageError, setMessageError] = useState("");
+    const direct = useOpenDirect(setMessageError);
+    const here = channel?.kind === "dm" && channel.others.some((other) => other.id === person.id);
+    // Offered with "nothing to share", as Discord does: back to the
+    // conversation when this already is it, otherwise into one.
+    const messageAction =
+        person.id === viewerId ? undefined : (
+            <div className="flex flex-col items-center gap-1.5">
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={direct.busy}
+                    onClick={() =>
+                        here
+                            ? onClose()
+                            : void direct.open(person.id, (id) => {
+                                  onClose();
+                                  router.push(`/chat/c/${id}`);
+                              })
+                    }
+                >
+                    <MessageSquare className="size-4" />
+                    {t("personCard.message")}
+                </Button>
+                {messageError ? (
+                    <p role="alert" className="text-xs text-danger">
+                        {messageError}
+                    </p>
+                ) : null}
+            </div>
+        );
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent aria-describedby={undefined} className="max-w-md overflow-x-hidden p-0">
+            <DialogContent
+                aria-describedby={undefined}
+                className="max-h-[90dvh] w-[min(52rem,95vw)] max-w-[min(52rem,95vw)] overflow-y-auto overflow-x-hidden overscroll-contain p-0 md:grid md:h-[min(40rem,90dvh)] md:grid-cols-[22rem_minmax(0,1fr)] md:overflow-hidden"
+            >
                 <DialogTitle className="sr-only">{profile?.name || person.name}</DialogTitle>
-                <ProfileDetails
-                    size="full"
-                    person={person}
-                    profile={profile}
-                    loading={loading}
-                    role={roleWords(profile?.role, channel)}
-                    actions={
-                        <PersonActions
-                            person={person}
-                            channel={channel}
-                            viewerId={viewerId}
-                            onMention={onMention}
-                            onNickname={onNickname}
-                            onDone={onClose}
-                            extra={
-                                // Only for somebody who has an address to go to:
-                                // an account with no handle has no page.
-                                profile?.username ? (
-                                    <Button asChild size="sm" variant="secondary">
-                                        <Link href={`/u/${profile.username}`} onClick={onClose}>
-                                            <ArrowUpRight className="size-4" />
-                                            {t("personCard.openProfilePage")}
-                                        </Link>
-                                    </Button>
-                                ) : null
-                            }
-                        />
-                    }
-                />
+                <div className="min-w-0 md:overflow-y-auto md:overscroll-contain">
+                    <ProfileDetails
+                        size="full"
+                        person={person}
+                        profile={profile}
+                        loading={loading}
+                        role={roleWords(profile?.role, channel)}
+                        actions={
+                            <PersonActions
+                                person={person}
+                                channel={channel}
+                                viewerId={viewerId}
+                                onMention={onMention}
+                                onNickname={onNickname}
+                                onDone={onClose}
+                                extra={
+                                    // Only for somebody who has an address to go to:
+                                    // an account with no handle has no page.
+                                    profile?.username ? (
+                                        <Button asChild size="sm" variant="secondary">
+                                            <Link href={`/u/${profile.username}`} onClick={onClose}>
+                                                <ArrowUpRight className="size-4" />
+                                                {t("personCard.openProfilePage")}
+                                            </Link>
+                                        </Button>
+                                    ) : null
+                                }
+                            />
+                        }
+                    />
+                </div>
+                <div className="min-w-0 border-t border-border p-5 md:flex md:min-h-0 md:flex-col md:overflow-hidden md:border-s md:border-t-0">
+                    <ProfileActivityPane
+                        personId={person.id}
+                        name={profile?.name || person.name}
+                        profile={profile}
+                        loading={loading}
+                        initialTab={initialTab}
+                        messageAction={messageAction}
+                    />
+                </div>
             </DialogContent>
         </Dialog>
     );

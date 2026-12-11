@@ -13,6 +13,7 @@
  * Mirrors quick-tunnel-service.ts for the sidecar lifecycle.
  */
 
+import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { HostdPorts } from "./ports-hostd";
@@ -21,12 +22,17 @@ import type { ComposeSpec } from "@polaris/deploy";
 import { connectorOrigin } from "../deploy-service";
 import { connectorNetworks } from "./service-networks";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
-import { requireCloudflareAccount } from "../integrations/cloudflare-account-service";
+import {
+    loadCloudflareToken,
+    requireCloudflareAccount
+} from "../integrations/cloudflare-account-service";
+import { CLOUDFLARED_IMAGE } from "@/lib/tunnel-images";
 import {
     createTunnel,
     deleteDnsRecord,
     deleteTunnel,
     getTunnelToken,
+    listTunnelConnectors,
     putTunnelIngress,
     putTunnelPlaceholder,
     resolveZoneForHostname,
@@ -34,7 +40,7 @@ import {
 } from "../integrations/cloudflare-api";
 
 const PROXY_NETWORK = "polaris-proxy";
-const IMAGE = "cloudflare/cloudflared:latest";
+const IMAGE = CLOUDFLARED_IMAGE;
 
 export interface NamedTunnelStatus {
     running: boolean;
@@ -103,7 +109,11 @@ async function setSetting(key: string, value: string | null): Promise<void> {
         await prisma.setting.deleteMany({ where: { key } });
         return;
     }
-    await prisma.setting.upsert({ where: { key }, create: { key, value, scope: "global" }, update: { value } });
+    await prisma.setting.upsert({
+        where: { key },
+        create: { key, value, scope: "global" },
+        update: { value }
+    });
 }
 
 /** Load an app the caller owns, or throw. Named tunnels run a local sidecar, so
@@ -124,7 +134,11 @@ async function storeToken(appId: string, token: string): Promise<void> {
     const blob = encryptSecret(token, loadEnv().POLARIS_MASTER_KEY);
     await setSetting(
         tokenKey(appId),
-        JSON.stringify({ c: blob.ciphertext.toString("base64"), n: blob.nonce.toString("base64"), k: blob.keyId })
+        JSON.stringify({
+            c: blob.ciphertext.toString("base64"),
+            n: blob.nonce.toString("base64"),
+            k: blob.keyId
+        })
     );
 }
 
@@ -146,17 +160,21 @@ async function loadToken(appId: string): Promise<string | null> {
 /** The cloudflared sidecar spec running the named connector from its token. The
  *  token is passed via TUNNEL_TOKEN (env), and the ingress config is pulled from
  *  Cloudflare's edge, so no --url/origin is needed here. */
-function tunnelSpec(project: string, service: string, token: string, networks: string[]): ComposeSpec {
+function tunnelSpec(
+    project: string,
+    service: string,
+    token: string,
+    networks: string[]
+): ComposeSpec {
     return {
         project,
         services: [
             {
                 name: service,
                 image: IMAGE,
-                // A sidecar on a floating tag is still a registry image: without
-                // this it keeps running whatever copy the host first fetched, and
-                // a connector that has fallen behind the edge fails silently.
-                pullPolicy: "always",
+                // Pinned by digest, so the copy the host holds is the right one
+                // and a start never waits on the registry.
+                pullPolicy: "missing",
                 env: { TUNNEL_TOKEN: token },
                 ports: [],
                 volumes: [],
@@ -177,6 +195,69 @@ async function connectorSpec(appId: string, token: string): Promise<ComposeSpec>
     return tunnelSpec(project, service, token, await connectorNetworks(appId, PROXY_NETWORK));
 }
 
+const PastedToken = z.object({
+    a: z.string().regex(/^[0-9a-f]{32}$/i),
+    t: z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i)
+});
+
+/**
+ * The account and tunnel a pasted connector token runs. The token is cloudflared's
+ * `TunnelToken` - standard base64 of `{"a": account tag, "s": secret, "t": tunnel id}`
+ * (https://github.com/cloudflare/cloudflared/blob/master/connection/connection.go) - so
+ * reading it needs no API call. Null for anything else. Pure.
+ */
+export function tunnelOfToken(token: string): { accountId: string; tunnelId: string } | null {
+    const trimmed = token.trim();
+    if (!trimmed || trimmed.length > 4096) return null;
+    try {
+        const parsed = PastedToken.safeParse(JSON.parse(Buffer.from(trimmed, "base64").toString("utf8")));
+        return parsed.success ? { accountId: parsed.data.a, tunnelId: parsed.data.t } : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Connectors already serving the tunnel a pasted token runs, from somewhere else. */
+export interface TunnelConnectedElsewhere {
+    readonly connectors: number;
+    /** Public addresses those connectors run from, as Cloudflare saw them. */
+    readonly origins: readonly string[];
+}
+
+/**
+ * Whether the tunnel behind `token` is already connected from another machine - a
+ * second Polaris given the same token, or a cloudflared the operator ran by hand.
+ * Starting here too makes Cloudflare spread visitors across both, so half of them
+ * reach the wrong server. Best-effort: null when it cannot be told (no connected
+ * Cloudflare token, one without Tunnel Read on that account, Cloudflare unreachable),
+ * and null for the token this app already runs, whose connectors are its own.
+ */
+export async function namedTunnelConnectedElsewhere(
+    appId: string,
+    ownerId: string,
+    token: string
+): Promise<TunnelConnectedElsewhere | null> {
+    await requireLocalApp(appId, ownerId);
+    const tunnel = tunnelOfToken(token);
+    if (!tunnel) return null;
+    if ((await loadToken(appId)) === token.trim()) return null;
+    // The manual path runs when no tunnel token is connected, so any connected token
+    // is tried against the account the pasted token names; one without Tunnel Read
+    // is refused by Cloudflare, which reads here as "cannot tell".
+    const apiToken = await loadCloudflareToken().catch(() => null);
+    if (!apiToken) return null;
+    const connectors = await listTunnelConnectors(
+        apiToken,
+        tunnel.accountId,
+        tunnel.tunnelId
+    ).catch(() => null);
+    if (!connectors || connectors.length === 0) return null;
+    return {
+        connectors: connectors.length,
+        origins: [...new Set(connectors.flatMap((connector) => connector.originIps))]
+    };
+}
+
 /**
  * Save the connector token + hostname and bring up the named-tunnel sidecar.
  * Recreated cleanly so a re-run always picks up a rotated token. The tunnel stays
@@ -189,7 +270,10 @@ export async function startNamedTunnel(
 ): Promise<NamedTunnelStatus> {
     await requireLocalApp(appId, ownerId);
     const token = input.token.trim();
-    const hostname = input.hostname.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    const hostname = input.hostname
+        .trim()
+        .replace(/^https?:\/\//, "")
+        .replace(/\/+$/, "");
     if (!token) throw new Error("Paste the tunnel connector token from Cloudflare");
     if (!hostname) throw new Error("Enter the hostname you mapped to this tunnel");
 
@@ -248,7 +332,12 @@ export async function provisionNamedTunnel(
     await setSetting(enabledKey(appId), null);
     await setSetting(
         managedKey(appId),
-        JSON.stringify({ tunnelId: tunnel.id, zoneId: zone.id, dnsId, accountId } satisfies ManagedRefs)
+        JSON.stringify({
+            tunnelId: tunnel.id,
+            zoneId: zone.id,
+            dnsId,
+            accountId
+        } satisfies ManagedRefs)
     );
 
     const { project } = names(appId);
@@ -274,9 +363,17 @@ export async function provisionNamedTunnel(
  * ingress at a placeholder (so the connector stays up and the hostname/DNS stay
  * reserved instead of disconnecting); a manual tunnel just stops its connector.
  */
-export async function setNamedTunnelEnabled(appId: string, ownerId: string, enabled: boolean): Promise<void> {
+export async function setNamedTunnelEnabled(
+    appId: string,
+    ownerId: string,
+    enabled: boolean
+): Promise<void> {
     await requireLocalApp(appId, ownerId);
-    const [hostname, token, managed] = await Promise.all([getSetting(hostKey(appId)), loadToken(appId), loadManaged(appId)]);
+    const [hostname, token, managed] = await Promise.all([
+        getSetting(hostKey(appId)),
+        loadToken(appId),
+        loadManaged(appId)
+    ]);
     if (!token || !hostname) throw new Error("This app has no named tunnel configured");
 
     const { project } = names(appId);
@@ -286,10 +383,22 @@ export async function setNamedTunnelEnabled(appId: string, ownerId: string, enab
             const account = await requireCloudflareAccount();
             if (enabled) {
                 const origin = await connectorOrigin(appId);
-                if (!origin) throw new Error("This server has no reachable IP to route the tunnel to");
-                await putTunnelIngress(account.token, account.accountId, managed.tunnelId, hostname, `http://${origin}`);
+                if (!origin)
+                    throw new Error("This server has no reachable IP to route the tunnel to");
+                await putTunnelIngress(
+                    account.token,
+                    account.accountId,
+                    managed.tunnelId,
+                    hostname,
+                    `http://${origin}`
+                );
             } else {
-                await putTunnelPlaceholder(account.token, account.accountId, managed.tunnelId, hostname);
+                await putTunnelPlaceholder(
+                    account.token,
+                    account.accountId,
+                    managed.tunnelId,
+                    hostname
+                );
             }
             // Keep the connector running either way so the hostname stays reserved.
             await ports.composeUp(await connectorSpec(appId, token));
@@ -321,7 +430,9 @@ export async function stopNamedTunnel(appId: string, ownerId: string): Promise<v
     }
 
     if (managed) {
-        const { token } = await requireCloudflareAccount().catch(() => ({ token: null as string | null }));
+        const { token } = await requireCloudflareAccount().catch(() => ({
+            token: null as string | null
+        }));
         if (token) {
             await deleteDnsRecord(token, managed.zoneId, managed.dnsId).catch(() => undefined);
             // The connector is down now, so the tunnel can be deleted.
@@ -337,7 +448,10 @@ export async function stopNamedTunnel(appId: string, ownerId: string): Promise<v
 
 /** Whether the named tunnel is configured, its hostname, and whether the sidecar
  *  is currently running. Best-effort: a hostd hiccup reports not-running. */
-export async function getNamedTunnelStatus(appId: string, ownerId: string): Promise<NamedTunnelStatus> {
+export async function getNamedTunnelStatus(
+    appId: string,
+    ownerId: string
+): Promise<NamedTunnelStatus> {
     const app = await prisma.application.findFirst({
         where: { id: appId, environment: { project: { ownerId } } },
         select: { id: true }
@@ -352,13 +466,20 @@ export async function getNamedTunnelStatus(appId: string, ownerId: string): Prom
     ]);
     const configured = Boolean(token);
     const isManaged = Boolean(managed);
-    if (!configured) return { running: false, hostname, configured: false, managed: isManaged, enabled };
+    if (!configured)
+        return { running: false, hostname, configured: false, managed: isManaged, enabled };
 
     const { service } = names(appId);
     const ports = new HostdPorts();
     try {
         const info = (await ports.inspect(service)) as { State?: { Running?: boolean } };
-        return { running: Boolean(info?.State?.Running), hostname, configured: true, managed: isManaged, enabled };
+        return {
+            running: Boolean(info?.State?.Running),
+            hostname,
+            configured: true,
+            managed: isManaged,
+            enabled
+        };
     } catch {
         return { running: false, hostname, configured: true, managed: isManaged, enabled };
     } finally {

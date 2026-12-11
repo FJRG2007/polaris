@@ -20,7 +20,8 @@ import { runAction } from "@/lib/run-action";
 import type { ChatInviteOffer } from "@/lib/chat/invites";
 import { Button, EmptyState, Skeleton } from "@polaris/ui";
 import { Loader2, MessageSquare, TriangleAlert } from "lucide-react";
-import { acceptInviteAction, readInviteAction } from "@/app/(app)/chat/actions";
+import { acceptInviteAction } from "@/app/(app)/chat/actions";
+import * as polls from "../../chat-reads";
 
 export function InviteView({ code }: { code: string }) {
     const t = useTranslations("chat");
@@ -30,7 +31,7 @@ export function InviteView({ code }: { code: string }) {
     const [error, setError] = useState("");
 
     useEffect(() => {
-        void readInviteAction(code).then((result) => {
+        void polls.readInvite(code).then((result) => {
             setOffer(result.offer ?? null);
             setError(result.error ?? "");
         });
@@ -43,6 +44,12 @@ export function InviteView({ code }: { code: string }) {
         setBusy(false);
         if (!result || result.error) {
             if (result?.error) setError(result.error);
+            return;
+        }
+        // The space asks first: they are in its queue, not in it, so there is
+        // nowhere to go yet.
+        if (result.pending) {
+            setOffer((current) => (current ? { ...current, waiting: true } : current));
             return;
         }
         // The rail keeps its own list, so this is a navigation and a reload: the
@@ -111,10 +118,14 @@ export function InviteView({ code }: { code: string }) {
                     >
                         {t("inviteView.openIt")}
                     </Button>
+                ) : offer.waiting ? (
+                    <p className="text-sm text-muted-foreground">{t("inviteView.waiting")}</p>
                 ) : offer.usable ? (
                     <Button size="sm" disabled={busy} onClick={() => void accept()}>
                         {busy && <Loader2 className="size-4 animate-spin" />}
-                        {t("inviteView.join", { name: offer.spaceName })}
+                        {offer.asksApproval
+                            ? t("inviteView.askToJoin", { name: offer.spaceName })
+                            : t("inviteView.join", { name: offer.spaceName })}
                     </Button>
                 ) : (
                     <p className="text-sm text-danger">{t("inviteView.thisInvitationHasRunOut")}</p>

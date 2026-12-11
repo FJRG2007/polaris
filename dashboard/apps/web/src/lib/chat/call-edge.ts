@@ -1,5 +1,5 @@
 /**
- * The call server's signalling route at the edge.
+ * The call server's signaling route at the edge.
  *
  * It has to go through the edge at all because the dashboard is served over
  * HTTPS and a page on HTTPS may not open a plain WebSocket - a media server on a
@@ -12,7 +12,7 @@
  * server runs on the host's network - it has to, or the addresses it hands
  * browsers reach nothing - and a container with no address on any Docker network
  * is one the label discovery cannot build a route to. So it goes in the file the
- * edge watches, beside the dashboard's own, and is dialled the way the edge
+ * edge watches, beside the dashboard's own, and is dialed the way the edge
  * dials a deployed app: by the host's name from inside the network.
  *
  * Conditional, which is the other reason it is not a static file: an instance
@@ -22,6 +22,7 @@
 
 import { dashboardHosts } from "@/lib/domain-edge";
 import { resolvePolarisWaf } from "@/lib/waf-service";
+import { NO_ROUTES_FILE } from "@polaris/core";
 import { writeDynamicFile } from "@/lib/traefik-dynamic";
 import { CALL_PATH, callServer } from "@/lib/chat/call-server";
 
@@ -77,7 +78,7 @@ export interface CallRouteGuard {
  *  route. Pure, so what the edge is asked to serve can be asserted without a
  *  filesystem. */
 export function renderCallServerRoute(serve: boolean, guard?: CallRouteGuard): string {
-    if (!serve) return "http: {}\n";
+    if (!serve) return NO_ROUTES_FILE;
     const hosts = guard?.hosts ?? [];
     const allow = guard?.allow ?? [];
     const guarded = hosts.length > 0 && allow.length > 0;
@@ -143,7 +144,7 @@ export async function syncCallServerRoute(): Promise<boolean> {
     try {
         const endpoint = await callServer();
         // Only for the server this stack runs. One somebody typed has an address
-        // of its own and is dialled directly by the browser.
+        // of its own and is dialed directly by the browser.
         const serve = endpoint?.shipped === true;
         // Read before the write, and not caught into an empty default: publishing
         // the path without the allowlist is publishing it to everybody, so a read

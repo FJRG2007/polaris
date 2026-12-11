@@ -17,8 +17,16 @@ import { prisma } from "@polaris/db";
 import type { DockerDriver } from "@polaris/docker";
 import { inFlightDeployments } from "./deploy-service";
 import { isLocalMachine, localMachineIdentity } from "./local-machine";
-import { hostRouteId, LOCAL_HOST_SUBJECT, type MetricSubjectType } from "./metrics-shared";
-import { cachedSamples, oldestSampleAt, refreshSamples, STATS_TTL_MS } from "./container-stats-cache";
+import { decodeServerCursor, encodeServerCursor } from "./server-options";
+import { LOCAL_SERVER_ID, localServerName } from "./local-server";
+import { serverSlug } from "./watch/server-route";
+import { LOCAL_HOST_SUBJECT, type MetricSubjectType } from "./metrics-shared";
+import {
+    cachedSamples,
+    oldestSampleAt,
+    refreshSamples,
+    STATS_TTL_MS
+} from "./container-stats-cache";
 import {
     hostDockerDriver,
     HOST_DOCKER_PREFIX,
@@ -72,10 +80,21 @@ async function sparklines(
     subjectType: MetricSubjectType,
     ids: string[],
     now: number
-): Promise<Map<string, { spark: SparkPoint[]; last: { cpu: number | null; used: bigint | null; total: bigint | null } }>> {
+): Promise<
+    Map<
+        string,
+        {
+            spark: SparkPoint[];
+            last: { cpu: number | null; used: bigint | null; total: bigint | null };
+        }
+    >
+> {
     const map = new Map<
         string,
-        { spark: SparkPoint[]; last: { cpu: number | null; used: bigint | null; total: bigint | null } }
+        {
+            spark: SparkPoint[];
+            last: { cpu: number | null; used: bigint | null; total: bigint | null };
+        }
     >();
     if (ids.length === 0) return map;
 
@@ -83,7 +102,13 @@ async function sparklines(
     const rows = await prisma.metricSample.findMany({
         where: { subjectType, subjectId: { in: ids }, ts: { gte: from } },
         orderBy: { ts: "asc" },
-        select: { subjectId: true, ts: true, cpuPercent: true, memUsedBytes: true, memTotalBytes: true }
+        select: {
+            subjectId: true,
+            ts: true,
+            cpuPercent: true,
+            memUsedBytes: true,
+            memTotalBytes: true
+        }
     });
 
     const bucketMs = SPARK_WINDOW_MS / SPARK_POINTS;
@@ -107,7 +132,10 @@ async function sparklines(
         }
         const spark = buckets.map((values, index) => ({
             t: now - SPARK_WINDOW_MS + index * bucketMs,
-            v: values.length === 0 ? null : Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10
+            v:
+                values.length === 0
+                    ? null
+                    : Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10
         }));
         const newest = list[list.length - 1];
         map.set(id, {
@@ -167,9 +195,120 @@ export async function getWatchServers(ownerId: string): Promise<WatchCard[]> {
     return buildServers(ownerId, await firingByTarget(ownerId));
 }
 
+const HOST_SELECT = {
+    id: true,
+    name: true,
+    address: true,
+    username: true,
+    dockerId: true
+} as const;
+
+/** A page of the cards a list draws, and where the next one starts. */
+export interface CardPage {
+    readonly cards: WatchCard[];
+    readonly next: string | null;
+}
+
+/**
+ * A page of the owner's registered servers in (name, id) order, the machine
+ * Polaris runs on taken out of it. The first page also says which registered
+ * server that machine is - read on its own, so no page has to hold them all.
+ */
+async function watchHostPage(ownerId: string, cursor: string | null, limit: number) {
+    const after = decodeServerCursor(cursor);
+    const identity = await localMachineIdentity();
+    const addresses = [...identity.addresses];
+    const [rows, candidates] = await Promise.all([
+        prisma.host.findMany({
+            where: {
+                ownerId,
+                ...(after
+                    ? {
+                          OR: [
+                              { name: { gt: after.name } },
+                              { name: after.name, id: { gt: after.id } }
+                          ]
+                      }
+                    : {})
+            },
+            select: HOST_SELECT,
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+            // One past the page: the extra row is how the end is known without counting.
+            take: limit + 1
+        }),
+        after
+            ? []
+            : prisma.host.findMany({
+                  where: {
+                      ownerId,
+                      OR: [
+                          ...(identity.hostId ? [{ id: identity.hostId }] : []),
+                          ...(identity.dockerId ? [{ dockerId: identity.dockerId }] : []),
+                          ...(addresses.length > 0
+                              ? [{ address: { in: addresses, mode: "insensitive" as const } }]
+                              : [])
+                      ]
+                  },
+                  select: HOST_SELECT,
+                  orderBy: { createdAt: "asc" },
+                  take: 5
+              })
+    ]);
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+        first: !after,
+        local: candidates.find((host) => isLocalMachine(host, identity)) ?? null,
+        remote: page.filter((host) => !isLocalMachine(host, identity)),
+        next: rows.length > limit && last ? encodeServerCursor(last.name, last.id) : null
+    };
+}
+
+/** One page of server cards: the machine Polaris runs on first, then the
+ *  registered servers by name. Each card links by id: whether a name is unique
+ *  is not something one page can tell, and an address must not change with the
+ *  page that drew it. */
+export async function getWatchServerPage(
+    ownerId: string,
+    cursor: string | null,
+    limit: number
+): Promise<CardPage> {
+    const [hosts, alarms] = await Promise.all([
+        watchHostPage(ownerId, cursor, limit),
+        firingByTarget(ownerId)
+    ]);
+    const cards = await serverCards(hosts, alarms, { byId: true });
+    return { cards: hosts.first ? cards : cards.slice(1), next: hosts.next };
+}
+
+/** One page of container cards, a page of machines at a time: each machine
+ *  listed costs a round trip to its engine, so the page is counted in machines. */
+export async function getWatchContainerPage(
+    ownerId: string,
+    cursor: string | null,
+    limit: number
+): Promise<CardPage> {
+    const hosts = await watchHostPage(ownerId, cursor, limit);
+    return { cards: await containerCards(ownerId, hosts), next: hosts.next };
+}
+
 async function buildServers(ownerId: string, alarms: Map<string, number>): Promise<WatchCard[]> {
+    return serverCards(await watchHosts(ownerId), alarms);
+}
+
+async function serverCards(
+    hosts: Pick<Awaited<ReturnType<typeof watchHosts>>, "local" | "remote">,
+    alarms: Map<string, number>,
+    /** Link every card by its id rather than its name - for a list that is a page. */
+    { byId = false }: { byId?: boolean } = {}
+): Promise<WatchCard[]> {
     const now = Date.now();
-    const { local, remote } = await watchHosts(ownerId);
+    const { local, remote } = hosts;
+    const name = await localServerName(local?.name);
+    const machine = { id: local?.id ?? LOCAL_SERVER_ID, name };
+    const servers = [machine, ...remote];
+    const address = (server: { id: string; name: string }) =>
+        byId ? server.id : serverSlug(servers, server, LOCAL_SERVER_ID);
 
     const ids = [LOCAL_HOST_SUBJECT, ...remote.map((host) => host.id)];
     const series = await sparklines("host", ids, now);
@@ -178,7 +317,7 @@ async function buildServers(ownerId: string, alarms: Map<string, number>): Promi
         {
             id: LOCAL_HOST_SUBJECT,
             kind: "server",
-            name: local?.name ?? "Local",
+            name,
             detail: local
                 ? `${local.username}@${local.address} - the machine Polaris runs on`
                 : "The machine Polaris runs on",
@@ -186,7 +325,7 @@ async function buildServers(ownerId: string, alarms: Map<string, number>): Promi
             alarms: local ? (alarms.get(local.id) ?? 0) : 0,
             // Addressed as the machine, not as the reserved subject its samples
             // are filed under.
-            href: `/watch/server/${hostRouteId(LOCAL_HOST_SUBJECT)}`
+            href: `/watch/server/${address(machine)}`
         },
         ...remote.map((host) => ({
             id: host.id,
@@ -195,7 +334,7 @@ async function buildServers(ownerId: string, alarms: Map<string, number>): Promi
             detail: `${host.username}@${host.address}`,
             ...readingsFor(series.get(host.id), now),
             alarms: alarms.get(host.id) ?? 0,
-            href: `/watch/server/${host.id}`
+            href: `/watch/server/${address(host)}`
         }))
     ];
 }
@@ -213,13 +352,19 @@ async function buildServices(ownerId: string, alarms: Map<string, number>): Prom
             id: true,
             name: true,
             currentDeploymentId: true,
-            environment: { select: { name: true, projectId: true, project: { select: { name: true } } } }
+            environment: {
+                select: { name: true, projectId: true, project: { select: { name: true } } }
+            }
         },
         orderBy: { createdAt: "asc" }
     });
 
     const [series, building] = await Promise.all([
-        sparklines("app", apps.map((app) => app.id), now),
+        sparklines(
+            "app",
+            apps.map((app) => app.id),
+            now
+        ),
         inFlightDeployments(apps.map((app) => app.id))
     ]);
     return apps.map((app) => {
@@ -237,7 +382,11 @@ async function buildServices(ownerId: string, alarms: Map<string, number>): Prom
             name: app.name,
             detail: `${app.environment.project.name} / ${app.environment.name}`,
             state: app.currentDeploymentId ? readings.state : ("idle" as const),
-            stateLabel: app.currentDeploymentId ? readings.stateLabel : firstBuild ? "Deploying" : "Not deployed",
+            stateLabel: app.currentDeploymentId
+                ? readings.stateLabel
+                : firstBuild
+                  ? "Deploying"
+                  : "Not deployed",
             cpuPercent: readings.cpuPercent,
             memUsedBytes: readings.memUsedBytes,
             memTotalBytes: readings.memTotalBytes,
@@ -250,7 +399,10 @@ async function buildServices(ownerId: string, alarms: Map<string, number>): Prom
 
 export async function getWatchOverview(ownerId: string): Promise<WatchOverview> {
     const alarms = await firingByTarget(ownerId);
-    const [servers, services] = await Promise.all([buildServers(ownerId, alarms), buildServices(ownerId, alarms)]);
+    const [servers, services] = await Promise.all([
+        buildServers(ownerId, alarms),
+        buildServices(ownerId, alarms)
+    ]);
     return {
         servers,
         services,
@@ -278,17 +430,27 @@ export async function getWatchOverview(ownerId: string): Promise<WatchOverview> 
  * screen does.
  */
 export async function getWatchContainers(ownerId: string): Promise<WatchCard[]> {
-    const { local, remote } = await watchHosts(ownerId);
+    return containerCards(ownerId, { ...(await watchHosts(ownerId)), first: true });
+}
+
+async function containerCards(
+    ownerId: string,
+    hosts: Pick<Awaited<ReturnType<typeof watchHostPage>>, "local" | "remote" | "first">
+): Promise<WatchCard[]> {
+    const { local, remote } = hosts;
     const sources: ContainerSource[] = [
         // A server that is the local machine is reached through the daemon, not
-        // over SSH to itself, so its containers are listed once.
-        {
-            id: LOCAL_HOST_SUBJECT,
-            connectionId: LOCAL_DOCKER_CONNECTION_ID,
-            // i18n-ignore the same word in both languages
-            label: local?.name ?? "Local",
-            open: async () => localDockerDriver()
-        },
+        // over SSH to itself, so its containers are listed once - on the first page.
+        ...(hosts.first
+            ? [
+                  {
+                      id: LOCAL_HOST_SUBJECT,
+                      connectionId: LOCAL_DOCKER_CONNECTION_ID,
+                      label: await localServerName(local?.name),
+                      open: async () => localDockerDriver()
+                  }
+              ]
+            : []),
         ...remote.map((host) => ({
             id: host.id,
             connectionId: `${HOST_DOCKER_PREFIX}${host.id}`,
@@ -324,7 +486,8 @@ async function containersOn(source: ContainerSource, ownerId: string): Promise<W
             // A stopped container has nothing to sample. Its last reading is not
             // shown either: the card already says it is not running, and a number
             // beside that reads as though it still were.
-            const sample = container.state === "running" ? (samples.get(container.id) ?? null) : null;
+            const sample =
+                container.state === "running" ? (samples.get(container.id) ?? null) : null;
             return {
                 id: `${source.id}:${container.id}`,
                 kind: "container" as const,
@@ -368,9 +531,17 @@ async function containersOn(source: ContainerSource, ownerId: string): Promise<W
 }
 
 function readingsFor(
-    entry: { spark: SparkPoint[]; last: { cpu: number | null; used: bigint | null; total: bigint | null } } | undefined,
+    entry:
+        | {
+              spark: SparkPoint[];
+              last: { cpu: number | null; used: bigint | null; total: bigint | null };
+          }
+        | undefined,
     now: number
-): Pick<WatchCard, "state" | "stateLabel" | "cpuPercent" | "memUsedBytes" | "memTotalBytes" | "spark"> {
+): Pick<
+    WatchCard,
+    "state" | "stateLabel" | "cpuPercent" | "memUsedBytes" | "memTotalBytes" | "spark"
+> {
     if (!entry) {
         return {
             state: "idle",

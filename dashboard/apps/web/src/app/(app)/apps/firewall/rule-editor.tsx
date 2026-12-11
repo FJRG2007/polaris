@@ -17,9 +17,9 @@
 import { useState } from "react";
 import * as core from "@polaris/core";
 import { TriangleAlert } from "lucide-react";
-import { PageHeader, Section } from "./page-parts";
+import { PageHeader, Section } from "@/components/rules/page-parts";
 import { ConditionBuilder } from "./condition-builder";
-import { Button, Checkbox, Input, Select } from "@polaris/ui";
+import { Button, Checkbox, Input, Select, isDirty } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 
@@ -66,10 +66,12 @@ export function emptyRule(count: number, t: Words): WafCustomRule {
 /** Whether any test anywhere in the tree is still waiting for a value. A half-written
  *  condition matches nothing or everything depending on its operator, which is the one
  *  thing that must never reach the edge. A signature check has no value to wait for. */
-function anyEmpty(conditions: readonly WafCondition[]): boolean {
+export function anyEmpty(conditions: readonly WafCondition[]): boolean {
     return conditions.some((condition) => {
         if (core.isWafSignalCondition(condition)) return false;
-        return core.isWafConditionGroup(condition) ? anyEmpty(condition.conditions) : condition.values.length === 0;
+        return core.isWafConditionGroup(condition)
+            ? anyEmpty(condition.conditions)
+            : condition.values.length === 0;
     });
 }
 
@@ -79,9 +81,14 @@ function blockingReason(rule: WafCustomRule, t: Words): string | null {
     if (rule.name.trim() === "") return t("editor.blocked.name");
     if (rule.conditions.length === 0) return t("editor.blocked.noCondition");
     if (anyEmpty(rule.conditions)) return t("editor.blocked.emptyValue");
-    const tests = rule.conditions.reduce((total, condition) => total + core.wafConditionTests(condition), 0);
-    if (tests > core.WAF_RULE_TESTS_MAX) return t("editor.blocked.tooMany", { max: core.WAF_RULE_TESTS_MAX });
-    if (rule.action === "skip" && (rule.skip ?? []).length === 0) return t("editor.blocked.nothingSkipped");
+    const tests = rule.conditions.reduce(
+        (total, condition) => total + core.wafConditionTests(condition),
+        0
+    );
+    if (tests > core.WAF_RULE_TESTS_MAX)
+        return t("editor.blocked.tooMany", { max: core.WAF_RULE_TESTS_MAX });
+    if (rule.action === "skip" && (rule.skip ?? []).length === 0)
+        return t("editor.blocked.nothingSkipped");
     return null;
 }
 
@@ -110,11 +117,18 @@ export function RuleEditor({
     const [position, setPosition] = useState<RulePosition>(() => startingPosition(index));
     const blocked = blockingReason(rule, t);
     const creating = index === null;
+    // An existing rule edited back to how it was, in the same place, saves nothing.
+    const unchanged =
+        !creating &&
+        !isDirty({ rule: initial, position: startingPosition(index) }, { rule, position });
     const skip = rule.skip ?? [];
 
     return (
         <div className="flex flex-col gap-4">
-            <PageHeader title={creating ? t("editor.createTitle") : t("editor.editTitle")} onBack={onCancel} />
+            <PageHeader
+                title={creating ? t("editor.createTitle") : t("editor.editTitle")}
+                onBack={onCancel}
+            />
 
             <Section title={t("editor.name")} hint={t("editor.nameHint")}>
                 <Input
@@ -138,25 +152,59 @@ export function RuleEditor({
 
             <Section title={t("editor.then")}>
                 <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">{t("editor.chooseAction")}</span>
+                    <span className="text-xs font-medium text-muted-foreground">
+                        {t("editor.chooseAction")}
+                    </span>
                     <Select
                         value={rule.action}
                         aria-label={t("list.columns.action")}
                         className="max-w-xs"
-                        options={ACTIONS.map((action) => ({ value: action, label: t(`actions.${action}`) }))}
-                        onValueChange={(value) => setRule({ ...rule, action: value as WafCustomRule["action"] })}
+                        options={ACTIONS.map((action) => ({
+                            value: action,
+                            label: t(`actions.${action}`)
+                        }))}
+                        onValueChange={(value) =>
+                            setRule({ ...rule, action: value as WafCustomRule["action"] })
+                        }
                     />
-                    <p className="text-xs text-muted-foreground">{t(`editor.effects.${rule.action}`)}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {t(`editor.effects.${rule.action}`)}
+                    </p>
                 </div>
+
+                {/* Only a block shows a visitor anything. Kept across action changes,
+                    like the skip choice below. */}
+                {rule.action === "block" ? (
+                    <div className="flex min-w-0 flex-col gap-1.5 border-t border-border pt-3">
+                        <span className="text-xs font-medium text-muted-foreground">
+                            {t("editor.message")}
+                        </span>
+                        <Input
+                            value={rule.message ?? ""}
+                            maxLength={200}
+                            aria-label={t("editor.message")}
+                            className="max-w-xl"
+                            onChange={(event) =>
+                                setRule({ ...rule, message: event.target.value || undefined })
+                            }
+                        />
+                        <p className="text-xs text-muted-foreground">{t("editor.messageHint")}</p>
+                    </div>
+                ) : null}
 
                 {/* Only under the action that gives them meaning. The choice is kept
                     either way, so switching to block and back comes back to what was
                     picked rather than to nothing. */}
                 {rule.action === "skip" ? (
                     <fieldset className="flex flex-col gap-2 border-t border-border pt-3">
-                        <legend className="text-xs font-medium text-muted-foreground">{t("editor.whatToSkip")}</legend>
+                        <legend className="text-xs font-medium text-muted-foreground">
+                            {t("editor.whatToSkip")}
+                        </legend>
                         {SKIP_COMPONENTS.map((component) => (
-                            <label key={component} className="flex w-fit cursor-pointer items-start gap-2 text-sm">
+                            <label
+                                key={component}
+                                className="flex w-fit cursor-pointer items-start gap-2 text-sm"
+                            >
                                 <Checkbox
                                     className="mt-0.5"
                                     checked={skip.includes(component)}
@@ -185,12 +233,17 @@ export function RuleEditor({
             <Section title={t("editor.order")} hint={t("editor.orderHint")}>
                 <div className="flex flex-wrap gap-4">
                     <div className="flex min-w-0 flex-col gap-1.5">
-                        <span className="text-xs font-medium text-muted-foreground">{t("editor.selectOrder")}</span>
+                        <span className="text-xs font-medium text-muted-foreground">
+                            {t("editor.selectOrder")}
+                        </span>
                         <Select
                             value={position.kind === "after" ? "custom" : position.kind}
                             aria-label={t("list.columns.order")}
                             className="w-40"
-                            options={POSITIONS.map((one) => ({ value: one, label: t(`editor.positions.${one}`) }))}
+                            options={POSITIONS.map((one) => ({
+                                value: one,
+                                label: t(`editor.positions.${one}`)
+                            }))}
                             onValueChange={(value) => {
                                 if (value === "custom") {
                                     setPosition({ kind: "after", index: others[0]?.index ?? 0 });
@@ -206,7 +259,9 @@ export function RuleEditor({
                                 {t("editor.fireAfter")}
                             </span>
                             {others.length === 0 ? (
-                                <p className="text-sm text-muted-foreground">{t("editor.noOther")}</p>
+                                <p className="text-sm text-muted-foreground">
+                                    {t("editor.noOther")}
+                                </p>
                             ) : (
                                 <Select
                                     value={String(position.index)}
@@ -216,7 +271,9 @@ export function RuleEditor({
                                         value: String(entry.index),
                                         label: entry.name
                                     }))}
-                                    onValueChange={(value) => setPosition({ kind: "after", index: Number(value) })}
+                                    onValueChange={(value) =>
+                                        setPosition({ kind: "after", index: Number(value) })
+                                    }
                                 />
                             )}
                         </div>
@@ -255,9 +312,14 @@ export function RuleEditor({
                 </Button>
                 <Button
                     type="button"
-                    disabled={blocked !== null}
+                    disabled={blocked !== null || unchanged}
                     title={blocked ?? undefined}
-                    onClick={() => onSave({ ...rule, name: rule.name.trim() }, position)}
+                    onClick={() =>
+                        onSave(
+                            { ...rule, name: rule.name.trim(), message: rule.message?.trim() || undefined },
+                            position
+                        )
+                    }
                 >
                     {tcommon("actions.save")}
                 </Button>
@@ -274,7 +336,7 @@ function startingPosition(index: number | null): RulePosition {
 }
 
 /** A radio, styled to match the design system. Native input so the arrow-key
- *  behaviour, the label association and the announcement come for free. */
+ *  behavior, the label association and the announcement come for free. */
 function Radio({
     name,
     label,

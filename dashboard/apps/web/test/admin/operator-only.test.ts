@@ -37,11 +37,15 @@ function exported(source: string): Array<{ name: string; body: string }> {
     const starts = [...source.matchAll(/export (?:async )?function (\w+)\(/g)];
     return starts.map((match, index) => ({
         name: match[1]!,
-        body: source.slice(match.index! + match[0].length, starts[index + 1]?.index ?? source.length)
+        body: source.slice(
+            match.index! + match[0].length,
+            starts[index + 1]?.index ?? source.length
+        )
     }));
 }
 
-const label = (path: string) => relative(resolve(__dirname, "../../.."), path).replaceAll("\\", "/");
+const label = (path: string) =>
+    relative(resolve(__dirname, "../../.."), path).replaceAll("\\", "/");
 
 describe("management", () => {
     const admin = join(WEB, "(app)", "admin");
@@ -63,7 +67,8 @@ describe("management", () => {
         expect(routes.length).toBeGreaterThan(10);
         const open = routes.filter((path) => {
             const source = readFileSync(path, "utf8");
-            return !/\bapiAdmin\(\)|\.isAdmin\b/.test(source);
+            // The inbox's reads are held by whoever answers it, as its pages are.
+            return !/\bapiAdmin\(\)|\.isAdmin\b|\bapiPermission\("inbox\.read"\)/.test(source);
         });
         expect(open.map(label)).toEqual([]);
     });
@@ -77,11 +82,17 @@ describe("management", () => {
             const source = readFileSync(path, "utf8");
             // A file whose actions all go through one guarded helper says so once.
             const helper = /async function scope\(\)[^}]*requireAdmin\(\)/s.test(source);
+            // Or through the screen's own `instanceScope()`, kept in a `scope.ts`
+            // beside it so every action file of the screen shares one check.
+            const shared =
+                /import \{ instanceScope \} from "\.\/scope"/.test(source) &&
+                /\brequireAdmin\(\)/.test(readFileSync(join(path, "..", "scope.ts"), "utf8"));
             for (const action of exported(source)) {
                 const guarded =
                     /\brequireAdmin\(\)/.test(action.body) ||
                     /\brequirePermission\("inbox\.(read|manage)"\)/.test(action.body) ||
-                    (helper && /\bscope\(\)/.test(action.body));
+                    (helper && /\bscope\(\)/.test(action.body)) ||
+                    (shared && /\b(instanceScope|scope)\(\)/.test(action.body));
                 if (!guarded) open.push(`${label(path)}: ${action.name}`);
             }
         }
@@ -100,22 +111,46 @@ describe("game servers", () => {
         // Hands straight to `invitePlayer`, whose first line asks for
         // games.manage on the server named.
         "invitePlayerAccountAction",
-        // Both hand straight to `keptRun`, whose first read asks for
+        // All four hand straight to `keptRun`, whose first read asks for
         // games.console on the server named.
         "runKeptCommandAction",
-        "scheduleKeptCommandAction"
+        "keptStepsAction",
+        "scheduleKeptCommandAction",
+        "repeatKeptCommandAction",
+        // Both hand straight to `runPowerAction` (lib/games-power.ts), whose
+        // first line asks for games.manage on the server named.
+        "setGameServerRunningAction",
+        "redeployGameServerAction",
+        // Names no server: lists only the ones `reachableInstallIds` grants the
+        // reader the permission asked for, for an automation step's picker.
+        "automationServerOptionsAction",
+        // Names no server: an instance-wide setting, refused unless the reader
+        // is an instance administrator (`user.isAdmin`), and audited.
+        "savePlayerAddressesSharedAction",
+        // Names no server: where every game server keeps its worlds, an
+        // instance-wide setting refused unless the reader is an instance
+        // administrator (`user.isAdmin`), and audited.
+        "saveStoragePolicyAction"
     ]);
 
     it("asks about the server named in every action on one", () => {
-        const actions = files(join(GAMES, "screens"), (path) => /-actions\.ts$|[\\/]actions\.ts$/.test(path));
+        const actions = files(join(GAMES, "screens"), (path) =>
+            /-actions\.ts$|[\\/]actions\.ts$/.test(path)
+        );
         expect(actions.length).toBeGreaterThan(10);
         const open: string[] = [];
         for (const path of actions) {
             for (const action of exported(readFileSync(path, "utf8"))) {
                 if (ASKS_ELSEWHERE.has(action.name)) continue;
                 // `requireDuplicate` asks `requireGameServer` for games.manage on
-                // the server named before it checks who may copy it.
-                if (!/\brequire(GameServer|GameServerOwner|Permission|PermissionAny|Duplicate)\(/.test(action.body))
+                // the server named before it checks who may copy it, and
+                // `requireSkinEditor` for games.moderate, or games.read plus a
+                // link to the player named.
+                if (
+                    !/\brequire(GameServer|GameServerOwner|Permission|PermissionAny|Duplicate|SkinEditor)\(/.test(
+                        action.body
+                    )
+                )
                     open.push(`${label(path)}: ${action.name}`);
             }
         }
@@ -126,7 +161,10 @@ describe("game servers", () => {
         // Every list of servers a customer can reach is narrowed to the ids they
         // hold, rather than read for the whole instance and filtered on screen.
         for (const route of ["route.ts", "live/route.ts", "stream/route.ts"]) {
-            const source = readFileSync(join(GAMES, "routes", "api", "apps", "games", route), "utf8");
+            const source = readFileSync(
+                join(GAMES, "routes", "api", "apps", "games", route),
+                "utf8"
+            );
             expect(source, route).toMatch(/reachableInstallIds\(user, "games\.read"\)/);
         }
     });
@@ -135,7 +173,12 @@ describe("game servers", () => {
         // Being given one server to help run is not an offer to start more of
         // them on somebody else's machine.
         const source = readFileSync(join(GAMES, "screens", "actions.ts"), "utf8");
-        for (const name of ["createGameServerAction", "gameSetupAction", "gameMachinesAction"]) {
+        for (const name of [
+            "createGameServerAction",
+            "gameSetupAction",
+            "gameMachineOptionsAction",
+            "gameMachineAction"
+        ]) {
             const action = exported(source).find((entry) => entry.name === name);
             expect(action?.body, name).toMatch(/requirePermission\("games\.manage"\)/);
         }

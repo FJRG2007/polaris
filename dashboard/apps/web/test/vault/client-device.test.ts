@@ -80,7 +80,7 @@ describe("reading what a client is running in", () => {
     });
 
     it("says when the name was not a browser at all", () => {
-        // What the row draws hangs off this. Every unrecognised name comes back
+        // What the row draws hangs off this. Every unrecognized name comes back
         // from `BrowserMark` as the same neutral globe, so a row whose name is not
         // a browser is marked by what kind of client it said it was instead - and
         // this is the only thing that can tell the two cases apart.

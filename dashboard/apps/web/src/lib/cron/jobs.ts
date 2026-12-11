@@ -14,38 +14,75 @@
  * screens that sweep them lazily.
  */
 
+import { purgeRecycleBin } from "@/lib/deploy/recycle-bin";
+import { pruneOldRestorePoints } from "@/lib/restore-points/service";
 import { withLease } from "./lease";
 import { sweepTrash } from "@/lib/mailbox/trash";
+import { sweepDriveTrash } from "@/lib/trash-service";
+import { expireGrants as expireDriveE2eeGrants } from "@/lib/drive/e2ee/service";
 import { wakeSnoozed } from "@/lib/mailbox/messages";
 import { sweepBounces } from "@/lib/mailbox/bounces";
 import { sweepExpiredSends } from "@/lib/vault/sends";
+import { sweepOAuth } from "@/lib/mcp/oauth/sweep";
+import { sweepRateLimits } from "@/lib/rate-limit-service";
 import { sweepDueSends } from "@/lib/mailbox/compose";
+import { pruneOrphanDelegateDrafts } from "@/lib/mailbox/delegate-act";
 import { pruneTelemetry } from "@/lib/telemetry/store";
+import { runPerformanceJob } from "@/lib/telemetry/performance-store";
 import { runAutoscale } from "@/lib/deploy/autoscaler";
 import { appJobs } from "@/lib/app-extensions/registry";
 import { sweepDueBackups } from "@/lib/backups/service";
 import { sweepRetention } from "@/lib/retention-service";
+import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
+import { sampleConnectivity } from "@/lib/connectivity/line-sampler";
+import { runScheduledSpeedTest } from "@/lib/connectivity/speed-service";
 import { runSleepPass } from "@/lib/deploy/sleep-service";
 import { sweepOrphanUploads } from "@/lib/mailbox/uploads";
 import { sweepUploads } from "@/lib/chat/uploads";
+import { sweepUnsentPolarAttachments } from "@/lib/polar/attachments";
+import { sweepTemporaryPolarThreads } from "@/lib/polar/threads";
+import { probeDueKeys } from "@/lib/agents/key-probe";
+import { pruneBudgetAlerts, sweepKeyBudgets } from "@/lib/agents/key-budget-alerts";
 import { sweepEmptyGroups } from "@/lib/chat/chat-service";
-import { probeAllDomains } from "@/lib/watch/health-probe";
+import { sweepViewOnce } from "@/lib/chat/view-once";
+import { sweepEndedFriendRequestNotices } from "@/lib/friends-service";
+import { probeAllDomains } from "@/lib/domain-health-probe";
 import { tickServiceCrons } from "@/lib/deploy/service-cron";
+import { tickSessionSchedules } from "@/lib/agents/session-schedules";
+import { tickDeployAutomations } from "@/lib/deploy/automations";
 import { evaluateAlarms } from "@/lib/watch/alarm-evaluator";
 import { scanServiceUpdates } from "@/lib/deploy/update-scan";
+import { tickAppUpdates } from "@/lib/app-bundles/auto-update";
 import { expireTransfers } from "@/lib/drive-transfer-service";
+import { sweepDisposableTransfers } from "@/lib/disposable-transfer-service";
 import { runMailServerPass } from "@/lib/mail-server/scheduled";
+import { runVpnPass } from "@/lib/vpn/wireguard-service";
 import { runDesiredStatePass } from "@/lib/deploy/desired-state";
 import { accountsToSync, syncAccount } from "@/lib/mailbox/sync";
 import { sweepDueScheduledMessages } from "@/lib/chat/scheduled";
+import { sweepDueReminders } from "@/lib/chat/reminders";
+import { sweepExpiredMessages } from "@/lib/chat/vanish";
 import { sweepConnectionHealth } from "@/lib/connections/health";
 import { pollSpotify } from "@/lib/presence-activity/spotify-poll";
+import { pollLastfm } from "@/lib/presence-activity/lastfm-poll";
 import { pruneDriveJobs, sweepDriveJobs } from "@/lib/drive-jobs";
-import { sweepStorageMoves } from "@/lib/storage-moves/service";
+import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/storage-moves/service";
+import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
-import { sweepSilentSessions } from "@/lib/agents/session-runtime";
-import { reapLeftoverContainers } from "@/lib/agents/leftover-containers";
+import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
+import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
+import { sweepSessionQueue } from "@/lib/agents/session-queue";
+import { resumeLimitedSessions } from "@/lib/agents/account-rotation";
+import { sweepCodexTurnEnds } from "@/lib/agents/codex-turn-failures";
+import { advanceActiveRuns } from "@/lib/agents/orchestration-service";
+import { syncTaskItems } from "@/lib/agents/task-items";
+import { reapLeftoverContainers, reapPoolLeftovers } from "@/lib/agents/leftover-containers";
+import { sweepSpares } from "@/lib/agents/session-spares";
+import { pollPullFacts } from "@/lib/agents/session-pr-facts";
+import { sweepReviews } from "@/lib/agents/session-reviewer-service";
+import { readPool } from "@/lib/agents/session-placement";
+import { recheckReach } from "@/lib/agents/pool-reach";
 import { removeLeftoverVolumes } from "@/lib/deploy/leftover-volumes";
 import { sealAuditChain, verifyAuditChain } from "@/lib/audit-chain";
 import { sweepDueDeletions } from "@/lib/scheduled-deletion-service";
@@ -58,6 +95,10 @@ import { backfillCategories, sweepExpiredCodes } from "@/lib/mailbox/categories"
 import { sweepHostSpace, sweepServerSpace } from "@/lib/deploy/host-housekeeping";
 import { sweepReleaseImages } from "@/lib/deploy/release-retention";
 import { watchDisks } from "@/lib/deploy/disk-watch";
+import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
+import { reapplyAfterClockChange } from "@/lib/dns-blocker/service";
+import { followQueryLog, rollUpHistory } from "@/lib/dns-blocker/insights";
+import { runReputationPass } from "@/lib/dns-blocker/reputation-service";
 import { sweepExpired as sweepExpiredSignins } from "@/lib/agents/signin-runtime";
 
 const MINUTE = 60 * 1000;
@@ -75,6 +116,9 @@ async function syncTrackers(): Promise<number> {
     return ids.length;
 }
 
+/** Mailboxes the sweep works on at once. */
+const MAIL_SYNC_PARALLEL = 4;
+
 /**
  * Every mailbox due a pass, one each.
  *
@@ -82,12 +126,35 @@ async function syncTrackers(): Promise<number> {
  * one: somebody's expired password is not a reason for everybody else's mail to
  * stop arriving. `syncAccount` already answers rather than throwing, and the
  * catch here is the second line rather than the first.
+ *
+ * A few at a time rather than one after another: a server that sits on a
+ * command holds its connection for minutes, and in a single line every mailbox
+ * behind it waited that long too. `syncAccount` keeps one pass per mailbox.
  */
-async function syncMailboxes(): Promise<number> {
+async function syncMailboxes(): Promise<number | { skipped: string }> {
+    // On backup access the data saver spaces the passes out rather than stopping
+    // them: mail keeps arriving, a quarter-hour late at most, instead of every
+    // minute over the backup line.
+    if (
+        (await (await import("@/lib/backup-access")).dataSaverActive()) &&
+        Date.now() - lastMailSync < MAIL_SAVER_GAP_MS
+    )
+        return { skipped: "Data saver: on backup access" };
+    lastMailSync = Date.now();
     const ids = await accountsToSync();
-    for (const id of ids) await syncAccount(id).catch(() => undefined);
+    const queue = [...ids];
+    const lane = async () => {
+        for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+            await syncAccount(id).catch(() => undefined);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(MAIL_SYNC_PARALLEL, queue.length) }, lane));
     return ids.length;
 }
+
+/** How far apart mail passes are while the data saver holds them. */
+const MAIL_SAVER_GAP_MS = 15 * 60 * 1000;
+let lastMailSync = 0;
 
 /**
  * Both disks Polaris is responsible for: its own box, and every server it
@@ -121,7 +188,16 @@ export interface ScheduledJob {
     /** How long a lease is held if the process running this one dies partway
      *  through. Null for the jobs where two runners are harmless. */
     readonly leaseMs: number | null;
+    /** The pass. Called with no arguments - several are services that take an
+     *  optional one of their own - and run inside its `JobContext`, which the
+     *  code that wants the signal or a step reads with `currentPass()`. */
     readonly run: () => Promise<unknown>;
+    /** How long one pass may run before it is aborted. Defaults to the lease, or
+     *  ten minutes for an unleased job, and is never more than thirty. */
+    readonly timeoutMs?: number;
+    /** Reaches into containers or other machines: runs under the shared ceiling
+     *  on such passes, so a slow fleet cannot have all of them going at once. */
+    readonly heavy?: boolean;
 }
 
 /**
@@ -135,6 +211,26 @@ export interface ScheduledJob {
  * choose, and a deletion scheduled for a date does not care about ten.
  */
 export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
+    {
+        key: "announcements",
+        // Every minute: a maintenance window starts at a minute somebody wrote,
+        // and "in progress" a minute late is the one notice that matters.
+        everyMs: MINUTE,
+        // Leased as well as claimed row by row: a send fans out to every reader,
+        // and one runner doing it is the whole point.
+        leaseMs: 5 * MINUTE,
+        run: () => runAnnouncementClock()
+    },
+    {
+        key: "drive-e2ee-grants",
+        // Every five minutes. A grant already stops opening the moment it runs
+        // out (`activeGrantKeys` checks the time); this pass destroys the keys
+        // it kept, so an expired grant holds nothing at rest for long.
+        everyMs: 5 * MINUTE,
+        // Unleased: one conditional update, and two runners expire the same rows.
+        leaseMs: null,
+        run: () => expireDriveE2eeGrants()
+    },
     {
         key: "retention",
         // Hourly. What this removes is a record nobody is waiting on, and the
@@ -157,6 +253,95 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // once count every outage exactly once.
         leaseMs: null,
         run: compactOutages
+    },
+    {
+        key: "connectivity-samples",
+        // Every minute: the line's latency and loss, and the down or up that two
+        // samples in a row decide. A late pass is a minute of history missing and
+        // a notification a minute late.
+        everyMs: MINUTE,
+        // Leased: two samplers would each announce the same outage.
+        leaseMs: 2 * MINUTE,
+        run: sampleConnectivity
+    },
+    {
+        key: "connectivity-speed",
+        // Every five minutes it only asks whether a test is due; the schedule,
+        // the budget and a busy line decide whether one actually runs.
+        everyMs: 5 * MINUTE,
+        // Leased: two runners would each spend the line on a test.
+        // Longer than the five-minute cadence, as every lease here is: a capped
+        // test ends well inside it and releases it on the way out.
+        leaseMs: 10 * MINUTE,
+        run: () => runScheduledSpeedTest()
+    },
+    {
+        key: "lan-address-follow",
+        // Every minute, and first at boot: a server that comes back on another
+        // lease leaves its DNS server unable to start and every device in the
+        // house without names, so this sets how long that lasts. It also
+        // restarts the call server when the preferred address changes. A quiet
+        // pass reads one file, two settings and two rows.
+        everyMs: MINUTE,
+        // Leased: two web containers during an update would both redeploy the
+        // DNS server and both announce the move.
+        leaseMs: 5 * MINUTE,
+        run: async () => (await import("@/lib/lan-address-follow")).followLanAddress()
+    },
+    {
+        key: "dns-blocker-clock",
+        // Every fifteen minutes, so a daylight-saving change has moved the ad
+        // blocker's schedules within minutes of the clock moving. A pass that
+        // finds the configuration current reads two rows and renders it once.
+        everyMs: 15 * MINUTE,
+        // Leased: two runners would each redeploy the DNS server, and the
+        // second restart would drop the answers the first had just resumed.
+        leaseMs: 20 * MINUTE,
+        run: () => reapplyAfterClockChange()
+    },
+    {
+        key: "dns-blocker-history",
+        // Hourly. A finished day is rolled up the first pass after midnight UTC,
+        // and the DNS server keeps each day a day past what is asked of it, so
+        // a pass that runs hours late still finds the file.
+        everyMs: HOUR,
+        // Leased: a pass reads whole days of log from the DNS server, and two at
+        // once would each read the same files (the row itself is written once).
+        leaseMs: 2 * HOUR,
+        run: () => rollUpHistory()
+    },
+    {
+        key: "dns-blocker-log",
+        // Every five minutes, and first shortly after boot: keeps this
+        // process's read of the last 24 hours of lookups caught up, so the
+        // Network filter opens on it instead of copying both days' files. A
+        // pass reads what was written since the last one, a few commands'
+        // worth; with no DNS server it reads one row.
+        everyMs: 5 * MINUTE,
+        // Unleased: what it reads is held by each process for its own screens.
+        leaseMs: null,
+        run: () => followQueryLog()
+    },
+    {
+        key: "dns-blocker-reputation",
+        // Every five minutes: how long a domain nobody had asked for before
+        // goes unchecked after its first visit. A pass with the lookups off
+        // reads two rows; one with them on asks about twenty names at most.
+        everyMs: 5 * MINUTE,
+        // Leased: two passes would each spend the budget on the same names.
+        leaseMs: 10 * MINUTE,
+        run: () => runReputationPass()
+    },
+    {
+        key: "dns-cutovers",
+        // Every minute: a cutover's lowered TTL is a minute, so a minute is the
+        // finest step at which a resolver's answer can have changed. Free when
+        // nothing is moving.
+        everyMs: MINUTE,
+        // Leased. Each step claims its phase before it acts, so a second runner
+        // does nothing, but there is no reason to ask the resolvers twice.
+        leaseMs: 5 * MINUTE,
+        run: runCutoverPass
     },
     {
         key: "audit-seal",
@@ -194,6 +379,17 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: pruneTelemetry
     },
     {
+        key: "telemetry-performance",
+        // Every ten minutes: a page that turned slow is an issue within the
+        // quarter hour, and each pass reads only the routes that reported in
+        // the last day, a bounded batch at a time.
+        everyMs: 10 * MINUTE,
+        // Longer than the gap, as every lease here is: two passes at once would
+        // fold the same hours into their day twice.
+        leaseMs: 15 * MINUTE,
+        run: () => runPerformanceJob()
+    },
+    {
         key: "drive-jobs",
         // The backstop behind the kick a button press gives a new job: one whose
         // worker died mid-batch, one queued by a process that then restarted, one
@@ -216,6 +412,39 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepStorageMoves
     },
     {
+        key: "storage-move-leftovers",
+        // Hourly. A copy a failed move could not empty waits on the NAS until
+        // this finds it, and a finished move is history for months - neither is
+        // urgent, and emptying a copy runs a container.
+        everyMs: HOUR,
+        // No lease: each failed move is worked under the move's own lease, and
+        // the history is deleted by id.
+        leaseMs: null,
+        run: async () => ({ ...(await sweepLeftCopies()), ...(await pruneMoveHistory()) })
+    },
+    {
+        key: "app-storage",
+        // Measures every app's data inside its container.
+        heavy: true,
+        // Takes each stopped service with a storage mode to where that mode keeps
+        // it: a parked one to the NAS once it has been stopped for a while, and
+        // every game server to the instance's choice when owners may not choose.
+        everyMs: Number(process.env.POLARIS_APP_STORAGE_MS) || 5 * MINUTE,
+        leaseMs: 10 * MINUTE,
+        run: sweepAppStorage
+    },
+    {
+        key: "deploy-recycle-bin",
+        // Hourly. Retention is counted in days; a purge an hour late frees the
+        // same data. Each pass purges a bounded handful, so a large bin drains
+        // over several passes instead of holding one for long.
+        everyMs: HOUR,
+        // Longer than the interval, so a slow pass is never joined by the next
+        // one purging the same rows.
+        leaseMs: 2 * HOUR,
+        run: async () => ({ ...(await purgeRecycleBin()), ...(await pruneOldRestorePoints()) })
+    },
+    {
         key: "drive-jobs-prune",
         // Daily. A finished job is worth keeping only long enough for the screen
         // that started it to see that it finished.
@@ -225,12 +454,19 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "backups",
+        // Archives inside containers.
+        heavy: true,
         everyMs: Number(process.env.POLARIS_BACKUP_SWEEP_MS) || 5 * MINUTE,
         // Long, because the work is: this is the one that archives worlds and
         // dumps databases. A pass bounds itself, so twice that bound leaves room
         // for the copy in flight when the budget ran out.
         leaseMs: 20 * MINUTE,
-        run: sweepDueBackups
+        // Held by the data saver while the domain is on backup access: a world
+        // archive or database dump copied off-site would fill the backup line.
+        run: async () =>
+            (await (await import("@/lib/backup-access")).dataSaverActive())
+                ? { skipped: "Data saver: on backup access" }
+                : sweepDueBackups()
     },
     {
         key: "connection-health",
@@ -265,6 +501,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // nothing on a Polaris that has not installed the Mail server app.
         leaseMs: 20 * MINUTE,
         run: runMailServerPass
+    },
+    {
+        key: "vpn-nodes",
+        // What each device used, and whoever ran out of allowance or time leaves
+        // the node's peer list. Does nothing until a node exists.
+        everyMs: 5 * MINUTE,
+        leaseMs: 10 * MINUTE,
+        run: runVpnPass
     },
     {
         key: "mail-categories",
@@ -322,12 +566,28 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepTrash
     },
     {
+        key: "drive-trash",
+        // Every few hours, so "after a day" means about a day. Leased: two
+        // passes would each ask the storage to delete the same files.
+        everyMs: 6 * HOUR,
+        leaseMs: 7 * HOUR,
+        run: sweepDriveTrash
+    },
+    {
         key: "mail-uploads",
         // Files somebody attached in a composer they then closed. Nothing is
         // waiting on this.
         everyMs: HOUR,
         leaseMs: null,
         run: sweepOrphanUploads
+    },
+    {
+        key: "mail-delegate-drafts",
+        // What a delegate left unsent on a mailbox no longer lent to them,
+        // which nobody can reach any more. Nothing is waiting on this.
+        everyMs: HOUR,
+        leaseMs: null,
+        run: () => pruneOrphanDelegateDrafts()
     },
     {
         key: "chat-uploads",
@@ -339,6 +599,57 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepUploads
     },
     {
+        key: "polar-unsent-files",
+        // A file given to Polar that no saved message carries: taken out of the
+        // composer, or left there when the tab closed. Hourly; it only reclaims disk.
+        everyMs: HOUR,
+        leaseMs: null,
+        run: sweepUnsentPolarAttachments
+    },
+    {
+        key: "polar-key-probe",
+        // Every ten minutes, a bounded batch of the keys due: each key is asked
+        // every few hours at most, and backs off while its provider says
+        // nothing useful (`key-probe.ts`). Leased: one runner a deployment.
+        everyMs: 10 * MINUTE,
+        leaseMs: 15 * MINUTE,
+        run: () => probeDueKeys()
+    },
+    {
+        key: "polar-key-budgets",
+        // Every five minutes: an 80% warning an hour late has lost its point.
+        // Leased, and each alert is also claimed by a unique row, so a second
+        // runner could not send one twice anyway.
+        everyMs: 5 * MINUTE,
+        leaseMs: 10 * MINUTE,
+        run: async () => {
+            const run = await sweepKeyBudgets();
+            await pruneBudgetAlerts().catch(() => 0);
+            return run;
+        }
+    },
+    {
+        key: "polar-temporary-chats",
+        // A temporary chat whose tab closed without saying so: gone a day after
+        // its last message. Hourly; nothing reads them in the meantime.
+        everyMs: HOUR,
+        leaseMs: null,
+        run: async () => {
+            await sweepTemporaryPolarThreads();
+        }
+    },
+    {
+        key: "chat-view-once",
+        // A view-once file nobody can open any more: everyone had their look,
+        // or it waited fourteen days. Hourly - what it reclaims is disk, and a
+        // file is refused to everyone the moment it is past its wait anyway.
+        everyMs: HOUR,
+        leaseMs: null,
+        run: async () => {
+            await sweepViewOnce();
+        }
+    },
+    {
         key: "chat-empty-groups",
         // A group whose last member went some other way than leaving - an
         // account deleted takes its memberships with it. Hourly: nobody can see
@@ -346,6 +657,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: HOUR,
         leaseMs: null,
         run: sweepEmptyGroups
+    },
+    {
+        key: "friend-request-notices",
+        // "Wants to be added" alerts whose request was answered, withdrawn or
+        // ended by a block before those paths tidied their own. Hourly, a page
+        // per pass: nothing is waiting on it.
+        everyMs: HOUR,
+        leaseMs: null,
+        run: sweepEndedFriendRequestNotices
     },
     {
         key: "service-crons",
@@ -356,6 +676,24 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: MINUTE,
         leaseMs: null,
         run: tickServiceCrons
+    },
+    {
+        key: "session-schedules",
+        // Every minute, a cron's finest grain. Not leased, for the same reason
+        // as scheduled jobs: each firing is claimed by a compare-and-swap on the
+        // schedule's own `nextRunAt`, so two processes cannot start it twice.
+        everyMs: MINUTE,
+        leaseMs: null,
+        run: () => tickSessionSchedules()
+    },
+    {
+        key: "deploy-automations",
+        // Every minute, a cron's finest grain. Leased, so one process walks the
+        // due rules; each firing is also claimed by a compare-and-swap on the
+        // rule's own `nextRunAt`, so the on-demand route cannot start it twice.
+        everyMs: MINUTE,
+        leaseMs: 5 * MINUTE,
+        run: () => tickDeployAutomations()
     },
     {
         key: "service-autoscale",
@@ -378,16 +716,27 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "activity-spotify",
-        // Every fifteen seconds, and almost every pass asks nothing: each linked
+        // Every five seconds, and almost every pass asks nothing: each linked
         // account carries its own next moment (a track's end, at most thirty
-        // seconds on, backing off to five minutes when nothing plays), and only
-        // accounts that are here with sharing on - or listening along - are
-        // asked at all. With no Spotify app connected it reads one row.
-        everyMs: 15_000,
+        // seconds on, never sooner than five, backing off to five minutes when
+        // nothing plays), and only accounts that are here with sharing on - or
+        // listening along - are asked at all. With no Spotify app connected it
+        // reads one row.
+        everyMs: 5_000,
         // Leased: two runners would ask Spotify everything twice, and put every
         // listen-along song on twice.
         leaseMs: 2 * MINUTE,
         run: () => pollSpotify()
+    },
+    {
+        key: "activity-lastfm",
+        // Every five seconds, and each person is asked at most once in ten
+        // (longer while nothing plays). Only people here, sharing music, with no
+        // Spotify link of their own. With no Last.fm key connected it reads one row.
+        everyMs: 5_000,
+        // Leased: two runners would ask Last.fm about everybody twice.
+        leaseMs: 2 * MINUTE,
+        run: () => pollLastfm()
     },
     {
         key: "service-desired-state",
@@ -408,6 +757,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: 30 * MINUTE,
         leaseMs: null,
         run: () => scanServiceUpdates()
+    },
+    {
+        key: "app-updates",
+        // Ticks every five minutes; a pass runs every six hours, sooner while
+        // the registry could not be reached (`tickAppUpdates` keeps that pace).
+        everyMs: 5 * MINUTE,
+        // Leased: a pass updates apps and announces releases, and two at once
+        // would race the same update and say the same thing twice.
+        leaseMs: 30 * MINUTE,
+        run: () => tickAppUpdates()
     },
     {
         key: "runtime-logs",
@@ -443,6 +802,38 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepDueScheduledMessages
     },
     {
+        key: "chat-media-shapes",
+        // Hourly, a bounded number of pictures a pass: the size and blur of
+        // pictures sent before they were measured, filled in a little at a time
+        // - see `lib/chat/media-backfill`. Nothing waits on it.
+        everyMs: HOUR,
+        // Leased so two runners do not read the same pictures off the storage;
+        // a row is only ever written while it is still unmeasured, so a second
+        // pass is harmless either way.
+        leaseMs: 2 * HOUR,
+        run: async () => (await import("@/lib/chat/media-backfill")).backfillMediaShapes()
+    },
+    {
+        key: "chat-reminders",
+        // Every minute, for the same reason as the scheduled messages above: a
+        // reminder is asked for at a minute, and the soonest one may be set is
+        // a minute away.
+        everyMs: Number(process.env.POLARIS_CHAT_REMINDER_MS) || MINUTE,
+        // Leased so two runners do not both walk the list. Each row is claimed
+        // before it fires as well, which is what makes a second pass harmless.
+        leaseMs: 5 * MINUTE,
+        run: () => sweepDueReminders()
+    },
+    {
+        key: "chat-disappearing",
+        // Every minute: a disappearing message is already never served past its
+        // expiry, so this is what makes it gone from the disk as well. Bounded
+        // per run; what is left is the next minute's.
+        everyMs: MINUTE,
+        leaseMs: 5 * MINUTE,
+        run: async () => ({ removed: await sweepExpiredMessages() })
+    },
+    {
         key: "task-trackers",
         // A connected Linear or Jira is read on a timer rather than pushed to:
         // both can push, and neither can push to a Polaris that is not on the
@@ -453,6 +844,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // issue as two tasks: the link that stops that is written after the task.
         leaseMs: 10 * MINUTE,
         run: syncTrackers
+    },
+    {
+        key: "agent-queue",
+        // Sessions waiting for a slot, and orchestration tasks whose turn has
+        // come. A Stop already sweeps the moment it frees a slot; this catches a
+        // session that ended on its own, and every queue left by a restart.
+        everyMs: MINUTE,
+        leaseMs: 5 * MINUTE,
+        run: sweepAgentQueue
     },
     {
         key: "agent-sessions",
@@ -468,6 +868,26 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // the other already took.
         leaseMs: 10 * MINUTE,
         run: sweepAgentLeftovers
+    },
+    {
+        key: "agent-pull-facts",
+        // The fallback for pull requests no webhook refreshed: an instance with
+        // no public address gets none, and a missed delivery is never resent.
+        // Five minutes, the age past which a fact is read again; each pass asks
+        // GitHub about at most 25 pull requests, stalest first.
+        everyMs: Number(process.env.POLARIS_PULL_FACTS_SWEEP_MS) || 5 * MINUTE,
+        // Leased: two runners would ask GitHub about the same pull requests
+        // twice, out of the same installation's quota.
+        leaseMs: 10 * MINUTE,
+        run: () => pollPullFacts()
+    },
+    {
+        key: "agent-session-reviews",
+        // Collects reviewer passes whose container has exited, and stops one
+        // past its timeout. Leased: two runners would read the same logs.
+        everyMs: Number(process.env.POLARIS_SESSION_REVIEW_SWEEP_MS) || MINUTE,
+        leaseMs: 5 * MINUTE,
+        run: () => sweepReviews()
     },
     {
         key: "task-reminders",
@@ -496,6 +916,28 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: () => sweepExpiredSends()
     },
     {
+        key: "oauth-sweep",
+        // Hourly. What it removes is an expired code or token, a disconnected
+        // connection past its grace, and an app registration nobody approved -
+        // none of it can be presented or shown, so an hour late removes the
+        // same rows.
+        everyMs: HOUR,
+        // No lease: each batch names its rows by id, so two runners delete the
+        // same rows and one of them counts zero.
+        leaseMs: null,
+        run: () => sweepOAuth()
+    },
+    {
+        key: "rate-limit-sweep",
+        // Hourly. A counter is keyed per visitor IP, per link, per account, so
+        // a busy public page leaves a row per visitor; one whose window has run
+        // out counts nothing and goes.
+        everyMs: HOUR,
+        // No lease, for the same reason as the OAuth sweep: rows named by id.
+        leaseMs: null,
+        run: () => sweepRateLimits()
+    },
+    {
         key: "host-space",
         // Six hours. What this cleans up accumulates over weeks, not minutes,
         // and the cache it hands back is cache the next build would have reused
@@ -518,6 +960,30 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: watchDisks
     },
     {
+        key: "orphan-releases",
+        // Hourly, and first a minute or so after boot. A release left running
+        // beside the one serving is still claiming the service's address on the
+        // edge, so this is not housekeeping that can wait for a day.
+        everyMs: Number(process.env.POLARIS_ORPHAN_RELEASES_MS) || HOUR,
+        // Leased: two runners would list the same machine and race to remove the
+        // same containers, and one of them would log a failure for nothing.
+        leaseMs: 2 * HOUR,
+        run: async () => {
+            const swept = await (await import("@/lib/deploy/release-sweep")).sweepOrphanReleases();
+            return swept.reduce((total, one) => total + one.removed.length, 0);
+        }
+    },
+    {
+        key: "dead-containers",
+        // Hourly, and first a minute or so after boot: a sidecar left behind is
+        // memory and, for a tunnel, a public address still pointing at this box.
+        everyMs: Number(process.env.POLARIS_DEAD_CONTAINERS_MS) || HOUR,
+        // Leased: two runners would list the same machine and race to remove the
+        // same containers.
+        leaseMs: 2 * HOUR,
+        run: async () => (await import("@/lib/deploy/dead-containers")).reapDeadContainers()
+    },
+    {
         key: "leftover-volumes",
         // A week is the grace, so a day is plenty: nothing here is urgent, and a
         // pass lists every volume and measures them.
@@ -527,6 +993,25 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: removeLeftoverVolumes
     },
     {
+        key: "retired-apps",
+        // Hourly, so an update takes a retired app down soon after it boots and a
+        // pass that failed (a server out of reach) tries again.
+        everyMs: 60 * MINUTE,
+        // Leased: during an update two dashboards run, and one uninstall is enough.
+        // Longer than the interval, like every lease, so a slow pass is never
+        // started a second time beside itself.
+        leaseMs: 90 * MINUTE,
+        run: async () => (await import("@/lib/apps/retired-apps")).retireRetiredApps()
+    },
+    {
+        key: "removed-install-secrets",
+        // Daily: it only catches rows left before an uninstall cleared them itself.
+        everyMs: 24 * 60 * MINUTE,
+        // Unleased: clearing what is already clear changes nothing.
+        leaseMs: null,
+        run: async () => (await import("@/lib/apps/install-service")).forgetRemovedInstallSecrets()
+    },
+    {
         key: "domain-health",
         // A minute, which is what it was as a timer of its own.
         everyMs: Number(process.env.POLARIS_HEALTH_POLL_MS) || MINUTE,
@@ -534,10 +1019,45 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // update two web containers serve at once, and both were probing. The
         // probe itself survives that - it writes the result before it decides
         // whether to announce anything - but there is no reason for a deployment
-        // to be dialled twice by the same Polaris, and the evaluator below did
+        // to be dialed twice by the same Polaris, and the evaluator below did
         // not survive it.
         leaseMs: 5 * MINUTE,
         run: probeAllDomains
+    },
+    {
+        key: "public-ip-follow",
+        // Two minutes, and first at boot: while the ISP's new address is not in
+        // the zone, the dashboard and every deployed app are unreachable, so the
+        // window this leaves is the outage. A quiet pass is two echo requests and
+        // one Cloudflare read per owned name.
+        everyMs: 2 * MINUTE,
+        // Leased: two web containers during an update would both repoint the same
+        // records and both announce it.
+        leaseMs: 5 * MINUTE,
+        run: async () => (await import("@/lib/domain-address-sync")).syncZoneAddress()
+    },
+    {
+        key: "polaris-cloud",
+        // Two minutes: an address change reaches the instance's Polaris Cloud name
+        // within that. A pass on an instance that is not linked reads one setting
+        // and makes no call; a linked one probes the address and only talks to the
+        // service when the address moved or a sparse keep-alive is due.
+        everyMs: 2 * MINUTE,
+        // Leased, and long enough for a certificate order (DNS settle and Let's
+        // Encrypt's validation) to finish inside it: two web containers during an
+        // update must not order twice.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/polaris-cloud/service")).runCloudPass()
+    },
+    {
+        key: "backup-access",
+        // Every minute: three failed checks in a row move the domain to the backup
+        // path, so this is what sets how long visitors wait. A quiet pass is two
+        // connection attempts and one echo request; DNS is only read when it moves.
+        everyMs: MINUTE,
+        // Leased: two web containers during an update must not flip twice.
+        leaseMs: 3 * MINUTE,
+        run: async () => (await import("@/lib/backup-access/service")).runBackupAccess()
     },
     {
         key: "domain-security",
@@ -548,6 +1068,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // dedicated domains, and two runners would do both twice.
         leaseMs: 2 * HOUR,
         run: async () => (await import("@/lib/domain-security/service")).runDomainSecuritySweep()
+    },
+    {
+        key: "server-templates",
+        // Hourly, a few servers a pass: each assignment is re-read about every
+        // six hours, and no pass holds many SSH sessions at once.
+        everyMs: Number(process.env.POLARIS_SERVER_TEMPLATES_MS) || HOUR,
+        // Leased: the pass can put drift back, and two runners would run the
+        // same fix on the same server at once.
+        leaseMs: 2 * HOUR,
+        run: async () => (await import("@/lib/server-templates/service")).runTemplateSweep()
     },
     {
         key: "alarms",
@@ -620,6 +1150,26 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: expireTransfers
     },
     {
+        key: "drive-quick-send",
+        // Every five minutes: a link that expired or ran out of downloads should
+        // lose its bytes soon after, not at the end of the day.
+        everyMs: 5 * MINUTE,
+        // Unleased: it deletes rows by their state, so a second runner finds
+        // nothing left to delete.
+        leaseMs: null,
+        run: () => sweepDisposableTransfers()
+    },
+    {
+        key: "badge-unlocks",
+        // Every ten minutes. It records the badge levels people reached so rarity
+        // counts the whole instance; a level noticed late only moves its day.
+        everyMs: Number(process.env.POLARIS_BADGE_SWEEP_MS) || 10 * MINUTE,
+        // Leased: the pass continues from a shared cursor, and two runners would
+        // walk the same people twice.
+        leaseMs: 15 * MINUTE,
+        run: () => sweepBadgeUnlocks()
+    },
+    {
         key: "suspensions",
         // A minute, because the thing waiting on it is a person being told they
         // are still shut out of an account that is due back.
@@ -668,6 +1218,64 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // it stopped and start two.
         leaseMs: 10 * MINUTE,
         run: async () => (await import("@/lib/object-storage/store")).sweepReplications()
+    },
+    {
+        key: "automations",
+        // Every five seconds: a schedule, a webhook or a finished wait should not
+        // sit for a minute before its run starts. Free when nothing is due.
+        everyMs: 5_000,
+        // Unleased: admission takes the automations intake lease itself, and
+        // every run and step is claimed on its own row, so two passes at once
+        // only share the work.
+        leaseMs: null,
+        run: async () => (await import("@/lib/automations/job")).runAutomationsPass()
+    },
+    {
+        key: "analytics-alerts",
+        // Every five minutes: a spike is told by the visitors on the site in the
+        // realtime panel's five-minute window, so checking more often only reads
+        // the same window again. Summaries and drops are daily-grained.
+        everyMs: 5 * MINUTE,
+        // Leased: two runners would both find the same spike due and tell it twice.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/analytics-alerts")).runAnalyticsAlerts()
+    },
+    {
+        key: "analytics-lab",
+        // Every minute: a check somebody asked for should start within a minute.
+        // Free when nothing is queued or due.
+        everyMs: MINUTE,
+        // Leased: two runners would both claim the queue's head and start two
+        // Chromes for one audit. A pass runs at most one check (two audits of up
+        // to twelve minutes each), so the lease outlasts it.
+        leaseMs: 30 * MINUTE,
+        run: async () => (await import("@/lib/analytics-lab")).runAnalyticsLab()
+    },
+    {
+        key: "outbound-webhooks",
+        // Every minute: the first retry of a signed webhook is due a minute after
+        // the try that failed. Also drops log rows past their thirty days, and
+        // the inbound gateway's expired replay ids.
+        everyMs: MINUTE,
+        // Leased, although every row is claimed on its own: two passes would only
+        // race each other for the same rows and both lose time doing it.
+        leaseMs: 5 * MINUTE,
+        run: async () => {
+            const [outbound, inbound] = await Promise.all([
+                import("@/lib/notifications/outbound-hooks"),
+                import("@/lib/deploy/inbound-hooks")
+            ]);
+            // The inbound gateway's replay ids ride along: they expire by the minute too.
+            const sent = await outbound.runOutboundHooks();
+            return { ...sent, receiptsPruned: await inbound.pruneInboundReceipts() };
+        }
+    },
+    {
+        key: "model-marketplace",
+        // Daily: the public catalogs change by the day, and a failed source keeps its rows.
+        everyMs: 24 * HOUR,
+        leaseMs: 25 * HOUR,
+        run: async () => (await import("@/lib/marketplace/refresh")).refreshMarketplace()
     }
 ];
 
@@ -704,10 +1312,32 @@ export async function runJobBody(job: ScheduledJob): Promise<unknown> {
  * third pass takes down the containers any of them - or a Stop - ended without
  * managing to remove.
  */
+/** Start what the ceilings allow, then move every orchestration run on. Neither
+ *  failing stops the other. */
+async function sweepAgentQueue(): Promise<void> {
+    await sweepSessionQueue().catch(() => 0);
+    await advanceActiveRuns().catch(() => 0);
+    // Tasks items following those sessions, moved to where the sessions are.
+    await syncTaskItems().catch(() => 0);
+    // Codex turns that failed on a limit or were stopped, which fire no hook:
+    // read from the rollout.
+    await sweepCodexTurnEnds().catch(() => 0);
+    // Sessions that waited for an account to come back from its limit.
+    await resumeLimitedSessions().catch(() => 0);
+}
+
 async function sweepAgentLeftovers(): Promise<void> {
     await sweepSilentSessions().catch(() => 0);
+    // Sessions that never came up, ended with the reason (BUG-0279).
+    await sweepStalledStarts().catch(() => 0);
     await sweepExpiredSignins().catch(() => 0);
     // After both: what they ended in this pass is inside its grace and waits for
     // the next one; what an earlier pass or a Stop failed to take down goes now.
     await reapLeftoverContainers().catch(() => 0);
+    await reapPoolLeftovers().catch(() => 0);
+    await sweepSpares().catch(() => 0);
+    // Whether each pool server still reaches Polaris, a few servers a run.
+    await readPool()
+        .then((pool) => recheckReach(pool.servers.map((server) => server.hostId)))
+        .catch(() => 0);
 }

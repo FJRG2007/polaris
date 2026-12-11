@@ -155,7 +155,10 @@
             "copyLink": "Copy the invitation link",
             "copied": "Link copied.",
             "defaultRole": "New invitations offer {picker} by default.",
-            "defaultRoleLabel": "The role new invitations offer by default"
+            "defaultRoleLabel": "The role new invitations offer by default",
+            "open": "Invite",
+            "cancel": "Cancel",
+            "dialogHint": "By email, username or name."
         }
     },
     "teams": {
@@ -231,8 +234,7 @@
         "areas": {
             "general": "General",
             "people": "People",
-            "work": "Work",
-            "crm": "CRM"
+            "work": "Work"
         },
         "permissions": {
             "orgRead": "See the organization, its people and its teams",
@@ -247,12 +249,7 @@
             "vaultManage": "Run the shared vault's collections and members",
             "driveManage": "Add to and change the organization's files",
             "mailManage": "Hand out the organization's mailboxes",
-            "crmCompaniesEdit": "Add and change companies",
-            "crmCompaniesDelete": "Delete companies",
-            "crmPeopleEdit": "Add and change people",
-            "crmPeopleDelete": "Delete people",
-            "crmOpportunitiesEdit": "Add and change opportunities",
-            "crmOpportunitiesDelete": "Delete opportunities"
+            "agentsManage": "Start the organization's agent sessions and run its environments"
         }
     },
     "settings": {
@@ -260,6 +257,13 @@
             "title": "Chat",
             "label": "A chat of its own",
             "hint": "Conversations between the people here stay here, apart from the ones they have with everybody else. They switch between the two the way they switch shelves, in the header. Turning this off later puts the conversations back rather than hiding them."
+        },
+        "sealedDevices": {
+            "title": "Encrypted chat devices",
+            "label": "Unused devices leave after",
+            "hint": "A device nobody here has opened for this long stops receiving encrypted chats until it is opened again. It can only be shorter than this Polaris allows.",
+            "instance": "Same as this Polaris ({count, plural, one {# day} other {# days}})",
+            "days": "{count, plural, one {# day} other {# days}}"
         },
         "profile": {
             "title": "Profile",
@@ -381,6 +385,59 @@
         "nameSuccessor": "Could not name that successor.",
         "chooseHolder": "Choose who this mailbox is for.",
         "handOut": "That mailbox could not be handed out.",
-        "takeBack": "That mailbox could not be taken back."
+        "takeBack": "That mailbox could not be taken back.",
+        "sealedChatOff": "Encrypted chat is not on in this Polaris.",
+        "sealedDevicesNotShorter": "Pick fewer days than this Polaris already allows."
+    },
+    "quotas": {
+        "title": "Limits",
+        "intro": "What {org} may hold on this Polaris. Anything already past a limit stays; only the next one is refused.",
+        "adminsOnly": "Only an administrator of this Polaris can change these limits.",
+        "blankHint": "Leave a field empty for no limit.",
+        "usage": "Usage",
+        "noLimit": "No limit",
+        "usedOf": "{used} of {limit}",
+        "inUse": "{used} in use",
+        "over": "Past its limit",
+        "fieldLabel": "Limit for {dimension}",
+        "save": "Save limits",
+        "saved": "Limits saved.",
+        "refresh": "Refresh",
+        "loadFailed": "The limits could not be read. Try again.",
+        "saveFailed": "The limits could not be saved. Try again.",
+        "dimensions": {
+            "members": "People",
+            "teams": "Teams",
+            "projects": "Projects",
+            "services": "Services",
+            "databases": "Databases",
+            "cpus": "CPU cores",
+            "memoryMb": "Memory"
+        },
+        "units": {
+            "cpus": "{value} cores",
+            "memoryMb": "{value} MB"
+        },
+        "issues": {
+            "number": "Enter a number",
+            "whole": "Enter a whole number",
+            "tooSmall": "That is below the lowest limit allowed",
+            "tooLarge": "That is more than Polaris can track"
+        },
+        "refused": {
+            "members": "Your organization reached its limit of {limit, plural, one {# person} other {# people}}, counting open invitations. Ask an admin to raise it.",
+            "teams": "Your organization reached its limit of {limit, plural, one {# team} other {# teams}}. Ask an admin to raise it.",
+            "projects": "Your organization reached its limit of {limit, plural, one {# project} other {# projects}}. Ask an admin to raise it.",
+            "services": "Your organization reached its limit of {limit, plural, one {# service} other {# services}}. Ask an admin to raise it.",
+            "databases": "Your organization reached its limit of {limit, plural, one {# database} other {# databases}}. Ask an admin to raise it.",
+            "cpus": "This would take your organization past its limit of {limit} CPU cores. Ask an admin to raise it.",
+            "memoryMb": "This would take your organization past its limit of {limit} MB of memory. Ask an admin to raise it."
+        }
+    },
+    "connections": {
+        "title": "Connected accounts",
+        "intro": "Accounts connected for this organization rather than for one person. Who can connect, use and remove them depends on each app.",
+        "readOnly": "Accounts connected for this organization. Only people who manage the organization can connect or remove them.",
+        "empty": "None of this Polaris's apps connect accounts for an organization yet."
     }
 }

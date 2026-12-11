@@ -3,7 +3,7 @@
  *
  * A key is resolved from its row on every request, never from a cache, so a
  * scope taken off a key is refused the next time the key is presented and one
- * added is honoured at once - as long as the owner still holds it. Only the
+ * added is honored at once - as long as the owner still holds it. Only the
  * owner can change it.
  */
 
@@ -86,7 +86,7 @@ describe("changing a key's scopes", () => {
         expect((await verifyApiKey(key.secret))?.scopes).toEqual(["tasks.read"]);
     });
 
-    it("honours an added scope at once, but never past what the owner holds", async () => {
+    it("honors an added scope at once, but never past what the owner holds", async () => {
         const key = await makeKey(["tasks.read"]);
         await updateApiKey(OWNER, edit(key.id, ["tasks.read", "deploy.read"]));
         expect((await verifyApiKey(key.secret))?.scopes.sort()).toEqual([

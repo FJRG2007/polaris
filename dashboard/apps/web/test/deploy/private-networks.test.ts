@@ -98,12 +98,13 @@ describe("the networks a stored service is deployed onto", () => {
         ]);
     });
 
-    it("takes a routed service with a closed port onto the proxy network beside its own", () => {
-        expect(networksForService(facts({ routed: true }))).toEqual([
-            PROXY,
-            environmentNetwork("env-1")
-        ]);
-        // A published port is what this machine's edge dials, so no proxy network.
+    it("keeps a routed service off the proxy network: the edge reaches it on its own", () => {
+        expect(networksForService(facts({ routed: true }))).toEqual([environmentNetwork("env-1")]);
+        expect(
+            networksForService(
+                facts({ routed: true, target: { kind: "ssh", hostId: "host-1", proxyNetwork: PROXY } })
+            )
+        ).toEqual([environmentNetwork("env-1")]);
         expect(networksForService(facts({ routed: true, published: true }))).toEqual([
             environmentNetwork("env-1")
         ]);
@@ -164,10 +165,29 @@ describe("settling this machine's private networks", () => {
 
     it("asks the daemon to keep exactly those", async () => {
         environments = [
-            { id: "env-1", networkMode: "environment", applications: [], databases: [] }
+            {
+                id: "env-1",
+                networkMode: "environment",
+                applications: [{ id: "svc-a" }],
+                databases: []
+            }
         ];
         expect(await reconcilePrivateNetworks()).toEqual({ kept: 1, removed: 0 });
         expect(reconciled).toEqual([[environmentNetwork("env-1")]]);
+    });
+
+    it("lets an environment's network go once its last service is uninstalled", async () => {
+        environments = [
+            { id: "env-1", networkMode: "environment", applications: [], databases: [] },
+            { id: "env-2", networkMode: "links", applications: [], databases: [] },
+            {
+                id: "env-3",
+                networkMode: "environment",
+                applications: [],
+                databases: [{ id: "db-1" }]
+            }
+        ];
+        expect(await wantedPrivateNetworks()).toEqual([environmentNetwork("env-3")]);
     });
 
     it("leaves a daemon that cannot make them alone", async () => {

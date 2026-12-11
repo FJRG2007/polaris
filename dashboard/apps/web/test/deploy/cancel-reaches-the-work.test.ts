@@ -1,5 +1,5 @@
 /**
- * That cancelling a deploy stops the deploy, and not merely the record of it.
+ * That canceling a deploy stops the deploy, and not merely the record of it.
  *
  * This is the half that is easy to get wrong and impossible to see from the UI: a
  * cancel that writes "cancelled" and leaves the build running looks identical to one
@@ -37,29 +37,46 @@ vi.mock("@polaris/db", () => ({
                 updates.push(args);
                 // Mirror the real conditional write: a settled row is never rewritten.
                 const status = String(args.data.status ?? "");
-                if (row && ["cancelled", "failed", "running"].includes(row.status)) return { count: 0 };
+                if (row && ["cancelled", "failed", "running"].includes(row.status))
+                    return { count: 0 };
                 if (row) row.status = status;
                 return { count: 1 };
             })
         },
         // Promotion is what a cancel must never reach; if it does, this records it.
-        application: { findUnique: vi.fn(async () => promoted()), update: vi.fn(async () => promoted()) },
+        application: {
+            findUnique: vi.fn(async () => promoted()),
+            update: vi.fn(async () => promoted())
+        },
         domain: { deleteMany: vi.fn(async () => ({ count: 0 })) }
     }
 }));
-vi.mock("@/lib/notifications/deploy-events", () => ({ notifyDeployFinished: vi.fn(async () => undefined) }));
+vi.mock("@/lib/notifications/deploy-events", () => ({
+    notifyDeployFinished: vi.fn(async () => undefined)
+}));
 vi.mock("@/lib/deploy/runtime", () => ({
     getPorts: vi.fn(async (_target: unknown, _ownerId: string, signal?: AbortSignal) => {
         handedSignal = signal;
         return { dispose: vi.fn(async () => undefined) };
     }),
     getDriver: vi.fn(() => ({})),
-    toTargetInfo: vi.fn(() => ({ id: "target-1", kind: "local", engine: "compose", proxyNetwork: "polaris" }))
+    toTargetInfo: vi.fn(() => ({
+        id: "target-1",
+        kind: "local",
+        engine: "compose",
+        proxyNetwork: "polaris"
+    }))
 }));
 
 const { cancelDeployment, executeDeployment } = await import("@/lib/deploy-service");
 
-const TARGET = { id: "target-1", kind: "local", hostId: null, runtime: "compose", proxyNetwork: "polaris" };
+const TARGET = {
+    id: "target-1",
+    kind: "local",
+    hostId: null,
+    runtime: "compose",
+    proxyNetwork: "polaris"
+};
 
 beforeEach(() => {
     row = { status: "queued" };
@@ -68,20 +85,22 @@ beforeEach(() => {
     handedSignal = undefined;
 });
 
-describe("cancelling a deploy that is running", () => {
+describe("canceling a deploy that is running", () => {
     it("trips the signal the work is running under", async () => {
         // The run resolves only once it is aborted - which is what a real one does when
         // the connection it is streaming over is destroyed under it.
         const aborted = new Promise<void>((resolve) => {
             void executeDeployment("dep-1", TARGET as never, "owner-1", async (ctx) => {
                 void ctx;
-                await new Promise<void>((stop) => handedSignal?.addEventListener("abort", () => stop(), { once: true }));
+                await new Promise<void>((stop) =>
+                    handedSignal?.addEventListener("abort", () => stop(), { once: true })
+                );
                 resolve();
                 return { ok: true, imageTag: "img:1" };
             });
         });
 
-        // Wait for the runner to have handed the ports their signal before cancelling.
+        // Wait for the runner to have handed the ports their signal before canceling.
         while (!handedSignal) await new Promise((resolve) => setTimeout(resolve, 5));
         await cancelDeployment("dep-1", "owner-1");
         await aborted;
@@ -111,8 +130,22 @@ describe("cancelling a deploy that is running", () => {
         expect(updates.some((update) => update.data.status === "cancelled")).toBe(true);
     });
 
-    it("does not start a deploy that was cancelled while it waited its turn", async () => {
-        // The queue is FIFO per target, so a deploy can be cancelled before anything has
+    it("never promotes a release whose cancel reached the row before its own verdict", async () => {
+        // The cancel landed between the runner's abort check and its write - or came
+        // from a process whose signal this one never sees. The row already says
+        // canceled, so the runner's verdict is refused, and promoting anyway is what
+        // left a canceled deploy marked as the service's active release.
+        const finished = executeDeployment("dep-4", TARGET as never, "owner-1", async () => {
+            if (row) row.status = "cancelled";
+            return { ok: true, imageTag: "img:4" };
+        });
+        await finished;
+
+        expect(promoted).not.toHaveBeenCalled();
+    });
+
+    it("does not start a deploy that was canceled while it waited its turn", async () => {
+        // The queue is FIFO per target, so a deploy can be canceled before anything has
         // happened. Starting it then would ignore the operator outright.
         row = { status: "cancelled" };
         const run = vi.fn(async () => ({ ok: true }));

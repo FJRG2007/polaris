@@ -25,13 +25,13 @@
  *   browser is already scrolling (its moves can no longer be claimed) never
  *   becomes a swipe.
  * - **The long press.** A press that does not move is the context menu's. The
- *   menu's own timer is cancelled by the first move, and a menu that tries to
+ *   menu's own timer is canceled by the first move, and a menu that tries to
  *   open during a swipe is refused.
  * - **Selecting text, and scrolling sideways inside a message.** A press that
  *   lands while text is selected, or inside a code block or table wider than the
  *   message, is left alone.
  *
- * Every way a touch can end - lifted, cancelled by the system, a second finger,
+ * Every way a touch can end - lifted, canceled by the system, a second finger,
  * the list scrolling, the tab hidden, the row unmounted - goes back to idle and
  * springs the line back, so one interrupted swipe can never leave the next one
  * stuck. The rules live in `createSwipe`, a plain state machine with no DOM in
@@ -42,6 +42,7 @@
  * gesture that stutters.
  */
 
+import { SWIPE_BACK_EDGE } from "@polaris/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** How far the finger has to travel before the gesture decides which way it is
@@ -65,7 +66,7 @@ const SETTLE_MS = 220;
 /** A spring with a touch of overshoot, for the line going home. */
 const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
 
-/** Where the line sits for a finger that has travelled `dx`: one to one up to
+/** Where the line sits for a finger that has traveled `dx`: one to one up to
  *  the threshold, then damped towards `MAX_PULL`, and never to the left. */
 export function pullFor(dx: number): number {
     if (dx <= 0) return 0;
@@ -215,6 +216,12 @@ function inSideScroller(target: Element | null, row: Element): boolean {
     return false;
 }
 
+/** Whether a press at `x` lands on the strip along the screen's leading edge. */
+function edgeOfScreen(x: number): boolean {
+    const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
+    return rtl ? x >= window.innerWidth - SWIPE_BACK_EDGE : x <= SWIPE_BACK_EDGE;
+}
+
 /** Whether the reader has text selected inside this row, and so is adjusting a
  *  selection rather than swiping. */
 function selecting(row: Element): boolean {
@@ -290,9 +297,13 @@ export function useSwipeReply(onReply: (() => void) | undefined) {
 
         const onStart = (event: TouchEvent) => {
             const target = event.target as Element | null;
+            const first = event.touches[0];
             if (
                 event.touches.length === 1 &&
-                (selecting(row) ||
+                // The screen's edge is the swipe back to the list's, as it is
+                // over a message in WhatsApp (see useSwipeBack).
+                ((first !== undefined && edgeOfScreen(first.clientX)) ||
+                    selecting(row) ||
                     inSideScroller(target, row) ||
                     // Somewhere a finger already means something else: a field, a
                     // player, a slider. Buttons and links are fine - a tap still
@@ -305,6 +316,7 @@ export function useSwipeReply(onReply: (() => void) | undefined) {
                 return;
             }
             swipe.start(points(event.touches));
+            follow();
         };
         const onMove = (event: TouchEvent) => {
             if (swipe.move(points(event.touches), event.cancelable) && event.cancelable) {
@@ -315,11 +327,16 @@ export function useSwipeReply(onReply: (() => void) | undefined) {
             // A finger lifted while another stays down ends it too.
             if (event.touches.length > 0) {
                 swipe.cancel();
+                unfollow();
                 return;
             }
+            unfollow();
             if (swipe.end() && event.cancelable) event.preventDefault();
         };
-        const onCancel = () => swipe.cancel();
+        const onCancel = () => {
+            swipe.cancel();
+            unfollow();
+        };
         /** The list scrolled under a press still deciding: the browser has the
          *  touch. Under a swipe the list cannot scroll, so anything that does
          *  scroll it (a new message arriving) ends the swipe. */
@@ -328,8 +345,34 @@ export function useSwipeReply(onReply: (() => void) | undefined) {
             const scroller = event.target;
             if (scroller instanceof Node && scroller !== row && !scroller.contains(row)) return;
             swipe.cancel();
+            unfollow();
         };
-        const onHidden = () => swipe.cancel();
+        const onHidden = () => {
+            swipe.cancel();
+            unfollow();
+        };
+        /*
+         * The page-wide listeners only while this row has a finger on it. Every
+         * message row used to hold three of its own for as long as it was
+         * mounted, so a conversation of two hundred messages ran six hundred
+         * callbacks on every scroll event, the scroll that moves the list
+         * included (BUG-0334).
+         */
+        let following = false;
+        function follow() {
+            if (following) return;
+            following = true;
+            document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+            window.addEventListener("blur", onHidden);
+            document.addEventListener("visibilitychange", onHidden);
+        }
+        function unfollow() {
+            if (!following) return;
+            following = false;
+            document.removeEventListener("scroll", onScroll, { capture: true });
+            window.removeEventListener("blur", onHidden);
+            document.removeEventListener("visibilitychange", onHidden);
+        }
         /** The long press's menu, which a swipe under way must not open. */
         const onContextMenu = (event: Event) => {
             if (swipe.phase !== "swiping") return;
@@ -342,18 +385,13 @@ export function useSwipeReply(onReply: (() => void) | undefined) {
         row.addEventListener("touchend", onEnd, { passive: false });
         row.addEventListener("touchcancel", onCancel);
         row.addEventListener("contextmenu", onContextMenu, true);
-        document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-        window.addEventListener("blur", onHidden);
-        document.addEventListener("visibilitychange", onHidden);
         return () => {
             row.removeEventListener("touchstart", onStart);
             row.removeEventListener("touchmove", onMove);
             row.removeEventListener("touchend", onEnd);
             row.removeEventListener("touchcancel", onCancel);
             row.removeEventListener("contextmenu", onContextMenu, true);
-            document.removeEventListener("scroll", onScroll, { capture: true });
-            window.removeEventListener("blur", onHidden);
-            document.removeEventListener("visibilitychange", onHidden);
+            unfollow();
             // A row that loses its reply mid-swipe (the message was deleted under
             // the finger) springs back rather than staying pulled out.
             swipe.cancel();

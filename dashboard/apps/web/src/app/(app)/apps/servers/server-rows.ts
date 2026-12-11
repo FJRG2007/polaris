@@ -21,7 +21,7 @@ import { listHosts } from "@/lib/host-service";
 import { getPublicIp } from "@/lib/domain-service";
 import { getLocalEnvironment } from "@/lib/network-service";
 import { isLocalMachine, localMachineIdentity } from "@/lib/local-machine";
-import { environmentFromAddress, serverEnvironmentSchema } from "@polaris/core";
+import { serverEnvironmentSchema } from "@polaris/core";
 import { getLocalServerName, LOCAL_SERVER_FALLBACK_NAME, LOCAL_SERVER_ID } from "@/lib/local-server";
 
 export async function listServerRows(userId: string): Promise<ServerRow[]> {
@@ -63,7 +63,7 @@ export async function listServerRows(userId: string): Promise<ServerRow[]> {
         ...hosts
             .filter((host) => host.id !== localHost?.id)
             .map((host) => {
-                // The column is free-form TEXT: an unrecognised value reads as unset
+                // The column is free-form TEXT: an unrecognized value reads as unset
                 // rather than taking the page down on a missing copy entry.
                 const environment = serverEnvironmentSchema.catch("unknown").parse(host.environment);
                 return {
@@ -79,7 +79,10 @@ export async function listServerRows(userId: string): Promise<ServerRow[]> {
                     hostId: host.id,
                     environment,
                     wildcardDomain: host.wildcardDomain ?? "",
-                    suggested: environmentFromAddress(host.address),
+                    // An address alone is a guess (a VPN or overlay address reads as a
+                    // home line, a forwarded port as a VPS), so nothing is offered as
+                    // detected for a remote server.
+                    suggested: "unknown" as const,
                     // The add-server form prefills this from the address, but shows
                     // the value and its routing note before submit - so a stored
                     // value was at least seen and accepted, unlike the local box's

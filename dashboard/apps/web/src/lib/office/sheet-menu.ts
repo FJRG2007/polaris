@@ -6,7 +6,7 @@
  * the current selection and permissions. Polaris decides how it looks and how
  * it behaves under the pointer, so the menu here is the same menu as everywhere
  * else in the dashboard: its icons, its words in both languages, and the
- * submenu behaviour that does not stack two submenus on top of each other or
+ * submenu behavior that does not stack two submenus on top of each other or
  * jump while a hand moves down the list.
  *
  * This file is the part that is only data: the shape the engine hands over, and
@@ -175,7 +175,7 @@ export type CountWord =
 /** The engine's two label components this menu draws itself. */
 export const INPUT_LABEL = /_MENU_ITEM_INPUT_COMPONENT$/;
 export const FROZEN_LABEL = /_MENU_ITEM_FROZEN_COMPONENT$/;
-/** The colour grid a sheet tab's "Change colour" opens. */
+/** The color grid a sheet tab's "Change color" opens. */
 export const COLOR_LABEL = /COLOR_PICKER/i;
 
 /**
@@ -365,7 +365,7 @@ export function freezePoint(cell: { row: number; column: number } | null): {
     };
 }
 
-/** A tab colour: the swatch drawn and its name in the catalog. */
+/** A tab color: the swatch drawn and its name in the catalog. */
 export interface TabColor {
     readonly hex: string;
     readonly word:
@@ -381,7 +381,7 @@ export interface TabColor {
         | "black";
 }
 
-/** The catalog name of each of the colour picker's suggestions, in its order. */
+/** The catalog name of each of the color picker's suggestions, in its order. */
 const TAB_COLOR_WORDS: readonly TabColor["word"][] = [
     "blue",
     "teal",
@@ -395,7 +395,7 @@ const TAB_COLOR_WORDS: readonly TabColor["word"][] = [
     "black"
 ];
 
-/** The colours offered for a sheet tab - the same ten the colour picker
+/** The colors offered for a sheet tab - the same ten the color picker
  *  suggests everywhere else in Polaris. */
 export const TAB_COLORS: readonly TabColor[] = SUGGESTED_COLORS.map((hex, index) => ({
     hex,

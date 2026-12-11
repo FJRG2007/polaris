@@ -23,6 +23,7 @@
  */
 
 import { z } from "zod";
+import { pollWhileVisible } from "@polaris/ui";
 import { subscribeSharedStream } from "@/lib/shared-stream";
 import { useSessionScope } from "@/components/session-scope";
 import { NOTIFICATION_SOUND_CHANGED } from "@/lib/notification-sound";
@@ -43,6 +44,7 @@ export interface AdminWaiting {
     readonly cases: number;
     readonly update: boolean;
     readonly apis: number;
+    readonly apps: number;
     readonly total: number;
 }
 
@@ -51,12 +53,14 @@ export const NO_ADMIN_WAITING: AdminWaiting = {
     cases: 0,
     update: false,
     apis: 0,
+    apps: 0,
     total: 0
 };
 
 const WaitingContext = createContext<AdminWaiting>(NO_ADMIN_WAITING);
-/** Asks for the count again now, for a screen that just changed what it is. */
-const RecountContext = createContext<() => void>(() => undefined);
+/** Asks for the count again now, for a screen that just changed what it is.
+ *  Answers whether a new count arrived. */
+const RecountContext = createContext<() => Promise<boolean>>(() => Promise.resolve(false));
 
 /** What is waiting in Management. Nothing outside the provider, which is the
  *  honest answer for anybody who is not an administrator. */
@@ -72,8 +76,20 @@ const waitingSchema = z.object({
     update: z.boolean(),
     // Absent from a server older than this page, which counted no APIs.
     apis: z.number().default(0),
+    // Absent from a server older than this page, which counted no app updates.
+    apps: z.number().default(0),
     total: z.number()
 });
+
+/** The count a stream frame carries, or null when it carries none. */
+export function waitingInFrame(data: string): AdminWaiting | null {
+    try {
+        const parsed = waitingSchema.safeParse((JSON.parse(data) as { waiting?: unknown }).waiting);
+        return parsed.success ? parsed.data : null;
+    } catch {
+        return null;
+    }
+}
 
 /** How long a burst is gathered before asking again. A person reporting four
  *  messages in a row is one recount, not four. */
@@ -102,19 +118,23 @@ export function AdminWaitingProvider({
     const [waiting, setWaiting] = useState(initial);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const recount = useCallback(() => {
-        void fetch(WAITING_PATH, { cache: "no-store" })
-            .then((response) => (response.ok ? response.json() : null))
-            .then((body) => {
-                const parsed = waitingSchema.safeParse(body);
-                if (parsed.success) setWaiting(parsed.data);
-            })
-            .catch(() => {
-                // Left as it was. A count that could not be fetched is not a
-                // count of zero, and clearing the badge over one failed request
-                // is how somebody misses the report it was there for.
-            });
-    }, []);
+    const recount = useCallback(
+        () =>
+            fetch(WAITING_PATH, { cache: "no-store" })
+                .then((response) => (response.ok ? response.json() : null))
+                .then((body) => {
+                    const parsed = waitingSchema.safeParse(body);
+                    if (parsed.success) setWaiting(parsed.data);
+                    return parsed.success;
+                })
+                .catch(() => {
+                    // Left as it was. A count that could not be fetched is not a
+                    // count of zero, and clearing the badge over one failed request
+                    // is how somebody misses the report it was there for.
+                    return false;
+                }),
+        []
+    );
 
     /**
      * Reconnected when the sound switch moves, exactly as the bell is.
@@ -139,20 +159,33 @@ export function AdminWaitingProvider({
         // connection per device: `subscribeSharedStream` shares by the path it is
         // given, so a second spelling would be a second stream - and only one of
         // the two is the one the server elects to chime.
-        const stop = subscribeSharedStream(notificationStreamPath(shelf), scope, () => {
-            // Every frame, without reading it. What arrives on this stream is a
-            // notification for this account, and the cheap recount below is a
-            // better answer than teaching this component the vocabulary of every
-            // event that could ever change the queue - which is the list that
-            // would silently fall behind.
+        const stop = subscribeSharedStream(notificationStreamPath(shelf), scope, ({ data }) => {
+            // The count itself when the frame carries it (`waiting`, from a
+            // server that has it): marking Management seen in another window
+            // or in the desktop app arrives here that way.
+            const carried = waitingInFrame(data);
+            if (carried) {
+                if (timer.current) clearTimeout(timer.current);
+                timer.current = null;
+                setWaiting(carried);
+                return;
+            }
+            // Otherwise every frame, without reading it. What arrives on this
+            // stream is a notification for this account, and the cheap recount
+            // below is a better answer than teaching this component the
+            // vocabulary of every event that could ever change the queue -
+            // which is the list that would silently fall behind.
             if (timer.current) clearTimeout(timer.current);
             timer.current = setTimeout(recount, SETTLE_MS);
         });
-        const sweep = setInterval(recount, SWEEP_MS);
+        // The sweep is the floor under the stream, for a frame that never came.
+        // A hidden tab skips it - the frames above still recount it - and sweeps
+        // once when it is looked at again.
+        const stopPolling = pollWhileVisible(recount, SWEEP_MS);
         return () => {
             if (timer.current) clearTimeout(timer.current);
             timer.current = null;
-            clearInterval(sweep);
+            stopPolling();
             stop();
         };
     }, [enabled, scope, shelf, recount, soundChanged]);
@@ -165,6 +198,6 @@ export function AdminWaitingProvider({
 }
 
 /** Ask for the count again now, for a screen that just changed what it counts. */
-export function useAdminRecount(): () => void {
+export function useAdminRecount(): () => Promise<boolean> {
     return useContext(RecountContext);
 }

@@ -15,7 +15,7 @@
         "trashFailed": "No se ha podido mover a la papelera",
         "restoreFailed": "No se ha podido recuperar",
         "title": "Bóveda",
-        "count": "{count, plural, one {# elemento} other {# elementos}}, abierta solo en esta pestaña.",
+        "count": "{surface, select, app {{count, plural, one {# elemento} other {# elementos}}, abierta solo en esta ventana.} other {{count, plural, one {# elemento} other {# elementos}}, abierta solo en esta pestaña.}}",
         "connectApp": "Conectar una app",
         "lock": "Bloquear",
         "newItem": "Nuevo",
@@ -45,7 +45,11 @@
             "move": "Mover",
             "share": "Compartir enlace",
             "deleteForGood": "Borrar para siempre",
-            "trash": "A la papelera"
+            "trash": "A la papelera",
+            "defaultIdentity": "Usar al registrarte",
+            "notDefaultIdentity": "Dejar de usar al registrarte",
+            "copyApiKey": "Copiar clave",
+            "copySecret": "Copiar secreto"
         },
         "inTrash": "En la papelera",
         "unstar": "Desmarcar",
@@ -69,7 +73,8 @@
             "key": "Clave",
             "more": "Más",
             "notes": "Notas",
-            "uses": "Quién lo ha usado"
+            "uses": "Quién lo ha usado",
+            "apiKey": "Clave API"
         },
         "fields": {
             "email": "Correo",
@@ -81,7 +86,10 @@
             "expires": "Caduca",
             "securityCode": "Código CVV",
             "publicKey": "Clave pública",
-            "privateKey": "Clave privada"
+            "privateKey": "Clave privada",
+            "apiKey": "Clave API",
+            "apiSecret": "Secreto",
+            "endpoint": "URL base"
         },
         "cardExpired": "Esta tarjeta ha caducado.",
         "cardExpiring": "Esta tarjeta caduca pronto.",
@@ -93,7 +101,11 @@
         "hide": "Ocultar",
         "hideNamed": "Ocultar: {label}",
         "showNamed": "Mostrar: {label}",
-        "copyNamed": "Copiar: {label}"
+        "copyNamed": "Copiar: {label}",
+        "defaultIdentity": "Para registrarte",
+        "defaultIdentityFailed": "No se pudo cambiar la identidad",
+        "defaultIdentityNamed": "Usar {name} al registrarte",
+        "notDefaultIdentityNamed": "Dejar de usar {name} al registrarte"
     },
     "authorize": {
         "title": "Autorizar cliente",
@@ -174,7 +186,8 @@
             "name": "Nombre",
             "contact": "Cómo contactar",
             "address": "Dirección",
-            "numbers": "Documentos"
+            "numbers": "Documentos",
+            "person": "Datos personales"
         },
         "fields": {
             "title": "Título",
@@ -197,7 +210,55 @@
         },
         "hints": {
             "title": "Sr, Sra, Dr",
-            "address2": "Opcional"
+            "address2": "Opcional",
+            "middleName": "Otro nombre de pila, no un apellido",
+            "lastName": "Todos tus apellidos, los dos si tienes dos"
+        },
+        "fromAccount": "Rellenar con mi cuenta",
+        "fromAccountFailed": "No se pudo leer tu cuenta. Reintenta.",
+        "pickEmail": "O elige uno de tus correos",
+        "searchCountry": "Buscar país",
+        "noCountry": "Ningún país con ese nombre",
+        "pickCountry": "Elige un país",
+        "searchRegion": "Buscar región",
+        "noRegion": "Nada con ese nombre",
+        "pickRegion": "Elige una",
+        "useTyped": "Usar \"{typed}\"",
+        "street": {
+            "type": "Tipo de vía",
+            "pickType": "Elige un tipo",
+            "searchType": "Buscar tipos",
+            "noType": "Ningún tipo así",
+            "name": "Nombre de vía",
+            "number": "Número",
+            "floor": "Piso",
+            "door": "Puerta"
+        },
+        "contacts": {
+            "addEmail": "Añadir correo",
+            "addPhone": "Añadir teléfono",
+            "primary": "Principal",
+            "makePrimary": "Hacer principal",
+            "remove": "Quitar",
+            "invalidEmail": "Eso no parece un correo electrónico.",
+            "invalidPhone": "Eso no parece un número de teléfono."
+        },
+        "person": {
+            "nationalId": "Documento",
+            "nationalIdHint": "DNI, NIE, documento nacional",
+            "birthDate": "Nacimiento",
+            "birthCountry": "País nacimiento",
+            "nationality": "Nacionalidad",
+            "maritalStatus": "Estado civil",
+            "statusNone": "Ninguno",
+            "statuses": {
+                "single": "Soltero/a",
+                "married": "Casado/a",
+                "partnership": "Pareja de hecho",
+                "divorced": "Divorciado",
+                "separated": "Separado/a",
+                "widowed": "Viudo/a"
+            }
         }
     },
     "item": {
@@ -210,7 +271,7 @@
         "pickCollection": "Elige una colección donde guardarlo.",
         "editTitle": "Editar",
         "newTitle": "Nuevo",
-        "description": "Todo lo que hay aquí se cifra en este navegador antes de guardarse.",
+        "description": "{surface, select, app {Todo lo que hay aquí se cifra en esta app antes de guardarse.} other {Todo lo que hay aquí se cifra en este navegador antes de guardarse.}}",
         "kind": "Tipo",
         "folder": "Carpeta",
         "noFolder": "Sin carpeta",
@@ -264,7 +325,13 @@
         "keepHidden": "Guardar oculto",
         "toggleHidden": "Cambiar si este campo se guarda oculto",
         "removeField": "Quitar este campo",
-        "expiryPlaceholder": "MM/AA"
+        "expiryPlaceholder": "MM/AA",
+        "email": "Correo",
+        "emailPlaceholder": "nombre@ejemplo.com",
+        "emailInvalid": "Escribe un correo, como nombre@ejemplo.com.",
+        "apiKey": "Clave API",
+        "apiSecret": "Secreto",
+        "endpoint": "URL base"
     },
     "labels": {
         "types": {
@@ -272,7 +339,8 @@
             "note": "Nota",
             "card": "Tarjeta",
             "identity": "Identidad",
-            "sshKey": "Clave SSH"
+            "sshKey": "Clave SSH",
+            "apiKey": "Clave API"
         },
         "uriMatch": {
             "domain": "El sitio y todo lo que cuelga de él",
@@ -302,7 +370,7 @@
             "m30": "Tras 30 minutos inactiva",
             "h1": "Tras 1 hora inactiva",
             "h4": "Tras 4 horas inactiva",
-            "tabClose": "Al cerrar la pestaña"
+            "tabClose": "{surface, select, app {Al cerrar la ventana} other {Al cerrar la pestaña}}"
         }
     },
     "share": {
@@ -402,6 +470,7 @@
         "sendNotEncrypted": "Ese envío no está cifrado.",
         "notAUse": "Un elemento no se puede usar para eso.",
         "sendNotYours": "Ese envío no es tuyo.",
+        "sendRules": "Revisa las direcciones y los países.",
         "tooManyVaults": "Puedes tener {count} bóvedas propias. Elimina una primero.",
         "schema": {
             "encrypted": "Tiene que ser un valor cifrado",
@@ -419,14 +488,14 @@
         "intro": "Todas las bóvedas que puedes abrir, cada una con su propia clave. La tuya es la primera.",
         "empty": "Aquí todavía no hay nada. Configura primero tu propia bóveda desde la app Bóveda; después podrás crear otra para guardar algo aparte o para compartirlo con alguien.",
         "orgOption": "{name} (organización)",
-        "newIntro": "Su clave se crea en este navegador y se envuelve para ti. El nombre es lo único de ella que el servidor puede leer.",
+        "newIntro": "{surface, select, app {Su clave se crea en esta app y se envuelve para ti. El nombre es lo único de ella que el servidor puede leer.} other {Su clave se crea en este navegador y se envuelve para ti. El nombre es lo único de ella que el servidor puede leer.}}",
         "ownBody": "Todo lo que guardas acaba aquí salvo que lo pongas en otro sitio. Es solo tuya: no se puede dar acceso a nadie, porque la clave está envuelta con tu contraseña maestra y nada en el servidor puede obtenerla.",
         "ownShare": "Para que alguien llegue a uno de estos elementos, crea una bóveda abajo y mueve el elemento a ella desde el propio elemento. Moverlo lo vuelve a cifrar con la clave de esa bóveda, que es lo que aquí significa compartir.",
         "orgNoVault": "{name} todavía no tiene bóveda, y tu rol allí no permite configurarla.",
         "sharedCollection": "Común",
         "generalCollection": "General",
         "setUpFor": "Configurar una bóveda para {name}",
-        "setUpIntro": "Las claves se crean en este navegador. Tú la tendrás primero, y cualquier otra persona que deba leerla tendrá que recibir acceso de alguien que ya pueda.",
+        "setUpIntro": "{surface, select, app {Las claves se crean en esta app. Tú la tendrás primero, y cualquier otra persona que deba leerla tendrá que recibir acceso de alguien que ya pueda.} other {Las claves se crean en este navegador. Tú la tendrás primero, y cualquier otra persona que deba leerla tendrá que recibir acceso de alguien que ya pueda.}}",
         "removeTitle": "¿Sacar a {email} de esta bóveda?",
         "removeBody": "Conserva lo que ya haya sincronizado (una clave no se puede retirar), pero deja de recibir nada nuevo. Cambia lo que conocía si eso importa.",
         "remove": "Quitar",
@@ -486,7 +555,16 @@
         "leave": "Salir",
         "theWholeVault": "La bóveda entera",
         "nothingToPick": "No hay colecciones que elegir. Crea una primero.",
-        "readOnly": "Solo lectura"
+        "readOnly": "Solo lectura",
+        "addMember": "Añadir miembro",
+        "cancel": "Cancelar",
+        "invalidEmail": "Escribe un email válido.",
+        "columns": {
+            "name": "Nombre",
+            "member": "Miembro",
+            "access": "Acceso",
+            "actions": "Acciones"
+        }
     },
     "settings": {
         "pbkdf2": "PBKDF2: funciona en todas partes",
@@ -494,17 +572,17 @@
         "tooShort": "Usa al menos {count} caracteres.",
         "samePassword": "Esa es tu contraseña de Polaris. Si son la misma, quien conozca una tendrá también la bóveda.",
         "deleteBody": "Todos sus elementos se van con ella y nadie (ni siquiera un administrador) puede recuperarlos. Exporta primero si quieres conservar algo.",
-        "iconsBody": "Los elementos pueden mostrar el icono del sitio web al que pertenecen. Viene desactivado porque no es solo una preferencia: este navegador pide el icono a ese sitio, así que el sitio que recibe la petición sabe que alguien con una bóveda de Polaris tiene cuenta allí. Nunca pasa por Polaris ni por un servicio de iconos: cualquiera de los dos recibiría todos los dominios de una bóveda que nadie debería poder leer.",
+        "iconsBody": "Los inicios de sesión muestran el logo de su sitio web. Polaris lo obtiene por ti, así que el sitio nunca ve tu navegador y ningún servicio de iconos ve tu lista. Desactívalo para que los sitios de tu bóveda no lleguen ni al servidor.",
         "appsBody": "Cierra la sesión de todas las apps sin cambiar tu contraseña. Cada una te la volverá a pedir.",
-        "timeoutBody": "Tu clave la guarda este navegador, nunca el servidor. Esto es cuánto tiempo puede conservarla mientras no usas la bóveda.",
-        "timeoutNote": "Cualquier opción salvo la primera guarda la clave en el almacenamiento de esta pestaña, que se borra al cerrarla. Nunca se escribe en el disco ni se envía a ninguna parte.",
+        "timeoutBody": "{surface, select, app {Tu clave la guarda esta app, nunca el servidor. Esto es cuánto tiempo puede conservarla mientras no usas la bóveda.} other {Tu clave la guarda este navegador, nunca el servidor. Esto es cuánto tiempo puede conservarla mientras no usas la bóveda.}}",
+        "timeoutNote": "{surface, select, app {Cualquier opción salvo la primera guarda la clave en el almacenamiento de esta ventana, que se borra al cerrarla. Nunca se escribe en el disco ni se envía a ninguna parte.} other {Cualquier opción salvo la primera guarda la clave en el almacenamiento de esta pestaña, que se borra al cerrarla. Nunca se escribe en el disco ni se envía a ninguna parte.}}",
         "mismatch": "No coinciden.",
         "wrongCurrent": "Esa no es tu contraseña maestra actual.",
         "changed": "Tu contraseña maestra ha cambiado. Todas las apps te la volverán a pedir.",
         "deleteTitle": "¿Eliminar tu bóveda?",
         "deleteIt": "Eliminarla",
         "title": "Ajustes de bóveda",
-        "intro": "Todo lo de aquí necesita tu contraseña maestra y se hace en este navegador.",
+        "intro": "{surface, select, app {Todo lo de aquí necesita tu contraseña maestra y se hace en esta app.} other {Todo lo de aquí necesita tu contraseña maestra y se hace en este navegador.}}",
         "master": "Contraseña maestra",
         "currentMaster": "Contraseña maestra actual",
         "newMaster": "Nueva contraseña maestra",
@@ -515,9 +593,9 @@
         "kdfLabel": "Cómo se deriva la clave",
         "kdfHint": "Cambiarlo vuelve a derivar tu clave, así que se hace junto con la contraseña.",
         "changeIt": "Cambiarla",
-        "icons": "Iconos web",
-        "iconsLabel": "Cargar iconos web",
-        "iconsSwitch": "Obtener los iconos de los sitios web en este navegador",
+        "icons": "Logos web",
+        "iconsLabel": "Mostrar logos web",
+        "iconsSwitch": "Mostrar logos web en este dispositivo",
         "apps": "Apps conectadas",
         "appsSignedOut": "Se ha cerrado la sesión de todas las apps.",
         "signOutAll": "Desconectarlas todas",
@@ -533,9 +611,9 @@
         "samePassword": "Esa es tu contraseña de Polaris. Si son la misma, quien conozca una tendrá también la bóveda, que es justo lo que la bóveda debe evitar.",
         "understand": "Entiendo que olvidar esta contraseña supone perder todo lo que hay en la bóveda.",
         "understandNote": "Ni siquiera un administrador puede restablecerla. Eso es lo que hace que merezca la pena usarla.",
-        "noCrypto": "Tu navegador no pudo crear las claves. Necesita una conexión segura.",
+        "noCrypto": "{surface, select, app {Esta app no pudo crear las claves. Necesita una conexión segura.} other {Tu navegador no pudo crear las claves. Necesita una conexión segura.}}",
         "title": "Configura tu bóveda",
-        "intro": "Tu contraseña maestra desbloquea todo lo que contiene y nunca sale de este navegador.",
+        "intro": "{surface, select, app {Tu contraseña maestra desbloquea todo lo que contiene y nunca sale de esta app.} other {Tu contraseña maestra desbloquea todo lo que contiene y nunca sale de este navegador.}}",
         "hint": "Pista (opcional)",
         "hintPlaceholder": "Algo que solo tú entenderías",
         "hintNote": "Se muestra a cualquiera que la pida al iniciar sesión, así que mejor que sea indirecta.",
@@ -544,7 +622,7 @@
     },
     "unlock": {
         "tooShort": "Aquí una contraseña maestra tiene al menos {count} caracteres, así que todavía no puede ser esta.",
-        "noCrypto": "Tu navegador no pudo derivar la clave. Necesita una conexión segura.",
+        "noCrypto": "{surface, select, app {Esta app no pudo derivar la clave. Necesita una conexión segura.} other {Tu navegador no pudo derivar la clave. Necesita una conexión segura.}}",
         "title": "Tu bóveda está bloqueada",
         "deriving": "Derivando tu clave...",
         "unlock": "Desbloquear"
@@ -582,13 +660,20 @@
         "lasts": "Dura",
         "lastsLabel": "Cuánto dura",
         "maxViews": "Vistas máx.",
-        "unlimited": "Sin límite",
-        "optional": "Opcional",
         "create": "Crear un envío",
         "loading": "Cargando...",
         "empty": "Todavía no hay nada enviado.",
         "untitled": "Sin título",
-        "off": "Parado"
+        "off": "Parado",
+        "expiresAfterDeletion": "No puede caducar después de borrarse. Elige más duración o un día antes.",
+        "whereItOpens": "Límites",
+        "whereItOpensNamed": "Límites de \"{name}\"",
+        "whereItOpensHint": "Se comprueba al abrirlo, desde Polaris y desde cualquier app Bitwarden.",
+        "saveRules": "Guardar",
+        "browserOnly": "Si pide cuenta o personas concretas, solo se abre en su página web. Las apps de Bitwarden se rechazan.",
+        "cancel": "Cancelar",
+        "newSend": "Nuevo envío",
+        "newTitle": "Nuevo envío"
     },
     "port": {
         "exportBody": "El archivo contendrá todas las contraseñas en texto plano. Guárdalo donde guardarías las propias contraseñas y elimínalo cuando termines.",
@@ -619,7 +704,9 @@
         "format": "Formato",
         "emptyFile": "Ese archivo no tenía nada.",
         "import": "Importar",
-        "file": "El archivo que importar"
+        "file": "El archivo que importar",
+        "drop": "Suelta aquí una exportación o pulsa para elegirla",
+        "dropFormats": "JSON, CSV o XML"
     },
     "folders": {
         "intro": "Solo tuyas. Los nombres se cifran con todo lo demás, así que nadie más puede leerlos.",
@@ -645,10 +732,14 @@
         "label": "Autenticador",
         "unreadable": "No se puede leer esa clave.",
         "copy": "Copiar el código",
-        "copyLabel": "Copiar el código del autenticador"
+        "copyLabel": "Copiar el código del autenticador",
+        "showKey": "Ver clave",
+        "hideKey": "Ocultar clave",
+        "keyLabel": "Clave",
+        "keyHint": "Escanéala o escríbela en otra app de autenticación."
     },
     "qr": {
-        "intro": "Apunta la cámara al cuadrado que muestra el sitio, pega una captura con Ctrl+V o elige la imagen. Nada de ello sale de este navegador.",
+        "intro": "{surface, select, app {Apunta la cámara al cuadrado que muestra el sitio, pega una captura con Ctrl+V o elige la imagen. Nada de ello sale de esta app.} other {Apunta la cámara al cuadrado que muestra el sitio, pega una captura con Ctrl+V o elige la imagen. Nada de ello sale de este navegador.}}",
         "noCamera": "Aquí la cámara no está disponible. Los navegadores solo la permiten en una dirección segura (https): sube una captura del código.",
         "notFound": "No se encontró ningún código en esa imagen. Suele bastar con recortarla más.",
         "notPicture": "Ese archivo no se pudo leer como imagen.",
@@ -656,5 +747,41 @@
         "stop": "Detener la cámara",
         "start": "Usar la cámara",
         "upload": "Subir una captura"
+    },
+    "passkeys": {
+        "title": "Llaves",
+        "body": "Activa una llave de acceso de tu cuenta de Polaris para abrir esta bóveda con ella. Tu contraseña maestra sigue sirviendo.",
+        "unlock": "Abrir con llave",
+        "cancelled": "No se usó la llave de acceso. Prueba otra vez o usa tu contraseña maestra.",
+        "noPrfPasskey": "Esta llave de acceso no puede abrir una bóveda. Elige otra o usa la maestra.",
+        "noPrfBrowser": "{surface, select, app {Esta app no puede abrir una bóveda con llave. Usa aquí tu contraseña maestra.} other {Este navegador no puede abrir una bóveda con llave. Usa aquí tu contraseña maestra.}}",
+        "noWebAuthn": "{surface, select, app {Las llaves de acceso no están disponibles en esta app o conexión.} other {Las llaves de acceso no están disponibles en este navegador o conexión.}}",
+        "failed": "No se pudo usar la llave de acceso. Prueba otra vez o usa tu contraseña maestra.",
+        "wrong": "Esa llave no está configurada para esta bóveda. Prueba con otra o usa tu contraseña maestra.",
+        "stale": "Hay que volver a activar esta llave. Abre con tu contraseña maestra y actívala en los ajustes de la bóveda.",
+        "notInApp": "Las llaves guardadas en un navegador no llegan a esta app. Abre con tu contraseña maestra y elige Usar en esta app en los ajustes de la bóveda.",
+        "useInApp": "Usar en esta app",
+        "useInAppHint": "Permite que esta llave abra la bóveda en esta app.",
+        "toggle": "Abrir la bóveda con {name}",
+        "turnedOn": "{name} ya abre esta bóveda.",
+        "turnedOff": "{name} ya no abre esta bóveda.",
+        "off": "Sin uso en la bóveda",
+        "lastUsed": "Último uso",
+        "neverUsed": "Sin usar aún",
+        "onlyOn": "solo en {host}",
+        "synced": "Llave sincronizada del {date}",
+        "device": "Llave del dispositivo del {date}",
+        "none": "Tu cuenta aún no tiene llaves de acceso. Añade una y actívala aquí.",
+        "openSecurity": "Abrir seguridad",
+        "manage": "Añadir o renombrar llaves",
+        "loadFailed": "No se pudieron cargar tus llaves.",
+        "retry": "Reintentar",
+        "stepUpTitle": "Confirma que eres tú",
+        "stepUp": "Activar una llave da a tu bóveda otra forma de entrar. No se te volverá a pedir en un par de minutos.",
+        "needsProof": "Confirma que eres tú y vuelve a activar la llave.",
+        "rateLimited": "Demasiados cambios de llaves. Prueba en {minutes} min.",
+        "notYours": "Esa llave es de otra cuenta. Usa una de las tuyas.",
+        "tooMany": "Esta bóveda ya tiene el máximo de llaves. Quita una antes.",
+        "gone": "Esa llave ya se había quitado."
     }
 }

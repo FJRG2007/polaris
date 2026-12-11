@@ -18,20 +18,15 @@
  * the message is asking - the same list, not a second menu for the same key.
  */
 
-import { cn } from "@polaris/ui";
 import { Extension } from "@tiptap/core";
 import Suggestion from "@tiptap/suggestion";
 import { ReactRenderer } from "@tiptap/react";
 import type { Editor, Range } from "@tiptap/core";
 import type { SuggestionProps } from "@tiptap/suggestion";
-import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
-import {
-    BLOCK_MENU_KEY,
-    POPUP_CLASS,
-    POPUP_ITEM_CLASS,
-    POPUP_LAYER_CLASS,
-    type SuggestionHandle
-} from "./suggestion";
+import { forwardRef, useEffect, useId, useImperativeHandle, useState } from "react";
+import { stepPickable, SuggestionList } from "./suggestion-list";
+import { TABLE_OF_CONTENTS } from "./markdown";
+import { BLOCK_MENU_KEY, mountPopup, POPUP_LAYER_CLASS, type SuggestionHandle } from "./suggestion";
 import {
     Code2,
     Heading1,
@@ -40,10 +35,13 @@ import {
     List,
     ListOrdered,
     ListTodo,
+    ListTree,
     Minus,
     Quote,
+    Sigma,
     Terminal,
-    Type
+    Type,
+    Workflow
 } from "lucide-react";
 
 export interface BlockCommand {
@@ -67,7 +65,10 @@ export type BlockId =
     | "checklist"
     | "quote"
     | "code"
-    | "divider";
+    | "divider"
+    | "math"
+    | "diagram"
+    | "contents";
 
 const BLOCKS: readonly (Omit<BlockCommand, "label"> & { readonly id: BlockId })[] = [
     {
@@ -132,25 +133,53 @@ const BLOCKS: readonly (Omit<BlockCommand, "label"> & { readonly id: BlockId })[
         keywords: "rule separator hr line",
         icon: Minus,
         run: (editor, range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run()
+    },
+    {
+        id: "math",
+        keywords: "formula equation latex katex",
+        icon: Sigma,
+        run: (editor, range) =>
+            editor.chain().focus().deleteRange(range).setCodeBlock({ language: "math" }).run()
+    },
+    {
+        id: "diagram",
+        keywords: "mermaid flowchart chart graph sequence",
+        icon: Workflow,
+        run: (editor, range) =>
+            editor.chain().focus().deleteRange(range).setCodeBlock({ language: "mermaid" }).run()
+    },
+    {
+        id: "contents",
+        keywords: "toc outline index headings",
+        icon: ListTree,
+        run: (editor, range) =>
+            editor.chain().focus().deleteRange(range).insertContent({ type: TABLE_OF_CONTENTS }).run()
     }
 ];
 
 const Menu = forwardRef<SuggestionHandle, SuggestionProps<BlockCommand>>(function Menu(props, ref) {
     const [active, setActive] = useState(0);
+    const listId = useId();
     const items = props.items;
+    const rows = items.map((item) => ({ ...item, key: item.label }));
 
     useEffect(() => setActive(0), [items]);
 
     useImperativeHandle(ref, () => ({
         onKeyDown: ({ event }) => {
+            if (items.length === 0) return false;
             if (event.key === "ArrowDown") {
-                setActive((current) => (current + 1) % Math.max(items.length, 1));
+                setActive((current) => stepPickable(rows, current, 1));
                 return true;
             }
             if (event.key === "ArrowUp") {
-                setActive((current) => (current + items.length - 1) % Math.max(items.length, 1));
+                setActive((current) => stepPickable(rows, current, -1));
                 return true;
             }
+            // Tab takes the entry as Enter does. Neither sends anything: a
+            // conversation's command is only written into the message, so Tab
+            // is the autocomplete it is in Discord and ChatGPT, and sending it
+            // stays the next Enter's.
             if (event.key === "Enter" || event.key === "Tab") {
                 const item = items[active];
                 if (item) props.command(item);
@@ -160,48 +189,32 @@ const Menu = forwardRef<SuggestionHandle, SuggestionProps<BlockCommand>>(functio
         }
     }));
 
-    if (items.length === 0) return null;
-
     return (
-        <ul className={POPUP_CLASS}>
-            {items.map((item, index) => (
-                <li key={item.label}>
-                    <button
-                        type="button"
-                        onMouseDown={(event) => {
-                            event.preventDefault();
-                            props.command(item);
-                        }}
-                        onMouseEnter={() => setActive(index)}
-                        className={cn(
-                            POPUP_ITEM_CLASS,
-                            index === active ? "bg-option-hover" : "hover:bg-option-hover/60"
-                        )}
-                    >
-                        <item.icon className="size-4 shrink-0 text-muted-foreground" />
-                        <span className="truncate" title={item.label}>
-                            {item.label}
-                        </span>
-                        {item.detail && (
-                            <span
-                                className="min-w-0 truncate text-xs text-muted-foreground"
-                                title={item.detail}
-                            >
-                                {item.detail}
-                            </span>
-                        )}
-                    </button>
-                </li>
-            ))}
-        </ul>
+        <SuggestionList
+            id={listId}
+            items={rows}
+            active={active}
+            onHover={setActive}
+            onPick={(index) => {
+                const item = items[index];
+                if (item) props.command(item);
+            }}
+        />
     );
 });
+
+/** The list itself, so its keys can be asserted without an editor. */
+export const BlockMenuList = Menu;
 
 /** A command a conversation answers, as the menu lists it. */
 export interface SlashCommand {
     /** What is typed after the slash. */
     readonly name: string;
     readonly description: string;
+    /** What it takes after the name, as a word ("question"), shown beside it. */
+    readonly hint?: string | null;
+    /** The app that answers it, by name, for a command an app brings. */
+    readonly app?: string;
 }
 
 /** The commands as menu entries: picking one writes it, with a space after so
@@ -210,8 +223,8 @@ function commandEntries(commands: readonly SlashCommand[], term: string): BlockC
     return commands
         .filter((command) => !term || command.name.toLowerCase().startsWith(term))
         .map((command) => ({
-            label: `/${command.name}`,
-            detail: command.description,
+            label: command.hint ? `/${command.name} [${command.hint}]` : `/${command.name}`,
+            detail: command.app ? `${command.description} - ${command.app}` : command.description,
             keywords: command.description.toLowerCase(),
             icon: Terminal,
             run: (editor, range) =>
@@ -280,7 +293,7 @@ export const BlockMenu = Extension.create<{
                                 editor: props.editor,
                                 className: POPUP_LAYER_CLASS
                             });
-                            unmount = props.mount(renderer.element as HTMLElement);
+                            unmount = mountPopup(props.mount, renderer.element as HTMLElement, props.editor.view.dom);
                         },
                         onUpdate: (props) => renderer?.updateProps(props),
                         onKeyDown: (props) => {

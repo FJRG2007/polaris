@@ -5,7 +5,7 @@
  * pointed at it answers anything: Docker with the shared proxy network, a Traefik
  * holding ports 80 and 443, and the small guard Traefik asks about a request the
  * firewall has an opinion on. All three run **on that server**. Polaris installs
- * them, configures them and then stays out of the way - so an app in a data centre
+ * them, configures them and then stays out of the way - so an app in a data center
  * keeps serving while the control plane at the end of somebody's home broadband is
  * off, unreachable, or being updated.
  *
@@ -40,6 +40,7 @@
 import { loadEnv } from "@polaris/config";
 import { onboardingScript } from "@polaris/deploy";
 import { publicAppUrl } from "@/lib/domain-service";
+import { FREEABLE_SERVICES, readPortHolders } from "@/lib/backup-access/port-holders";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { currentAcmeEmail } from "@/lib/tls/acme-edge";
 import { getHostConnection } from "@/lib/host-service";
@@ -150,6 +151,14 @@ export interface ServerEdgeState {
      *  disk - bans, Tor exits, revoked sessions - so they hold while Polaris is off.
      *  A guard started by an older Polaris has no such volume. */
     readonly offline: boolean;
+    /** Whether that Traefik gives a request longer than its 60-second default to
+     *  arrive. One started by an older Polaris cuts any upload that takes longer
+     *  than a minute to send. */
+    readonly uploads: boolean;
+    /** Whether that Traefik answers certificate challenges away from port 80's own
+     *  routes. One started by an older Polaris swallows a challenge meant for a name
+     *  it relays, so it cannot carry the backup relay. */
+    readonly challenges: boolean;
     /** Whether Polaris is setting this server up right now. */
     readonly settingUp: boolean;
     /** Why the server could not be asked, where it could not. Its own words. */
@@ -161,6 +170,8 @@ const UNREACHABLE: ServerEdgeState = {
     guard: false,
     pushable: false,
     offline: false,
+    uploads: false,
+    challenges: false,
     settingUp: false,
     error: null
 };
@@ -177,10 +188,12 @@ const PROBE = [
     "printf 'traefik=%s\\n' \"$(docker inspect -f '{{.State.Running}}' polaris-traefik 2>/dev/null || echo none)\"",
     "printf 'guard=%s\\n' \"$(docker inspect -f '{{.State.Running}}' polaris-edge-guard 2>/dev/null || echo none)\"",
     "if docker inspect -f '{{json .Args}}' polaris-traefik 2>/dev/null | grep -q 'providers.file.directory'; then printf 'pushable=true\\n'; else printf 'pushable=false\\n'; fi",
-    "if docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' polaris-edge-guard 2>/dev/null | grep -q '/edge-intel'; then printf 'offline=true\\n'; else printf 'offline=false\\n'; fi"
+    "if docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' polaris-edge-guard 2>/dev/null | grep -q '/edge-intel'; then printf 'offline=true\\n'; else printf 'offline=false\\n'; fi",
+    "if docker inspect -f '{{json .Args}}' polaris-traefik 2>/dev/null | grep -q 'respondingTimeouts.readTimeout'; then printf 'uploads=true\\n'; else printf 'uploads=false\\n'; fi",
+    "if docker inspect -f '{{json .Args}}' polaris-traefik 2>/dev/null | grep -q 'httpchallenge.entrypoint=acme'; then printf 'challenges=true\\n'; else printf 'challenges=false\\n'; fi"
 ].join("\n");
 
-/** What the probe said, out of its own output. Anything unrecognised is false,
+/** What the probe said, out of its own output. Anything unrecognized is false,
  *  which is the answer that offers to fix it rather than the one that hides it. */
 export function readEdgeProbe(output: string): Omit<ServerEdgeState, "error" | "settingUp"> {
     const said = (key: string): string => {
@@ -191,7 +204,9 @@ export function readEdgeProbe(output: string): Omit<ServerEdgeState, "error" | "
         traefik: said("traefik") === "true",
         guard: said("guard") === "true",
         pushable: said("pushable") === "true",
-        offline: said("offline") === "true"
+        offline: said("offline") === "true",
+        uploads: said("uploads") === "true",
+        challenges: said("challenges") === "true"
     };
 }
 
@@ -228,6 +243,62 @@ export async function readServerEdge(hostId: string, ownerId: string): Promise<S
                     : (await readerWords("api"))("refusals.deploy.unreachable")
         };
     }
+}
+
+/** Runs a script on a server, handed the prefix that gives it root when the login
+ *  has that, and answers what it printed. */
+async function runWithRoot(
+    hostId: string,
+    ownerId: string,
+    script: (root: string) => string
+): Promise<string> {
+    const connection = await getHostConnection(hostId, ownerId);
+    const client = await openSshClient({
+        host: connection.address,
+        port: connection.port,
+        username: connection.username,
+        auth: connection.auth,
+        pinnedHostKey: connection.hostKey
+    });
+    try {
+        let said = "";
+        const root = connection.username !== "root" && connection.sudo ? "sudo -n " : "";
+        const result = await execCommand(client, script(root), {
+            onStdout: (chunk) => {
+                said += chunk.toString("utf8");
+            }
+        });
+        if (result.code !== 0) throw new Error(`That server refused, exit ${result.code}`);
+        return said;
+    } finally {
+        client.end();
+    }
+}
+
+/** What holds 80 or 443 on a server, the Polaris edge aside. Naming another user's
+ *  process takes root; without it the holder comes back as unknown. */
+export async function serverPortHolders(hostId: string, ownerId: string): Promise<string[]> {
+    const output = await runWithRoot(
+        hostId,
+        ownerId,
+        (root) =>
+            `${root}ss -ltnpH 'sport = :80 or sport = :443'; docker ps --filter publish=80 --format 'container={{.Names}}' 2>/dev/null; docker ps --filter publish=443 --format 'container={{.Names}}' 2>/dev/null; true`
+    );
+    return readPortHolders(output);
+}
+
+/** Stop and disable the web servers holding a server's ports. Undone with
+ *  `systemctl enable --now`; a name off the allowlist is refused. */
+export async function freeServerPorts(
+    hostId: string,
+    ownerId: string,
+    holders: readonly string[]
+): Promise<void> {
+    if (holders.some((name) => !FREEABLE_SERVICES.includes(name)))
+        throw new Error("Those ports are not held by a web server Polaris may stop");
+    await runWithRoot(hostId, ownerId, (root) =>
+        holders.map((name) => `${root}systemctl disable --now ${name}`).join(" && ")
+    );
 }
 
 /**
@@ -301,8 +372,12 @@ export async function prepareServerEdge(
  * operator's call, and so is a setup somebody already started. What happened is
  * written into the server's history, since nobody is watching when this runs.
  */
-export async function setUpNewServer(hostId: string, ownerId: string, name: string): Promise<void> {
-    if (isSettingUp(hostId)) return;
+export async function setUpNewServer(
+    hostId: string,
+    ownerId: string,
+    name: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (isSettingUp(hostId)) return { ok: true };
     try {
         const ready = await withSetupLock(hostId, async () => {
             const state = await readServerEdge(hostId, ownerId);
@@ -313,9 +388,10 @@ export async function setUpNewServer(hostId: string, ownerId: string, name: stri
             return true;
         });
         if (ready) await recordServerEvent(hostId, null, "edge-ready");
+        return { ok: true };
     } catch (error) {
-        await recordServerEvent(hostId, null, "edge-failed", {
-            to: error instanceof Error ? error.message : "It could not be set up"
-        }).catch(() => undefined);
+        const reason = error instanceof Error ? error.message : "It could not be set up";
+        await recordServerEvent(hostId, null, "edge-failed", { to: reason }).catch(() => undefined);
+        return { ok: false, error: reason };
     }
 }

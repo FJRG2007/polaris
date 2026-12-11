@@ -233,7 +233,7 @@ describe("reading what the server answers", () => {
         );
     });
 
-    it("reads them a line each, as NeoForge sends them, and with the console's colour codes", () => {
+    it("reads them a line each, as NeoForge sends them, and with the console's color codes", () => {
         expect(
             progress.readList("Alba has 2 score(s):\n[pc_d1]: 7\n[pc_d0]: 5\n\u001b[0m\n")
         ).toEqual({ pc_d1: 7, pc_d0: 5 });

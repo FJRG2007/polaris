@@ -12,7 +12,7 @@
         "zone": {
             "assumed": "Funcionan con el reloj de la máquina en la que esté Polaris. Elige una zona horaria en Preferencias para asegurarte de que usan el tuyo.",
             "pinned": "Las horas se leen en tu propio reloj ({zone}).",
-            "browser": "Las horas se leen en el reloj de este navegador ({zone}). Elige una zona horaria en Preferencias para fijarlas a una."
+            "browser": "{surface, select, app {Las horas se leen en el reloj de este equipo ({zone}). Elige una zona horaria en Preferencias para fijarlas a una.} other {Las horas se leen en el reloj de este navegador ({zone}). Elige una zona horaria en Preferencias para fijarlas a una.}}"
         },
         "new": "Nuevo horario",
         "emptyTitle": "Sin horarios aún",
@@ -37,7 +37,15 @@
         "add": "Añadir horario",
         "summaryLine": "{presence} durante {span}. {days}.",
         "summaryOvernight": "{presence} durante {span}, hasta el día siguiente. {days}.",
-        "describe": "{presence} - de {start} a {end} - {days}"
+        "describe": "{presence} - de {start} a {end} - {days}",
+        "margin": {
+            "label": "Variar la hora",
+            "exact": "Minuto exacto",
+            "option": "Hasta {minutes} min arriba o abajo",
+            "row": "varía {minutes} min",
+            "next": "Próximo cambio hacia {time}",
+            "hint": "Un minuto distinto cada día, para que no cambie siempre a la misma hora."
+        }
     },
     "page": {
         "title": "Privacidad",
@@ -57,6 +65,8 @@
     "audiences": {
         "everyone": "Todos",
         "everyoneExcept": "Todos excepto",
+        "spaces": "Amigos y miembros de servidores",
+        "smallSpaces": "Amigos y miembros de servidores pequeños",
         "friends": "Amigos",
         "friendsExcept": "Amigos excepto",
         "friendsOfFriends": "Amigos de mis amigos",
@@ -66,13 +76,33 @@
         "nobody": "Nadie"
     },
     "fields": {
+        "badges": {
+            "label": "Tus insignias",
+            "note": "Quién ve las insignias de tu perfil y cuánto te falta en cada una. Una insignia puede tener su propia regla, desde su fila en Insignias."
+        },
+        "profile": {
+            "label": "Quién puede ver tu perfil",
+            "note": "Tu biografía, enlaces, pronombres y banner. El resto solo ve tu nombre y tu foto. Un servidor pequeño tiene menos de 200 miembros."
+        },
         "discoverable": {
-            "label": "Si la gente puede encontrarte",
-            "note": "Quién encuentra tu cuenta cuando busca a alguien. Quien no pueda tendrá que saber tu nombre de usuario exacto para pedirte que le añadas, y nunca se le dice si existe."
+            "label": "Encontrarte por usuario",
+            "note": "Quién encuentra tu cuenta por tu nombre de usuario o tu nombre. Quien no pueda tendrá que saber tu usuario exacto para pedirte que le añadas, y nunca se le dice si existe."
+        },
+        "findByEmail": {
+            "label": "Encontrarte por correo",
+            "note": "Quién encuentra tu cuenta escribiendo tu correo completo, si esta instancia lo permite. Encontrarte nunca le muestra la dirección."
+        },
+        "findByPhone": {
+            "label": "Encontrarte por teléfono",
+            "note": "Quién encuentra tu cuenta escribiendo tu número de teléfono completo, si esta instancia lo permite. Encontrarte nunca le muestra el número."
         },
         "lastSeen": {
-            "label": "Cuándo estuviste aquí",
-            "note": "Si otras personas pueden ver que estás aquí ahora, o cuándo estuviste por última vez."
+            "label": "Si se te muestra en línea",
+            "note": "El punto junto a tu nombre y el estado debajo. Quien no pueda verlo te ve desconectado."
+        },
+        "lastActive": {
+            "label": "Tu última vez en línea",
+            "note": "La hora bajo tu nombre cuando no estás, como «última vez hoy a las 14:32». Si lo restringes, tampoco verás la de los demás."
         },
         "activity": {
             "label": "A qué juegas o qué escuchas",
@@ -81,6 +111,10 @@
         "readReceipts": {
             "label": "Que has leído un mensaje",
             "note": "Los ticks bajo un mensaje en una conversación directa. Si lo restringes, tampoco verás los de los demás, y «solo» es la forma de dejarlos activados para una persona."
+        },
+        "typing": {
+            "label": "Que estás escribiendo",
+            "note": "Los puntos que aparecen mientras escribes. Si lo restringes, tampoco verás los de los demás."
         },
         "avatar": {
             "label": "Tu foto",
@@ -125,6 +159,14 @@
         "forwarding": {
             "label": "Reenviar tus mensajes",
             "note": "Quién puede reenviar algo que escribiste a otra conversación. A quien no pueda no se le ofrece, y aun así puede copiar el texto: es una regla sobre el botón, no un candado para tus palabras."
+        },
+        "groupAdds": {
+            "label": "Quién puede añadirte a grupos",
+            "note": "Quién puede meterte en una conversación de grupo. Por defecto, tus amigos y la gente de tus organizaciones; a los demás se les dice que no se te puede añadir."
+        },
+        "messages": {
+            "label": "Quién puede escribirte",
+            "note": "Quién puede empezar una conversación contigo. El resto llega a Solicitudes, sin aviso ni leído hasta que aceptes o bloquees. No afecta a las conversaciones que ya tienes."
         }
     },
     "who": {
@@ -199,16 +241,34 @@
                 "hint": "Cuando juegas en uno de los servidores de Minecraft de este Polaris como un jugador vinculado a tu cuenta."
             }
         },
-        "games": "Juegos",
+        "status": {
+            "title": "Estado de actividad",
+            "who": "Quién puede verlo se decide en la página de <link>Privacidad</link>, con todo lo demás."
+        },
+        "registered": {
+            "title": "Juegos registrados",
+            "description": "Cada juego que la app de escritorio te ha visto jugar, y los que añadiste. Desactiva uno y nunca se mostrará.",
+            "nowPlaying": "Jugando ahora",
+            "nowUsing": "Usando ahora",
+            "noneDetected": "Sin juego detectado",
+            "addHint": "¿No ves tu juego? Añádelo abajo.",
+            "added": "Tus juegos",
+            "addedByYou": "Añadido por ti",
+            "lastPlayed": "Jugado <when></when>"
+        },
         "noGames": "Todavía ninguno. Un juego aparece aquí la primera vez que la app de escritorio lo ve en marcha, y desde entonces puedes ocultarlo.",
         "neverShown": "Nunca visible",
-        "showGame": "Mostrar {name}"
+        "showGame": "Mostrar {name}",
+        "page": {
+            "title": "Compartir actividad",
+            "summary": "Lo que juegas o escuchas, y tus juegos registrados."
+        }
     },
     "ownGames": {
         "full": "La lista está llena con {count}. Quita uno para añadir otro.",
         "taken": "Ese programa ya está en la lista.",
         "check": "Revisa el programa y el nombre.",
-        "title": "Tus propios juegos",
+        "title": "Añadir juego",
         "description": "Un juego que la app de escritorio todavía no conoce: el programa que lo ejecuta y cómo llamarlo.",
         "remove": "Quitar {name}",
         "program": "Programa",
@@ -216,6 +276,89 @@
         "namePlaceholder": "Mi juego",
         "add": "Añadir",
         "nothingListed": "No se ha podido listar nada.",
-        "chooseRunning": "Elegir entre lo que se está ejecutando en este ordenador"
+        "chooseRunning": "Elegir entre lo que se está ejecutando en este ordenador",
+        "addButton": "Nuevo juego",
+        "cancel": "Cancelar"
+    },
+    "auto": {
+        "title": "Estado automático",
+        "description": "Muestra dónde estás mientras dure. Un estado que elijas tú siempre manda.",
+        "call": "En una llamada de Polaris",
+        "callHint": "Termina al salir de la llamada.",
+        "meeting": "En eventos marcados ocupado",
+        "meetingHint": "Los eventos libres, cancelados o rechazados no cuentan. Los demás solo ven que estás en una reunión, nunca su título.",
+        "effect": "Qué hace",
+        "effectStatus": "Mostrarlo como estado",
+        "effectBusy": "Activar No molestar",
+        "calendars": "Calendarios que cuentan",
+        "allCalendars": "Todos mis calendarios",
+        "noCalendars": "Aún no tienes calendarios propios.",
+        "noCalendarApp": "Instala la app Calendario para usar tus eventos.",
+        "noCalendarAppMember": "Calendario no está instalado aquí. Tus administradores pueden añadirlo.",
+        "calendarLimit": "Hasta {count} calendarios.",
+        "allDay": "Contar eventos de todo el día",
+        "before": "Minutos antes",
+        "after": "Minutos después",
+        "saved": "Estado automático guardado.",
+        "failed": "No se pudo guardar el estado automático. Inténtalo de nuevo."
+    },
+    "chatTimer": {
+        "label": "Temporizador para mensajes directos nuevos",
+        "hint": "Los mensajes de los chats directos que inicies desaparecen tras este tiempo."
+    },
+    "viewOnceWatermark": {
+        "label": "Marca de agua en lo que envío para ver una vez",
+        "hint": "Fotos, vídeos y mensajes muestran el nombre de quien lo ve y la hora.",
+        "confirmTitle": "¿Quitar la marca de agua?",
+        "confirmBody": "Sin ella, una foto de la pantalla hecha desde otro dispositivo ya no muestra a quién se le enseñó, así que es más fácil compartirla. Se aplica a lo que envíes a partir de ahora.",
+        "keep": "Mantenerla",
+        "turnOff": "Quitarla"
+    },
+    "lockedByAdmin": "Fijado por tu administrador para todos aquí.",
+    "linkPreviews": {
+        "label": "Vistas previas de lo que envías",
+        "hint": "Desactivado, tus enlaces quedan como texto: no se consulta nada ni se carga ninguna tarjeta o reproductor.",
+        "forbidden": "Tu administrador ha desactivado las vistas previas de enlaces para todos."
+    },
+    "checkup": {
+        "title": "Revisar privacidad",
+        "summary": "Revisa paso a paso quién puede encontrarte, verte y contactarte.",
+        "start": "Empezar",
+        "back": "Volver a privacidad",
+        "progress": "Paso {step} de {total}",
+        "recommended": "Recomendado: {audience}",
+        "useRecommended": "Usar lo recomendado",
+        "previous": "Atrás",
+        "continue": "Seguir",
+        "saveAndContinue": "Guardar y seguir",
+        "finish": "Hecho",
+        "saved": "Guardado.",
+        "security": {
+            "title": "Seguridad",
+            "intro": "La privacidad solo se mantiene si nadie más puede entrar como tú.",
+            "open": "Abrir",
+            "twoFactor": {
+                "label": "Verificación en dos pasos",
+                "hint": "Un código o llave además de tu contraseña."
+            },
+            "passkeys": {
+                "label": "Passkeys",
+                "hint": "Entra con tu dispositivo en vez de con contraseña."
+            },
+            "sessions": {
+                "label": "Tus sesiones",
+                "hint": "Cierra la sesión donde ya no la uses."
+            }
+        }
+    },
+    "autoDownload": {
+        "label": "Imágenes que se cargan solas en Chat",
+        "hint": "Las demás esperan tras un botón con su tamaño. Vídeos, audios y archivos ya esperan.",
+        "default": "Predeterminado ({choice})",
+        "choice": {
+            "all": "De todos",
+            "contacts": "De amigos y colegas",
+            "none": "De nadie"
+        }
     }
 }

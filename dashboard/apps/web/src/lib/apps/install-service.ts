@@ -9,11 +9,8 @@
 import { prisma } from "@polaris/db";
 import { MARKETPLACE_PROJECT_SLUG } from "@/lib/deploy/managed-projects";
 import { randomBytes } from "node:crypto";
-import { loadEnv } from "@polaris/config";
 import { slugify } from "@polaris/deploy";
 import { listHosts } from "@/lib/host-service";
-import { encryptSecret } from "@polaris/storage";
-import { appBaseUrl } from "@/lib/domain-service";
 import { publishAccessChange } from "@/lib/access-live";
 import { createVolume } from "@/lib/deploy-volume-service";
 import { availableHostPort } from "@/lib/apps/port-registry";
@@ -21,15 +18,31 @@ import { listEnvVars, setEnvVars } from "@/lib/env-var-service";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { localizeSetting } from "@/lib/apps/app-words";
 import type { AppInstallInput } from "@/lib/apps/install-schema";
+import {
+    INSTALL_SCOPED_MODELS,
+    leftAfterFailure,
+    UninstallIncompleteError,
+    uninstallSteps,
+    type UninstallOptions,
+    type UninstallPhase
+} from "@/lib/apps/uninstall-plan";
+import { clearResourceGrants } from "@polaris/auth";
+import { resourceRef } from "@polaris/core";
+import { reconcilePrivateNetworks } from "@/lib/deploy/service-networks";
 import { invalidateInstallPresence } from "@/lib/apps/install-presence";
+import { NATIVE_APP_IDS } from "@/lib/apps/native-apps";
 import {
     appUninstallRefusal,
     pauseOwnedServices,
     resumeOwnedServices
 } from "@/lib/apps/app-lifecycle";
-import { invalidateBridgeCache } from "@/lib/messaging/bridge-endpoint";
-import { isPluginServer } from "@/lib/app-extensions/registry";
-import { getOrCreateHostTarget, getOrCreateLocalTarget } from "@/lib/deploy-target-service";
+import { isPluginServer, purgeInstallFiles } from "@/lib/app-extensions/registry";
+import {
+    getOrCreateHostTarget,
+    getOrCreateLocalTarget,
+    targetLabel
+} from "@/lib/deploy-target-service";
+import { localServerName } from "@/lib/local-server";
 import {
     createApplication,
     createProject,
@@ -41,7 +54,7 @@ import {
     uninstallRefusal as mailServerUninstallRefusal
 } from "@/lib/mail-server/app-install";
 import {
-    appHasCapability,
+    catalogApps,
     findApp,
     isAllowedEnvValue,
     isInstallable,
@@ -65,6 +78,29 @@ export interface InstalledAppView {
     /** Who installed it. A list can now hold apps somebody was given access to as
      *  well as their own, and the two do not offer the same things. */
     ownerId: string;
+}
+
+/**
+ * An install as one reader is sent it. Their own is the whole row. Somebody
+ * else's - an instance-wide app another person installed - leaves out who owns
+ * it and where it runs, which no screen shows, and carries the service id only
+ * to a reader who may uninstall it: the uninstall dialog is the one place that
+ * reads it, and only to say whether data is left behind.
+ */
+export interface InstalledAppReaderView extends Omit<InstalledAppView, "ownerId" | "targetId"> {
+    ownerId?: string;
+    targetId?: string | null;
+}
+
+/** One install, cut to what `readerId` may be sent (see `InstalledAppReaderView`). */
+export function installForReader(
+    item: InstalledAppView,
+    readerId: string,
+    canUninstall: boolean
+): InstalledAppReaderView {
+    if (item.ownerId === readerId) return item;
+    const { ownerId: _ownerId, targetId: _targetId, ...shared } = item;
+    return { ...shared, applicationId: canUninstall ? item.applicationId : null };
 }
 
 /** A name no service in this environment is using yet, numbering repeats the way
@@ -115,6 +151,8 @@ export interface InstallPorts {
     /** Further doors into the same service. A Java Minecraft server that Bedrock
      *  clients join answers on a UDP port too. */
     readonly extra?: readonly { host: number; container: number; protocol?: "tcp" | "udp" }[];
+    /** The one host address all of them bind, when not every interface. */
+    readonly hostIp?: string;
 }
 
 /**
@@ -136,7 +174,10 @@ export async function installApp(
     actorId: string,
     input: AppInstallInput,
     ports?: InstallPorts,
-    seed?: InstallSeed
+    seed?: InstallSeed,
+    /** The organization shelf it is installed on; null or absent is personal.
+     *  The caller has already checked the actor may manage that organization. */
+    orgId?: string | null
 ): Promise<{ installedAppId: string; applicationId: string | null }> {
     const app = findApp(input.catalogId);
     if (!app) throw new Error("Unknown app");
@@ -165,7 +206,8 @@ export async function installApp(
                 ownerId,
                 name: input.name,
                 status: "running",
-                installedById: actorId
+                installedById: actorId,
+                orgId: orgId ?? null
             }
         });
         // An app the switcher only draws once it exists has to appear on the next
@@ -188,13 +230,6 @@ export async function installApp(
     // isInstallable guarantees a compose template with an image.
     const template = app.template!;
     const image = template.image!;
-
-    // The messaging hub needs the web and the bridge to share two secrets: the API
-    // bearer and the inbound ingest key. Minted here, injected as the bridge's env,
-    // and stored (encrypted) on the install so the web can resolve them later.
-    const isHub = appHasCapability(app, "messaging-hub");
-    const bridgeToken = isHub ? randomBytes(32).toString("hex") : null;
-    const ingestKey = isHub ? randomBytes(32).toString("hex") : null;
 
     // Resolve the server the operator chose: the local host, or an SSH host
     // adopted as a deploy target on first use (same path as Deploy).
@@ -224,7 +259,7 @@ export async function installApp(
     const hostPort = pinned
         ? pinned.host
         : declared?.host
-          ? await availableHostPort(declared.host, protocol)
+          ? await availableHostPort(declared.host, protocol, target.id)
           : undefined;
     const extraPorts = ports?.extra;
     const application = await createApplication(ownerId, {
@@ -236,12 +271,27 @@ export async function installApp(
             imageRef: image,
             ...(containerPort ? { port: containerPort } : {}),
             ...(hostPort ? { hostPort, hostProtocol: protocol } : {}),
-            ...(extraPorts && extraPorts.length > 0 ? { extraPorts } : {})
+            ...(extraPorts && extraPorts.length > 0 ? { extraPorts } : {}),
+            ...(ports?.hostIp ? { hostIp: ports.hostIp } : {})
         },
         // A catalog app is reached on the machine's own address - a game server
         // by the port its clients type - so its port is published.
         publishPort: true
     });
+
+    // A model server is handed the machine's cards when it has any; asking for
+    // cards on a machine without them is a container that never starts.
+    if (template.gpu) {
+        const row = await prisma.deployTarget.findUnique({
+            where: { id: target.id },
+            select: { kind: true, hostId: true, runtime: true }
+        });
+        const { gpuRefusal, machineSubjectOf } = await import("@/lib/deploy/gpu-service");
+        const { machineGpus } = await import("@/lib/gpu/gpu-live");
+        if (row && gpuRefusal(row, machineGpus(machineSubjectOf(row)) !== null) === null) {
+            await prisma.application.update({ where: { id: application.id }, data: { useGpu: true } });
+        }
+    }
 
     // Env: manifest defaults overlaid with the operator's values, preserving each
     // var's secret flag so secrets are stored encrypted.
@@ -288,20 +338,6 @@ export async function installApp(
             });
         }
     }
-    // Hub wiring: the bridge reads these at startup (see services/messaging-bridge).
-    // WEB_INGEST_URL defaults to the public app URL; a locally-installed hub has it
-    // overridden to the web's internal ingest (service DNS) at deploy time, since the
-    // public URL does not resolve from inside a deployed container.
-    if (isHub && bridgeToken && ingestKey) {
-        const bridgePort = template.ports?.[0]?.container ?? 8787;
-        envByKey.set("BRIDGE_TOKEN", { value: bridgeToken, isSecret: true });
-        envByKey.set("WEB_INGEST_KEY", { value: ingestKey, isSecret: true });
-        envByKey.set("WEB_INGEST_URL", {
-            value: `${await appBaseUrl()}/api/inbox/ingest`,
-            isSecret: false
-        });
-        envByKey.set("BRIDGE_PORT", { value: String(bridgePort), isSecret: false });
-    }
     for (const entry of seed?.env ?? []) {
         envByKey.set(entry.key, { value: entry.value, isSecret: entry.isSecret });
     }
@@ -326,16 +362,6 @@ export async function installApp(
         });
     }
 
-    // Persist the hub's shared secrets (encrypted) on the install, so the web can
-    // resolve the bridge's bearer + ingest key when it dials it later.
-    const secretBlob =
-        isHub && bridgeToken && ingestKey
-            ? encryptSecret(
-                  JSON.stringify({ token: bridgeToken, ingestKey }),
-                  loadEnv().POLARIS_MASTER_KEY
-              )
-            : null;
-
     const installed = await prisma.installedApp.create({
         data: {
             ...(seed ? { id: seed.installedAppId } : {}),
@@ -346,13 +372,7 @@ export async function installApp(
             applicationId: application.id,
             status: "installing",
             installedById: actorId,
-            ...(secretBlob
-                ? {
-                      encryptedSecret: secretBlob.ciphertext,
-                      secretNonce: secretBlob.nonce,
-                      secretKeyId: secretBlob.keyId
-                  }
-                : {})
+            orgId: orgId ?? null
         }
     });
 
@@ -371,9 +391,6 @@ export async function installApp(
             where: { id: installed.id },
             data: { status: "running" }
         });
-        // The inbox resolves the bridge from installs; drop the cache so it appears
-        // configured immediately after this hub install rather than after the TTL.
-        if (isHub) invalidateBridgeCache();
     } catch {
         await prisma.installedApp.update({
             where: { id: installed.id },
@@ -396,12 +413,12 @@ export async function listInstalledApps(
     ownerId: string,
     alsoIds: readonly string[] = []
 ): Promise<InstalledAppView[]> {
-    const mine = { ownerId, status: { not: "removed" } };
+    // A row left from when a part of Servers was installable is not an app
+    // anybody manages (see `native-apps`), so no list of installs shows it.
+    const kept = { status: { not: "removed" }, catalogId: { notIn: [...NATIVE_APP_IDS] } };
+    const mine = { ownerId, ...kept };
     const rows = await prisma.installedApp.findMany({
-        where:
-            alsoIds.length > 0
-                ? { OR: [mine, { id: { in: [...alsoIds] }, status: { not: "removed" } }] }
-                : mine,
+        where: alsoIds.length > 0 ? { OR: [mine, { id: { in: [...alsoIds] }, ...kept }] } : mine,
         orderBy: { createdAt: "desc" }
     });
     return rows.map((row) => ({
@@ -425,7 +442,8 @@ export async function listInstalledApps(
  * install would refuse.
  */
 export async function instanceWideInstallIds(): Promise<string[]> {
-    const catalogIds = POLARIS_APP_CATALOG.filter((app) => app.instanceWide).map((app) => app.id);
+    // catalogApps, not the image's list: an app from the published catalog is instance-wide too.
+    const catalogIds = catalogApps().filter((app) => app.instanceWide).map((app) => app.id);
     const rows = await prisma.installedApp.findMany({
         where: { catalogId: { in: catalogIds }, status: { not: "removed" } },
         select: { id: true }
@@ -454,16 +472,17 @@ export async function listInstalledAppScopes(ownerId: string): Promise<Installed
         orderBy: { name: "asc" },
         select: { name: true, catalogId: true, applicationId: true }
     });
-    return rows.map((row) => {
-        const manifest = findApp(row.catalogId);
-        // The catalog name disambiguates two installs of the same app, which is the
-        // case the bare instance name reads worst in.
-        const kind = manifest?.name ?? row.catalogId;
-        return {
-            applicationId: row.applicationId as string,
-            label: kind === row.name ? row.name : `${row.name} (${kind})`
-        };
-    });
+    return rows.map((row) => ({
+        applicationId: row.applicationId as string,
+        label: installedAppScopeLabel(row.name, row.catalogId)
+    }));
+}
+
+/** An install as a scope picker names it. The catalog name disambiguates two
+ *  installs of the same app, which is the case the bare instance name reads worst in. */
+export function installedAppScopeLabel(name: string, catalogId: string): string {
+    const kind = findApp(catalogId)?.name ?? catalogId;
+    return kind === name ? name : `${name} (${kind})`;
 }
 
 export interface InstalledAppDetail extends InstalledAppView {
@@ -494,7 +513,7 @@ export async function getInstalledApp(
     const target = row.targetId
         ? await prisma.deployTarget.findFirst({
               where: { id: row.targetId },
-              select: { name: true }
+              select: { name: true, kind: true }
           })
         : null;
     return {
@@ -509,7 +528,7 @@ export async function getInstalledApp(
         catalogName: manifest?.name ?? row.catalogId,
         dashboardKind: manifest?.dashboard ?? "generic",
         applicationStatus: application?.desiredState ?? null,
-        serverName: target?.name ?? null
+        serverName: target ? targetLabel(target, await localServerName()) : null
     };
 }
 
@@ -575,10 +594,51 @@ async function isStillInstalled(catalogId: string): Promise<boolean> {
     return left !== null;
 }
 
+/**
+ * Delete every row other features keep under this install, in one transaction:
+ * either all of it goes or none of it does, so a purge that fails halfway never
+ * leaves a place without its cameras or a server's stats half gone.
+ */
+async function purgeInstallData(installedAppId: string): Promise<void> {
+    const where = { where: { installedAppId } };
+    await prisma.$transaction(
+        INSTALL_SCOPED_MODELS.map(
+            (model) =>
+                (
+                    prisma[model] as unknown as {
+                        deleteMany: (args: typeof where) => Promise<unknown>;
+                    }
+                ).deleteMany(where) as never
+        )
+    );
+}
+
+/** The helper installs a builtin app runs (`ownedBy`), whoever's they are. */
+async function ownedInstalls(catalogId: string): Promise<{ id: string; ownerId: string }[]> {
+    const services = POLARIS_APP_CATALOG.filter((app) => app.ownedBy === catalogId).map(
+        (app) => app.id
+    );
+    if (services.length === 0) return [];
+    return prisma.installedApp.findMany({
+        where: { catalogId: { in: services }, status: { not: "removed" } },
+        select: { id: true, ownerId: true }
+    });
+}
+
 /** Remove an installed app: tear down its Deploy application (best effort, it may
  *  already be gone) and mark the install removed so it drops out of the lists.
- *  An instance-wide app is one install for everybody, so every copy of it goes. */
-export async function uninstallApp(ownerId: string, id: string): Promise<void> {
+ *  An instance-wide app is one install for everybody, so every copy of it goes.
+ *
+ *  `deleteData` is the reader having confirmed that what is in it goes too: its
+ *  volumes are wiped and removed, the rows other features keep under it are
+ *  purged, its helper apps are uninstalled the same way, and the install row is
+ *  deleted rather than kept for a reinstall. `uninstall-plan` is the inventory
+ *  this is checked against. */
+export async function uninstallApp(
+    ownerId: string,
+    id: string,
+    options: UninstallOptions = { deleteData: false }
+): Promise<void> {
     const row = await prisma.installedApp.findFirst({ where: { id, ownerId } });
     if (!row) throw new Error("Installed app not found");
     // The mail server's rule holds whichever door the uninstall came through.
@@ -587,30 +647,104 @@ export async function uninstallApp(ownerId: string, id: string): Promise<void> {
             ? await mailServerUninstallRefusal()
             : await appUninstallRefusal(row);
     if (refusal) throw new Error(refusal);
-    if (row.applicationId) {
+    const app = findApp(row.catalogId);
+    const copies =
+        app?.singleton && app.instanceWide
+            ? await prisma.installedApp.findMany({
+                  where: { catalogId: row.catalogId, status: { not: "removed" } },
+                  select: { id: true }
+              })
+            : [];
+    const ids = [...new Set([row.id, ...copies.map((copy) => copy.id)])];
+    // A phase that fails stops the uninstall there and says what is left. The
+    // install row goes last, so it is still listed with its Uninstall button and
+    // running it again picks up where this stopped: every phase is a no-op for
+    // what an earlier attempt already removed.
+    const failedAt = (phase: UninstallPhase, cause: unknown): UninstallIncompleteError =>
+        new UninstallIncompleteError(
+            phase,
+            app ? leftAfterFailure(uninstallSteps(app, options), phase) : [],
+            cause
+        );
+    // Files first, while the rows that find them (clips, stills) still exist, and
+    // before anything else goes: a file that stays stops the uninstall here, so
+    // trying again still finds it.
+    if (options.deleteData) await Promise.all(ids.map((installId) => purgeInstallFiles(installId)));
+    // An application already deleted from Deploy has nothing left to tear down.
+    const application = row.applicationId
+        ? await prisma.application.findUnique({
+              where: { id: row.applicationId },
+              select: { id: true }
+          })
+        : null;
+    if (application) {
         try {
-            await deleteApplication(row.applicationId, ownerId);
-        } catch {
-            // The application may already have been removed in Deploy; proceed.
+            await deleteApplication(application.id, ownerId, {
+                deleteData: options.deleteData,
+                strict: true,
+                keepInstalls: ids
+            });
+        } catch (error) {
+            console.error(`polaris: uninstalling ${row.catalogId} stopped:`, error);
+            throw failedAt("containers", error);
         }
     }
-    await prisma.installedApp.update({ where: { id: row.id }, data: { status: "removed" } });
-    const app = findApp(row.catalogId);
-    if (app?.singleton && app.instanceWide) {
+    // The access people were given to it goes with it, on every copy.
+    await Promise.all(
+        ids.map((installId) => clearResourceGrants(resourceRef("install", installId)))
+    );
+    if (options.deleteData) {
+        try {
+            await Promise.all(ids.map((installId) => purgeInstallData(installId)));
+        } catch (error) {
+            throw failedAt("data", error);
+        }
+        await prisma.installedApp.deleteMany({ where: { id: { in: ids } } });
+    } else {
+        // Kept so a reinstall finds what was made in it, but not a credential.
         await prisma.installedApp.updateMany({
-            where: { catalogId: row.catalogId, status: { not: "removed" } },
-            data: { status: "removed" }
+            where: { id: { in: ids } },
+            data: {
+                status: "removed",
+                encryptedSecret: null,
+                secretNonce: null,
+                secretKeyId: null
+            }
         });
     }
     invalidateInstallPresence(row.catalogId);
-    // The helper containers it ran come down with it; their data stays.
+    // The helper containers it ran come down with it; their data stays unless the
+    // reader asked for the data to go, and then the helpers go entirely.
     if (!(await isStillInstalled(row.catalogId))) {
-        await pauseOwnedServices(row.catalogId).catch(() => undefined);
+        if (options.deleteData) {
+            for (const helper of await ownedInstalls(row.catalogId)) {
+                await uninstallApp(helper.ownerId, helper.id, options).catch((error) => {
+                    console.error(`polaris: could not remove a helper of ${row.catalogId}:`, error);
+                });
+            }
+        } else {
+            await pauseOwnedServices(row.catalogId).catch(() => undefined);
+        }
         await (await import("@/lib/app-bundles/lifecycle")).appUninstalled(row.catalogId);
     }
     // And gone: a switcher still offering it opens a screen for something that
     // is no longer installed.
     publishAccessChange();
-    // Forget any cached bridge endpoint so the inbox reflects the removal at once.
-    if (row.catalogId === "messaging-bridge") invalidateBridgeCache();
+    // A private network the app was the last one on is not wanted any more. Not
+    // awaited: the scheduled reconcile does the same, this only does it now.
+    if (application) void reconcilePrivateNetworks().catch(() => undefined);
+}
+
+/**
+ * Clear the credential on every removed install that still holds one. An
+ * uninstall clears it now, but one from before that, or an app deleted from
+ * Deploy before its release did the same, left the secret on a row nothing will
+ * ever dial again. One write, and a no-op once they are clean.
+ */
+export async function forgetRemovedInstallSecrets(): Promise<{ cleared: number }> {
+    const { count } = await prisma.installedApp.updateMany({
+        where: { status: "removed", NOT: { encryptedSecret: null } },
+        data: { encryptedSecret: null, secretNonce: null, secretKeyId: null }
+    });
+    return { cleared: count };
 }

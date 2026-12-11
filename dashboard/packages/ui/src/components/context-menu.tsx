@@ -7,13 +7,15 @@
  */
 
 import { cn } from "../lib/cn";
-import { FLOATING_MOTION } from "../lib/motion";
+import { FLOATING_MOTION, POINTER_MENU_MOTION } from "../lib/motion";
 import { ChevronRight } from "lucide-react";
 import { useSettledHover } from "../lib/menu-hover";
+import * as fit from "../lib/submenu-fit";
 import { useKeyNames } from "../lib/key-names";
 import { applePlatform, formatShortcut } from "../lib/shortcut";
 import { ignoreOpeningPress } from "../lib/menu-press";
-import { keepSearchFocus, redirectMenuFocus } from "../lib/menu-search-focus";
+import { ignorePointerWhileClosing } from "../lib/menu-focus";
+import { keepSearchFocus, redirectMenuFocus, tabThroughMenu } from "../lib/menu-search-focus";
 import * as RadixMenu from "@radix-ui/react-context-menu";
 import { MENU_GUTTER } from "./dropdown-menu";
 import { useReopenElsewhere } from "../lib/menu-reopen";
@@ -27,6 +29,9 @@ import {
     type ReactNode
 } from "react";
 import { MenuSurfaceProvider, useMenuSurface } from "../lib/menu-surface";
+import { useMenuExtrasSource } from "../lib/menu-extras";
+import { clearOfWindowControls } from "../shell/window-controls";
+import { useOverflowMarquee } from "../lib/overflow-marquee";
 
 export const ContextMenu = RadixMenu.Root;
 export const ContextMenuTrigger = RadixMenu.Trigger;
@@ -46,35 +51,50 @@ export const ContextMenuGroup = RadixMenu.Group;
  * the menu is open, which is the span somebody is moving between the options.
  */
 export function ContextMenuSub({
+    open: controlled,
+    defaultOpen = false,
     onOpenChange,
     ...props
 }: ComponentPropsWithoutRef<typeof RadixMenu.Sub>) {
-    const [open, setOpen] = useState(false);
-    const [kept, setKept] = useState(false);
+    // Held here rather than inside Radix, so a press outside an overlapping
+    // submenu can shut it - see `submenu-fit`.
+    const [own, setOwn] = useState(defaultOpen);
+    const open = controlled ?? own;
+    const [kept, setKept] = useState(defaultOpen);
     // Published rather than kept to this file: something drawn inside a submenu
     // that is hidden instead of unmounted has no other way of telling that it
     // is back on screen - see `menu-surface`.
     const surface = useMemo(() => ({ open, kept }), [open, kept]);
+    // Over its menu in a window too narrow for either side - see `submenu-fit`.
+    const change = (next: boolean) => {
+        measure(next);
+        setOwn(next);
+        // Kept only once it has actually been opened, so a menu nobody steps
+        // into still costs nothing to put on screen.
+        if (next) setKept(true);
+        onOpenChange?.(next);
+    };
+    const { state, measure } = fit.useSubmenuFitRoot(MENU_GUTTER, 11, () => change(false));
     return (
         <MenuSurfaceProvider value={surface}>
-            <RadixMenu.Sub
-                {...props}
-                onOpenChange={(next) => {
-                    setOpen(next);
-                    // Kept only once it has actually been opened, so a menu
-                    // nobody steps into still costs nothing to put on screen.
-                    if (next) setKept(true);
-                    onOpenChange?.(next);
-                }}
-            />
+            <fit.SubmenuFitProvider value={state}>
+                <RadixMenu.Sub {...props} open={open} onOpenChange={change} />
+            </fit.SubmenuFitProvider>
         </MenuSurfaceProvider>
     );
 }
 
 export const ContextMenuContent = forwardRef<
     ElementRef<typeof RadixMenu.Content>,
-    ComponentPropsWithoutRef<typeof RadixMenu.Content>
->(({ className, onFocus, collisionPadding = MENU_GUTTER, ...props }, ref) => {
+    /** `side` and `align` default to beside the pointer (right, start), which
+     *  is what a mouse wants. On a phone, where a held finger can be anywhere
+     *  across the screen, `side="bottom" align="center"` lets a wide menu use
+     *  the whole width instead of only what lies to one side of the finger. */
+    ComponentPropsWithoutRef<typeof RadixMenu.Content> & {
+        side?: "top" | "right" | "bottom" | "left";
+        align?: "start" | "center" | "end";
+    }
+>(({ className, onFocus, onKeyDown, collisionPadding = MENU_GUTTER, children, ...props }, ref) => {
     // The surface itself, in state rather than in a ref, and that is
     // load-bearing: this component sits in the tree whether or not its menu is
     // open - Radix gates on the open state inside the portal below - so a ref
@@ -86,16 +106,17 @@ export const ContextMenuContent = forwardRef<
     // menu where the pointer now is instead of doing nothing at all.
     const [surface, setSurface] = useState<HTMLDivElement | null>(null);
     useReopenElsewhere(surface);
+    useOverflowMarquee();
 
     return (
         <RadixMenu.Portal>
             <RadixMenu.Content
                 ref={mergeRefs(ref, setSurface)}
                 // Same bounds as the dropdown's - see `DropdownMenuContent`.
-                collisionPadding={collisionPadding}
+                collisionPadding={clearOfWindowControls(collisionPadding)}
                 className={cn(
                     "z-50 max-h-[--radix-context-menu-content-available-height] min-w-[min(11rem,calc(100vw-2rem))] max-w-[--radix-context-menu-content-available-width] overflow-y-auto overflow-x-hidden overscroll-contain rounded-lg border border-border-strong bg-elevated p-1 text-foreground shadow-popover",
-                    FLOATING_MOTION,
+                    POINTER_MENU_MOTION,
                     className
                 )}
                 {...props}
@@ -108,17 +129,52 @@ export const ContextMenuContent = forwardRef<
                     onFocus?.(event);
                     redirectMenuFocus(event);
                 }}
+                // Tab walks the options instead of being refused - see `tabThroughMenu`.
+                onKeyDown={(event) => {
+                    onKeyDown?.(event);
+                    tabThroughMenu(event);
+                }}
                 // After the spread: the menu must never commit an option on the
                 // release of the press that opened it.
                 onPointerUpCapture={ignoreOpeningPress}
                 // And once it has it, the pointer does not take it back off it -
-                // see `keepSearchFocus`.
-                onPointerMoveCapture={keepSearchFocus}
-            />
+                // see `keepSearchFocus`. Nor does a menu that is fading out take
+                // it from wherever its option sent it - see
+                // `ignorePointerWhileClosing`.
+                onPointerMoveCapture={(event) => {
+                    ignorePointerWhileClosing(event);
+                    keepSearchFocus(event);
+                }}
+            >
+                {children}
+                <ContextMenuExtras />
+            </RadixMenu.Content>
         </RadixMenu.Portal>
     );
 });
 ContextMenuContent.displayName = "ContextMenuContent";
+
+/**
+ * What the application adds to every right-click menu - see `menu-extras`.
+ * Asked once, on mount, which is the menu opening: the content is only mounted
+ * while it is open.
+ */
+function ContextMenuExtras() {
+    const source = useMenuExtrasSource();
+    const [extras] = useState(() => source?.() ?? []);
+    if (extras.length === 0) return null;
+    return (
+        <>
+            <ContextMenuSeparator />
+            {extras.map((extra) => (
+                <ContextMenuItem key={extra.id} onSelect={extra.onSelect}>
+                    {extra.icon}
+                    <span className="min-w-0 truncate">{extra.label}</span>
+                </ContextMenuItem>
+            ))}
+        </>
+    );
+}
 
 /**
  * Two refs on one node.
@@ -171,7 +227,7 @@ export function MenuShortcut({
     const apple = useSyncExternalStore(subscribeNothing, applePlatform, () => false);
     const names = useKeyNames();
     return (
-        <span className={cn("ml-auto pl-6 text-[0.6875rem] text-foreground-subtle", className)}>
+        <span className={cn("ms-auto ps-6 text-[0.6875rem] text-foreground-subtle", className)}>
             {keys ? formatShortcut(keys, apple, names) : children}
         </span>
     );
@@ -186,15 +242,22 @@ function subscribeNothing(): () => void {
 export const ContextMenuItem = forwardRef<
     ElementRef<typeof RadixMenu.Item>,
     ComponentPropsWithoutRef<typeof RadixMenu.Item> & { variant?: "default" | "danger" }
->(({ className, variant = "default", ...props }, ref) => (
+>(({ className, variant = "default", onPointerLeave, ...props }, ref) => (
     <RadixMenu.Item
         ref={ref}
         className={cn(
-            "relative flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 text-[0.8125rem] outline-none transition-colors duration-fast focus:bg-option-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+            "relative flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 text-[0.8125rem] outline-none [&_svg:not([class*=size-])]:size-4 [&_svg]:shrink-0 transition-colors duration-fast focus:bg-option-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
             variant === "danger" && "text-danger focus:bg-danger-soft",
             className
         )}
         {...props}
+        // A pointer leaving an option focuses the menu itself, which in a menu
+        // that is fading out takes the focus back from where the option sent
+        // it - see `ignorePointerWhileClosing`.
+        onPointerLeave={(event) => {
+            onPointerLeave?.(event);
+            ignorePointerWhileClosing(event);
+        }}
     />
 ));
 ContextMenuItem.displayName = "ContextMenuItem";
@@ -202,14 +265,16 @@ ContextMenuItem.displayName = "ContextMenuItem";
 export const ContextMenuSubTrigger = forwardRef<
     ElementRef<typeof RadixMenu.SubTrigger>,
     ComponentPropsWithoutRef<typeof RadixMenu.SubTrigger> & { variant?: "default" | "danger" }
->(({ className, children, variant = "default", onPointerMove, onPointerLeave, ...props }, ref) => {
+>(({ className, children, variant = "default", onClick, onPointerMove, onPointerLeave, ...props }, ref) => {
+    const toggle = fit.useOverlapToggle();
     const settled = useSettledHover();
+    const measured = fit.useSubmenuTriggerRef(ref);
 
     return (
         <RadixMenu.SubTrigger
-            ref={ref}
+            ref={measured}
             className={cn(
-                "relative flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 text-[0.8125rem] outline-none transition-colors duration-fast focus:bg-option-hover data-[state=open]:bg-option-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+                "relative flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 text-[0.8125rem] outline-none [&_svg:not([class*=size-])]:size-4 [&_svg]:shrink-0 transition-colors duration-fast focus:bg-option-hover data-[state=open]:bg-option-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
                 // A submenu whose options all do the same heavy thing is that
                 // thing, and the trigger is the only part of it anybody reads
                 // before deciding. Same red as an item, for the same reason.
@@ -219,36 +284,86 @@ export const ContextMenuSubTrigger = forwardRef<
             )}
             {...props}
             // After the spread, so nothing a caller passes loses the nudge.
+            onClick={(event) => {
+                onClick?.(event);
+                if (!event.defaultPrevented) toggle(event);
+            }}
             onPointerMove={(event) => {
                 onPointerMove?.(event);
                 settled.onPointerMove(event);
             }}
             onPointerLeave={(event) => {
                 onPointerLeave?.(event);
+                ignorePointerWhileClosing(event);
                 settled.onPointerLeave();
+                // Before the menu's own handler, which runs straight after
+                // this one and reads the box this answers for.
+                unmeasureKeptSubmenu(event.currentTarget);
             }}
         >
             {children}
-            <ChevronRight className="ml-auto size-4" />
+            <ChevronRight className="ms-auto size-4" />
         </RadixMenu.SubTrigger>
     );
 });
 ContextMenuSubTrigger.displayName = "ContextMenuSubTrigger";
 
+/**
+ * A shut submenu that is only being kept, made to look as absent as it is.
+ *
+ * When the pointer leaves a submenu trigger, Radix asks that submenu's content
+ * for its box, and a box means "the pointer may be heading into it": it draws the
+ * corner-cutting grace area towards it, replacing whatever grace area was there.
+ * No content means the opposite - it respects the grace of the submenu that IS
+ * open and leaves it alone. Radix only expects content to exist while it is
+ * open, but a kept one exists all the time, hidden, and answers with a 0x0 box
+ * at the corner of the window.
+ *
+ * So stepping across a kept, shut submenu's trigger on the way into the open one
+ * threw the open one's grace away for a useless one, handed focus back to the
+ * menu, and closed the submenu under the pointer - and from there every hover
+ * near it seemed to do nothing. Reported as "after pointing at one option the
+ * menu stops working" on a chat row, where Mute and Notifications sit together.
+ *
+ * The answer is to report no box for the length of this one event: the shadow
+ * is set before Radix's handler runs and taken off in the microtask after it,
+ * which is before anything else - positioning included - can measure the node.
+ * An open submenu, or one that is not kept, is left alone.
+ */
+function unmeasureKeptSubmenu(trigger: HTMLElement): void {
+    if (trigger.dataset.state === "open") return;
+    // Found by the label it points back at: Radix only sets `aria-controls` on
+    // the trigger while its submenu is open, which is exactly when this skips.
+    const content = trigger.id
+        ? Array.from(trigger.ownerDocument.querySelectorAll<HTMLElement>("[aria-labelledby]")).find(
+              (node) => node.getAttribute("aria-labelledby") === trigger.id
+          )
+        : undefined;
+    if (!content) return;
+    Object.defineProperty(content, "getBoundingClientRect", {
+        configurable: true,
+        value: () => undefined
+    });
+    queueMicrotask(() => Reflect.deleteProperty(content, "getBoundingClientRect"));
+}
+
 export const ContextMenuSubContent = forwardRef<
     ElementRef<typeof RadixMenu.SubContent>,
     ComponentPropsWithoutRef<typeof RadixMenu.SubContent>
->(({ className, collisionPadding = MENU_GUTTER, ...props }, ref) => {
+>(({ className, collisionPadding = MENU_GUTTER, onPointerDownOutside, ...props }, ref) => {
     // Kept mounted once it has been opened - see ContextMenuSub. Hidden rather
     // than faded while closed, since there is nothing to animate out of a
     // submenu that is only being stepped past.
     const { kept } = useMenuSurface();
+    const offsets = fit.useSubmenuOffsets();
+    const dismiss = fit.useOverlapDismiss();
     return (
         <RadixMenu.Portal forceMount={kept || undefined}>
             <RadixMenu.SubContent
                 ref={ref}
+                {...offsets}
                 forceMount={kept || undefined}
-                collisionPadding={collisionPadding}
+                collisionPadding={clearOfWindowControls(collisionPadding)}
                 className={cn(
                     "z-50 max-h-[--radix-context-menu-content-available-height] min-w-[min(11rem,calc(100vw-2rem))] max-w-[--radix-context-menu-content-available-width] overflow-y-auto overflow-x-hidden overscroll-contain rounded-lg border border-border-strong bg-elevated p-1 text-foreground shadow-popover",
                     FLOATING_MOTION,
@@ -256,6 +371,10 @@ export const ContextMenuSubContent = forwardRef<
                     kept && "data-[state=closed]:hidden"
                 )}
                 {...props}
+                onPointerDownOutside={(event) => {
+                    onPointerDownOutside?.(event);
+                    dismiss(event);
+                }}
                 // After the spread: the menu must never commit an option on the
                 // release of the press that opened it.
                 onPointerUpCapture={ignoreOpeningPress}

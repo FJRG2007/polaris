@@ -11,6 +11,7 @@
 
 import type { Duplex } from "node:stream";
 import type { ComposeSpec } from "./compose-spec.js";
+import type { ReleaseContainer } from "./release-containers.js";
 import type { MountTarget } from "./runtime/driver.js";
 
 export type OutputSink = (chunk: Buffer) => void;
@@ -27,6 +28,8 @@ export interface BuildRequest {
      *  keeps the whole context, which is what a shared package is built from. */
     readonly root?: string;
     readonly buildArgs?: Readonly<Record<string, string>>;
+    /** The Dockerfile stage to stop at (`docker build --target`). */
+    readonly target?: string;
     /** Build strategy: "docker" uses the Dockerfile, "nixpacks" auto-detects the
      *  framework and builds without one. Defaults to "docker". */
     readonly builder?: "docker" | "nixpacks";
@@ -138,6 +141,13 @@ export interface RuntimePorts {
      * older host daemon has no route for it - the image then simply stays.
      */
     removeImage?(image: string): Promise<void>;
+    /**
+     * Remove a deleted app's emptied Docker volume (`polaris-<hash>_<source>`).
+     * Never forced, so a volume a container still uses is refused by the engine.
+     * Optional: the local machine removes its volumes through the daemon's own
+     * checked route (`removeHostVolume`), not through these ports.
+     */
+    removeVolume?(name: string): Promise<void>;
     /** Whether an image is present on the machine, asked before a rollback runs a
      *  kept image so a missing one is refused in words rather than by a failed
      *  pull of a name no registry has. Optional for the same reason as above. */
@@ -182,6 +192,19 @@ export interface RuntimePorts {
      * is missing, or answers nothing, the service's own container name is used.
      */
     listContainers?(project: string): Promise<string[]>;
+    /**
+     * Every container on the machine, running or stopped, whose compose project or
+     * swarm stack is the shape of a service release (`release-containers.ts`) - read
+     * from the engine's own labels, so a release is found whatever its project was
+     * named when it was created. Optional: where it is missing, a teardown falls back
+     * to the project names alone.
+     */
+    releaseContainers?(): Promise<ReleaseContainer[]>;
+    /**
+     * Remove one release container, stopping it first. Never its volumes, named or
+     * anonymous. Only ever handed an id `releaseContainers` answered.
+     */
+    removeContainer?(id: string): Promise<void>;
     /** Bytes in use under a path inside a running container, for volume usage
      *  history. Resolves null rather than throwing when it cannot be measured -
      *  a stopped container is the ordinary case, not an error worth a stack. */
@@ -191,6 +214,13 @@ export interface RuntimePorts {
     wipePath(ref: string, path: string): Promise<void>;
     /** Open an interactive exec/attach stream. */
     exec(spec: ExecSpec): Promise<ExecStream>;
+    /**
+     * Whether `exec` honors `tty: false` with plain pipes and no terminal, so a
+     * program that behaves differently on a terminal (a console tool's line
+     * editor) speaks its non-terminal protocol. Absent on a runtime that always
+     * allocates one; a caller that needs pipes then does without the stream.
+     */
+    readonly execPipes?: boolean;
     /** Run a command inside a container to completion and report how it went.
      *  The counterpart to `exec` for work whose result decides what happens next -
      *  provisioning a database inside an engine that is already running has to
@@ -205,6 +235,13 @@ export interface RuntimePorts {
      * themselves, so they get a stream and never a string.
      */
     readFile(container: string, path: string): Promise<ReadableStream<Uint8Array>>;
+    /**
+     * A read-only command's output (`ls stat cat tar find test du`), streamed
+     * rather than collected - so a listing longer than `runIn` reports arrives
+     * whole. The local daemon answers for a stopped container too. Optional: a
+     * caller without it falls back to `runIn`.
+     */
+    readCommand?(container: string, argv: readonly string[]): Promise<ReadableStream<Uint8Array>>;
     /**
      * Stream bytes into a file inside a container - the reverse of `readFile`.
      *

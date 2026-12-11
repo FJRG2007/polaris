@@ -7,6 +7,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VaultStatus } from "../src/lib/messages";
+import { ENGLISH } from "../src/lib/words";
 import { initialsInk, tintFor } from "@polaris/core/faces";
 import { Face, Home, SectionBar, TopBar, vaultState } from "../src/entrypoints/popup/shell";
 
@@ -16,6 +17,7 @@ const STATUS: VaultStatus = {
     linked: true,
     linkedAccount: { id: "u1", name: "Ada Lovelace", email: "ada@example.com" },
     canVault: true,
+    canPolar: true,
     connected: true,
     unreachable: false,
     polarisSession: true,
@@ -106,9 +108,26 @@ describe("the home screen", () => {
         // Which Polaris this is lives in the account menu (host-menu.test.tsx).
         const markup = renderToStaticMarkup(<Home status={STATUS} onOpen={() => {}} />);
         expect(markup).not.toContain("Servers");
-        expect(markup).not.toContain("Hosts");
         expect(markup).not.toContain("polaris.example");
+        // The vault and Polar, nothing else.
+        expect(markup.match(/class="section"/g)).toHaveLength(2);
+        expect(markup).toContain("Open Polar beside the page");
+    });
+
+    it("leaves Polar out for an account that cannot use it", () => {
+        const markup = renderToStaticMarkup(
+            <Home status={{ ...STATUS, canPolar: false }} onOpen={() => {}} />
+        );
+        expect(markup).not.toContain("Open Polar beside the page");
         expect(markup.match(/class="section"/g)).toHaveLength(1);
+    });
+
+    it("draws Polar as an app entry, its shortcut left to Settings", () => {
+        const markup = renderToStaticMarkup(<Home status={STATUS} onOpen={() => {}} />);
+        // A chevron on each entry, Vault's and Polar's alike.
+        expect(markup.match(/class="chevron-right"/g)).toHaveLength(2);
+        expect(markup).not.toContain("Shortcut:");
+        expect(markup).not.toContain("Change");
     });
 });
 
@@ -137,5 +156,15 @@ describe("a face with no picture", () => {
             expect(markup).toContain(`color:${ink}`);
             expect(markup).toContain("AL");
         }
+    });
+});
+
+describe("the home screen without a vault", () => {
+    it("leaves the vault's row out for an account that cannot use a vault", () => {
+        const markup = renderToStaticMarkup(
+            <Home status={{ ...STATUS, canVault: false }} onOpen={() => {}} />
+        );
+        expect(markup).not.toContain(ENGLISH("shell.vault"));
+        expect(markup).not.toContain(ENGLISH("shell.noVault"));
     });
 });

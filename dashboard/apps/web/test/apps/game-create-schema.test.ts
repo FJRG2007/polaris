@@ -71,7 +71,7 @@ describe("creating a FiveM server", () => {
         expect(createGameServerSchema.safeParse({ ...fivem, ownerIdentifier: "Alice" }).success).toBe(false);
     });
 
-    it("refuses more than 32 slots without the synchronisation that allows them", () => {
+    it("refuses more than 32 slots without the synchronization that allows them", () => {
         expect(
             createGameServerSchema.safeParse({ ...fivem, maxPlayers: 64, concurrentPlayers: 30, onesync: "off" })
                 .success

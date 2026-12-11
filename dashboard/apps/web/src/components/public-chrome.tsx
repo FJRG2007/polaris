@@ -3,7 +3,7 @@
  *
  * A public profile is the one screen in Polaris built to be opened by somebody
  * who is not in it - pasted into a message, a signature, a CV - and it used to be
- * drawn as a bare centred card on an empty page. That reads as having left
+ * drawn as a bare centered card on an empty page. That reads as having left
  * Polaris rather than as having arrived at part of it, which is exactly wrong for
  * the page whose whole job is to be a first impression of this deployment.
  *
@@ -41,7 +41,7 @@ export async function PublicChrome({
             {/* Deliberately the signed-in header's own measurements. A public
                 page an inch shorter in the bar is the kind of difference nobody
                 can name and everybody notices. */}
-            <header className="sticky top-0 z-40 flex h-header shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-3 sm:gap-4 sm:px-4">
+            <header className="app-titlebar sticky top-0 z-40 flex h-[calc(var(--header-height)+var(--safe-top))] shrink-0 items-center justify-between gap-2 border-b border-border bg-surface pe-[calc(0.75rem+var(--safe-end))] ps-[calc(0.75rem+var(--safe-start))] pt-[var(--safe-top)] sm:gap-4 sm:pe-[calc(1rem+var(--safe-end))] sm:ps-[calc(1rem+var(--safe-start))]">
                 <Link
                     href={PUBLIC_PATHS.home}
                     aria-label="Polaris" // i18n-ignore the product's name
@@ -49,7 +49,9 @@ export async function PublicChrome({
                 >
                     <PolarisMark />
                 </Link>
-                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                {/* app-titlebar-end: room for the desktop app's window buttons,
+                    nothing in a browser. */}
+                <div className="app-titlebar-end flex shrink-0 items-center gap-1.5 sm:gap-2">
                     <Button asChild size="sm" variant="ghost">
                         <Link href="/oauth/accept-invite">
                             <Ticket className="size-4" />
@@ -78,7 +80,7 @@ export async function PublicChrome({
                 <OutsideApp>{children}</OutsideApp>
             </main>
 
-            <footer className="mx-auto flex w-full max-w-2xl flex-wrap items-center gap-x-5 gap-y-1 px-4 pb-8 text-xs text-muted-foreground sm:px-6">
+            <footer className="mx-auto flex w-full max-w-2xl flex-wrap items-center gap-x-5 gap-y-1 px-4 pb-[calc(2rem+var(--safe-bottom))] text-xs text-muted-foreground sm:px-6">
                 <Link href={PUBLIC_PATHS.home} className="transition-colors hover:text-foreground">
                     {t("publicChrome.about")}
                 </Link>

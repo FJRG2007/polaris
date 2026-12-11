@@ -1,6 +1,11 @@
 {
+    "network": {
+        "address": "IP address",
+        "mac": "MAC address",
+        "failed": "Could not read the network details."
+    },
     "camera": {
-        "batteryNoPicture": "No picture. Open its settings to test it.",
+        "batteryNoPicture": "No image. Open its settings to test it.",
         "batteryOpenToWatch": "On battery - open it to watch",
         "notAnswering": "Not answering",
         "notAnsweringSince": "Not answering since {since}",
@@ -9,8 +14,6 @@
         "quiet": "Quiet",
         "rec": "REC",
         "recording": "Recording",
-        "settings": "Settings",
-        "settingsFor": "Settings for {name}",
         "starting": "Starting",
         "switchedOff": "Switched off"
     },
@@ -41,6 +44,13 @@
             "motion": "Kept on movement",
             "off": "Nothing kept"
         },
+        "layout": {
+            "label": "Show as",
+            "list": "List",
+            "wall": "Wall"
+        },
+        "listFailed": "The cameras could not be listed",
+        "moreFor": "More for {name}",
         "noArea": "No area",
         "noMatch": {
             "description": "Nothing here is called that, or is at that address, in the area you are looking at.",
@@ -60,11 +70,14 @@
         "search": "Search cameras",
         "share": "Share",
         "shareName": "Share {name}",
-        "subtitleQuiet": "Not answering since {since}"
+        "subtitleQuiet": "Not answering since {since}",
+        "switchFailed": "That camera could not be changed. Try again.",
+        "switchOff": "Switch off",
+        "switchOn": "Switch on",
+        "whatItKeeps": "What it keeps"
     },
     "common": {
         "cancel": "Cancel",
-        "required": " *",
         "save": "Save",
         "deleteQuestion": "Delete <em>{name}</em>?"
     },
@@ -88,7 +101,7 @@
             "summary": "Let the camera decide something moved and tell Polaris. Most cameras made in the last ten years can."
         },
         "faces": {
-            "cost": "Highest, and rarest: it runs on the people already found rather than on the whole picture.",
+            "cost": "Highest, and rarest: it runs on the people already found rather than on the whole image.",
             "label": "Who it is",
             "requires": "Face recognition, which is off until you turn it on under Settings. While it is off this camera still reports that somebody is there - just not who.",
             "summary": "When somebody is seen, compare their face against the people you have taught it. Everybody else is reported as a stranger."
@@ -106,7 +119,7 @@
         "objects": {
             "cost": "Moderate, and only while something is actually happening. Idle the rest of the time.",
             "label": "People, vehicles and animals",
-            "summary": "When something moves, Polaris looks properly for as long as it is there, and says what it was and whereabouts in the picture. One arrival is one entry, with the clearest frame of it. This is what stops a swaying branch waking the house. It says a person is there, never which person - that is the rung below."
+            "summary": "When something moves, Polaris looks properly for as long as it is there, and says what it was and whereabouts in the image. One arrival is one entry, with the clearest frame of it. This is what stops a swaying branch waking the house. It says a person is there, never which person - that is the rung below."
         }
     },
     "modelPicker": {
@@ -122,11 +135,15 @@
     "models": {
         "brandOther": "Other",
         "conditionalNote": "This one answers RTSP only when it is wired for power, has the jumper fitted, and is set to stay awake in the Tapo app. On its battery it publishes nothing, and Polaris reaches it over TP-Link's own protocol instead.",
+        "tips": {
+            "frameRate25": "Recommended: in the Tapo app, open the camera's Device Settings > Video & Display and set Frame Rate to 25 fps. At its default 15 the video stutters in Polaris."
+        },
         "names": {
             "amcrest-other": "Any Amcrest camera",
             "dahua-other": "Any Dahua camera",
             "generic-other": "Something else",
             "hikvision-other": "Any Hikvision camera",
+            "matter-other": "Any Matter camera or doorbell",
             "onvif-other": "Any ONVIF camera",
             "reolink-other": "Any Reolink camera",
             "tapo-other": "Another Tapo camera",
@@ -146,12 +163,16 @@
             "title": "Alerts"
         },
         "cameras": {
-            "description": "What each camera is, how Polaris reaches it, and what it is allowed to notice.",
+            "description": "Every camera here, what it sees right now, and how it is set up.",
             "title": "Cameras"
         },
         "clips": {
             "description": "Recordings, newest first. Anything you keep survives the retention window.",
             "title": "Clips"
+        },
+        "deviceAccounts": {
+            "description": "The makers' clouds, bridges and hubs the devices here come from.",
+            "title": "Accounts"
         },
         "devices": {
             "description": "The locks, switches and lights at this place: what they are doing, who has used them, and the buttons to work them.",
@@ -165,10 +186,6 @@
             "description": "Teach the cameras who lives here, so everybody else is the one worth reporting. The photographs stay on the machine running the recognizer.",
             "title": "People"
         },
-        "place": {
-            "addCamera": "Add a camera",
-            "description": "Every camera here, and what it can see right now."
-        },
         "settings": {
             "description": "Where the house keeps what it records, and what recognizes faces.",
             "title": "Settings"
@@ -179,9 +196,6 @@
         },
         "overview": {
             "description": "How this place is doing right now: what is on, what needs you, and what the cameras saw."
-        },
-        "live": {
-            "title": "Live"
         }
     },
     "placeOverview": {
@@ -234,7 +248,8 @@
             "add": "Add a camera",
             "more": "{count, plural, one {# more camera} other {# more cameras}}",
             "watch": "Watch {name}",
-            "noPicture": "No picture"
+            "noPicture": "No image",
+            "connecting": "Connecting..."
         },
         "routines": {
             "title": "Automations",
@@ -257,7 +272,18 @@
         "description": "A house, an office, a workshop - anywhere with cameras of its own.",
         "kind": "What it is",
         "name": "Name",
-        "namePlaceholder": "The apartment"
+        "namePlaceholder": "The apartment",
+        "location": "Location",
+        "locationHint": "Optional, for sunrise and sunset. Kept to about 1 km.",
+        "latitude": "Latitude",
+        "longitude": "Longitude",
+        "errors": {
+            "latitude": "Use a latitude from -90 to 90.",
+            "longitude": "Use a longitude from -180 to 180.",
+            "both": "Fill in both, or leave both empty."
+        },
+        "advanced": "Coordinates",
+        "located": "Set to {latitude}, {longitude}"
     },
     "placeKinds": {
         "house": "Home",
@@ -275,18 +301,24 @@
         "notes": {
             "battery": "Polaris connects only while you are looking. It will not check on it and it will not watch for movement, because both of those mean holding the stream open, which is what empties the battery.",
             "battery-solar": "The same as on a battery. A panel replaces what a day costs, not what a permanent connection costs, so nothing here holds one open.",
-            "mains": "Polaris treats it like any other camera: it keeps the picture up to date and tells you when it stops answering."
+            "mains": "Polaris treats it like any other camera: it keeps the image up to date and tells you when it stops answering."
         }
     },
     "ptz": {
         "down": "Down",
+        "failed": "That move did not get through",
         "in": "Zoom in",
         "left": "Left",
         "out": "Zoom out",
+        "privacyClear": "Stop turning when private",
+        "privacyMove": "Turn here when private (replaces)",
+        "privacySave": "Turn here when private",
+        "privacySaved": "Saved: it turns here when private",
         "right": "Right",
         "up": "Up"
     },
     "switcher": {
+        "share": "Share {name}",
         "add": "Add a place",
         "label": "Which place"
     },
@@ -303,6 +335,11 @@
         },
         "hikvision": {
             "label": "Hikvision"
+        },
+        "matter": {
+            "label": "Matter camera or doorbell",
+            "method": "Matter",
+            "note": "For a camera or video doorbell that works with Matter. Polaris joins it as one more app, with the pairing code the camera's own app shares, so that app keeps working as before."
         },
         "onvif": {
             "label": "Any ONVIF camera",
@@ -336,9 +373,9 @@
         "fullscreen": "Fullscreen",
         "leaveFullscreen": "Leave fullscreen",
         "mute": "Mute",
-        "notAnswering": "This camera is not answering",
+        "notAnswering": "Camera not sending video - reconnecting",
         "pause": "Pause",
-        "picturesOnly": "Pictures only - the live stream would not start<retry>Try again</retry>",
+        "picturesOnly": "Still images only - the live stream would not start<retry>Try again</retry>",
         "play": "Play",
         "unmute": "Turn the sound on",
         "zoomIn": "Zoom in",
@@ -346,13 +383,6 @@
         "zoomReset": "{scale}x - reset"
     },
     "wall": {
-        "empty": {
-            "add": "Add a camera",
-            "manage": "Add one and Polaris will find its streams, or look for the ones already on your network.",
-            "title": "No cameras yet",
-            "view": "Nobody has added a camera to this house yet."
-        },
-        "listFailed": "The cameras could not be listed",
         "unzoned": "Everywhere else"
     },
     "dialog": {
@@ -363,7 +393,7 @@
         "tapoPassword": "Tapo account password",
         "noOwnAlerts": "A camera like this has no way to tell Polaris what it saw, so its own alerts stay in the Tapo app. Polaris connects when you open it, and lets go when you leave.",
         "facesOn": "Face recognition is on. Teach it who lives here under People and this camera starts using their names.",
-        "sensitivity": "Sensitivity - {value}",
+        "sensitivity": "Sensitivity",
         "noAnswer": "The camera did not answer.",
         "videoMainOnly": "The video opened. This camera publishes only its full-size stream, so that is what Polaris uses.",
         "videoWorks": "The video opened. This camera works.",
@@ -381,6 +411,8 @@
         "zone": "Where it points",
         "zoneHint": "Groups the wall. Leave it blank if you only have a few.",
         "zonePlaceholder": "Outside",
+        "room": "Room",
+        "roomHint": "Lets you switch privacy for the whole room.",
         "brand": "Brand",
         "model": "Model",
         "modelHint": "Type it if the list is long. TP-Link cameras are sold as Tapo, so both names find them.",
@@ -430,7 +462,12 @@
         "keepForHint": "Days. Anything you pin survives this.",
         "enabled": "Switched on",
         "enabledHint": "Off means Polaris does not connect to it at all.",
-        "addCamera": "Add camera"
+        "addCamera": "Add camera",
+        "matterCode": "Pairing code",
+        "matterCodeHint": "In the camera's own app, share it with another app (Matter). Type the 11-digit code it shows.",
+        "matterAdded": "Added. To pair it again, remove the camera and add it with a new code.",
+        "matterCodeFormat": "Type the 11-digit code, or the one starting with MT:",
+        "matterCodeCheck": "A digit is wrong. Check the code against the camera's app"
     },
     "activity": {
         "none": "No detector has reported on this camera. If you have just saved it, give it a minute - the worker asks for its cameras every half minute.",
@@ -440,7 +477,7 @@
         "something": "something",
         "limited": "It is {reason}.",
         "noModel": "this machine has no detection model, so movement only",
-        "noSize": "the camera would not say how big its picture is, so movement only",
+        "noSize": "the camera would not say how big its image is, so movement only",
         "minutesAgo": "{count, plural, one {# minute ago} other {# minutes ago}}",
         "hoursAgo": "{count, plural, one {# hour ago} other {# hours ago}}",
         "daysAgo": "{count, plural, one {# day ago} other {# days ago}}",
@@ -450,6 +487,13 @@
         "justNow": "just now"
     },
     "refusals": {
+        "linkClosed": "This link does not open anything right now",
+        "linkTooMany": "Too many presses. Wait a minute and try again",
+        "linkNotThat": "This link does not allow that",
+        "nearbyUnasked": "This can only be used near the place. Allow your location to go on",
+        "nearbyFar": "This can only be used near the place, and you are not there",
+        "nearbyVague": "Your location is not precise enough to tell whether you are near the place",
+        "nearbyUnplaced": "The place has no location yet, so this cannot check you are near it",
         "notSetUp": "Home is not set up yet",
         "noAccess": "You do not have access to that",
         "giveName": "Give it a name",
@@ -479,6 +523,8 @@
         "moveCameras": "Move or remove its cameras first",
         "lastPlace": "There has to be somewhere for cameras to be",
         "noPtz": "This camera does not move",
+        "ptzLate": "The camera did not take that move in time and was told to stop",
+        "ptzUnreachable": "Could not reach the camera to move it",
         "notInstalled": "Home is not installed",
         "recognizerMissing": "The recognizer was installed but cannot be found",
         "recognizerAddress": "Write the address as http://192.168.1.20:8000",
@@ -506,11 +552,33 @@
         "nukiRate": "Nuki is answering too many requests at once. Try again in a minute.",
         "nukiOdd": "Nuki answered with something unexpected.",
         "tuyaUnreachable": "Tuya could not be reached. Try again in a moment.",
+        "mideaMissing": "That connection is missing its email or password",
+        "mideaNoKey": "MSmartHome gave no key for this dehumidifier. Sync again in a minute.",
+        "mideaNoMode": "This dehumidifier has no such mode.",
+        "mideaNoSpeed": "This dehumidifier has no such fan speed.",
+        "mideaCannot": "A dehumidifier cannot do that.",
+        "mideaNone": "That MSmartHome account has no dehumidifier. Add it in the MSmartHome app first, then connect again.",
+        "mideaGone": "That dehumidifier is no longer on the MSmartHome account.",
+        "mideaCloudPassword": "MSmartHome refused that email or password.",
+        "mideaCloudEnded": "MSmartHome ended the sign-in. Sign in again.",
+        "mideaCloudLocked": "MSmartHome locked the account for about five minutes after too many tries. Try again then.",
+        "mideaCloudCrowded": "Too many phones and apps are signed in to that MSmartHome account. Sign out of one and try again.",
+        "mideaCloudOtherAccount": "That appliance belongs to another MSmartHome account.",
+        "mideaCloudUnreachable": "MSmartHome could not be reached. Try again in a moment.",
+        "mideaCloudUnknownEmail": "MSmartHome does not know that email.",
+        "mideaCloudUnfinished": "MSmartHome did not finish the sign-in. Try again in a moment.",
+        "mideaCloudCode": "MSmartHome answered with error {code}{said}.",
+        "mideaTooManyAddresses": "Type at most {count} addresses",
+        "mideaUnreachableAt": "The dehumidifier did not answer at {address}. Check it is switched on and on the same network as Polaris.",
+        "mideaOffline": "{name} shows as offline in the MSmartHome app. Check it is plugged in and on Wi-Fi.",
+        "mideaNotFound": "{name} did not answer the scan on this network. Type its IP address in the connection: your router's list of devices shows it.",
+        "mideaKeyRefused": "The dehumidifier at {address} refused the key MSmartHome gave for it. Remove it from the MSmartHome app, add it again, and sync.",
+        "mideaHumidityRange": "A dehumidifier takes {min} to {max}% humidity.",
         "tuyaOdd": "Tuya answered with something unexpected.",
         "tuyaKeys": "Tuya refused the keys. They may have been revoked, or the project may not cover these devices.",
         "tuyaRefused": "Tuya refused the request.",
         "reconnect": "{name} has to be connected again",
-        "kindCannot": "A {kind, select, lock {lock} opener {door opener} switch {switch} outlet {socket} light {light} climate {air conditioner} air {air purifier} appliance {kitchen appliance} other {sensor}} cannot be told to {action, select, lock {lock} unlock {unlock} unlatch {open} turnOn {turn on} turnOff {turn off} setMode {change mode} setTemperature {change temperature} setFan {change fan speed} setOption {change a setting} setHumidity {change humidity} stop {stop} other {do that}}",
+        "kindCannot": "A {kind, select, lock {lock} opener {door opener} switch {switch} outlet {socket} light {light} climate {air conditioner} air {air purifier} appliance {kitchen appliance} other {sensor}} cannot be told to {action, select, lock {lock} unlock {unlock} unlatch {open} turnOn {turn on} turnOff {turn off} setMode {change mode} setTemperature {change temperature} setFan {change fan speed} setOption {change a setting} setHumidity {change humidity} setBrightness {change brightness} setColorTemp {change color temperature} setColor {change color} stop {stop} other {do that}}",
         "watchOnly": "{name} is set to be watched, not operated",
         "notConnected": "{name} is not connected to anything",
         "notAnswering": "{name} was not answering when it was last checked",
@@ -563,6 +631,7 @@
         "shellyThrottled": "The Shelly is refusing requests for a while after too many wrong passwords.",
         "shellyNothing": "That Shelly has no relay or light to control. Blinds and meters are not something Polaris can operate yet.",
         "shellyCannot": "A Shelly cannot be told to do that",
+        "shellyLightCannot": "That Shelly light cannot be told to do that",
         "shellyChannelGone": "That device is no longer on this Shelly.",
         "hueKey": "The Hue bridge no longer accepts Polaris. Connect it again, pressing the button on the bridge first.",
         "hueNotBridge": "That address did not answer with a Hue bridge certificate. Check the address, and update the bridge in the Hue app if it is an old one.",
@@ -616,6 +685,11 @@
         "greeNoPair": "The air conditioner answered but would not pair. Switch it off at the wall for a minute and try again.",
         "airNoHumidity": "That device does not humidify",
         "airHumidity": "That humidity is not one this device accepts",
+        "lightUnknown": "That light has not said what it can be set to yet",
+        "lightNoDimming": "That light does not dim",
+        "lightNoTemperature": "That light has no color temperature to change",
+        "lightTemperature": "That color temperature is not one this light accepts",
+        "lightNoColor": "That light has no color to change",
         "philipsQuiet": "The air purifier did not answer.",
         "philipsLocalOff": "This model's firmware does not allow local control. It answers on your network but not to the local protocol Polaris uses. Try connecting it with a Philips Air+ account instead.",
         "philipsGarbled": "The air purifier answered in a way Polaris could not read.",
@@ -646,9 +720,79 @@
         "apkAmbiguous": "That file holds more than one candidate, so Polaris cannot tell which one Philips uses. Upload the Philips Air+ app itself.",
         "pairingRanOut": "That step took too long and has run out. Start connecting again.",
         "uploadToGoOn": "Upload the Philips Air+ app file to go on",
+        "petkitTooMany": "Too many commands to PETKIT in a minute; try again shortly",
+        "petkitNoAccount": "PETKIT has no account with that email in that country. In the PETKIT app open Settings > Account management > Change the region, check the country (it may have been set wrong when the account was made) and pick the same one here.",
+        "noSuchSetting": "That connection has no such setting",
+        "petkitTakenOver": "PETKIT signed Polaris out because this account signed in somewhere else, most likely the PETKIT app: PETKIT allows one sign-in per account. Turn \"Take the session back\" on in this connection's settings, or connect it again.",
+        "petkitEndedWaiting": "Polaris's PETKIT sign-in has ended, and \"Take the session back\" is off, so Polaris did not sign in again and sign the PETKIT app out. Turn it on in this connection's settings, or connect it again.",
+        "litterNothingRunning": "There is nothing running on it to pause or resume",
+        "litterNoDeodorizerReset": "This box's deodorizer cannot be reset from here",
+        "notOnAccount": "That device is not on this account",
         "fileTooLarge": "That file is larger than an app file can be.",
         "fileEmpty": "Nothing arrived. Choose the file again.",
-        "macNotFound": "Nothing on this network answers as {mac}. Check the device is switched on and on the same network as Polaris, or type its IP address instead."
+        "macNotFound": "Nothing on this network answers as {mac}. Check the device is switched on and on the same network as Polaris, or type its IP address instead.",
+        "brokerQuiet": "The local broker was installed but has no address on this network yet",
+        "notNuki": "Only a Nuki account can be linked locally",
+        "noLocalLink": "This Nuki account has no local link",
+        "roomGone": "Room not found",
+        "roomElsewhere": "That room is at another place",
+        "ownPrivacy": "This camera has its own privacy mode",
+        "presetRefused": "The camera would not save that position",
+        "setGone": "Camera set not found",
+        "setElsewhere": "A camera in that set is not at this place",
+        "pickCamera": "Pick at least one camera",
+        "setTooBig": "That is more cameras than a set can hold",
+        "setNameLong": "Keep the name under 60 characters",
+        "floorGone": "Floor not found",
+        "floorElsewhere": "That floor is at another place",
+        "floorTaken": "A floor with that name is already here",
+        "notOnEarth": "That is not a place on the Earth",
+        "batteryLine": "Between 1 and 99",
+        "panelGone": "That panel is not here",
+        "panelsFull": "A place holds up to 20 panels",
+        "panelElsewhere": "A card on that panel is not at this place",
+        "panelName": "Give the panel a name",
+        "panelNameLong": "That name is too long",
+        "panelCards": "A panel holds up to 48 cards",
+        "panelSame": "Two cards on that panel are the same card",
+        "panelOverlap": "Two cards on that panel overlap",
+        "panelEdge": "A card runs past the panel's edge",
+        "panelSmall": "That card is smaller than it can be drawn",
+        "tapoPassword": "The camera would not take the password Polaris has for it",
+        "tapoLocked": "The camera has paused sign-ins for a while. Try again later",
+        "tapoUnreachable": "Could not reach the camera",
+        "tapoRefused": "The camera would not do that",
+        "tapoNotOffered": "This camera does not offer that",
+        "talkElsewhere": "Somebody else is talking through this camera",
+        "talkStarting": "Your talk through this camera is already starting",
+        "talkEnded": "This talk has ended",
+        "talkCannot": "This camera cannot play a voice from Polaris",
+        "cameraOff": "This camera is switched off",
+        "cameraPrivate": "This camera is private",
+        "relayStarting": "The camera relay is still starting",
+        "matterBridgeSilent": "The Matter bridge was installed but is not answering yet",
+        "matterBridgeStarting": "The Matter bridge is still starting",
+        "matterCodeMissing": "Type the pairing code the camera's app shared",
+        "matterNotAdded": "This Matter camera has not been added yet",
+        "matterCodeInvalid": "That pairing code is not one a Matter camera gives",
+        "matterCodeRefused": "The camera refused that pairing code. Share it again from the camera's app",
+        "matterNoAnswer": "The camera did not answer. Share it again from its app and add it within a few minutes",
+        "matterNotCertified": "The camera could not prove it is a certified Matter device",
+        "matterNotCamera": "That pairing code belongs to a Matter device that is not a camera",
+        "matterAddFailed": "The camera could not be added. Share it again from its app and try once more",
+        "relayNotAnswering": "The camera relay is not answering",
+        "relayNoVoice": "The camera relay would not take a voice",
+        "relayUpdating": "The camera relay is updating so it can carry your voice. Try again in a minute",
+        "relayOld": "The camera relay is out of date. Update Polaris in Settings to talk through cameras",
+        "talkNotPlayed": "The camera would not play a voice",
+        "labelGone": "Label not found",
+        "labelTaken": "A label with that name is already here",
+        "labelsFull": "This place has all the labels it can",
+        "labelElsewhere": "That label is at another place",
+        "tuyaLapsed": "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, and Polaris picks it up once Tuya approves it. The free trial is limited, so it has to be extended again each time it ends - or connect the Smart Life app instead, which needs no subscription.",
+        "upsGone": "UPS not found",
+        "nasGone": "NAS not found",
+        "deviceDisconnected": "That device is no longer connected"
     },
     "connections": {
         "nuki-web": {
@@ -751,7 +895,7 @@
         "tuya-cloud": {
             "label": "Tuya cloud project",
             "summary": "Everything on the Smart Life or Tuya app account, whatever brand is printed on it: switches, sockets and lights.",
-            "note": "Tuya is what is inside a few thousand makes, so a plug with somebody else's name on the box is usually this. The keys come from their developer console, which is free, and the app account has to be linked to the project there - keys that work while the account is not linked are the one way this goes wrong quietly, so Polaris says so rather than showing an empty list.",
+            "note": "Tuya is what is inside a few thousand makes, so a plug with somebody else's name on the box is usually this. The keys come from their developer console, which is free, and the app account has to be linked to the project there - keys that work while the account is not linked are the one way this goes wrong quietly, so Polaris says so rather than showing an empty list. The free IoT Core trial that comes with the project is limited and has to be extended by hand each time it ends (Cloud, Cloud Services, IoT Core, Extend Trial Period), or Tuya stops answering; the Smart Life app way in has no such limit.",
             "steps": {
                 "s0": "Open the Tuya IoT console and create a cloud project, choosing the data center your app account is in.",
                 "s1": "On the project's Devices tab, link the Smart Life or Tuya app account your devices are on.",
@@ -1083,7 +1227,65 @@
         "notPort": "Type a port number from 1 to 65535.",
         "notAreas": "Type area numbers from 1 to 255, separated by commas, up to 64 of them.",
         "macShort": "A MAC address has 12 digits.",
-        "macReserved": "That is not a device's MAC address."
+        "macReserved": "That is not a device's MAC address.",
+        "chooseFile": "Choose file",
+        "petkit-cloud": {
+            "label": "PETKIT account",
+            "summary": "Self-cleaning litter boxes like the Pura Max on your PETKIT account, reachable from anywhere.",
+            "note": "PETKIT allows one sign-in per account at a time, so connecting your main account here signs your phone out. Make a second PETKIT account, share the litter box with it from the PETKIT app, and connect that one. Feeders and fountains are left out for now.",
+            "steps": {
+                "s0": "In the PETKIT app, create a second account, or use one you already share devices with.",
+                "s1": "From your main account, share the litter box with it, then sign in with it here."
+            },
+            "fields": {
+                "country": {
+                    "label": "Country",
+                    "hint": "As set in the PETKIT app under Settings > Account management > Change the region."
+                },
+                "email": {
+                    "label": "Email",
+                    "placeholder": "The PETKIT account's email"
+                },
+                "password": {
+                    "label": "Password"
+                }
+            },
+            "options": {
+                "takeBack": {
+                    "label": "Take the session back",
+                    "hint": "PETKIT allows one sign-in per account: signing in here signs the PETKIT app out on the same account. On, Polaris signs back in whenever the app takes it. Turn it off while you need the app."
+                }
+            }
+        },
+        "midea-lan": {
+            "label": "Midea / Comfee",
+            "summary": "Midea and Comfee dehumidifiers on your MSmartHome account, controlled on this network.",
+            "note": "Your MSmartHome account lists the dehumidifiers and their keys. Readings and changes go straight to each unit, so it has to be on the same network as Polaris.",
+            "steps": {
+                "s0": "Add the dehumidifier in the MSmartHome app and check it shows as online.",
+                "s1": "Sign in here with the same email and password.",
+                "s2": "If a dehumidifier is not found, type its IP address. Your router's device list shows it."
+            },
+            "fields": {
+                "email": {
+                    "label": "Email",
+                    "placeholder": "The MSmartHome account's email"
+                },
+                "password": {
+                    "label": "Password"
+                },
+                "hosts": {
+                    "label": "Addresses",
+                    "hint": "Only for a dehumidifier the network scan misses. Separate several with commas.",
+                    "placeholder": "192.168.1.40, 192.168.1.41"
+                }
+            }
+        }
+    },
+    "machinePicker": {
+        "placeholder": "Choose a machine",
+        "search": "Search machines",
+        "empty": "No machine matches"
     },
     "actions": {
         "defaultStorage": "Wherever this Polaris keeps footage ({name})",
@@ -1106,14 +1308,15 @@
         "areaNotSaved": "That area could not be saved.",
         "personNotAdded": "They could not be added.",
         "photoTooLarge": "That photograph is too large.",
-        "nameNotSaved": "That name could not be saved."
+        "nameNotSaved": "That name could not be saved.",
+        "placeLocation": "That location is not valid."
     },
     "settings": {
-        "footageBody": "Recordings and the pictures that go with events are written to <em>{storage}</em>. That is set for the whole instance under Uploads, beside where photos and attachments go - one place for one decision. A camera that wants its own disk says so on its own settings.",
+        "footageBody": "Recordings and the images that go with events are written to <em>{storage}</em>. That is set for the whole instance under Uploads, beside where photos and attachments go - one place for one decision. A camera that wants its own disk says so on its own settings.",
         "sensitivityBody": "Nobody guesses these right the first time, and they are not the same for a hallway and a garden facing a hedge. Set them once here, from the camera you have already tuned, and every camera added afterward starts there. Each camera can still disagree.",
         "settleHint": "Seconds. This is the one that stops moths, gusts and passing trucks: nearly every false alarm is over within a second or two, and a person is not.",
         "gapHint": "Seconds. Somebody standing at a door is one thing that happened, not sixty.",
-        "facesBody": "Off unless you turn it on. It puts names to the people you have taught it under People, and only after a camera has already seen somebody - the pictures and what is learned from them stay on the machine it runs on. While it is on it holds its models in memory, so leave it off if you only want cameras to say that somebody is there.",
+        "facesBody": "Off unless you turn it on. It puts names to the people you have taught it under People, and only after a camera has already seen somebody - the images and what is learned from them stay on the machine it runs on. While it is on it holds its models in memory, so leave it off if you only want cameras to say that somebody is there.",
         "offButRunning": "Off, but still running on {server}.",
         "offButRunningHint": "Nothing is asking it anything. Stopping it gives back the memory it holds its models in; turning recognition back on starts it again.",
         "offHint": "Cameras report that somebody is there, and never who. Nothing is running for it.",
@@ -1201,8 +1404,8 @@
         "clearFilters": "Clear filters",
         "deleteThese": "Delete these",
         "emptyTitle": "Nothing yet",
-        "emptyBody": "When a camera notices something, it turns up here with the picture it took.",
-        "noPicture": "No picture kept",
+        "emptyBody": "When a camera notices something, it turns up here with the image it took.",
+        "noPicture": "No image kept",
         "noFootage": "No footage of this moment was kept",
         "score": "How sure the detector was",
         "markSeen": "Mark as seen",
@@ -1210,7 +1413,7 @@
         "deleteNothing": "Delete - it was nothing",
         "theseDetections": "these detections",
         "deleteAllTitle": "Delete the detections on screen?",
-        "deleteAllBody": "Everything the current filters match is removed, along with its pictures. Footage is not touched.",
+        "deleteAllBody": "Everything the current filters match is removed, along with its images. Footage is not touched.",
         "deleteThem": "Delete them",
         "see": "See {camera} at {at}"
     },
@@ -1225,11 +1428,11 @@
             },
             "ignore": {
                 "label": "Ignore this area",
-                "summary": "Nothing here is ever reported. The road, the pavement, the tree that moves all afternoon."
+                "summary": "Nothing here is ever reported. The road, the sidewalk, the tree that moves all afternoon."
             }
         },
         "title": "Areas on {name}",
-        "intro": "Draw the parts of the picture that matter. Click the frame to place each corner. Until you draw one, the whole picture counts.",
+        "intro": "Draw the parts of the image that matter. Click the frame to place each corner. Until you draw one, the whole image counts.",
         "undo": "Undo corner",
         "startOver": "Start over",
         "reading": "Reading them...",
@@ -1247,7 +1450,7 @@
         "done": "Done",
         "save": "Save area",
         "add": "Add area",
-        "noPicture": "No picture from this camera right now. You can still draw on the frame - an area is a fraction of the picture, not a set of pixels."
+        "noPicture": "No image from this camera right now. You can still draw on the frame - an area is a fraction of the image, not a set of pixels."
     },
     "alerts": {
         "intro": "Everything the cameras see is in Events either way. An alert is what you want telling about: it arrives as a message in a conversation with the people you pick.",
@@ -1341,7 +1544,9 @@
             "sensor": "Sensor",
             "climate": "Air conditioner",
             "air": "Air purifier",
-            "appliance": "Kitchen appliance"
+            "dehumidifier": "Dehumidifier",
+            "appliance": "Kitchen appliance",
+            "litter": "Litter box"
         },
         "groups": {
             "lock": "Doors",
@@ -1352,7 +1557,9 @@
             "sensor": "Sensors",
             "climate": "Climate",
             "air": "Air",
-            "appliance": "Kitchen"
+            "dehumidifier": "Air",
+            "appliance": "Kitchen",
+            "litter": "Cats"
         },
         "states": {
             "locked": "Locked",
@@ -1381,7 +1588,15 @@
             "set-fan": "Fan speed",
             "set-option": "Setting",
             "set-humidity": "Humidity",
-            "stop": "Stop"
+            "set-brightness": "Brightness",
+            "set-color-temp": "Color temperature",
+            "set-color": "Color",
+            "stop": "Stop",
+            "clean": "Clean",
+            "pause": "Pause",
+            "resume": "Resume",
+            "dump": "Empty litter",
+            "reset-deodorizer": "Reset deodorizer"
         },
         "via": {
             "polaris": "from Polaris",
@@ -1409,7 +1624,19 @@
             "set-fan": "Fan speed changed",
             "set-option": "Setting changed",
             "set-humidity": "Humidity set",
-            "stop": "Stopped"
+            "set-brightness": "Brightness set",
+            "set-color-temp": "Color temperature set",
+            "set-color": "Color set",
+            "stop": "Stopped",
+            "clean": "Cleaned",
+            "pause": "Paused",
+            "resume": "Resumed",
+            "dump": "Litter emptied",
+            "reset-deodorizer": "Deodorizer reset",
+            "bin-full": "Waste bin full",
+            "litter-low": "Litter running low",
+            "fault": "Stopped on a fault",
+            "moved": "Moved here from another connection"
         },
         "kindStates": {
             "lock": {
@@ -1422,6 +1649,7 @@
         },
         "event": "{what}{hasActor, select, yes { by {actor}} other {}}{hasHow, select, yes { {how}} other {}}",
         "failedBecause": "{line} - {note}",
+        "withNote": "{line} - {note}",
         "failed": "{line} - it did not finish",
         "readings": {
             "open": "Open",
@@ -1491,9 +1719,15 @@
                 "natural": "Natural",
                 "ventilation": "Ventilation",
                 "eco": "Eco",
-                "pet_hair": "Pet hair boost"
+                "pet_hair": "Pet hair boost",
+                "manual": "Target",
+                "continuous": "Continuous",
+                "clothes_dry": "Dry laundry",
+                "shoes_dry": "Dry shoes",
+                "silent": "Silent"
             },
             "speeds": {
+                "lowest": "Lowest",
                 "sleep": "Sleep",
                 "night": "Night",
                 "gentle": "Gentle",
@@ -1512,7 +1746,8 @@
                 "speed_10": "Speed 10",
                 "speed_11": "Speed 11",
                 "speed_12": "Speed 12",
-                "turbo": "Turbo"
+                "turbo": "Turbo",
+                "auto": "Auto"
             },
             "options": {
                 "childLock": "Child lock",
@@ -1580,14 +1815,72 @@
                 "pairing": "Pairing"
             },
             "left": "{time} left"
+        },
+        "litter": {
+            "statuses": {
+                "idle": "Ready",
+                "cleaning": "Cleaning",
+                "dumping": "Emptying litter",
+                "deodorizing": "Deodorizing",
+                "resetting": "Resetting",
+                "leveling": "Leveling litter",
+                "calibrating": "Calibrating",
+                "maintenance": "Maintenance",
+                "working": "Working"
+            },
+            "options": {
+                "auto-clean": "Clean after each visit",
+                "avoid-repeat": "Skip repeat cleanings",
+                "periodic-clean": "Scheduled cleaning",
+                "kitten": "Kitten mode",
+                "deep-clean": "Deep cleaning",
+                "deep-deodorize": "Deep deodorizing",
+                "auto-deodorize": "Deodorize after cleaning",
+                "display": "Display",
+                "child-lock": "Child lock"
+            },
+            "fault": "Needs attention",
+            "binFull": "Waste bin full",
+            "litterLow": "Litter low",
+            "litterLevel": "Litter {percent}%"
+        },
+        "colorValue": "Hue {hue} degrees, saturation {saturation}%",
+        "kelvinValue": "{value} K",
+        "reach": {
+            "local": "Reached on your network",
+            "cloud": "Not found on this network, using the cloud",
+            "cloud-key": "Refused a local connection, using the cloud",
+            "cloud-only": "This device only works through the cloud"
+        },
+        "switchSettings": {
+            "powerOn": {
+                "off": "Stay off",
+                "on": "Turn on",
+                "last": "As it was"
+            },
+            "indicator": {
+                "off": "None",
+                "on": "Always on",
+                "status": "Lit while on",
+                "position": "Lit while off"
+            },
+            "countdown": {
+                "off": "No timer",
+                "minutes": "{minutes} min",
+                "hours": "{hours} h",
+                "hoursMinutes": "{hours} h {minutes} min"
+            }
         }
     },
     "devicesView": {
-        "disconnectName": "Disconnect {name}",
+        "accounts": "Accounts",
+        "noAccountsManage": "Connect a maker's account, a bridge or a hub to bring its devices in.",
+        "noAccountsTitle": "No accounts yet",
+        "noAccountsView": "Nobody has connected an account here yet.",
+        "rooms": "Rooms",
         "refused": "{name} is refusing what Polaris opens it with, so its devices are not being read. It was probably revoked.",
         "unreachable": "{name} could not be reached, so its devices are as they were when it last answered.",
         "unplacedNote": "An account arrives knowing what it holds and not where any of it is, so anything marked not placed is on every place's list. Open one to say which it belongs to.",
-        "batteryPercent": "Battery {percent}%",
         "disconnectTitle": "Delete connection",
         "disconnectQuestion": "Delete <em>{name}</em>?",
         "connect": "Connect a device",
@@ -1595,8 +1888,6 @@
         "emptyManage": "Connect what your locks, switches and lights are on and they appear here, with their state, their controls and everything they have done.",
         "emptyView": "Somebody who administers Places can connect what the devices are on.",
         "notChecked": "not checked yet",
-        "refusing": "refusing what it was given",
-        "notAnswering": "not answering",
         "updated": "Last updated",
         "checkAgain": "Check again",
         "reconnect": "Reconnect",
@@ -1607,7 +1898,67 @@
         "disconnectBody": "Its devices go with it, and so does everything they have done. Polaris keeps no copy of a building it has been told it has no business with.",
         "disconnect": "Disconnect",
         "filterSoon": "Change filter soon",
-        "filterNow": "Change filter"
+        "filterNow": "Change filter",
+        "tankFull": "Tank full",
+        "tankFullHint": "Empty the water tank to start it again",
+        "accountSettings": "Settings for {name}",
+        "batteryLowTitle": "Battery at or under {percent}%",
+        "lapsed": "{name} stopped working because its plan with the maker ran out, so its devices do not respond.",
+        "openWhere": "Open {where}",
+        "connectInstead": "Connect {label} instead",
+        "movedIn": "{count, plural, one {# device moved} other {# devices moved}} from {from} to {to}, with their names, rooms, automations and history.",
+        "movedOut": "{from} has no devices left: they moved to {to}, with everything they had.",
+        "removeEmpty": "Remove {name}",
+        "disconnectMovedBody": "Its devices already moved to {to} and stay there, with their history.",
+        "goneTitle": "No longer here",
+        "goneAway": "Its account stopped listing it - sold, given away or left behind. Nothing acts on it.",
+        "goneBack": "It is back on one of your connections. Restore its settings and history, or start afresh.",
+        "goneRestore": "Restore",
+        "goneFresh": "Start afresh",
+        "goneRemove": "Remove",
+        "goneRemoveTitle": "Remove the device",
+        "goneRemoveQuestion": "Remove <em>{name}</em> for good?",
+        "goneRemoveBody": "Its history and anything shared of it go with it. If it comes back, it arrives as a new device.",
+        "kinds": {
+            "camera": "Cameras",
+            "ups": "UPS units",
+            "nas": "NAS drives"
+        },
+        "search": "Search devices",
+        "typeFilter": "Device type",
+        "allTypes": "All",
+        "noMatchTitle": "Nothing matches",
+        "noMatchBody": "Try another search or type.",
+        "showMore": "Show {count} more",
+        "moreFor": "More for {name}",
+        "open": "Open",
+        "moveToRoom": "Move to room",
+        "noRoom": "No room",
+        "createAutomation": "Create automation",
+        "sharedAddress": "Reached through {account}, shared with other devices.",
+        "accountsLabel": "Connected accounts",
+        "searchAccounts": "Search accounts",
+        "integrationFilter": "Integration",
+        "allIntegrations": "All integrations",
+        "statusFilter": "Status",
+        "allStatuses": "All statuses",
+        "columnAccount": "Account",
+        "columnIntegration": "Integration",
+        "columnStatus": "Status",
+        "columnDevices": "Devices",
+        "columnLastSync": "Last checked",
+        "statusOk": "Connected",
+        "statusUnauthorized": "Needs reconnecting",
+        "statusLapsed": "Plan ran out",
+        "statusUnreachable": "Not answering",
+        "noAccountMatch": "No account matches",
+        "noAccountMatchBody": "Try another search or filter.",
+        "showDevices": "Show its devices",
+        "devicesOf": "Devices of {name}",
+        "showAllDevices": "Show all devices",
+        "settingsItem": "Settings",
+        "connectLocallyItem": "Connect locally",
+        "deviceCount": "{count, plural, one {# device} other {# devices}}"
     },
     "devicePanel": {
         "watchOnly": "Set to be watched rather than operated.",
@@ -1615,7 +1966,7 @@
         "firmware": "firmware {version}",
         "battery": "battery {percent}%",
         "readAt": "read at {time}",
-        "batteryLow": "The battery is nearly empty. Once it runs out it stops answering, and whatever it does has to be done by hand.",
+        "batteryLow": "The battery is low. Once it runs out it stops answering, and whatever it does has to be done by hand.",
         "usage": "Times used, last {days} days",
         "failed": "That did not work.",
         "edit": "Edit",
@@ -1635,10 +1986,9 @@
             "modeName": "Mode of {name}",
             "fanName": "Fan speed of {name}",
             "targetName": "Target temperature of {name}",
-            "lower": "Lower the target on {name}",
-            "raise": "Raise the target on {name}",
             "typeTarget": "Type the target for {name}",
             "typeTargetNow": "{value}, type the target for {name}",
+            "roomNow": "Room {value}",
             "typedNumber": "Type a number",
             "typedRange": "Between {min} and {max}",
             "typedStep": "In steps of {step}",
@@ -1655,8 +2005,6 @@
             "speedName": "Fan speed of {name}",
             "target": "Target humidity",
             "targetName": "Target humidity of {name}",
-            "lower": "Lower the target humidity on {name}",
-            "raise": "Raise the target humidity on {name}",
             "switches": "Options",
             "optionName": "{option} on {name}",
             "readings": "Readings",
@@ -1678,7 +2026,74 @@
             "watchOnly": "Watched only: Polaris does not drive this model.",
             "nothingToStop": "Nothing is running",
             "stopName": "Stop {name}"
+        },
+        "litter": {
+            "status": "Status",
+            "fault": "Fault",
+            "litter": "Litter",
+            "bin": "Waste bin",
+            "binOk": "Has room",
+            "litterOk": "Enough",
+            "deodorizer": "Deodorizer",
+            "daysLeft": "{days, plural, one {# day left} other {# days left}}",
+            "usesToday": "Visits today",
+            "lastUse": "Last visit",
+            "recentUses": "Today's visits",
+            "someCat": "A cat",
+            "weight": "{kg} kg",
+            "settings": "Settings",
+            "unknown": "It has not reported its state yet.",
+            "nothingRunning": "Nothing is running",
+            "alreadyRunning": "It is already running a cycle",
+            "noDeodorizerReset": "This model's deodorizer cannot be reset from here",
+            "actionName": "{action} {name}",
+            "dumpTitle": "Empty all the litter out of {name}?",
+            "dumpBody": "The box tips every bit of litter into its waste bin. You will need to refill it before your cat can use it again.",
+            "dumpConfirm": "Empty litter",
+            "cancel": "Cancel"
+        },
+        "batteryLine": "low at {percent}%",
+        "switchSettings": {
+            "title": "Settings",
+            "powerOn": "After a power cut",
+            "indicator": "Indicator light",
+            "childLock": "Child lock",
+            "countdownWhenOn": "Turns off in",
+            "countdownWhenOff": "Turns on in",
+            "left": "{time} left"
         }
+    },
+    "roomsDialog": {
+        "title": "Rooms and floors",
+        "description": "Name the rooms and floors of this place so automations can use them.",
+        "floors": "Floors",
+        "rooms": "Rooms",
+        "noFloors": "No floors yet.",
+        "noRooms": "No rooms yet.",
+        "noFloor": "No floor",
+        "floorName": "Name of the floor",
+        "roomName": "Name of the room",
+        "floorOf": "Floor of {room}",
+        "saveName": "Save {name}",
+        "removeName": "Remove {name}",
+        "newFloor": "New floor",
+        "newFloorPlaceholder": "Ground floor",
+        "addFloor": "Add a floor",
+        "newRoom": "New room",
+        "newRoomPlaceholder": "Kitchen",
+        "newRoomFloor": "Floor of the new room",
+        "addRoom": "Add room",
+        "unreadable": "The rooms could not be read. Try again.",
+        "floorKind": "floor",
+        "roomKind": "room",
+        "removeFloorTitle": "Remove floor",
+        "removeRoomTitle": "Remove room",
+        "removeQuestion": "Remove <em>{name}</em>?",
+        "removeFloorBody": "Its rooms stay, on no floor.",
+        "removeRoomBody": "Its devices stay at this place, in no room.",
+        "removeUsed": "{count, plural, one {# automation names it and will stop acting on it.} other {# automations name it and will stop acting on it.}}",
+        "remove": "Remove",
+        "shareName": "Share {name}"
     },
     "deviceDialog": {
         "connected": "Connected through the account it is on.",
@@ -1691,7 +2106,35 @@
         "noPlace": "Not decided yet",
         "operate": "Operate from Polaris",
         "operateHint": "Off leaves the state and the history and takes away the buttons.",
-        "saving": "Saving"
+        "saving": "Saving",
+        "room": "Room",
+        "noRoom": "No room",
+        "newRoom": "New room",
+        "loadingRooms": "Loading rooms",
+        "roomHint": "Automations can pick devices by the room they are in.",
+        "roomName": "Room name",
+        "roomNamePlaceholder": "Kitchen",
+        "floor": "Floor",
+        "floorPlaceholder": "Ground floor",
+        "batteryLine": "Low battery at",
+        "batteryLineHint": "At or under this share its battery counts as low, for automations and the overview. Leave it empty to use {percent}%, the default for this kind of device.",
+        "batteryLineFlag": "The device also reports a low battery itself, which counts whatever this says.",
+        "labels": "Labels",
+        "labelsHint": "Name part of a room, or the same thing in several, so an automation can turn them on together.",
+        "loadingLabels": "Reading the labels...",
+        "labelsFailed": "The labels could not be read. They stay as they are.",
+        "addLabel": "Add a label",
+        "newLabel": "New label",
+        "newLabelPlaceholder": "Ceiling, Night lights",
+        "createLabel": "Create label",
+        "removeLabel": "Take {label} off",
+        "editLabels": "Edit labels",
+        "doneEditingLabels": "Done",
+        "renameLabel": "Rename {label}",
+        "saveLabelName": "Save the name of {label}",
+        "deleteLabel": "Delete {label}",
+        "confirmDeleteLabel": "Delete everywhere",
+        "deleteLabelUsed": "{count, plural, one {# automation names it and will stop acting on it.} other {# automations name it and will stop acting on it.}}"
     },
     "connect": {
         "reconnectTitle": "Reconnect {name}",
@@ -1701,6 +2144,7 @@
         "reconnectIntro": "The devices keep their names, their places and everything they have done. Only what Polaris opens them with changes.",
         "intro": "Pick what you have and how Polaris should reach it. What it finds arrives as devices you can name and place.",
         "make": "Make",
+        "apps": "{count, plural, one {{apps} app} other {{apps} apps}}",
         "search": "Search for a make or a device",
         "noMatch": "Nothing matches “{query}”. Anything on MQTT or already in Home Assistant can still come in through those.",
         "change": "Change",
@@ -1800,6 +2244,9 @@
         "other": "A {kind} at the {camera}"
     },
     "automations": {
+        "nodeFields": {
+            "groupsMatch": "How the groups join"
+        },
         "anyValue": "Any value",
         "missingDevice": "A device no longer here",
         "missingAutomation": "An automation no longer here",
@@ -1809,7 +2256,12 @@
             "door": "Its door",
             "reading": "Its reading",
             "mode": "Its mode",
-            "filter": "Its filters"
+            "filter": "Its filters",
+            "temperature": "Its temperature",
+            "figure": "Reading: {measure}",
+            "number": "Its reading as a number",
+            "online": "Whether it answers",
+            "battery": "Its battery"
         },
         "triggers": {
             "change": "A device changes",
@@ -1817,20 +2269,24 @@
             "threshold": "A reading crosses",
             "time": "At a time",
             "interval": "Every so often",
-            "manual": "Only by hand"
+            "manual": "Only by hand",
+            "sun": "The sun"
         },
         "conditions": {
             "device": "A device's state",
             "reading": "A reading is",
             "time": "Between times",
-            "weekday": "On days"
+            "weekday": "On days",
+            "sun": "The sun is",
+            "triggeredBy": "Triggered by"
         },
         "steps": {
             "device": "Operate a device",
             "delay": "Wait a while",
             "wait": "Wait for a device",
             "notify": "Notify me",
-            "run": "Run an automation"
+            "run": "Run an automation",
+            "privacy": "Camera privacy"
         },
         "compare": {
             "gt": "Above",
@@ -1838,7 +2294,9 @@
             "lt": "Below",
             "lte": "At most",
             "eq": "Exactly",
-            "ne": "Not"
+            "ne": "Not",
+            "between": "Between",
+            "outside": "Outside"
         },
         "days": "{which, select, every {every day} weekdays {weekdays} weekends {weekends} other {{list}}}",
         "units": {
@@ -1847,25 +2305,40 @@
             "hours": "{count, plural, one {# hour} other {# hours}}"
         },
         "say": {
+            "inPlace": "anything in {place}",
             "time": "At {time}, {days}",
             "interval": "Every {every}",
             "manual": "Only when run by hand",
-            "threshold": "{device} goes {direction, select, above {above} other {below}} {value}",
-            "change": "{device}: {hasTo, select, yes {{hasFrom, select, yes {from {from} to {to}} other {becomes {to}}}} other {{hasFrom, select, yes {stops being {from}} other {changes}}}}",
+            "threshold": "{device} {direction, select, above {goes above {value}} below {goes below {value}} between {comes into {value} to {upper}} other {leaves {value} to {upper}}}{hasFor, select, yes { for {span}} other {}}",
+            "change": "{device}: {hasTo, select, yes {{hasFrom, select, yes {from {from} to {to}} other {becomes {to}}}} other {{hasFrom, select, yes {stops being {from}} other {changes}}}}{hasFor, select, yes { for {span}} other {}}",
             "stays": "{device} is {value} for {span}",
-            "is": "{device} {negate, select, yes {is not} other {is}} {value}",
-            "reading": "{device}: {compare} {value}",
+            "is": "{device} {negate, select, yes {is not} other {is}} {value}{hasFor, select, yes { for {span}} other {}}",
+            "reading": "{device}: {compare} {value}{hasFor, select, yes { for {span}} other {}}",
             "between": "Between {from} and {to}",
             "on": "On {days}",
             "act": "{action}: {device}",
             "delay": "Wait {span}",
+            "privacyOn": "Privacy on: {target}",
+            "privacyOff": "Privacy off: {target}",
+            "someCameras": "Cameras no longer here",
             "wait": "Wait until {device} is {value}, up to {span}",
             "notify": "Notify: {message}",
             "run": "Run {name}",
             "set": "Set {device} to {value}",
             "figure": "{measure} of {device}",
-            "qualityThreshold": "{device} gets {direction, select, above {worse} other {better}} than {value}",
-            "qualityReading": "{device}: {op, select, gt {worse than {value}} gte {{value} or worse} lt {better than {value}} lte {{value} or better} eq {{value}} other {not {value}}}"
+            "qualityThreshold": "{device} gets {direction, select, above {worse} other {better}} than {value}{hasFor, select, yes { for {span}} other {}}",
+            "qualityReading": "{device}: {op, select, gt {worse than {value}} gte {{value} or worse} lt {better than {value}} lte {{value} or better} eq {{value}} other {not {value}}}{hasFor, select, yes { for {span}} other {}}",
+            "readingRange": "{device}: {op, select, between {from {value} to {upper}} other {outside {value} to {upper}}}{hasFor, select, yes { for {span}} other {}}",
+            "deviceSet": "{count, plural, one {{first} and one more} other {{first} and # more}}",
+            "sun": "{hasOffset, select, yes {{offset} {direction, select, before {before} other {after}} } other {At }}{event, select, dawn {dawn} sunrise {sunrise} sunset {sunset} other {dusk}}",
+            "sunEdge": "{hasOffset, select, yes {{offset} {direction, select, before {before} other {after}} } other {}}{event, select, sunrise {sunrise} other {sunset}}",
+            "sunAfter": "After {edge}, until midnight",
+            "sunBefore": "Before {edge}, from midnight",
+            "sunBetween": "After {after} and before {before}",
+            "triggeredBy": "Triggered by {count, plural, one {trigger} other {triggers}} {numbers}",
+            "everywhere": "the whole place",
+            "kindsInPlace": "{kinds} in {place}",
+            "except": "{set}, except {count, plural, one {one} other {#}}"
         },
         "cause": {
             "automation": "Started by {name}",
@@ -1873,7 +2346,9 @@
             "time": "At its time",
             "interval": "On its interval",
             "stays": "{device} was {value} for {span}",
-            "change": "{device} went from {from} to {to}"
+            "change": "{device} went from {from} to {to}",
+            "held": "{device} went from {from} to {to} and stayed so for {span}",
+            "sun": "At {event, select, dawn {dawn} sunrise {sunrise} sunset {sunset} other {dusk}}"
         },
         "status": {
             "queued": "Queued",
@@ -1912,12 +2387,17 @@
             "loop": "Not started: automations were starting each other in a loop.",
             "failed": "The device did not answer. Nothing was changed.",
             "notifyFailed": "The notification could not be sent.",
+            "privacyFailed": "A camera did not switch privacy.",
+            "camerasGone": "Those cameras are no longer here.",
             "automationGone": "That automation is no longer here.",
             "automationOff": "That automation is switched off, so it was not started.",
             "automationHeld": "That automation was not started: it ran too many times in the last few minutes, or this step had already started it.",
             "toggleUnknown": "Its state was not known, so there was nothing to switch over."
         },
         "errors": {
+            "placeGone": "That room, floor or label is no longer here.",
+            "privacyTarget": "Choose which cameras.",
+            "placeEmpty": "Nothing there can do this yet.",
             "broken": "Something in this card is not right. Remove it and add it again.",
             "time": "Write a time as 07:30.",
             "days": "Choose at least one day.",
@@ -1926,6 +2406,7 @@
             "number": "Enter a number.",
             "whole": "Use a whole number.",
             "tooSmall": "That is too small.",
+            "staysRightAway": "At least 1 minute. To act the moment it happens, use \"A device changes\".",
             "tooBig": "That is too large.",
             "tooLong": "That is too long.",
             "tooMany": "That is as many as one automation can hold.",
@@ -1940,6 +2421,8 @@
             "sameTime": "The start and the end are the same time.",
             "name": "Give it a name.",
             "place": "That place is no longer here.",
+            "template": "That template could not be opened. Start a blank one instead.",
+            "limit": "You have as many automations as you can. Delete one to start another.",
             "deviceGone": "That device is no longer at this place.",
             "attribute": "That device has nothing like that to watch.",
             "notSensor": "Choose a sensor, an air conditioner or an air purifier.",
@@ -1951,13 +2434,21 @@
             "noControl": "You cannot operate the devices here, so an automation you save could not either.",
             "noAutoOff": "That device has nothing to switch off by itself.",
             "setting": "Choose a value this device accepts.",
-            "measure": "That device does not report that."
+            "measure": "That device does not report that.",
+            "upper": "Give the top of the range.",
+            "upperBelow": "Make it higher than the bottom.",
+            "sunEdge": "Choose after, before or both.",
+            "noTriggerPicked": "Choose at least one trigger.",
+            "triggerGone": "A trigger it names is gone. Uncheck it.",
+            "allExcluded": "Everything there is left out."
         },
         "notice": {
             "title": "Automation: {name}"
         },
         "list": {
             "intro": "What this place does by itself. Each one acts as whoever last saved it.",
+            "unmovedTitle": "Not moved yet",
+            "unmovedHint": "These run as before here. They move to the list above once they can.",
             "new": "New automation",
             "blank": "Start empty",
             "emptyTitle": "No automations yet",
@@ -1977,7 +2468,8 @@
             "removeName": "Remove {name}",
             "removeTitle": "Remove automation",
             "removeQuestion": "Remove {name}?",
-            "removeBody": "It stops at once, including anything it was waiting to do, and its log goes with it."
+            "removeBody": "It stops at once, including anything it was waiting to do, and its log goes with it.",
+            "appName": "Places"
         },
         "editor": {
             "back": "All automations",
@@ -2047,10 +2539,14 @@
             "edgeHelp": "Connection between two nodes."
         },
         "fields": {
+            "where": "Which devices",
+            "whereChosen": "The ones chosen here",
+            "wholeFloor": "All on {floor}",
+            "wholeRoom": "All in {room}",
+            "placeGone": "A room, floor or label no longer here",
             "at": "At",
             "days": "Days",
             "every": "Every",
-            "minutesSuffix": "min",
             "manualHint": "Starts only from Run now, or from another automation.",
             "device": "Device",
             "sensor": "Sensor",
@@ -2076,6 +2572,12 @@
             "timeoutContinue": "Carry on anyway",
             "message": "Message",
             "messagePlaceholder": "The porch light was left on",
+            "privacyCameras": "Cameras",
+            "chooseCameras": "Choose cameras",
+            "noCameras": "No cameras at this place yet.",
+            "privacyState": "Privacy",
+            "privacyOn": "On",
+            "privacyOff": "Off",
             "automation": "Automation to run",
             "chooseAutomation": "Choose an automation",
             "chooseDevice": "Choose a device",
@@ -2090,7 +2592,8 @@
             "units": {
                 "seconds": "Seconds",
                 "minutes": "Minutes",
-                "hours": "Hours"
+                "hours": "Hours",
+                "days": "Days"
             },
             "mode": "Mode",
             "target": "Temperature",
@@ -2101,7 +2604,84 @@
             "speed": "Fan speed",
             "humidity": "Humidity",
             "worse": "Gets worse than",
-            "better": "Gets better than"
+            "better": "Gets better than",
+            "between": "Comes into",
+            "outside": "Leaves",
+            "upper": "Up to",
+            "forMinutes": "For at least",
+            "alreadyThere": "It is {value} now, so this starts it the next time it changes to {value}.",
+            "alsoDevice": "And",
+            "addDevice": "Add a device",
+            "removeDevice": "Take this device off",
+            "behaviour": "Fires for",
+            "behaviours": {
+                "each": "Each of them",
+                "first": "The first of them",
+                "all": "All of them together"
+            },
+            "quantifier": "Passes if",
+            "quantifiers": {
+                "any": "Any of them is",
+                "all": "All of them are"
+            },
+            "sunEvent": "Event",
+            "sunEvents": {
+                "dawn": "Civil dawn",
+                "sunrise": "Sunrise",
+                "sunset": "Sunset",
+                "dusk": "Civil dusk"
+            },
+            "offset": "Offset",
+            "offsetWay": "Offset way",
+            "offsetWays": {
+                "before": "Before",
+                "after": "After"
+            },
+            "sunPasses": "Passes",
+            "sunModes": {
+                "after": "After",
+                "before": "Before",
+                "between": "Between"
+            },
+            "sunAfter": "After",
+            "sunBefore": "Before",
+            "sunToday": "Today: {time}",
+            "sunNotToday": "It does not happen here today.",
+            "noLocation": "This place has no location yet, so the sun cannot be timed.",
+            "noLocationAsk": "This place has no location yet. Ask a manager to set it.",
+            "triggeredBy": "Which triggers",
+            "noTriggers": "No triggers yet. Add a trigger first.",
+            "triggerNumber": "Trigger {number}",
+            "triggerPosition": "Trigger {number}",
+            "triggerMissing": "Missing trigger. Uncheck it to clear it.",
+            "wholePlace": "Everything at this place",
+            "withLabel": "All labeled {label}",
+            "alsoArea": "Also",
+            "addArea": "Add a room, floor or label",
+            "removeArea": "Remove",
+            "onlyKinds": "Only",
+            "anyKind": "Any kind of device",
+            "addKind": "Add a kind",
+            "removeKind": "Remove",
+            "except": "Except",
+            "addExcept": "Leave something out",
+            "removeExcept": "Put back",
+            "targetNone": "Nothing there answers this yet.",
+            "targetCount": "{count, plural, one {# device} other {# devices}}",
+            "targetExcluded": "{count, plural, one {# excluded} other {# excluded}}",
+            "kindCount": {
+                "lock": "{count, plural, one {# lock} other {# locks}}",
+                "opener": "{count, plural, one {# door opener} other {# door openers}}",
+                "climate": "{count, plural, one {# air conditioner} other {# air conditioners}}",
+                "air": "{count, plural, one {# air purifier} other {# air purifiers}}",
+                "dehumidifier": "{count, plural, one {# dehumidifier} other {# dehumidifiers}}",
+                "switch": "{count, plural, one {# switch} other {# switches}}",
+                "outlet": "{count, plural, one {# socket} other {# sockets}}",
+                "light": "{count, plural, one {# light} other {# lights}}",
+                "sensor": "{count, plural, one {# sensor} other {# sensors}}",
+                "appliance": "{count, plural, one {# kitchen appliance} other {# kitchen appliances}}",
+                "litter": "{count, plural, one {# litter box} other {# litter boxes}}"
+            }
         },
         "log": {
             "title": "What it did",
@@ -2110,7 +2690,8 @@
             "emptyBody": "Each time it fires, what it did and why is written here.",
             "resumes": "Carries on at {time}.",
             "noSteps": "No steps ran.",
-            "stepGone": "A step since removed"
+            "stepGone": "A step since removed",
+            "byTrigger": "Trigger {number}: {name}"
         },
         "shortcut": {
             "offTitle": "Turn off by itself",
@@ -2146,14 +2727,201 @@
             "lt": "Better than",
             "lte": "This or better",
             "eq": "Exactly",
-            "ne": "Not"
+            "ne": "Not",
+            "between": "Between",
+            "outside": "Outside"
+        },
+        "blocks": {
+            "menu": "More actions",
+            "rename": "Rename",
+            "addNote": "Add note",
+            "editNote": "Edit note",
+            "duplicate": "Duplicate",
+            "copy": "Copy",
+            "cut": "Cut",
+            "paste": "Paste",
+            "moveUp": "Move up",
+            "moveDown": "Move down",
+            "disable": "Disable",
+            "enable": "Enable",
+            "remove": "Delete",
+            "disabled": "Disabled",
+            "note": "Note",
+            "closePanel": "Close panel",
+            "resizePanel": "Resize panel",
+            "save": "Save",
+            "cancel": "Cancel",
+            "removeNote": "Remove note",
+            "undo": "Undo change",
+            "redo": "Redo change",
+            "nameLabel": "Name shown instead of the sentence",
+            "noteLabel": "Note on this block",
+            "noRoom": "There is no room for another one here.",
+            "renameTitle": {
+                "trigger": "Rename this trigger",
+                "group": "Rename this condition",
+                "step": "Rename this step"
+            },
+            "noteTitle": {
+                "trigger": "Note on the trigger",
+                "group": "Note on the condition",
+                "step": "Note on the step"
+            },
+            "copied": {
+                "trigger": "Trigger copied",
+                "group": "Condition copied",
+                "step": "Step copied"
+            },
+            "cutDone": {
+                "trigger": "Trigger cut out",
+                "group": "Condition cut out",
+                "step": "Step cut out"
+            },
+            "pasted": {
+                "trigger": "Trigger pasted",
+                "group": "Condition pasted",
+                "step": "Step pasted"
+            },
+            "removed": {
+                "trigger": "Trigger deleted",
+                "group": "Condition deleted",
+                "step": "Step deleted"
+            }
+        },
+        "leave": {
+            "title": "Save changes?",
+            "body": "You changed this automation. Save the changes, or leave without them.",
+            "newTitle": "Save the new automation?",
+            "newBody": "This automation is not saved yet. Save it, or leave without making it.",
+            "save": "Save and leave",
+            "discard": "Leave without saving",
+            "discardNew": "Leave without it",
+            "stay": "Keep editing"
+        },
+        "add": {
+            "noFloor": "On no floor",
+            "noRoom": "In no room",
+            "title": {
+                "trigger": "Add a trigger",
+                "condition": "Add a condition",
+                "step": "Add a step"
+            },
+            "search": "Search",
+            "byTarget": "By target",
+            "byType": "By type",
+            "blocks": "Blocks",
+            "back": "Back",
+            "close": "Close",
+            "noMatch": "Nothing here matches {term}.",
+            "nothingForTarget": "Nothing can be added for this one yet.",
+            "more": "{count} more. Narrow the search to see them.",
+            "groups": {
+                "devices": "Devices",
+                "time": "Time",
+                "other": "Other"
+            },
+            "paste": {
+                "trigger": "Paste the copied trigger",
+                "condition": "Paste the copied condition",
+                "step": "Paste the copied step"
+            },
+            "pasteAbout": "The block you copied or cut, added at the end.",
+            "about": {
+                "trigger": {
+                    "change": "When a device turns on, off, opens, locks or changes in some other way.",
+                    "stays": "When a device has been in a state for a while.",
+                    "threshold": "When a reading crosses a figure, or enters or leaves a range.",
+                    "time": "At a time of day, on the days you choose.",
+                    "interval": "Over and over, every so many minutes or hours.",
+                    "manual": "Never on its own. Runs only when somebody starts it.",
+                    "sun": "At sunrise, sunset, dawn or dusk, or a while before or after."
+                },
+                "condition": {
+                    "device": "Only while a device is in a given state.",
+                    "reading": "Only while a reading compares to a figure.",
+                    "time": "Only between two times of day.",
+                    "weekday": "Only on the days of the week you choose.",
+                    "sun": "Only before or after sunrise or sunset, or at night.",
+                    "triggeredBy": "Only when a given trigger started the run."
+                },
+                "step": {
+                    "device": "Turn on, off, lock, open or set a device.",
+                    "privacy": "Turn privacy on or off for cameras.",
+                    "wait": "Wait until a device is in a state, or give up after a while.",
+                    "delay": "Pause before the next step.",
+                    "notify": "Send a notification to you.",
+                    "run": "Start another automation of this place."
+                }
+            },
+            "roomOnFloor": "{floor} - {room}"
+        },
+        "purposes": {
+            "trigger": {
+                "opened": "A door opens",
+                "closed": "A door closes",
+                "locked": "A lock locks",
+                "unlocked": "A lock unlocks",
+                "motion": "Movement is seen",
+                "still": "Movement stops",
+                "batteryLow": "A battery runs low",
+                "unavailable": "A device stops answering"
+            },
+            "condition": {
+                "open": "A door is open",
+                "shut": "A door is closed",
+                "isLocked": "A lock is locked",
+                "isUnlocked": "A lock is unlocked",
+                "moving": "There is movement",
+                "quiet": "All is still",
+                "batteryIsLow": "A battery is low",
+                "isUnavailable": "A device is not answering"
+            },
+            "about": {
+                "trigger": {
+                    "opened": "When a door or window sensor reads open.",
+                    "closed": "When a door or window sensor reads closed.",
+                    "locked": "When a lock reports it is locked.",
+                    "unlocked": "When a lock reports it is unlocked.",
+                    "motion": "When a motion sensor sees movement.",
+                    "still": "When a motion sensor stops seeing it.",
+                    "batteryLow": "When a battery falls to its device's low line, set in the device's settings, or the device says it is low.",
+                    "unavailable": "When a device can no longer be reached."
+                },
+                "condition": {
+                    "open": "Only while a door or window is open.",
+                    "shut": "Only while a door or window is closed.",
+                    "isLocked": "Only while a lock is locked.",
+                    "isUnlocked": "Only while a lock is unlocked.",
+                    "moving": "Only while a motion sensor sees movement.",
+                    "quiet": "Only while a motion sensor sees nothing.",
+                    "batteryIsLow": "Only while a device's battery is low.",
+                    "isUnavailable": "Only while a device cannot be reached."
+                }
+            }
+        },
+        "availability": {
+            "online": "Answering",
+            "offline": "Not answering"
+        },
+        "battery": {
+            "low": "Low",
+            "ok": "Fine",
+            "lowAt": "Low (at or under {percent}%)",
+            "lowAtOrFlag": "Low (at or under {percent}%, or when the device itself reports it)",
+            "okOver": "Fine (over {percent}%)"
+        },
+        "start": {
+            "title": "Start an automation",
+            "hint": "Name it, then build it with every trigger and step: devices, web requests, webhooks and more. Nothing runs until you publish it.",
+            "create": "Create"
         }
     },
     "overview": {
+        "upsTitle": "UPS units",
         "statusLabel": "Devices at a glance",
         "statusHint": "How the devices you pick are doing: temperatures, air quality, readings and batteries.",
         "controlsLabel": "Quick controls",
-        "controlsHint": "Turn the devices you pick on or off, and set an air conditioner's temperature.",
+        "controlsHint": "Switch, lock and set the devices you pick: power, climate, humidity and lights.",
         "room": "Room",
         "target": "Set to",
         "mode": "Mode",
@@ -2166,6 +2934,405 @@
         "setTo": "Set to",
         "offline": "Offline",
         "watchOnly": "Set to be watched, not operated",
-        "noControl": "You cannot operate this from here"
+        "noControl": "You cannot operate this from here",
+        "unlatch": "Open door",
+        "unlatchConfirm": "Open now?",
+        "fan": "Fan speed",
+        "humidityTarget": "Humidity target",
+        "brightness": "Brightness",
+        "warmth": "Warmth",
+        "color": "Color",
+        "colors": {
+            "red": "Red",
+            "orange": "Orange",
+            "yellow": "Yellow",
+            "green": "Green",
+            "cyan": "Cyan",
+            "blue": "Blue",
+            "purple": "Purple",
+            "pink": "Pink"
+        }
+    },
+    "nukiLocal": {
+        "title": "Connect your Nuki locks locally",
+        "intro": "Locks that publish over MQTT report every change here the moment it happens, instead of when Nuki's servers are next asked.",
+        "startHint": "Polaris will start a small broker on this machine for your locks to report to. It works with Smart Lock 3.0 Pro, 4th generation, Pro and Ultra.",
+        "start": "Start the local broker",
+        "starting": "Starting the broker...",
+        "steps": {
+            "s0": "In the Nuki app, open the lock and go to its MQTT settings (Features & Configuration, or Device Administration in older versions).",
+            "s1": "Switch MQTT on and type the address, username and password below. The port is always 1883.",
+            "s2": "Leave Allow locking on, so Polaris can still lock and unlock it.",
+            "s3": "Save, and keep this window open: each lock appears below once it connects."
+        },
+        "host": "Address",
+        "port": "Port",
+        "username": "Username",
+        "password": "Password",
+        "connected": "Connected - changes now arrive instantly",
+        "waiting": "Waiting for {id}",
+        "unreachable": "Polaris cannot reach the broker right now. It may still be starting; this updates on its own.",
+        "fallback": "Your Nuki account still works from anywhere, and takes over whenever a lock is off this network."
+    },
+    "location": {
+        "use": "Use my location",
+        "locating": "Finding it...",
+        "denied": "Location was refused. Allow it, or type it in.",
+        "failed": "Could not get the location. Try again.",
+        "unsupported": "{surface, select, app {This app cannot share a location.} other {This browser cannot share a location.}}"
+    },
+    "guest": {
+        "until": "Works until {when}.",
+        "nearby": "Only works within {meters} m of the place. Your browser will ask for your location when you press."
+    },
+    "litterAlerts": {
+        "bin-full": {
+            "title": "{name}: waste bin full",
+            "body": "Empty the waste bin so it can keep cleaning."
+        },
+        "litter-low": {
+            "title": "{name}: litter running low",
+            "body": "Top up the litter soon."
+        },
+        "fault": {
+            "title": "{name} stopped on a fault",
+            "body": "It reported: {fault}"
+        }
+    },
+    "connectionAlerts": {
+        "lapsed": {
+            "title": "{name} stopped working",
+            "body": "Its plan with the maker ran out, so its devices do not respond. Open Places to see how to renew it."
+        },
+        "refused": {
+            "title": "{name} needs to be connected again",
+            "body": "It refused what Polaris opens it with, so its devices do not respond. Open Places to reconnect it."
+        }
+    },
+    "privacy": {
+        "on": "Private",
+        "tile": "Private - Polaris is not watching",
+        "tileNative": "Private - the camera is off",
+        "turnOn": "Turn privacy on",
+        "turnOff": "Turn privacy off",
+        "groupOn": "Privacy on for {group}",
+        "groupOff": "Privacy off for {group}",
+        "allCameras": "All cameras",
+        "failedSome": "{count} of {total} did not switch: {names}",
+        "password": "Needs the Tapo app password on a Tapo camera.",
+        "account": "Use the Tapo app password, not the camera account.",
+        "locked": "Too many tries. Wait {seconds} s.",
+        "unsupported": "This firmware asks for a sign-in step Polaris lacks.",
+        "certificate": "A different device answered at this address.",
+        "trustAgain": "Trust this camera",
+        "unreachable": "The camera did not answer.",
+        "failed": "The camera refused the change.",
+        "badTarget": "That is not a camera, room, set, zone or place."
+    },
+    "cameraSets": {
+        "title": "Sets of cameras",
+        "intro": "Groups you pick, to switch privacy on all of them at once.",
+        "empty": "No sets yet.",
+        "count": "{count, plural, one {# camera} other {# cameras}}",
+        "edit": "Edit {name}",
+        "remove": "Remove {name}",
+        "name": "Name",
+        "namePlaceholder": "Upstairs",
+        "cameras": "Cameras",
+        "close": "Close",
+        "add": "New set",
+        "noCameras": "Add a camera first",
+        "back": "Back",
+        "save": "Save",
+        "notSaved": "The set was not saved.",
+        "removeTitle": "Remove set",
+        "removeQuestion": "Remove {name}?",
+        "removeBody": "Its cameras stay as they are.",
+        "removeConfirm": "Remove"
+    },
+    "guestCamera": {
+        "closed": "This link does not show anything right now.",
+        "tooMany": "Opened too often. Wait a minute and try again.",
+        "offline": "The camera is not answering right now.",
+        "opening": "Opening the camera",
+        "live": "{name}, live",
+        "watch": "Watch live",
+        "roomEmpty": "Nothing is in this room yet.",
+        "private": "Private right now."
+    },
+    "panels": {
+        "title": "Wall panels",
+        "description": "Full-screen boards for a tablet on the wall, built from your devices and rooms.",
+        "empty": "No panels at this place yet.",
+        "emptyHint": "Build one, then open it on the screen that hangs on the wall.",
+        "add": "New panel",
+        "name": "Name",
+        "namePlaceholder": "Hallway tablet",
+        "create": "Create",
+        "cancel": "Cancel",
+        "rename": "Rename {name}",
+        "renameTitle": "Rename panel",
+        "save": "Save",
+        "notSaved": "The panel was not saved.",
+        "edit": "Arrange",
+        "done": "Done",
+        "open": "Open full screen",
+        "share": "Share {name}",
+        "remove": "Remove {name}",
+        "removeTitle": "Remove panel",
+        "removeQuestion": "Remove {name}?",
+        "removeBody": "Its link stops working. The devices stay as they are.",
+        "removeConfirm": "Remove",
+        "cards": "{count, plural, =0 {No cards} one {# card} other {# cards}}",
+        "addCard": "Add card",
+        "addDevice": "Device",
+        "addRoom": "Room",
+        "addClock": "Clock",
+        "pickDevice": "Pick a device",
+        "pickRoom": "Pick a room",
+        "noDevices": "Add a device first",
+        "noRooms": "Add a room first",
+        "full": "There is no room left on this panel. Make a card smaller or remove one.",
+        "noCards": "Nothing on this panel yet.",
+        "noCardsHint": "Press Arrange to add devices, rooms and a clock.",
+        "removeCard": "Remove card",
+        "moveCard": "Move {name}",
+        "resizeCard": "Resize {name}",
+        "arrangeHint": "Drag a card by its handle to move it, and by its corner to resize it.",
+        "cardGone": "This card's device or room is gone.",
+        "roomEmpty": "No devices in this room.",
+        "clock": "Clock",
+        "panelsAt": "Panels at this place",
+        "addCamera": "Camera",
+        "addAction": "Automation",
+        "addSensor": "Sensor",
+        "pickCamera": "Cameras",
+        "pickAction": "Automation buttons",
+        "pickSensor": "Sensor readings",
+        "noCameras": "No cameras at this place yet.",
+        "noAutomations": "No automations at this place yet.",
+        "askFirstPick": "Ask before running",
+        "askFirst": "Ask before running {name}",
+        "cameraFull": "Show {name} full screen",
+        "runStarted": "Started",
+        "runNotAllowed": "Only people who manage the house can run this",
+        "runPaused": "Paused - runs only from here",
+        "runQuestion": "Run {name}?",
+        "runBody": "It runs now, as Run now does on the automations screen.",
+        "runConfirm": "Run",
+        "runFailed": "That automation could not start. Try again.",
+        "sensorSince": "Since {time}",
+        "sensorOffline": "Not answering",
+        "weather": "Weather",
+        "addWeather": "Weather",
+        "style": "Style {name}",
+        "preview": "Preview",
+        "previewHint": "As a tablet shows it, with this panel's look.",
+        "tableName": "Name",
+        "tablePlace": "Place",
+        "tableCards": "Cards",
+        "tableLayout": "Layout",
+        "tableOpened": "Last opened",
+        "neverOpened": "Never",
+        "search": "Search panels",
+        "noMatch": "No panels match",
+        "openFull": "Open full screen",
+        "duplicate": "Duplicate",
+        "duplicateName": "{name} (copy)",
+        "actionsFor": "Actions for {name}",
+        "back": "All panels",
+        "layoutValue": "{size}, {orientation}"
+    },
+    "panelWall": {
+        "nightDark": "Dark at night",
+        "awake": "Screen stays on",
+        "awakeOff": "This screen may sleep",
+        "fullscreen": "Full screen",
+        "exitFullscreen": "Leave full screen",
+        "reconnecting": "Reconnecting",
+        "empty": "Nothing on this panel yet.",
+        "view": "View",
+        "viewGrid": "Cards",
+        "viewList": "List",
+        "wake": "Wake the screen",
+        "close": "Close",
+        "more": "Open {name}",
+        "notAllowed": "Not allowed",
+        "roomOn": "{on} of {count} on",
+        "pages": "Pages",
+        "page": "Page {page} of {count}"
+    },
+    "battery": {
+        "level": "Battery {percent}%",
+        "low": "Battery low",
+        "unknown": "Battery level not known"
+    },
+    "tapo": {
+        "cameraKind": "camera",
+        "failed": "Could not read the camera's controls",
+        "flip": "Upside down",
+        "led": "Status light",
+        "motion": "Motion detection",
+        "night": "Night vision",
+        "nightModes": {
+            "auto": "Auto",
+            "color": "Color",
+            "infrared": "Infrared",
+            "off": "Off",
+            "on": "On",
+            "smart": "Smart"
+        },
+        "none": "This camera has no other controls",
+        "open": "Camera controls",
+        "positions": "Positions",
+        "reading": "Asking the camera",
+        "restart": "Restart",
+        "restartQuestion": "Restart {name}? The video stops for about a minute.",
+        "restartTitle": "Restart the camera",
+        "restarting": "Restarting the camera",
+        "retry": "Try again",
+        "sensitivity": {
+            "high": "High",
+            "low": "Low",
+            "medium": "Medium"
+        },
+        "siren": "Siren",
+        "sirenStart": "Sound",
+        "sirenStop": "Stop"
+    },
+    "talk": {
+        "start": "Talk",
+        "stop": "Stop talking",
+        "noMic": "Allow the microphone to talk through the camera.",
+        "failed": "Could not start talking. Try again.",
+        "ended": "Talking stopped.",
+        "rtsp": "To talk through this camera, edit it and choose TP-Link Tapo (Tapo password)."
+    },
+    "panelWeather": {
+        "clear": "Clear sky",
+        "partly": "Partly cloudy",
+        "cloudy": "Cloudy",
+        "fog": "Fog",
+        "drizzle": "Drizzle",
+        "rain": "Rain",
+        "snow": "Snow",
+        "storm": "Thunderstorm",
+        "unknown": "Weather",
+        "range": "High {high}, low {low}",
+        "failed": "Weather is not available right now.",
+        "noLocation": "Set where this place is to see its weather."
+    },
+    "panelList": {
+        "search": "Search this panel",
+        "count": "{count, plural, one {# device} other {# devices}}",
+        "label": "Devices on this panel",
+        "noMatch": "No devices match.",
+        "empty": "No devices on this panel.",
+        "noRoom": "No room",
+        "roomOnFloor": "{room}, {floor}"
+    },
+    "panelStyle": {
+        "title": "Panel look",
+        "description": "How this panel looks on the wall.",
+        "theme": "Theme",
+        "accent": "Accent",
+        "density": "Density",
+        "background": "Background",
+        "screensaver": "Screensaver",
+        "screensaverOff": "Never",
+        "screensaverAfter": "{count, plural, one {After # minute} other {After # minutes}}",
+        "themes": {
+            "auto": "Same as the app",
+            "light": "Light",
+            "dark": "Dark"
+        },
+        "accents": {
+            "default": "Theme's own",
+            "blue": "Blue",
+            "teal": "Turquoise",
+            "green": "Green",
+            "amber": "Amber",
+            "rose": "Rose"
+        },
+        "densities": {
+            "comfortable": "Comfortable",
+            "compact": "Compact"
+        },
+        "backgrounds": {
+            "plain": "Plain",
+            "tinted": "Tinted",
+            "gradient": "Gradient"
+        },
+        "textScale": "Text size",
+        "textScaleValue": "{percent}%",
+        "cardSize": "Card size",
+        "cardSizes": {
+            "small": "Small",
+            "medium": "Medium",
+            "large": "Large"
+        },
+        "orientation": "Orientation",
+        "orientations": {
+            "auto": "Turn with tablet",
+            "landscape": "Landscape",
+            "portrait": "Portrait"
+        }
+    },
+    "readings": {
+        "title": "Readings",
+        "range": "Window",
+        "measure": "Measure",
+        "ranges": {
+            "24h": "24 h",
+            "7d": "7 days",
+            "30d": "30 days",
+            "1y": "1 year"
+        },
+        "measures": {
+            "temperature": "Temperature",
+            "humidity": "Humidity",
+            "target": "Target",
+            "pm25": "PM2.5",
+            "allergen": "Allergens",
+            "gas": "Gases (VOC)",
+            "filter": "Filter life",
+            "power": "Power",
+            "energy": "Energy",
+            "co2": "CO2",
+            "reading": "Reading"
+        },
+        "stats": {
+            "min": "Min",
+            "avg": "Avg",
+            "max": "Max"
+        },
+        "empty": "Nothing recorded in this window yet.",
+        "failed": "The readings could not be loaded.",
+        "tracking": "Readings history",
+        "trackingHint": "Which measures are kept over time.",
+        "trackName": "Keep the history of {measure}",
+        "offTitle": "Stop keeping {measure}?",
+        "offBody": "Its stored history is deleted now, to save storage or for privacy, and nothing new is recorded until you turn it back on.",
+        "offConfirm": "Stop and delete"
+    },
+    "locationSearch": {
+        "placeholder": "Search a city or address",
+        "failed": "Search is not available right now. Try again.",
+        "none": "No places by that name.",
+        "results": "Places found"
+    },
+    "weatherCard": {
+        "title": "Weather card",
+        "description": "Whose weather it shows, and whether the next days show too.",
+        "where": "Location",
+        "placeOwn": "This place",
+        "other": "Another location",
+        "pickBelow": "Search a city below",
+        "showing": "Showing {name}",
+        "thisDevice": "This device",
+        "forecast": "Show the next days",
+        "nextDays": "Next days",
+        "pick": "Choose a location",
+        "settings": "Weather settings"
     }
 }

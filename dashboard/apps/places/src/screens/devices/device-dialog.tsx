@@ -4,7 +4,7 @@
  * What Polaris is allowed to say about a door, as opposed to what the account
  * says.
  *
- * Four fields, and three of them exist because the account is not organised the
+ * Four fields, and three of them exist because the account is not organized the
  * way a building is: one login can hold every lock a company owns, so the place
  * and the area are decided here, and the name typed here is kept rather than
  * overwritten on the next sync - "Warehouse side door" is worth more than "Smart
@@ -18,7 +18,19 @@
 
 import * as actions from "../actions";
 import { useEffect, useState } from "react";
-import { deviceEditSchema } from "../../lib/schemas";
+import { ReadingTracking } from "./device-readings";
+import {
+    batteryLineSchema,
+    deviceEditSchema,
+    normalizeRoomInput,
+    roomInputSchema
+} from "../../lib/schemas";
+import {
+    hasBattery as reportsBattery,
+    defaultBatteryLine,
+    makerFlagsBattery
+} from "../../lib/automation-kinds";
+import { floorNames } from "../../lib/room-kinds";
 import type { PlaceView } from "../../lib/place-kinds";
 import type { DeviceView } from "../../lib/device-kinds";
 import {
@@ -30,31 +42,50 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    newOption,
     Select,
-    Switch
+    Switch,
+    isDirty
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { usePlacesT } from "../use-places-t";
+import { usePlaceRooms } from "../use-place-rooms";
+import { DeviceLabelsField, usePlaceLabels } from "./device-labels";
 import { placesRefusalText } from "../../lib/refusal-text";
 
 const { runAction } = hostUi.runAction;
+
+/** The room picker's value for a room made here, named in the fields below it. */
+const NEW_ROOM = "new";
 
 export function DeviceDialog({
     device,
     places,
     onClose,
-    onSaved
+    onSaved,
+    onTracked
 }: {
     device: DeviceView | null;
     places: readonly PlaceView[];
     onClose: () => void;
     onSaved: (device: DeviceView) => void;
+    /** Which measures' history is kept changed; the dialog stays open. */
+    onTracked?: (device: DeviceView) => void;
 }) {
     const t = usePlacesT();
     const [name, setName] = useState("");
     const [zone, setZone] = useState("");
     const [placeId, setPlaceId] = useState("");
     const [controllable, setControllable] = useState(true);
+    const [roomId, setRoomId] = useState("");
+    // Where its battery reads as low, as typed; empty is its kind's line.
+    const [batteryLine, setBatteryLine] = useState("");
+    // The rooms of the place it is at, read again when another place is picked.
+    const [rooms, setRooms] = usePlaceRooms(device ? placeId : "");
+    const [roomName, setRoomName] = useState("");
+    const [labelIds, setLabelIds] = useState<string[]>([]);
+    const placeLabels = usePlaceLabels(device ? placeId : "");
+    const [floor, setFloor] = useState("");
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
 
@@ -64,6 +95,11 @@ export function DeviceDialog({
         setZone(device.zone);
         setPlaceId(device.placeId ?? "");
         setControllable(device.controllable);
+        setRoomId(device.roomId ?? "");
+        setLabelIds([...(device.labelIds ?? [])]);
+        setBatteryLine(device.batteryLowPercent ? String(device.batteryLowPercent) : "");
+        setRoomName("");
+        setFloor("");
         setError("");
     }, [device]);
 
@@ -71,19 +107,101 @@ export function DeviceDialog({
         ? (deviceEditSchema.shape.name.safeParse(name).error?.issues[0]?.message ?? null)
         : null;
     const nameIssue = issue ? placesRefusalText(t, issue) : null;
-    const canSubmit = name.trim().length > 0 && !nameIssue && !saving;
+    const making = roomId === NEW_ROOM;
+    const roomIssueRaw = roomName.trim()
+        ? (roomInputSchema.shape.name.safeParse(roomName).error?.issues[0]?.message ?? null)
+        : null;
+    const roomIssue = roomIssueRaw ? placesRefusalText(t, roomIssueRaw) : null;
+    // Only a device that reports a battery is asked where it is low.
+    const hasBattery = device !== null && reportsBattery(device);
+    const lineTyped = batteryLine.trim();
+    const lineValue = lineTyped ? Number(lineTyped) : null;
+    const lineIssueRaw =
+        lineValue === null
+            ? null
+            : (batteryLineSchema.safeParse(lineValue).error?.issues[0]?.message ?? null);
+    const lineIssue = lineIssueRaw ? placesRefusalText(t, lineIssueRaw) : null;
+    // A new room is always a change; otherwise the fields are held against the
+    // device as it was opened.
+    const changed =
+        making ||
+        (device !== null &&
+            isDirty(
+                {
+                    name: device.name,
+                    zone: device.zone,
+                    placeId: device.placeId ?? "",
+                    controllable: device.controllable,
+                    roomId: device.roomId ?? "",
+                    batteryLine: device.batteryLowPercent ? String(device.batteryLowPercent) : "",
+                    labels: [...(device.labelIds ?? [])].sort().join(",")
+                },
+                {
+                    name,
+                    zone,
+                    placeId,
+                    controllable,
+                    roomId,
+                    batteryLine: lineTyped,
+                    labels: [...labelIds].sort().join(",")
+                }
+            ));
+    const canSubmit =
+        name.trim().length > 0 &&
+        !nameIssue &&
+        !lineIssue &&
+        !saving &&
+        changed &&
+        (!making || (roomName.trim().length > 0 && !roomIssue));
+    // A room picked at the place before it was changed is not one of this one's.
+    const roomOptions = [
+        { value: "", label: t("deviceDialog.noRoom") },
+        ...(rooms ?? []).map((room) => ({
+            value: room.id,
+            label: room.floor ? `${room.name} - ${room.floor}` : room.name
+        })),
+        newOption(NEW_ROOM, t("deviceDialog.newRoom"))
+    ];
+    const floors = floorNames(rooms ?? []);
 
     const submit = async () => {
         if (!device || !canSubmit) return;
         setSaving(true);
         setError("");
+        let room: string | null =
+            roomId && rooms?.some((each) => each.id === roomId) ? roomId : null;
+        if (making && placeId) {
+            const made = await runAction(
+                () =>
+                    actions.saveRoomAction(
+                        null,
+                        normalizeRoomInput({ placeId, name: roomName, floor })
+                    ),
+                setError
+            );
+            if (!made || made.error || !made.room) {
+                setSaving(false);
+                if (made?.error) setError(made.error);
+                return;
+            }
+            room = made.room.id;
+            setRooms((list) => [...(list ?? []), made.room!]);
+            setRoomId(made.room.id);
+        }
         const result = await runAction(
             () =>
                 actions.saveDeviceAction(device.id, {
                     name,
                     zone,
                     placeId: placeId || null,
-                    controllable
+                    controllable,
+                    roomId: placeId ? room : null,
+                    // Labels are a place's: a device at none, or one whose place's
+                    // labels could not be read, leaves them to the server.
+                    ...(placeId && placeLabels.labels !== null && !placeLabels.failed
+                        ? { labelIds }
+                        : {}),
+                    ...(hasBattery ? { batteryLowPercent: lineValue } : {})
                 }),
             setError
         );
@@ -123,7 +241,10 @@ export function DeviceDialog({
 
                     <label className="flex flex-col gap-1.5">
                         <span className="text-xs text-muted-foreground">
-                            {t("cameras.area")} <span className="text-foreground-subtle">{t("deviceDialog.optional")}</span>
+                            {t("cameras.area")}{" "}
+                            <span className="text-foreground-subtle">
+                                {t("deviceDialog.optional")}
+                            </span>
                         </span>
                         <Input
                             value={zone}
@@ -138,10 +259,16 @@ export function DeviceDialog({
                     </label>
 
                     <label className="flex flex-col gap-1.5">
-                        <span className="text-xs text-muted-foreground">{t("deviceDialog.place")}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t("deviceDialog.place")}
+                        </span>
                         <Select
                             value={placeId}
-                            onValueChange={setPlaceId}
+                            onValueChange={(next) => {
+                                setPlaceId(next);
+                                setRoomId("");
+                                setLabelIds([]);
+                            }}
                             aria-label={t("deviceDialog.place")}
                             options={[
                                 { value: "", label: t("deviceDialog.noPlace") },
@@ -149,6 +276,95 @@ export function DeviceDialog({
                             ]}
                         />
                     </label>
+
+                    {placeId && (
+                        <div className="flex flex-col gap-1.5">
+                            <span className="text-xs text-muted-foreground">
+                                {t("deviceDialog.room")}{" "}
+                                <span className="text-foreground-subtle">
+                                    {t("deviceDialog.optional")}
+                                </span>
+                            </span>
+                            <Select
+                                value={rooms === null ? "" : roomId}
+                                onValueChange={setRoomId}
+                                disabled={rooms === null}
+                                aria-label={t("deviceDialog.room")}
+                                placeholder={
+                                    rooms === null ? t("deviceDialog.loadingRooms") : undefined
+                                }
+                                options={roomOptions}
+                            />
+                            <span className="text-xs text-foreground-subtle">
+                                {t("deviceDialog.roomHint")}
+                            </span>
+                        </div>
+                    )}
+
+                    {placeId && (
+                        <DeviceLabelsField
+                            placeId={placeId}
+                            labels={placeLabels.labels}
+                            setLabels={placeLabels.setLabels}
+                            failed={placeLabels.failed}
+                            value={labelIds}
+                            onChange={setLabelIds}
+                            disabled={saving}
+                        />
+                    )}
+
+                    {placeId && making && (
+                        <div className="grid grid-cols-1 min-w-0 gap-3 sm:grid-cols-2">
+                            <label className="flex min-w-0 flex-col gap-1.5">
+                                <span className="text-xs text-muted-foreground">
+                                    {t("deviceDialog.roomName")}{" "}
+                                    <span className="text-danger">*</span>
+                                </span>
+                                <Input
+                                    value={roomName}
+                                    maxLength={60}
+                                    aria-label={t("deviceDialog.roomName")}
+                                    placeholder={t("deviceDialog.roomNamePlaceholder")}
+                                    onChange={(event) => setRoomName(event.target.value)}
+                                />
+                                {roomIssue && (
+                                    <span className="text-xs text-danger">{roomIssue}</span>
+                                )}
+                            </label>
+                            <label className="flex min-w-0 flex-col gap-1.5">
+                                <span className="text-xs text-muted-foreground">
+                                    {t("deviceDialog.floor")}{" "}
+                                    <span className="text-foreground-subtle">
+                                        {t("deviceDialog.optional")}
+                                    </span>
+                                </span>
+                                <Input
+                                    value={floor}
+                                    maxLength={40}
+                                    aria-label={t("deviceDialog.floor")}
+                                    placeholder={t("deviceDialog.floorPlaceholder")}
+                                    onChange={(event) => setFloor(event.target.value)}
+                                />
+                            </label>
+                            {floors.length > 0 && (
+                                <div className="flex min-w-0 flex-wrap gap-1 sm:col-span-2">
+                                    {floors.map((name) => (
+                                        <Button
+                                            key={name}
+                                            size="sm"
+                                            variant="ghost"
+                                            className="max-w-full truncate"
+                                            title={name}
+                                            aria-pressed={floor === name}
+                                            onClick={() => setFloor(name)}
+                                        >
+                                            {name}
+                                        </Button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     <label className="flex items-center justify-between gap-3">
                         <span className="flex flex-col gap-0.5">
@@ -163,6 +379,48 @@ export function DeviceDialog({
                             aria-label={t("deviceDialog.operate")}
                         />
                     </label>
+
+                    {device && hasBattery && (
+                        <label className="flex flex-col gap-1.5">
+                            <span className="text-xs text-muted-foreground">
+                                {t("deviceDialog.batteryLine")}{" "}
+                                <span className="text-foreground-subtle">
+                                    {t("deviceDialog.optional")}
+                                </span>
+                            </span>
+                            <span className="flex items-center gap-2">
+                                <Input
+                                    value={batteryLine}
+                                    inputMode="numeric"
+                                    maxLength={2}
+                                    className="w-20"
+                                    aria-label={t("deviceDialog.batteryLine")}
+                                    aria-invalid={lineIssue ? true : undefined}
+                                    placeholder={String(defaultBatteryLine(device))}
+                                    onChange={(event) =>
+                                        setBatteryLine(event.target.value.replace(/[^0-9]/g, ""))
+                                    }
+                                />
+                                <span className="text-sm text-muted-foreground">%</span>
+                            </span>
+                            {lineIssue && <span className="text-xs text-danger">{lineIssue}</span>}
+                            <span className="text-xs text-foreground-subtle">
+                                {t("deviceDialog.batteryLineHint", {
+                                    percent: defaultBatteryLine(device)
+                                })}
+                                {makerFlagsBattery(device.vendor)
+                                    ? ` ${t("deviceDialog.batteryLineFlag")}`
+                                    : ""}
+                            </span>
+                        </label>
+                    )}
+
+                    {device && (
+                        <ReadingTracking
+                            device={device}
+                            onChange={(readingsOff) => onTracked?.({ ...device, readingsOff })}
+                        />
+                    )}
 
                     {error && (
                         <p

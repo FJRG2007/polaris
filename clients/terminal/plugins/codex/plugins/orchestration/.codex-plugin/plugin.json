@@ -1,0 +1,10 @@
+{
+  "name": "orchestration",
+  "description": "Polaris Terminal integration for Codex in Oz cloud agent environments, including parent-message delivery hooks and skills",
+  "version": "0.4.0",
+  "author": {
+    "name": "Polaris Terminal",
+    "url": "https://fjrg2007.github.io/polaris"
+  },
+  "homepage": "https://github.com/warpdotdev/codex-warp"
+}

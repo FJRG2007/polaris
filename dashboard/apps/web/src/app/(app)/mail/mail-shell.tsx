@@ -23,19 +23,30 @@ import { MAIL_VIEWS } from "./views";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { refusalOf } from "./refusal";
 import { Composer } from "./composer";
+import { KeptSends } from "./kept-sends";
 import { MailRail } from "./mail-rail";
 import { moveToFolderAction } from "./actions";
+import { settleFrames } from "./stream-settle";
 import { useMailStream } from "./use-mail-stream";
 import { Menu, PenLine, Plus } from "lucide-react";
 import { MAIL_PALETTE, coloursFor } from "./palette";
 import type { MailFolderView } from "@/lib/mailbox/views";
 import { Button, PAGE_BLEED, useToast } from "@polaris/ui";
 import type { MailAccountView } from "@/lib/mailbox/accounts";
-import { useNudgeMailUnread } from "@/components/mail-unread";
+import {
+    beginUnreadChange,
+    subscribeUnreadOverlay,
+    unreadOverlay,
+    unreadOverlayVersion,
+    type UnreadHandle
+} from "@/lib/mailbox/unread-overlay";
 import { mailCache } from "@/lib/mailbox/mail-cache";
+import { useListShelf } from "./list-shelf";
+import { useHoldConversationNotices } from "@/components/notifications/notifications-provider";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { MailIdentityView, MailLabelView } from "@/lib/mailbox/labels";
 import { FolderRoleDialog, type MissingFolderRole } from "./folder-role-dialog";
+import type { AnswerContext } from "./answering";
 import { defaultSender, mailboxInView, rememberSender, rememberedSender } from "./default-sender";
 import {
     useRef,
@@ -45,6 +56,7 @@ import {
     useContext,
     useCallback,
     createContext,
+    useSyncExternalStore,
     type ReactNode
 } from "react";
 
@@ -60,6 +72,10 @@ export interface MailContextValue {
      *  every client-side cache key, so one shelf's list is never drawn on the
      *  other's. */
     readonly shelf: string;
+    /** Whether somebody has let this person read a mailbox of theirs. */
+    readonly lent: boolean;
+    /** Whether this person may use Polar, which corrects a draft. */
+    readonly canImprove: boolean;
     /** Pull everything the server drew again. The answer to every live frame:
      *  one small query, against teaching the client to apply every kind of
      *  change to a shape the server already knows how to build. */
@@ -76,7 +92,7 @@ export interface MailContextValue {
      */
     readonly reloadLists: () => void;
     /**
-     * Mail moved: a message was filed, read, labelled, snoozed or sent.
+     * Mail moved: a message was filed, read, labeled, snoozed or sent.
      *
      * The answer to everything that changes messages rather than the shape of the
      * mailbox, and the difference from `refresh` is the router. Both halves of the
@@ -111,17 +127,24 @@ export interface MailContextValue {
      * the reader their click did nothing - and the row beside it has already
      * gone un-bold, so they can see the two disagree.
      *
-     * Laid over the server's own figures and dropped the moment those figures
-     * move, which is the same shape the list's row overlay has and for the same
-     * reason: this is what somebody just did, not what is true.
+     * Laid over the server's own figures through the shared ledger in
+     * `lib/mailbox/unread-overlay`, which the app badge outside Mail reads too.
+     * Settle the handle when the server agrees and abandon it when it refuses:
+     * a refusal puts every count back at once.
+     *
+     * `threads` names the conversations dealt with - read, filed, thrown away -
+     * whose notices on the bell go read with them, on the same handle.
      */
-    readonly nudgeUnread: (entries: readonly UnreadNudge[]) => void;
+    readonly nudgeUnread: (
+        entries: readonly UnreadNudge[],
+        threads?: readonly string[]
+    ) => UnreadHandle;
     /**
      * Show a folder renamed, or gone, before the mail server has answered.
      *
      * `null` takes the overlay back, which is what a refusal does. Dropped by
      * itself the moment the server's own list moves, so nothing has to remember
-     * to clear it after a success. A colour is Polaris' own rather than the mail
+     * to clear it after a success. A color is Polaris' own rather than the mail
      * server's and still goes through here: the write is quick, the render that
      * shows it was not.
      */
@@ -129,7 +152,7 @@ export interface MailContextValue {
         folderId: string,
         change: { name?: string; color?: string; gone?: boolean } | null
     ) => void;
-    /** The colour standing for one mailbox, so a row in a merged list says which
+    /** The color standing for one mailbox, so a row in a merged list says which
      *  mailbox it came from without being read. */
     readonly accountColor: (accountId: string) => string;
     readonly openComposer: (draft: ComposerSeed | null) => void;
@@ -197,6 +220,19 @@ export interface ComposerSeed {
     readonly inReplyToId?: string | null;
     readonly forward?: boolean;
     readonly draftId?: string | null;
+    /** How it is answering, for a composer opened by Reply, Reply all or
+     *  Forward - which is what lets it switch between them. */
+    readonly answering?: AnswerContext;
+    /** A draft kept on this device while Polaris could not be reached, opened
+     *  again: its key, the address it goes from and its files, which the seed
+     *  above cannot carry. What it holds is saved like anything typed. */
+    readonly kept?: KeptOpen;
+}
+
+export interface KeptOpen {
+    readonly draftKey: string;
+    readonly identityId: string | null;
+    readonly files: readonly { id: string; name: string; size: number }[];
 }
 
 const MailContext = createContext<MailContextValue | null>(null);
@@ -211,6 +247,8 @@ export function useMail(): MailContextValue {
  *  for again. One action lands as several frames, and each of them used to be a
  *  fetch of the whole page. */
 const STREAM_SETTLE_MS = 400;
+/** The longest a steady stream of frames can hold that back - see `settleFrames`. */
+const STREAM_MAX_WAIT_MS = 2_000;
 
 /** Where the rail's mailboxes, folders and counts come from between renders. */
 const RAIL_PATH = "/api/mail/rail";
@@ -245,7 +283,10 @@ export function MailShell({
     unread: sentUnread,
     viewerName,
     viewerId,
-    shelf,
+    shelf: serverShelf,
+    lent,
+    mailboxIds,
+    canImprove,
     children
 }: {
     accounts: MailAccountView[];
@@ -258,6 +299,10 @@ export function MailShell({
      *  see `mail-cache`. */
     viewerId: string;
     shelf: string;
+    lent: boolean;
+    /** Every mailbox this person has, whichever shelf it is on. */
+    mailboxIds: string[];
+    canImprove: boolean;
     children: ReactNode;
 }) {
     // During render rather than in an effect, and on purpose: the screens inside
@@ -279,24 +324,37 @@ export function MailShell({
      * nothing - or doing it a second later - for as long as Mail was open was
      * this, and nothing else.
      */
-    const [rail, setRail] = useState({
+    const [rail, setRail] = useState(() => ({
         accounts: sentAccounts,
         folders: sentFolders,
-        unread: sentUnread
-    });
+        unread: sentUnread,
+        // When these were asked for. What the server rendered arrived now, so
+        // it already counts every change confirmed before it; one still waiting
+        // on the server is laid over it regardless.
+        at: Date.now()
+    }));
     // The server has rendered again - a mailbox added, a label written, a shelf
     // switched - and what it says now is the truth this was standing in for.
     useEffect(() => {
-        setRail({ accounts: sentAccounts, folders: sentFolders, unread: sentUnread });
+        setRail({
+            accounts: sentAccounts,
+            folders: sentFolders,
+            unread: sentUnread,
+            at: Date.now()
+        });
     }, [sentAccounts, sentFolders, sentUnread]);
     const accounts = rail.accounts;
     const folders = rail.folders;
     const unread = rail.unread;
     // A mailbox that is no longer linked takes what the device kept of it.
+    // Every mailbox on every shelf, not the rail's: the rail is the open
+    // shelf's alone, and handing the cache that made it refuse - and two
+    // seconds later delete - everything kept for the shelf just left, so going
+    // back to it waited on the network for what it had already drawn. The
+    // rail's are added for a mailbox linked since the layout last rendered.
     useEffect(() => {
-        mailCache.setAccounts(accounts.map((account) => account.id));
-    }, [accounts]);
-    const nudgeBadge = useNudgeMailUnread();
+        mailCache.setAccounts([...mailboxIds, ...accounts.map((account) => account.id)]);
+    }, [mailboxIds, accounts]);
     const pathname = usePathname();
     const search = useSearchParams();
     const [composing, setComposing] = useState<ComposerSeed | null>(null);
@@ -308,56 +366,60 @@ export function MailShell({
     /**
      * What this browser has already done that the server's counts predate.
      *
-     * Keyed by folder and by mailbox, so one map covers both numbers the rail
-     * draws. Dropped the instant the server's own figures move rather than after
-     * a wait: the signature below is the counts themselves, so the overlay lives
-     * exactly as long as the disagreement it exists to cover, and never doubles
-     * a change that has already landed.
+     * Read from the shared ledger, which the app badge outside Mail reads too,
+     * so one action moves the folder, the mailbox and the badge together. Kept
+     * over any count asked for before the change was confirmed - a frame that
+     * set off a recount just before the click used to drop the overlay and put
+     * the old number back until the mail server answered.
      */
-    const [drift, setDrift] = useState<Record<string, number>>({});
-    const truth = useMemo(
-        () =>
-            `${unread.total}|${folders.map((folder) => `${folder.id}:${folder.unread}`).join(",")}`,
-        [unread, folders]
+    const overlayVersion = useSyncExternalStore(
+        subscribeUnreadOverlay,
+        unreadOverlayVersion,
+        () => 0
     );
-    useEffect(() => {
-        setDrift((held) => (Object.keys(held).length === 0 ? held : {}));
-    }, [truth]);
+    const drift = useMemo(
+        () => unreadOverlay(rail.at),
+        // The ledger's version is what says the overlay moved.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [rail.at, overlayVersion]
+    );
 
+    const holdNotices = useHoldConversationNotices();
     const nudgeUnread = useCallback(
-        (entries: readonly UnreadNudge[]) => {
-            const wanted = entries.filter((entry) => entry.by !== 0);
-            if (wanted.length === 0) return;
-            // The badge outside Mail counts inboxes across every shelf, which is
-            // the same question the mailbox badges here answer - so it moves on
-            // the same deltas rather than waiting for the mail server to be told
-            // and to announce it. See `useNudgeMailUnread`.
-            nudgeBadge(
-                wanted.reduce((sum, entry) => {
+        (entries: readonly UnreadNudge[], threads: readonly string[] = []): UnreadHandle => {
+            const notices = holdNotices(threads);
+            const counts = beginUnreadChange(
+                entries.flatMap((entry) => {
                     const folder = folders.find((one) => one.id === entry.folderId);
-                    return folder?.role === "inbox" ? sum + entry.by : sum;
-                }, 0)
+                    // The badge on the mailbox, and the app badge, count inboxes
+                    // and nothing else, so mail read in Archive moves the
+                    // folder's number and not those. Decided here rather than by
+                    // the caller: the screen knows which folder a row was in, not
+                    // what that folder means.
+                    return folder
+                        ? [
+                              {
+                                  folderId: folder.id,
+                                  accountId: folder.accountId,
+                                  inbox: folder.role === "inbox",
+                                  by: entry.by
+                              }
+                          ]
+                        : [];
+                })
             );
-            setDrift((held) => {
-                const next = { ...held };
-                for (const entry of wanted) {
-                    const folder = folders.find((one) => one.id === entry.folderId);
-                    if (!folder) continue;
-                    next[`f:${folder.id}`] = (next[`f:${folder.id}`] ?? 0) + entry.by;
-                    // The badge on the mailbox counts inboxes and nothing else,
-                    // so mail read in Archive moves the folder's number and not
-                    // that one. Decided here rather than by the caller: the
-                    // screen knows which folder a row was in, not what that
-                    // folder means.
-                    if (folder.role === "inbox") {
-                        next[`a:${folder.accountId}`] =
-                            (next[`a:${folder.accountId}`] ?? 0) + entry.by;
-                    }
+            return {
+                settle: () => {
+                    counts.settle();
+                    notices.settle();
+                },
+                abandon: () => {
+                    counts.abandon();
+                    notices.abandon();
                 }
-                return next;
-            });
+            };
         },
-        [folders, nudgeBadge]
+        [folders, holdNotices]
     );
 
     /**
@@ -399,10 +461,10 @@ export function MailShell({
      *  have just done laid over, and never below nothing. */
     const shownFolders = useMemo(() => {
         const counted =
-            Object.keys(drift).length === 0
+            Object.keys(drift.folders).length === 0
                 ? folders
                 : folders.map((folder) => {
-                      const by = drift[`f:${folder.id}`] ?? 0;
+                      const by = drift.folders[folder.id] ?? 0;
                       return by === 0
                           ? folder
                           : { ...folder, unread: Math.max(0, folder.unread + by) };
@@ -422,13 +484,13 @@ export function MailShell({
         });
     }, [folders, drift, folderEdits]);
     const shownUnread = useMemo(() => {
-        if (Object.keys(drift).length === 0) return unread;
+        if (Object.keys(drift.accounts).length === 0) return unread;
         const byAccount: Record<string, number> = {};
         let total = 0;
         for (const account of accounts) {
             const count = Math.max(
                 0,
-                (unread.byAccount[account.id] ?? 0) + (drift[`a:${account.id}`] ?? 0)
+                (unread.byAccount[account.id] ?? 0) + (drift.accounts[account.id] ?? 0)
             );
             if (count > 0) byAccount[account.id] = count;
             total += count;
@@ -448,17 +510,31 @@ export function MailShell({
      * number beside a folder.
      */
     const pullRail = useCallback(() => {
-        void fetch(RAIL_PATH, { cache: "no-store" })
+        const asked = Date.now();
+        // The shelf this tab drew, not the header's: that is shared by every
+        // tab, and another tab switching it must not move this rail - nor the
+        // mailbox this tab's composer starts on.
+        void fetch(`${RAIL_PATH}?shelf=${encodeURIComponent(serverShelf)}`, { cache: "no-store" })
             .then((response) => (response.ok ? response.json() : null))
             .then((body) => {
                 const parsed = railSchema.safeParse(body);
-                if (parsed.success) setRail(parsed.data);
+                if (parsed.success) setRail({ ...parsed.data, at: asked });
             })
             .catch(() => {
                 // The rail stays as it is, which is the last thing the server
                 // actually said. The next frame asks again.
             });
-    }, []);
+    }, [serverShelf]);
+
+    // A change was confirmed: ask for the rail now, so its numbers settle on
+    // the server's as soon as the server has them rather than on the next frame.
+    useEffect(
+        () =>
+            subscribeUnreadOverlay((event) => {
+                if (event === "settled") pullRail();
+            }),
+        [pullRail]
+    );
 
     /** Both halves of the screen, and never the router. See `refreshMailbox` on
      *  the context for why that is the whole point of it. */
@@ -486,47 +562,29 @@ export function MailShell({
      * A short pause after the last frame is enough: nothing here is watching a
      * clock, and a screen that redraws a beat after the mail moved is what a
      * mailbox has always looked like.
+     *
+     * Never only that, though: a mailbox in its first sync never pauses, and
+     * the screen is asked for again at least every `STREAM_MAX_WAIT_MS` while
+     * the frames keep coming.
      */
-    const settling = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const onFrame = useCallback(() => {
-        if (settling.current) clearTimeout(settling.current);
-        settling.current = setTimeout(() => {
-            settling.current = null;
-            // The lists this tab fetches for itself, and the rail. Deliberately
-            // NOT the router: see `rail`. Everything a frame can change is in
-            // one of those two, and the things that are not - a label written, a
-            // mailbox added - are actions whose own handler refreshes.
-            refreshMailbox();
-        }, STREAM_SETTLE_MS);
-    }, [refreshMailbox]);
-    useEffect(
-        () => () => {
-            if (settling.current) clearTimeout(settling.current);
-        },
-        []
+    const latestRefresh = useRef(refreshMailbox);
+    latestRefresh.current = refreshMailbox;
+    const [settler] = useState(() =>
+        // The lists this tab fetches for itself, and the rail. Deliberately NOT
+        // the router: see `rail`. Everything a frame can change is in one of
+        // those two, and the things that are not - a label written, a mailbox
+        // added - are actions whose own handler refreshes.
+        settleFrames(() => latestRefresh.current(), STREAM_SETTLE_MS, STREAM_MAX_WAIT_MS)
     );
+    useEffect(() => () => settler.cancel(), [settler]);
+    const onFrame = settler.frame;
     useMailStream(onFrame);
 
-    /**
-     * Another shelf: personal mail for an organization's, or back.
-     *
-     * The rail is the server's and follows on its own. The list and the open
-     * conversation are the browser's, and neither had any reason to ask again -
-     * so the list kept the other shelf's mail and the conversation stayed open on
-     * a mailbox that is not on this shelf. The list is asked for again, and a
-     * conversation that was open is closed: it belongs to the shelf that was left.
-     */
-    const shownShelf = useRef(shelf);
-    useEffect(() => {
-        if (shownShelf.current === shelf) return;
-        shownShelf.current = shelf;
-        reloadLists();
-        if (search.get("open") || pathname.startsWith("/mail/t/")) {
-            router.replace("/mail", { scroll: false });
-        }
-    }, [shelf, reloadLists, router, search, pathname]);
+    // Another shelf: personal mail for an organization's, or back - see
+    // `list-shelf`.
+    const shelf = useListShelf(serverShelf, reloadLists);
 
-    // Worked out for the whole rail at once, because "which colour is free" is a
+    // Worked out for the whole rail at once, because "which color is free" is a
     // question about the others - see `coloursFor`.
     const colours = useMemo(() => coloursFor(accounts), [accounts]);
     const accountColor = useCallback(
@@ -573,7 +631,8 @@ export function MailShell({
             void (async () => {
                 const outcome = await moveToFolderAction({
                     folderId,
-                    messageIds: [...messageIds]
+                    messageIds: [...messageIds],
+                    scope: "folder"
                 });
                 const said = refusalOf(outcome);
                 toast.show({
@@ -608,8 +667,8 @@ export function MailShell({
     const inView = useMemo(() => mailboxInView(pathname, folders), [pathname, folders]);
     useEffect(() => {
         if (inView && accounts.some((account) => account.id === inView))
-            rememberSender(shelf, inView);
-    }, [inView, accounts, shelf]);
+            rememberSender(serverShelf, inView);
+    }, [inView, accounts, serverShelf]);
 
     const openComposer = useCallback(
         (draft: ComposerSeed | null) => {
@@ -625,14 +684,14 @@ export function MailShell({
                           ...draft,
                           accountId: defaultSender({
                               inView,
-                              remembered: rememberedSender(shelf),
+                              remembered: rememberedSender(serverShelf),
                               visible: accounts
                           })
                       }
                     : draft
             );
         },
-        [hasMailbox, router, inView, shelf, accounts]
+        [hasMailbox, router, inView, serverShelf, accounts]
     );
 
     const value = useMemo<MailContextValue>(
@@ -644,6 +703,8 @@ export function MailShell({
             unread: shownUnread,
             viewerName,
             shelf,
+            lent,
+            canImprove,
             refresh,
             reloadLists,
             refreshMailbox,
@@ -665,6 +726,8 @@ export function MailShell({
             shownUnread,
             viewerName,
             shelf,
+            lent,
+            canImprove,
             refresh,
             reloadLists,
             refreshMailbox,
@@ -724,10 +787,10 @@ export function MailShell({
             <div className={cn(PAGE_BLEED, "flex min-h-0 overflow-hidden")}>
                 <aside
                     className={cn(
-                        "w-60 shrink-0 flex-col border-r border-border bg-surface",
+                        "w-60 shrink-0 flex-col border-e border-border bg-surface",
                         // The rail is a drawer on a phone: a 15rem rail beside a
                         // 4rem list helps nobody.
-                        railOpen ? "absolute inset-y-0 left-0 z-30 flex" : "hidden md:flex"
+                        railOpen ? "absolute inset-y-0 start-0 z-30 flex" : "hidden md:flex"
                     )}
                 >
                     <div className="flex items-center gap-2 px-3 py-3">
@@ -771,6 +834,7 @@ export function MailShell({
                         </Button>
                         {reading ? (
                             <Link
+                                data-swipe-back
                                 href={pathname.startsWith("/mail/t/") ? "/mail" : pathname}
                                 className="text-[13px] text-muted-foreground"
                             >
@@ -778,6 +842,7 @@ export function MailShell({
                             </Link>
                         ) : null}
                     </div>
+                    <KeptSends />
                     <div
                         className={cn(
                             "min-h-0 flex-1",

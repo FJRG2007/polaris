@@ -1,0 +1,38 @@
+{
+    "Name": "Polaris",
+    "Description": "Teclas y diales para tu Polaris: envía un mensaje, cambia tu estado, silencia o cuelga tu llamada, pon un sonido, mira mensajes sin leer, alarmas y despliegues, y maneja los dispositivos de tus lugares.",
+    "Category": "Polaris",
+    "io.github.fjrg2007.polaris.folder": {
+        "Name": "Carpeta",
+        "Tooltip": "Abre una página de teclas de Polaris hecha para tu deck; la misma tecla allí te devuelve."
+    },
+    "io.github.fjrg2007.polaris.key": {
+        "Name": "Acción",
+        "Tooltip": "Ejecuta una acción de Polaris o muestra su estado en vivo."
+    },
+    "io.github.fjrg2007.polaris.dial": {
+        "Name": "Dial de dispositivo",
+        "Tooltip": "Ajusta un dispositivo de Polaris, como el brillo de una luz."
+    },
+    "io.github.fjrg2007.polaris.timer": {
+        "Name": "Temporizador",
+        "Tooltip": "Cuenta atrás o cronómetro. Pulsa para iniciar o pausar, mantén para reiniciar."
+    },
+    "io.github.fjrg2007.polaris.call": {
+        "Name": "Llamada",
+        "Tooltip": "Silencia, ensordece, cámara, graba, comparte pantalla o cuelga la llamada en la que estás en Polaris."
+    },
+    "io.github.fjrg2007.polaris.sound": {
+        "Name": "Sonidos",
+        "Tooltip": "Pone uno de tus sonidos en la llamada en la que estás."
+    },
+    "io.github.fjrg2007.polaris.places": {
+        "Name": "Aparato de Lugares",
+        "Tooltip": "Un aparato de tus lugares en su propia tecla: lo muestra, y lo enciende, abre o cierra."
+    },
+    "io.github.fjrg2007.polaris.places-dial": {
+        "Name": "Dial de Lugares",
+        "Tooltip": "Fija el brillo de una luz o la temperatura de un aire acondicionado."
+    },
+    "Localization": {}
+}

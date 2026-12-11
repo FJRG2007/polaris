@@ -1,6 +1,6 @@
 /**
  * Leaderboards for the side panel and announcements: who has the highest level,
- * who has died most, killed most, played longest, travelled furthest, mined most.
+ * who has died most, killed most, played longest, traveled furthest, mined most.
  *
  * Level is read from the players who are on, as it is now. Everything else is
  * the game's own statistics file for every player the world has seen, online or
@@ -133,7 +133,7 @@ export function countText(value: number, language: FigureLanguage = "en"): strin
     return formatCount(value, language);
 }
 
-/** Distance from centimetres: metres, or kilometres from one. */
+/** Distance from centimetres: meters, or kilometers from one. */
 export function distanceText(cm: number, language: FigureLanguage = "en"): string {
     const metres = cm / 100;
     if (metres < 1_000) return `${Math.floor(metres)}m`;
@@ -141,7 +141,7 @@ export function distanceText(cm: number, language: FigureLanguage = "en"): strin
     return `${km < COMPACT_KM ? formatPlain(km, language) : formatCount(km, language)}km`;
 }
 
-/** Past this many kilometres the distance is written short too. */
+/** Past this many kilometers the distance is written short too. */
 const COMPACT_KM = 10_000;
 
 /** Damage in hearts, from the game's tenths of a health point; a tenth under
@@ -345,7 +345,7 @@ const TOKEN = (name: string) =>
 
 /**
  * The panel's lines with each one that shows a list written out once per row,
- * in whatever colours that line has around it.
+ * in whatever colors that line has around it.
  *
  * The lists share the room the other lines leave, evenly. Everybody's level
  * counts what did not fit in its last row; a ranking is a top, and simply stops.

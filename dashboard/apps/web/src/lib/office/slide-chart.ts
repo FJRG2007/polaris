@@ -10,18 +10,18 @@
  * The geometry is pure and in the box's own units - the slide is 1600 by 900 -
  * so it is the same chart at every size and can be tested without a screen.
  *
- * The series colours are a fixed, validated categorical order, assigned by
- * the series' place and never cycled: there are as many series as colours and
+ * The series colors are a fixed, validated categorical order, assigned by
+ * the series' place and never cycled: there are as many series as colors and
  * no more, and a pie with more categories than that folds the rest into one
  * last slice (`pieSlices`). Two orders, one stepped for light slides and one for dark, because a
- * colour that reads on white is not the one that reads on navy.
+ * color that reads on white is not the one that reads on navy.
  */
 
 export const CHART_KINDS = ["column", "bar", "line", "area", "pie"] as const;
 
 export type ChartKind = (typeof CHART_KINDS)[number];
 
-/** As many series as there are colours to tell them apart. */
+/** As many series as there are colors to tell them apart. */
 export const SERIES_MAX = 8;
 /** As many categories as a slide can still label. */
 export const CATEGORIES_MAX = 40;
@@ -38,21 +38,21 @@ export interface SlideChart {
     readonly kind: ChartKind;
     readonly categories: readonly string[];
     readonly series: readonly ChartSeries[];
-    /** The key naming what each colour is. */
+    /** The key naming what each color is. */
     readonly legend: boolean;
     /** Each value written beside its mark. */
     readonly labels: boolean;
 }
 
-/** The series colours, in the order series take them, for light slides and
+/** The series colors, in the order series take them, for light slides and
  *  for dark ones. Checked for colour-blind separation as a set. */
 export const SERIES_COLORS = {
     light: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"],
     dark: ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"]
 } as const;
 
-/** Whether a colour is dark, by its relative luminance - what decides the
- *  series colours and the colour of words on a fill. */
+/** Whether a color is dark, by its relative luminance - what decides the
+ *  series colors and the color of words on a fill. */
 export function isDark(hex: string): boolean {
     const match = /^#([0-9a-f]{3}|[0-9a-f]{6})/i.exec(hex);
     if (!match) return false;
@@ -72,7 +72,7 @@ export function isDark(hex: string): boolean {
     return luminance < 0.4;
 }
 
-/** The colour of series number `index` on a slide of `background`. */
+/** The color of series number `index` on a slide of `background`. */
 export function seriesColor(index: number, background: string): string {
     const set = isDark(background) ? SERIES_COLORS.dark : SERIES_COLORS.light;
     return set[index % set.length]!;
@@ -150,7 +150,7 @@ export function showsLegend(chart: SlideChart): boolean {
 }
 
 /**
- * A pie's slices, named and valued: one per category while there are colours
+ * A pie's slices, named and valued: one per category while there are colors
  * enough, and past that the first `SERIES_MAX - 1` with everything after them
  * summed into one more, called `other`. Negative values count as nothing.
  */
@@ -269,7 +269,7 @@ export interface ChartLayout {
     readonly slices: readonly SliceMark[];
     readonly valueLabels: readonly ChartText[];
     readonly legend: readonly LegendItem[];
-    /** The size of a legend's colour swatch. */
+    /** The size of a legend's color swatch. */
     readonly swatch: number;
 }
 
@@ -280,7 +280,8 @@ function widthOf(text: string, font: number): number {
 }
 
 /** A value as an axis or a label writes it: no more decimals than it has, up
- *  to two. */
+ *  to two. Part of the deck, not of the reader's screen, so it is not the
+ *  reader's region that decides; a caller with the deck's locale passes it. */
 export function formatValue(value: number, locale?: string): string {
     return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 }

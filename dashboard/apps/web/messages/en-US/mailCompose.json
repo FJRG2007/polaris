@@ -40,6 +40,7 @@
         "attach": "Attach a file",
         "signature": "Insert your signature",
         "attachTitle": "Attach to this message",
+        "openAttachment": "Open {name}",
         "template": "Insert a template",
         "loadingTemplates": "Loading templates",
         "noTemplates": "No templates for this mailbox yet",
@@ -52,6 +53,36 @@
         "scheduleIt": "Schedule it",
         "sending": "Sending",
         "sendNow": "Send now",
-        "closePill": "Close"
+        "closePill": "Close",
+        "fillInFirst": "{count, plural, one {1 field is still to fill.} other {# fields are still to fill.}} Fill it in, or send again to send it as it is.",
+        "answerKind": {
+            "answerAs": "Change how this answers",
+            "reply": "Reply",
+            "replyAll": "Reply all",
+            "forward": "Forward"
+        },
+        "keptOffline": "Saved on this device. Sends when Polaris is back.",
+        "draftKeptOffline": "Draft saved on this device. Goes to Drafts when Polaris is back.",
+        "draftNotKept": "Polaris could not be reached and this device could not keep the draft.",
+        "dropToAttach": "Drop files to attach"
+    },
+    "offline": {
+        "title": "Kept on this device",
+        "noSubject": "(no subject)",
+        "to": "to {name}",
+        "toMany": "to {name} and {count, plural, one {# more} other {# more}}",
+        "waiting": "Sends when Polaris is back",
+        "notSent": "Not sent",
+        "retry": "Try again",
+        "discard": "Discard",
+        "discardTitle": "Discard this message?",
+        "discardQuestion": "Discard \"{subject}\"? It was never sent.",
+        "discardBody": "It is only on this device, so it cannot be brought back.",
+        "draftWaiting": "Draft, saved when Polaris is back",
+        "draftNotSaved": "Draft not saved",
+        "open": "Open",
+        "discardDraftTitle": "Discard this draft?",
+        "discardDraftQuestion": "Discard the draft \"{subject}\"?",
+        "discardDraftBody": "It never reached Drafts and is only on this device, so it cannot be brought back."
     }
 }

@@ -106,7 +106,7 @@ describe("fitting every service in the frame", () => {
         });
     });
 
-    it("zooms out until a wide project fits, and centres it", () => {
+    it("zooms out until a wide project fits, and centers it", () => {
         const bounds = { x: 400, y: 0, w: 1600, h: 400 };
         const view = geometry.fitView(bounds, { width: 864, height: 600 });
         expect(view.zoom).toBeCloseTo(0.5);

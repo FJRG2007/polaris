@@ -12,12 +12,20 @@
  * are about access or about somebody's settings:
  *
  * - only conversations this reader is actually in;
- * - never a muted one, muted being worked out rather than read, since a mute
- *   with an end that has passed is not a mute;
+ * - in a muted one - the conversation, or Chat as a whole - only a message
+ *   that names them or replies to them, unless the mute holds mentions too
+ *   (`core.chatMuteHolds`), muted being worked out rather than read, since a
+ *   mute with an end that has passed is not a mute;
  * - never one they set to nothing, and in one they set to mentions only the
  *   messages that name them or the room - the standing preference beside the
  *   mute, which is the whole of what a toast, a sound and a desktop notice
  *   obey;
+ * - never a conversation the reader has open and in front of them, in any
+ *   window of any device - the browser showing it silences the desktop app
+ *   behind it, and the other way round. Asked of the presence registry
+ *   (`notifications/presence`), which only holds tabs that are visible and
+ *   focused; the windows cannot ask each other, since the app and a browser
+ *   share no storage;
  * - never somebody they have blocked, which is the same rule as the mute and a
  *   stronger one: a mute silences a room, and this silences a person in every
  *   room at once;
@@ -26,7 +34,9 @@
  *   a GIF, a voice message), with a preview of the first attachment beside it.
  */
 
+import { AUTHOR_SELECT, authorNameOf } from "./author-name";
 import { prisma } from "@polaris/db";
+import { redactAlert } from "./chat-lock";
 import * as core from "@polaris/core";
 import { blockedBy } from "@/lib/blocks";
 import { ageClearedWhere } from "./age-gate";
@@ -34,7 +44,10 @@ import { isVoiceFileName } from "./voice-name";
 import { plainExcerpt } from "@/components/rich-text/excerpt";
 import { reachableChannelIds, type ChatActor } from "./access";
 import { isInlineImage, isPlayableMedia } from "./attachments";
-import { mentionsReader, notifyLevels, readerTeams } from "./notify";
+import { mentionsReader, muteStates, notifyLevels, readerTeams, repliesToReader } from "./notify";
+import * as history from "./history-visibility";
+import { showsConversation } from "./message-alert";
+import { isViewingWhere } from "@/lib/notifications/presence";
 
 /** How much of a message the toast carries. A line, like every other
  *  notification anywhere. */
@@ -83,12 +96,21 @@ export interface MessageToast {
     /** Whether it is a channel rather than a direct message, which decides
      *  whether the line reads "Ana" or "Ana in #general". */
     readonly inChannel: boolean;
+    /** Whether it is a one-to-one direct message, so the conversation is the
+     *  person rather than a channel or a group. */
+    readonly direct: boolean;
     readonly authorId: string | null;
     readonly authorName: string;
     /** The words, or what was sent when there are none - never empty. */
     readonly excerpt: string;
     readonly media: MessageToastMedia | null;
     readonly at: string;
+    /** Behind the reader's chat lock: every field above that would say what
+     *  was sent, or by whom, is empty - see `redactAlert`. */
+    readonly locked?: boolean;
+    /** A sealed message (docs/chat-e2ee-mls.md): the server holds no words for
+     *  it, so `excerpt` is what was sent in general until the device opens it. */
+    readonly sealed?: boolean;
 }
 
 /** The fields of an attachment a toast is described from. */
@@ -98,6 +120,7 @@ interface ToastFile {
     readonly contentType: string;
     readonly posterPath: string | null;
     readonly spoiler: boolean;
+    readonly viewOnce?: boolean;
 }
 
 function isVideo(contentType: string): boolean {
@@ -189,7 +212,8 @@ export function conversationName(
 /** The picture to show for these files, when the first one has one to show. */
 export function previewOf(files: readonly ToastFile[]): MessageToastMedia | null {
     const [first] = files;
-    if (!first || first.spoiler) return null;
+    // Neither a covered file nor one to be seen once on a phone is shown here.
+    if (!first || first.spoiler || first.viewOnce) return null;
     const src = `/api/chat/attachments/${first.id}`;
     if (isInlineImage(first.contentType)) return { kind: "image", src };
     if (isVideo(first.contentType) && first.posterPath)
@@ -206,28 +230,59 @@ export function previewOf(files: readonly ToastFile[]): MessageToastMedia | null
  */
 export async function messageToasts(
     actor: ChatActor,
-    channelIds: readonly string[]
+    channelIds: readonly string[],
+    options: {
+        /** Keep a conversation the reader is viewing. For looking up what a
+         *  notice already on screen announced, not for announcing anything. */
+        readonly includeViewed?: boolean;
+    } = {}
 ): Promise<MessageToast[]> {
     const reachable = await reachableChannelIds(actor);
+    const now = Date.now();
     const asked = [...new Set(channelIds)]
         .filter((id) => reachable.has(id))
+        // Open in front of the reader somewhere: the line is on a screen they
+        // are looking at, so no window chimes or raises a notice for it. Read
+        // from memory, a handful of entries per account, before any query.
+        .filter(
+            (id) =>
+                options.includeViewed === true ||
+                !isViewingWhere(actor.id, (path) => showsConversation(path, id), now)
+        )
         .slice(0, MOST_CHANNELS);
     if (asked.length === 0) return [];
 
-    const memberships = await prisma.chatChannelMember.findMany({
-        where: { userId: actor.id, channelId: { in: asked } },
-        select: { channelId: true, muted: true, mutedUntil: true }
-    });
-    const quiet = new Set(
-        memberships.filter((row) => core.muteInForce(row)).map((row) => row.channelId)
+    const [memberships, levels, mutes] = await Promise.all([
+        prisma.chatChannelMember.findMany({
+            where: { userId: actor.id, channelId: { in: asked } },
+            select: { channelId: true, locked: true, lastReadAt: true }
+        }),
+        notifyLevels(actor.id, asked),
+        muteStates(asked, [actor.id])
+    ]);
+    // How far the reader has read in each. Sending a message wakes every other
+    // tab and the desktop app with a "posted" frame for that conversation, and
+    // the newest message in it that is not the reader's own is then the one
+    // they were answering - read already, and announced with a chime as if it
+    // had just arrived. Nothing at or before the read mark is news.
+    const readUpTo = new Map(
+        memberships.flatMap((row) => (row.lastReadAt ? [[row.channelId, row.lastReadAt.getTime()]] : []))
     );
+    const locked = new Set(memberships.filter((row) => row.locked).map((row) => row.channelId));
 
     // What each of them is allowed to interrupt with. A conversation set to
-    // nothing is dropped here; one set to mentions keeps its place and has its
-    // messages sifted below, because the newest message in it is usually not the
-    // one that names anybody.
-    const levels = await notifyLevels(actor.id, asked);
-    const wanted = asked.filter((id) => !quiet.has(id) && levels.get(id) !== "none");
+    // nothing is dropped here, and so is one whose mute holds even a mention;
+    // one set to mentions, or muted - by itself or with Chat as a whole - keeps
+    // its place and has its messages sifted below, because the newest message
+    // in it is usually not the one that names anybody.
+    const mentionsOnly = new Set<string>();
+    const wanted: string[] = [];
+    for (const id of asked) {
+        const state = mutes(id, actor.id);
+        if (levels.get(id) === "none" || core.chatMuteHolds(state, true)) continue;
+        wanted.push(id);
+        if (levels.get(id) === "mentions" || core.chatMuteHolds(state, false)) mentionsOnly.add(id);
+    }
     if (wanted.length === 0) return [];
 
     const since = new Date(Date.now() - RECENT_MS);
@@ -236,8 +291,8 @@ export async function messageToasts(
     // in it, and then that room's traffic pushes everybody else's mention out of
     // the window and the mention is never announced at all - Chat writes no
     // record for one, so it is lost rather than waiting in the bell.
-    const sifted = wanted.filter((id) => levels.get(id) === "mentions");
-    const plain = wanted.filter((id) => levels.get(id) !== "mentions");
+    const sifted = wanted.filter((id) => mentionsOnly.has(id));
+    const plain = wanted.filter((id) => !mentionsOnly.has(id));
     const [teams, windows] = await Promise.all([
         // Only where something is being sifted: everywhere else a `@team` is
         // just another message, which is already being announced.
@@ -250,6 +305,14 @@ export async function messageToasts(
     // Newest first within each window, which is all the loop below reads, and no
     // conversation is in two of them.
     const rows = windows.flat();
+    // A reply to something the reader wrote names them as much as their name
+    // does. Only asked where something is being sifted, in one read.
+    const replied = await repliesToReader(
+        actor.id,
+        rows.map((row) =>
+            mentionsOnly.has(row.channelId) && !row.forwarded ? row.replyToId : null
+        )
+    );
 
     // The author is not a relation - a message outlives the account that wrote
     // it - so the names are a second, small lookup.
@@ -274,13 +337,20 @@ export async function messageToasts(
     const toasts: MessageToast[] = [];
     for (const row of rows) {
         if (seen.has(row.channelId)) continue;
+        // Newest first, so everything after this one in the conversation was
+        // read as well.
+        if (row.createdAt.getTime() <= (readUpTo.get(row.channelId) ?? -Infinity)) {
+            seen.add(row.channelId);
+            continue;
+        }
         // Not `seen` on the way past: the next message down in the same
         // conversation may be the one that named them, and a channel followed
         // for mentions is announced by the mention rather than by whatever was
         // said after it.
         if (
-            levels.get(row.channelId) === "mentions" &&
-            !mentionsReader(row.body, actor.id, teams)
+            mentionsOnly.has(row.channelId) &&
+            !mentionsReader(row.body, actor.id, teams) &&
+            !(row.replyToId && !row.forwarded && replied.has(row.replyToId))
         ) {
             continue;
         }
@@ -290,17 +360,20 @@ export async function messageToasts(
         }
         seen.add(row.channelId);
 
-        toasts.push({
+        const toast: MessageToast = {
             channelId: row.channelId,
             messageId: row.id,
             conversation: conversationName(row.channel, actor.id),
             inChannel: row.channel.spaceId !== null,
+            direct: row.channel.kind === "dm",
             authorId: row.authorId,
-            authorName: (row.authorId && names.get(row.authorId)) || "Somebody",
+            authorName: authorNameOf(row, names) || "Somebody",
             excerpt: plainExcerpt(row.body, EXCERPT) || describeFiles(row.attachments),
             media: previewOf(row.attachments),
-            at: row.createdAt.toISOString()
-        });
+            at: row.createdAt.toISOString(),
+            ...(row.e2eeEpoch != null ? { sealed: true } : {})
+        };
+        toasts.push(locked.has(row.channelId) ? redactAlert(toast) : toast);
     }
     return toasts;
 }
@@ -313,14 +386,16 @@ export async function messageToasts(
  * is already showing it, and the other tabs of the same person do not need
  * telling.
  */
-function recentIn(userId: string, channelIds: readonly string[], since: Date, take: number) {
+async function recentIn(userId: string, channelIds: readonly string[], since: Date, take: number) {
+    const floors = await history.historyFloors(userId, channelIds);
     return prisma.chatMessage.findMany({
         where: {
             channelId: { in: [...channelIds] },
             deletedAt: null,
             createdAt: { gte: since },
             authorId: { not: userId },
-            ...ageClearedWhere(userId)
+            ...ageClearedWhere(userId),
+            AND: [history.readableWhere(floors, userId)]
         },
         orderBy: { createdAt: "desc" },
         take,
@@ -328,17 +403,28 @@ function recentIn(userId: string, channelIds: readonly string[], since: Date, ta
             id: true,
             channelId: true,
             body: true,
+            e2eeEpoch: true,
             createdAt: true,
-            authorId: true,
+            ...AUTHOR_SELECT,
+            replyToId: true,
+            forwarded: true,
             // In the order they were sent, which is the order the message draws
             // them - the first is the one a toast shows.
             attachments: {
                 orderBy: { createdAt: "asc" },
-                select: { id: true, name: true, contentType: true, posterPath: true, spoiler: true }
+                select: {
+                    id: true,
+                    name: true,
+                    contentType: true,
+                    posterPath: true,
+                    spoiler: true,
+                    viewOnce: true
+                }
             },
             channel: {
                 select: {
                     name: true,
+                    kind: true,
                     spaceId: true,
                     members: { select: { userId: true, user: { select: { name: true } } } }
                 }

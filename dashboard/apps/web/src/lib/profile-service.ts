@@ -33,6 +33,7 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { mutualsBetween } from "@/lib/mutuals";
+import { recentActivityFor, type RecentActivityView } from "@/lib/presence-activity/recent";
 import { areFriends } from "@/lib/friends-service";
 import { blockedBy, blockersOf } from "@/lib/blocks";
 import { getSetting, setSetting } from "@/lib/setting-store";
@@ -40,13 +41,14 @@ import { getProfileStyle } from "@/lib/profile-style-service";
 import { followCounts, followsPerson } from "@/lib/people-follow";
 import {
     allowedBy,
-    defaultFollowerAudience,
+    privacyDefaults,
+    privacyLocks,
     maySee,
     type PrivacyViewer
 } from "@/lib/privacy-service";
 
 /** Whether a profile may be read by somebody with no session. */
-const PUBLIC_KEY = "profiles.public";
+export const PUBLIC_KEY = "profiles.public";
 
 /**
  * Whether this Polaris shows profiles to people who are not signed in.
@@ -121,7 +123,7 @@ export interface PublicProfile {
      * store above it to ask, and a signed-out reader is exactly who a public
      * profile is for.
      *
-     * Not a privacy decision: it is five choices out of a catalogue Polaris
+     * Not a privacy decision: it is five choices out of a catalog Polaris
      * shipped, and a decoration nobody can see is a setting with no effect.
      */
     readonly style: core.ProfileStyle;
@@ -171,9 +173,27 @@ export interface PublicProfile {
      * list - that is the follower setting's business.
      */
     readonly mutual: {
-        readonly friends: { people: { id: string; name: string; username: string }[]; total: number };
+        readonly friends: {
+            people: { id: string; name: string; username: string }[];
+            total: number;
+        };
         readonly spaces: { spaces: { id: string; name: string; color: string }[]; total: number };
     } | null;
+    /**
+     * True when this reader is outside the profile audience and is being shown
+     * only the name and the photo. Everything else above is empty.
+     */
+    readonly restricted: boolean;
+    /**
+     * What they did lately, as their activity setting lets this reader see it -
+     * the same answer the larger profile in chat draws (`recentActivityFor`).
+     * Empty for a reader with no account, outside the profile audience, and
+     * for anybody who shares nothing.
+     */
+    readonly recent: RecentActivityView[];
+    /** When the two of them became friends (ISO), or empty when they are not -
+     *  and always on your own page and for a reader with no account. */
+    readonly friendsSince: string;
 }
 
 /** A stored JSON list of strings, out of its own column. Anything unparseable
@@ -182,7 +202,9 @@ function storedList(raw: string | null): string[] {
     if (!raw) return [];
     try {
         const parsed: unknown = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : [];
+        return Array.isArray(parsed)
+            ? parsed.filter((entry): entry is string => typeof entry === "string")
+            : [];
     } catch {
         return [];
     }
@@ -197,7 +219,10 @@ function storedList(raw: string | null): string[] {
  * second, so it stands in - which is what keeps a name typed a year ago on the
  * page it was typed for.
  */
-export function typedCompanies(row: { profileCompanies: string | null; company: string | null }): string[] {
+export function typedCompanies(row: {
+    profileCompanies: string | null;
+    company: string | null;
+}): string[] {
     const list = storedList(row.profileCompanies);
     if (list.length > 0) return list;
     const single = (row.company ?? "").trim();
@@ -206,7 +231,10 @@ export function typedCompanies(row: { profileCompanies: string | null; company: 
 
 /** Store the marks, keeping only ids the account is actually on a roster for -
  *  the list arrives from a browser like any other. */
-export async function setProfileOrganizations(userId: string, ids: readonly string[]): Promise<void> {
+export async function setProfileOrganizations(
+    userId: string,
+    ids: readonly string[]
+): Promise<void> {
     const mine = await organizationsOf(userId);
     const kept = mine.filter((org) => ids.includes(org.id)).map((org) => org.id);
     await prisma.user.update({
@@ -295,14 +323,24 @@ export interface OrgProfile {
     readonly manageable: boolean;
 }
 
-export async function orgProfile(slug: string, viewer: PrivacyViewer | null): Promise<OrgProfile | null> {
+export async function orgProfile(
+    slug: string,
+    viewer: PrivacyViewer | null
+): Promise<OrgProfile | null> {
     const handle = slug.trim().toLowerCase();
     if (!handle) return null;
     if (!viewer && !(await profilesArePublic())) return null;
 
     const org = await prisma.organization.findUnique({
         where: { slug: handle },
-        select: { id: true, slug: true, name: true, description: true, createdAt: true, ownerId: true }
+        select: {
+            id: true,
+            slug: true,
+            name: true,
+            description: true,
+            createdAt: true,
+            ownerId: true
+        }
     });
     if (!org) return null;
 
@@ -391,6 +429,7 @@ export async function publicProfile(
             username: true,
             firstName: true,
             lastName: true,
+            secondLastName: true,
             email: true,
             company: true,
             profileCompanies: true,
@@ -417,6 +456,7 @@ export async function publicProfile(
 
     const allowed = await visible(user.id, viewer, [
         "discoverable",
+        "profile",
         "avatar",
         "fullName",
         "email",
@@ -434,7 +474,7 @@ export async function publicProfile(
 }
 
 type Fields = Record<
-    "discoverable" | "avatar" | "fullName" | "email" | "companies" | "followers",
+    "discoverable" | "profile" | "avatar" | "fullName" | "email" | "companies" | "followers",
     boolean
 >;
 
@@ -453,7 +493,10 @@ async function visible(
 ): Promise<Fields> {
     if (viewer) {
         const answers = await Promise.all(
-            fields.map(async (field) => [field, (await allowedBy(viewer, field, [userId])).has(userId)] as const)
+            fields.map(
+                async (field) =>
+                    [field, (await allowedBy(viewer, field, [userId])).has(userId)] as const
+            )
         );
         return Object.fromEntries(answers) as Fields;
     }
@@ -461,6 +504,7 @@ async function visible(
         where: { userId },
         select: {
             discoverable: true,
+            profile: true,
             avatar: true,
             fullName: true,
             email: true,
@@ -468,21 +512,21 @@ async function visible(
             followers: true
         }
     });
-    // `storedAudience` is the one way to read one off a row: a column holds a
-    // string written years ago, a row may not exist at all, and neither may be
-    // allowed to resolve to something more open than the field's own default.
+    // `resolvedAudience` is the one way to read one off a row: a column holds a
+    // string written years ago, or null for "never chosen", which is the
+    // operator's default for the field.
+    const [defaults, locks] = await Promise.all([privacyDefaults(), privacyLocks()]);
     const open = (field: keyof Fields) =>
-        core.storedAudience(field, row?.[field]) === "everyone";
-    // The follower lists are the one field whose unset answer is the operator's
-    // rather than the schema's, so it is filled in before it is read.
-    const followers = row?.followers ?? (await defaultFollowerAudience());
+        core.resolvedAudience(field, row?.[field], defaults.get(field), locks.has(field)) ===
+        "everyone";
     return {
         discoverable: open("discoverable"),
+        profile: open("profile"),
         avatar: open("avatar"),
         fullName: open("fullName"),
         email: open("email"),
         companies: open("companies"),
-        followers: core.storedAudience("followers", followers) === "everyone"
+        followers: open("followers")
     };
 }
 
@@ -496,6 +540,7 @@ async function draw(
         username: string | null;
         firstName: string | null;
         lastName: string | null;
+        secondLastName: string | null;
         email: string;
         company: string | null;
         profileCompanies: string | null;
@@ -510,6 +555,10 @@ async function draw(
     viewer: PrivacyViewer | null,
     own: boolean
 ): Promise<PublicProfile> {
+    // Outside the profile audience: the card a name needs and nothing else.
+    // Your own page is always the whole page.
+    if (!own && !allowed.profile) return restrictedProfile(user, allowed, viewer);
+
     const marked = storedList(user.profileOrgIds);
     const organizations =
         allowed.companies && marked.length > 0
@@ -526,21 +575,30 @@ async function draw(
               })
             : [];
 
-    const full = [user.firstName ?? "", user.lastName ?? ""].join(" ").trim();
-    const [counts, standing, mutual, style] = await Promise.all([
+    const full = core.composePersonName(user.firstName, user.lastName, user.secondLastName);
+    const [counts, standing, mutual, style, recent, since] = await Promise.all([
         followCounts(user.id),
         standingOf(user.id, viewer, own),
         // Nothing to have in common with yourself, and a reader with no account
         // shares nothing with anybody.
         viewer && !own ? mutualsBetween(viewer.id, user.id) : Promise.resolve(null),
-        getProfileStyle(user.id)
+        getProfileStyle(user.id),
+        // The activity audience is applied inside; a reader with no account is
+        // in nobody's, so it is not asked at all.
+        viewer
+            ? recentActivityFor(viewer, user.id).catch((caught: unknown) => {
+                  console.error("polaris: could not read what somebody did lately:", caught);
+                  return [];
+              })
+            : Promise.resolve([]),
+        viewer && !own ? friendsSince(viewer.id, user.id) : Promise.resolve(null)
     ]);
     return {
         id: user.id,
         name: user.name,
         username: user.username ?? "",
         fullName: allowed.fullName ? full : "",
-        description: user.description,
+        description: user.description.trim(),
         showsAvatar: allowed.avatar,
         style,
         organizations,
@@ -552,7 +610,66 @@ async function draw(
         links: profileLinks(user.links),
         follows: { ...counts, showsNames: allowed.followers },
         standing,
-        mutual
+        mutual,
+        restricted: false,
+        recent,
+        friendsSince: since?.toISOString() ?? ""
+    };
+}
+
+/** When two people became friends, or null when they are not. Accepted is when
+ *  they became friends; a row from before that was recorded has only the
+ *  request's own date - the same answer the chat profile gives. */
+async function friendsSince(viewerId: string, personId: string): Promise<Date | null> {
+    const row = await prisma.friendship.findFirst({
+        where: {
+            status: "accepted",
+            OR: [
+                { requesterId: viewerId, addresseeId: personId },
+                { requesterId: personId, addresseeId: viewerId }
+            ]
+        },
+        select: { createdAt: true, respondedAt: true }
+    });
+    return row ? (row.respondedAt ?? row.createdAt) : null;
+}
+
+/**
+ * The profile somebody outside its audience is shown.
+ *
+ * The name, the handle and the photo as the photo setting allows - what every
+ * list already draws beside a message, so withholding them would hide nothing -
+ * and what this reader may do about them, since a friend request is how somebody
+ * gets into a "friends" audience at all. Nothing they wrote, nothing they link
+ * to, no banner, no counts, no date and nothing in common: the same card the
+ * messengers with this setting draw for a private profile.
+ */
+async function restrictedProfile(
+    user: { id: string; name: string; username: string | null },
+    allowed: Fields,
+    viewer: PrivacyViewer | null
+): Promise<PublicProfile> {
+    return {
+        id: user.id,
+        name: user.name,
+        username: user.username ?? "",
+        fullName: "",
+        description: "",
+        showsAvatar: allowed.avatar,
+        style: core.NO_PROFILE_STYLE,
+        organizations: [],
+        companies: [],
+        email: "",
+        joinedAt: "",
+        headline: "",
+        pronouns: "",
+        links: [],
+        follows: { followers: 0, following: 0, showsNames: false },
+        standing: await standingOf(user.id, viewer, false),
+        mutual: null,
+        restricted: true,
+        recent: [],
+        friendsSince: ""
     };
 }
 

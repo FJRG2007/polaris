@@ -52,6 +52,7 @@ import {
     Switch,
     allChosen,
     cn,
+    isDirty,
     useRangeSelection
 } from "@polaris/ui";
 import * as side from "../../lib/minecraft/sidebar";
@@ -176,7 +177,7 @@ export function MinecraftSidebar({
     const invalid = side.hasSidebarProblems(draft, known);
     // Only a change is worth a save: the same panel saved again is a round trip
     // that changes nothing on anybody's screen.
-    const dirty = state !== null && JSON.stringify(draft) !== JSON.stringify(state.sidebar);
+    const dirty = state !== null && isDirty(state.sidebar, draft);
     const inserts = useMemo(() => insertsFor(t, "java", "server"), [t]);
     /** Changing the panel waits for the server's answer, as the form did when
      *  it was only drawn after it. */
@@ -241,7 +242,7 @@ export function MinecraftSidebar({
 
     const refused = state.sidebarRefusal;
     return (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-4">
                 <Card>
                     <CardBody className="flex flex-col gap-4">
@@ -257,6 +258,9 @@ export function MinecraftSidebar({
                         />
                         {refused && (
                             <p className="text-xs text-muted-foreground">{schemaText(refused)}.</p>
+                        )}
+                        {!refused && state.sidebarNumbers && (
+                            <p className="text-xs text-muted-foreground">{t("sidebar.numbersShown")}</p>
                         )}
 
                         <div className="flex flex-col gap-1.5">
@@ -393,7 +397,7 @@ export function MinecraftSidebar({
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent
                                         align="start"
-                                        className="max-h-80 overflow-y-auto"
+                                        className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto"
                                     >
                                         {SIDEBAR_BLOCKS.map((block) => (
                                             <DropdownMenuItem
@@ -449,7 +453,7 @@ export function MinecraftSidebar({
                                 ? t("sidebar.callVarsLinked")
                                 : t("sidebar.callVarsUnlinked")}{" "}
                             <a
-                                href={`/apps/installed/${installedAppId}/chat`}
+                                href={`/game-servers/${installedAppId}/chat`}
                                 className="font-medium text-foreground underline-offset-2 hover:underline"
                             >
                                 {state.callLinked
@@ -510,7 +514,7 @@ export function MinecraftSidebar({
 
             {/* The preview kept in view, and what can be written in the room
                 under it that the longer form beside it leaves. */}
-            <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--header-height)+1rem)] lg:max-h-[calc(100dvh-var(--header-height)-2rem)] lg:self-start">
+            <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-var(--header-height)-2rem)] lg:self-start">
                 <SidebarPreview sidebar={draft} />
                 <VariablesHelp edition="java" scope="server" className="lg:min-h-0" />
             </div>
@@ -551,6 +555,15 @@ function RotatingDialog({
     );
     const selection = useRangeSelection(everyId, rotating.ids, setIds);
     const editing = rotating.at !== null;
+    // The pair as it was opened: chosen again in the same order, for as long,
+    // is nothing to save.
+    const [opened] = useState(rotating);
+    const unchanged =
+        editing &&
+        !isDirty(
+            { ids: opened.ids, every: opened.every },
+            { ids: rotating.ids, every: rotating.every }
+        );
     const chosen = rotating.ids.flatMap(
         (id) => SIDEBAR_BLOCKS.find((block) => block.id === id) ?? []
     );
@@ -588,7 +601,7 @@ function RotatingDialog({
                     </span>
                 </div>
                 <ul
-                    className="grid max-h-72 select-none gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2"
+                    className="grid grid-cols-1 max-h-72 select-none gap-1.5 overflow-y-auto pe-1 sm:grid-cols-2"
                     onKeyDown={selection.onKeyDown}
                     aria-label={t("sidebar.leaderboards")}
                 >
@@ -651,7 +664,8 @@ function RotatingDialog({
                         {t("sidebar.cancel")}
                     </Button>
                     <Button
-                        disabled={chosen.length < 2 || (!editing && !room)}
+                        disabled={chosen.length < 2 || (!editing && !room) || unchanged}
+                        title={unchanged ? t("settings.nothingToSave") : undefined}
                         onClick={() => onDone(chosen)}
                     >
                         {editing ? t("sidebar.save") : t("sidebar.add")}

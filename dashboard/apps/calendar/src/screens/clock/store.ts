@@ -5,8 +5,9 @@
  * The Time screen, the indicator beside the bell and the search all change the
  * same rows. Whichever of them changes something says so - in this tab with a
  * window event, in this browser's other tabs over a broadcast channel - and the
- * rest read again. Another device's change is picked up when this one is looked
- * at again (focus), and on a slow poll while something is counting.
+ * rest read again. Any other client's change - a Stream Deck key, Companion, an
+ * assistant, another device - arrives over a stream from the server, and focus
+ * reads again too, for whatever a dropped stream missed.
  *
  * Each module that imports this may be its own copy in the app's bundle (one
  * browser entry per client component), so nothing here is shared through
@@ -17,6 +18,7 @@
 import { hostUi } from "@polaris/app-host/client";
 import { CLOCK_CHANNEL, CLOCK_CHANGED_EVENT, CLOCK_SNAPSHOT_KEY } from "@polaris/core";
 import type { ClockSnapshot } from "../../lib/clock/model";
+import { holdWakeStream } from "../live-stream";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Raised on the window when this tab changed something, or heard another did. */
@@ -66,6 +68,20 @@ export function announceChange(): void {
     hostUi.snapshotCache.dropSnapshots(KEY);
     window.dispatchEvent(new CustomEvent(CLOCK_CHANGED));
     broadcast()?.postMessage("changed");
+}
+
+/** Where the server says this account's clock changed - a deck key, Companion,
+ *  an assistant, another device. */
+export const CLOCK_STREAM_PATH = "/api/calendar/time/stream";
+
+/**
+ * Hold the tab's one stream of "your clock changed" open while anything here
+ * shows the clock and the tab is in view. A frame - and every reconnect, which
+ * may have missed one - raises the same window event a change in this tab
+ * does, so every screen reads again. Answers the release.
+ */
+export function holdClockStream(): () => void {
+    return holdWakeStream(CLOCK_STREAM_PATH, CLOCK_CHANGED);
 }
 
 export interface ClockRead {
@@ -154,6 +170,7 @@ export function useClock(): ClockRead {
             load();
         };
         window.addEventListener(CLOCK_CHANGED, onChange);
+        const release = holdClockStream();
         broadcast()?.addEventListener("message", onMessage);
         document.addEventListener("visibilitychange", onVisible);
         window.addEventListener("focus", onVisible);
@@ -162,6 +179,7 @@ export function useClock(): ClockRead {
             broadcast()?.removeEventListener("message", onMessage);
             document.removeEventListener("visibilitychange", onVisible);
             window.removeEventListener("focus", onVisible);
+            release();
             inFlight.current?.abort();
         };
     }, [load]);
@@ -210,5 +228,13 @@ export function useServerNow(skew: number, everyMs: number, active = true): numb
         const timer = window.setInterval(() => setNow(Date.now() + skew), everyMs);
         return () => window.clearInterval(timer);
     }, [skew, everyMs, active]);
+    // A clock that stood still while nothing counted is behind by however long
+    // it stood. The first frame after something starts counting reads the time
+    // itself rather than paint that old reading - which drew a just-started
+    // timer with minutes too many left until the effect above caught up.
+    if (active) {
+        const fresh = Date.now() + skew;
+        if (fresh - now > everyMs) return fresh;
+    }
     return now;
 }

@@ -26,7 +26,7 @@ afterEach(cleanup);
 const APPS: PolarisApp[] = [
     { id: "drive", label: "Drive", icon: HardDrive, href: "/drive" },
     { id: "chat", label: "Chat", icon: MessageCircle, href: "/chat" },
-    { id: "games", label: "Game servers", icon: Gamepad2, href: "/apps/games" },
+    { id: "games", label: "Game servers", icon: Gamepad2, href: "/game-servers" },
     { id: "mail", label: "Mail", icon: Mail, href: "/mail", locked: true }
 ];
 
@@ -38,6 +38,7 @@ function store(overrides: Partial<FavoriteApps> = {}): FavoriteApps {
         order: [],
         arrangeApps: vi.fn(),
         resetOrder: vi.fn(),
+        replacePrefs: vi.fn(),
         launcherOpen: false,
         setLauncherOpen: () => undefined,
         openLauncher: () => undefined,
@@ -93,12 +94,12 @@ describe("the arrange apps dialog", () => {
         expect(arrangeApps).not.toHaveBeenCalled();
     });
 
-    it("offers moving and nothing else - no star on any row", () => {
+    it("offers, on each row, what a right click offers elsewhere", () => {
         renderDialog({ favorites: ["chat"] });
-        expect(screen.queryByRole("button", { name: /favorites/i })).toBeNull();
         for (const row of screen.getAllByRole("listitem")) {
-            expect(within(row).getAllByRole("button")).toHaveLength(2);
+            expect(within(row).getAllByRole("button")).toHaveLength(4);
         }
+        expect(screen.getByRole("button", { name: /remove from favorites.*chat/i })).toBeTruthy();
     });
 
     it("keeps the rows in place when the menu's order changes elsewhere, until a move", () => {

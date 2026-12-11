@@ -19,10 +19,20 @@
 
 import { cameraVendor, redactSource, relaySource } from "./vendors";
 import { drawsFromBattery } from "./camera-models";
+import { streamPathOf } from "./stream-path";
 import { RELAY_LOG_TAIL, UNEXPLAINED, explainRelayFailure, relaySaid } from "./relay-failure";
 import { HomeError } from "./home-error";
+import { talkStreamName } from "./talk-audio";
+import { MATTER_VENDOR } from "./matter-code";
+import { matterBridge, relaySourceFor } from "./matter-bridge";
 import type { CameraTarget } from "./cameras";
-import { assertServer, findService, serviceUrls, type ServiceUrls } from "./side-service";
+import {
+    assertServer,
+    findService,
+    serviceUrls,
+    type ServiceUrls,
+    type SideService
+} from "./side-service";
 import { host } from "@polaris/app-host";
 
 const { installApp } = host.appsInstallService;
@@ -116,9 +126,12 @@ async function relayFetch(
     path: string,
     init: {
         method?: string;
-        timeoutMs?: number;
+        /** Null waits for the answer as long as the call lasts: a pushed stream
+         *  is answered only once the push ends. */
+        timeoutMs?: number | null;
         headers?: Record<string, string>;
-        body?: string;
+        /** A stream is sent as it is written, for as long as it stays open. */
+        body?: string | ReadableStream<Uint8Array>;
         /**
          * The watcher's own request. A live stream ends when whoever was watching
          * closes the tab, and without this it does not: the relay keeps sending,
@@ -132,7 +145,10 @@ async function relayFetch(
     const controller = new AbortController();
     // The timeout is on getting a response started, not on the body: video reads
     // for as long as somebody watches. Cleared as soon as the headers land.
-    const timer = setTimeout(() => controller.abort(), init.timeoutMs ?? 5000);
+    const timer =
+        init.timeoutMs === null
+            ? undefined
+            : setTimeout(() => controller.abort(), init.timeoutMs ?? 5000);
     if (init.signal) {
         if (init.signal.aborted) controller.abort();
         else init.signal.addEventListener("abort", () => controller.abort(), { once: true });
@@ -142,9 +158,11 @@ async function relayFetch(
             method: init.method ?? "GET",
             headers: { authorization: authHeader(endpoint), ...(init.headers ?? {}) },
             ...(init.body === undefined ? {} : { body: init.body }),
+            // Required by fetch for a body that is still being written.
+            ...(typeof init.body === "object" ? { duplex: "half" } : {}),
             signal: controller.signal,
             redirect: "manual"
-        });
+        } as RequestInit);
     } finally {
         clearTimeout(timer);
     }
@@ -172,8 +190,15 @@ export async function publishCamera(
         mainPath: mainPathOf(camera),
         subPath: subPathOf(camera)
     };
+    const matter = vendor === MATTER_VENDOR ? await matterSource(camera) : null;
     for (const quality of ["main", "sub"] as const) {
-        const source = relaySource(shape, quality, auth);
+        // A Matter camera gives one WebRTC session, so its small stream is the
+        // relay's own copy of the good one rather than a second session.
+        const source = matter
+            ? quality === "main"
+                ? matter
+                : `${RELAY_LOOPBACK_RTSP}/${streamName(camera.id, "main")}`
+            : relaySource(shape, quality, auth);
         const query = new URLSearchParams({ name: streamName(camera.id, quality), src: source });
         const response = await relayFetch(endpoint, `/api/streams?${query.toString()}`, {
             method: "PUT"
@@ -188,6 +213,17 @@ export async function publishCamera(
     // close. Pointing the warm connection at the stream again moves it over and
     // lets the old one stop.
     await warmStream(endpoint, streamName(camera.id, "main"), options.warm === true);
+}
+
+/** The relay's source for a Matter camera, through the bridge on the same
+ *  machine. Refused until the camera has been added to that bridge. */
+async function matterSource(camera: CameraTarget): Promise<string> {
+    const path = mainPathOf(camera);
+    if (!path.startsWith("/cameras/"))
+        throw new HomeError("This Matter camera has not been added yet");
+    const bridge = await matterBridge(relayServerFor(camera.reachVia));
+    if (!bridge) throw new HomeError("The Matter bridge is still starting");
+    return relaySourceFor(bridge, path);
 }
 
 /**
@@ -205,8 +241,13 @@ export async function publishCamera(
  * the battery, so those are never kept - they wake when somebody opens them, as
  * the maker's own app does. A camera that is switched off is not kept either.
  */
-export function keepsWarm(camera: { enabled: boolean; power: string; vendor: string }): boolean {
-    if (!camera.enabled) return false;
+export function keepsWarm(camera: {
+    enabled: boolean;
+    power: string;
+    vendor: string;
+    privacy?: boolean;
+}): boolean {
+    if (!camera.enabled || camera.privacy) return false;
     if (drawsFromBattery(camera.power)) return false;
     return cameraVendor(camera.vendor).battery !== true;
 }
@@ -312,6 +353,164 @@ export async function publishedStreams(endpoint: RelayEndpoint): Promise<string[
     return body ? Object.keys(body) : [];
 }
 
+/** Bytes received so far by each stream that has a connected producer and
+ *  somebody waiting on it, by stream name. */
+export type StreamTraffic = Record<string, number>;
+
+/**
+ * Restarting the relay drops every camera for the seconds it takes to come back,
+ * so it is done at most this often however many streams keep stalling.
+ */
+export const RELAY_RESTART_COOLDOWN_MS = 5 * 60_000;
+
+/** The longest a relay that keeps stalling waits between restarts. */
+export const RELAY_RESTART_COOLDOWN_MAX_MS = 60 * 60_000;
+
+/**
+ * How long after a restart the next one waits.
+ *
+ * Doubles for each restart in a row that did not free the streams it was for:
+ * a camera that stays stalled through a restart is not one a restart fixes, and
+ * every restart drops every other camera on the relay with it.
+ */
+export function relayRestartCooldownMs(fruitless: number): number {
+    const doublings = Math.max(0, Math.min(fruitless, 10));
+    return Math.min(RELAY_RESTART_COOLDOWN_MS * 2 ** doublings, RELAY_RESTART_COOLDOWN_MAX_MS);
+}
+
+/**
+ * What each stream is receiving, from the relay's `GET /api/streams` answer.
+ *
+ * A connected producer reports its byte count and one that is not connected
+ * only its address, and a stream nobody is waiting on is idle rather than
+ * stalled - so only streams with both are counted.
+ */
+export function streamTraffic(body: Record<string, unknown>): StreamTraffic {
+    const traffic: StreamTraffic = {};
+    for (const [name, stream] of Object.entries(body)) {
+        if (!stream || typeof stream !== "object") continue;
+        const { producers, consumers } = stream as { producers?: unknown; consumers?: unknown };
+        if (!Array.isArray(consumers) || consumers.length === 0) continue;
+        if (!Array.isArray(producers)) continue;
+        let received: number | null = null;
+        for (const producer of producers) {
+            const bytes = (producer as { bytes_recv?: unknown } | null)?.bytes_recv;
+            if (typeof bytes === "number" && Number.isFinite(bytes)) {
+                received = (received ?? 0) + bytes;
+            }
+        }
+        if (received !== null) traffic[name] = received;
+    }
+    return traffic;
+}
+
+/** What each stream is receiving, or null when the relay could not be asked. */
+export async function relayTraffic(endpoint: RelayEndpoint): Promise<StreamTraffic | null> {
+    const response = await relayFetch(endpoint, "/api/streams", { timeoutMs: 3000 }).catch(
+        () => null
+    );
+    if (!response?.ok) return null;
+    const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    return body && typeof body === "object" ? streamTraffic(body) : null;
+}
+
+/**
+ * The streams whose byte count did not move between two looks: connected,
+ * waited on, and receiving nothing. A stream seen only once tells nothing.
+ */
+export function stalledStreams(before: StreamTraffic | undefined, now: StreamTraffic): string[] {
+    if (!before) return [];
+    return Object.keys(now).filter((name) => before[name] === now[name]);
+}
+
+/** Whether a relay with these stalled streams is restarted now. */
+export function restartDue(
+    stalled: readonly string[],
+    lastRestartAt: number | undefined,
+    now: number,
+    fruitless = 0
+): boolean {
+    if (stalled.length === 0) return false;
+    return lastRestartAt === undefined || now - lastRestartAt >= relayRestartCooldownMs(fruitless);
+}
+
+/**
+ * Restart the relay in place.
+ *
+ * A stalled camera connection is not closed by replacing or deleting its stream
+ * - the relay only forgets the name - and a camera that caps its sessions then
+ * refuses the new one. Restarting closes every connection and reopens each
+ * camera from the relay's own file, which is the one recovery that frees them.
+ */
+export async function restartRelay(endpoint: RelayEndpoint): Promise<boolean> {
+    const response = await relayFetch(endpoint, "/api/restart", {
+        method: "POST",
+        timeoutMs: 3000
+    }).catch(() => null);
+    return response?.ok === true;
+}
+
+/**
+ * How long a stream is left alone after a frame request to it ran out of time.
+ *
+ * The relay holds a frame request open until the camera sends a keyframe and
+ * does not let go of one whose caller gave up, so asking a stalled stream again
+ * at once only adds another request it will hold.
+ */
+export const FRAME_PAUSE_MS = 20_000;
+
+/** A frame request's answer, read whole: frames are small. */
+type FrameAnswer = { ok: boolean; status: number; body: Buffer };
+
+/** The frame request out to each relay address right now, shared by every caller. */
+const framesAsked = new Map<string, Promise<FrameAnswer | null>>();
+/** Until when each stream is left alone, by relay and stream name. */
+const framesPausedUntil = new Map<string, number>();
+
+/**
+ * One frame request per stream at a time, and none for a while after one timed
+ * out. "paused" when the stream is being left alone; null when the relay did
+ * not answer, or the caller left before it did.
+ */
+async function askFrame(
+    endpoint: RelayEndpoint,
+    query: URLSearchParams,
+    timeoutMs: number,
+    signal?: AbortSignal
+): Promise<FrameAnswer | null | "paused"> {
+    const stream = `${endpoint.baseUrl}|${query.get("src") ?? ""}`;
+    if ((framesPausedUntil.get(stream) ?? 0) > Date.now()) return "paused";
+    const path = `/api/frame.jpeg?${query.toString()}`;
+    const key = `${endpoint.baseUrl}${path}`;
+    let asked = framesAsked.get(key);
+    if (!asked) {
+        // Not tied to any one caller's signal: it is shared, and one viewer
+        // leaving must not cancel it for the others.
+        asked = relayFetch(endpoint, path, { timeoutMs })
+            .then(async (response) => ({
+                ok: response.ok,
+                status: response.status,
+                body: Buffer.from(await response.arrayBuffer())
+            }))
+            .catch((error: unknown) => {
+                if (error instanceof Error && error.name === "AbortError") {
+                    framesPausedUntil.set(stream, Date.now() + FRAME_PAUSE_MS);
+                }
+                return null;
+            })
+            .finally(() => framesAsked.delete(key));
+        framesAsked.set(key, asked);
+    }
+    if (!signal) return asked;
+    if (signal.aborted) return null;
+    return Promise.race([
+        asked,
+        new Promise<null>((resolve) =>
+            signal.addEventListener("abort", () => resolve(null), { once: true })
+        )
+    ]);
+}
+
 /**
  * A still from a camera, as JPEG bytes.
  *
@@ -340,13 +539,10 @@ export async function snapshot(
     // the same frame, which is a slideshow however often it is asked for. The
     // wall still asks for a second; one camera on its own asks for less.
     if (options.cacheMs) query.set("cache", `${options.cacheMs}ms`);
-    const response = await relayFetch(endpoint, `/api/frame.jpeg?${query.toString()}`, {
-        // A camera that is asleep takes a moment to produce its first frame.
-        timeoutMs: 8000,
-        ...(options.signal ? { signal: options.signal } : {})
-    }).catch(() => null);
-    if (!response?.ok) return null;
-    return Buffer.from(await response.arrayBuffer());
+    // A camera that is asleep takes a moment to produce its first frame.
+    const answer = await askFrame(endpoint, query, 8000, options.signal);
+    if (!answer || answer === "paused" || !answer.ok) return null;
+    return answer.body;
 }
 
 /**
@@ -378,19 +574,18 @@ export async function frameOrReason(
     quality: "main" | "sub" = "sub"
 ): Promise<{ frame: Buffer } | { reason: string }> {
     const query = new URLSearchParams({ src: streamName(cameraId, quality) });
-    const response = await relayFetch(endpoint, `/api/frame.jpeg?${query.toString()}`, {
-        timeoutMs: 15_000
-    }).catch(() => null);
+    const response = await askFrame(endpoint, query, 15_000);
+    if (response === "paused") return { reason: "The camera is not sending video." };
     if (!response) return { reason: "The relay did not answer." };
     if (response.ok) {
-        const frame = Buffer.from(await response.arrayBuffer());
+        const frame = response.body;
         if (frame.length > 0) return { frame };
         // A 200 with nothing in it is what a refused camera looks like: go2rtc
         // did its job, there was no picture at the end of it, and neither the
         // status nor the stream record says why. Its log does.
         return { reason: await explained(endpoint) };
     }
-    const said = (await response.text().catch(() => "")).trim();
+    const said = response.body.toString("utf8").trim();
     const reason = said || (await streamError(endpoint, cameraId, quality));
     return {
         reason: reason
@@ -471,7 +666,7 @@ export function isHlsFile(value: string): value is HlsFile {
  * The first playlist a player fetches, which is also what opens the session.
  *
  * `mp4` asks for fragmented-MP4 segments instead of the legacy transport stream.
- * That is the flavour that carries H265 and audio, and Safari - the only reason
+ * That is the flavor that carries H265 and audio, and Safari - the only reason
  * any of this is HLS rather than a plain MP4 - plays it.
  */
 export function hlsMasterPath(cameraId: string, quality: "main" | "sub"): string {
@@ -510,22 +705,183 @@ export async function relayStream(
     });
 }
 
+/** The relay's own deployment on one server, for bringing it up to date. */
+export async function relayService(serverId: string): Promise<SideService | null> {
+    return findService(RELAY_APP, serverId);
+}
+
+/**
+ * Whether a relay can carry a voice to a camera.
+ *
+ * One from before talking was added does not let `/api/stream` through and
+ * answers it with the web server's own "404 page not found"; one that does
+ * answers a push with no stream named with "stream not found". Anything else
+ * is a relay that did not answer at all.
+ */
+export type TalkReadiness = "ready" | "outdated" | "unreachable";
+
+export async function talkReadiness(endpoint: RelayEndpoint): Promise<TalkReadiness> {
+    const response = await relayFetch(endpoint, "/api/stream", { timeoutMs: 3000 }).catch(
+        () => null
+    );
+    if (!response) return "unreachable";
+    const body = await response.text().catch(() => "");
+    if (/404 page not found/i.test(body)) return "outdated";
+    return "ready";
+}
+
+/** Where the relay re-serves its own streams to itself. Loopback, so it asks
+ *  for no password, and inside the relay, so it needs no port of anybody's. */
+const RELAY_LOOPBACK_RTSP = "rtsp://127.0.0.1:8554";
+
+/**
+ * The stream a camera's talk is pushed into, made ready to take a push.
+ *
+ * A push only lands in a stream that exists, and a stream cannot be written
+ * without a source. This one is a door nothing answers at: dialing it fails at
+ * once and is skipped, which leaves the pushed voice as the stream's only
+ * producer.
+ */
+export async function prepareTalk(endpoint: RelayEndpoint, cameraId: string): Promise<void> {
+    const query = new URLSearchParams({
+        name: talkStreamName(cameraId),
+        src: "tcp://127.0.0.1:1"
+    });
+    const response = await relayFetch(endpoint, `/api/streams?${query.toString()}`, {
+        method: "PUT"
+    });
+    if (!response.ok) throw new HomeError("The camera relay would not take a voice");
+}
+
+/**
+ * The voice itself, pushed for as long as `body` stays open.
+ *
+ * The relay answers only once the push ends, so there is no timeout on the
+ * answer; `signal` is what ends it early.
+ */
+export function pushTalk(
+    endpoint: RelayEndpoint,
+    cameraId: string,
+    body: ReadableStream<Uint8Array>,
+    signal: AbortSignal
+): Promise<Response> {
+    const query = new URLSearchParams({ dst: talkStreamName(cameraId) });
+    return relayFetch(endpoint, `/api/stream?${query.toString()}`, {
+        method: "POST",
+        timeoutMs: null,
+        headers: { "content-type": "audio/wav" },
+        body,
+        signal
+    });
+}
+
+/** The codecs a camera's speaker can be sent in, as the relay can produce them. */
+export type TalkCodec = "pcma" | "pcmu" | "opus" | "aac";
+
+const BACKCHANNEL_CODECS: ReadonlyArray<readonly [string, TalkCodec]> = [
+    ["PCMA", "pcma"],
+    ["PCMU", "pcmu"],
+    ["OPUS", "opus"],
+    ["MPEG4-GENERIC", "aac"]
+];
+
+/**
+ * The codec a camera's speaker takes, read off the relay's connection to it,
+ * or null when that connection has no way back.
+ *
+ * go2rtc lists each media of a source as `kind, direction, codec...`
+ * (pkg/core/media.go, v1.9.15), and a way back to the camera - an RTSP
+ * backchannel (ONVIF Profile T, Reolink, Hikvision, Dahua), a Tapo, a DVRIP or
+ * ISAPI camera, a Matter camera's WebRTC audio - is an audio media it sends on.
+ * A-law first: it is what the talk stream already carries, so it needs no
+ * transcoding. Exported for its test.
+ */
+export function backchannelCodec(medias: readonly unknown[]): TalkCodec | null {
+    const offered = medias
+        .filter((media): media is string => typeof media === "string")
+        .filter((media) => /^audio,\s*sendonly\b/i.test(media))
+        .flatMap((media) =>
+            media
+                .split(",")
+                .slice(2)
+                .map((codec) => codec.trim().split("/")[0]?.toUpperCase() ?? "")
+        );
+    for (const [name, codec] of BACKCHANNEL_CODECS) if (offered.includes(name)) return codec;
+    return null;
+}
+
+/** Every media the relay's current connection to a camera's good stream lists.
+ *  Empty when nothing is connected to it. */
+export async function cameraMedias(endpoint: RelayEndpoint, cameraId: string): Promise<string[]> {
+    const query = new URLSearchParams({ src: streamName(cameraId, "main") });
+    const response = await relayFetch(endpoint, `/api/streams?${query.toString()}`, {
+        timeoutMs: 3000
+    }).catch(() => null);
+    if (!response?.ok) return [];
+    const body = (await response.json().catch(() => null)) as {
+        producers?: Array<{ medias?: unknown }>;
+    } | null;
+    return (body?.producers ?? []).flatMap((producer) =>
+        Array.isArray(producer.medias)
+            ? producer.medias.filter((media): media is string => typeof media === "string")
+            : []
+    );
+}
+
+/** The query that points a camera's speaker at its talk stream, or, with an
+ *  empty source, stops it. A speaker that takes anything but A-law gets the talk
+ *  stream through the relay's own transcoder. Exported for its test. */
+export function talkPlayQuery(
+    cameraId: string,
+    playing: boolean,
+    codec: TalkCodec = "pcma"
+): string {
+    const talk = `${RELAY_LOOPBACK_RTSP}/${talkStreamName(cameraId)}`;
+    const source = codec === "pcma" ? `${talk}?audio=pcma` : `ffmpeg:${talk}#audio=${codec}`;
+    return new URLSearchParams({
+        dst: streamName(cameraId, "main"),
+        src: playing ? source : ""
+    }).toString();
+}
+
+/** Play the talk stream on the camera's speaker. False when the relay refused,
+ *  which is also what it does when the push has not reached it yet. */
+export async function playTalk(
+    endpoint: RelayEndpoint,
+    cameraId: string,
+    codec: TalkCodec = "pcma"
+): Promise<boolean> {
+    const response = await relayFetch(
+        endpoint,
+        `/api/streams?${talkPlayQuery(cameraId, true, codec)}`,
+        {
+            method: "POST",
+            timeoutMs: 8000
+        }
+    ).catch(() => null);
+    return response?.ok === true;
+}
+
+/** Stop the speaker and forget the talk stream. Best effort: a relay that has
+ *  already let go is the state this asks for. */
+export async function endTalk(endpoint: RelayEndpoint, cameraId: string): Promise<void> {
+    await relayFetch(endpoint, `/api/streams?${talkPlayQuery(cameraId, false)}`, {
+        method: "POST"
+    }).catch(() => null);
+    await relayFetch(
+        endpoint,
+        `/api/streams?${new URLSearchParams({ src: talkStreamName(cameraId) }).toString()}`,
+        { method: "DELETE" }
+    ).catch(() => null);
+}
+
 /** The camera's own main path, recovered from the URL the target carries. The
  *  target holds full URLs because that is what everything else needs; the relay
  *  wants the pieces so it can build a source of its own kind. */
 function mainPathOf(camera: CameraTarget): string {
-    return pathOf(camera.mainUrl);
+    return streamPathOf(camera.mainUrl);
 }
 
 function subPathOf(camera: CameraTarget): string {
-    return pathOf(camera.subUrl);
-}
-
-function pathOf(url: string): string {
-    try {
-        const parsed = new URL(url);
-        return `${parsed.pathname}${parsed.search}`;
-    } catch {
-        return "";
-    }
+    return streamPathOf(camera.subUrl);
 }

@@ -23,6 +23,7 @@ import { useRouter } from "next/navigation";
 import {
     AlarmClock,
     CalendarCheck,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
     Keyboard,
@@ -56,10 +57,16 @@ import { useCalendarT } from "./i18n";
 import * as model from "./editor-model";
 import { calendarSlots } from "./slots";
 import { MiniMonth } from "./mini-month";
+import { holdWakeStream } from "./live-stream";
+import { useSwipeStep } from "./swipe-step";
 import { ViewPicker } from "./view-picker";
+import { PhoneMonth, PhoneSchedule } from "./phone-views";
+import * as phoneView from "./phone-view";
 import type { PartStat } from "../engine";
 import { TodoEditor } from "./todo-editor";
 import { TaskCard } from "./task-card";
+import { KeptStrip } from "./kept-strip";
+import * as offline from "./offline-calls";
 import * as taskActions from "../actions/tasks";
 import { useScopeChoice } from "./scope-dialog";
 import type { GridTarget } from "./grid-target";
@@ -96,6 +103,11 @@ const GridView = lazy(() => import("./grid-view"));
 
 /** How often the window on screen is read again while the tab is in view. */
 const REFRESH_MS = 120_000;
+
+/** Where the server says an event in a calendar this reader sees changed, and
+ *  the window event a frame raises. */
+const EVENTS_STREAM_PATH = "/api/calendar/events/stream";
+const EVENTS_CHANGED = "polaris:calendar-events-changed";
 
 /** A press that opens the menu also ends a long-press selection; a selection
  *  reported this soon after the menu opened is that one, not a new one. */
@@ -223,8 +235,14 @@ export function CalendarScreen({ path }: { path: string[] }) {
     const [nowSignal, setNowSignal] = useState(0);
 
     const [view, setView] = useState<CalendarViewName>(route.view ?? DEFAULT_PREFERENCES.view);
-    const [anchor, setAnchor] = useState<string>(route.date ?? today);
+    // The day on screen; null follows today, so the first view shows today in
+    // the zone the preferences name once they load, and stays on it past midnight.
+    const [pinned, setAnchor] = useState<string | null>(route.date);
+    const anchor = pinned ?? today;
     const viewChosen = useRef(route.view !== null);
+    /** A phone-sized screen: its own views, kept on this device (phone-view.ts). */
+    const phone = phoneView.usePhone();
+    const customDays = phoneView.daysFor(phone, preferences.customDays);
     const [selected, setSelected] = useState<Selected>(null);
     const [popover, setPopover] = useState<Popover>(null);
     const [editor, setEditor] = useState<EditorTarget | null>(
@@ -263,16 +281,22 @@ export function CalendarScreen({ path }: { path: string[] }) {
 
     // The view the calendar was left on, once the settings have arrived - unless
     // the address named one.
+    // A phone opens on the view this device was left on (the schedule at
+    // first), never on the account's, which is the desktop's.
     useEffect(() => {
-        if (!viewChosen.current && preferencesRead.data) {
+        if (viewChosen.current) return;
+        if (phoneView.phoneNow()) {
+            viewChosen.current = true;
+            setView(phoneView.openingPhoneView(null, phoneView.readPhoneView()));
+        } else if (preferencesRead.data) {
             viewChosen.current = true;
             setView(preferencesRead.data.view);
         }
     }, [preferencesRead.data]);
 
     const span = useMemo(
-        () => time.viewWindow(view, anchor, firstDay, preferences.customDays),
-        [view, anchor, firstDay, preferences.customDays]
+        () => time.viewWindow(view, anchor, firstDay, customDays),
+        [view, anchor, firstDay, customDays]
     );
     const instants = useMemo(() => time.windowInstants(span, zone), [span, zone]);
     const rangeKey = cacheKey(
@@ -285,6 +309,14 @@ export function CalendarScreen({ path }: { path: string[] }) {
         readRange(instants, zone, signal, t("grid.loadFailed"))
     );
     const { refresh: refreshRange, replace: replaceRange } = rangeRead;
+    // What this device changed while Polaris could not be reached, drawn as it
+    // will be once it is made.
+    const kept = offline.useKeptCalls();
+    const shownRange = useMemo(
+        () => (rangeRead.data ? offline.withKeptCalls(rangeRead.data, kept) : null),
+        [rangeRead.data, kept]
+    );
+    const keptWaiting = kept.filter((call) => call.state === "pending").length;
 
     // The address follows the view; an opened event keeps its own until closed.
     useEffect(() => {
@@ -322,27 +354,27 @@ export function CalendarScreen({ path }: { path: string[] }) {
     );
     const events = useMemo(
         () =>
-            gridEvents(rangeRead.data, {
+            gridEvents(shownRange, {
                 zone,
                 locale,
                 now,
                 showDeclined: preferences.showDeclined,
                 showTasks: preferences.showTasks,
                 showDoneTasks: preferences.showDoneTasks,
-                dimPast: preferences.dimPast,
+                fadePast: preferences.fadePast,
                 surface,
                 calendars: calendarsById,
                 t
             }),
         [
-            rangeRead.data,
+            shownRange,
             zone,
             locale,
             now,
             preferences.showDeclined,
             preferences.showTasks,
             preferences.showDoneTasks,
-            preferences.dimPast,
+            preferences.fadePast,
             surface,
             calendarsById,
             t
@@ -361,6 +393,31 @@ export function CalendarScreen({ path }: { path: string[] }) {
         dropCached("range");
         refreshRange();
     }, [refreshRange]);
+
+    // A kept change was made: the window is read again, now as the server has it.
+    const keptBefore = useRef(keptWaiting);
+    useEffect(() => {
+        if (keptWaiting < keptBefore.current) eventsChanged();
+        keptBefore.current = keptWaiting;
+    }, [keptWaiting, eventsChanged]);
+
+    /** A change kept on this device: the grid draws it from the kept call. */
+    const keptOffline = (previous: RangeView | null) => {
+        if (previous) replaceRange(previous);
+        toast.show({ key: "calendar-kept", title: t("offline.kept") });
+    };
+
+    // An event changed anywhere else - an assistant's calendar tool, an
+    // invitation answered, a Stream Deck key, another tab or device - is pushed
+    // by the server, and the window on screen reads again within a moment.
+    useEffect(() => {
+        window.addEventListener(EVENTS_CHANGED, eventsChanged);
+        const release = holdWakeStream(EVENTS_STREAM_PATH, EVENTS_CHANGED);
+        return () => {
+            window.removeEventListener(EVENTS_CHANGED, eventsChanged);
+            release();
+        };
+    }, [eventsChanged]);
 
     // Linked accounts are pulled while the calendar is in view (see
     // `refreshOpenSources`) - on opening it, every minute, and on coming back
@@ -416,14 +473,21 @@ export function CalendarScreen({ path }: { path: string[] }) {
     const chooseView = (next: CalendarViewName) => {
         viewChosen.current = true;
         setView(next);
-        void savePreferences({ view: next });
+        if (phone) phoneView.writePhoneView(next);
+        else void savePreferences({ view: next });
     };
     const goToday = () => {
-        setAnchor(today);
+        setAnchor(null);
         setNowSignal((value) => value + 1);
     };
     const step = (direction: 1 | -1) =>
-        setAnchor((current) => time.stepAnchor(view, current, direction, preferences.customDays));
+        setAnchor((current) =>
+            phone
+                ? phoneView.phoneStep(view, current ?? today, direction)
+                : time.stepAnchor(view, current ?? today, direction, customDays)
+        );
+    const swipeArea = useRef<HTMLElement>(null);
+    useSwipeStep(swipeArea, step);
 
     // --- Calendars -----------------------------------------------------------
 
@@ -722,16 +786,27 @@ export function CalendarScreen({ path }: { path: string[] }) {
                 )
             });
         try {
-            await unwrap(
-                () =>
-                    eventActions.deleteEventAction({
+            const answer = await offline.sendOrKeep(
+                eventActions.deleteEventAction,
+                { objectId: task.id, recurrenceKey: null, scope: "all", zone },
+                {
+                    target: task.id,
+                    meta: {
+                        op: "delete",
                         objectId: task.id,
-                        recurrenceKey: null,
+                        recurrenceKey: "",
                         scope: "all",
-                        zone
-                    }),
+                        start: "",
+                        summary: task.title
+                    }
+                },
                 t("screen.failed")
             );
+            if (answer === offline.KEPT) {
+                setSelected(null);
+                keptOffline(previous);
+                return;
+            }
             undo.current = {
                 run: async () => {
                     await unwrap(
@@ -841,19 +916,34 @@ export function CalendarScreen({ path }: { path: string[] }) {
         setCreating(true);
         const previous = rangeRead.data;
         try {
-            await unwrap(
-                () =>
-                    eventActions.saveEventAction({
+            const uid = offline.newEventUid();
+            const answer = await offline.sendOrKeep(
+                eventActions.saveEventAction,
+                {
+                    objectId: null,
+                    uid,
+                    recurrenceKey: null,
+                    scope: "all",
+                    version: null,
+                    zone,
+                    event: model.inputOf(form)
+                },
+                {
+                    target: `new:${uid}`,
+                    meta: {
+                        op: "save",
                         objectId: null,
-                        recurrenceKey: null,
-                        scope: "all",
-                        version: null,
-                        zone,
-                        event: model.inputOf(form)
-                    }),
+                        summary: form.summary,
+                        occurrence: offline.keptOccurrence(`new:${uid}`, form, zone)
+                    }
+                },
                 t("screen.failed")
             );
             setPopover(null);
+            if (answer === offline.KEPT) {
+                keptOffline(previous);
+                return;
+            }
             toast.show({ key: "calendar-created-event", title: t("editor.created") });
             eventsChanged();
         } catch (caught) {
@@ -896,16 +986,32 @@ export function CalendarScreen({ path }: { path: string[] }) {
                 )
             });
         try {
-            await unwrap(
-                () =>
-                    eventActions.deleteEventAction({
+            const answer = await offline.sendOrKeep(
+                eventActions.deleteEventAction,
+                {
+                    objectId: occurrence.objectId,
+                    recurrenceKey: occurrence.recurring ? occurrence.recurrenceKey : null,
+                    scope,
+                    zone
+                },
+                {
+                    target: occurrence.objectId,
+                    meta: {
+                        op: "delete",
                         objectId: occurrence.objectId,
-                        recurrenceKey: occurrence.recurring ? occurrence.recurrenceKey : null,
+                        recurrenceKey: occurrence.recurrenceKey,
                         scope,
-                        zone
-                    }),
+                        start: occurrence.start,
+                        summary: occurrence.summary
+                    }
+                },
                 t("screen.failed")
             );
+            if (answer === offline.KEPT) {
+                setSelected(null);
+                keptOffline(previous);
+                return;
+            }
             if (scope === "all") {
                 undo.current = {
                     run: async () => {
@@ -995,11 +1101,36 @@ export function CalendarScreen({ path }: { path: string[] }) {
                 t("screen.failed")
             );
         try {
-            await shift(
-                change.startDeltaMs,
-                change.endDeltaMs,
-                occurrence.recurring ? occurrence.recurrenceKey : null
+            const answer = await offline.sendOrKeep(
+                eventActions.shiftEventAction,
+                {
+                    objectId: occurrence.objectId,
+                    recurrenceKey: occurrence.recurring ? occurrence.recurrenceKey : null,
+                    startDeltaMs: change.startDeltaMs,
+                    endDeltaMs: change.endDeltaMs,
+                    scope,
+                    version: null,
+                    zone
+                },
+                {
+                    target: occurrence.objectId,
+                    meta: {
+                        op: "shift",
+                        objectId: occurrence.objectId,
+                        recurrenceKey: occurrence.recurrenceKey,
+                        scope,
+                        start: occurrence.start,
+                        startDeltaMs: change.startDeltaMs,
+                        endDeltaMs: change.endDeltaMs,
+                        summary: occurrence.summary
+                    }
+                },
+                t("screen.failed")
             );
+            if (answer === offline.KEPT) {
+                keptOffline(previous);
+                return;
+            }
             undo.current = {
                 // The occurrence's own key is unchanged by a move: it names the original start.
                 run: async () => {
@@ -1505,14 +1636,14 @@ export function CalendarScreen({ path }: { path: string[] }) {
 
     return (
         <div data-cal-ready className="flex h-full min-h-0 flex-col">
-            <header className="flex flex-wrap items-center gap-1.5 border-b border-border bg-surface px-3 py-2 sm:gap-2">
+            <header className="flex flex-wrap items-center gap-1.5 border-b border-border bg-surface px-3 py-2 max-md:flex-nowrap max-md:gap-0.5 max-md:px-1 max-md:py-1 sm:gap-2">
                 {/* Wide enough for the range it names: on a phone the controls
                     wrap below it rather than squeezing it out of sight. */}
-                <div className="flex min-w-0 flex-1 basis-60 items-center gap-1">
+                <div className="flex min-w-0 flex-1 basis-60 items-center gap-1 max-md:basis-0 max-md:gap-0.5">
                     <Button
                         size="icon-sm"
                         variant="ghost"
-                        className="lg:hidden"
+                        className="max-md:size-11 lg:hidden"
                         aria-label={t("header.calendars")}
                         title={t("header.calendars")}
                         onClick={() => setDrawer(true)}
@@ -1531,7 +1662,10 @@ export function CalendarScreen({ path }: { path: string[] }) {
                                       day: time.formatDay(today, locale, { dateStyle: "full" })
                                   })
                         }
-                        className={todayShown ? "opacity-50" : undefined}
+                        className={cn(
+                            "max-md:order-last max-md:size-11 max-md:border-0 max-md:px-0",
+                            todayShown && "opacity-50"
+                        )}
                         onClick={() => {
                             if (!todayShown) goToday();
                         }}
@@ -1542,6 +1676,7 @@ export function CalendarScreen({ path }: { path: string[] }) {
                     <Button
                         size="icon-sm"
                         variant="ghost"
+                        className="max-md:hidden"
                         aria-label={t("header.previous")}
                         title={t("header.previous")}
                         onClick={() => step(-1)}
@@ -1551,6 +1686,7 @@ export function CalendarScreen({ path }: { path: string[] }) {
                     <Button
                         size="icon-sm"
                         variant="ghost"
+                        className="max-md:hidden"
                         aria-label={t("header.next")}
                         title={t("header.next")}
                         onClick={() => step(1)}
@@ -1561,14 +1697,15 @@ export function CalendarScreen({ path }: { path: string[] }) {
                         <button
                             id="calendar-heading"
                             type="button"
-                            className="max-w-full truncate rounded px-1 text-left"
+                            className="flex max-w-full items-center gap-0.5 rounded px-1 text-start max-md:min-h-11"
                             aria-label={t("header.goTo", { label })}
                             title={t("header.goTo", { label })}
                             onClick={(event) =>
                                 setPicker(event.currentTarget.getBoundingClientRect())
                             }
                         >
-                            {label}
+                            <span className="min-w-0 truncate first-letter:uppercase">{label}</span>
+                            <ChevronDown aria-hidden className="size-4 shrink-0 md:hidden" />
                         </button>
                     </h1>
                     {rangeRead.loading ? (
@@ -1578,9 +1715,9 @@ export function CalendarScreen({ path }: { path: string[] }) {
                         />
                     ) : null}
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 max-md:gap-0.5">
                     <CalendarSearch
-                        occurrences={rangeRead.data?.occurrences ?? []}
+                        occurrences={shownRange?.occurrences ?? []}
                         colorOf={colorOf}
                         zone={zone}
                         locale={locale}
@@ -1589,13 +1726,16 @@ export function CalendarScreen({ path }: { path: string[] }) {
                     />
                     <ViewPicker
                         view={view}
-                        customDays={preferences.customDays}
+                        customDays={customDays}
                         preferences={preferences}
+                        views={phone ? phoneView.PHONE_VIEWS : undefined}
+                        compact={phone}
                         onView={chooseView}
                         onToggle={(name) => void savePreferences({ [name]: !preferences[name] })}
                     />
                     <Button
                         size="sm"
+                        className="max-md:hidden"
                         aria-label={t("header.newEvent")}
                         title={t("header.newEvent")}
                         onClick={createNow}
@@ -1608,6 +1748,7 @@ export function CalendarScreen({ path }: { path: string[] }) {
                             <Button
                                 size="icon-sm"
                                 variant="ghost"
+                                className="max-md:size-11"
                                 aria-label={t("header.more")}
                                 title={t("header.more")}
                             >
@@ -1641,9 +1782,22 @@ export function CalendarScreen({ path }: { path: string[] }) {
                                 <Keyboard />
                                 {t("header.shortcuts")}
                             </DropdownMenuItem>
+                            {/* On a phone the header has no room for these two. */}
+                            <DropdownMenuItem asChild className="md:hidden">
+                                <Link href="/calendar/time">
+                                    <AlarmClock />
+                                    {t("header.time")}
+                                </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem asChild className="md:hidden">
+                                <Link href="/calendar/settings">
+                                    <Settings />
+                                    {t("header.settings")}
+                                </Link>
+                            </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
-                    <Button asChild size="icon-sm" variant="ghost">
+                    <Button asChild size="icon-sm" variant="ghost" className="max-md:hidden">
                         <Link
                             href="/calendar/time"
                             aria-label={t("header.time")}
@@ -1652,7 +1806,7 @@ export function CalendarScreen({ path }: { path: string[] }) {
                             <AlarmClock />
                         </Link>
                     </Button>
-                    <Button asChild size="icon-sm" variant="ghost">
+                    <Button asChild size="icon-sm" variant="ghost" className="max-md:hidden">
                         <Link
                             href="/calendar/settings"
                             aria-label={t("header.settings")}
@@ -1667,11 +1821,14 @@ export function CalendarScreen({ path }: { path: string[] }) {
             <div className="flex min-h-0 flex-1">
                 <aside
                     aria-label={t("header.calendars")}
-                    className="hidden w-64 shrink-0 overflow-y-auto overscroll-contain border-r border-border bg-surface lg:block"
+                    className="hidden w-64 shrink-0 overflow-y-auto overscroll-contain border-e border-border bg-surface lg:block"
                 >
                     {sidebar}
                 </aside>
-                <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-card">
+                <main
+                    ref={swipeArea}
+                    className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-card"
+                >
                     {rangeRead.error ? (
                         <div
                             role="alert"
@@ -1690,6 +1847,7 @@ export function CalendarScreen({ path }: { path: string[] }) {
                             {t("grid.stale")}
                         </p>
                     ) : null}
+                    <KeptStrip kept={kept} />
                     {rangeRead.data && rangeRead.data.unreadable > 0 ? (
                         <p
                             role="status"
@@ -1715,7 +1873,7 @@ export function CalendarScreen({ path }: { path: string[] }) {
                             role="note"
                             className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5 text-xs"
                         >
-                            <span className="min-w-0 flex-1 text-muted-foreground">
+                            <span className="min-w-0 flex-[1_1_16rem] text-muted-foreground">
                                 {t("linkHint.text")}
                             </span>
                             <AddCalendarMenu
@@ -1779,92 +1937,148 @@ export function CalendarScreen({ path }: { path: string[] }) {
                         />
                     ) : (
                         <div className="min-h-0 flex-1">
-                            <GridMenu
-                                resolve={resolveTarget}
-                                heldRange={() => selectionRef.current}
-                                onOpenChange={(open, target) => {
-                                    setMenuOpen(open);
-                                    if (!open) return;
-                                    menuOpenedAt.current = Date.now();
-                                    setMenuUsed(true);
-                                    // What the menu is about stays highlighted while it is open.
-                                    setSelection(target?.kind === "slot" ? target.range : null);
-                                    // A card open on something else is done with.
-                                    setPopover(null);
-                                }}
-                                calendars={calendars ?? []}
-                                clipboard={clipboard}
-                                taskLists={taskLists.lists}
-                                showsOnlyDay={(day) => view === "day" && anchor === day}
-                                actions={menuActions}
-                            >
-                                <Suspense fallback={<GridSkeleton />}>
-                                    <GridView
-                                        view={view}
-                                        anchor={anchor}
-                                        customDays={preferences.customDays}
-                                        zone={zone}
-                                        secondaryZone={preferences.secondaryTimezone}
-                                        locale={locale}
-                                        hour12={hour12}
-                                        firstDay={firstDay}
-                                        showWeekends={preferences.showWeekends}
-                                        showWeekNumbers={preferences.showWeekNumbers}
-                                        now={now}
-                                        dimPast={preferences.dimPast}
-                                        scrollToNowSignal={nowSignal}
-                                        slotMinutes={preferences.slotMinutes}
-                                        dayStart={preferences.dayStart}
-                                        eventLimit={preferences.monthEvents}
-                                        businessHours={businessHours}
-                                        events={events}
-                                        selectedId={selected?.id ?? null}
-                                        selection={selection}
-                                        words={{
-                                            allDay: t("grid.allDay"),
-                                            noEvents: t("grid.noEvents"),
-                                            week: t("grid.week"),
-                                            more: (count) => t("grid.more", { count }),
-                                            secondaryZone: t("grid.secondaryZone", {
-                                                zone: preferences.secondaryTimezone ?? ""
-                                            }),
-                                            day: (day) =>
-                                                time.formatDay(day, locale, { dateStyle: "full" })
-                                        }}
-                                        onSelectRange={(range, anchorRect) => {
-                                            if (
-                                                menuOpen ||
-                                                Date.now() - menuOpenedAt.current < MENU_SETTLE_MS
-                                            )
-                                                return false;
-                                            startCreate(range.start, range.end, anchorRect);
-                                            return true;
-                                        }}
-                                        onItemClick={(item, id, anchorRect) =>
-                                            openItem(item, id, anchorRect)
-                                        }
-                                        onTaskToggle={(task) => void toggleTask(task)}
-                                        onItemFocus={(id) => {
-                                            const found = events.find((event) => event.id === id);
-                                            if (found)
-                                                setSelected({
-                                                    id,
-                                                    item: (
-                                                        found.extendedProps as { item: GridItem }
-                                                    ).item
-                                                });
-                                        }}
-                                        onChange={(change) => void applyChange(change)}
-                                        onTaskDrop={(taskId, at) => void scheduleTask(taskId, at)}
-                                        onOpenDay={(day, next) => {
-                                            setAnchor(day);
-                                            chooseView(next);
-                                        }}
-                                    />
-                                </Suspense>
-                            </GridMenu>
+                            {phone && view === "list" ? (
+                                <PhoneSchedule
+                                    window={span}
+                                    events={events}
+                                    today={today}
+                                    locale={locale}
+                                    hour12={hour12}
+                                    loading={!shownRange}
+                                    onItemClick={(item, id, anchorRect) =>
+                                        openItem(item, id, anchorRect)
+                                    }
+                                />
+                            ) : phone && view === "month" ? (
+                                <PhoneMonth
+                                    anchor={anchor}
+                                    firstDay={firstDay}
+                                    events={events}
+                                    today={today}
+                                    locale={locale}
+                                    hour12={hour12}
+                                    loading={!shownRange}
+                                    onPick={setAnchor}
+                                    onOpenDay={(day) => {
+                                        setAnchor(day);
+                                        chooseView("day");
+                                    }}
+                                    onItemClick={(item, id, anchorRect) =>
+                                        openItem(item, id, anchorRect)
+                                    }
+                                />
+                            ) : (
+                                <GridMenu
+                                    resolve={resolveTarget}
+                                    heldRange={() => selectionRef.current}
+                                    onOpenChange={(open, target) => {
+                                        setMenuOpen(open);
+                                        if (!open) return;
+                                        menuOpenedAt.current = Date.now();
+                                        setMenuUsed(true);
+                                        // What the menu is about stays highlighted while it is open.
+                                        setSelection(target?.kind === "slot" ? target.range : null);
+                                        // A card open on something else is done with.
+                                        setPopover(null);
+                                    }}
+                                    calendars={calendars ?? []}
+                                    clipboard={clipboard}
+                                    taskLists={taskLists.lists}
+                                    showsOnlyDay={(day) => view === "day" && anchor === day}
+                                    actions={menuActions}
+                                >
+                                    <Suspense fallback={<GridSkeleton />}>
+                                        <GridView
+                                            view={view}
+                                            anchor={anchor}
+                                            customDays={customDays}
+                                            zone={zone}
+                                            secondaryZone={preferences.secondaryTimezone}
+                                            locale={locale}
+                                            hour12={hour12}
+                                            firstDay={firstDay}
+                                            showWeekends={preferences.showWeekends}
+                                            showWeekNumbers={preferences.showWeekNumbers}
+                                            now={now}
+                                            fadePast={preferences.fadePast}
+                                            scrollToNowSignal={nowSignal}
+                                            slotMinutes={preferences.slotMinutes}
+                                            dayStart={preferences.dayStart}
+                                            eventLimit={
+                                                // A phone keeps the all-day strip to two lines, the rest behind "+N more".
+                                                phone && preferences.monthEvents === "fit"
+                                                    ? 2
+                                                    : preferences.monthEvents
+                                            }
+                                            businessHours={businessHours}
+                                            events={events}
+                                            selectedId={selected?.id ?? null}
+                                            selection={selection}
+                                            words={{
+                                                allDay: t("grid.allDay"),
+                                                noEvents: t("grid.noEvents"),
+                                                week: t("grid.week"),
+                                                more: (count) => t("grid.more", { count }),
+                                                secondaryZone: t("grid.secondaryZone", {
+                                                    zone: preferences.secondaryTimezone ?? ""
+                                                }),
+                                                day: (day) =>
+                                                    time.formatDay(day, locale, {
+                                                        dateStyle: "full"
+                                                    })
+                                            }}
+                                            onSelectRange={(range, anchorRect) => {
+                                                if (
+                                                    menuOpen ||
+                                                    Date.now() - menuOpenedAt.current <
+                                                        MENU_SETTLE_MS
+                                                )
+                                                    return false;
+                                                startCreate(range.start, range.end, anchorRect);
+                                                return true;
+                                            }}
+                                            onItemClick={(item, id, anchorRect) =>
+                                                openItem(item, id, anchorRect)
+                                            }
+                                            onTaskToggle={(task) => void toggleTask(task)}
+                                            onItemFocus={(id) => {
+                                                const found = events.find(
+                                                    (event) => event.id === id
+                                                );
+                                                if (found)
+                                                    setSelected({
+                                                        id,
+                                                        item: (
+                                                            found.extendedProps as {
+                                                                item: GridItem;
+                                                            }
+                                                        ).item
+                                                    });
+                                            }}
+                                            onChange={(change) => void applyChange(change)}
+                                            onTaskDrop={(taskId, at) =>
+                                                void scheduleTask(taskId, at)
+                                            }
+                                            onOpenDay={(day, next) => {
+                                                setAnchor(day);
+                                                chooseView(next);
+                                            }}
+                                        />
+                                    </Suspense>
+                                </GridMenu>
+                            )}
                         </div>
                     )}
+                    {phone && !(calendars && calendars.length === 0) ? (
+                        <Button
+                            className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] end-4 z-20 size-14 rounded-2xl p-0 shadow-lg [&_svg]:size-6 md:hidden"
+                            aria-label={t("header.newEvent")}
+                            title={t("header.newEvent")}
+                            onClick={createNow}
+                        >
+                            <Plus />
+                        </Button>
+                    ) : null}
                 </main>
             </div>
 
@@ -1873,7 +2087,7 @@ export function CalendarScreen({ path }: { path: string[] }) {
                     aria-describedby={undefined}
                     className="left-0 top-0 h-[100dvh] max-h-none w-full max-w-none translate-x-0 translate-y-0 rounded-none p-0 sm:w-80"
                 >
-                    <DialogTitle className="border-b border-border px-4 py-3 pr-14">
+                    <DialogTitle className="border-b border-border px-4 py-3 pe-14">
                         {t("header.calendars")}
                     </DialogTitle>
                     {sidebar}

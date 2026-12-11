@@ -21,7 +21,8 @@
     },
     "servers": {
         "description": "La carga de cada servidor al que llega Polaris, leída de la propia máquina.",
-        "listLabel": "servidores"
+        "listLabel": "servidores",
+        "sharedWithYou": "Compartido contigo"
     },
     "services": {
         "description": "Todos los servicios desplegados, con su consumo de la última hora.",
@@ -80,6 +81,9 @@
         "namePlaceholder": "CPU alta en API",
         "target": "Objetivo",
         "chooseOne": "Elige uno",
+        "targetSearch": "Buscar",
+        "targetsNone": "Aún no hay nada de este tipo que puedas vigilar.",
+        "targetsFailed": "No se pudo leer la lista. Inténtalo de nuevo.",
         "metric": "Métrica",
         "volumesHint": "Lo que ocupan juntos los volúmenes del servicio.",
         "when": "Cuándo",
@@ -92,7 +96,11 @@
         "updateFailed": "No se pudo actualizar la alarma",
         "deleteFailed": "No se pudo eliminar la alarma",
         "routeInApp": "En la app",
-        "routeEmail": "Correo"
+        "routeEmail": "Correo",
+        "carried": "Movida a Automatizaciones, que te avisa ahora.",
+        "carriedOpen": "Abrirla",
+        "share": "Dar acceso",
+        "sharedWithYou": "Compartida contigo"
     },
     "notices": {
         "alarm": "Alarma: {name}",
@@ -167,7 +175,11 @@
         "deploying": "Desplegando",
         "notDeployed": "Sin desplegar",
         "thisMachine": "La máquina donde funciona Polaris",
-        "thisMachineAt": "{address} - la máquina donde funciona Polaris"
+        "thisMachineAt": "{address} - la máquina donde funciona Polaris",
+        "restOfMachine": "Todo lo demás en la máquina",
+        "freeMemory": "Libre",
+        "runningOnMachine": "Se ejecuta directamente en la máquina.",
+        "memoryNote": "Contenedores y programas según usan la memoria ahora. Los programas comparten parte, así que sus cifras pueden solaparse."
     },
     "cards": {
         "noHistory": "Aún falta historial",
@@ -194,7 +206,37 @@
         "readAgo": "Leído hace {age}.",
         "heaviestFirst": "De mayor a menor.",
         "shareOfMachine": "Parte del total de la máquina, de mayor a menor.",
-        "inTotal": "{total} en total, de mayor a menor."
+        "inTotal": "{total} en total, de mayor a menor.",
+        "whose": "De quién es",
+        "group": {
+            "polaris": "Polaris",
+            "apps": "Tus apps",
+            "sessions": "Sesiones de Code",
+            "other": "Otros contenedores",
+            "machine": "La máquina",
+            "free": "Libre"
+        },
+        "image": "Ejecuta {image}",
+        "limit": "Límite {limit}",
+        "restart": "Reiniciar {name}",
+        "confirmRestart": "Reiniciar ya",
+        "cancelRestart": "Dejarlo",
+        "restarting": "Reiniciando",
+        "restarted": "Reiniciado",
+        "restartFailed": "No se pudo reiniciar. Ábrelo en Deploy para ver por qué.",
+        "noAccess": "No tienes acceso a este servicio en Deploy.",
+        "session": {
+            "untitled": "Sesión de Code",
+            "plain": "Sesión de Code",
+            "repo": "Sesión de Code en {repository}",
+            "owner": "Sesión de Code iniciada por {owner}",
+            "repoOwner": "Sesión de Code en {repository}, iniciada por {owner}",
+            "orphan": "Contenedor de Code sin ninguna sesión detrás"
+        },
+        "origin": {
+            "polaris": "Lo inició Polaris para algo ya eliminado.",
+            "elsewhere": "No lo inició Polaris."
+        }
     },
     "subject": {
         "metrics": "Métricas",
@@ -222,6 +264,8 @@
         "description": "Cada vez que Polaris perdió la conexión o no se podía llegar a él desde fuera, y cuánto duró.",
         "checkNow": "Comprobar",
         "checking": "Comprobando",
+        "share": "Dar acceso",
+        "sharedWithYou": "Compartido contigo",
         "kinds": {
             "line": "Línea",
             "dns": "DNS",
@@ -343,6 +387,66 @@
             "closedBy": "Cómo acabó",
             "recovered": "Se recuperó",
             "unobserved": "Sin vigilar"
+        },
+        "line": {
+            "title": "Tu conexión",
+            "description": "Medido cada minuto: lo rápido que responde internet, cuánto se pierde y cuánto tiempo funcionó.",
+            "range": "Rango",
+            "latency": "Latencia",
+            "loss": "Pérdida",
+            "uptime": "Activo",
+            "ms": "{value} ms",
+            "error": "No se pudieron cargar las medidas de la línea. Se volverá a intentar en breve.",
+            "empty": "Aún no hay medidas en este rango. Las primeras aparecen un minuto después de arrancar Polaris.",
+            "now": {
+                "up": "En línea",
+                "down": "Sin red",
+                "dns": "El DNS no responde"
+            },
+            "ips": {
+                "title": "Historial de IP",
+                "empty": "Aún no se ha visto la IP pública.",
+                "changed": "{previous} -> {current}",
+                "first": "Vista primero: {current}"
+            },
+            "automate": "Recibe un aviso, llama a un webhook o lanza una acción de Places cuando cambie la línea:",
+            "automations": "Reglas"
+        },
+        "speed": {
+            "title": "Velocidad",
+            "description": "Bajada, subida y latencia, medidas varias veces al día frente a lo habitual en la línea.",
+            "testNow": "Probar ya",
+            "testing": "Probando...",
+            "error": "No se pudieron cargar las pruebas.",
+            "empty": "Aún no hay pruebas. La primera se hace sola, o prueba ya.",
+            "mbps": "{value} Mbps",
+            "signals": {
+                "down": "Bajada",
+                "up": "Subida",
+                "latency": "Latencia",
+                "bufferbloat": "Latencia con carga"
+            },
+            "belowNormal": "Bajo lo normal",
+            "learning": "Aprendiendo: {count} de {min}",
+            "usual": "Habitual {median} ({low}-{high})",
+            "noBaseline": "Sin valor habitual aún",
+            "lastTest": "Anterior",
+            "lastFailed": "falló",
+            "nextTest": "Siguiente",
+            "scheduleOff": "Pruebas programadas apagadas",
+            "soon": "Pronto",
+            "month": "Este mes",
+            "monthUsage": "{used} de {budget} MB",
+            "outcome": {
+                "done": "Prueba terminada.",
+                "busy": "La línea está ocupada. Vuelve a probar en unos minutos.",
+                "limited": "Hubo una prueba hace poco. Prueba en {minutes} min.",
+                "budget": "Los datos de prueba del mes se agotaron.",
+                "lineDown": "La línea está caída; no hay nada que medir."
+            },
+            "errors": {
+                "run": "No se pudo hacer la prueba. Inténtalo de nuevo."
+            }
         }
     }
 }

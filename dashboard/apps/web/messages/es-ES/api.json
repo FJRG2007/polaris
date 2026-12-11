@@ -1,6 +1,12 @@
 {
     "errors": {
         "unauthorized": "No autorizado",
+        "browserGone": "Esta sesión no está en marcha y no tiene navegador.",
+        "browserClosed": "El agente aún no ha iniciado su navegador.",
+        "browserAgentDriving": "El agente está usando el navegador. Reinténtalo al acabar.",
+        "browserNoBrowser": "El navegador se abre la primera vez que el agente lo usa.",
+        "browserRefused": "Eso no se puede enviar al navegador.",
+        "browserUnreachable": "No se pudo llegar al navegador. Reinténtalo en un momento.",
         "notASession": "No es una sesión",
         "invalidRequest": "Solicitud no válida",
         "signIn": "Inicia sesión primero",
@@ -30,6 +36,7 @@
         "consumptionFailed": "No se pudo leer lo que está usando la máquina",
         "callPortsFailed": "Error al leer los puertos de llamadas",
         "gamePortsFailed": "Error al leer los puertos de juegos",
+        "gamePortsQuery": "Esa búsqueda o página no se puede leer",
         "evidenceExportFailed": "No se pudieron exportar las evidencias ahora mismo. Vuelve a intentarlo en un minuto.",
         "evidenceReadFailed": "No se pudieron leer las evidencias ahora mismo. Vuelve a intentarlo en un minuto.",
         "noFileSent": "Falta el archivo",
@@ -53,6 +60,9 @@
         "invalidSearch": "Búsqueda no válida",
         "nameServices": "Indica los servicios que quieres seguir.",
         "serverNotFound": "servidor inexistente",
+        "terminalSessionsUnavailable": "El servicio de terminal no responde. Recarga la página en un momento.",
+        "terminalSessionInvalid": "No se entendió ese cambio en la terminal.",
+        "terminalSessionEnded": "Esa terminal ya ha terminado.",
         "terminalTargetRequired": "se necesita applicationId, hostId o connectionId",
         "sessionNotFound": "sesión no encontrada",
         "sessionOnServer": "Esa sesión se ejecuta en uno de tus servidores. Abre una shell en el servidor.",
@@ -94,7 +104,17 @@
         "notAnOrganization": "Eso no es una organización.",
         "fileOpenFailed": "No se pudo abrir ese archivo.",
         "rangeBackwards": "El inicio del rango es posterior a su final.",
-        "fileLargerThan": "Ese archivo supera los {megabytes} MB."
+        "fileLargerThan": "Ese archivo supera los {megabytes} MB.",
+        "deckSignInAsk": "Hace falta el nombre del equipo, y solo se pueden pedir los permisos que usa un Stream Deck.",
+        "tvSignInAsk": "Hace falta el nombre del equipo.",
+        "tvUpdateUnavailable": "No se pudo obtener la actualización del TV. Inténtalo más tarde.",
+        "tvUpdateMismatch": "La actualización del TV no coincide con su suma publicada y no se sirvió.",
+        "tvUpdateMoved": "Hay una actualización del TV más nueva. Vuelve a buscar actualizaciones.",
+        "tvCatalogMissing": "Este tema o complemento no está en la versión más nueva del TV.",
+        "tvUpdateReport": "Eso no es un informe de actualización.",
+        "tvUpdateStale": "Esa solicitud de actualización ya no está vigente.",
+        "terminalSignInAsk": "Envía el nombre del ordenador y solo permisos que Polaris Terminal pueda pedir.",
+        "terminalNotASignIn": "Esta clave no se entregó a Polaris Terminal al iniciar sesión, así que no puede cerrarse desde aquí. Revócala en la pantalla de claves de API."
     },
     "refusals": {
         "session": {
@@ -102,7 +122,10 @@
         },
         "apps": {
             "notAnApp": "Eso no es una app.",
-            "appMissing": "Esta versión de Polaris no tiene esa app."
+            "appMissing": "Esta versión de Polaris no tiene esa app.",
+            "native": "Forma parte de Servidores y no se puede desinstalar.",
+            "dnsBlockerRunning": "Apaga primero el filtro de red desde su pantalla. Desinstalarlo encendido dejaría sin DNS a todos los dispositivos que lo usan.",
+            "vpnKept": "Elimina primero la VPN desde su propia pantalla. Su servidor de control aún guarda todos los dispositivos que se añadieron."
         },
         "mail": {
             "channelGone": "Ese canal de correo ya no existe.",
@@ -126,7 +149,8 @@
         "qrSignIn": {
             "tooManyCodes": "Demasiados códigos desde aquí. Inicia sesión con tu contraseña.",
             "codeInvalid": "Ese código ya no es válido. Pide uno nuevo en la pantalla de inicio de sesión.",
-            "pinFirst": "Configura un PIN de desbloqueo rápido en Cuenta > Seguridad antes de permitir un inicio de sesión así."
+            "pinFirst": "Configura un PIN de desbloqueo rápido en Cuenta > Seguridad antes de permitir un inicio de sesión así.",
+            "restricted": "Mucha gente te bloqueó o denunció: no puedes vincular un dispositivo durante {hours, plural, one {1 hora más} other {# horas más}}. Entra allí con tu contraseña."
         },
         "roles": {
             "nameTaken": "Ya existe un rol con ese nombre.",
@@ -145,7 +169,7 @@
             "tooManyCodes": "Se han pedido demasiados códigos. Espera antes de pedir otro.",
             "noWay": "Esta cuenta no tiene ninguna forma de recibir un código.",
             "noWhatsApp": "No hay ningún canal de WhatsApp por el que enviar.",
-            "bridgeRefused": "El puente de mensajería rechazó el mensaje."
+            "channelRefused": "El canal no pudo enviar el mensaje."
         },
         "users": {
             "banSelf": "No puedes vetarte a ti mismo.",
@@ -162,14 +186,31 @@
             "cannotPreview": "Esta sesión no puede previsualizar un rol."
         },
         "aiKeys": {
+            "cloudForm": "Añade esta conexión desde su propio formulario de acceso, con el método y la región que necesita.",
             "catalogUnreachable": "No se pudo contactar con el catálogo.",
             "catalogEmpty": "El catálogo no incluía ningún modelo utilizable.",
             "checkKey": "Revisa la clave",
             "notAProvider": "Eso no es un proveedor de modelos.",
+            "signInHere": "Inicia sesión en esta cuenta desde Añadir conexión. No hay nada que pegar.",
             "keyGone": "Esa clave ya no existe.",
             "pickKey": "Elige una clave",
             "orderUnreadable": "No se pudo leer el nuevo orden.",
-            "catalogAnswered": "El catálogo respondió {status}."
+            "catalogAnswered": "El catálogo respondió {status}.",
+            "privateEndpoint": "Esa dirección es privada o no resuelve. Usa una accesible desde internet.",
+            "check": {
+                "ownEndpoint": "Un endpoint propio se comprueba con la primera ejecución, no desde aquí.",
+                "noProbe": "Polaris no tiene forma de comprobar las claves de este proveedor.",
+                "timedOut": "El proveedor no respondió a tiempo, así que no se pudo comprobar la clave.",
+                "unreachable": "No se pudo contactar con el proveedor para comprobar la clave.",
+                "invalid": "El proveedor no aceptó esa clave.",
+                "forbidden": "Esa clave no tiene el acceso que necesita este proveedor.",
+                "rateLimited": "El proveedor está limitando esta cuenta, así que no se pudo comprobar la clave.",
+                "status": "El proveedor respondió {status}, así que no se pudo comprobar la clave.",
+                "providerSaid": "El proveedor respondió {status}: {message}",
+                "workspaceMissing": "Esta clave necesita el ID del workspace de Anthropic que debe usar. Añádelo en ID de workspace.",
+                "workspaceMalformed": "Eso no es un ID de workspace. Cópialo de la página Workspaces de la Claude Console.",
+                "workspaceNotFound": "Esta clave no puede usar un workspace con ese ID. Revisa el ID, o que la clave tenga acceso a él."
+            }
         },
         "sharing": {
             "enterWho": "Escribe una dirección de correo o un nombre de usuario",
@@ -219,5 +260,164 @@
     "words": {
         "theOwner": "El dueño",
         "mintedToken": "Creado desde los ajustes de esta app."
+    },
+    "deck": {
+        "errors": {
+            "throttled": "Demasiadas pulsaciones desde este deck. Espera un momento.",
+            "badRequest": "El plugin envió algo que Polaris no pudo leer. Actualiza el plugin.",
+            "unknownAction": "La acción de esta tecla ya no está disponible. Elige otra.",
+            "notAllowed": "Este deck no puede hacer eso. Vuelve a conectarlo o pide acceso a un administrador.",
+            "badOptions": "Esta tecla no está configurada del todo. Abre sus ajustes.",
+            "notRunnable": "Esta tecla solo muestra un valor.",
+            "refused": "Polaris no ha podido hacerlo ahora.",
+            "reconnect": "Vuelve a conectar este deck para permitir: {what}."
+        },
+        "fields": {
+            "conversationId": "Conversación",
+            "body": "Mensaje",
+            "choice": "Estado",
+            "service": "Servicio",
+            "path": "Página",
+            "deviceId": "Aparato",
+            "routineId": "Rutina",
+            "calendarId": "Calendario",
+            "sessionId": "Sesión",
+            "sound": "Sonido"
+        },
+        "choice": {
+            "busy": "No molestar",
+            "away": "Ausente",
+            "invisible": "Invisible",
+            "yes": "Sí",
+            "no": "No"
+        },
+        "actions": {
+            "chat_send": "Enviar un mensaje",
+            "chat_unread": "Mensajes sin leer",
+            "chat_open": "Abrir Chat",
+            "status_presence": "Cambiar tu estado",
+            "watch_alarms": "Alarmas activas",
+            "deploy_redeploy": "Desplegar servicio",
+            "deploy_restart": "Reiniciar servicio",
+            "polaris_notifications": "Avisos",
+            "polaris_open": "Abrir una página",
+            "deploy_status": "Último despliegue",
+            "call_mic": "Silenciar tu micrófono",
+            "call_deafen": "Ensordecerte",
+            "call_camera": "Cámara sí o no",
+            "call_record": "Grabar la llamada",
+            "call_share": "Compartir pantalla",
+            "call_hangup": "Colgar",
+            "call_sound": "Poner un sonido"
+        },
+        "status": {
+            "queued": "En cola",
+            "building": "Compilando",
+            "deploying": "Desplegando",
+            "running": "En marcha",
+            "success": "Hecho",
+            "failed": "Fallido",
+            "cancelled": "Cancelado",
+            "rolled_back": "Revertido",
+            "stopped": "Parado",
+            "removed": "Eliminado",
+            "reconnect": "Reconectar"
+        },
+        "call": {
+            "none": "Colgado",
+            "inCall": "En llamada",
+            "mic": {
+                "on": "Silencio",
+                "off": "Mic sí"
+            },
+            "deafen": {
+                "on": "Sordo",
+                "off": "Oyendo"
+            },
+            "camera": {
+                "on": "Cámara sí",
+                "off": "Cámara no"
+            },
+            "record": {
+                "on": "Grabando",
+                "off": "Grabar"
+            },
+            "share": {
+                "on": "En vivo",
+                "off": "Emitir",
+                "asked": "Elige pantalla"
+            },
+            "errors": {
+                "notInCall": "Ahora mismo no estás en una llamada.",
+                "mayNotRecord": "Solo el anfitrión graba esta llamada."
+            }
+        }
+    },
+    "deviceSteps": {
+        "errors": {
+            "throttled": "Demasiados pasos de Polaris en un minuto. Espera un momento.",
+            "badRequest": "No se pudo leer este paso. Abre la acción y guárdala de nuevo.",
+            "unknownAction": "La acción de este paso ya no está disponible. Edita la acción y elige otra.",
+            "notAllowed": "No puedes hacer esto en Polaris. Pide acceso a un administrador.",
+            "badOptions": "Este paso no está configurado del todo. Edita la acción.",
+            "notRunnable": "Esta acción solo muestra un valor y no puede ser un paso.",
+            "refused": "Polaris no pudo hacerlo ahora mismo.",
+            "reconnect": "Necesitas acceso a: {what}."
+        }
+    },
+    "mobile": {
+        "door": {
+            "opened": "Abierta",
+            "sent": "Enviado, aún sin confirmar",
+            "failed": "No se ha abierto. Vuelve a probar o ábrela desde Places.",
+            "throttled": "Demasiados intentos. Espera un momento.",
+            "noPlaces": "Places no está activado para ti en este Polaris.",
+            "refused": {
+                "device": "Este móvil no está preparado para abrir puertas. Abre la app de Polaris una vez y vuelve a probar.",
+                "challenge": "Ha tardado demasiado. Vuelve a probar.",
+                "signature": "Este móvil no ha podido demostrar que es tuyo. Vuelve a probar."
+            }
+        },
+        "signIn": {
+            "approved": "Acceso aprobado",
+            "denied": "Acceso denegado",
+            "gone": "Este acceso ya se respondió o ha caducado.",
+            "tooMany": "Demasiadas respuestas. Espera un poco.",
+            "refused": {
+                "device": "Este móvil no puede aprobar accesos. Abre la app de Polaris una vez y reinténtalo.",
+                "challenge": "Ha tardado demasiado. Reinténtalo.",
+                "signature": "Este móvil no pudo demostrar que es tuyo. Reinténtalo."
+            },
+            "askTitle": "¿Eres tú quien entra?",
+            "askBody": "{device}, desde {ip}",
+            "askBodyUnknown": "Un nuevo acceso a tu cuenta",
+            "outdated": "Actualiza la app de Polaris para aprobar accesos. Puedes seguir denegándolos.",
+            "mismatch": "Ese no era el número de la pantalla de acceso. El acceso se denegó."
+        }
+    },
+    "codeMessage": {
+        "subject": {
+            "signIn": "{code} es tu código de inicio de sesión de Polaris",
+            "addAccount": "{code} es tu código de Polaris para añadir tu cuenta",
+            "stepUp": "{code} es tu código de confirmación de Polaris",
+            "enableTwoFactor": "{code} es tu código de Polaris para activar la verificación en dos pasos"
+        },
+        "headline": {
+            "signIn": "{code} es tu código de inicio de sesión de Polaris para {host}.",
+            "addAccount": "{code} es tu código de Polaris para añadir tu cuenta a un navegador en {host}.",
+            "stepUp": "{code} es tu código de Polaris para confirmar una acción en {host}.",
+            "enableTwoFactor": "{code} es tu código de Polaris para activar la verificación en dos pasos en {host}."
+        },
+        "headlineNoHost": {
+            "signIn": "{code} es tu código de inicio de sesión de Polaris.",
+            "addAccount": "{code} es tu código de Polaris para añadir tu cuenta a un navegador.",
+            "stepUp": "{code} es tu código de Polaris para confirmar una acción.",
+            "enableTwoFactor": "{code} es tu código de Polaris para activar la verificación en dos pasos."
+        },
+        "requestedFrom": "Solicitado desde {from}.",
+        "expires": "Caduca en {minutes} minutos y solo sirve una vez.",
+        "neverShare": "No compartas este código. Polaris nunca te lo pedirá; quien te lo pida intenta entrar en tu cuenta.",
+        "notYou": "¿No has sido tú? Ignora este mensaje y cambia tu contraseña.",
+        "notYouSession": "¿No has sido tú? Alguien podría estar usando tu sesión: cambia tu contraseña y cierra las demás sesiones."
     }
 }

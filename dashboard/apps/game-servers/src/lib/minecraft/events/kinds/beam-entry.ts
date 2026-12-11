@@ -8,7 +8,7 @@
  *
  * - **Its height is the ground of its own column**, read by the heightmap
  *   there (`commands.summonOnGround`), never the top of a footprint, a
- *   neighbouring roof or where a player stands.
+ *   neighboring roof or where a player stands.
  * - **Stepping in is generous**: anywhere within `ENTRY_RADIUS` of the column,
  *   from `ENTRY_BELOW` under its ground to `ENTRY_ABOVE` over it, so a step, a
  *   slope or a jump never keeps anybody out.

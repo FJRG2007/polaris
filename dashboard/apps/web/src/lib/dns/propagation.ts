@@ -14,7 +14,7 @@
 
 import { txtText } from "./record-schema";
 
-/** Labelled with the operator's name and address, which read the same in every language. */
+/** Labeled with the operator's name and address, which read the same in every language. */
 export const RESOLVERS = [
     { id: "cloudflare", label: "Cloudflare (1.1.1.1)", url: "https://cloudflare-dns.com/dns-query" }, // i18n-ignore
     { id: "google", label: "Google (8.8.8.8)", url: "https://dns.google/dns-query" }, // i18n-ignore

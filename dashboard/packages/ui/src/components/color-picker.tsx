@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Picking a colour, in the product rather than in the browser.
+ * Picking a color, in the product rather than in the browser.
  *
- * `<input type="color">` opens the operating system's colour dialog, which is a
+ * `<input type="color">` opens the operating system's color dialog, which is a
  * different window in a different visual language on every machine - and on
  * Windows it is the one from 1995. It is also unreadable next to a dark
  * dashboard, cannot be styled at all, and on a phone it is whatever the platform
@@ -12,25 +12,26 @@
  *
  * The shape is the one everybody has already used: a square for saturation and
  * value, a strip for hue, a box for the hex. Which means nothing has to be
- * learnt, and the box is what makes it exact - a picker with no way to type
- * `#5b8def` is a picker somebody has to fight to match a brand colour with.
+ * learned, and the box is what makes it exact - a picker with no way to type
+ * `#5b8def` is a picker somebody has to fight to match a brand color with.
  *
  * The square is a pointer surface and therefore the part that has to be
  * deliberate about the keyboard: the hue strip is a real range input, so it
  * arrows and it announces itself, and the hex box is the keyboard's path to any
- * colour at all. Somebody who cannot use a pointer is never left without a way
- * to reach a colour, which is the bar this has to clear.
+ * color at all. Somebody who cannot use a pointer is never left without a way
+ * to reach a color, which is the bar this has to clear.
  *
  * Controlled, and it emits six hex digits with a hash - the one spelling
  * everything downstream stores and checks.
  */
 
 import { cn } from "../lib/cn";
+import { Slider } from "./slider";
 import { hexToHsv, hsvToHex, type Hsv } from "@polaris/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useUiStrings } from "../lib/ui-strings";
 
-/** A handful of colours that look right on a dashboard, so the common case is
+/** A handful of colors that look right on a dashboard, so the common case is
  *  one press rather than a drag. */
 export const SUGGESTED_COLORS = [
     "#5b8def",
@@ -52,7 +53,7 @@ export function ColorPicker({
     className
 }: {
     /** Six hex digits with a hash. Anything else is treated as the default blue,
-     *  because a picker cannot show a handle for a colour it cannot read. */
+     *  because a picker cannot show a handle for a color it cannot read. */
     value: string;
     onChange: (hex: string) => void;
     label?: string;
@@ -60,7 +61,7 @@ export function ColorPicker({
 }) {
     const words = useUiStrings();
     /**
-     * The colour being dragged, in the space it is being dragged in.
+     * The color being dragged, in the space it is being dragged in.
      *
      * Held here rather than derived from the hex on every render, because hue and
      * saturation stop meaning anything at the edges: black is every hue at once,
@@ -71,15 +72,15 @@ export function ColorPicker({
         () => hexToHsv(value) ?? { hue: 220, saturation: 70, value: 90 }
     );
     /** What is in the hex box while it is being typed, which is allowed to be
-     *  something that is not a colour yet. */
+     *  something that is not a color yet. */
     const [typed, setTyped] = useState(value);
     const square = useRef<HTMLDivElement>(null);
     /** Whether the pointer is down on the square. State, so the window listeners
      *  below appear and disappear with the press rather than one render late. */
     const [dragging, setDragging] = useState(false);
 
-    // A colour changed from outside - a preset pressed, a different gradient stop
-    // selected - moves the handles. A colour this picker just emitted does not:
+    // A color changed from outside - a preset pressed, a different gradient stop
+    // selected - moves the handles. A color this picker just emitted does not:
     // it is already where it was put, and re-deriving it would fight the drag.
     useEffect(() => {
         setTyped(value);
@@ -126,7 +127,7 @@ export function ColorPicker({
      * detail: as a ref, whether to listen was read during render, so the
      * listeners were only added on the render after the press and only taken
      * away on the render after the release - which meant the first pointer move
-     * after letting go still moved the colour. State makes the effect re-run
+     * after letting go still moved the color. State makes the effect re-run
      * when the press starts and when it ends, which is exactly when the
      * listeners should appear and disappear.
      */
@@ -176,15 +177,15 @@ export function ColorPicker({
                 />
             </div>
 
-            <input
-                type="range"
+            <Slider
                 min={0}
                 max={359}
                 step={1}
                 value={Math.round(hsv.hue)}
                 aria-label={label ? `${label}: hue` : "Hue"}
-                onChange={(event) => emit({ ...hsv, hue: Number(event.target.value) })}
-                className="h-3 w-full cursor-pointer appearance-none rounded-full border border-border"
+                format={(hue) => `${hue}°`}
+                onValueChange={(hue) => emit({ ...hsv, hue })}
+                inputClassName="h-3 rounded-full border border-border bg-transparent"
                 style={{
                     backgroundImage:
                         "linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)"
@@ -204,7 +205,7 @@ export function ColorPicker({
                     onChange={(event) => {
                         const next = event.target.value;
                         setTyped(next);
-                        // Emitted as soon as it is a colour, so the preview moves
+                        // Emitted as soon as it is a color, so the preview moves
                         // as the sixth digit is typed rather than on blur.
                         const parsed = hexToHsv(next);
                         if (!parsed) return;

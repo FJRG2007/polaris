@@ -10,10 +10,21 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import type { ServerEnvironment } from "@polaris/core";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from "@polaris/ui";
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    isDirty
+} from "@polaris/ui";
 import { setServerEnvironmentAction, setServerWildcardAction } from "./actions";
+import { dropServerOptions } from "@/components/server-picker";
 import { ENVIRONMENT_CHOICES, environmentWords } from "./environment-meta";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { baseDomainField } from "@/lib/domain-fields";
 
 export interface EnvironmentTarget {
     /** Null for the box Polaris runs on, which has no Host row. */
@@ -54,6 +65,7 @@ export function EnvironmentDialog({
         // A registered server also has its domain here, so the dialog stays open to
         // finish that; the local box has nothing left to answer.
         if (!target.hostId) onClose();
+        dropServerOptions();
         router.refresh();
     }
 
@@ -77,7 +89,9 @@ export function EnvironmentDialog({
         >
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{t("environment.title", { name: target?.name ?? "" })}</DialogTitle>
+                    <DialogTitle>
+                        {t("environment.title", { name: target?.name ?? "" })}
+                    </DialogTitle>
                     <DialogDescription>{t("environment.intro")}</DialogDescription>
                 </DialogHeader>
                 {suggestion ? (
@@ -102,7 +116,7 @@ export function EnvironmentDialog({
                                 type="button"
                                 onClick={() => pick(environment)}
                                 disabled={pending !== null}
-                                className={`flex flex-col gap-1 rounded-md border p-3 text-left transition-colors disabled:opacity-60 ${
+                                className={`flex flex-col gap-1 rounded-md border p-3 text-start transition-colors disabled:opacity-60 ${
                                     selected
                                         ? "border-primary bg-primary/5"
                                         : "border-border hover:border-primary/40 hover:bg-card-hover"
@@ -117,13 +131,17 @@ export function EnvironmentDialog({
                                         </span>
                                     ) : null}
                                 </span>
-                                <span className="text-xs text-muted-foreground">{meta.summary}</span>
+                                <span className="text-xs text-muted-foreground">
+                                    {meta.summary}
+                                </span>
                                 <span className="text-xs text-foreground/70">{meta.routing}</span>
                             </button>
                         );
                     })}
                 </div>
-                {target?.hostId ? <ServerWildcard hostId={target.hostId} current={target.wildcardDomain} /> : null}
+                {target?.hostId ? (
+                    <ServerWildcard hostId={target.hostId} current={target.wildcardDomain} />
+                ) : null}
                 {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
             </DialogContent>
         </Dialog>
@@ -144,6 +162,8 @@ function ServerWildcard({ hostId, current }: { hostId: string; current: string }
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    const wildcardBad = !baseDomainField(value).ok;
 
     async function save() {
         setSaving(true);
@@ -172,8 +192,18 @@ function ServerWildcard({ hostId, current }: { hostId: string; current: string }
                         }}
                         placeholder="apps.example.com" // i18n-ignore example domain
                         autoComplete="off"
+                        aria-invalid={wildcardBad}
                     />
-                    <Button size="sm" variant="secondary" onClick={save} disabled={saving || value === current}>
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={save}
+                        disabled={
+                            saving ||
+                            wildcardBad ||
+                            !isDirty(current, value, (domain) => baseDomainField(domain).value)
+                        }
+                    >
                         {saving ? tcommon("actions.saving") : tcommon("actions.save")}
                     </Button>
                 </div>
@@ -184,6 +214,9 @@ function ServerWildcard({ hostId, current }: { hostId: string; current: string }
                     code: (chunks) => <code key="domain">{chunks}</code>
                 })}
             </p>
+            {wildcardBad ? (
+                <p className="text-xs text-danger">{t("environment.invalidWildcard")}</p>
+            ) : null}
             {saved ? <p className="text-xs text-success">{t("environment.saved")}</p> : null}
             {error ? <p className="text-xs text-danger">{error}</p> : null}
         </div>

@@ -1,0 +1,273 @@
+{
+    "name": "Skyline Roam",
+    "loading": {
+        "stage": {
+            "data": "Downloading the map",
+            "build": "Building the city",
+            "compile": "Preparing the graphics"
+        },
+        "step": {
+            "data": "Map",
+            "build": "City",
+            "compile": "Graphics"
+        },
+        "tip": "Tip",
+        "tips": {
+            "menu": "Press Esc for the menu: graphics, controls and sound.",
+            "modes": "Press 1 to 4 to walk, drive, cycle or fly.",
+            "map": "Press M for the map, then click a street to go there.",
+            "camera": "Press V to switch cameras.",
+            "hud": "Press H to hide everything but the city.",
+            "gamepad": "With a gamepad, Start opens the menu."
+        },
+        "touchTips": {
+            "stick": "Drag the stick to move and steer.",
+            "look": "Drag anywhere else to look around, pinch to zoom.",
+            "map": "Open the map and tap a street to go there.",
+            "menu": "The menu button at the top has graphics and sound."
+        },
+        "failure": {
+            "graphics": {
+                "title": "Graphics could not start",
+                "text": "Turn on hardware acceleration in the browser, then reload."
+            },
+            "error": {
+                "title": "Skyline Roam could not start",
+                "text": "Something stopped the city while it was loading. Reload to try again."
+            },
+            "lost": {
+                "title": "Graphics were reset",
+                "text": "The browser or the system reset the graphics. Reload to bring the city back."
+            },
+            "reload": "Reload"
+        }
+    },
+    "view": "New York city view",
+    "time": {
+        "group": "Time of day",
+        "golden": "Golden Hour",
+        "midday": "Midday",
+        "twilight": "Blue Hour",
+        "midnight": "Night"
+    },
+    "toolbar": {
+        "teleport": "Teleport",
+        "teleportHint": "Move the player to a landmark",
+        "map": "Map",
+        "mapHint": "Street map",
+        "graphics": "Graphics",
+        "mute": "Mute sound",
+        "unmute": "Turn sound on",
+        "noAudio": "{surface, select, app {Sound is not available in this app.} other {Sound is not available in this browser.}}",
+        "hideHud": "Hide HUD",
+        "showHud": "Show HUD",
+        "menu": "Menu"
+    },
+    "teleport": {
+        "title": "Teleport to"
+    },
+    "quality": {
+        "title": "Graphics",
+        "auto": "Auto",
+        "autoHint": "Picked for this device",
+        "autoPicked": "{level} on this device",
+        "low": "Low",
+        "lowHint": "Fastest start, no shadows",
+        "medium": "Medium",
+        "mediumHint": "Shadows and glow",
+        "high": "High",
+        "highHint": "Soft shadows, reflections, light shafts",
+        "ultra": "Ultra",
+        "ultraHint": "Sharpest image and motion blur",
+        "restart": "Changing it restarts the city where you are."
+    },
+    "modes": {
+        "group": "Way of getting around",
+        "person": "Walk",
+        "car": "Drive",
+        "cyclist": "Cycle",
+        "helicopter": "Fly"
+    },
+    "player": {
+        "person": "Pedestrian",
+        "car": "Yellow Taxi",
+        "cyclist": "Cyclist",
+        "helicopter": "Sightseeing Helicopter"
+    },
+    "cluster": {
+        "label": "Speed and camera",
+        "altitude": "Alt",
+        "feet": "ft",
+        "mph": "mph",
+        "prevCamera": "Previous camera",
+        "nextCamera": "Next camera",
+        "allCameras": "All cameras"
+    },
+    "cameras": {
+        "group": "Cameras",
+        "follow": "Follow",
+        "scenic": "Scenic",
+        "chase": "3rd-Person Chase",
+        "action": "Low-Angle Action",
+        "pov": "First-Person / Cockpit",
+        "centralPark": "Central Park Oasis",
+        "fifthAve": "5th Ave & Empire State",
+        "timesSquare": "Times Square Crossroads",
+        "chryslerGCT": "42nd St · Chrysler & GCT",
+        "observatory": "Empire State 86th Deck",
+        "bryantPark": "Bryant Park & NYPL",
+        "waterfront": "East River & Skyline",
+        "drone": "Auto-Director Aerial"
+    },
+    "minimap": "Street radar, opens the map",
+    "location": {
+        "near": "near"
+    },
+    "touch": {
+        "group": "Touch controls",
+        "stick": "Movement stick: drag up or down to move, left or right to turn",
+        "move": "Move and steer",
+        "look": "Drag to look · Pinch to zoom",
+        "actions": "Hold to perform an action",
+        "jump": "Jump",
+        "ascend": "Ascend",
+        "descend": "Descend"
+    },
+    "map": {
+        "label": "Street map",
+        "title": "Manhattan street map",
+        "youAreAt": "You are at {place}",
+        "search": "Search streets and landmarks",
+        "searchHint": "Broadway, Canal, Wall St…",
+        "close": "Close",
+        "closeMap": "Close the map",
+        "compass": "True north. Manhattan's street grid runs 29° east of it.",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "center": "Center on you",
+        "fit": "All of Manhattan",
+        "hint": "Click anywhere to go there · Drag to pan · Scroll to zoom",
+        "touchHint": "Tap to go there · Drag to pan · Use + and − to zoom",
+        "hover": "{place} · Click to go here",
+        "legend": {
+            "you": "You",
+            "landmark": "Landmark",
+            "route": "GPS route",
+            "bridge": "Bridge or highway"
+        },
+        "counts": "{streets} streets · {blocks} blocks"
+    },
+    "controls": {
+        "person": {
+            "move": "Walk",
+            "turn": "Turn",
+            "sprint": "Sprint",
+            "up": "Jump",
+            "orbit": "Look around",
+            "lock": "Look with the mouse"
+        },
+        "car": {
+            "move": "Drive / Reverse",
+            "turn": "Steer",
+            "horn": "Horn",
+            "signal": "Turn signal",
+            "hazard": "Hazard lights",
+            "orbit": "Look around"
+        },
+        "cyclist": {
+            "move": "Pedal / Brake",
+            "turn": "Turn",
+            "orbit": "Look around"
+        },
+        "helicopter": {
+            "move": "Pitch",
+            "turn": "Yaw",
+            "up": "Ascend",
+            "down": "Descend",
+            "turbo": "Turbo"
+        },
+        "drag": "Drag",
+        "click": "Click",
+        "general": "Everywhere",
+        "modes": "Change mode",
+        "camera": "Switch camera",
+        "cameraBack": "Previous camera",
+        "map": "Street map",
+        "hud": "Hide HUD",
+        "sound": "Sound on or off",
+        "menu": "Menu",
+        "gamepad": "Gamepad",
+        "leftStick": "Left stick",
+        "rightStick": "Right stick",
+        "dpadSides": "D-pad left / right",
+        "padMove": "Move and steer",
+        "padLook": "Look around",
+        "padThrottle": "Throttle and brake",
+        "padJump": "Jump",
+        "padCamera": "Switch camera",
+        "padModes": "Change mode",
+        "padZoom": "Zoom",
+        "padMap": "Street map",
+        "padMenu": "Menu",
+        "gamepadNamed": "Gamepad: {name}",
+        "padConnected": "{name} connected",
+        "padDisconnected": "{name} disconnected",
+        "padUnmapped": "This gamepad has no standard layout, so some buttons may differ"
+    },
+    "menu": {
+        "title": "Paused",
+        "resume": "Resume",
+        "graphics": "Graphics",
+        "controls": "Controls",
+        "sound": "Sound",
+        "mode": "Mode",
+        "exit": "Exit game",
+        "back": "Back",
+        "on": "On",
+        "off": "Off",
+        "volume": "Volume",
+        "lookSensitivity": "Look sensitivity",
+        "soundOn": "Play sound",
+        "noAudio": "{surface, select, app {Sound is not available in this app.} other {Sound is not available in this browser.}}",
+        "callMute": "Mute microphone",
+        "callUnmute": "Unmute microphone",
+        "callBack": "Back to the call",
+        "callLeave": "Leave the call"
+    },
+    "start": {
+        "title": "How do you want to play?",
+        "device": "Play on this device",
+        "deviceHint": "Keyboard and mouse, or touch",
+        "gamepad": "Gamepad, Bluetooth or USB",
+        "padWaiting": "Turn it on and press any button",
+        "padReady": "Ready",
+        "phone": "Phone as controller",
+        "phoneHint": "Pair it with a QR or a code",
+        "phoneTitle": "Use your phone",
+        "phoneSteps": "Scan this with your phone, or open Games on it, choose Phone controller and enter the code.",
+        "phoneQr": "QR code that opens the phone controller",
+        "phonePlay": "Play with the phone",
+        "phoneRetry": "Try again",
+        "phoneOpening": "Getting a code",
+        "phoneWaiting": "Waiting for your phone",
+        "phoneFailed": "No code could be made. Try again.",
+        "phoneUnavailable": "Open the game from Polaris to pair a phone.",
+        "together": "Play with others",
+        "togetherHint": "Open a room or join one with a code",
+        "togetherDenied": "An admin turned this off for your account",
+        "phoneName": "Phone"
+    },
+    "shooter": {
+        "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or G to switch weapon",
+        "reloading": "Reloading",
+        "wasted": "Wasted",
+        "picked": "{weapon} picked up",
+        "wanted": "Wanted level {level} of 5",
+        "weapons": {
+            "pistol": "Pistol",
+            "smg": "SMG",
+            "rifle": "Rifle",
+            "shotgun": "Shotgun"
+        }
+    }
+}

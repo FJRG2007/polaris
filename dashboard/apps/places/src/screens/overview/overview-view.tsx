@@ -29,6 +29,7 @@ import { CameraViewer } from "../camera-viewer";
 import { hostUi } from "@polaris/app-host/client";
 import type { CameraView } from "../../lib/cameras";
 import * as words from "../../lib/automation-words";
+import * as auto from "../../lib/automation-kinds";
 import type { PlaceView } from "../../lib/place-kinds";
 import { DeviceDialog } from "../devices/device-dialog";
 import { useDeviceAct } from "../devices/use-device-act";
@@ -212,7 +213,7 @@ export function OverviewView({
                         {t("placeOverview.rooms.title")}
                     </h2>
                     {rooms === null ? (
-                        <div className="grid gap-3 sm:grid-cols-2" aria-busy="true">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-busy="true">
                             <RoomSkeleton />
                             <RoomSkeleton />
                         </div>
@@ -236,7 +237,7 @@ export function OverviewView({
                             ) : null}
                         </Card>
                     ) : (
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {rooms.map((room) => (
                                 <RoomCard
                                     key={room.name || "unplaced"}
@@ -265,6 +266,7 @@ export function OverviewView({
                     {resident ? (
                         <div className="order-3 min-w-0 lg:order-none">
                             <RoutinesCard
+                                placeId={placeId}
                                 automations={data?.automations ?? null}
                                 canManage={canManage}
                                 onRan={(id, status) =>
@@ -321,6 +323,24 @@ export function OverviewView({
                     camera={watching}
                     canControl={canControl}
                     onClose={() => setWatching(null)}
+                    onPrivacyPreset={(preset) => {
+                        const id = watching.id;
+                        setWatching((current) =>
+                            current?.id === id ? { ...current, privacyPreset: preset } : current
+                        );
+                        setData((current) =>
+                            current
+                                ? {
+                                      ...current,
+                                      cameras: current.cameras.map((camera) =>
+                                          camera.id === id
+                                              ? { ...camera, privacyPreset: preset }
+                                              : camera
+                                      )
+                                  }
+                                : current
+                        );
+                    }}
                 />
             ) : null}
         </div>
@@ -541,7 +561,7 @@ export function summaryTiles(
             value: t("placeOverview.summary.cameraCount", { count: cameras }),
             icon: Cctv,
             tone: "muted",
-            href: "/places/live"
+            href: "/places/cameras"
         });
     }
     if (summary.total > 0) {
@@ -589,7 +609,7 @@ function AttentionCard({
                         <button
                             type="button"
                             onClick={() => onOpen(device)}
-                            className="flex w-full min-w-0 items-center gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-muted"
+                            className="flex w-full min-w-0 items-center gap-2.5 px-4 py-2.5 text-start transition-colors hover:bg-muted"
                         >
                             {reason === "battery" ? (
                                 <BatteryLow
@@ -662,7 +682,7 @@ function RoomCard({
                         <button
                             type="button"
                             onClick={() => onOpen(device)}
-                            className="flex min-w-[8rem] flex-1 items-center gap-2.5 text-left"
+                            className="flex min-w-[8rem] flex-1 items-center gap-2.5 text-start"
                         >
                             <DeviceIcon
                                 kind={device.kind}
@@ -733,7 +753,7 @@ function CamerasCard({
         <OverviewCard
             title={t("placeOverview.cameras.title")}
             icon={Cctv}
-            href={cameras && cameras.length > 0 ? "/places/live" : undefined}
+            href={cameras && cameras.length > 0 ? "/places/cameras" : undefined}
         >
             {cameras === null ? (
                 <div className="grid grid-cols-2 gap-2 p-3" aria-busy="true">
@@ -765,7 +785,7 @@ function CamerasCard({
                     </div>
                     {more > 0 ? (
                         <Link
-                            href="/places/live"
+                            href="/places/cameras"
                             className="self-start text-xs text-muted-foreground hover:text-foreground"
                         >
                             {t("placeOverview.cameras.more", { count: more })}
@@ -776,6 +796,16 @@ function CamerasCard({
         </OverviewCard>
     );
 }
+
+/** After a picture that did not arrive: the same pace as a camera tile, so a
+ *  camera reconnecting - every one of them, after the relay restarts on an
+ *  update - shows up within seconds instead of at the next refresh. */
+const THUMB_RETRY_MS = 5_000;
+
+/** Misses in a row before the card says there is no picture rather than that
+ *  it is connecting. A camera that is really gone stops being asked until the
+ *  next refresh. */
+const THUMB_GIVE_UP = 4;
 
 /**
  * One camera's picture.
@@ -794,34 +824,48 @@ function CameraThumb({
     onWatch: (camera: CameraView) => void;
 }) {
     const t = usePlacesT();
-    const [failedAt, setFailedAt] = useState<number | null>(null);
-    const failed = failedAt === tick;
+    const [misses, setMisses] = useState(0);
+    const [retry, setRetry] = useState(0);
+    // Every refresh starts over, so a camera given up on is asked again.
+    useEffect(() => setMisses(0), [tick]);
+    useEffect(() => {
+        if (misses === 0 || misses >= THUMB_GIVE_UP) return;
+        const timer = setTimeout(() => setRetry((value) => value + 1), THUMB_RETRY_MS);
+        return () => clearTimeout(timer);
+    }, [misses]);
     const battery = drawsFromBattery(camera.power);
-    const picture = camera.enabled && !battery && !failed;
+    const picture = camera.enabled && !battery && misses < THUMB_GIVE_UP;
+    const note = battery
+        ? t("camera.batteryOpenToWatch")
+        : picture
+          ? t("placeOverview.cameras.connecting")
+          : t("placeOverview.cameras.noPicture");
     return (
         <button
             type="button"
             onClick={() => onWatch(camera)}
-            className="group relative aspect-video w-full min-w-0 overflow-hidden rounded-md border border-border bg-muted text-left"
+            className="group relative aspect-video w-full min-w-0 overflow-hidden rounded-md border border-border bg-muted text-start"
             aria-label={t("placeOverview.cameras.watch", { name: camera.name })}
             title={camera.name}
         >
             {picture ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                    src={`/api/home/cameras/${encodeURIComponent(camera.id)}/snapshot?w=480&n=${tick}`}
+                    src={`/api/home/cameras/${encodeURIComponent(camera.id)}/snapshot?w=480&n=${tick}.${retry}`}
                     alt=""
                     loading="lazy"
-                    className="size-full object-cover"
-                    onError={() => setFailedAt(tick)}
+                    // Kept out of sight while it is being asked again, so a miss
+                    // is the line below rather than a broken image.
+                    className={cn("size-full object-cover", misses > 0 && "opacity-0")}
+                    onLoad={() => setMisses(0)}
+                    onError={() => setMisses((value) => value + 1)}
                 />
-            ) : (
-                <span className="flex size-full items-center justify-center px-2 text-center text-[0.6875rem] text-muted-foreground">
-                    {battery
-                        ? t("camera.batteryOpenToWatch")
-                        : t("placeOverview.cameras.noPicture")}
+            ) : null}
+            {!picture || misses > 0 ? (
+                <span className="absolute inset-0 flex items-center justify-center px-2 text-center text-[0.6875rem] text-muted-foreground">
+                    {note}
                 </span>
-            )}
+            ) : null}
             <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-2 py-1 text-[0.6875rem] font-medium text-white">
                 {camera.name}
             </span>
@@ -832,10 +876,12 @@ function CameraThumb({
 /** The automations of this place, the latest to have run first, each a press
  *  from running. */
 function RoutinesCard({
+    placeId,
     automations,
     canManage,
     onRan
 }: {
+    placeId: string;
     automations: readonly actions.OverviewAutomation[] | null;
     canManage: boolean;
     onRan: (id: string, status: actions.OverviewAutomation["lastStatus"]) => void;
@@ -880,7 +926,7 @@ function RoutinesCard({
         <OverviewCard
             title={t("placeOverview.routines.title")}
             icon={Workflow}
-            href="/places/devices/automations"
+            href={auto.placesAutomationsHref(placeId)}
         >
             {automations === null ? (
                 <div className="flex flex-col gap-3 p-4" aria-busy="true">
@@ -894,7 +940,7 @@ function RoutinesCard({
                     </p>
                     {canManage ? (
                         <Button asChild size="sm" variant="outline">
-                            <Link href="/places/devices/automations/new">
+                            <Link href={auto.newAutomationHref(placeId)}>
                                 {t("placeOverview.routines.create")}
                             </Link>
                         </Button>
@@ -917,7 +963,7 @@ function RoutinesCard({
                                 className="flex min-w-0 items-center gap-2 px-4 py-2"
                             >
                                 <Link
-                                    href={`/places/devices/automations/${automation.id}`}
+                                    href={auto.automationHref(automation)}
                                     className="flex min-w-0 flex-1 flex-col"
                                 >
                                     <span

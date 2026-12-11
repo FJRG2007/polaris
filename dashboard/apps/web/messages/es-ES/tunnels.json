@@ -1,0 +1,166 @@
+{
+    "page": {
+        "title": "Túneles",
+        "description": "Publica un servicio que está detrás de NAT a través de uno de tus servidores con dirección pública.",
+        "create": "Nuevo túnel"
+    },
+    "empty": {
+        "title": "Aún no hay túneles",
+        "description": "Un túnel permite que un servicio en casa o detrás de un router responda en un dominio, a través de un servidor accesible desde internet."
+    },
+    "list": {
+        "via": "A través de {server}, puerto UDP {port}",
+        "service": "{service} en {project}, en {server}",
+        "handshake": "Último contacto",
+        "never": "Nunca",
+        "received": "Recibido",
+        "sent": "Enviado",
+        "statusFailed": "No se pudo leer el estado del túnel."
+    },
+    "health": {
+        "up": "Conectado",
+        "waiting": "En espera",
+        "down": "Caído",
+        "paused": "En pausa",
+        "unknown": "Sin datos"
+    },
+    "actions": {
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "remove": "Quitar",
+        "refresh": "Actualizar",
+        "open": "Abrir {hostname}"
+    },
+    "setup": {
+        "title": "Abre el puerto UDP {port} en {server}",
+        "body": "Polaris no puede abrir puertos en tu proveedor. Añade una regla de entrada en el cortafuegos o grupo de seguridad de este servidor con estos valores. Este aviso desaparece con el primer contacto.",
+        "down": "Hace rato que no hay contacto. Comprueba que el puerto UDP {port} sigue abierto en {server} y que el servidor de {service} está encendido.",
+        "protocol": "Protocolo",
+        "port": "Puerto",
+        "source": "Origen",
+        "address": "Dirección",
+        "addressUnknown": "Aún desconocida",
+        "dns": "Apunta {hostname} a {address} con un registro {record} para que lleguen las visitas."
+    },
+    "dialog": {
+        "title": "Nuevo túnel",
+        "description": "Las visitas llegan al dominio en el servidor público, que las pasa por un túnel cifrado hasta el servicio.",
+        "publicServer": "Servidor público",
+        "publicHint": "Un servidor con dirección pública. Recibe las visitas y escucha en un puerto UDP.",
+        "service": "Servicio",
+        "serviceHint": "Corre en otro servidor, normalmente detrás de NAT. Allí no se abre nada.",
+        "hostname": "Dominio",
+        "pickServer": "Elige un servidor",
+        "pickService": "Elige un servicio",
+        "searchServices": "Buscar servicios",
+        "noServices": "Sin servicios",
+        "thisMachine": "{name} (esta máquina)",
+        "serviceOption": "{service} - {project}",
+        "hostnameInvalid": "Escribe un dominio como app.example.com.",
+        "create": "Crear túnel",
+        "creating": "Creando",
+        "cancel": "Cancelar"
+    },
+    "remove": {
+        "kind": "túnel",
+        "title": "¿Quitar este túnel?",
+        "question": "{hostname} deja de responder y se quitan los dos extremos. El servicio no se toca.",
+        "confirm": "Quitar túnel"
+    },
+    "refusals": {
+        "notFound": "Este túnel ya no existe.",
+        "noServer": "Ese servidor no es tuyo.",
+        "noService": "Ese servicio no es tuyo.",
+        "sameServer": "El servicio ya corre en ese servidor. Elige un servicio de otro servidor.",
+        "hostname": "Escribe un dominio como app.example.com.",
+        "hostnameTaken": "Ese dominio ya está en uso.",
+        "full": "No quedan puertos de túnel libres en ese servidor.",
+        "noAddress": "Aún no se conoce la dirección pública de ese servidor.",
+        "unreachable": "Ahora mismo no se puede llegar a ese servidor.",
+        "edge": "El borde de ese servidor aún no acepta rutas de Polaris. Vuelve a prepararlo desde Servidores.",
+        "leftover": "El túnel está en pausa, pero no se pudo limpiar {servers}. Quítalo otra vez cuando vuelva.",
+        "leftoverPaused": "El túnel está en pausa, pero su extremo en {servers} sigue en marcha. Vuelve a pausarlo cuando vuelva.",
+        "generic": "No se pudo cambiar el túnel. Inténtalo de nuevo en un momento."
+    },
+    "retired": {
+        "leftover": "No se pudo limpiar el túnel de {hostname} en {servers}.",
+        "notMoved": "El túnel de {hostname} no arrancó donde ahora funciona su servicio. Está en pausa; reanúdalo desde Túneles."
+    },
+    "shares": {
+        "title": "Compartidos",
+        "description": "Puertos de un equipo o un servidor, en una dirección pública el tiempo que elijas.",
+        "emptyTitle": "Nada compartido",
+        "emptyDescription": "Ejecuta {command} en tu equipo, o comparte un puerto de un servidor.",
+        "stop": "Parar",
+        "addressUnknown": "Aún no se conoce la dirección pública.",
+        "started": "Inicio",
+        "ends": "Termina",
+        "withProcess": "Al cerrar la app que comparte",
+        "kept": "Al pararlo",
+        "protocol": {
+            "http": "HTTP",
+            "tcp": "TCP",
+            "udp": "UDP"
+        },
+        "access": {
+            "public": "Público",
+            "password": "Contraseña",
+            "org": "Organización"
+        },
+        "from": {
+            "cli": "Puerto {port} en {label}, desde la CLI, por {server}",
+            "desktop": "Puerto {port} en {label}, desde la app de escritorio, por {server}",
+            "server": "Puerto {port} del servidor {label}, por {server}"
+        },
+        "firewall": "Se entra por el puerto {protocol} {port} de {server}. Si no llega, ábrelo en su firewall."
+    },
+    "shareDialog": {
+        "trigger": "Compartir puerto",
+        "title": "Compartir un puerto",
+        "description": "Para un puerto de tu equipo, ejecuta {command} en él o usa la app de escritorio.",
+        "server": "Servidor",
+        "serverHint": "El servicio debe escuchar en algo más que 127.0.0.1 en ese servidor.",
+        "port": "Puerto",
+        "portInvalid": "Escribe un puerto del 1 al 65535.",
+        "protocol": "Protocolo",
+        "name": "Nombre",
+        "nameHint": "Opcional. Si lo dejas vacío, se elige uno.",
+        "nameInvalid": "Usa de 3 a 40 minúsculas, cifras o guiones.",
+        "access": "Quién puede abrirlo",
+        "rawOpen": "Los puertos TCP y UDP responden a quien tenga la dirección.",
+        "password": "Contraseña",
+        "passwordShort": "Al menos 8 caracteres.",
+        "org": "Organización",
+        "pickOrg": "Elige una organización",
+        "noOrgs": "No estás en ninguna organización.",
+        "confirmPublic": "Cualquiera con la dirección puede abrirlo, sin contraseña ni inicio de sesión.",
+        "expiry": "Termina",
+        "expiries": {
+            "1h": "1 hora",
+            "8h": "8 horas",
+            "24h": "1 día",
+            "7d": "7 días",
+            "never": "Nunca"
+        },
+        "share": "Compartir",
+        "sharing": "Abriendo"
+    },
+    "shareRefusals": {
+        "notFound": "Este puerto compartido ya no existe.",
+        "noServer": "Ese servidor no es tuyo.",
+        "httpHere": "Los HTTP se sirven en el dominio de este Polaris. Elige esta máquina, o comparte por TCP.",
+        "noDomain": "Aún no hay dominio para compartir. Configúralo en Ajustes > Dominios, o comparte por TCP.",
+        "nameTaken": "Ese nombre ya está en uso.",
+        "name": "Usa de 3 a 40 minúsculas, cifras o guiones para el nombre.",
+        "notMember": "No eres miembro de esa organización.",
+        "tooMany": "Ya tienes 20 puertos compartidos. Para uno antes.",
+        "slowDown": "Demasiados puertos abiertos en la última hora. Prueba más tarde.",
+        "full": "No queda ningún puerto libre en ese servidor.",
+        "noAddress": "Aún no se conoce la dirección pública de ese servidor.",
+        "unreachable": "Ahora no se puede llegar a ese servidor.",
+        "edge": "El borde de ese servidor aún no acepta rutas de Polaris. Configúralo de nuevo en Servidores.",
+        "leftover": "Se paró, pero no se pudo limpiar {servers}. Páralo de nuevo cuando vuelva.",
+        "generic": "No se pudo cambiar. Prueba de nuevo en un momento.",
+        "pickOrg": "Estás en más de una organización. Elige una."
+    }
+}

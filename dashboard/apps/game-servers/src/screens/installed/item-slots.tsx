@@ -28,10 +28,11 @@
 import { useGameText } from "../game-text";
 import { cn, Button, Input } from "@polaris/ui";
 import { ItemIcon } from "./minecraft-item-icon";
+import { ItemServer } from "./minecraft-mod-items";
 import { ItemPicker } from "./minecraft-item-picker";
 import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react";
 import { DRAG_EFFECT_ALLOWED, SLOT_DROP_EFFECT } from "./minecraft-inventory";
-import { createContext, useContext, useEffect, useId, useRef, useState, type DragEvent } from "react";
+import { useContext, useEffect, useId, useRef, useState, type DragEvent } from "react";
 import {
     itemIconUrl,
     itemLabel,
@@ -47,10 +48,6 @@ export interface SlotItem {
     readonly count: number;
 }
 
-/** Which server the palette is for, so it can add what that server's mods carry.
- *  Provided once by the panel rather than threaded through every reward editor;
- *  without it the palette has the vanilla items only. */
-const ItemServer = createContext<string | null>(null);
 export const ItemServerProvider = ItemServer.Provider;
 
 /** The drag payload's type, so a slot can tell one of its own from a palette item
@@ -123,7 +120,7 @@ export function ItemSlots({
     const [over, setOver] = useState<number | null>(null);
     const row = useRef<HTMLUListElement | null>(null);
     // Where the last drag was over, so a slot let go of outside the row is
-    // removed while one let go of inside it, or cancelled, is not.
+    // removed while one let go of inside it, or canceled, is not.
     const outside = useRef(false);
     const panelId = useId();
 
@@ -217,7 +214,7 @@ export function ItemSlots({
                                     }}
                                     onDragEnd={(event) => {
                                         // Let go of outside the row: out of the reward.
-                                        // Cancelled, or dropped back inside: left alone.
+                                        // Canceled, or dropped back inside: left alone.
                                         if (outside.current && event.dataTransfer.dropEffect === "none") remove(index);
                                         outside.current = false;
                                     }}
@@ -258,7 +255,7 @@ export function ItemSlots({
                     className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface/40 p-2"
                 >
                     <ItemIcon id={current.id} className="size-6 shrink-0" />
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-[1_1_16rem]">
                         <span className="block truncate text-sm font-medium" title={itemLabel(current.id)}>
                             {itemLabel(current.id)}
                         </span>
@@ -284,7 +281,7 @@ export function ItemSlots({
                             }
                         />
                     </label>
-                    <span className="flex items-center gap-1">
+                    <span className="ms-auto flex items-center gap-1">
                         <Button
                             type="button"
                             variant="ghost"
@@ -343,7 +340,7 @@ export function ItemSlots({
                                 </>
                             )}
                         </Button>
-                        <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                        <span className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                             {full ? t("itemSlots.full", { count: max }) : open ? t("itemSlots.hint") : null}
                         </span>
                     </div>
@@ -446,7 +443,7 @@ function FilledSlot({
                         {itemName(item.id)}
                     </span>
                 )}
-                <span className="absolute bottom-0.5 right-1 font-mono text-xs font-semibold tabular-nums text-foreground">
+                <span className="absolute bottom-0.5 end-1 font-mono text-xs font-semibold tabular-nums text-foreground">
                     {count}
                 </span>
             </button>
@@ -457,7 +454,7 @@ function FilledSlot({
                     aria-hidden
                     title={t("itemSlots.remove", { item: name })}
                     onClick={onRemove}
-                    className="absolute -right-1 -top-1 hidden size-4 items-center justify-center rounded-full border border-border bg-elevated text-muted-foreground hover:text-foreground group-hover:flex"
+                    className="absolute -end-1 -top-1 hidden size-4 items-center justify-center rounded-full border border-border bg-elevated text-muted-foreground hover:text-foreground group-hover:flex [@media(hover:none)]:flex"
                 >
                     <X className="size-3" />
                 </button>

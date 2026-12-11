@@ -214,6 +214,40 @@ describe("the Time area on the server", () => {
             );
         });
 
+        it("answers a ringing alarm turned off, skipped or edited on another screen", async () => {
+            await clock.saveAlarm(alice.id, null, alarm(), ZONE, world.NOW);
+            const id = db.rows("clockAlarm")[0]!.id as string;
+            const due = db.rows("clockAlarm")[0]!.nextFireAt as Date;
+            const ringing = at("2026-10-02T05:00:01Z");
+            await clock.setAlarmEnabled(alice.id, id, false, ringing);
+            expect((db.rows("clockAlarm")[0]!.stoppedDue as Date).toISOString()).toBe(
+                due.toISOString()
+            );
+
+            await clock.saveAlarm(alice.id, id, alarm(), ZONE, world.NOW);
+            db.rows("clockAlarm")[0]!.stoppedDue = null;
+            await clock.skipAlarm(alice.id, id, ringing);
+            expect((db.rows("clockAlarm")[0]!.stoppedDue as Date).toISOString()).toBe(
+                due.toISOString()
+            );
+
+            await clock.saveAlarm(alice.id, id, alarm(), ZONE, world.NOW);
+            db.rows("clockAlarm")[0]!.stoppedDue = null;
+            await clock.saveAlarm(alice.id, id, alarm({ label: "Gym" }), ZONE, ringing);
+            expect((db.rows("clockAlarm")[0]!.stoppedDue as Date).toISOString()).toBe(
+                due.toISOString()
+            );
+        });
+
+        it("leaves a ring that is not due yet unanswered when the alarm changes", async () => {
+            await clock.saveAlarm(alice.id, null, alarm(), ZONE, world.NOW);
+            const id = db.rows("clockAlarm")[0]!.id as string;
+            await clock.setAlarmEnabled(alice.id, id, false, world.NOW);
+            await clock.saveAlarm(alice.id, id, alarm(), ZONE, world.NOW);
+            await clock.skipAlarm(alice.id, id, world.NOW);
+            expect(db.rows("clockAlarm")[0]!.stoppedDue ?? null).toBeNull();
+        });
+
         it("skips the next ring and keeps the ones after it", async () => {
             await clock.saveAlarm(alice.id, null, alarm(), ZONE, world.NOW);
             await clock.skipAlarm(alice.id, db.rows("clockAlarm")[0]!.id as string, world.NOW);
@@ -297,6 +331,51 @@ describe("the Time area on the server", () => {
             });
         });
 
+        it("tells the owner's decks of every change, and only of a real one", async () => {
+            const told = () =>
+                fake.deckChanges.filter((change) => change.userId === alice.id).length;
+            const id = await clock.createTimer(
+                alice.id,
+                { label: "", durationMs: 5 * 60_000, sound: "chime", start: true },
+                world.NOW
+            );
+            expect(fake.deckChanges).toEqual([{ userId: alice.id, actions: ["calendar.timer"] }]);
+            await clock.changeTimer(alice.id, id, "start", world.NOW);
+            expect(told()).toBe(1);
+            await clock.changeTimer(alice.id, id, "pause", at("2026-10-01T08:01:00Z"));
+            await clock.changeTimer(alice.id, id, "addMinute", at("2026-10-01T08:01:00Z"));
+            await clock.shiftTimer(alice.id, id, 2, at("2026-10-01T08:01:00Z"));
+            expect(told()).toBe(4);
+            await clock.changeTimer(alice.id, id, "start", at("2026-10-01T08:02:00Z"));
+            await clock.fireDueClocks(at("2026-10-01T09:00:00Z"));
+            expect(told()).toBe(6);
+            await clock.deleteTimer(bob.id, id);
+            expect(fake.deckChanges.some((change) => change.userId === bob.id)).toBe(false);
+            await clock.deleteTimer(alice.id, id);
+            expect(told()).toBe(7);
+        });
+
+        it("shifts a timer by whole minutes either way, never below a second", async () => {
+            const id = await clock.createTimer(
+                alice.id,
+                { label: "", durationMs: 5 * 60_000, sound: "chime", start: false },
+                world.NOW
+            );
+            await clock.shiftTimer(alice.id, id, -2, world.NOW);
+            expect(db.rows("clockTimer")[0]!.durationMs).toBe(3 * 60_000);
+            await clock.shiftTimer(alice.id, id, -10, world.NOW);
+            expect(db.rows("clockTimer")[0]!.durationMs).toBe(1000);
+            await clock.shiftTimer(alice.id, id, 4, world.NOW);
+            await clock.changeTimer(alice.id, id, "start", world.NOW);
+            const started = (db.rows("clockTimer")[0]!.endsAt as Date).getTime();
+            await clock.shiftTimer(alice.id, id, -1, world.NOW);
+            expect((db.rows("clockTimer")[0]!.endsAt as Date).getTime()).toBe(started - 60_000);
+            await clock.shiftTimer(alice.id, id, -60, world.NOW);
+            expect((db.rows("clockTimer")[0]!.endsAt as Date).getTime()).toBe(
+                world.NOW.getTime() + 1000
+            );
+        });
+
         it("lengthens a timer that has not started, and runs a rung one for a minute", async () => {
             const id = await clock.createTimer(
                 alice.id,
@@ -333,6 +412,25 @@ describe("the Time area on the server", () => {
             await clock.fireDueClocks(at("2026-10-01T08:01:10Z"));
             expect(fake.notices).toHaveLength(0);
             expect(db.rows("clockTimer")[0]!.firedAt).not.toBeNull();
+        });
+
+        it("does not move on a newer ring when an older one is stopped late", async () => {
+            const id = await clock.createTimer(
+                alice.id,
+                { label: "", durationMs: 60_000, sound: "chime", start: true },
+                world.NOW
+            );
+            const first = db.rows("clockTimer")[0]!.endsAt as Date;
+            await clock.changeTimer(alice.id, id, "reset", at("2026-10-01T08:00:30Z"));
+            await clock.changeTimer(alice.id, id, "start", at("2026-10-01T08:00:30Z"));
+            const second = db.rows("clockTimer")[0]!.endsAt as Date;
+            await clock.dismissTimer(alice.id, id, at("2026-10-01T08:01:40Z"), first);
+            expect((db.rows("clockTimer")[0]!.endsAt as Date).toISOString()).toBe(
+                second.toISOString()
+            );
+            expect((db.rows("clockTimer")[0]!.stoppedDue as Date).toISOString()).toBe(
+                first.toISOString()
+            );
         });
 
         it("holds at most its limit per person", async () => {
@@ -481,6 +579,116 @@ describe("the Time area on the server", () => {
             signIn(null);
             expect((await post({ command: "timer 5m", zone: ZONE })).status).toBe(401);
             expect(db.rows("clockTimer")).toHaveLength(0);
+        });
+    });
+
+    describe("renaming, editing, copying and sending", () => {
+        it("renames and duplicates only its owner's alarm, the copy switched off", async () => {
+            await clock.saveAlarm(alice.id, null, alarm({ label: "Gym" }), ZONE, world.NOW);
+            const id = db.rows("clockAlarm")[0]!.id as string;
+            await expect(clock.renameAlarm(bob.id, id, "Mine")).rejects.toBeInstanceOf(
+                CalendarRefusal
+            );
+            await expect(clock.duplicateAlarm(bob.id, id)).rejects.toBeInstanceOf(CalendarRefusal);
+            await clock.renameAlarm(alice.id, id, "Run");
+            await clock.duplicateAlarm(alice.id, id);
+            const alarms = (await clock.clockSnapshot(alice.id)).alarms;
+            expect(alarms.map((entry) => [entry.label, entry.enabled])).toEqual([
+                ["Run", true],
+                ["Run", false]
+            ]);
+            expect(alarms[1]!.nextFireAt).toBeNull();
+        });
+
+        it("starts a timer over when its length changes, and keeps it counting otherwise", async () => {
+            const id = await clock.createTimer(
+                alice.id,
+                { label: "Tea", durationMs: 60_000, sound: "chime", start: true },
+                world.NOW
+            );
+            await clock.editTimer(alice.id, id, { label: "Green tea", sound: "bell" });
+            let [timer] = (await clock.clockSnapshot(alice.id)).timers;
+            expect(timer).toMatchObject({ label: "Green tea", sound: "bell" });
+            expect(timer!.endsAt).not.toBeNull();
+            await clock.editTimer(alice.id, id, { label: "Green tea", durationMs: 120_000 });
+            [timer] = (await clock.clockSnapshot(alice.id)).timers;
+            expect(timer).toMatchObject({ durationMs: 120_000, endsAt: null, remainingMs: null });
+            await expect(clock.editTimer(bob.id, id, { label: "Mine" })).rejects.toBeInstanceOf(
+                CalendarRefusal
+            );
+        });
+
+        it("duplicates a running timer as one that has not started", async () => {
+            const id = await clock.createTimer(
+                alice.id,
+                { label: "Tea", durationMs: 60_000, sound: "chime", start: true },
+                world.NOW
+            );
+            await clock.duplicateTimer(alice.id, id);
+            const timers = (await clock.clockSnapshot(alice.id)).timers;
+            expect(timers).toHaveLength(2);
+            expect(timers[1]).toMatchObject({ label: "Tea", durationMs: 60_000, endsAt: null });
+        });
+
+        it("sends somebody their own copy, which never changes the sender's", async () => {
+            const id = await clock.createTimer(
+                alice.id,
+                { label: "Tea", durationMs: 60_000, sound: "chime", start: true },
+                world.NOW
+            );
+            await expect(clock.sendCopy(alice, "timer", id, alice.id)).rejects.toBeInstanceOf(
+                CalendarRefusal
+            );
+            await expect(clock.sendCopy(alice, "timer", id, "nobody")).rejects.toBeInstanceOf(
+                CalendarRefusal
+            );
+            // Somebody else's timer cannot be sent by its id.
+            await expect(clock.sendCopy(bob, "timer", id, alice.id)).rejects.toBeInstanceOf(
+                CalendarRefusal
+            );
+            await clock.sendCopy(alice, "timer", id, bob.id);
+            const theirs = (await clock.clockSnapshot(bob.id)).timers;
+            expect(theirs).toEqual([
+                expect.objectContaining({ label: "Tea", durationMs: 60_000, endsAt: null })
+            ]);
+            expect((await clock.clockSnapshot(alice.id)).timers).toHaveLength(1);
+            expect(fake.notices.at(-1)).toMatchObject({
+                userId: bob.id,
+                title: world.en("time.share.gotTimer", { name: "Alice" }),
+                href: "/calendar/time?tab=timers"
+            });
+
+            await clock.saveAlarm(alice.id, null, alarm({ label: "Gym" }), ZONE, world.NOW);
+            const alarmId = db.rows("clockAlarm")[0]!.id as string;
+            await clock.sendCopy(alice, "alarm", alarmId, bob.id);
+            expect((await clock.clockSnapshot(bob.id)).alarms).toEqual([
+                expect.objectContaining({ label: "Gym", enabled: false, nextFireAt: null })
+            ]);
+        });
+
+        it("validates what the actions are sent", async () => {
+            signIn(alice);
+            expect((await actions.editTimerAction({ id: "not-a-uuid", label: "x" })).ok).toBe(
+                false
+            );
+            expect(
+                (
+                    await actions.sendClockCopyAction({
+                        kind: "stopwatch",
+                        id: crypto.randomUUID(),
+                        to: bob.id
+                    })
+                ).ok
+            ).toBe(false);
+            expect(
+                (
+                    await actions.changeAlarmAction({
+                        id: crypto.randomUUID(),
+                        change: "rename",
+                        label: 5
+                    })
+                ).ok
+            ).toBe(false);
         });
     });
 

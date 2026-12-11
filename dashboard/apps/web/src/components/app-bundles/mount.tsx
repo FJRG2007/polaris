@@ -11,12 +11,16 @@
  * draws the component with them.
  *
  * Nothing is drawn until the module is here, as nothing would be while its chunk
- * loads for a component Next compiled.
+ * loads for a component Next compiled. A load the network cut is retried by
+ * itself (`part-retry`); one that still failed offers Try again, and tries again
+ * by itself when the connection comes back or the page is looked at again.
  */
 
+import { Button } from "@polaris/ui";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { loadRuntime, onPartRecovery } from "@/components/app-bundles/part-retry";
 
 type State = { component?: ComponentType<Record<string, unknown>>; failed?: boolean };
 
@@ -32,10 +36,13 @@ export function AppBundleMount({
     const t = useTranslations("components");
     const router = useRouter();
     const [state, setState] = useState<State>({});
+    // Bumped by "Try again", and by the connection coming back, to load the
+    // part again without reloading the page (BUG-0206).
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let live = true;
-        import("./runtime")
+        loadRuntime()
             .then((runtime) => runtime.loadAppModule(src, router))
             .then((module) => {
                 const component = module[name];
@@ -52,13 +59,23 @@ export function AppBundleMount({
         return () => {
             live = false;
         };
-    }, [src, name, router]);
+    }, [src, name, router, attempt]);
+
+    const failed = state.failed === true;
+    const retry = useCallback(() => {
+        setState({});
+        setAttempt((n) => n + 1);
+    }, []);
+    useEffect(() => (failed ? onPartRecovery(retry) : undefined), [failed, retry]);
 
     if (state.failed) {
         return (
-            <p role="alert" className="text-sm text-muted-foreground">
-                {t("appBundles.partFailed")}
-            </p>
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <p className="min-w-0">{t("appBundles.partFailed")}</p>
+                <Button variant="secondary" size="sm" onClick={retry}>
+                    {t("appBundles.partRetry")}
+                </Button>
+            </div>
         );
     }
     const Component = state.component;

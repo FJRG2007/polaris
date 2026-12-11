@@ -9,6 +9,7 @@
  * place that answers that question.
  */
 
+import { resolveNamedAccount } from "@/lib/people-search";
 import { prisma } from "@polaris/db";
 import { createApiKey } from "@polaris/auth";
 import { contactLines } from "@/lib/privacy-service";
@@ -24,8 +25,11 @@ import {
     detectWebhookFormat,
     maskWebhookUrl,
     parseProjectFlags,
+    effectiveStage,
+    type EnvironmentStage,
     projectRoleFor,
     parseEnvironmentScope,
+    parseTags,
     parseProjectCapabilities,
     resolveProjectCapabilities,
     ALL_PROJECT_CAPABILITIES,
@@ -65,6 +69,8 @@ export interface ProjectEnvironmentView {
     networkMode: EnvironmentNetworkMode;
     /** How many links its canvas holds - in "links" mode, the connections made. */
     linkCount: number;
+    /** What it is for; an unmarked default environment reads as production. */
+    stage: EnvironmentStage | null;
 }
 
 export interface ProjectSettingsView {
@@ -79,6 +85,8 @@ export interface ProjectSettingsView {
     createdAt: string;
     environments: ProjectEnvironmentView[];
     serviceCount: number;
+    /** Normalized labels; the projects list filters on them. */
+    tags: string[];
     /** Whether this machine's daemon makes private networks. An older one keeps
      *  every service here on the shared network until Polaris is updated. */
     privateNetworksHere: boolean;
@@ -102,7 +110,13 @@ export async function getProjectSettings(projectId: string): Promise<ProjectSett
                     previewRepo: true,
                     networkMode: true,
                     layout: true,
-                    _count: { select: { applications: true, databases: true } }
+                    stage: true,
+                    _count: {
+                        select: {
+                            applications: { where: { binnedAt: null } },
+                            databases: { where: { binnedAt: null } }
+                        }
+                    }
                 }
             }
         }
@@ -119,13 +133,15 @@ export async function getProjectSettings(projectId: string): Promise<ProjectSett
         pullRequest: environment.pullRequest,
         previewRepo: environment.previewRepo,
         networkMode: networkModeOf(environment.networkMode),
-        linkCount: linksOfLayout(environment.layout).length
+        linkCount: linksOfLayout(environment.layout).length,
+        stage: effectiveStage(environment)
     }));
     return {
         id: project.id,
         name: project.name,
         slug: project.slug,
         description: project.description ?? "",
+        tags: parseTags(project.tags),
         visibility: project.visibility as ProjectVisibility,
         flags: parseProjectFlags(project.flags),
         ownerId: project.ownerId,
@@ -297,8 +313,7 @@ export async function listProjectMembers(
                 PROJECT_PRINCIPAL_LABELS.everyone,
             contact: member.userId ? (contacts.get(member.userId) ?? "") : "",
             role: (projectRoleFor(parseProjectCapabilities(member.capabilities)) ?? "custom") as
-                | ProjectRole
-                | "custom",
+                ProjectRole | "custom",
             capabilities: parseProjectCapabilities(member.capabilities),
             environmentIds: parseEnvironmentScope(member.environments),
             expiresAt: member.expiresAt?.toISOString() ?? null,
@@ -351,16 +366,9 @@ async function resolvePrincipal(
     const identifier = input.identifier?.trim() ?? "";
     const user = input.principalId
         ? await prisma.user.findUnique({ where: { id: input.principalId }, select: { id: true } })
-        : await prisma.user.findFirst({
-              where: {
-                  OR: [
-                      { email: { equals: identifier.toLowerCase() } },
-                      { username: { equals: identifier } },
-                      { emails: { some: { email: identifier.toLowerCase() } } }
-                  ]
-              },
-              select: { id: true }
-          });
+        : // Under the same rule as every people search, so this field cannot be
+          // used to ask whether an address has an account here.
+          await resolveNamedAccount({ id: granterId }, identifier);
     if (!user) throw new Error("No account here matches that email or username");
     const project = await prisma.project.findUnique({
         where: { id: projectId },
@@ -497,6 +505,8 @@ export interface ProjectTokenView {
     expiresAt: string | null;
     lastUsedAt: string | null;
     revokedAt: string | null;
+    /** Switched off by whoever made it: refused like a revoked one until on. */
+    enabled: boolean;
     createdAt: string;
 }
 
@@ -512,6 +522,7 @@ export async function listProjectTokens(projectId: string): Promise<ProjectToken
             expiresAt: true,
             lastUsedAt: true,
             revokedAt: true,
+            enabled: true,
             createdAt: true,
             user: { select: { name: true } }
         }
@@ -525,6 +536,7 @@ export async function listProjectTokens(projectId: string): Promise<ProjectToken
         expiresAt: row.expiresAt?.toISOString() ?? null,
         lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
         revokedAt: row.revokedAt?.toISOString() ?? null,
+        enabled: row.enabled,
         createdAt: row.createdAt.toISOString()
     }));
 }
@@ -745,6 +757,36 @@ export async function testProjectWebhook(
 }
 
 /**
+ * Post one message to one project webhook, whatever events it subscribed to:
+ * the sender named this endpoint itself (an automation's notify step), so the
+ * deploy-event filter does not apply. Records the result on the row like any
+ * other send. Null when it went; otherwise a short reason code.
+ */
+export async function sendToProjectWebhook(
+    id: string,
+    message: { event: string; title: string; body: string | null; url: string | null }
+): Promise<"gone" | "off" | "failed" | null> {
+    const hook = await prisma.projectWebhook.findUnique({
+        where: { id },
+        select: { enabled: true }
+    });
+    if (!hook) return "gone";
+    if (!hook.enabled) return "off";
+    const resolved = await webhookUrl(id);
+    if (!resolved) {
+        await recordWebhookResult(id, "The stored URL could not be read.");
+        return "gone";
+    }
+    const result = await sendWebhook(resolved.url, resolved.format, {
+        ...message,
+        level: "info",
+        at: new Date().toISOString()
+    });
+    await recordWebhookResult(id, result.error ?? null);
+    return result.error ? "failed" : null;
+}
+
+/**
  * Report a deploy to every endpoint on the project that asked for this event.
  * Never throws: it runs inside the deploy's own completion path, and a webhook
  * nobody maintains any more must not take a deploy's reporting down with it.
@@ -833,6 +875,7 @@ export async function getProjectUsage(projectId: string): Promise<ProjectUsage> 
                 orderBy: { createdAt: "asc" },
                 include: {
                     applications: {
+                        where: { binnedAt: null },
                         select: {
                             id: true,
                             name: true,
@@ -840,7 +883,10 @@ export async function getProjectUsage(projectId: string): Promise<ProjectUsage> 
                             volumes: { select: { id: true } }
                         }
                     },
-                    databases: { select: { id: true, name: true, status: true } }
+                    databases: {
+                        where: { binnedAt: null },
+                        select: { id: true, name: true, status: true }
+                    }
                 }
             }
         }
@@ -993,13 +1039,14 @@ export async function exportProjectTemplate(projectId: string): Promise<Record<s
                 orderBy: { createdAt: "asc" },
                 include: {
                     applications: {
+                        where: { binnedAt: null },
                         orderBy: { createdAt: "asc" },
                         include: {
                             volumes: true,
                             domains: { select: { kind: true, targetPort: true } }
                         }
                     },
-                    databases: { orderBy: { createdAt: "asc" } }
+                    databases: { where: { binnedAt: null }, orderBy: { createdAt: "asc" } }
                 }
             }
         }

@@ -20,13 +20,25 @@
  * instead of after it.
  */
 
-import { updateServerSettingsAction } from "./minecraft-actions";
+import { readPackLoaderAction, updateServerSettingsAction } from "./minecraft-actions";
+import { isModpackType } from "../../lib/minecraft/runtime";
 import { useGameText, useSchemaText } from "../game-text";
 import { memoryChangeSentence } from "../../lib/minecraft/memory-plan";
 import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { PROJECTS_KEY, SOFTWARE_KEY, VERSION_KEY } from "../../lib/minecraft/join-guard";
 import type { RefusedPlugin } from "../../lib/minecraft/plugin-load";
-import { Badge, Button, Card, CardBody, cn, Input, ScrollRow, Select, Skeleton } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    cn,
+    FloatingSaveBar,
+    Input,
+    ScrollRow,
+    Select,
+    Skeleton
+} from "@polaris/ui";
 import Link from "next/link";
 import {
     ArrowUpCircle,
@@ -47,10 +59,39 @@ import { hostUi } from "@polaris/app-host/client";
 import type { AppHostTypes } from "@polaris/app-host";
 
 const { useConfirm } = hostUi.confirmDialog;
+const { readSnapshot, writeSnapshot, dropSnapshots } = hostUi.snapshotCache;
+const { useKeptSnapshot } = hostUi.liveRead;
+const { mergeUnchanged } = hostUi.structuralMerge;
 type InstalledAppSetting = AppHostTypes["InstalledAppSetting"];
 
 const DEPENDENCIES_KEY = "MODRINTH_DOWNLOAD_DEPENDENCIES";
 const SEARCH_DEBOUNCE_MS = 400;
+/** How old a kept reading of this screen may be and still be painted. */
+const KEPT_MODS_MS = 24 * 3_600_000;
+
+/** Everything the installed list is drawn from, as one kept reading. */
+interface ModListReading {
+    readonly projects: InstalledRow[];
+    readonly conflicts: modrinth.ModrinthConflict[];
+    readonly requires: modrinth.ModrinthRequirement[];
+    readonly refused: RefusedPlugin[];
+}
+
+/**
+ * Where the last reading of one list on one server is kept.
+ *
+ * The list itself is part of the key: a reading describes those entries and no
+ * others, so an edit asks a different question rather than overwriting an
+ * answer that is still true for the list it was taken for.
+ */
+export function modListKey(subject: string, entries: readonly string[]): string {
+    return `server-mods:${subject}:${entries.join(",")}`;
+}
+
+/** Where the last answer to one browse of the marketplace is kept. */
+export function modBrowseKey(subject: string, term: string, tag: string): string {
+    return `server-mods-browse:${subject}:${tag}:${term.trim()}`;
+}
 
 /** A version the browse can actually filter on. `LATEST` is the default and names
  *  no particular release, so nothing is filtered by it and nothing is claimed
@@ -101,7 +142,27 @@ export function MinecraftMods({
     const projectsSetting = settings.find((setting) => setting.key === PROJECTS_KEY);
     const dependenciesSetting = settings.find((setting) => setting.key === DEPENDENCIES_KEY);
     const serverType = settings.find((setting) => setting.key === SOFTWARE_KEY)?.value ?? "";
-    const loader = modrinth.loaderForType(serverType);
+    const modpack = isModpackType(serverType);
+    /** The loader a modpack's own manifest names. Undefined until it is read, null
+     *  when the pack does not say - mods are still kept on the list then, browsed
+     *  across every loader rather than refused. */
+    const [packLoader, setPackLoader] = useState<string | null | undefined>(undefined);
+    useEffect(() => {
+        if (!modpack) return;
+        let live = true;
+        void readPackLoaderAction(installedAppId)
+            .catch(() => null)
+            .then((found) => {
+                if (live) setPackLoader(found);
+            });
+        return () => {
+            live = false;
+        };
+    }, [installedAppId, modpack]);
+    const loader =
+        modrinth.loaderForType(serverType) ??
+        (modpack && packLoader !== undefined ? (packLoader ?? modrinth.ANY_LOADER) : null);
+    const anyLoader = loader === modrinth.ANY_LOADER;
     const version = pinnedVersion(settings.find((setting) => setting.key === VERSION_KEY)?.value);
 
     const installed = useMemo(
@@ -141,6 +202,17 @@ export function MinecraftMods({
     const [memoryNote, setMemoryNote] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const [confirm, confirmElement] = useConfirm();
+
+    // What this server runs, which every kept reading below belongs to.
+    const subject = `${installedAppId}:${loader ?? ""}:${version}`;
+    // The last reading of this exact list paints before the request leaves; the
+    // answer this visit gets replaces only what moved.
+    useKeptSnapshot<ModListReading>(modListKey(subject, projects), KEPT_MODS_MS, (kept) => {
+        setOnList(kept.value.projects);
+        setConflicts(kept.value.conflicts);
+        setRequires(kept.value.requires);
+        setRefused(kept.value.refused);
+    });
 
     const categories = useMemo(
         () => (loader ? modrinth.categoriesForLoader(loader) : []),
@@ -195,9 +267,13 @@ export function MinecraftMods({
                     setError(data.error ?? t("mods.searchFailed"));
                     return;
                 }
-                setResults(data.projects ?? []);
+                const found = data.projects ?? [];
+                setResults((current) =>
+                    current === null ? found : mergeUnchanged(current, found)
+                );
                 setSearchFailed(false);
                 setError(null);
+                if (term.trim() === "") writeSnapshot(modBrowseKey(subject, term, tag), found);
             } catch {
                 // Superseded by a newer search, or the screen was left: neither
                 // is a failure to show.
@@ -212,7 +288,7 @@ export function MinecraftMods({
                 if (!signal?.aborted) setSearching(false);
             }
         },
-        [installedAppId, loader, serverQuery]
+        [installedAppId, loader, serverQuery, subject]
     );
 
     /**
@@ -246,32 +322,52 @@ export function MinecraftMods({
                     requires?: modrinth.ModrinthRequirement[];
                     refused?: RefusedPlugin[];
                 };
-                setOnList(data.projects ?? []);
-                setConflicts(data.conflicts ?? []);
-                setRequires(data.requires ?? []);
-                setRefused(data.refused ?? []);
+                const reading: ModListReading = {
+                    projects: data.projects ?? [],
+                    conflicts: data.conflicts ?? [],
+                    requires: data.requires ?? [],
+                    refused: data.refused ?? []
+                };
+                // Only what differs becomes a new reference, so a list that did not
+                // change since the kept reading does not redraw.
+                setOnList((current) => mergeUnchanged(current, reading.projects));
+                setConflicts((current) => mergeUnchanged(current, reading.conflicts));
+                setRequires((current) => mergeUnchanged(current, reading.requires));
+                setRefused((current) => mergeUnchanged(current, reading.refused));
+                dropSnapshots(`server-mods:${subject}:`);
+                writeSnapshot(modListKey(subject, entries), reading);
             } catch {
                 if (!signal.aborted) unread();
             }
         },
-        [installedAppId, loader, serverQuery]
+        [installedAppId, loader, serverQuery, subject]
     );
 
     // Browse as it is typed, but not on every keystroke. With nothing typed this
     // is the popular list for the chosen shelf, which is what a marketplace opens
     // on rather than an empty page asking to be searched. A search that has been
-    // overtaken, or whose screen was left, is cancelled rather than left running.
+    // overtaken, or whose screen was left, is canceled rather than left running.
     useEffect(() => {
         const abort = new AbortController();
+        // The last answer to this same browse is shown at once, and the shelf a
+        // tab opens on is asked for without waiting out a debounce nobody typed.
+        const kept = readSnapshot<modrinth.ModrinthProject[]>(
+            modBrowseKey(subject, query, category),
+            KEPT_MODS_MS
+        );
+        if (kept) {
+            setResults(kept.value);
+            setSearchFailed(false);
+        }
         const timer = setTimeout(
             () => void browse(query, category, abort.signal),
-            SEARCH_DEBOUNCE_MS
+            query.trim() === "" ? 0 : SEARCH_DEBOUNCE_MS
         );
         return () => {
             clearTimeout(timer);
             abort.abort();
         };
-    }, [query, category, browse]);
+    }, [query, category, browse, subject]);
 
     useEffect(() => {
         const abort = new AbortController();
@@ -334,6 +430,18 @@ export function MinecraftMods({
         });
     }
 
+    if (!loader && modpack) {
+        return (
+            <Card>
+                <CardBody className="flex flex-col gap-2 py-6">
+                    {[0, 1, 2].map((row) => (
+                        <Skeleton key={row} className="h-16 w-full" />
+                    ))}
+                </CardBody>
+            </Card>
+        );
+    }
+
     if (!loader) {
         return (
             <Card>
@@ -357,6 +465,9 @@ export function MinecraftMods({
         <div className="flex flex-col gap-4">
             {error && <p className="text-sm text-danger">{error}</p>}
             {memoryNote && <p className="text-sm text-muted-foreground">{memoryNote}</p>}
+            {anyLoader && (
+                <p className="text-sm text-muted-foreground">{t("mods.packLoaderUnknown")}</p>
+            )}
 
             <InstalledList
                 installedAppId={installedAppId}
@@ -397,25 +508,31 @@ export function MinecraftMods({
                 }
             />
 
-            <MinecraftClientMods
-                installedAppId={installedAppId}
-                loader={loader}
-                version={version}
-                entries={clientMods}
-                serverEntries={projects}
-                packCommands={packCommands}
-            />
+            {!anyLoader && (
+                <MinecraftClientMods
+                    installedAppId={installedAppId}
+                    loader={loader}
+                    version={version}
+                    entries={clientMods}
+                    serverEntries={projects}
+                    packCommands={packCommands}
+                />
+            )}
 
             <Card>
                 <CardBody className="flex flex-col gap-3">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                         <div className="relative flex-1">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
-                                className="pl-9"
+                                className="ps-9"
                                 value={query}
                                 onChange={(event) => setQuery(event.target.value)}
-                                placeholder={t("mods.searchPlaceholder", { loader })}
+                                placeholder={
+                                    anyLoader
+                                        ? t("mods.searchPlaceholderAnyLoader")
+                                        : t("mods.searchPlaceholder", { loader })
+                                }
                                 aria-label={t("mods.searchModrinth")}
                             />
                         </div>
@@ -446,9 +563,13 @@ export function MinecraftMods({
                     </ScrollRow>
 
                     <p className="text-xs text-muted-foreground">
-                        {version
-                            ? t("mods.onlyFor", { loader, version })
-                            : t("mods.onlyForLatest", { loader })}
+                        {anyLoader
+                            ? version
+                                ? t("mods.onlyForAnyLoader", { version })
+                                : t("mods.onlyForAnyLoaderLatest")
+                            : version
+                              ? t("mods.onlyFor", { loader, version })
+                              : t("mods.onlyForLatest", { loader })}
                     </p>
 
                     {results === null ? (
@@ -479,9 +600,11 @@ export function MinecraftMods({
                         <p className="py-6 text-center text-sm text-muted-foreground">
                             {query.trim()
                                 ? t("mods.noMatch", { query: query.trim() })
-                                : version
-                                  ? t("mods.nothingForVersion", { loader, version })
-                                  : t("mods.nothingFor", { loader })}
+                                : anyLoader
+                                  ? t("mods.nothingForAnyLoader")
+                                  : version
+                                    ? t("mods.nothingForVersion", { loader, version })
+                                    : t("mods.nothingFor", { loader })}
                             {!modrinth.isPluginLoader(loader) && ` ${t("mods.serverSideOnly")}`}
                         </p>
                     ) : (
@@ -512,26 +635,29 @@ export function MinecraftMods({
 
             {/* Stuck to the bottom of the view rather than sitting at the end of
                 the page. What is between the list and this button is the whole of
-                Modrinth, so somebody who added a mod scrolled a catalogue past the
+                Modrinth, so somebody who added a mod scrolled a catalog past the
                 only control that applies it - and the change sat there unsaved,
                 looking installed. A fixed position further up would have the same
                 problem at a different scroll depth; being always on screen is the
                 only answer that holds however long the page gets. */}
-            <div className="sticky bottom-0 -mx-1 flex items-center justify-between gap-2 border-t border-border bg-surface/95 px-1 py-3 backdrop-blur">
-                {/* What is wrong outranks what would happen, because one of them
-                    stops the other from happening at all. */}
-                {blocking.length > 0 ? (
-                    <p className="text-xs text-danger">
-                        {t("mods.blocking", {
-                            name: blocking[0]?.slug ?? "",
-                            needs: blocking[0]?.needsTitle ?? ""
-                        })}
-                    </p>
-                ) : (
-                    <p className="text-xs text-muted-foreground">
-                        {changed ? t("mods.changesApplyOnTheNext") : t("mods.nothingToApply")}
-                    </p>
-                )}
+            <FloatingSaveBar
+                status={
+                    // What is wrong outranks what would happen, because one of
+                    // them stops the other from happening at all.
+                    blocking.length > 0 ? (
+                        <span className="text-danger">
+                            {t("mods.blocking", {
+                                name: blocking[0]?.slug ?? "",
+                                needs: blocking[0]?.needsTitle ?? ""
+                            })}
+                        </span>
+                    ) : changed ? (
+                        t("mods.changesApplyOnTheNext")
+                    ) : (
+                        t("mods.nothingToApply")
+                    )
+                }
+            >
                 <Button
                     onClick={() => void save()}
                     disabled={pending || !changed || blocking.length > 0}
@@ -548,7 +674,7 @@ export function MinecraftMods({
                     )}
                     {t("mods.saveAndRestart")}
                 </Button>
-            </div>
+            </FloatingSaveBar>
 
             {confirmElement}
         </div>
@@ -567,6 +693,7 @@ function ProjectCard({
     onAdd: () => void;
 }) {
     const t = useGameText("minecraft");
+    const numberLocale = hostUi.displayFormat.useDisplayFormat().numberLocale;
     return (
         <li className="flex items-start gap-3 rounded-md border border-border p-3">
             <ProjectIcon installedAppId={installedAppId} project={project} />
@@ -578,7 +705,7 @@ function ProjectCard({
                 <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                     <span className="flex items-center gap-1">
                         <Download className="size-3" />
-                        {project.downloads.toLocaleString()}
+                        {project.downloads.toLocaleString(numberLocale)}
                     </span>
                     {project.author && (
                         <span className="truncate">
@@ -592,7 +719,7 @@ function ProjectCard({
                         href={`https://modrinth.com/project/${project.slug}`}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="ml-auto flex items-center gap-1 hover:text-foreground"
+                        className="ms-auto flex items-center gap-1 hover:text-foreground"
                         title={t("mods.openOnModrinth", { name: project.title })}
                     >
                         <ExternalLink className="size-3" />

@@ -11,13 +11,17 @@
  */
 
 import * as core from "@polaris/core";
+import { SIDE_PANEL } from "./side-panel";
 import { CopyRow } from "./deploy-view";
 import { LikelyCause } from "./likely-cause";
 import * as actions from "./database-actions";
+import * as polls from "./deploy-polls";
+import { useUnmountSignal } from "@/lib/poll-fetch";
 import { useProjectCan } from "./access-context";
 import { DbEngineIcon } from "@/components/db-engine-icon";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { isUnexpectedFailure } from "@/lib/unexpected-failure";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { PrivateNetworkPanel } from "./private-network-panel";
 import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
@@ -33,6 +37,8 @@ import {
     Trash2
 } from "lucide-react";
 import { DatabaseWorkspace } from "./database-workspace";
+import { ProcessesSection, UsersSection, hasAccountTabs } from "./database-accounts-panel";
+import { TuningSection } from "./database-tuning-panel";
 import {
     Badge,
     Button,
@@ -49,7 +55,10 @@ import {
     Select,
     Skeleton,
     Switch,
-    cn
+    cn,
+    DateInput,
+    pollWhileVisible,
+    useResetOnOpen
 } from "@polaris/ui";
 
 type Overview = NonNullable<Awaited<ReturnType<typeof actions.databaseOverviewAction>>["overview"]>;
@@ -57,6 +66,9 @@ type Tab =
     | "database"
     | "versions"
     | "settings"
+    | "users"
+    | "processes"
+    | "tuning"
     | "network"
     | "pitr"
     | "copy"
@@ -93,10 +105,17 @@ export function DatabaseManageDialog({
     const [full, setFull] = useState(false);
     const [confirm, setConfirm] = useState<Confirmation | null>(null);
     const [confirmError, setConfirmError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setError(null);
+        setTab("database");
+        setConfirm(null);
+        setConfirmError(null);
+    });
     const [pending, startTransition] = useTransition();
 
+    const signal = useUnmountSignal();
     const load = useCallback(async () => {
-        const result = await actions.databaseOverviewAction(database.id);
+        const result = await polls.databaseOverview(database.id, signal());
         if (result.overview) {
             setOverview(result.overview);
             setError(null);
@@ -114,11 +133,11 @@ export function DatabaseManageDialog({
     const running =
         overview?.operations.some((operation) => operation.status === "running") ||
         overview?.upgrade?.state === "running" ||
-        overview?.upgrade?.state === "starting";
+        overview?.upgrade?.state === "starting" ||
+        (overview?.cloud && overview.status === "provisioning");
     useEffect(() => {
         if (!open || !running) return;
-        const timer = setInterval(() => void load(), 3000);
-        return () => clearInterval(timer);
+        return pollWhileVisible(() => void load(), 3000);
     }, [open, running, load]);
 
     const tabs: { value: Tab; label: string }[] = overview
@@ -134,15 +153,23 @@ export function DatabaseManageDialog({
               ...(overview.redis || overview.mongo || overview.limits || overview.topology
                   ? [{ value: "settings" as const, label: t("database.tabs.settings") }]
                   : []),
-              // A database inside another instance is reached through that one's container.
-              ...(!overview.hosted
+              ...(manage && deployManage && hasAccountTabs(overview)
+                  ? [
+                        { value: "users" as const, label: t("database.tabs.users") },
+                        { value: "processes" as const, label: t("database.tabs.processes") },
+                        { value: "tuning" as const, label: t("database.tabs.tuning") }
+                    ]
+                  : []),
+              // A database inside another instance is reached through that one's
+              // container, and one in a cloud has no container here at all.
+              ...(!overview.hosted && !overview.cloud
                   ? [{ value: "network" as const, label: t("database.tabs.network") }]
                   : []),
               ...(overview.pitr
                   ? [{ value: "pitr" as const, label: t("database.tabs.pitr") }]
                   : []),
               // A cluster's keys are spread over its masters; one dump cannot be loaded into it.
-              ...(!overview.storage && !overview.redis?.clusterMasters
+              ...(!overview.storage && !overview.cloud && !overview.redis?.clusterMasters
                   ? [{ value: "copy" as const, label: t("database.tabs.copy") }]
                   : []),
               ...(overview.storage
@@ -177,8 +204,10 @@ export function DatabaseManageDialog({
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
+                data-service-panel=""
                 className={cn(
-                    "right-0 left-auto top-0 flex h-full max-h-none translate-x-0 translate-y-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-none rounded-l-xl border-y-0 border-r-0 data-[state=open]:slide-in-from-right-4",
+                    SIDE_PANEL,
+                    "gap-4 overflow-y-auto overscroll-contain",
                     full
                         ? "w-full max-w-none"
                         : "w-full max-w-none sm:w-[920px] sm:max-w-[calc(100vw-2rem)]"
@@ -189,11 +218,11 @@ export function DatabaseManageDialog({
                     onClick={() => setFull((value) => !value)}
                     title={full ? t("database.exitFullScreen") : t("database.fullScreen")}
                     aria-label={full ? t("database.exitFullScreen") : t("database.fullScreen")}
-                    className="absolute right-12 top-4 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="absolute end-12 top-4 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                     {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
                 </button>
-                <DialogHeader className="pr-20">
+                <DialogHeader className="pe-20">
                     <DialogTitle className="flex items-center gap-2">
                         <DbEngineIcon engine={database.engine} className="size-6" />
                         <span className="truncate" title={database.name}>
@@ -218,6 +247,15 @@ export function DatabaseManageDialog({
                                 from: overview.recovery.from ?? t("database.removedInstance")
                             })}
                         </DialogDescription>
+                    ) : overview?.cloud ? (
+                        <DialogDescription>
+                            {t("database.cloud.runsIn", {
+                                provider:
+                                    core.DATA_CLOUD_PROVIDERS.find(
+                                        (one) => one.id === overview.cloud?.provider
+                                    )?.label ?? overview.cloud.provider
+                            })}
+                        </DialogDescription>
                     ) : null}
                 </DialogHeader>
 
@@ -231,6 +269,20 @@ export function DatabaseManageDialog({
 
                 {overview ? (
                     <div className="flex flex-col gap-4">
+                        {overview.cloud?.failure ? (
+                            <p className="text-sm text-danger">
+                                {t(`database.cloud.failed.${overview.cloud.failure}`, {
+                                    provider:
+                                        core.DATA_CLOUD_PROVIDERS.find(
+                                            (one) => one.id === overview.cloud?.provider
+                                        )?.label ?? overview.cloud.provider
+                                })}
+                            </p>
+                        ) : overview.cloud && overview.status === "provisioning" ? (
+                            <p className="text-sm text-muted-foreground">
+                                {t("database.cloud.creating")}
+                            </p>
+                        ) : null}
                         {overview.failedDeploymentId ? (
                             <LikelyCause
                                 deploymentId={overview.failedDeploymentId}
@@ -274,6 +326,12 @@ export function DatabaseManageDialog({
                                 <LimitsSection overview={overview} manage={manage} ask={ask} />
                                 <SettingsSection overview={overview} manage={manage} ask={ask} />
                             </div>
+                        ) : current === "users" ? (
+                            <UsersSection databaseId={database.id} manage={manage} ask={ask} />
+                        ) : current === "processes" ? (
+                            <ProcessesSection databaseId={database.id} manage={manage} ask={ask} />
+                        ) : current === "tuning" ? (
+                            <TuningSection databaseId={database.id} manage={manage} ask={ask} />
                         ) : current === "network" ? (
                             <PrivateNetworkPanel kind="database" id={database.id} />
                         ) : current === "pitr" && overview.pitr ? (
@@ -325,20 +383,100 @@ type Ask = (confirmation: Confirmation) => void;
 function Section({
     title,
     hint,
+    actions,
     children
 }: {
     title: string;
     hint?: ReactNode;
+    /** Controls for the whole section, beside its heading. */
+    actions?: ReactNode;
     children: ReactNode;
 }) {
     return (
         <section className="flex flex-col gap-2">
-            <div>
-                <h3 className="text-sm font-medium">{title}</h3>
-                {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+            <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <h3 className="text-sm font-medium">{title}</h3>
+                    {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+                </div>
+                {actions ? <div className="flex shrink-0 gap-2">{actions}</div> : null}
             </div>
             {children}
         </section>
+    );
+}
+
+/**
+ * The dialog a header "add" button opens: the form, its error, and Cancel beside
+ * the submit. It stays open while the request runs and until it succeeds, so a
+ * refusal is read where the values were typed.
+ */
+function AddDialog({
+    open,
+    onOpenChange,
+    title,
+    description,
+    submitLabel,
+    canSubmit,
+    busy,
+    error,
+    onSubmit,
+    children
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    title: string;
+    description?: ReactNode;
+    submitLabel: string;
+    canSubmit: boolean;
+    busy: boolean;
+    error: string | null;
+    onSubmit: () => void;
+    children: ReactNode;
+}) {
+    const t = useTranslations("deployData");
+    return (
+        <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{title}</DialogTitle>
+                    {description ? <DialogDescription>{description}</DialogDescription> : null}
+                </DialogHeader>
+                <form
+                    className="flex flex-col gap-3"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        if (canSubmit && !busy) onSubmit();
+                    }}
+                >
+                    {children}
+                    {error ? (
+                        <p role="alert" className="text-xs text-danger">
+                            {error}
+                        </p>
+                    ) : null}
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => onOpenChange(false)}
+                        >
+                            {t("database.cancel")}
+                        </Button>
+                        <Button
+                            type="submit"
+                            aria-disabled={!canSubmit}
+                            disabled={busy}
+                            aria-busy={busy}
+                        >
+                            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+                            {submitLabel}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -463,7 +601,11 @@ function VersionsSection({
             ) : null}
             {upgrade.state === "failed" && upgrade.error ? (
                 <p className="rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-xs text-danger-ink">
-                    {t("database.versions.failed", { error: upgrade.error })}
+                    {t("database.versions.failed", {
+                        error: isUnexpectedFailure(upgrade.error)
+                            ? t("database.unexpected")
+                            : upgrade.error
+                    })}
                 </p>
             ) : null}
             {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -494,8 +636,8 @@ function VersionsSection({
                     {when === "later" ? (
                         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                             {t("database.versions.startAt")}
-                            <Input
-                                type="datetime-local"
+                            <DateInput
+                                mode="datetime"
                                 value={at}
                                 onChange={(event) => setAt(event.target.value)}
                                 className="w-64"
@@ -973,8 +1115,8 @@ function PitrSection({ overview, manage, ask }: { overview: Overview; manage: bo
                     <div className="flex flex-wrap items-end gap-2">
                         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                             {t("database.pitr.moment")}
-                            <Input
-                                type="datetime-local"
+                            <DateInput
+                                mode="datetime"
                                 step={1}
                                 value={target}
                                 onChange={(event) => setTarget(event.target.value)}
@@ -1046,6 +1188,8 @@ function CopySection({ overview, manage, ask }: { overview: Overview; manage: bo
     const [sourceId, setSourceId] = useState("");
     const [connectionId, setConnectionId] = useState("");
     const [url, setUrl] = useState("");
+    const [skipText, setSkipText] = useState("");
+    const [emptyText, setEmptyText] = useState("");
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -1068,9 +1212,23 @@ function CopySection({ overview, manage, ask }: { overview: Overview; manage: bo
             <p className="text-sm text-muted-foreground">{t("database.copy.needsPermission")}</p>
         );
 
+    // Which tables travel is a choice only a managed source offers: the other
+    // two are dumped by the destination's own container from an address.
+    const tablesOffered = from === "managed" && overview.engine !== "redis";
+    const emptyOffered = tablesOffered && overview.engine !== "mongo";
+    const tables = {
+        skip: tablesOffered ? core.parseTableList(skipText) : [],
+        structureOnly: emptyOffered ? core.parseTableList(emptyText) : []
+    };
+    const tablesChosen = tables.skip.length + tables.structureOnly.length > 0;
+    const tablesCheck = core.copyTablesSchema.safeParse(tables);
     const request =
         from === "managed"
-            ? { databaseId: overview.id, fromDatabaseId: sourceId || undefined }
+            ? {
+                  databaseId: overview.id,
+                  fromDatabaseId: sourceId || undefined,
+                  ...(tablesChosen ? { tables } : {})
+              }
             : from === "saved"
               ? { databaseId: overview.id, fromConnectionId: connectionId || undefined }
               : { databaseId: overview.id, fromUrl: url.trim() || undefined };
@@ -1195,6 +1353,43 @@ function CopySection({ overview, manage, ask }: { overview: Overview; manage: bo
                     )}
                 </>
             )}
+            {tablesOffered ? (
+                <div className="flex flex-col gap-2">
+                    <label className="flex flex-col gap-1 text-xs">
+                        <span className="font-medium">{t("database.copy.skipTables")}</span>
+                        <Input
+                            value={skipText}
+                            onChange={(event) => setSkipText(event.target.value)}
+                            placeholder={t("database.copy.tablesPlaceholder")}
+                            autoComplete="off"
+                            spellCheck={false}
+                        />
+                        <span className="text-muted-foreground">{t("database.copy.skipHint")}</span>
+                    </label>
+                    {emptyOffered ? (
+                        <label className="flex flex-col gap-1 text-xs">
+                            <span className="font-medium">{t("database.copy.emptyTables")}</span>
+                            <Input
+                                value={emptyText}
+                                onChange={(event) => setEmptyText(event.target.value)}
+                                placeholder={t("database.copy.tablesPlaceholder")}
+                                autoComplete="off"
+                                spellCheck={false}
+                            />
+                            <span className="text-muted-foreground">
+                                {t("database.copy.emptyHint")}
+                            </span>
+                        </label>
+                    ) : null}
+                    {!tablesCheck.success ? (
+                        <p className="text-xs text-danger">
+                            {tablesCheck.error.issues.some((issue) => issue.code === "custom")
+                                ? t("database.copy.tablesTwice")
+                                : t("database.copy.tablesInvalid")}
+                        </p>
+                    ) : null}
+                </div>
+            ) : null}
             {error ? <p className="text-xs text-danger">{error}</p> : null}
             <div>
                 <Button
@@ -1203,15 +1398,23 @@ function CopySection({ overview, manage, ask }: { overview: Overview; manage: bo
                     onClick={() =>
                         ask({
                             title: t("database.copy.confirmTitle", { name: overview.name }),
-                            body: t("database.copy.confirmBody", {
-                                name: overview.name,
-                                source:
-                                    from === "managed"
-                                        ? (sourceName ?? t("database.copy.thatDatabase"))
-                                        : from === "saved"
-                                          ? (connection?.name ?? t("database.copy.thatDatabase"))
-                                          : t("database.copy.thatAddress")
-                            }),
+                            body:
+                                t("database.copy.confirmBody", {
+                                    name: overview.name,
+                                    source:
+                                        from === "managed"
+                                            ? (sourceName ?? t("database.copy.thatDatabase"))
+                                            : from === "saved"
+                                              ? (connection?.name ??
+                                                t("database.copy.thatDatabase"))
+                                              : t("database.copy.thatAddress")
+                                }) +
+                                (tablesChosen
+                                    ? ` ${t("database.copy.confirmTables", {
+                                          skipped: tables.skip.length,
+                                          emptied: tables.structureOnly.length
+                                      })}`
+                                    : ""),
                             label: t("database.copy.copy"),
                             danger: true,
                             run: () => actions.copyIntoDatabaseAction(request)
@@ -1244,6 +1447,7 @@ function BucketsSection({ storeId, manage, ask }: { storeId: string; manage: boo
     const [list, setList] = useState<BucketList | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [name, setName] = useState("");
+    const [adding, setAdding] = useState(false);
     const [pending, startTransition] = useTransition();
     const [removing, setRemoving] = useState<Bucket | null>(null);
 
@@ -1267,7 +1471,10 @@ function BucketsSection({ storeId, manage, ask }: { storeId: string; manage: boo
         startTransition(async () => {
             const result = await actions.createBucketAction({ storeId, name: name.trim() });
             if (result.error) setError(result.error);
-            else setName("");
+            else {
+                setName("");
+                setAdding(false);
+            }
             await load();
         });
     }
@@ -1283,30 +1490,44 @@ function BucketsSection({ storeId, manage, ask }: { storeId: string; manage: boo
                 </Section>
             ) : null}
             {manage ? (
-                <div className="flex flex-wrap items-start gap-2">
-                    <div className="min-w-48 flex-1">
-                        <Input
-                            value={name}
-                            onChange={(event) => setName(event.target.value)} // i18n-ignore: an example bucket name
-                            placeholder="new-bucket"
-                        />
-                        {name.trim() && !valid.success ? (
-                            <p className="mt-1 text-xs text-warning">
-                                {valid.error.issues[0]?.message}
-                            </p>
-                        ) : null}
-                    </div>
-                    <Button size="sm" disabled={!valid.success || pending} onClick={create}>
-                        {pending ? (
-                            <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                            <Plus className="size-4" />
-                        )}{" "}
-                        {t("database.buckets.add")}
+                <div className="flex justify-end">
+                    <Button size="sm" onClick={() => setAdding(true)}>
+                        <Plus className="size-4 shrink-0" />
+                        {t("database.buckets.addBucket")}
                     </Button>
                 </div>
             ) : null}
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error && !adding ? <p className="text-sm text-danger">{error}</p> : null}
+            <AddDialog
+                open={adding}
+                onOpenChange={(open) => {
+                    setAdding(open);
+                    if (!open) {
+                        setName("");
+                        setError(null);
+                    }
+                }}
+                title={t("database.buckets.addBucket")}
+                submitLabel={t("database.buckets.create")}
+                canSubmit={valid.success}
+                busy={pending}
+                error={error}
+                onSubmit={create}
+            >
+                <label className="flex flex-col gap-1 text-xs">
+                    <span className="font-medium">{t("database.buckets.name")}</span>
+                    <Input
+                        autoFocus
+                        value={name}
+                        onChange={(event) => setName(event.target.value)} // i18n-ignore: an example bucket name
+                        placeholder="new-bucket"
+                        aria-invalid={name.trim() !== "" && !valid.success}
+                    />
+                </label>
+                {name.trim() && !valid.success ? (
+                    <p className="text-xs text-warning">{valid.error.issues[0]?.message}</p>
+                ) : null}
+            </AddDialog>
             {list === null && !error ? <Skeleton className="h-24 w-full" /> : null}
             {list?.buckets?.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("database.buckets.empty")}</p>
@@ -1366,6 +1587,7 @@ function BucketCard({
     const t = useTranslations("deployData");
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
+    const [dialog, setDialog] = useState<"key" | "rule" | null>(null);
     const [keyName, setKeyName] = useState("");
     const [access, setAccess] = useState<core.BucketAccess>("readwrite");
     const [secret, setSecret] = useState<{ accessKey: string; secretKey: string } | null>(null);
@@ -1422,9 +1644,20 @@ function BucketCard({
                     </Button>
                 ) : null}
             </div>
-            {error ? <p className="text-xs text-danger">{error}</p> : null}
+            {error && !dialog ? <p className="text-xs text-danger">{error}</p> : null}
 
-            <Section title={t("database.buckets.keys")} hint={t("database.buckets.keysHint")}>
+            <Section
+                title={t("database.buckets.keys")}
+                hint={t("database.buckets.keysHint")}
+                actions={
+                    manage ? (
+                        <Button size="sm" variant="secondary" onClick={() => setDialog("key")}>
+                            <Plus className="size-4 shrink-0" />
+                            {t("database.buckets.newKey")}
+                        </Button>
+                    ) : null
+                }
+            >
                 {bucket.keys.length === 0 ? (
                     <p className="text-xs text-muted-foreground">{t("database.buckets.noKeys")}</p>
                 ) : null}
@@ -1442,7 +1675,7 @@ function BucketCard({
                             <Button
                                 size="icon"
                                 variant="ghost"
-                                className="ml-auto"
+                                className="ms-auto"
                                 aria-label={t("database.buckets.revokeNamed", { name: key.name })}
                                 title={t("database.buckets.revokeKey")}
                                 onClick={() =>
@@ -1481,55 +1714,20 @@ function BucketCard({
                         </Button>
                     </div>
                 ) : null}
-                {manage ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Input
-                            value={keyName}
-                            onChange={(event) => setKeyName(event.target.value)} // i18n-ignore: an example key name
-                            placeholder="key-name"
-                            className="w-40"
-                        />
-                        <div className="w-40">
-                            <Select
-                                value={access}
-                                onValueChange={(value) => setAccess(value as core.BucketAccess)}
-                                options={[
-                                    { value: "readwrite", label: t("database.buckets.readWrite") },
-                                    { value: "readonly", label: t("database.buckets.readOnly") }
-                                ]}
-                            />
-                        </div>
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={!keyValid.success || pending}
-                            onClick={() =>
-                                run(
-                                    async () => {
-                                        const result = await actions.createBucketKeyAction({
-                                            bucketId: bucket.id,
-                                            name: keyName.trim(),
-                                            access
-                                        });
-                                        if (result.accessKey && result.secretKey) {
-                                            setSecret({
-                                                accessKey: result.accessKey,
-                                                secretKey: result.secretKey
-                                            });
-                                        }
-                                        return result;
-                                    },
-                                    () => setKeyName("")
-                                )
-                            }
-                        >
-                            {t("database.buckets.newKey")}
-                        </Button>
-                    </div>
-                ) : null}
             </Section>
 
-            <Section title={t("database.buckets.expiry")} hint={t("database.buckets.expiryHint")}>
+            <Section
+                title={t("database.buckets.expiry")}
+                hint={t("database.buckets.expiryHint")}
+                actions={
+                    manage ? (
+                        <Button size="sm" variant="secondary" onClick={() => setDialog("rule")}>
+                            <Plus className="size-4 shrink-0" />
+                            {t("database.buckets.addRule")}
+                        </Button>
+                    ) : null
+                }
+            >
                 {bucket.lifecycle.map((rule) => (
                     <div key={rule.prefix} className="flex items-center gap-2 text-xs">
                         <code className="font-mono">
@@ -1542,7 +1740,7 @@ function BucketCard({
                             <Button
                                 size="icon"
                                 variant="ghost"
-                                className="ml-auto"
+                                className="ms-auto"
                                 aria-label={t("database.buckets.removeRule")}
                                 title={t("database.buckets.removeRule")}
                                 disabled={pending}
@@ -1560,45 +1758,127 @@ function BucketCard({
                         ) : null}
                     </div>
                 ))}
-                {manage ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Input
-                            value={prefix}
-                            onChange={(event) => setPrefix(event.target.value)}
-                            placeholder={t("database.buckets.prefixPlaceholder")}
-                            className="w-44"
-                        />
-                        <div className="w-36">
-                            <Select
-                                value={days}
-                                onValueChange={setDays}
-                                options={core.LIFECYCLE_DAYS.map((value) => ({
-                                    value: String(value),
-                                    label: t("database.buckets.afterDaysOption", { count: value })
-                                }))}
-                            />
-                        </div>
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={!ruleValid.success || pending}
-                            onClick={() =>
-                                run(
-                                    () =>
-                                        actions.setLifecycleRuleAction({
-                                            bucketId: bucket.id,
-                                            prefix: prefix.trim(),
-                                            days: Number(days)
-                                        }),
-                                    () => setPrefix("")
-                                )
-                            }
-                        >
-                            {t("database.buckets.addRule")}
-                        </Button>
-                    </div>
-                ) : null}
             </Section>
+
+            <AddDialog
+                open={dialog === "key"}
+                onOpenChange={(open) => {
+                    setDialog(open ? "key" : null);
+                    if (!open) {
+                        setKeyName("");
+                        setError(null);
+                    }
+                }}
+                title={t("database.buckets.newKeyTitle")}
+                description={t("database.buckets.keysHint")}
+                submitLabel={t("database.buckets.create")}
+                canSubmit={keyValid.success}
+                busy={pending}
+                error={error}
+                onSubmit={() =>
+                    run(
+                        async () => {
+                            const result = await actions.createBucketKeyAction({
+                                bucketId: bucket.id,
+                                name: keyName.trim(),
+                                access
+                            });
+                            if (result.accessKey && result.secretKey) {
+                                setSecret({
+                                    accessKey: result.accessKey,
+                                    secretKey: result.secretKey
+                                });
+                            }
+                            return result;
+                        },
+                        () => {
+                            setKeyName("");
+                            setDialog(null);
+                        }
+                    )
+                }
+            >
+                <label className="flex flex-col gap-1 text-xs">
+                    <span className="font-medium">{t("database.buckets.keyName")}</span>
+                    <Input
+                        autoFocus
+                        value={keyName}
+                        onChange={(event) => setKeyName(event.target.value)} // i18n-ignore: an example key name
+                        placeholder="key-name"
+                        aria-invalid={keyName.trim() !== "" && !keyValid.success}
+                    />
+                </label>
+                {keyName.trim() && !keyValid.success ? (
+                    <p className="text-xs text-warning">{keyValid.error.issues[0]?.message}</p>
+                ) : null}
+                <div className="flex flex-col gap-1 text-xs">
+                    <span className="font-medium">{t("database.buckets.access")}</span>
+                    <Select
+                        value={access}
+                        onValueChange={(value) => setAccess(value as core.BucketAccess)}
+                        options={[
+                            { value: "readwrite", label: t("database.buckets.readWrite") },
+                            { value: "readonly", label: t("database.buckets.readOnly") }
+                        ]}
+                    />
+                </div>
+            </AddDialog>
+
+            <AddDialog
+                open={dialog === "rule"}
+                onOpenChange={(open) => {
+                    setDialog(open ? "rule" : null);
+                    if (!open) {
+                        setPrefix("");
+                        setError(null);
+                    }
+                }}
+                title={t("database.buckets.addRule")}
+                description={t("database.buckets.expiryHint")}
+                submitLabel={t("database.buckets.addRule")}
+                canSubmit={ruleValid.success}
+                busy={pending}
+                error={error}
+                onSubmit={() =>
+                    run(
+                        () =>
+                            actions.setLifecycleRuleAction({
+                                bucketId: bucket.id,
+                                prefix: prefix.trim(),
+                                days: Number(days)
+                            }),
+                        () => {
+                            setPrefix("");
+                            setDialog(null);
+                        }
+                    )
+                }
+            >
+                <label className="flex flex-col gap-1 text-xs">
+                    <span className="font-medium">{t("database.buckets.prefix")}</span>
+                    <Input
+                        autoFocus
+                        value={prefix}
+                        onChange={(event) => setPrefix(event.target.value)}
+                        placeholder={t("database.buckets.prefixPlaceholder")}
+                        aria-invalid={prefix.trim() !== "" && !ruleValid.success}
+                    />
+                </label>
+                {prefix.trim() && !ruleValid.success ? (
+                    <p className="text-xs text-warning">{ruleValid.error.issues[0]?.message}</p>
+                ) : null}
+                <div className="flex flex-col gap-1 text-xs">
+                    <span className="font-medium">{t("database.buckets.deleteAfter")}</span>
+                    <Select
+                        value={days}
+                        onValueChange={setDays}
+                        options={core.LIFECYCLE_DAYS.map((value) => ({
+                            value: String(value),
+                            label: t("database.buckets.afterDaysOption", { count: value })
+                        }))}
+                    />
+                </div>
+            </AddDialog>
 
             {manage ? (
                 <Section
@@ -1812,7 +2092,7 @@ function ActivityList({ overview, compact }: { overview: Overview; compact: bool
                                   ? t("database.failed")
                                   : t("database.done")}
                         </Badge>
-                        <span className="ml-auto text-muted-foreground">
+                        <span className="ms-auto text-muted-foreground">
                             {format.dateTime(operation.startedAt)}
                         </span>
                     </div>
@@ -1831,7 +2111,13 @@ function ActivityList({ overview, compact }: { overview: Overview; compact: bool
                                 : ""}
                         </p>
                     ) : null}
-                    {operation.error ? <p className="mt-1 text-danger">{operation.error}</p> : null}
+                    {operation.error ? (
+                        <p className="mt-1 text-danger">
+                            {isUnexpectedFailure(operation.error)
+                                ? t("database.unexpected")
+                                : operation.error}
+                        </p>
+                    ) : null}
                 </li>
             ))}
         </ul>

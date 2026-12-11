@@ -14,13 +14,19 @@
  * feature must not do. So an answer is refreshed on an interval while anything
  * is watching, and the whole thing is dropped when nothing is.
  *
+ * Tabs hand each other what they were told (lib/tab-answers), so a face drawn
+ * in two windows is asked about once: a tab takes the answers another tab got
+ * for the people it is drawing, and leaves them out of its next refresh. A
+ * hidden tab refreshes nothing - nobody is looking at its dots - and catches up
+ * the moment it is looked at again.
+ *
  * Absent from the map means "not asked yet", which is what makes the first paint
- * quiet: a face draws with no dot rather than with a grey one that turns green,
- * because a dot that changes colour on arrival reads as somebody's status
+ * quiet: a face draws with no dot rather than with a gray one that turns green,
+ * because a dot that changes color on arrival reads as somebody's status
  * changing.
  */
 
-import type { ActivityView, Presence } from "@polaris/core";
+import type { ActivityView, AutoPresenceView, Presence } from "@polaris/core";
 import {
     createContext,
     useCallback,
@@ -31,6 +37,8 @@ import {
     useState,
     type ReactNode
 } from "react";
+import { useSessionScope } from "@/components/session-scope";
+import { heardRecently, openTabAnswers, spreadDelay, type TabAnswers } from "@/lib/tab-answers";
 
 export type { Presence };
 
@@ -47,6 +55,12 @@ export interface PresenceOf {
      *  whenever they are drawn as offline. Absent from a server that predates
      *  it, which is a tab left open across an update. */
     readonly activity?: readonly ActivityView[];
+    /** Why they are showing what they are - on a call, in a meeting - when
+     *  automatic status says so. Absent from a server that predates it. */
+    readonly auto?: AutoPresenceView | null;
+    /** When somebody drawn as offline was last here (ISO), when both sides'
+     *  settings allow it. Absent from a server that predates it. */
+    readonly lastActive?: string | null;
 }
 
 /** The event `announcePresence` raises, heard by the provider. */
@@ -65,6 +79,24 @@ export function announcePresence(ids: readonly string[]): void {
     if (typeof window === "undefined" || ids.length === 0) return;
     window.dispatchEvent(new CustomEvent(CHANGED, { detail: [...ids] }));
 }
+
+/**
+ * Tell the store that somebody's seat on a call changed - joined, hung up, a
+ * call ended - without saying whom, so every face on screen is asked about
+ * again now.
+ *
+ * A call frame names the call, not everybody whose seat changed in it: the one
+ * who hung up is exactly the one no longer listed. Waiting for the next refresh
+ * left the call's speaker beside a face for up to `REFRESH_MS` after hanging
+ * up - on that person's own screen too. One request for the faces drawn, and
+ * only on a seat change.
+ */
+export function announceCallSeats(): void {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent(CHANGED, { detail: EVERYBODY }));
+}
+
+const EVERYBODY = "*";
 
 /** How long before what is on screen is asked about again. */
 const REFRESH_MS = 45_000;
@@ -89,29 +121,59 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     /** Ids that arrived since the last request went out. */
     const fresh = useRef(new Set<string>());
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** When another tab last told this one about each person. */
+    const heard = useRef(new Map<string, number>());
+    const answers = useRef<TabAnswers<Record<string, PresenceOf>> | null>(null);
+    const scope = useSessionScope();
 
-    const ask = useCallback(async (ids: readonly string[]) => {
-        if (ids.length === 0) return;
-        try {
-            const response = await fetch("/api/presence", {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({ ids })
-            });
-            if (!response.ok) return;
-            const body = (await response.json()) as { people?: Record<string, PresenceOf> };
-            const answered = Object.entries(body.people ?? {});
-            if (answered.length === 0) return;
-            setPeople((current) => {
-                const next = new Map(current);
-                for (const [id, where] of answered) next.set(id, where);
-                return next;
-            });
-        } catch {
-            // Offline, or a request that went away with the page. The dots keep
-            // whatever they had, which is the right way to be wrong.
-        }
+    const take = useCallback((answered: ReadonlyArray<readonly [string, PresenceOf]>) => {
+        if (answered.length === 0) return;
+        setPeople((current) => {
+            const next = new Map(current);
+            for (const [id, where] of answered) next.set(id, where);
+            return next;
+        });
     }, []);
+
+    const ask = useCallback(
+        async (ids: readonly string[]) => {
+            if (ids.length === 0) return;
+            try {
+                const response = await fetch("/api/presence", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ ids })
+                });
+                if (!response.ok) return;
+                const body = (await response.json()) as { people?: Record<string, PresenceOf> };
+                const answered = Object.entries(body.people ?? {});
+                if (answered.length === 0) return;
+                take(answered);
+                answers.current?.post(Object.fromEntries(answered), Date.now());
+            } catch {
+                // Offline, or a request that went away with the page. The dots keep
+                // whatever they had, which is the right way to be wrong.
+            }
+        },
+        [take]
+    );
+
+    // Answers other tabs were given. Only the people drawn here are taken; the
+    // rest would be a map of faces nobody on this tab is looking at.
+    useEffect(() => {
+        const channel = openTabAnswers<Record<string, PresenceOf>>("presence", scope, (value) => {
+            if (typeof value !== "object" || value === null) return;
+            const now = Date.now();
+            const drawn = Object.entries(value).filter(([id]) => watched.current.has(id));
+            for (const [id] of drawn) heard.current.set(id, now);
+            take(drawn);
+        });
+        answers.current = channel;
+        return () => {
+            channel?.close();
+            if (answers.current === channel) answers.current = null;
+        };
+    }, [scope, take]);
 
     const watch = useCallback(
         (id: string) => {
@@ -131,11 +193,32 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
 
     // Everything on screen, again, while anything is on screen. A dot that was
     // right when the page loaded and never moved is worse than no dot.
+    // Only while this tab is on screen, and only the faces no other tab was
+    // just told about.
     useEffect(() => {
-        const beat = setInterval(() => {
-            void ask([...watched.current]);
-        }, REFRESH_MS);
-        return () => clearInterval(beat);
+        const due = (): string[] =>
+            [...watched.current].filter(
+                (id) => !heardRecently(heard.current.get(id) ?? 0, REFRESH_MS)
+            );
+        // A chain of spread waits rather than an interval: two tabs opened
+        // together would otherwise keep asking in the same instant, each too
+        // early to have heard the other.
+        let beat: ReturnType<typeof setTimeout> | null = null;
+        const next = (): void => {
+            beat = setTimeout(() => {
+                if (document.visibilityState === "visible") void ask(due());
+                next();
+            }, spreadDelay(REFRESH_MS));
+        };
+        next();
+        const onVisibility = (): void => {
+            if (document.visibilityState === "visible") void ask(due());
+        };
+        document.addEventListener("visibilitychange", onVisibility);
+        return () => {
+            if (beat !== null) clearTimeout(beat);
+            document.removeEventListener("visibilitychange", onVisibility);
+        };
     }, [ask]);
 
     const refresh = useCallback(() => {
@@ -148,6 +231,10 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         const heard = (event: Event) => {
             const ids = (event as CustomEvent<unknown>).detail;
+            if (ids === EVERYBODY) {
+                if (watched.current.size > 0) void ask([...watched.current]);
+                return;
+            }
             if (!Array.isArray(ids)) return;
             const drawn = ids.filter(
                 (id): id is string => typeof id === "string" && watched.current.has(id)

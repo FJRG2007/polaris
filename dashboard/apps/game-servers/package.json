@@ -1,19 +1,314 @@
 {
     "name": "@polaris-app/game-servers",
-    "version": "0.1.0",
+    "version": "0.1.5",
     "private": true,
     "type": "module",
     "description": "Game servers: Minecraft, ARK and FiveM servers, their players, worlds and settings. An installable Polaris app.",
     "polaris": {
         "id": "game-servers",
+        "hostApi": "1.18",
         "extension": "src/lib/games-extension.ts#gameServersExtension",
         "slot": "src/screens/extension-slot.tsx#GameServersSlot",
+        "integrations": {
+            "badges": [
+                {
+                    "id": "servers",
+                    "unit": "hours",
+                    "thresholds": [
+                        1,
+                        5,
+                        20,
+                        75,
+                        150,
+                        300,
+                        500,
+                        1000,
+                        2000,
+                        5000
+                    ],
+                    "name": {
+                        "en-US": "Explorer",
+                        "es-ES": "Explorador"
+                    },
+                    "description": {
+                        "en-US": "Hours on game servers linked to you.",
+                        "es-ES": "Horas en servidores de juego tuyos."
+                    },
+                    "glyph": "M12 5l6 3.5v7L12 19l-6-3.5v-7zM6 8.5l6 3.5 6-3.5M12 12v7"
+                }
+            ]
+        },
         "prepare": "scripts/stage-assets.mjs",
         "assets": {
             "mcicons": ".assets/mcicons",
             "arkicons": ".assets/arkicons",
             "minecraft-mods": ".assets/minecraft-mods",
-            "ogg-encoder": ".assets/ogg-encoder"
+            "ogg-encoder": ".assets/ogg-encoder",
+            "default-skins": ".assets/default-skins",
+            "minecraft-worlds": ".assets/minecraft-worlds"
+        },
+        "catalog": {
+            "name": {
+                "en-US": "Game servers",
+                "es-ES": "Hosting juegos"
+            },
+            "summary": {
+                "en-US": "Create and run Minecraft, ARK and FiveM servers on your own machines.",
+                "es-ES": "Crea y ejecuta servidores de Minecraft, ARK y FiveM en tus propios equipos."
+            },
+            "description": {
+                "en-US": "Install it once and create as many servers as you want, of any game Polaris knows: Minecraft for PC, phones and consoles, ARK: Survival Evolved, or FiveM for GTA V. Each server gets an address on your domain, a console, player moderation, its own schedule, and the memory it needs for the players you expect. Nothing is downloaded until you create a server, and only for the game that server plays.",
+                "es-ES": "Instálalo una vez y crea tantos servidores como quieras, de cualquier juego que Polaris conozca: Minecraft para PC, móviles y consolas, ARK: Survival Evolved o FiveM para GTA V. Cada servidor tiene una dirección en tu dominio, una consola, moderación de jugadores, su propio horario y la memoria que necesita para los jugadores que esperas. No se descarga nada hasta que creas un servidor, y solo para el juego de ese servidor."
+            },
+            "permissions": [
+                "games.read"
+            ],
+            "category": "Game servers",
+            "icon": "Gamepad2",
+            "opensAt": "/game-servers",
+            "settingsAt": "/apps/games/admin",
+            "capabilities": [
+                "game-manager"
+            ],
+            "instanceWide": false,
+            "consent": {
+                "label": "Minecraft EULA",
+                "url": "https://www.minecraft.net/eula"
+            },
+            "store": {
+                "released": "2026-08-12",
+                "rank": 3,
+                "featured": true,
+                "screenshots": [
+                    "games",
+                    "game-players",
+                    "game-console",
+                    "game-inventory",
+                    "game-events"
+                ],
+                "replaces": [
+                    {
+                        "name": "Pterodactyl",
+                        "logo": "pterodactyl"
+                    }
+                ]
+            },
+            "nav": {
+                "id": "games",
+                "label": {
+                    "en-US": "Game servers",
+                    "es-ES": "Hosting juegos"
+                },
+                "category": "games",
+                "permission": "games.read",
+                "after": "tools",
+                "description": {
+                    "en-US": "Minecraft, ARK and FiveM servers on your own machines",
+                    "es-ES": "Servidores de Minecraft, ARK y FiveM en tus propias máquinas"
+                }
+            },
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Servers",
+                        "es-ES": "Servidores"
+                    },
+                    "path": "/game-servers",
+                    "icon": "Gamepad2",
+                    "permission": "games.read",
+                    "requiresApp": "game-servers",
+                    "keywords": [
+                        {
+                            "en-US": "minecraft"
+                        },
+                        {
+                            "en-US": "java"
+                        },
+                        {
+                            "en-US": "bedrock"
+                        },
+                        {
+                            "en-US": "ark"
+                        },
+                        {
+                            "en-US": "survival evolved"
+                        },
+                        {
+                            "en-US": "fivem"
+                        },
+                        {
+                            "en-US": "players"
+                        },
+                        {
+                            "en-US": "console"
+                        },
+                        {
+                            "en-US": "rcon"
+                        },
+                        {
+                            "en-US": "mods"
+                        },
+                        {
+                            "en-US": "plugins"
+                        }
+                    ],
+                    "hidden": true
+                }
+            ],
+            "uninstallWarning": {
+                "en-US": "{name} leaves the switcher and stops running its checks. Delete your game servers first; worlds are never deleted by uninstalling.",
+                "es-ES": "{name} sale del selector y deja de hacer sus comprobaciones. Elimina antes tus servidores de juegos; desinstalar nunca borra mundos."
+            },
+            "uninstallWarningWhenDeleting": true,
+            "eventNamespaces": [
+                "game-server"
+            ],
+            "events": [
+                {
+                    "name": "game-server.started",
+                    "label": {
+                        "en-US": "Game server started",
+                        "es-ES": "Servidor iniciado"
+                    },
+                    "fields": {
+                        "installId": "id",
+                        "name": "string",
+                        "game": "string"
+                    },
+                    "permission": "games.read"
+                },
+                {
+                    "name": "game-server.stopped",
+                    "label": {
+                        "en-US": "Game server stopped",
+                        "es-ES": "Servidor detenido"
+                    },
+                    "fields": {
+                        "installId": "id",
+                        "name": "string",
+                        "game": "string"
+                    },
+                    "permission": "games.read"
+                },
+                {
+                    "name": "game-server.crashed",
+                    "label": {
+                        "en-US": "Game server keeps crashing",
+                        "es-ES": "Servidor de juego se cuelga"
+                    },
+                    "fields": {
+                        "installId": "id",
+                        "name": "string",
+                        "game": "string",
+                        "restarts": "number",
+                        "cause": "string"
+                    },
+                    "nullable": [
+                        "cause"
+                    ],
+                    "permission": "games.read"
+                },
+                {
+                    "name": "game-server.player-joined",
+                    "label": {
+                        "en-US": "Player joined",
+                        "es-ES": "Entra un jugador"
+                    },
+                    "fields": {
+                        "installId": "id",
+                        "name": "string",
+                        "game": "string",
+                        "player": "string"
+                    },
+                    "permission": "games.read"
+                }
+            ],
+            "automationTemplates": [
+                {
+                    "key": "gameServerCrashed",
+                    "event": "game-server.crashed",
+                    "step": "message",
+                    "needs": [
+                        "chat"
+                    ],
+                    "params": {
+                        "server": "name",
+                        "cause": "cause"
+                    },
+                    "name": {
+                        "en-US": "Post in chat when a game server crashes",
+                        "es-ES": "Avisar en el chat si cae un servidor"
+                    },
+                    "description": {
+                        "en-US": "When a game server stops after crashing again and again, post a message to a chat channel.",
+                        "es-ES": "Cuando un servidor de Hosting juegos se detiene tras fallar una y otra vez, publica un mensaje en un canal del chat."
+                    },
+                    "noticeTitle": {
+                        "en-US": "{server} crashed",
+                        "es-ES": "{server} ha caído"
+                    },
+                    "noticeBody": {
+                        "en-US": "It stopped after crashing again and again. {cause}",
+                        "es-ES": "Se detuvo tras fallar una y otra vez. {cause}"
+                    }
+                },
+                {
+                    "key": "playerJoined",
+                    "event": "game-server.player-joined",
+                    "step": "notify",
+                    "needs": [],
+                    "params": {
+                        "player": "player",
+                        "server": "name"
+                    },
+                    "name": {
+                        "en-US": "Notify me when a player joins",
+                        "es-ES": "Avisarme cuando entre un jugador"
+                    },
+                    "description": {
+                        "en-US": "Get a notice when somebody joins one of your game servers.",
+                        "es-ES": "Recibe un aviso cuando alguien entra en uno de tus servidores de Hosting juegos."
+                    },
+                    "noticeTitle": {
+                        "en-US": "{player} joined",
+                        "es-ES": "{player} ha entrado"
+                    },
+                    "noticeBody": {
+                        "en-US": "On {server}.",
+                        "es-ES": "En {server}."
+                    }
+                }
+            ],
+            "automationNodes": [
+                {
+                    "type": "game-servers.action.power",
+                    "kind": "action",
+                    "icon": "Power",
+                    "label": {
+                        "en-US": "Game servers: start, stop or restart",
+                        "es-ES": "Juegos: arrancar, parar o reiniciar"
+                    }
+                },
+                {
+                    "type": "game-servers.action.command",
+                    "kind": "action",
+                    "icon": "SquareTerminal",
+                    "label": {
+                        "en-US": "Game servers: send a command",
+                        "es-ES": "Juegos: enviar comando"
+                    }
+                }
+            ],
+            "automationRunErrors": {
+                "gameServerForbidden": {
+                    "en-US": "The account it runs as cannot do that on that server",
+                    "es-ES": "La cuenta con la que se ejecuta no puede hacer eso en ese servidor"
+                },
+                "gameServerFailed": {
+                    "en-US": "The server did not do it",
+                    "es-ES": "El servidor no lo hizo"
+                }
+            }
         }
     },
     "dependencies": {
@@ -27,8 +322,9 @@
         "@polaris/storage": "0.1.0",
         "@polaris/ui": "0.1.0",
         "lucide-react": "0.469.0",
+        "skinview3d": "3.4.2",
         "wasm-media-encoders": "0.7.0",
-        "zod": "3.24.1"
+        "zod": "3.25.76"
     },
     "peerDependencies": {
         "next": "*",

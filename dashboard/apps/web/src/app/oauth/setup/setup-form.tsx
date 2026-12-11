@@ -12,10 +12,9 @@
  * always in.
  */
 
-import { signIn } from "@/lib/auth-client";
-import { useRouter } from "next/navigation";
 import { useZodForm } from "@/lib/use-zod-form";
 import { completeSetupAction } from "./actions";
+import { enterDashboard, signInNewAccount } from "@/app/oauth/new-account-sign-in";
 import { useState, type FormEvent } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import { usePasswordSafety } from "@/lib/use-password-safety";
@@ -24,6 +23,7 @@ import { pendingEnrollmentAction, type PendingEnrollment } from "@/app/oauth/enr
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { validationMessage } from "@/components/i18n/validation-message";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
+import { CodeView } from "@/components/json-view";
 
 type Field = "name" | "username" | "email" | "password";
 
@@ -34,7 +34,6 @@ export function SetupForm({
     tokenConfigured: boolean;
     initialToken: string;
 }) {
-    const router = useRouter();
     const t = useTranslations("auth");
     const tv = useTranslations("validation");
     const form = useZodForm(setupSchema);
@@ -49,6 +48,8 @@ export function SetupForm({
     const [pending, setPending] = useState(false);
     /** The second factor this instance still wants, once the account exists. */
     const [enrollment, setEnrollment] = useState<PendingEnrollment | null>(null);
+    /** The account was created but signing it in was refused: the next submit only signs in. */
+    const [signInOwed, setSignInOwed] = useState(false);
     // Refused before the submit rather than after it. The hook runs
     // passwordMatchesIdentity over the fields beside it and asks the breach corpus;
     // setupSchema and the action refuse both again on the server, which is the copy
@@ -72,14 +73,22 @@ export function SetupForm({
         }
         setPending(true);
         setError(null);
-        const result = await completeSetupAction(parsed);
+        const result: { error?: string } = signInOwed ? {} : await completeSetupAction(parsed);
         if (result.error) {
             setPending(false);
             setError(result.error);
             return;
         }
-        // Sign the new administrator straight in - no second login step.
-        await signIn.email({ email: parsed.email, password: parsed.password });
+        // Sign the new administrator straight in - no second login step. The
+        // account exists now, so a refusal is said here and the next submit
+        // only signs in (BUG-0317).
+        const refused = await signInNewAccount(parsed.email, parsed.password, t);
+        if (refused) {
+            setPending(false);
+            setError(`${t("setup.signInRefused")} ${refused}`);
+            setSignInOwed(true);
+            return;
+        }
         // Asked now rather than letting the session guard bounce them into the
         // enrollment screen, which is a navigation this password does not survive.
         const owed = await pendingEnrollmentAction().catch(() => null);
@@ -88,8 +97,7 @@ export function SetupForm({
             setEnrollment(owed);
             return;
         }
-        router.push("/");
-        router.refresh();
+        enterDashboard();
     }
 
     if (enrollment) {
@@ -99,10 +107,7 @@ export function SetupForm({
                 name={enrollment.name}
                 options={enrollment.options}
                 password={values.password}
-                onDone={() => {
-                    router.push("/");
-                    router.refresh();
-                }}
+                onDone={enterDashboard}
             />
         );
     }
@@ -111,7 +116,7 @@ export function SetupForm({
     // is missing, guide the operator to generate one rather than showing a field.
     if (!initialToken) {
         return (
-            <main className="grid min-h-dvh place-items-center p-4">
+            <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
                 <Card className="w-full max-w-sm">
                     <CardHeader className="items-center">
                         <PolarisMark className="mb-1" />
@@ -119,10 +124,13 @@ export function SetupForm({
                     </CardHeader>
                     <CardBody>
                         <p className="text-sm text-muted-foreground">{t("setup.linkHint")}</p>
-                        <pre className="mt-2 rounded-md border border-border bg-muted/40 p-2 text-sm">
-                            {/* i18n-ignore - a command, typed as it is */}
-                            polaris setup
-                        </pre>
+                        <CodeView
+                            // i18n-ignore - a command, typed as it is
+                            value="polaris setup"
+                            language="bash"
+                            label={t("setup.title")}
+                            className="mt-2"
+                        />
                         {tokenConfigured ? null : (
                             <p className="mt-3 text-xs text-warning">{t("setup.noToken")}</p>
                         )}
@@ -168,7 +176,7 @@ export function SetupForm({
     ];
 
     return (
-        <main className="grid min-h-dvh place-items-center p-4">
+        <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />
@@ -222,7 +230,7 @@ export function SetupForm({
                         })}
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         <Button type="submit" disabled={pending}>
-                            {pending ? t("setup.creating") : t("setup.create")}
+                            {pending ? t("setup.creating") : signInOwed ? t("setup.signIn") : t("setup.create")}
                         </Button>
                     </form>
                 </CardBody>

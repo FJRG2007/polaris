@@ -28,6 +28,7 @@
 
 import { cn } from "../lib/cn";
 import { Input } from "./input";
+import { ConfirmName } from "./confirm-name";
 import { Button } from "./button";
 import { Loader2, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
@@ -50,13 +51,16 @@ export interface ConfirmDeleteDialogProps {
     /** Extra controls shown above the confirmation field, e.g. a "wipe data" switch. */
     children?: ReactNode;
     /** Overrides the button label when the action is not literally a delete. */
-    confirmLabel?: string;
+    confirmLabel?: ReactNode;
     /** Overrides the heading for an action that is not a delete - closing a tunnel,
      *  dropping a hostname. Say what it does, not the word the component defaults to. */
     title?: ReactNode;
     /** Overrides the plain question, for the same reason. Only asked when
      *  `requireTyping` is false; name the thing, so the reader sees which row. */
     question?: ReactNode;
+    /** Under the question, over the buttons - a tip or a footnote, quieter than
+     *  either. */
+    note?: ReactNode;
     /** Blocks confirmation entirely and explains why (e.g. a volume a service needs). */
     blockedReason?: string | null;
     /** Holds the button while something in `children` is still unanswered - a
@@ -81,6 +85,7 @@ export function ConfirmDeleteDialog({
     confirmLabel,
     title,
     question,
+    note,
     blockedReason,
     confirmDisabled = false,
     error,
@@ -122,12 +127,15 @@ export function ConfirmDeleteDialog({
                         </p>
                     ) : !requireTyping ? (
                         <p className="text-sm text-muted-foreground">
-                            {question ?? words.deleteQuestion(<span className="font-medium text-foreground">{name}</span>)}
+                            {question ??
+                                words.deleteQuestion(
+                                    <span className="font-medium text-foreground">{name}</span>
+                                )}
                         </p>
                     ) : (
                         <label className="flex flex-col gap-1.5" htmlFor={fieldId}>
                             <span className="text-xs text-muted-foreground">
-                                {words.typeToConfirm(<span className="font-medium text-foreground">{name}</span>)}
+                                {words.typeToConfirm(<ConfirmName name={name} />)}
                             </span>
                             <Input
                                 id={fieldId}
@@ -143,10 +151,16 @@ export function ConfirmDeleteDialog({
                         </label>
                     )}
 
+                    {note}
+
                     {error && <p className="text-sm text-danger">{error}</p>}
 
                     <div className="flex justify-end gap-2">
-                        <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={pending}>
+                        <Button
+                            variant="ghost"
+                            onClick={() => onOpenChange(false)}
+                            disabled={pending}
+                        >
                             {words.cancel}
                         </Button>
                         <Button variant="danger" onClick={onConfirm} disabled={!ready}>

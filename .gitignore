@@ -43,6 +43,10 @@ next-env.d.ts
 coverage/
 # pdf.js runtime assets, staged into public/ at build time from pdfjs-dist
 dashboard/apps/web/public/pdfjs/
+# The native session engine bundle (scripts/build-native-agent.mjs), built before next build.
+dashboard/apps/web/native-agent/
+# Bergamot translation runtime, staged into public/ at build time
+dashboard/apps/web/public/bergamot/
 # pdf.js annotation and editor icons, which its viewer looks for at /images/
 dashboard/apps/web/public/images/
 # What an app package ships besides its code, staged for its bundle at build time
@@ -53,13 +57,15 @@ dashboard/apps/*/.assets/
 dashboard/.app-bundles/
 # Noise-suppression worklets and models, staged into public/ at build time
 dashboard/apps/web/public/audio/
-# The selfie-segmentation model calls blur a background with, staged the same way
+# The segmentation runtime and model calls blur a background with, staged the same way
 dashboard/apps/web/public/video/
 # The embedded editors' fonts, staged into public/ at build time from the
 # genoffice packages and katex - see apps/web/scripts/copy-office-fonts.mjs
 dashboard/apps/web/public/office-fonts/
 # The diagram editor's fonts - see apps/web/scripts/copy-diagram-assets.mjs
 dashboard/apps/web/public/diagram-assets/
+# The Rust core's WebAssembly binding - see apps/web/scripts/copy-core-rs-assets.mjs
+dashboard/apps/web/public/core-rs/
 # Prisma generated client + local dev database
 dashboard/packages/db/generated/
 dashboard/packages/db/prisma/schema.sqlite.prisma
@@ -68,7 +74,6 @@ dashboard/.dev-data/
 *.db-journal
 
 # Prebuilt on-device agent binaries (produced by CI, never committed)
-plugins/*/homeassistant/custom_components/*/bin/polaris-unas-agent-*
 
 # Secrets / local env / logs - never commit
 .env
@@ -84,6 +89,7 @@ secrets/
 # The directory itself has to be re-included - a rule inside one that is excluded
 # is never even looked at.
 !dashboard/apps/web/src/app/(app)/apps/runners/secrets/
+!dashboard/apps/web/src/app/(app)/automations/secrets/
 id_ed25519
 id_ed25519.pub
 known_hosts
@@ -100,6 +106,10 @@ secrets.*
 !**/secrets.tsx
 *.pem
 *.key
+# Public test certificates only (no keys): the TV's local CA pin fixtures.
+!tv/launcher/app/src/test/resources/polaris-local-ca/*.pem
+# A throwaway key the remote desktops gateway test serves TLS with (CN test-computer.invalid).
+!dashboard/apps/web/test/remote-desktops/fixtures/test-computer.key
 
 # Browser extension build output
 #
@@ -129,3 +139,11 @@ Thumbs.db
 # one and the global ignore, and nothing else. Only `worktrees/` is listed, so
 # anything else under `.claude/` (agents, commands, settings) can still be shared.
 .claude/worktrees/
+
+# Working plans an agent keeps while it works (`*-PLAN.md` at the root) are
+# notes for the next session, not part of the project.
+/*-PLAN.md
+
+# Run output left at the root or in dashboard/ by local scripts.
+/install.log
+/dashboard/tsc-out.txt

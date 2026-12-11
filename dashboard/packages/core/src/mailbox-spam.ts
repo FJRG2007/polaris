@@ -29,7 +29,7 @@
  * the only way to be sure that does not happen is to be able to run the thing on
  * a message and read what it thought.
  *
- * Conservative in one direction on purpose, the same way the categoriser is:
+ * Conservative in one direction on purpose, the same way the categorizer is:
  * everything it is unsure about is delivered. Junk in the inbox is an
  * annoyance; an invoice in Junk is the feature doing harm.
  */
@@ -71,15 +71,15 @@ export interface SpamJudgement {
      * dozen items is one nobody finishes.
      */
     readonly reasons: readonly string[];
-    /** What this message looks like, for recognising the next copy of it. */
+    /** What this message looks like, for recognizing the next copy of it. */
     readonly fingerprint: string;
 }
 
 /**
  * What each kind of evidence is worth.
  *
- * Gathered in one place rather than scattered through the analysers, because
- * this table IS the filter's behaviour and it has to be readable as a whole.
+ * Gathered in one place rather than scattered through the analyzers, because
+ * this table IS the filter's behavior and it has to be readable as a whole.
  * The relationship weights are deliberately the largest negatives here: having
  * written to somebody is the strongest single piece of evidence a client has,
  * and it is evidence no provider-side filter can see.
@@ -213,11 +213,11 @@ export function linkHosts(message: Pick<JudgeableMessage, "bodyHtml" | "bodyText
 /**
  * What a message looks like, as a short string.
  *
- * Used to recognise the next copy of the same campaign when it arrives from a
+ * Used to recognize the next copy of the same campaign when it arrives from a
  * different address, which is the whole trick behind a mailing that rotates its
  * sender. Built from the shape rather than the words - how long the subject is,
  * how many links, whether there are attachments - so it survives the small
- * personalisations these messages carry and does not become a way of storing
+ * personalizations these messages carry and does not become a way of storing
  * what somebody's mail said.
  */
 export function spamFingerprint(message: JudgeableMessage): string {
@@ -240,7 +240,7 @@ export function spamFingerprint(message: JudgeableMessage): string {
 }
 
 /* -------------------------------------------------------------------------- */
-/* The analysers                                                               */
+/* The analyzers                                                               */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -274,7 +274,7 @@ export function authenticationSignals(
     };
 
     const dmarc = read("dmarc");
-    // A pass only counts in the message's favour while DMARC is not saying the
+    // A pass only counts in the message's favor while DMARC is not saying the
     // opposite. Anybody can sign their own domain, so DKIM passing for
     // `sender.example.ru` says nothing good about a message claiming to be from
     // a bank - and subtracting points for it is how an impersonation ends up
@@ -1034,7 +1034,7 @@ function claimsToBeAMailing(message: JudgeableMessage): boolean {
  * What a first message from a stranger is allowed to be short of.
  *
  * None of these means anything on mail from somebody this mailbox already
- * knows, which is why they live here rather than with the analysers that read
+ * knows, which is why they live here rather than with the analyzers that read
  * the message alone: a supplier writes URGENT in a subject, a small server
  * writes no authentication headers, and a newsletter somebody signed up for is
  * a newsletter. What is worth a point is the combination of one of those with
@@ -1117,7 +1117,7 @@ export function relationshipSignals(known: SpamKnowledge): SpamSignal[] {
  * message - the strongest of the three and no more.
  *
  * Only one, because they are three views of the same thing: counting a bad
- * sender, their bad domain and their recognisable mailing separately would
+ * sender, their bad domain and their recognizable mailing separately would
  * treble one piece of evidence.
  */
 export function reputationSignal(known: SpamKnowledge): SpamSignal | null {

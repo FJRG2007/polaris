@@ -28,15 +28,23 @@ import { LinkPasswordForm } from "@/components/link-password-form";
 import { LinkUnavailable, PublicShell } from "@/components/public-shell";
 import { gateOfficeLink, officeLinkDenial } from "@/lib/office/link-access";
 import { openOfficeLinkAction, unlockOfficeLinkAction } from "@/app/od/actions";
+import type { Metadata } from "next";
+import { linkPreviewMetadata } from "@/lib/link-preview/metadata";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export default async function LinkedOfficePage({
+/** What a chat app shows under a pasted link: the kind, and the name only when
+ *  anybody holding the link could open it (see `lib/link-preview`). */
+export async function generateMetadata({
     params
 }: {
     params: Promise<{ token: string }>;
-}) {
+}): Promise<Metadata> {
+    return linkPreviewMetadata("document", (await params).token);
+}
+
+export default async function LinkedOfficePage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
     const session = await getSession();
     const signedIn = Boolean(session?.user);
@@ -48,11 +56,15 @@ export default async function LinkedOfficePage({
                 <LinkPasswordForm
                     token={token}
                     unlock={unlockOfficeLinkAction}
-                    description={(await getTranslations("publicPages"))("office.passwordDescription")}
+                    description={(await getTranslations("publicPages"))(
+                        "office.passwordDescription"
+                    )}
                 />
             );
         }
-        return <LinkUnavailable signedIn={signedIn} message={await officeLinkDenial(gate.reason)} />;
+        return (
+            <LinkUnavailable signedIn={signedIn} message={await officeLinkDenial(gate.reason)} />
+        );
     }
 
     // The opening is spent here, on the way in, and it is what writes the pass
@@ -66,13 +78,15 @@ export default async function LinkedOfficePage({
 
     const found = await readByLink(gate.visit.documentId);
     if (!found) {
-        return <LinkUnavailable signedIn={signedIn} message={await officeLinkDenial("not_found")} />;
+        return (
+            <LinkUnavailable signedIn={signedIn} message={await officeLinkDenial("not_found")} />
+        );
     }
 
     return (
         <PublicShell signedIn={signedIn} className="max-w-none">
             {/* The editors are Office's, and say Office's words. */}
-            <Messages namespaces={["office", "publicPages"]}>
+            <Messages namespaces={["office", "publicPages", "diagram", "shortcuts"]}>
                 <LinkedDocument
                     documentId={found.id}
                     kind={found.kind}

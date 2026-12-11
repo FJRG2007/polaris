@@ -5,7 +5,7 @@
  * pixels is the one thing this process must never do: it is the dashboard, and a
  * dashboard that decodes video is a dashboard that stops answering. So it runs in
  * a worker, on the machine the owner picked per camera, and reports back over
- * HTTP - the same shape as the messaging bridge.
+ * HTTP.
  *
  * What the worker is told is deliberately small: which streams to watch, how
  * sensitive to be, how long to wait between detections, and where to ask who
@@ -158,7 +158,12 @@ function workerReaches(service: { networkUrl: string | null; directUrl: string }
  */
 export async function assignmentsFor(installedAppId: string): Promise<VisionAssignment[]> {
     const cameras = await prisma.camera.findMany({
-        where: { installedAppId, enabled: true, detector: { in: ["motion", "objects", "faces"] } },
+        where: {
+            installedAppId,
+            enabled: true,
+            privacy: false,
+            detector: { in: ["motion", "objects", "faces"] }
+        },
         select: {
             id: true,
             name: true,

@@ -24,9 +24,12 @@ import { tagColorFor } from "./pickers";
 import { useAutosave } from "./autosave";
 import { ShareDialog } from "./task-share";
 import { runAction } from "@/lib/run-action";
+import { writeTask, TASK_CREATE, TASK_UPDATE } from "./offline-writes";
 import { TaskNameField } from "./task-name-field";
+import { usePolarContext } from "@/components/polar/polar-state";
 import { CopyButton } from "@/components/copy-button";
 import { HandToAgent } from "./hand-to-agent";
+import { TaskReminderButton } from "./task-reminders";
 import type { TaskDetail } from "@/lib/tasks/task-service";
 import type { SpaceContext, TaskRow } from "@/lib/tasks/facts";
 import { useDisplayFormat } from "@/components/display-format";
@@ -34,7 +37,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { AttachmentSection, CommitSection } from "./task-files";
 import { FieldsSection, PropertyRows } from "./task-properties";
 import { ActivityStream, TimeSection } from "./task-conversation";
-import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
+import { ImprovableRichText } from "@/components/polar/improvable-rich-text";
 import { settleTagIds, useTagCreation, withCreatedTags } from "./tag-creation";
 import { taskOverlay, useLatest, wouldChange, type TaskOverlay } from "./optimistic";
 import { ChecklistSection, DependencySection, SubtaskSection } from "./task-subwork";
@@ -54,6 +57,7 @@ import {
     keepFocusOnClose,
     Skeleton
 } from "@polaris/ui";
+import * as polls from "./tasks-polls";
 
 /**
  * How a write treats the screen.
@@ -77,7 +81,7 @@ type WriteMode = "picker" | "typing" | "typed";
 function PanelSkeleton({ label }: { label: string }) {
     return (
         <div role="status" aria-label={label} className="flex flex-col gap-6 p-5">
-            <div className="flex items-center gap-2 pr-10">
+            <div className="flex items-center gap-2 pe-10">
                 <Skeleton className="h-4 w-16" />
                 <Skeleton className="h-4 w-4" />
                 <span className="flex-1" />
@@ -127,6 +131,17 @@ export function TaskPanel({
     const tt = useTranslations("tasks");
     const auto = useAutosave();
     const [detail, setDetail] = useState<TaskDetail | null>(null);
+    usePolarContext(
+        detail
+            ? {
+                  record: {
+                      kind: "task",
+                      id: detail.task.reference || detail.task.id,
+                      name: detail.task.name
+                  }
+              }
+            : null
+    );
     const [error, setError] = useState("");
 
     // A tag made in one of this panel's pickers is put on the task at once, so the
@@ -176,7 +191,7 @@ export function TaskPanel({
 
     const load = useCallback((id: string) => {
         startLoading(async () => {
-            const result = await runAction(() => actions.getTaskDetailAction(id), setError);
+            const result = await runAction(() => polls.taskDetail(id), setError);
             if (wanted.current !== id) return;
             if (result?.detail) {
                 saved.current = result.detail.task;
@@ -230,10 +245,7 @@ export function TaskPanel({
         const written = Array.isArray(input.tagIds)
             ? { ...input, tagIds: await settleTagIds(input.tagIds as readonly string[]) }
             : input;
-        const result = await runAction(
-            () => actions.updateTaskAction({ taskId: openId, ...written }),
-            setError
-        );
+        const result = await writeTask(TASK_UPDATE, { taskId: openId, ...written }, setError);
         if (!result || result.error) {
             if (result?.error) setError(result.error);
             // The screen is showing something the server did not take. A picker is put
@@ -245,6 +257,11 @@ export function TaskPanel({
         }
 
         saved.current = { ...task, ...overlay };
+        // Kept on this device until Polaris answers: shown as made, nothing to fetch yet.
+        if (result.queued) {
+            paint(overlay);
+            return true;
+        }
         if (mode === "picker") {
             load(openId);
             onChanged();
@@ -320,10 +337,7 @@ export function TaskPanel({
     const toSubtasks = async (parentId: string, listId: string, items: readonly string[]) => {
         setError("");
         for (const name of items) {
-            const result = await runAction(
-                () => actions.createTaskAction({ listId, name, parentId }),
-                setError
-            );
+            const result = await writeTask(TASK_CREATE, { listId, name, parentId }, setError);
             if (!result || result.error) {
                 if (result?.error) setError(result.error);
                 load(parentId);
@@ -429,7 +443,19 @@ export function TaskPanel({
                 caps the width otherwise, and the panel renders at half the size
                 its two columns were laid out for. The header keeps clear of the
                 dialog's close button rather than sliding under it. */}
-            <DialogContent className="flex max-h-[92vh] w-[min(72rem,96vw)] max-w-[min(72rem,96vw)] flex-col gap-0 overflow-hidden p-0">
+            <DialogContent
+                className="flex max-h-[92vh] w-[min(72rem,96vw)] max-w-[min(72rem,96vw)] flex-col gap-0 overflow-hidden p-0"
+                // A field being renamed in place takes its own Escape - it puts the
+                // old name back - and the dialog hears the key before the field
+                // does, so without this the same press also closed the task.
+                onEscapeKeyDown={(event) => {
+                    if (
+                        event.target instanceof Element &&
+                        event.target.closest("[data-keeps-escape]")
+                    )
+                        event.preventDefault();
+                }}
+            >
                 {!task &&
                     (loading || !error ? (
                         <>
@@ -448,12 +474,12 @@ export function TaskPanel({
 
                 {task && (
                     <>
-                        <header className="flex flex-wrap items-center gap-2 border-b border-border py-3 pl-5 pr-14">
+                        <header className="flex flex-wrap items-center gap-2 border-b border-border py-3 ps-5 pe-14">
                             <span className="font-mono text-xs text-muted-foreground">
                                 {task.reference}
                             </span>
                             {/* The same copy control the rest of Polaris uses,
-                                acknowledgement included - a reference people
+                                acknowledgment included - a reference people
                                 quote in chat is a reference they copy. */}
                             <CopyButton value={task.reference} label={t("panel.referenceLabel")} />
                             {view?.parent && (
@@ -469,7 +495,7 @@ export function TaskPanel({
                                 spacer and a run of siblings: on a phone the row
                                 wraps, and a spacer that wrapped with them left them
                                 floating in the middle of the second line. */}
-                            <div className="ml-auto flex items-center gap-2">
+                            <div className="ms-auto flex items-center gap-2">
                                 {/* Somebody who typed something and reached for the close
                                     button is owed an answer about where it went, and this
                                     is also what the panel is waiting on before it goes. */}
@@ -523,6 +549,7 @@ export function TaskPanel({
                                     <Share2 className="size-4" />
                                     <span className="hidden sm:inline">{t("panel.share")}</span>
                                 </Button>
+                                <TaskReminderButton taskId={task.id} />
                                 <button
                                     type="button"
                                     aria-label={
@@ -536,7 +563,7 @@ export function TaskPanel({
                                         );
                                         load(task.id);
                                     }}
-                                    className="rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground active:bg-muted/70"
+                                    className="tap-target rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground active:bg-muted/70"
                                 >
                                     {watching ? (
                                         <Bell className="size-4" />
@@ -551,7 +578,7 @@ export function TaskPanel({
                                                 type="button"
                                                 aria-label={t("panel.more")}
                                                 title={t("panel.more")}
-                                                className="rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground active:bg-muted/70 data-[state=open]:bg-muted data-[state=open]:text-foreground"
+                                                className="tap-target rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground active:bg-muted/70 data-[state=open]:bg-muted data-[state=open]:text-foreground"
                                             >
                                                 <MoreHorizontal className="size-4" />
                                             </button>
@@ -663,10 +690,14 @@ export function TaskPanel({
                                 />
 
                                 <section className="flex flex-col gap-1 border-t border-border pt-4">
-                                    <h3 className="text-sm font-medium">
-                                        {t("create.description")}
-                                    </h3>
-                                    <RichTextEditor
+                                    <ImprovableRichText
+                                        label={
+                                            <h3 className="text-sm font-medium">
+                                                {t("create.description")}
+                                            </h3>
+                                        }
+                                        purpose="task"
+                                        spaceId={context.spaceId}
                                         key={task.id}
                                         value={task.description}
                                         disabled={!context.canEdit}
@@ -772,7 +803,7 @@ export function TaskPanel({
                                 />
                             </div>
 
-                            <aside className="flex min-h-0 flex-col border-t border-border md:border-l md:border-t-0">
+                            <aside className="flex min-h-0 flex-col border-t border-border md:border-s md:border-t-0">
                                 <ActivityStream
                                     taskId={task.id}
                                     comments={view?.comments ?? []}

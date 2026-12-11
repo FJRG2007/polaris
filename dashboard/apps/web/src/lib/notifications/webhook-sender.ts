@@ -37,7 +37,7 @@ export interface WebhookPayload {
 /** The link's words when nobody's language is known. */
 const OPEN_IN_POLARIS = "Open in Polaris"; // i18n-ignore the fallback for a caller with no reader
 
-/** Accent colour per severity, as Discord's integer and Slack's hex. */
+/** Accent color per severity, as Discord's integer and Slack's hex. */
 const COLORS: Record<NotificationLevel, number> = {
     danger: 0xdc2626,
     warning: 0xf59e0b,
@@ -73,7 +73,9 @@ function slackBody(payload: WebhookPayload): unknown {
     if (payload.url) {
         blocks.push({
             type: "context",
-            elements: [{ type: "mrkdwn", text: `<${payload.url}|${payload.openLabel ?? OPEN_IN_POLARIS}>` }]
+            elements: [
+                { type: "mrkdwn", text: `<${payload.url}|${payload.openLabel ?? OPEN_IN_POLARIS}>` }
+            ]
         });
     }
     return {
@@ -124,7 +126,7 @@ function telegramText(payload: WebhookPayload): string {
     return [payload.title, payload.body, payload.url].filter(Boolean).join("\n\n").slice(0, 4096);
 }
 
-function bodyFor(format: WebhookFormat, payload: WebhookPayload): unknown {
+export function bodyFor(format: WebhookFormat, payload: WebhookPayload): unknown {
     if (format === "discord") return discordBody(payload);
     if (format === "slack") return slackBody(payload);
     if (format === "teams") return teamsBody(payload);

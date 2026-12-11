@@ -2,8 +2,8 @@
  * Connected accounts lists the accounts most people link first, and the ones for
  * building and shipping under a "Developers" heading below them.
  *
- * Which section a service belongs to is data on the provider catalogue rather
- * than a list in the screen, so these check the catalogue says it, that the split
+ * Which section a service belongs to is data on the provider catalog rather
+ * than a list in the screen, so these check the catalog says it, that the split
  * keeps both the section order and each provider's place, and that the screen
  * draws what the split returns.
  */
@@ -13,7 +13,9 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CONNECTION_PROVIDERS, connectionSections } from "@polaris/core";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined }) }));
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ push: () => undefined, refresh: () => undefined })
+}));
 vi.mock("../../src/app/(app)/account/connections/actions", () => ({
     connectAwsAction: async () => ({}),
     connectTokenAction: async () => ({}),
@@ -21,11 +23,13 @@ vi.mock("../../src/app/(app)/account/connections/actions", () => ({
     saveMinecraftNameAction: async () => ({})
 }));
 
-const { ConnectionsView } = await import("../../src/app/(app)/account/connections/connections-view");
+const { ConnectionsView } = await import(
+    "../../src/app/(app)/account/connections/connections-view"
+);
 
 type Card = Parameters<typeof ConnectionsView>[0]["providers"][number];
 
-/** The screen's card for every provider in the catalogue, nothing linked. */
+/** The screen's card for every provider in the catalog, nothing linked. */
 function cards(): Card[] {
     return CONNECTION_PROVIDERS.map((provider) => ({
         slug: provider.slug,
@@ -44,7 +48,9 @@ function cards(): Card[] {
 
 describe("which section a service is listed under", () => {
     it("puts the building and shipping services under Developers", () => {
-        const developer = CONNECTION_PROVIDERS.filter((provider) => provider.category === "developer")
+        const developer = CONNECTION_PROVIDERS.filter(
+            (provider) => provider.category === "developer"
+        )
             .map((provider) => provider.slug)
             .sort();
         expect(developer).toEqual(["aws", "github", "railway", "vercel"]);
@@ -59,6 +65,7 @@ describe("which section a service is listed under", () => {
             "dropbox",
             "epic",
             "google",
+            "lastfm",
             "microsoft",
             "minecraft",
             "spotify",
@@ -77,9 +84,15 @@ describe("which section a service is listed under", () => {
             "minecraft",
             "discord",
             "spotify",
+            "lastfm",
             "dropbox"
         ]);
-        expect(sections[1]?.providers.map((provider) => provider.slug)).toEqual(["github", "vercel", "railway", "aws"]);
+        expect(sections[1]?.providers.map((provider) => provider.slug)).toEqual([
+            "github",
+            "vercel",
+            "railway",
+            "aws"
+        ]);
     });
 
     it("draws no heading over a section with nothing in it", () => {

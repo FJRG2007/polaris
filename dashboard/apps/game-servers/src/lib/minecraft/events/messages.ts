@@ -8,6 +8,7 @@
  */
 
 import type { Heading } from "./commands";
+import type { Decoration } from "../seasonal";
 import * as search from "./place-search";
 import {
     itemName,
@@ -48,6 +49,47 @@ export function mark(value: string | number, back: string): string {
 }
 
 const { bad: BAD, reason: REASON, good: GOOD, warn: WARN, info: INFO } = PALETTE;
+
+/**
+ * The palette in a season's colors, for what the event says of the season
+ * itself (`season-ambience.ts`): the tag and the picked-out values in orange
+ * and purple through Halloween, red and green through winter. Everything else
+ * - a call-off in red, a win in green - keeps its meaning.
+ */
+export const SEASON_PALETTE: Readonly<
+    Record<Decoration, Readonly<Record<keyof typeof PALETTE, string>>>
+> = {
+    halloween: { ...PALETTE, tag: "&6&l", mark: "&5&l", good: "&6", info: "&8" },
+    winter: { ...PALETTE, tag: "&c&l", mark: "&a&l", good: "&a", info: "&f" }
+};
+
+const SEASON_GREETING: Readonly<Record<Decoration, Text>> = {
+    halloween: {
+        en: "Happy Halloween! The arena is dressed for the night.",
+        es: "¡Feliz Halloween! La arena se ha vestido para la noche."
+    },
+    winter: {
+        en: "Happy holidays! The arena is dressed for winter.",
+        es: "¡Felices fiestas! La arena se ha vestido para el invierno."
+    }
+};
+
+/** Said to whoever is in as it starts, in the season's colors. */
+export function seasonGreeting(season: Decoration, language: Language): string {
+    const colors = SEASON_PALETTE[season];
+    return `${colors.tag}${pick(SEASON_GREETING[season], language)}`;
+}
+
+const SEASON_WIN: Readonly<Record<Decoration, Text>> = {
+    halloween: { en: "A spooky win for", es: "Una victoria de miedo para" },
+    winter: { en: "A festive win for", es: "Una victoria festiva para" }
+};
+
+/** Said to everybody as the winner's fireworks go up. */
+export function seasonWin(season: Decoration, name: string, language: Language): string {
+    const colors = SEASON_PALETTE[season];
+    return `${colors.good}${pick(SEASON_WIN[season], language)} ${colors.mark}${name}${colors.good}!`;
+}
 
 /** What to do, in one line, said when the countdown starts and again at the start. */
 const RULES: Readonly<Record<EventKind, Text>> = {
@@ -172,8 +214,8 @@ const RULES: Readonly<Record<EventKind, Text>> = {
         es: "Hay un pez legendario enganchado. Cada captura lo agota; gana quien más haya pescado cuando lo saquéis."
     },
     "nether-maze": {
-        en: "Climb the maze floor by floor to the room in the middle of the top one. Fire, magma, lava and the doorway flames send you back; soul sand slows you down.",
-        es: "Sube el laberinto planta a planta hasta la sala del centro de la última. El fuego, el magma, la lava y las llamas de las puertas te devuelven; la arena de almas te frena."
+        en: "Find the goal: the room in the middle of one of the maze's floors, any of them, with stairs between them. Fire, magma, lava and the doorway flames send you back; soul sand slows you down.",
+        es: "Encuentra la meta: la sala del centro de una de las plantas del laberinto, cualquiera, unidas por escaleras. El fuego, el magma, la lava y las llamas de las puertas te devuelven; la arena de almas te frena."
     },
     "acid-rain": {
         en: "Stay under cover: the rain fills your acid bar, and full you are out. It comes in waves and eats roofs; patch yours, and in each calm run for the glowing supplies. Your pickaxe breaks any shelter, yours or anybody else's.",
@@ -198,6 +240,14 @@ const RULES: Readonly<Record<EventKind, Text>> = {
     "tug-of-war": {
         en: "Two teams on a rope. Right-click with your rod to pull; drag the marker over your line and the other team drops into the water.",
         es: "Dos equipos y una cuerda. Haz clic derecho con la caña para tirar; arrastra la marca hasta tu línea y el otro equipo cae al agua."
+    },
+    pillars: {
+        en: "A pillar each, an item every few seconds. Bridge, fight and be the last one left. Nothing of yours is lost.",
+        es: "Un pilar cada uno, un objeto cada pocos segundos. Tiende puentes, lucha y sé el último en pie. No pierdes nada tuyo."
+    },
+    "knockback-brawl": {
+        en: "Everybody on one platform with a stick that pushes hard. Knock the others off and be the last one on it. Nobody gets hurt.",
+        es: "Todos en una plataforma con un palo que empuja fuerte. Tira a los demás y sé el último en ella. Nadie sale herido."
     }
 };
 
@@ -1312,8 +1362,8 @@ export function spleefOut(name: string, left: number, language: Language): strin
 
 export function spleefShrinking(language: Language): string {
     return language === "es"
-        ? `${WARN}La pista se cierra: el borde rojo cae el siguiente.`
-        : `${WARN}The floors are closing in: the red edge goes next.`;
+        ? `${WARN}La pista se cierra, de arriba abajo: el borde rojo cae el siguiente.`
+        : `${WARN}The floors are closing in, top first: the red edge goes next.`;
 }
 
 export function spleefShrinkingTitle(language: Language): string {

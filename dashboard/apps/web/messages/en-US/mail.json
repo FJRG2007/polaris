@@ -1,4 +1,74 @@
 {
+    "delegate": {
+        "title": "Mailboxes shared with you",
+        "back": "Back to Mail",
+        "none": "Nobody has shared a mailbox with you.",
+        "sharedWithYou": "Shared with you",
+        "allShared": "All shared mailboxes",
+        "inbox": "Inbox",
+        "empty": "No messages in this inbox yet.",
+        "unknownSender": "Unknown sender",
+        "attachments": "Has attachments",
+        "noSubject": "(no subject)",
+        "older": "Older messages",
+        "message": "Message",
+        "from": "From",
+        "to": "To",
+        "cc": "Cc",
+        "date": "Date",
+        "bodyPending": "Only the preview has been downloaded so far.",
+        "pick": "Pick a message to read it.",
+        "level": {
+            "view": "Can see",
+            "respond": "Can reply",
+            "manage": "Can manage"
+        },
+        "levelNote": {
+            "view": "You can read this inbox. Replying, sending and changing it stay with its owner.",
+            "respond": "You can read this inbox and write from its address. Moving and deleting stay with its owner.",
+            "manage": "You can read, write from this address, mark, archive and delete. Settings stay with its owner."
+        },
+        "needsRespond": "Needs Can reply - ask the owner",
+        "needsManage": "Needs Can manage - ask the owner",
+        "write": "Write",
+        "compose": "New message",
+        "fromOnBehalf": "From {address}, sent by you on its behalf",
+        "fromAs": "From {address}, as the owner",
+        "toPlaceholder": "Addresses, separated by commas",
+        "subject": "Subject",
+        "body": "Message",
+        "send": "Send",
+        "cancel": "Cancel",
+        "queued": "Sending",
+        "undo": "Undo send",
+        "tooLate": "Already sent",
+        "retry": "Try again",
+        "edit": "Edit",
+        "discard": "Discard",
+        "unsent": "Your unsent messages",
+        "state": {
+            "draft": "Draft",
+            "queued": "Waiting",
+            "sending": "Sending",
+            "failed": "Not sent"
+        },
+        "actions": "Message actions",
+        "reply": "Reply to sender",
+        "markRead": "Mark read",
+        "markUnread": "Mark unread",
+        "star": "Add star",
+        "unstar": "Remove star",
+        "starred": "Starred",
+        "archive": "Archive",
+        "junk": "Junk",
+        "trash": "Delete",
+        "errors": {
+            "notAllowed": "This mailbox is not shared with you for that. Ask its owner.",
+            "failed": "That did not work. Try again.",
+            "input": "Check the message and try again.",
+            "to": "Add at least one valid address."
+        }
+    },
     "labels": {
         "signatureAuto": {
             "never": "Only when I insert it",
@@ -96,7 +166,10 @@
         "serverRefused": "The mail server did not accept that.",
         "moveFailed": "Those could not be moved.",
         "filesCarry": "Those files could not be carried over.",
-        "shortcutsSave": "Those shortcuts could not be saved."
+        "shortcutsSave": "Those shortcuts could not be saved.",
+        "notBlockable": "Enter an email address or a domain like example.com.",
+        "blockedList": "The blocked list could not be loaded.",
+        "blockedImport": "That list could not be imported."
     },
     "refusals": {
         "folderNotYours": "That folder is not yours.",
@@ -122,6 +195,12 @@
         "folderIsStructural": "That folder is one this mailbox is built out of.",
         "folderHasChildren": "That folder has folders inside it. Delete those first.",
         "credentialsRefused": "The mail server refused this account's credentials.",
+        "actionQuota": "The mail server refused: this mailbox is full. Nothing was moved.",
+        "actionFolderGone": "The mail server refused: that folder is not there any more. Nothing was moved.",
+        "actionReadOnly": "The mail server refused: this mailbox does not allow changes. Nothing was moved.",
+        "actionLimit": "The mail server refused: too many at once. Try fewer messages.",
+        "actionServer": "The mail server refused to do that. Nothing was moved.",
+        "signedOut": "This mailbox is not signed in, so its mail cannot be changed. Reconnect it from its notice.",
         "serverUnreachable": "Polaris could not reach this mail server.",
         "alreadySendsAs": "This mailbox can already send as that address.",
         "addressNotHere": "That address is not on this mailbox.",
@@ -166,7 +245,10 @@
         "labelNotYours": "That label is not one of yours.",
         "forwardLoop": "That address is a mailbox here. Forwarding to it would loop.",
         "forwardUnverified": "Forward only to an address you have verified on your account.",
-        "filtersFull": "This mailbox has as many filters as it can hold."
+        "filtersFull": "This mailbox has as many filters as it can hold.",
+        "noLongerShared": "Not sent. This mailbox is no longer shared with you.",
+        "shareUnchecked": "Not sent yet. Polaris could not check this mailbox is still shared, and will try again.",
+        "blockedFull": "This mailbox has as many blocked senders as it can hold."
     },
     "schema": {
         "matchOn": "Add something to match on",
@@ -214,7 +296,10 @@
         "noCapitals": "That comparison has no capitals to tell apart",
         "alternativeInvalid": "One of those patterns is not valid",
         "alternativeUnsafe": "One of those patterns could take too long to check. Make it simpler",
-        "tooManyValues": "That is more values than one condition can hold"
+        "tooManyValues": "That is more values than one condition can hold",
+        "addressedAs": "Choose how it was addressed",
+        "ageDays": "Give an age as a whole number of days",
+        "spamScore": "Give a score as a number, like 5 or 4.5"
     },
     "noSubject": "(no subject)",
     "notify": {
@@ -279,10 +364,18 @@
     },
     "refused": {
         "label": "Mailboxes that need attention",
-        "authorization": "{address} stopped accepting its authorization",
-        "password": "{address} stopped accepting its password",
         "reconnect": "Reconnect",
-        "updatePassword": "Update password"
+        "updatePassword": "Update password",
+        "passwordTitle": "Password refused",
+        "passwordBody": "The server is not accepting it. Update it to start again.",
+        "authorizationTitle": "Needs reconnecting",
+        "authorizationBody": "Its authorization stopped working.",
+        "serverTitle": "Mail server problem",
+        "serverBody": "{count} mailboxes were refused at once, so it is probably the server and not your passwords. Polaris keeps trying.",
+        "recentTitle": "Sign-in refused",
+        "recentBody": "This is new, so it may be the server. Polaris tries again by itself.",
+        "retry": "Try now",
+        "stillRefused": "Try again"
     },
     "delivery": {
         "accepted": "Your outgoing server accepted it at {time}, and nothing has come back since. That is as much as Polaris can know about a message once it is handed over.",
@@ -313,15 +406,18 @@
         "and": " and ",
         "trackers": "Trackers from {named} were served through Polaris, so they learned nothing about you.",
         "opening": "Opening the message",
-        "frameTitle": "Message"
+        "frameTitle": "Message",
+        "showTrimmed": "Show trimmed content",
+        "hideTrimmed": "Hide trimmed content"
     },
     "address": {
-        "copyRefused": "This browser would not let Polaris copy that.",
+        "copyRefused": "{surface, select, app {This app would not let Polaris copy that.} other {This browser would not let Polaris copy that.}}",
         "copyNamed": "Copy {address}",
         "copy": "Copy address",
         "newMessage": "New message",
         "findMail": "Find their mail",
-        "block": "Block them"
+        "block": "Block them",
+        "filterFrom": "Filter their mail"
     },
     "onboarding": {
         "title": "Read your mail here",
@@ -332,7 +428,7 @@
         },
         "private": {
             "title": "Nothing loads until you say so",
-            "body": "Polaris fetches every picture for you, so a sender learns that a server asked and nothing about you - not your address, not your browser, not when you opened it."
+            "body": "Polaris fetches every image for you, so a sender learns that a server asked and nothing about you - not your address, not your browser, not when you opened it."
         },
         "local": {
             "title": "It stays on your Polaris",
@@ -388,6 +484,7 @@
         "archive": "{count, plural, one {Archive} other {Archive #}}",
         "restore": "{count, plural, one {Put back where it was} other {Put # back}}",
         "junk": "{count, plural, one {Report as spam} other {Report # as spam}}",
+        "notJunk": "{count, plural, one {Not spam} other {# not spam}}",
         "delete": "{count, plural, one {Delete for ever} other {Delete # for ever}}",
         "trash": "{count, plural, one {Move to trash} other {Move # to the trash}}",
         "announce": {
@@ -404,12 +501,13 @@
             "archived": "Archived.",
             "restored": "Put back.",
             "junk": "Moved to spam.",
+            "notJunk": "Moved to the inbox.",
             "deleted": "Deleted.",
             "trashed": "Moved to the trash.",
             "addressCopied": "Address copied.",
             "linkCopied": "Link copied."
         },
-        "copyRefused": "This browser would not let Polaris copy that.",
+        "copyRefused": "{surface, select, app {This app would not let Polaris copy that.} other {This browser would not let Polaris copy that.}}",
         "reply": "Reply",
         "replyAll": "Reply to everybody",
         "forward": "Forward",
@@ -507,7 +605,40 @@
         "link": "Has a link",
         "clearAll": "Clear everything",
         "search": "Search",
-        "syntax": "Anything here can be typed into the box instead: <code>from:ana</code>, <code>has:attachment</code>, <code>after:2026-01-01</code>, <code>\"exact words\"</code>, <code>-excluded</code>."
+        "syntax": "Anything here can be typed into the box instead: <code>from:ana</code>, <code>has:attachment</code>, <code>after:2026-01-01</code>, <code>\"exact words\"</code>, <code>-excluded</code>.",
+        "matchCount": "{count, plural, one {# match} other {# matches}}",
+        "matchOf": "{at} of {count}",
+        "previousMatch": "Previous match",
+        "nextMatch": "Next match",
+        "matchesHere": "{count, plural, one {# message matches} other {# messages match}}",
+        "removeFilter": "Remove {filter}",
+        "recent": "Recent searches",
+        "clearRecent": "Clear recent",
+        "order": "Order",
+        "byDate": "Newest",
+        "byRelevance": "Best match",
+        "operators": "Search operators",
+        "op": {
+            "from": "From a sender",
+            "to": "Sent to",
+            "cc": "Copied to",
+            "subject": "In the subject",
+            "hasAttachment": "Has an attachment",
+            "hasLink": "Has a link",
+            "filename": "Attachment name",
+            "label": "Has a label",
+            "unread": "Unread",
+            "read": "Read",
+            "starred": "Starred",
+            "after": "After a date",
+            "before": "Before a date",
+            "newer": "In the last week"
+        },
+        "filename": "Attachment name",
+        "label": "Label",
+        "anyLabel": "Any label",
+        "findLabel": "Find a label",
+        "noLabel": "No labels"
     },
     "rail": {
         "all": "All mailboxes",
@@ -541,7 +672,8 @@
         "renameHint": "It is renamed on the mail server, so every client you read this mailbox in follows.",
         "unreachable": "Polaris cannot reach this mail server.",
         "needsConnecting": "This mailbox needs connecting again.",
-        "passwordRefused": "This mailbox stopped accepting its password."
+        "passwordRefused": "This mailbox stopped accepting its password.",
+        "serverMayBeFailing": "The server refused it, probably a problem of its own. Polaris keeps trying."
     },
     "palette": {
         "indigo": "Indigo",
@@ -694,7 +826,21 @@
         "thisSender": "this sender",
         "saveZip": "Save all as a .zip",
         "saveMessage": "Save this message",
-        "filterLike": "Filter messages like this"
+        "filterLike": "Filter messages like this",
+        "starMessage": "Star this message",
+        "unstarMessage": "Unstar this message",
+        "react": "React with an emoji",
+        "messageMore": "More for this message",
+        "markMessageUnread": "Mark this message unread",
+        "trashMessage": "Delete this message",
+        "blockMessageSender": "Block {sender}",
+        "reactions": "Reactions",
+        "reacted": "Reacted with {emoji}",
+        "undoReaction": "Take it back",
+        "reactionGone": "That reaction has already been sent.",
+        "reactedBy": "{emoji} from {names}",
+        "you": "You",
+        "messageActFailed": "That message could not be changed. Try again."
     },
     "spam": {
         "spf": "The address it claims to be from does not allow this server to send for it",
@@ -706,12 +852,12 @@
         "machinePath": "A link points into a part of a site that is meant for machines, not people",
         "mostlyLinks": "It is mostly links",
         "alert": "The subject is dressed up as an alert",
-        "pictures": "The subject is decorated with pictures",
+        "pictures": "The subject is decorated with images",
         "money": "The subject promises an amount of money",
         "confirmAccount": "It asks you to go and confirm your account details",
         "capitals": "The subject is all capitals",
         "shouting": "The subject is shouting",
-        "onlyPictures": "It has no text in it at all, only pictures",
+        "onlyPictures": "It has no text in it at all, only images",
         "nobody": "It is not addressed to anybody",
         "deadLinks": "Its Privacy and Terms links do not go anywhere",
         "sameLink": "Every link under it goes to the same page, whatever it says",
@@ -723,6 +869,7 @@
         "learned": "Its wording matches what you have marked as junk",
         "blocked": "You blocked this sender",
         "marked": "You marked this as junk",
+        "dymoSpam": "Dymo API lists this sender as spam",
         "linkSays": "A link says {said} and goes to {target}",
         "subjectAddress": "The subject has an email address in it ({address})",
         "subjectUrgent": "The subject pushes for a decision (\"{words}\")",
@@ -739,6 +886,8 @@
         "flagged": "{subject} is flagged by security engines"
     },
     "list": {
+        "picked": "{count} picked",
+        "changeFailed": "Your mail could not be changed, so it is back as it was. Try again.",
         "blockTitle": "Block {address}?",
         "blockQuestion": "Send everything from {address} to the trash?",
         "blockBody": "What they have already sent goes to the trash too. Mail cannot be refused before it arrives - only your provider can do that - so it will still reach your mailbox; you simply will not see it.",
@@ -759,6 +908,7 @@
         "markRead": "Mark as read",
         "snoozeTomorrow": "Snooze until tomorrow morning",
         "junk": "Report as spam",
+        "notJunk": "Not spam",
         "failedTitle": "This list could not be loaded",
         "retry": "Try again",
         "fetching": "Fetching this mailbox. Messages appear as they arrive, newest first.",

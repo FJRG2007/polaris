@@ -17,6 +17,7 @@
 import { z } from "zod";
 import { emailField } from "./auth.js";
 import { commentBody } from "./comments.js";
+import { linkLimitsSchema } from "./link-rules.js";
 
 // ---------------------------------------------------------------------------
 // Shared field primitives
@@ -58,7 +59,7 @@ export const taskDescription = z
     .trim()
     .max(TASK_DESCRIPTION_MAX, "Keep the description under 20,000 characters");
 
-/** Hex colours are stored, not class names, so a colour picked once renders the
+/** Hex colors are stored, not class names, so a color picked once renders the
  *  same in a chart, a badge and an exported view. */
 export const hexColor = z
     .string()
@@ -159,8 +160,8 @@ export const FINISHED_STATUS_TYPES = TASK_STATUS_TYPES.filter(isFinishedStatus);
 export const UNFINISHED_STATUS_TYPES = TASK_STATUS_TYPES.filter((type) => !isFinishedStatus(type));
 
 /**
- * The statuses a brand-new space starts with, and the colours people already
- * read them by: grey is untouched, blue is being worked, yellow is waiting on
+ * The statuses a brand-new space starts with, and the colors people already
+ * read them by: gray is untouched, blue is being worked, yellow is waiting on
  * somebody, brown is parked, green is finished. A space adds, renames and
  * recolours its own at any time - this is a starting point, not the set.
  *
@@ -197,7 +198,7 @@ export const DEFAULT_TASK_STATUSES: readonly {
  * are the labels a team reaches for on their first bad afternoon, and a label
  * invented on that afternoon is a label nobody else uses.
  *
- * The colours are stated rather than derived from the name the way an ad-hoc tag
+ * The colors are stated rather than derived from the name the way an ad-hoc tag
  * gets its own, because these three carry a meaning worth reading at a glance:
  * red is broken, orange is exposed, indigo is the work that closes it.
  */
@@ -326,6 +327,21 @@ export const dependencySchema = z.object({
 
 export type DependencyInput = z.infer<typeof dependencySchema>;
 
+/** The two lists a task's dependencies are drawn in, from that task's side. */
+export const DEPENDENCY_DIRECTIONS = ["waitingOn", "blocking"] as const;
+export type DependencyDirection = (typeof DEPENDENCY_DIRECTIONS)[number];
+
+/**
+ * Where a dependency was dropped in one of a task's two lists. An edge sits in
+ * the "blocking" list of one task and the "waiting on" list of the other, and
+ * each keeps its own order, so the list it was moved in is part of the move.
+ */
+export const dependencyMoveSchema = z.object({
+    direction: z.enum(DEPENDENCY_DIRECTIONS),
+    beforeId: uuid.nullable().default(null),
+    afterId: uuid.nullable().default(null)
+});
+
 /**
  * Why a task is held up, in the words of whoever recorded it.
  *
@@ -383,7 +399,7 @@ export const TASK_GROUP_LABELS: Record<TaskGroupField, string> = {
  * Whether closed work is hidden from a view arranged this way.
  *
  * Hiding it is right for a flat list and for every other way of grouping: nobody
- * triaging by assignee wants six months of cancelled work in the pile. It is
+ * triaging by assignee wants six months of canceled work in the pile. It is
  * wrong for exactly one arrangement - grouped by status, where a closed status
  * is a column of its own and the only thing that column can ever hold. Hidden
  * there, the column is drawn empty while holding work, and a card dragged into
@@ -393,7 +409,7 @@ export const TASK_GROUP_LABELS: Record<TaskGroupField, string> = {
  *
  * So the filter stands down when closed work has somewhere of its own to be.
  * Grouped by status a task can only land in the group of its own status, so
- * letting it through cannot put a cancelled task anywhere except Canceled.
+ * letting it through cannot put a canceled task anywhere except Canceled.
  */
 export function hidesClosedWork(groupBy: TaskGroupField, showClosed: boolean): boolean {
     return !showClosed && groupBy !== "status";
@@ -619,12 +635,20 @@ export type TaskViewInput = z.infer<typeof taskViewSchema>;
  * older build - or edited by hand - opens the board on the defaults instead of
  * breaking the page.
  */
+/**
+ * How a list or a board shows subtasks: tucked under their parent behind a
+ * caret (the default), already opened out, or as tasks of their own.
+ */
+export const TASK_SUBTASK_MODES = ["collapsed", "expanded", "separate"] as const;
+export type TaskSubtaskMode = (typeof TASK_SUBTASK_MODES)[number];
+
 export const taskViewPreferencesSchema = z.object({
     type: z.enum(TASK_VIEW_TYPES).default("board"),
     groupBy: z.enum(TASK_GROUP_FIELDS).default("status"),
     sort: taskSortSchema.default({ field: "priority", direction: "asc" }),
     filter: taskFilterSchema.default(EMPTY_FILTER),
-    showClosed: z.boolean().default(false)
+    showClosed: z.boolean().default(false),
+    subtasks: z.enum(TASK_SUBTASK_MODES).default("collapsed")
 });
 
 export type TaskViewPreferences = z.infer<typeof taskViewPreferencesSchema>;
@@ -830,7 +854,10 @@ export const formSchema = z.object({
     confirmation: z.string().trim().max(500).default("Thanks. Your request has been received."),
     /** An open form accepts anonymous submissions from anyone with the link. */
     requireLogin: z.boolean().default(false),
-    enabled: z.boolean().default(true)
+    enabled: z.boolean().default(true),
+    /** The link's limits, shared with every public link; `maxViews` caps
+     *  submissions. Absent, a saved form keeps the limits it has. */
+    limits: linkLimitsSchema.optional()
 });
 
 export type FormInput = z.infer<typeof formSchema>;
@@ -957,7 +984,7 @@ export type FolderInput = z.infer<typeof folderSchema>;
 
 /**
  * Where a folder or a list was dropped in the sidebar: the container it landed
- * in, plus the two rows it landed between. Neighbours rather than an index, for
+ * in, plus the two rows it landed between. Neighbors rather than an index, for
  * the same reason a task drag reports them - two people rearranging at once
  * cannot renumber each other.
  */
@@ -1018,6 +1045,9 @@ export type SprintInput = z.infer<typeof sprintSchema>;
  * enter, and be filled in afterwards.
  */
 export const taskCreateSchema = z.object({
+    /** The id it is made with, when a device kept it offline and named it: sent
+     *  twice, it is still made once. */
+    id: uuid.optional(),
     listId: uuid,
     name: taskName,
     description: taskDescription.default(""),
@@ -1085,7 +1115,7 @@ export const taskUpdateSchema = z.object({
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;
 
 /** Where a dragged task landed: a list, a group within the view, and the two
- *  neighbours it was dropped between. The service turns the neighbours into an
+ *  neighbors it was dropped between. The service turns the neighbors into an
  *  order key, so the client never invents one. */
 export const taskMoveSchema = z.object({
     taskId: uuid,
@@ -1234,7 +1264,9 @@ export const taskShareSchema = z.object({
     taskId: uuid,
     enabled: z.boolean(),
     /** Whether the public page carries the discussion as well as the work. */
-    showComments: z.boolean().default(false)
+    showComments: z.boolean().default(false),
+    /** Sent whole when saved; absent, the link keeps the limits it has. */
+    limits: linkLimitsSchema.optional()
 });
 
 export type TaskShareInput = z.infer<typeof taskShareSchema>;

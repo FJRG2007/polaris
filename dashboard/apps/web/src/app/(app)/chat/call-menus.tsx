@@ -23,7 +23,7 @@ import {
     Volume2,
     VolumeX
 } from "lucide-react";
-import { setSoundboardMuted, useSoundboardPrefs } from "./soundboard-prefs";
+import { setSoundboardMuted, usePersonSoundVolume, useSoundboardPrefs } from "./soundboard-prefs";
 import {
     canPopOut,
     closePopOut,
@@ -39,8 +39,12 @@ import {
     ContextMenuItem,
     ContextMenuLabel,
     ContextMenuSeparator,
-    ContextMenuTrigger
+    ContextMenuTrigger,
+    Slider
 } from "@polaris/ui";
+
+/** A volume, 1 being as loud as it was sent, as the slider shows it. */
+const volumeText = (volume: number) => `${Math.round(volume * 100)}%`;
 
 /** What the host of a meeting may do to one person in it, from their face. */
 export interface SeatHosting {
@@ -96,7 +100,9 @@ export function PersonMenu({
 }) {
     const t = useTranslations("chat");
     const [volume, setVolume] = useCallVolume(volumeKey);
-    const soundsMuted = useSoundboardPrefs().muted.includes(volumeKey);
+    const soundboard = useSoundboardPrefs();
+    const soundsMuted = soundboard.muted.includes(volumeKey);
+    const [soundsVolume, setSoundsVolume] = usePersonSoundVolume(volumeKey);
     // How they arrive against everybody else, measured here while each talks -
     // see `call-loudness`. What turns "they are quiet" into "they are quiet for
     // everybody", which is the difference between this slider and their
@@ -120,26 +126,16 @@ export function PersonMenu({
                     }}
                     className="flex-col items-stretch gap-1.5"
                 >
-                    <span className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>{t("callMenus.volume")}</span>
-                        <span
-                            className={cn(
-                                "tabular-nums",
-                                volume > DEFAULT_VOLUME && "font-medium text-warning"
-                            )}
-                        >
-                            {Math.round(volume * 100)}%
-                        </span>
-                    </span>
-                    <input
-                        type="range"
+                    <span className="text-xs text-muted-foreground">{t("callMenus.volume")}</span>
+                    <Slider
                         min={0}
                         max={MAX_VOLUME}
                         step={0.05}
                         value={volume}
                         aria-label={t("callMenus.howLoud", { name })}
-                        onChange={(event) => setVolume(Number(event.target.value))}
-                        className="w-full accent-primary"
+                        format={volumeText}
+                        onValueChange={setVolume}
+                        valueClassName={cn(volume > DEFAULT_VOLUME && "font-medium text-warning")}
                     />
                     {/* Where they were sent, marked on a track that runs past
                         it. Without it there is nothing on screen to find your
@@ -175,6 +171,34 @@ export function PersonMenu({
                     {volume === 0
                         ? t("callMenus.letThemThrough")
                         : t("callMenus.silenceThemForYou")}
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                {/* How loud their soundboard sounds are, apart from their
+                    voice: on top of the soundboard volume, so it goes no
+                    higher than the sound itself. */}
+                <ContextMenuItem
+                    onSelect={(event) => event.preventDefault()}
+                    disabled={soundsMuted || !soundboard.enabled}
+                    className="flex-col items-stretch gap-1.5"
+                >
+                    <span className="text-xs text-muted-foreground">
+                        {t("soundboard.theirSounds")}
+                    </span>
+                    <Slider
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={soundsVolume}
+                        aria-label={t("soundboard.howLoudTheirSounds", { name })}
+                        format={volumeText}
+                        onValueChange={setSoundsVolume}
+                        disabled={soundsMuted || !soundboard.enabled}
+                    />
+                    {!soundboard.enabled && (
+                        <span className="text-[0.6875rem] text-muted-foreground">
+                            {t("soundboard.offForYou")}
+                        </span>
+                    )}
                 </ContextMenuItem>
                 {/* Their sounds and nothing else: their voice stays as loud as
                     the slider above says. Remembered against their account, for
@@ -297,18 +321,7 @@ export function StreamMenu({
                 </ContextMenuItem>
                 {canPopOut() && (
                     <ContextMenuItem
-                        onSelect={() => {
-                            if (popped) {
-                                closePopOut();
-                                return;
-                            }
-                            void popOut(streamKey, stream).then((opened) => {
-                                // A browser that refused the window still owes
-                                // the reader the stream, so it goes on the
-                                // stage instead of nothing happening at all.
-                                if (!opened && !watching) onWatch();
-                            });
-                        }}
+                        onSelect={() => togglePopOut(popped, streamKey, stream, watching, onWatch)}
                     >
                         <PictureInPicture2 className="size-3.5" />
                         {popped ? t("callMenus.closePopOut") : t("callMenus.popOut")}
@@ -339,32 +352,21 @@ export function StreamMenu({
                     onSelect={(event) => event.preventDefault()}
                     className="flex-col items-stretch gap-1.5"
                 >
-                    <span className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>{t("callMenus.streamVolume")}</span>
-                        <span
-                            className={cn(
-                                "tabular-nums",
-                                volume > DEFAULT_VOLUME && "font-medium text-warning"
-                            )}
-                        >
-                            {Math.round(volume * 100)}%
-                        </span>
-                    </span>
-                    <input
-                        type="range"
+                    <span className="text-xs text-muted-foreground">{t("callMenus.streamVolume")}</span>
+                    <Slider
                         min={0}
                         max={MAX_VOLUME}
                         step={0.05}
                         value={volume}
                         disabled={!hasSound}
                         aria-label={t("callMenus.howLoud", { name })}
-                        onChange={(event) => {
-                            const next = Number(event.target.value);
+                        format={volumeText}
+                        onValueChange={(next) => {
                             setVolume(next);
                             // Dragging it up is somebody wanting to hear it.
                             if (next > 0 && muted) setMuted(false);
                         }}
-                        className="w-full accent-primary"
+                        valueClassName={cn(volume > DEFAULT_VOLUME && "font-medium text-warning")}
                     />
                 </ContextMenuItem>
                 <ContextMenuItem
@@ -372,22 +374,16 @@ export function StreamMenu({
                     onSelect={(event) => event.preventDefault()}
                     className="flex-col items-stretch gap-1.5"
                 >
-                    <span className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>{t("callMenus.streamAttenuation")}</span>
-                        <span className="tabular-nums">{voice.streamAttenuation}%</span>
-                    </span>
-                    <input
-                        type="range"
+                    <span className="text-xs text-muted-foreground">{t("callMenus.streamAttenuation")}</span>
+                    <Slider
                         min={0}
                         max={100}
                         step={5}
                         value={voice.streamAttenuation}
                         disabled={!hasSound}
                         aria-label={t("callMenus.howFarOtherVoicesAre")}
-                        onChange={(event) =>
-                            setVoice({ streamAttenuation: Number(event.target.value) })
-                        }
-                        className="w-full accent-primary"
+                        format={(level) => `${level}%`}
+                        onValueChange={(streamAttenuation) => setVoice({ streamAttenuation })}
                     />
                     <span className="text-[0.6875rem] text-foreground-subtle">
                         {t("callMenus.lowersEverybodyElseWhileA")}
@@ -395,5 +391,113 @@ export function StreamMenu({
                 </ContextMenuItem>
             </ContextMenuContent>
         </ContextMenu>
+    );
+}
+
+/**
+ * Open a stream's floating window, or close it.
+ *
+ * A browser that refused the window still owes the reader the stream, so it goes
+ * on the stage instead of nothing happening at all.
+ */
+function togglePopOut(
+    popped: boolean,
+    streamKey: string,
+    stream: MediaStream,
+    watching: boolean,
+    onWatch: () => void
+): void {
+    if (popped) {
+        closePopOut();
+        return;
+    }
+    void popOut(streamKey, stream).then((opened) => {
+        if (!opened && !watching) onWatch();
+    });
+}
+
+/**
+ * The stream's own sound, on the picture: a button that mutes it and a slider
+ * beside it. The same volume and mute as its right-click menu - they are one
+ * setting, reached from two places.
+ */
+export function StreamVolumeControl({
+    name,
+    person,
+    hasSound
+}: Pick<React.ComponentProps<typeof StreamMenu>, "name" | "person" | "hasSound">) {
+    const t = useTranslations("chat");
+    const [volume, setVolume] = useCallVolume(streamVolumeKey(person));
+    const [muted, setMuted] = useStreamMuted(person);
+    const silent = muted || volume === 0;
+    const title = !hasSound
+        ? t("callMenus.thisStreamHasNoSound")
+        : muted
+          ? t("callMenus.unmuteStream")
+          : t("callMenus.muteStream");
+
+    return (
+        <span className="flex min-w-0 items-center gap-1 rounded bg-background/80 pe-1.5">
+            <button
+                type="button"
+                onClick={() => setMuted(!muted)}
+                disabled={!hasSound}
+                aria-pressed={hasSound ? muted : undefined}
+                aria-label={title}
+                title={title}
+                className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+            >
+                {silent || !hasSound ? (
+                    <VolumeX className="size-3.5" />
+                ) : (
+                    <Volume2 className="size-3.5" />
+                )}
+            </button>
+            {hasSound && (
+                <Slider
+                    min={0}
+                    max={MAX_VOLUME}
+                    step={0.05}
+                    value={muted ? 0 : volume}
+                    aria-label={t("callMenus.howLoud", { name })}
+                    format={volumeText}
+                    onValueChange={(next) => {
+                        setVolume(next);
+                        if (next > 0 && muted) setMuted(false);
+                    }}
+                    // Narrow on a phone, where the tile is too: the menu still
+                    // has the full-width one.
+                    className="gap-1"
+                    inputClassName="w-14 flex-none sm:w-20"
+                    valueClassName="text-[0.625rem]"
+                />
+            )}
+        </span>
+    );
+}
+
+/** The stream in a window of its own, from a button on the picture. Nothing
+ *  where the browser cannot do it. */
+export function PopOutButton({
+    streamKey,
+    stream,
+    watching,
+    onWatch
+}: Pick<React.ComponentProps<typeof StreamMenu>, "streamKey" | "stream" | "watching" | "onWatch">) {
+    const t = useTranslations("chat");
+    const popped = usePoppedStream() === streamKey;
+    if (!canPopOut()) return null;
+    const label = popped ? t("callMenus.closePopOut") : t("callMenus.popOut");
+    return (
+        <button
+            type="button"
+            onClick={() => togglePopOut(popped, streamKey, stream, watching, onWatch)}
+            aria-pressed={popped}
+            aria-label={label}
+            title={label}
+            className="rounded bg-background/80 p-1 text-muted-foreground transition-colors hover:text-foreground"
+        >
+            <PictureInPicture2 className="size-3.5" />
+        </button>
     );
 }

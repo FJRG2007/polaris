@@ -20,13 +20,14 @@
  */
 
 import { useRouter } from "next/navigation";
+import { ServerPicker } from "@/components/server-picker";
 import { ChevronRight, Plus } from "lucide-react";
 import { RunsOnSnippet } from "./runs-on-snippet";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { knownRunnerText, runnerText } from "@/lib/runners/words";
 import type { RunnerHostReadiness } from "@/lib/runners/runner-service";
-import { createRunnerPoolAction, probeRunnerHostAction } from "./actions";
+import { createRunnerPoolAction } from "./actions";
 import { EMPTY_SCOPE, ScopeField, toScope, type ScopeState } from "./scope-field";
 import {
     Button,
@@ -37,24 +38,29 @@ import {
     DialogTitle,
     DialogTrigger,
     Input,
-    Select
+    Select,
+    useResetOnOpen
 } from "@polaris/ui";
 import {
     createRunnerPoolSchema,
     DEFAULT_RUNNER_LABELS,
+    LOCAL_SERVER_ID,
     MAX_RUNNER_CONCURRENCY,
     normalizeRunnerLabels,
     type RunnerExhaustedAction,
     type RunnerIsolation,
     type RunnerWindow
 } from "@polaris/core";
+import * as polls from "./runners-polls";
 
-export interface ServerOption {
+/** The box Polaris runs on: its own server row when it was enrolled, `local`
+ *  when Polaris reaches it only through its container engine - so it runs
+ *  contained jobs or none. Every other server is read by the picker. */
+export interface LocalServer {
     id: string;
     name: string;
-    /** The box Polaris runs on, which it reaches through its container engine
-     *  rather than a login - so it runs contained jobs or none. */
-    local: boolean;
+    /** No other server to choose. */
+    alone: boolean;
 }
 
 /** A limit field is empty when there is no limit of that kind, which is not the
@@ -64,7 +70,7 @@ function optional(value: string): number | null {
     return trimmed === "" ? null : Number(trimmed);
 }
 
-export function PoolDialog({ servers }: { servers: ServerOption[] }) {
+export function PoolDialog({ local }: { local: LocalServer }) {
     const t = useTranslations("runners");
     const router = useRouter();
     const [open, setOpen] = useState(false);
@@ -88,15 +94,32 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
     const [probing, setProbing] = useState(false);
     const [probeError, setProbeError] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setName("");
+        setServerId("");
+        setScope(EMPTY_SCOPE);
+        setLabels(DEFAULT_RUNNER_LABELS.join(", "));
+        setMaxConcurrent("1");
+        setTouchedConcurrency(false);
+        setIsolation("container");
+        setPerTarget("");
+        setMinutes("");
+        setWindow("month");
+        setJobsPerDay("");
+        setOnExhausted("pause");
+        setProbeError(null);
+        setError(null);
+    });
     const [pending, setPending] = useState(false);
 
-    const server = servers.find((entry) => entry.id === serverId) ?? null;
+    const server = serverId ? { local: serverId === local.id } : null;
     // Normalized the way the schema will, so the summary and the runs-on line show
     // what the pool will actually register with rather than what was typed.
     const poolLabels = normalizeRunnerLabels(labels.split(","));
     // Named after what it serves when nobody bothered: a pool called "acme/website"
     // beats one called "New pool", and it is still theirs to change under Advanced.
-    const proposedName = name.trim() || scope.repos[0]?.split("/")[1] || scope.owner || t("dialog.defaultName");
+    const proposedName =
+        name.trim() || scope.repos[0]?.split("/")[1] || scope.owner || t("dialog.defaultName");
     const draft = {
         serverId,
         name: proposedName,
@@ -130,7 +153,7 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
         setProbing(true);
         setReadiness(null);
         setProbeError(null);
-        void probeRunnerHostAction(serverId).then((result) => {
+        void polls.runnerHost(serverId).then((result) => {
             if (!live) return;
             setProbing(false);
             const machine = result.readiness;
@@ -164,7 +187,11 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
     // workspace is not one of its options rather than a worse one.
     const workspaceAvailable = readiness === null || readiness.reach === "login";
     const isolationOptions = [
-        { value: "container", label: t("dialog.isolation.container"), disabled: !containersAvailable },
+        {
+            value: "container",
+            label: t("dialog.isolation.container"),
+            disabled: !containersAvailable
+        },
         {
             value: "workspace",
             label: t("dialog.isolation.workspace"),
@@ -181,7 +208,7 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
         setName("");
         // One server and nothing to choose: pick it, so the machine is probed while
         // the rest of the form is still being filled in.
-        setServerId(servers.length === 1 ? (servers[0]?.id ?? "") : "");
+        setServerId(local.alone ? local.id : "");
         setScope(EMPTY_SCOPE);
         setScopeCount(0);
         setLabels(DEFAULT_RUNNER_LABELS.join(", "));
@@ -205,7 +232,9 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
         const parts = [
             poolLabels.join(", ") || t("dialog.summary.noLabels"),
             t("dialog.summary.atOnce", { count: Number(maxConcurrent) || 0 }),
-            isolation === "container" ? t("dialog.summary.contained") : t("dialog.summary.directory")
+            isolation === "container"
+                ? t("dialog.summary.contained")
+                : t("dialog.summary.directory")
         ];
         const limits = [
             perTarget.trim() ? t("dialog.summary.each", { count: perTarget }) : null,
@@ -252,21 +281,31 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
                     <DialogTitle>{t("dialog.title")}</DialogTitle>
                     <DialogDescription>
                         {t.rich("dialog.intro", {
-                            code: (chunks) => <code className="mx-1 font-mono text-xs">{chunks}</code>
+                            code: (chunks) => (
+                                <code className="mx-1 font-mono text-xs">{chunks}</code>
+                            )
                         })}
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="flex flex-col gap-3">
-                    <Field label={t("dialog.runsOn")} error={probeError ? runnerText(t, probeError) : null}>
-                        <Select
-                            value={serverId}
-                            onValueChange={setServerId}
+                    <Field
+                        label={t("dialog.runsOn")}
+                        error={probeError ? runnerText(t, probeError) : null}
+                    >
+                        <ServerPicker
+                            value={serverId || null}
+                            onValueChange={(id) => setServerId(id)}
                             placeholder={t("dialog.pickServer")}
-                            options={servers.map((entry) => ({
-                                value: entry.id,
-                                label: entry.local ? t("dialog.thisMachine", { name: entry.name }) : entry.name
-                            }))}
+                            fixed={[
+                                {
+                                    value: local.id,
+                                    label: t("dialog.thisMachine", { name: local.name })
+                                }
+                            ]}
+                            filter={
+                                local.id === LOCAL_SERVER_ID ? undefined : { exclude: [local.id] }
+                            }
                         />
                         <MachineNote
                             probing={probing}
@@ -278,7 +317,12 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
                     <ScopeField state={scope} onChange={setScope} onPreview={onPreview} />
 
                     {spread ? (
-                        <Hint>{t("dialog.spread", { repos: scopeCount, count: Number(maxConcurrent) || 1 })}</Hint>
+                        <Hint>
+                            {t("dialog.spread", {
+                                repos: scopeCount,
+                                count: Number(maxConcurrent) || 1
+                            })}
+                        </Hint>
                     ) : null}
 
                     {/* Everything below is already answered from what the machine
@@ -290,7 +334,7 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
                             type="button"
                             onClick={() => setAdvanced((current) => !current)}
                             aria-expanded={advanced}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/40"
+                            className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted/40"
                         >
                             <ChevronRight
                                 className={`size-4 shrink-0 transition-transform ${advanced ? "rotate-90" : ""}`}
@@ -323,7 +367,9 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
                                     />
                                     <Hint>
                                         {t.rich("dialog.labelsHint", {
-                                            code: (chunks) => <code className="font-mono text-xs">{chunks}</code>
+                                            code: (chunks) => (
+                                                <code className="font-mono text-xs">{chunks}</code>
+                                            )
                                         })}
                                     </Hint>
                                 </Field>
@@ -333,7 +379,9 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
                                         label={t("dialog.jobsAtOnce")}
                                         error={
                                             overCapacity
-                                                ? t("dialog.worthAbout", { count: readiness?.recommended ?? 0 })
+                                                ? t("dialog.worthAbout", {
+                                                      count: readiness?.recommended ?? 0
+                                                  })
                                                 : issue("maxConcurrent")
                                         }
                                         className="w-32"
@@ -368,7 +416,9 @@ export function PoolDialog({ servers }: { servers: ServerOption[] }) {
                                 </div>
 
                                 <div className="flex flex-col gap-2">
-                                    <span className="text-sm font-medium">{t("dialog.limits")}</span>
+                                    <span className="text-sm font-medium">
+                                        {t("dialog.limits")}
+                                    </span>
                                     <Hint>{t("dialog.limitsHint")}</Hint>
 
                                     <div className="flex gap-2">

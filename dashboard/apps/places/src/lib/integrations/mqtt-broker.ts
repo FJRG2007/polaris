@@ -35,10 +35,11 @@ export interface BrokerAddress {
  *  there, and a screen waiting on it should be told so rather than left. */
 const CONNECT_MS = 6000;
 
-/** How long to keep listening once the retained messages start arriving, and the
- *  ceiling on the whole read. A broker hands over everything it has held for a
- *  new subscriber at once, so the first quiet moment is the end of it - the
- *  ceiling is only there for a broker that never goes quiet. */
+/** How long to keep listening once the subscription is granted or the retained
+ *  messages start arriving, and the ceiling on the whole read. A broker hands
+ *  over everything it has held for a new subscriber at once, right behind the
+ *  grant, so the first quiet moment is the end of it - an empty broker included.
+ *  The ceiling is only there for a broker that never goes quiet. */
 const QUIET_MS = 400;
 const READ_MS = 5000;
 
@@ -63,7 +64,7 @@ export class BrokerError extends Error {
  */
 function refusal(error: Error & { code?: number | string }): BrokerError {
     const code = error.code;
-    // 4 is bad username or password, 5 is not authorised. Both mean the broker
+    // 4 is bad username or password, 5 is not authorized. Both mean the broker
     // heard us and said no.
     if (code === 4 || code === 5) {
         return new BrokerError("The broker refused those credentials.", "unauthorized");
@@ -143,7 +144,10 @@ export async function readRetained(
             });
 
             client.subscribe([...filters], { qos: 0 }, (error) => {
-                if (!error) return;
+                if (!error) {
+                    quiet ??= setTimeout(() => finish(), QUIET_MS);
+                    return;
+                }
                 clearTimeout(ceiling);
                 reject(new BrokerError("The broker would not let Polaris read that.", "refused"));
             });

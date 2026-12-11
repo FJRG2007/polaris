@@ -20,11 +20,13 @@
  * are told rather than surprised.
  */
 
-import { Button, cn } from "@polaris/ui";
+import { Button, cn, pollWhileVisible } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
 import { useCallback, useEffect, useState } from "react";
+import * as polls from "./servers-polls";
+import { useUnmountSignal } from "@/lib/poll-fetch";
 import type { ServerEdgeState } from "@/lib/deploy/server-edge";
-import { prepareServerEdgeAction, serverEdgeAction } from "./actions";
+import { prepareServerEdgeAction } from "./actions";
 import { CircleAlert, CircleCheck, Loader2, RefreshCw } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
@@ -34,9 +36,10 @@ export function EdgePanel({ hostId }: { hostId: string }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [log, setLog] = useState("");
+    const signal = useUnmountSignal();
 
     const ask = useCallback(async () => {
-        const answer = await serverEdgeAction(hostId).catch(() => null);
+        const answer = await polls.serverEdge(hostId, signal()).catch(() => null);
         if (answer) setState(answer);
     }, [hostId]);
 
@@ -49,8 +52,7 @@ export function EdgePanel({ hostId }: { hostId: string }) {
     const elsewhere = state?.settingUp === true && !busy;
     useEffect(() => {
         if (!elsewhere) return;
-        const timer = setInterval(() => void ask(), 10_000);
-        return () => clearInterval(timer);
+        return pollWhileVisible(() => void ask(), 10_000);
     }, [elsewhere, ask]);
 
     const prepare = async () => {
@@ -70,7 +72,11 @@ export function EdgePanel({ hostId }: { hostId: string }) {
 
     // A guard without its own copy of the address list is one a repair fixes, so the
     // button says "set up" rather than "again" until it has one.
-    const ready = state?.traefik === true && state.pushable && (!state.guard || state.offline);
+    const ready =
+        state?.traefik === true &&
+        state.pushable &&
+        state.uploads &&
+        (!state.guard || state.offline);
 
     return (
         <section className="flex flex-col gap-2">
@@ -98,6 +104,13 @@ export function EdgePanel({ hostId }: { hostId: string }) {
                     />
                     <Line good={state.guard} yes={t("edge.guardYes")} no={t("edge.guardNo")} />
                     <Line good={state.pushable} yes={t("edge.pushYes")} no={t("edge.pushNo")} />
+                    {state.traefik && (
+                        <Line
+                            good={state.uploads}
+                            yes={t("edge.uploadsYes")}
+                            no={t("edge.uploadsNo")}
+                        />
+                    )}
                     {state.guard && (
                         <Line
                             good={state.offline}

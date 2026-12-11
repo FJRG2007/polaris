@@ -17,8 +17,10 @@
  * for, and leaving it to be noticed is how a fixed bug quietly stops being fixed.
  */
 
+import { createHash } from "node:crypto";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
+import { reopenReason } from "@/lib/telemetry/issue-query";
 
 /** The project an event is being written into, as the caller resolved it. */
 export interface IngestProject {
@@ -47,12 +49,20 @@ export async function captureEvent(project: IngestProject, event: core.CapturedE
         const title = core.titleOf(event);
         const existing = await prisma.telemetryIssue.findUnique({
             where: { projectId_fingerprint: { projectId: project.id, fingerprint: event.fingerprint } },
-            select: { id: true, status: true, resolvedInRelease: true, lastSeen: true }
+            select: {
+                id: true,
+                status: true,
+                resolvedInRelease: true,
+                lastSeen: true,
+                timesSeen: true,
+                ignoredUntil: true,
+                ignoreUntilSeen: true
+            }
         });
 
-        const issueId = existing
-            ? await touchIssue(existing, event, title)
-            : await openIssue(project.id, event, title);
+        const { issueId, isNew, regressed } = existing
+            ? { ...(await touchIssue(existing, event, title, project.id)), isNew: false }
+            : { ...(await openIssue(project.id, event, title)), regressed: false };
 
         await prisma.telemetryEvent.create({
             data: {
@@ -95,6 +105,25 @@ export async function captureEvent(project: IngestProject, event: core.CapturedE
             update: { count: { increment: 1 } }
         });
 
+        await countUser(issueId, event.userKey);
+
+        // Alert rules run after the event is stored and are not waited on: the
+        // client is answered now, and a slow notification never holds it.
+        // Loaded on first use, so the notification machinery stays out of the
+        // module graph of Polaris' own exception handler.
+        const signal = {
+            projectId: project.id,
+            issueId,
+            title,
+            isNew,
+            regressed,
+            level: event.level,
+            environment: event.environment
+        };
+        void import("@/lib/telemetry/alerts")
+            .then((alerts) => alerts.evaluateAlerts(signal))
+            .catch((error: unknown) => console.error("polaris: could not evaluate telemetry alerts:", error));
+
         // The first event names the platform, and nothing after it changes it: a
         // project reports from one runtime, and a stray browser event from a
         // server project should not relabel the whole thing.
@@ -108,7 +137,33 @@ export async function captureEvent(project: IngestProject, event: core.CapturedE
     }
 }
 
-async function openIssue(projectId: string, event: core.CapturedEvent, title: string): Promise<string> {
+/** The stored form of a user key: what a person was called never leaves the
+ *  event, only that they were somebody. */
+export function userHash(key: string): string {
+    return createHash("sha256").update(key, "utf8").digest("hex");
+}
+
+/**
+ * Count the person an event names against its issue, once. The row is the
+ * memory of who was already counted, and the counter only moves when the row is
+ * new - two events from one person at once insert one row between them.
+ */
+async function countUser(issueId: string, key: string | null | undefined): Promise<void> {
+    if (!key) return;
+    const { count } = await prisma.telemetryIssueUser.createMany({
+        data: [{ issueId, userHash: userHash(key) }],
+        skipDuplicates: true
+    });
+    if (count > 0) {
+        await prisma.telemetryIssue.update({ where: { id: issueId }, data: { userCount: { increment: count } } });
+    }
+}
+
+async function openIssue(
+    projectId: string,
+    event: core.CapturedEvent,
+    title: string
+): Promise<{ issueId: string; isNew: boolean }> {
     const issue = await prisma.telemetryIssue.upsert({
         // Two events of a brand-new fault can arrive at the same instant, which
         // on a crash loop is the normal case rather than the rare one. The loser
@@ -127,22 +182,42 @@ async function openIssue(projectId: string, event: core.CapturedEvent, title: st
             timesSeen: 1
         },
         update: { timesSeen: { increment: 1 }, lastSeen: event.at },
-        select: { id: true }
+        select: { id: true, timesSeen: true }
     });
-    return issue.id;
+    // The loser of the race above saw the winner's row and counts as seen again.
+    return { issueId: issue.id, isNew: issue.timesSeen === 1 };
 }
 
 async function touchIssue(
-    existing: { id: string; status: string; resolvedInRelease: string | null; lastSeen: Date },
+    existing: {
+        id: string;
+        status: string;
+        resolvedInRelease: string | null;
+        lastSeen: Date;
+        timesSeen?: number;
+        ignoredUntil?: Date | null;
+        ignoreUntilSeen?: number | null;
+    },
     event: core.CapturedEvent,
-    title: string
-): Promise<string> {
+    title: string,
+    projectId: string
+): Promise<{ issueId: string; regressed: boolean }> {
     // Seen again after being resolved. In the release it was resolved in it is
     // an event from before the fix shipped and is left alone; in any other, the
-    // fix did not hold.
-    const regressed =
-        existing.status === "resolved" &&
-        (existing.resolvedInRelease === null || existing.resolvedInRelease !== event.release);
+    // fix did not hold. Ignored until a time or a count that has now been
+    // reached is open again too.
+    const reason = reopenReason(
+        {
+            status: existing.status,
+            resolvedInRelease: existing.resolvedInRelease,
+            timesSeen: existing.timesSeen ?? 0,
+            ignoredUntil: existing.ignoredUntil ?? null,
+            ignoreUntilSeen: existing.ignoreUntilSeen ?? null
+        },
+        event.release,
+        new Date()
+    );
+    const regressed = reason === "regressed";
 
     await prisma.telemetryIssue.update({
         where: { id: existing.id },
@@ -154,10 +229,29 @@ async function touchIssue(
                 ? { lastSeen: event.at, title, culprit: event.culprit, level: event.level }
                 : {}),
             ...(event.release ? { lastRelease: event.release } : {}),
-            ...(regressed ? { status: "unresolved", resolvedAt: null, resolvedInRelease: null } : {})
+            ...(reason
+                ? {
+                      status: "unresolved",
+                      resolvedAt: null,
+                      resolvedInRelease: null,
+                      ignoredUntil: null,
+                      ignoreUntilSeen: null
+                  }
+                : {})
         }
     });
-    return existing.id;
+    // The log says it opened itself, so the list is not the only place a
+    // returning fault shows. Not waited on, and never allowed to fail the event.
+    if (reason) {
+        void Promise.resolve()
+            .then(() =>
+                prisma.telemetryActivity.create({
+                    data: { projectId, issueId: existing.id, actorId: null, kind: "status", body: reason }
+                })
+            )
+            .catch((error: unknown) => console.error("polaris: could not log a reopened issue:", error));
+    }
+    return { issueId: existing.id, regressed };
 }
 
 /**
@@ -181,6 +275,8 @@ export async function pruneTelemetry(now: Date = new Date()): Promise<number> {
             where: { projectId: project.id, at: { lt: before } }
         });
         removed += count;
+        // The slow transactions kept for drill-down go with the events.
+        await prisma.telemetryPerfSample.deleteMany({ where: { projectId: project.id, at: { lt: before } } });
     }
     // A year of counts, which is longer than any project's events and short
     // enough that the table cannot grow without bound.

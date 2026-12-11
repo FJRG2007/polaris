@@ -1,0 +1,11 @@
+{
+    "polaris_core_wasm_bg.wasm": {
+        "brotliBytes": 10240
+    },
+    "polaris_core_opaque_wasm_bg.wasm": {
+        "brotliBytes": 61440
+    },
+    "wasm-mls/polaris_core_mls_bg.wasm": {
+        "brotliBytes": 430080
+    }
+}

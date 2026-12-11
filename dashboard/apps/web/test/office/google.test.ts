@@ -26,6 +26,8 @@ const readDocument = vi.fn();
 const deleteDocument = vi.fn();
 const documentAccess = vi.fn();
 const exportDocument = vi.fn();
+const recordConnectionFailure = vi.fn(async () => true);
+const clearConnectionFailure = vi.fn(async () => true);
 const officeGoogleFile = {
     create: vi.fn(),
     findUnique: vi.fn(),
@@ -33,12 +35,15 @@ const officeGoogleFile = {
 };
 
 class OfficeImportError extends Error {}
+class GoogleAuthExpiredError extends Error {}
 
 vi.mock("@polaris/db", () => ({ prisma: { officeGoogleFile } }));
 vi.mock("@/lib/connections/store", () => ({ getConnection, listConnections, readCredential }));
+vi.mock("@/lib/connections/attention", () => ({ recordConnectionFailure, clearConnectionFailure }));
 vi.mock("@/lib/google-calendar/service", () => ({
     GOOGLE_DRIVE_READ_SCOPE: READ,
     GOOGLE_DRIVE_FILE_SCOPE: WRITE,
+    GoogleAuthExpiredError,
     getGoogleOAuthClient,
     googleAccessToken
 }));
@@ -187,6 +192,30 @@ describe("listing", () => {
         });
     });
 
+    it("asks for the account again only when Google turned the authorization down", async () => {
+        googleAccessToken.mockRejectedValueOnce(new GoogleAuthExpiredError());
+        await expect(
+            google.listGoogleOfficeFiles("u1", CONNECTION, "", null)
+        ).rejects.toMatchObject({
+            reason: "relink"
+        });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("says Google did not answer when the token request times out, not to link again", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        googleAccessToken.mockRejectedValueOnce(
+            new DOMException("The operation was aborted due to timeout", "TimeoutError")
+        );
+        await expect(
+            google.listGoogleOfficeFiles("u1", CONNECTION, "", null)
+        ).rejects.toMatchObject({
+            reason: "failed"
+        });
+        expect(fetchMock).not.toHaveBeenCalled();
+        error.mockRestore();
+    });
+
     it("turns Google's 401 into a relink rather than a failure", async () => {
         fetchMock.mockResolvedValueOnce(json({ error: "invalid" }, 401));
         await expect(
@@ -223,6 +252,22 @@ describe("what Google's refusals mean", () => {
         ).rejects.toMatchObject({
             reason: "api-off"
         });
+        // The reader cannot switch it on, so whoever can configure Google hears.
+        expect(recordConnectionFailure).toHaveBeenCalledWith(
+            "google",
+            expect.stringContaining("Google Drive API"),
+            "api-off",
+            expect.objectContaining({ say: expect.any(Function) })
+        );
+
+        // Drive answering again ends it on the Google card - once, not on every call.
+        clearConnectionFailure.mockClear();
+        fetchMock.mockResolvedValueOnce(json({ files: [] }));
+        await google.listGoogleOfficeFiles("u1", CONNECTION, "", null);
+        fetchMock.mockResolvedValueOnce(json({ files: [] }));
+        await google.listGoogleOfficeFiles("u1", CONNECTION, "", null);
+        expect(clearConnectionFailure).toHaveBeenCalledTimes(1);
+        expect(clearConnectionFailure).toHaveBeenCalledWith("google", "api-off");
     });
 
     it("asks for the account again when the grant is too narrow", async () => {

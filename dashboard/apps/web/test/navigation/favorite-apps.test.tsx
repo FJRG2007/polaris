@@ -21,15 +21,25 @@ import { useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 
+const bridge: { current: unknown } = { current: null };
 const save = vi.fn<(input: unknown) => Promise<{ error?: string }>>();
 const show = vi.fn();
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/home" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ prefetch: () => {} }), usePathname: () => "/home" }));
+// The bell's provider reaches the server actions, which read the environment.
+vi.mock("@/components/notifications/notifications-provider", () => ({
+    useHoldConversationNotices: () => () => ({ settle: () => undefined, abandon: () => undefined })
+}));
 vi.mock("@/app/(app)/app-launcher-actions", () => ({
     saveFavoriteAppsAction: (input: unknown) => save(input)
 }));
 vi.mock("@/app/(app)/launcher-waiting-actions", () => ({
     markLauncherReadAction: async () => ({})
+}));
+// A stand-in for the desktop app's bridge, so the test can be "inside" it.
+vi.mock("@/lib/desktop-bridge", async (original) => ({
+    ...(await original<typeof import("@/lib/desktop-bridge")>()),
+    desktopBridge: () => bridge.current
 }));
 vi.mock("@polaris/ui", async (original) => ({
     ...(await original<typeof import("@polaris/ui")>()),
@@ -80,14 +90,19 @@ function mount(initial: string[], extra?: ReactNode, initialOrder: string[] = []
 }
 
 describe("the favorites store", () => {
-    it("folds the old favorites into the order the first time the menu is arranged", async () => {
+    it("folds the favorites into the order the first time the menu is arranged, and keeps them", async () => {
         let answer: (value: { error?: string }) => void = () => undefined;
         save.mockReturnValue(new Promise((resolve) => (answer = resolve)));
         const store = mount(["mail", "chat"]);
         act(() => store.get().arrangeApps(["chat", "mail", "drive"]));
         expect(store.order()).toBe("chat,mail,drive");
-        expect(store.shown()).toBe("");
-        expect(save).toHaveBeenCalledWith({ favorites: [], order: ["chat", "mail", "drive"] });
+        expect(store.shown()).toBe("mail,chat");
+        expect(save).toHaveBeenCalledWith({
+            favorites: ["mail", "chat"],
+            order: ["chat", "mail", "drive"],
+            home: null,
+            phoneTabs: []
+        });
         await act(async () => answer({}));
         expect(store.order()).toBe("chat,mail,drive");
         expect(show).not.toHaveBeenCalled();
@@ -97,7 +112,12 @@ describe("the favorites store", () => {
         save.mockResolvedValue({});
         const store = mount(["admin", "mail"]);
         act(() => store.get().arrangeApps(["chat", "mail"]));
-        expect(save).toHaveBeenCalledWith({ favorites: [], order: ["admin", "chat", "mail"] });
+        expect(save).toHaveBeenCalledWith({
+            favorites: ["admin", "mail"],
+            order: ["admin", "chat", "mail"],
+            home: null,
+            phoneTabs: []
+        });
     });
 
     it("puts the order back and says why when the server refuses", async () => {
@@ -105,7 +125,12 @@ describe("the favorites store", () => {
         const store = mount(["mail"], undefined, ["mail", "chat"]);
         act(() => store.get().arrangeApps(["chat", "mail"]));
         expect(store.order()).toBe("chat,mail");
-        expect(save).toHaveBeenCalledWith({ favorites: [], order: ["chat", "mail"] });
+        expect(save).toHaveBeenCalledWith({
+            favorites: ["mail"],
+            order: ["chat", "mail"],
+            home: null,
+            phoneTabs: []
+        });
         await waitFor(() => expect(store.order()).toBe("mail,chat"));
         // Back to exactly what was saved, the old favorite included.
         expect(store.shown()).toBe("mail");
@@ -170,8 +195,10 @@ describe("the favorites store", () => {
         const store = mount(["mail"], undefined, ["mail", "admin", "chat"]);
         act(() => store.get().arrangeApps(["chat", "mail"]));
         expect(save).toHaveBeenCalledWith({
-            favorites: [],
-            order: ["chat", "admin", "mail"]
+            favorites: ["mail"],
+            order: ["chat", "admin", "mail"],
+            home: null,
+            phoneTabs: []
         });
     });
 
@@ -180,7 +207,7 @@ describe("the favorites store", () => {
         const store = mount(["mail"], undefined, ["chat", "mail"]);
         act(() => store.get().resetOrder());
         expect(store.order()).toBe("");
-        expect(save).toHaveBeenCalledWith({ favorites: ["mail"], order: [] });
+        expect(save).toHaveBeenCalledWith({ favorites: ["mail"], order: [], home: null, phoneTabs: [] });
     });
 });
 
@@ -209,7 +236,7 @@ describe("the Overview rail", () => {
 
     it("follows the menu's first apps once it is arranged, on the same frame", () => {
         save.mockReturnValue(new Promise(() => undefined));
-        const store = mount(["mail"], <AppSidebar appIds={appIds} />);
+        const store = mount([], <AppSidebar appIds={appIds} />);
         act(() =>
             store
                 .get()
@@ -253,6 +280,53 @@ describe("the Overview rail", () => {
     });
 });
 
+describe("More apps", () => {
+    const apps = [
+        { id: "drive", label: "Drive", icon: HardDrive, href: "/drive" },
+        { id: "chat", label: "Chat", icon: MessageCircle, href: "/chat" },
+        { id: "mail", label: "Mail", icon: Mail, href: "/mail" }
+    ];
+    afterEach(() => {
+        bridge.current = null;
+    });
+
+    it("opens the app grid with every app, never the search, in the browser and in the desktop app", async () => {
+        const showLauncher = vi.fn(async () => true);
+        for (const desktop of [false, true]) {
+            cleanup();
+            showLauncher.mockClear();
+            bridge.current = desktop ? { showLauncher } : null;
+            const user = userEvent.setup();
+            mount(
+                [],
+                <>
+                    <AppSidebar
+                        appIds={[
+                            "overview",
+                            "drive",
+                            "vault",
+                            "apps",
+                            "tasks",
+                            "chat",
+                            "mail",
+                            "notes",
+                            "office"
+                        ]}
+                    />
+                    <AppLauncher apps={apps} currentAppId="drive" />
+                </>
+            );
+            await user.click(screen.getByRole("button", { name: "More apps" }));
+            await screen.findByRole("menu");
+            const tiles = [...document.querySelectorAll("[data-launcher-tile]")].map((n) =>
+                n.getAttribute("data-launcher-tile")
+            );
+            expect(tiles.sort()).toEqual(["chat", "drive", "mail"]);
+            expect(showLauncher).not.toHaveBeenCalled();
+        }
+    });
+});
+
 describe("the app menu", () => {
     const apps = [
         { id: "drive", label: "Drive", icon: HardDrive, href: "/drive" },
@@ -288,7 +362,12 @@ describe("the app menu", () => {
         await user.click(screen.getByRole("button", { name: /drive/i }));
         await screen.findByRole("menu");
         await user.keyboard("{ArrowDown}{Alt>}{ArrowRight}{/Alt}");
-        expect(save).toHaveBeenCalledWith({ favorites: [], order: ["chat", "drive", "mail"] });
+        expect(save).toHaveBeenCalledWith({
+            favorites: [],
+            order: ["chat", "drive", "mail"],
+            home: null,
+            phoneTabs: []
+        });
         expect(tiles()).toEqual(["chat", "drive", "mail"]);
         await act(async () => fail(new Error("offline")));
         expect(tiles()).toEqual(["drive", "chat", "mail"]);
@@ -302,9 +381,14 @@ describe("the app menu", () => {
         await user.click(screen.getByRole("button", { name: /drive/i }));
         await user.click(await screen.findByRole("menuitem", { name: "Arrange apps" }));
         await user.click(await screen.findByRole("button", { name: "Move Mail earlier" }));
-        expect(save).toHaveBeenCalledWith({ favorites: [], order: ["chat", "mail", "drive"] });
+        expect(save).toHaveBeenCalledWith({
+            favorites: [],
+            order: ["chat", "mail", "drive"],
+            home: null,
+            phoneTabs: []
+        });
         await user.click(screen.getByRole("button", { name: "Use automatic order" }));
-        expect(save).toHaveBeenLastCalledWith({ favorites: [], order: [] });
+        expect(save).toHaveBeenLastCalledWith({ favorites: [], order: [], home: null, phoneTabs: [] });
     });
 
     it("draws the options under the grid as icons named by their words", async () => {

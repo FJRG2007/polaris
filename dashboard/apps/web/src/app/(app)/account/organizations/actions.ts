@@ -14,19 +14,23 @@
  * replace the whole screen over one refused write.
  */
 
+import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
-import { proveStepUp } from "@/lib/step-up";
+import { anyStepUpProofSchema, proveStepUp } from "@/lib/step-up";
 import * as orgs from "@/lib/orgs/org-service";
 import * as roles from "@/lib/orgs/role-service";
 import { recordAudit } from "@/lib/audit-service";
 import { orgChatOffered } from "@/lib/chat/isolation";
+import { sealedChatServed } from "@/lib/chat/e2ee/flag";
+import { INACTIVE_DEVICE_DAYS, inactiveDeviceDays } from "@/lib/chat/e2ee/mls-delivery";
 import { canCreateOrganization } from "@/lib/orgs/policy";
 import * as invitations from "@/lib/orgs/invitation-service";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { orgValidationMessage } from "./org-validation";
+import { NameTagError, saveOrganizationTag } from "@/lib/name-tags/name-tag-service";
 
 const ORGS_PATH = "/account/organizations";
 
@@ -48,7 +52,10 @@ async function failure(caught: unknown, fallback: OrgsKey): Promise<{ error: str
 /** A payload the schema refused: its first issue in the reader's language, or
  *  the fallback when it named none. */
 async function invalid(message: string | undefined, fallback: OrgsKey): Promise<{ error: string }> {
-    const [t, tv] = await Promise.all([getTranslations("accountOrgs"), getTranslations("validation")]);
+    const [t, tv] = await Promise.all([
+        getTranslations("accountOrgs"),
+        getTranslations("validation")
+    ]);
     return { error: message === undefined ? t(fallback) : orgValidationMessage(t, tv, message) };
 }
 
@@ -83,8 +90,7 @@ async function record(
 export async function createOrgAction(input: unknown): Promise<{ slug?: string; error?: string }> {
     const caller = await actor();
     const parsed = core.organizationSchema.safeParse(input);
-    if (!parsed.success)
-        return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
     try {
         // The instance policy is checked here rather than in the service, so the
         // one place that says "may this account start one" is also the place the
@@ -107,8 +113,7 @@ export async function createOrgAction(input: unknown): Promise<{ slug?: string; 
 export async function updateOrgAction(orgId: string, input: unknown): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.organizationProfileSchema.safeParse(input);
-    if (!parsed.success)
-        return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
     try {
         // The name, the description and the photo are settings, not ownership:
         // whoever the organization trusted with its settings may change them.
@@ -153,14 +158,62 @@ export async function setOrgChatAction(
     }
 }
 
+/**
+ * How long a sealed-chat device of anybody here may go unused before it leaves
+ * their conversations (docs/chat-e2ee-mls.md, "Device hygiene"). Null hands it
+ * back to the instance's limit. A setting like the chat one, so `settings.manage`
+ * changes it; refused while sealed chat is not served (the screen hides the card
+ * then) and for a value that is not shorter than the instance's, which an
+ * organization may only tighten.
+ */
+export async function setOrgSealedDeviceDaysAction(
+    orgId: string,
+    days: unknown
+): Promise<{ error?: string }> {
+    const caller = await actor();
+    const parsed = z.number().int().min(INACTIVE_DEVICE_DAYS.min).max(INACTIVE_DEVICE_DAYS.max).nullable().safeParse(days);
+    if (!parsed.success) return { error: (await getTranslations("accountOrgs"))("errors.saveThat") };
+    try {
+        await orgs.requireOrgPermission(caller, orgId, "settings.manage");
+        if (!(await sealedChatServed())) return { error: (await getTranslations("accountOrgs"))("errors.sealedChatOff") };
+        if (parsed.data !== null && parsed.data >= (await inactiveDeviceDays()))
+            return { error: (await getTranslations("accountOrgs"))("errors.sealedDevicesNotShorter") };
+        await orgs.setOrgSealedDeviceDays(orgId, parsed.data);
+        await record(caller.id, orgId, "org.sealed-device-days", { days: parsed.data });
+        refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, "errors.saveThat");
+    }
+}
+
+/** The organization's name tag. Refusals come back as a code the screen words. */
+export async function setOrgNameTagAction(
+    orgId: string,
+    input: unknown
+): Promise<{ error?: string }> {
+    const caller = await actor();
+    try {
+        await saveOrganizationTag(caller, orgId, input);
+        await record(caller.id, orgId, "org.nameTag");
+        refresh();
+        revalidatePath("/u", "layout");
+        return {};
+    } catch (caught) {
+        if (caught instanceof NameTagError) return { error: caught.code };
+        if (caught instanceof orgs.OrgError) return { error: "forbidden" };
+        console.error(caught);
+        return { error: "invalid" };
+    }
+}
+
 export async function changeOrgSlugAction(
     orgId: string,
     slug: unknown
 ): Promise<{ slug?: string; error?: string }> {
     const caller = await actor();
     const parsed = core.orgSlugField.safeParse(slug);
-    if (!parsed.success)
-        return invalid(parsed.error.issues[0]?.message, "errors.checkHandle");
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message, "errors.checkHandle");
     try {
         await orgs.requireOrgPermission(caller, orgId, "settings.manage");
         await orgs.changeOrgSlug(orgId, parsed.data);
@@ -203,9 +256,8 @@ export async function transferOrgAction(
  */
 export async function deleteOrgAction(orgId: string, proof: unknown): Promise<{ error?: string }> {
     const caller = await actor();
-    const parsed = core.stepUpProofSchema.safeParse(proof);
-    if (!parsed.success)
-        return invalid(parsed.error.issues[0]?.message, "errors.confirmFirst");
+    const parsed = anyStepUpProofSchema.safeParse(proof);
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message, "errors.confirmFirst");
     try {
         await orgs.requireOrgDeletion(caller, orgId);
         const proven = await proveStepUp(caller.id, `org-delete:${orgId}`, parsed.data);
@@ -248,8 +300,7 @@ export async function inviteOrgMemberAction(
 ): Promise<{ emailed?: boolean; url?: string; sendError?: string; error?: string }> {
     const caller = await actor();
     const parsed = core.orgInviteSchema.safeParse({ identifier, role });
-    if (!parsed.success)
-        return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
     try {
         const access = await orgs.requireOrgPermission(caller, orgId, "people.manage");
         await orgs.requireRoleWithinOwn(access, orgId, parsed.data.role);
@@ -454,8 +505,7 @@ export async function createTeamAction(
 ): Promise<{ id?: string; error?: string }> {
     const caller = await actor();
     const parsed = core.teamSchema.safeParse(input);
-    if (!parsed.success)
-        return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
     try {
         await orgs.requireOrgPermission(caller, orgId, "teams.manage");
         const id = await orgs.createTeam(orgId, parsed.data);
@@ -473,8 +523,7 @@ export async function updateTeamAction(
 ): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.teamSchema.safeParse(input);
-    if (!parsed.success)
-        return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
     try {
         const { orgId } = await orgs.requireTeam(caller, teamId, "manage");
         await orgs.updateTeam(teamId, parsed.data);
@@ -566,8 +615,7 @@ export async function createOrgRoleAction(
 ): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.orgRoleSchema.safeParse(input);
-    if (!parsed.success)
-        return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
     try {
         const access = await orgs.requireOrgPermission(caller, orgId, "roles.manage");
         orgs.requireWithinOwn(access, parsed.data.permissions);
@@ -590,8 +638,7 @@ export async function updateOrgRoleAction(
 ): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.orgRoleSchema.omit({ slug: true }).safeParse(input);
-    if (!parsed.success)
-        return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
     try {
         const access = await orgs.requireOrgPermission(caller, orgId, "roles.manage");
         // The grants written, and the role as it stands: narrowing a role that

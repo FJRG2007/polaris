@@ -62,7 +62,7 @@ export function SelectionBar({
     const open = count > 0;
 
     return (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)_+_1rem)] z-40 flex justify-center px-4">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--safe-bottom))] z-40 flex justify-center px-4">
             <div
                 role="toolbar"
                 aria-label={t("bulk.toolbar")}
@@ -83,13 +83,14 @@ export function SelectionBar({
                     aria-label={t("bulk.clear")}
                     title={t("bulk.clearKey")}
                     onClick={onClear}
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground active:bg-muted"
+                    className="tap-target inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground active:bg-muted"
                 >
                     <X className="size-4" />
                 </button>
                 <span
                     aria-live="polite"
-                    className="shrink-0 whitespace-nowrap px-1 text-[0.8125rem] font-medium tabular-nums"
+                    className="min-w-0 max-w-full shrink-0 truncate whitespace-nowrap px-1 text-[0.8125rem] font-medium tabular-nums"
+                    title={t("bulk.selected", { count: shown.current })}
                 >
                     {t("bulk.selected", { count: shown.current })}
                 </span>
@@ -129,7 +130,7 @@ export const BarButton = forwardRef<
         title={label}
         {...props}
         className={cn(
-            "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[0.8125rem] transition-colors duration-fast disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-card-hover [&_svg]:size-4",
+            "tap-target inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[0.8125rem] transition-colors duration-fast disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-card-hover [&_svg]:size-4",
             danger
                 ? "text-danger hover:bg-danger-soft active:bg-danger-soft"
                 : "text-muted-foreground hover:bg-card-hover hover:text-foreground active:bg-muted data-[state=open]:text-foreground",

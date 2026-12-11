@@ -40,6 +40,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    isDirty,
     SegmentedControl,
     Switch,
     cn
@@ -61,10 +62,10 @@ interface Draft {
     enabled: boolean;
 }
 
-/** The colours areas are drawn in, so two next to each other can be told apart.
+/** The colors areas are drawn in, so two next to each other can be told apart.
  *  Ignore areas are always the same red whatever their position in the list -
  *  "this one is off" is the thing being said, and it should not be a different
- *  colour on each camera. */
+ *  color on each camera. */
 const WATCH_COLORS = ["#8b5cf6", "#22d3ee", "#f59e0b", "#34d399", "#f472b6", "#60a5fa"];
 const IGNORE_COLOR = "#f43f5e";
 
@@ -176,6 +177,8 @@ export function ZonesDialog({
 
     const enough = draft.points.length >= zoning.MIN_ZONE_POINTS;
     const incomplete = !draft.name.trim() || !enough;
+    const opened = draft.id ? zones.find((zone) => zone.id === draft.id) : undefined;
+    const unchanged = opened !== undefined && !isDirty(draftOf(opened), draft);
 
     const save = async () => {
         setBusy(true);
@@ -223,12 +226,10 @@ export function ZonesDialog({
             <DialogContent className="w-[min(64rem,95vw)] max-w-[min(64rem,95vw)]">
                 <DialogHeader>
                     <DialogTitle>{t("zones.title", { name: camera.name })}</DialogTitle>
-                    <DialogDescription>
-                        {t("zones.intro")}
-                    </DialogDescription>
+                    <DialogDescription>{t("zones.intro")}</DialogDescription>
                 </DialogHeader>
 
-                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_20rem]">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_20rem]">
                     <div className="flex flex-col gap-2">
                         <div
                             ref={frameRef}
@@ -245,7 +246,7 @@ export function ZonesDialog({
                                 // point of taking it.
                                 maxWidth: `calc(70vh * ${shape ?? DEFAULT_SHAPE})`
                             }}
-                            className="relative mx-auto w-full cursor-crosshair overflow-hidden rounded-md bg-surface-sunken"
+                            className="relative mx-auto w-full cursor-crosshair overflow-hidden rounded-md bg-muted"
                         >
                             {/* The camera's own frame. A camera that is asleep answers 503 and
                                 the picture simply does not arrive, which is the right outcome:
@@ -341,7 +342,9 @@ export function ZonesDialog({
                             <span className="text-[0.75rem] text-foreground-subtle">
                                 {enough
                                     ? t("zones.corners", { count: draft.points.length })
-                                    : t("zones.needMore", { count: zoning.MIN_ZONE_POINTS - draft.points.length })}
+                                    : t("zones.needMore", {
+                                          count: zoning.MIN_ZONE_POINTS - draft.points.length
+                                      })}
                             </span>
                         </div>
                     </div>
@@ -380,7 +383,9 @@ export function ZonesDialog({
                                                 {zone.name}
                                             </button>
                                             {zone.kind === "ignore" ? (
-                                                <Badge variant="neutral">{t("zones.ignored")}</Badge>
+                                                <Badge variant="neutral">
+                                                    {t("zones.ignored")}
+                                                </Badge>
                                             ) : null}
                                             {!zone.enabled ? (
                                                 <Badge variant="neutral">{t("zones.off")}</Badge>
@@ -388,7 +393,9 @@ export function ZonesDialog({
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                aria-label={t("cameras.removeName", { name: zone.name })}
+                                                aria-label={t("cameras.removeName", {
+                                                    name: zone.name
+                                                })}
                                                 title={t("cameras.remove")}
                                                 disabled={busy}
                                                 onClick={() => void remove(zone)}
@@ -512,8 +519,8 @@ export function ZonesDialog({
                     </Button>
                     <Button
                         onClick={() => void save()}
-                        disabled={busy || incomplete}
-                        aria-disabled={incomplete}
+                        disabled={busy || incomplete || unchanged}
+                        aria-disabled={incomplete || unchanged}
                     >
                         {busy ? (
                             <Loader2 className="size-4 shrink-0 animate-spin" />

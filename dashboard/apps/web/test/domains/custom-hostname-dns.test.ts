@@ -10,7 +10,7 @@
  * itself was added either way.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
     resolve4,
@@ -30,10 +30,28 @@ const {
     pruneDnsRecords: vi.fn()
 }));
 
+const settings = new Map<string, string>();
 vi.mock("@polaris/db", () => ({
     prisma: { setting: { findUnique: async () => null }, domain: { findUnique: findDomain } }
 }));
+vi.mock("../../src/lib/setting-store", () => ({
+    getSetting: async (key: string) => settings.get(key) ?? null,
+    setSetting: async (key: string, value: string | null) => {
+        if (value === null) settings.delete(key);
+        else settings.set(key, value);
+    }
+}));
 vi.mock("node:dns/promises", () => ({ resolve4 }));
+vi.mock("../../src/lib/domain-zones", async (actual) => {
+    const real = await actual<typeof import("../../src/lib/domain-zones")>();
+    return {
+        ...real,
+        getDomainZones: async () => ({
+            ...(await real.getDomainZones()),
+            baseDomain: "example.net"
+        })
+    };
+});
 vi.mock("../../src/lib/network-service", () => ({ detectPublicIp: async () => "5.6.7.8" }));
 vi.mock("../../src/lib/domain-service", () => ({ setDomainConfig: vi.fn() }));
 vi.mock("../../src/lib/integrations/cloudflare-account-service", () => ({ loadCloudflareToken }));
@@ -45,8 +63,110 @@ vi.mock("../../src/lib/integrations/cloudflare-api", () => ({
 }));
 
 const { provisionHostnameDns } = await import("../../src/lib/domain-dns");
+const { getDomainZones, zoneRecords } = await import("../../src/lib/domain-zones");
 
 describe("provisionHostnameDns", () => {
+    describe("while backup access holds the records", () => {
+        const holding = (target: unknown) =>
+            settings.set("backupAccess.records", JSON.stringify({ zoneId: "z", target }));
+
+        beforeEach(() => {
+            settings.clear();
+            vi.clearAllMocks();
+            findDomain.mockResolvedValue(null);
+            loadCloudflareToken.mockResolvedValue("token");
+            resolveZoneForHostname.mockResolvedValue({ id: "z2", name: "example.org" });
+            resolve4.mockResolvedValue([]);
+            findDnsRecords.mockResolvedValue([]);
+            upsertARecord.mockResolvedValue("rec");
+        });
+
+        afterEach(() => settings.clear());
+
+        it("writes a new name on the relay and keeps it for the way back", async () => {
+            holding({ kind: "relay", address: "9.9.9.9" });
+            expect((await provisionHostnameDns("shop.example.org")).status).toBe("created");
+            expect(upsertARecord).toHaveBeenCalledWith(
+                "token",
+                "z2",
+                "shop.example.org",
+                "9.9.9.9",
+                undefined
+            );
+            expect(JSON.parse(settings.get("backupAccess.borrowed") ?? "[]")).toEqual([
+                { zoneId: "z2", name: "shop.example.org", address: "9.9.9.9", tries: 0 }
+            ]);
+        });
+
+        it("leaves a name that stayed on the line alone", async () => {
+            holding({ kind: "relay", address: "9.9.9.9" });
+            findDnsRecords.mockResolvedValue([{ id: "a", content: "5.6.7.8" }]);
+            expect((await provisionHostnameDns("shop.example.org")).status).toBe("unchanged");
+            expect(upsertARecord).not.toHaveBeenCalled();
+        });
+
+        it("names the line under a tunnel, and keeps nothing", async () => {
+            holding({ kind: "tunnel", tunnelId: "t" });
+            expect((await provisionHostnameDns("shop.example.org")).ip).toBe("5.6.7.8");
+            expect(settings.has("backupAccess.borrowed")).toBe(false);
+        });
+
+        it("writes nothing under a tunnel when the line takes no visitors", async () => {
+            holding({ kind: "tunnel", tunnelId: "t" });
+            settings.set(
+                "network.inboundReach",
+                JSON.stringify({
+                    checkedAt: "2026-01-01T00:00:00.000Z",
+                    publicIp: "5.6.7.8",
+                    cgnat: true,
+                    certain: true,
+                    reason: null,
+                    inboundProven: false
+                })
+            );
+            expect(await provisionHostnameDns("shop.example.org")).toEqual({
+                status: "manual",
+                ip: null,
+                noWayIn: true
+            });
+            expect(upsertARecord).not.toHaveBeenCalled();
+        });
+
+        it("reports a name the tunnel already answers for as served", async () => {
+            holding({ kind: "tunnel", tunnelId: "t" });
+            settings.set(
+                "network.inboundReach",
+                JSON.stringify({
+                    checkedAt: "2026-01-01T00:00:00.000Z",
+                    publicIp: "5.6.7.8",
+                    cgnat: true,
+                    certain: true,
+                    reason: null,
+                    inboundProven: false
+                })
+            );
+            const [first] = zoneRecords(await getDomainZones());
+            settings.set(
+                "backupAccess.tunnel",
+                JSON.stringify({ hosts: [first?.host, first?.wildcard] })
+            );
+            const under = first?.wildcard.replace("*", "shop") ?? "";
+            resolve4.mockResolvedValueOnce([]);
+            expect((await provisionHostnameDns(under)).noWayIn).toBe(true);
+            resolve4.mockResolvedValueOnce(["5.6.7.8"]);
+            expect((await provisionHostnameDns(under)).noWayIn).toBe(true);
+            resolve4.mockResolvedValue(["104.16.0.1"]);
+            const deeper = first?.wildcard.replace("*", "a.b") ?? "";
+            expect(await provisionHostnameDns(under)).toEqual({ status: "unchanged", ip: null });
+            expect(await provisionHostnameDns(first?.host ?? "")).toEqual({
+                status: "unchanged",
+                ip: null
+            });
+            expect((await provisionHostnameDns(deeper)).noWayIn).toBe(true);
+            expect((await provisionHostnameDns("shop.added.example.org")).noWayIn).toBe(true);
+        });
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
         findDomain.mockResolvedValue(null);
@@ -61,20 +181,23 @@ describe("provisionHostnameDns", () => {
     it("creates the record for a name on the operator's own domain", async () => {
         expect(await provisionHostnameDns("storefront.example.com")).toEqual({
             status: "created",
-            ip: "5.6.7.8"
+            ip: "5.6.7.8",
+            recordId: "record-1",
+            zoneId: "zone-1"
         });
         expect(upsertARecord).toHaveBeenCalledWith(
             "cf-token",
             "zone-1",
             "storefront.example.com",
-            "5.6.7.8"
-        );
+            "5.6.7.8",
+                undefined
+            );
     });
 
     it("creates it just the same on a different domain the token reaches", async () => {
         resolveZoneForHostname.mockResolvedValue({ id: "zone-2", name: "example.org" });
         expect((await provisionHostnameDns("example.org")).status).toBe("created");
-        expect(upsertARecord).toHaveBeenCalledWith("cf-token", "zone-2", "example.org", "5.6.7.8");
+        expect(upsertARecord).toHaveBeenCalledWith("cf-token", "zone-2", "example.org", "5.6.7.8", undefined);
     });
 
     it("takes the hostname as typed, however it was capitalized or spaced", async () => {
@@ -83,8 +206,9 @@ describe("provisionHostnameDns", () => {
             "cf-token",
             "zone-1",
             "storefront.example.com",
-            "5.6.7.8"
-        );
+            "5.6.7.8",
+                undefined
+            );
     });
 
     it("asks Cloudflare nothing about a name that already answers here", async () => {
@@ -145,13 +269,16 @@ describe("provisionHostnameDns", () => {
 
             expect(await provisionHostnameDns("api.example.com")).toEqual({
                 status: "created",
-                ip: "54.0.0.10"
+                ip: "54.0.0.10",
+                recordId: "record-1",
+                zoneId: "zone-1"
             });
             expect(upsertARecord).toHaveBeenCalledWith(
                 "cf-token",
                 "zone-1",
                 "api.example.com",
-                "54.0.0.10"
+                "54.0.0.10",
+                undefined
             );
         });
 

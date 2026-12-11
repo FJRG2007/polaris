@@ -2,7 +2,7 @@
  * A storage on the local network follows its device, not its address.
  *
  * The incident this exists for: a NAS configured at one address took a new
- * DHCP lease, nothing answered at the old one any more, and Polaris kept dialling
+ * DHCP lease, nothing answered at the old one any more, and Polaris kept dialing
  * it - uploads fell back to this server and every profile photo broke - while the
  * box sat on the shelf answering three addresses further along. The operator
  * never uses a terminal, so Polaris has to notice, look, and follow by itself.
@@ -16,7 +16,7 @@
  *   old address is refused, not signed in to.
  * - After credentials worked (`rememberAfterSuccess`), what the device said
  *   about itself is kept on the connection.
- * - When it stops answering (`searchFor`), the host's neighbour table is read for
+ * - When it stops answering (`searchFor`), the host's neighbor table is read for
  *   its hardware address, then the /24 is swept on 445, and a device that proves
  *   to be the same one becomes the connection's address.
  *
@@ -72,6 +72,7 @@ export function useNetwork(next?: Network): void {
     verified.clear();
     searches.clear();
     lastRemembered.clear();
+    outdated.clear();
 }
 
 /** The address a followed connection dials, or null for one with none. */
@@ -111,7 +112,7 @@ async function observe(
 }
 
 /** Compare, and when the SMB answer alone cannot decide, add the hardware
- *  address and compare again. The neighbour table costs an exec on the host, so
+ *  address and compare again. The neighbor table costs an exec on the host, so
  *  it is only read when it can change the answer. */
 async function judge(
     remembered: who.DeviceIdentity,
@@ -135,7 +136,19 @@ async function judge(
  *  message reads as a storage that is not there, which is what it is to every
  *  caller: an upload falls back, a read fails, and nothing is signed in to. */
 export class DeviceNotConfirmed extends Error {
-    constructor(message: string) {
+    constructor(
+        message: string,
+        /** "silent": nothing answered at the address. "different": something
+         *  answers there, and it is not the device that was remembered.
+         *  "unverified": something answers there and nothing it says proves it
+         *  is the remembered device or another one - most often because the
+         *  host's neighbor table could not be read for its hardware address. */
+        public readonly refusal: "silent" | "different" | "unverified" = "silent",
+        public readonly address: string | null = null,
+        /** What the device that answers calls itself, for "different" and
+         *  "unverified". */
+        public readonly label: string | null = null
+    ) {
         super(message);
         this.name = "DeviceNotConfirmed";
     }
@@ -172,7 +185,7 @@ export async function confirmBeforeCredentials(row: FollowedRow): Promise<void> 
     const seen = await observe(address);
     if (!seen.answered) {
         void searchFor(row.id).catch(() => undefined);
-        throw new DeviceNotConfirmed(`${row.name} did not answer at ${address}`);
+        throw new DeviceNotConfirmed(`${row.name} did not answer at ${address}`, "silent", address);
     }
     const { verdict, identity } = await judge(remembered, address, seen.identity);
     if (verdict !== "same") {
@@ -180,14 +193,41 @@ export async function confirmBeforeCredentials(row: FollowedRow): Promise<void> 
         // device the password belongs to. Look for the real one.
         void searchFor(row.id).catch(() => undefined);
         const label = who.deviceLabel(identity);
+        if (verdict === "unknown") {
+            console.error(
+                `storage: ${row.name} - could not tell whether ${label ?? "the device"} at ${address} is the one this connection remembers (nothing hard to compare); not signing in`
+            );
+            throw new DeviceNotConfirmed(
+                `${row.name} was not opened: who answers at ${address} could not be checked`,
+                "unverified",
+                address,
+                label
+            );
+        }
         console.error(
             `storage: ${row.name} - the device at ${address} is not the one this connection remembers (${label ?? "unnamed"}); not signing in`
         );
         throw new DeviceNotConfirmed(
-            `${row.name} did not answer at ${address}: a different device is there now`
+            `${row.name} did not answer at ${address}: a different device is there now`,
+            "different",
+            address,
+            label
         );
     }
+    // The same device, saying something about itself that is not what was kept
+    // (it renamed itself, and a GUID spelled from its name changed with it):
+    // the next successful sign-in keeps the new words instead of waiting hours.
+    if (changed(remembered, identity)) outdated.add(row.id);
     verified.set(key, Date.now());
+}
+
+/** Whether a confirmed device now says something different about itself. */
+function changed(remembered: who.DeviceIdentity, observed: who.DeviceIdentity): boolean {
+    const was = who.normalizeIdentity(remembered);
+    const now = who.normalizeIdentity(observed);
+    return (["mac", "serverGuid", "netbiosName", "dnsName"] as const).some(
+        (key) => now[key] !== undefined && now[key] !== was[key]
+    );
 }
 
 // --- after credentials -------------------------------------------------------
@@ -197,6 +237,10 @@ export async function confirmBeforeCredentials(row: FollowedRow): Promise<void> 
 const REMEMBER_EVERY_MS = 6 * 60 * 60 * 1000;
 
 const lastRemembered = new Map<string, number>();
+
+/** Connections whose device was confirmed while saying something new about
+ *  itself, to be remembered again on the next success. In this process only. */
+const outdated = new Set<string>();
 
 /**
  * Keep who answered, now that the credentials have proved it is the right device.
@@ -209,13 +253,15 @@ export async function rememberAfterSuccess(row: FollowedRow): Promise<void> {
     const address = addressOf(row)!;
     const remembered = who.readRemembered(row.deviceIdentity);
     const fresh =
+        !outdated.has(row.id) &&
         remembered &&
         who.canConfirm(remembered) &&
         remembered.address === address &&
         Date.now() - Date.parse(remembered.seenAt) < REMEMBER_EVERY_MS;
     if (fresh) return;
     const last = lastRemembered.get(row.id);
-    if (last !== undefined && Date.now() - last < 60_000) return;
+    if (last !== undefined && Date.now() - last < 60_000 && !outdated.has(row.id)) return;
+    outdated.delete(row.id);
     lastRemembered.set(row.id, Date.now());
 
     const seen = await observe(address, { withMac: true });
@@ -247,7 +293,7 @@ async function saveIdentity(row: FollowedRow, identity: who.RememberedIdentity):
 export type SearchOutcome =
     /** It is where it is meant to be, answering as itself. */
     | { readonly kind: "answering"; readonly address: string }
-    /** It was found elsewhere, proved to be itself, and is now dialled there. */
+    /** It was found elsewhere, proved to be itself, and is now dialed there. */
     | {
           readonly kind: "followed";
           readonly from: string;
@@ -405,7 +451,7 @@ async function search(connectionId: string, signal: AbortSignal): Promise<Search
     if (signal.aborted) return { kind: "unsupported" };
 
     // The sweep itself fills the host's table with everyone it reached, so it
-    // is read again: a device whose GUID changed is still recognised by its
+    // is read again: a device whose GUID changed is still recognized by its
     // hardware address.
     table = await network.neighbours();
     if (provable) {
@@ -519,8 +565,13 @@ export type AddressCheck =
           readonly identity: who.DeviceIdentity;
           readonly label: string | null;
       }
-    /** A different device answers there. */
-    | { readonly kind: "different"; readonly label: string | null }
+    /** A different device answers there. Its identity is what a person
+     *  confirming "this is my device" makes the storage remember. */
+    | {
+          readonly kind: "different";
+          readonly identity: who.DeviceIdentity;
+          readonly label: string | null;
+      }
     /** Nothing answers there on 445, or what does is not an SMB server. */
     | { readonly kind: "silent"; readonly reason: "closed" | "refused" };
 
@@ -535,7 +586,7 @@ export async function checkAddress(row: FollowedRow, address: string): Promise<A
     const { verdict, identity } = await judge(remembered, address, seen.identity);
     return verdict === "same"
         ? { kind: "same", identity }
-        : { kind: "different", label: who.deviceLabel(identity) };
+        : { kind: "different", identity, label: who.deviceLabel(identity) };
 }
 
 /** An address edit refused because the device there is not the one the
@@ -559,10 +610,12 @@ export class AddressRefused extends Error {
 /**
  * What an edited connection should remember, when its address changes.
  *
- * - `undefined`: leave it as it is (the address did not change).
+ * - `undefined`: leave it as it is (the address and the password did not change).
  * - `null`: forget it, to be learned again the next time the credentials work.
- *   For new credentials (whoever typed them is describing the device anew) and
- *   for a connection that had nothing to compare with.
+ *   For new credentials, at the same address or a new one (whoever typed them is
+ *   describing the device anew - and re-entering a working password is how a
+ *   device that is refused as "somebody else" after renaming itself is learned
+ *   again from the screen), and for a connection that had nothing to compare with.
  * - an identity: the same device, at its new address.
  *
  * Throws `AddressRefused` when the connection keeps its stored password and the
@@ -577,8 +630,9 @@ export async function identityForEdit(
     if (!isFollowedKind(row.kind)) return undefined;
     const before = addressOf(row);
     const after = typeof next.host === "string" ? next.host.trim() : null;
-    if (!after || after === before) return undefined;
+    if (!after) return undefined;
     if (newCredentials) return null;
+    if (after === before) return undefined;
     const remembered = who.readRemembered(row.deviceIdentity);
     if (!remembered || !who.canConfirm(remembered) || !isLocalAddress(after)) return null;
     const check = await checkAddress(row, after);
@@ -620,6 +674,10 @@ export interface WhereaboutsView {
         readonly seenAt: string;
     } | null;
     readonly last: SearchRecord | null;
+    /** The sign-in refusal still open for it, or null when its last sign-in
+     *  worked. Read from the notice the refusal raised, so it survives a restart
+     *  where `last` does not. */
+    readonly signIn: import("@/lib/storage-alert").SignInState | null;
 }
 
 /** Every storage this follows, for the uploads screen. */
@@ -629,7 +687,11 @@ export async function listWhereabouts(): Promise<WhereaboutsView[]> {
         orderBy: { createdAt: "asc" },
         select: { id: true, name: true, kind: true, config: true, deviceIdentity: true }
     });
-    return rows.filter(isFollowable).map((row) => {
+    const followed = rows.filter(isFollowable);
+    // Loaded when needed: the alert module reaches back into this one.
+    const { openSignInRefusals } = await import("@/lib/storage-alert");
+    const refusals = await openSignInRefusals(followed.map((row) => row.id));
+    return followed.map((row) => {
         const remembered = who.readRemembered(row.deviceIdentity);
         return {
             id: row.id,
@@ -643,7 +705,8 @@ export async function listWhereabouts(): Promise<WhereaboutsView[]> {
                           seenAt: remembered.seenAt
                       }
                     : null,
-            last: lastSearch(row.id)
+            last: lastSearch(row.id),
+            signIn: refusals.get(row.id) ?? null
         };
     });
 }

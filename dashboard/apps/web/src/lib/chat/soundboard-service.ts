@@ -27,7 +27,9 @@
 import { loadEnv } from "@polaris/config";
 import { sendToRoom } from "./call-server";
 import type { MeetingSeat } from "./meetings";
-import { soundUrl } from "./soundboard-ticket";
+import { myInstantsClip } from "./myinstants-clips";
+import { MyInstantsError } from "./myinstants-client";
+import { myInstantsClipUrl, soundUrl } from "./soundboard-ticket";
 import { prisma, type Prisma } from "@polaris/db";
 import { grantedSubjects } from "@/lib/access/grants";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit-service";
@@ -56,6 +58,10 @@ export interface SoundView {
     readonly durationMs: number;
     readonly uploaderName: string | null;
     readonly createdAt: string;
+    /** Where an imported sound came from and the title it had there, shown
+     *  with it; null for a file somebody chose themselves. */
+    readonly sourceUrl: string | null;
+    readonly sourceTitle: string | null;
 }
 
 const VIEW_SELECT = {
@@ -66,6 +72,8 @@ const VIEW_SELECT = {
     volume: true,
     durationMs: true,
     createdAt: true,
+    sourceUrl: true,
+    sourceTitle: true,
     uploader: { select: { name: true } }
 } satisfies Prisma.ChatSpaceSoundSelect;
 
@@ -80,7 +88,9 @@ function view(row: ViewRow): SoundView {
         volume: row.volume,
         durationMs: row.durationMs,
         uploaderName: row.uploader?.name ?? null,
-        createdAt: row.createdAt.toISOString()
+        createdAt: row.createdAt.toISOString(),
+        sourceUrl: row.sourceUrl ?? null,
+        sourceTitle: row.sourceTitle ?? null
     };
 }
 
@@ -270,6 +280,8 @@ async function seatFacts(seat: MeetingSeat): Promise<{
 export interface SoundGroup {
     readonly spaceId: string;
     readonly spaceName: string;
+    /** The space's own color, which its initials are drawn in (`SpaceFace`). */
+    readonly spaceColor: string;
     /** The call's own space, drawn first. */
     readonly here: boolean;
     readonly sounds: readonly SoundView[];
@@ -319,7 +331,7 @@ export async function callSoundboard(seat: MeetingSeat): Promise<CallSoundboard>
                   where: { spaceId },
                   orderBy: { createdAt: "asc" },
                   take: rules.SOUNDBOARD_SLOTS * 2,
-                  select: { ...VIEW_SELECT, space: { select: { name: true } } }
+                  select: { ...VIEW_SELECT, space: { select: { name: true, color: true } } }
               })
             : Promise.resolve([]),
         external && reachable.size > 0
@@ -327,7 +339,7 @@ export async function callSoundboard(seat: MeetingSeat): Promise<CallSoundboard>
                   where: { spaceId: { in: [...reachable] } },
                   orderBy: [{ spaceId: "asc" }, { createdAt: "asc" }],
                   take: ELSEWHERE_LIMIT,
-                  select: { ...VIEW_SELECT, space: { select: { name: true } } }
+                  select: { ...VIEW_SELECT, space: { select: { name: true, color: true } } }
               })
             : Promise.resolve([]),
         prisma.chatSoundFavorite.findMany({
@@ -339,10 +351,11 @@ export async function callSoundboard(seat: MeetingSeat): Promise<CallSoundboard>
         spaceId ? spaceAccess(actor, spaceId) : Promise.resolve(null)
     ]);
 
-    const groups = new Map<string, { spaceName: string; here: boolean; sounds: SoundView[] }>();
+    const groups = new Map<string, { spaceName: string; spaceColor: string; here: boolean; sounds: SoundView[] }>();
     for (const row of [...here, ...elsewhere]) {
         const group = groups.get(row.spaceId) ?? {
             spaceName: row.space.name,
+            spaceColor: row.space.color,
             here: row.spaceId === spaceId,
             sounds: []
         };
@@ -364,11 +377,16 @@ export async function callSoundboard(seat: MeetingSeat): Promise<CallSoundboard>
  *
  * Everything is checked again, in the order a reader would want to be told
  * about it, and only then does the cooldown count the play - a refusal costs
- * nobody their next three seconds. Returns once the call server took it; the
- * browser that pressed the button hears it back the same way everybody else
- * does, which is what makes "it played" mean that the room heard it.
+ * nobody their next three seconds. Returns null once the call server took it;
+ * the browser that pressed the button hears it back the same way everybody
+ * else does, which is what makes "it played" mean that the room heard it.
+ *
+ * Alone in a call, the browser lets the room go while it waits, so there is no
+ * room to deliver to and nobody else to hear it. That is not a refusal: the
+ * play is handed back for the presser's own browser to sound, the way a voice
+ * client plays a sound to somebody alone in a channel.
  */
-export async function playSound(seat: MeetingSeat, ref: string): Promise<void> {
+export async function playSound(seat: MeetingSeat, ref: string): Promise<rules.SoundPlayed | null> {
     const { facts, userId, spaceId } = await seatFacts(seat);
     const refusal = rules.soundboardRefusal(facts);
     if (refusal) throw new ChatRuleError(REFUSAL_TEXT[refusal]);
@@ -383,6 +401,8 @@ export async function playSound(seat: MeetingSeat, ref: string): Promise<void> {
         if (!sound) throw new ChatRuleError({ key: "errors.soundGone" });
         // The name is drawn by each browser in its own language.
         played = { kind: "sound", sound: ref, name: "", emoji: sound.emoji, volume: 1 };
+    } else if (parsed.kind === "myinstants") {
+        played = await myInstantsPlay(userId, parsed.slug, seat.meetingId);
     } else {
         const row = await prisma.chatSpaceSound.findUnique({
             where: { id: parsed.id },
@@ -420,23 +440,83 @@ export async function playSound(seat: MeetingSeat, ref: string): Promise<void> {
         from: seat.participantId,
         userId
     };
-    if (!(await sendToRoom(seat.meetingId, message, rules.SOUNDBOARD_TOPIC))) {
-        await resetRateLimit(`soundboard:${userId}`);
-        throw new ChatRuleError({ key: "errors.soundboardUnreachable" });
+    const sent = await sendToRoom(seat.meetingId, message, rules.SOUNDBOARD_TOPIC);
+    if (sent === "sent") return null;
+    if (sent === "absent") return message;
+    await resetRateLimit(`soundboard:${userId}`);
+    throw new ChatRuleError({ key: "errors.soundboardUnreachable" });
+}
+
+/** MyInstants sounds one account may play a minute, on top of the cooldown:
+ *  a ceiling on what this server is asked to fetch for them. */
+const MYINSTANTS_FETCH_LIMIT = 30;
+const MYINSTANTS_FETCH_WINDOW_MS = 60_000;
+
+/**
+ * A MyInstants sound played straight from the in-call search, the way a GIF
+ * picker sends a GIF: nothing is saved to any space. This server fetches the
+ * file (`myInstantsClip`, which keeps it for the call to read) and the play
+ * points everybody at its copy. Played by whoever may play a default sound -
+ * the seat rules above already ran - since it belongs to no space to refuse it.
+ */
+async function myInstantsPlay(
+    userId: string,
+    slug: string,
+    meetingId: string
+): Promise<Omit<rules.SoundPlayed, "id" | "from" | "userId">> {
+    const allowed = await rateLimit(
+        `myinstants-play:${userId}`,
+        MYINSTANTS_FETCH_LIMIT,
+        MYINSTANTS_FETCH_WINDOW_MS
+    );
+    if (!allowed.ok) throw new ChatRuleError({ key: "errors.myInstantsBusy" });
+    try {
+        const clip = await myInstantsClip(slug);
+        return {
+            kind: "sound",
+            sound: rules.myInstantsRef(slug),
+            name: [...clip.title].slice(0, rules.SOUND_NAME_MAX * 4).join("") || slug,
+            emoji: "",
+            volume: 1,
+            url: myInstantsClipUrl(slug, meetingId)
+        };
+    } catch (caught) {
+        const reason = caught instanceof MyInstantsError ? caught.reason : "unavailable";
+        if (reason === "offline") throw new ChatRuleError({ key: "errors.myInstantsOffline" });
+        if (reason === "quota" || reason === "busy") throw new ChatRuleError({ key: "errors.myInstantsBusy" });
+        if (reason === "notFound") throw new ChatRuleError({ key: "errors.soundGone" });
+        throw new ChatRuleError({ key: "errors.myInstantsUnavailable" });
     }
 }
 
+/**
+ * Stop the sound this seat is playing, for everybody in the call.
+ *
+ * Nothing to refuse beyond the seat itself: stopping a sound takes nothing from
+ * anybody. A room nobody is connected to has nothing playing, so that is not an
+ * error either. Rate-limited only so a held key is one message, not a stream.
+ */
+export async function stopSound(seat: MeetingSeat): Promise<void> {
+    const allowed = await rateLimit(`soundboard-stop:${seat.participantId}`, 1, 500);
+    if (!allowed.ok) return;
+    const message: rules.SoundStopped = { kind: "stop", from: seat.participantId };
+    const sent = await sendToRoom(seat.meetingId, message, rules.SOUNDBOARD_TOPIC);
+    if (sent === "failed") throw new ChatRuleError({ key: "errors.soundboardUnreachable" });
+}
+
 // ---------------------------------------------------------------------------
-// Favourites
+// Favorites
 // ---------------------------------------------------------------------------
 
 /** Star a sound, or take the star off. Kept on the account, so it follows the
- *  person to every device - Discord's favourites do. */
+ *  person to every device - Discord's favorites do. */
 export async function setFavorite(
     actor: ChatActor,
     sound: string,
     favorite: boolean
 ): Promise<void> {
+    // A sound from the online library is starred by its reference like any
+    // other; the picker plays it from there again.
     if (!rules.parseSoundRef(sound)) throw new ChatRuleError({ key: "errors.soundGone" });
     if (!favorite) {
         await prisma.chatSoundFavorite.deleteMany({ where: { userId: actor.id, sound } });
@@ -698,6 +778,8 @@ export async function uploadSound(
         readonly emoji: string;
         readonly volume: number;
         readonly bytes: Uint8Array;
+        /** Where an imported sound came from, already checked by the caller. */
+        readonly source?: { readonly sourceUrl: string; readonly sourceTitle: string } | null;
     }
 ): Promise<SoundView> {
     await requireSpace(actor, input.spaceId, "admin");
@@ -725,7 +807,10 @@ export async function uploadSound(
                 size: file.canonical.length,
                 durationMs: file.durationMs,
                 data: Buffer.from(file.canonical),
-                uploaderId: actor.id
+                uploaderId: actor.id,
+                ...(input.source
+                    ? { sourceUrl: input.source.sourceUrl, sourceTitle: input.source.sourceTitle }
+                    : {})
             },
             select: VIEW_SELECT
         });

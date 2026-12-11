@@ -25,8 +25,9 @@
  */
 
 import { ipAllowed } from "./cidr.js";
+import { WAF_INTEL_CAUSES, type WafIntelCause } from "./waf-block-cause.js";
 
-/** Bumped when the shape changes incompatibly. A guard that does not recognise the
+/** Bumped when the shape changes incompatibly. A guard that does not recognize the
  *  version ignores the file rather than guessing at it. */
 export const WAF_INTEL_VERSION = 1;
 
@@ -41,11 +42,26 @@ export interface WafIntelEntry {
     readonly until: number | null;
     /** Short human-readable cause ("404 flood", "CriminalIP: scanner"). */
     readonly note?: string;
+    /**
+     * Answer with the browser check rather than a refusal. For what the evidence
+     * cannot tell from a person - a 404 burst, a rate-limit flood, or any automatic
+     * verdict on an address an account in good standing uses - so a browser passes
+     * on its own and a script does not. A guard that predates this drops the field
+     * and blocks, which is what every guard did before.
+     */
+    readonly challenge?: boolean;
+    /**
+     * What the block page may tell the visitor about this entry - a Tor exit, a VPN,
+     * a datacenter, a rate limit - decided by Polaris when it writes the snapshot
+     * (`wafIntelCause`). Absent is the generic sentence, and a guard that predates
+     * this drops it and says the generic sentence too.
+     */
+    readonly cause?: WafIntelCause;
 }
 
 export interface WafIntelSnapshot {
     readonly v: number;
-    /** Epoch ms this snapshot was produced, so a stale one is recognisable. */
+    /** Epoch ms this snapshot was produced, so a stale one is recognizable. */
     readonly at: number;
     /** Single addresses, which is what almost everything here is - a ban, a Tor exit,
      *  a flagged host. Keyed for O(1) lookup at any size. */
@@ -70,7 +86,13 @@ export interface WafIntelSnapshot {
     readonly moved: Readonly<Record<string, number>>;
 }
 
-export const EMPTY_WAF_INTEL: WafIntelSnapshot = { v: WAF_INTEL_VERSION, at: 0, ips: {}, cidrs: [], moved: {} };
+export const EMPTY_WAF_INTEL: WafIntelSnapshot = {
+    v: WAF_INTEL_VERSION,
+    at: 0,
+    ips: {},
+    cidrs: [],
+    moved: {}
+};
 
 /**
  * The snapshot as the guard queries it. Built once per file read, then asked once
@@ -80,7 +102,8 @@ export const EMPTY_WAF_INTEL: WafIntelSnapshot = { v: WAF_INTEL_VERSION, at: 0, 
 export interface WafIntelIndex {
     readonly at: number;
     readonly size: number;
-    /** The entry blocking this address right now, or null. */
+    /** The entry blocking this address right now, or null. A reputation entry only
+     *  when nothing stricter - a ban, Tor, a manual range - covers the address too. */
     match(ip: string | null | undefined, now: number): WafIntelEntry | null;
     /** Epoch ms this user's groups or roles last moved, or null if nothing recent
      *  is known - which is the answer for almost everybody, almost always. */
@@ -107,11 +130,15 @@ export function indexWafIntel(snapshot: unknown): WafIntelIndex {
         match(ip, now) {
             if (!ip) return null;
             const exact = ips.get(ip);
-            if (exact && live(exact, now)) return exact;
+            const found = exact && live(exact, now) ? exact : null;
+            if (found && found.reason !== "reputation") return found;
+            let weakest: WafIntelEntry | null = found;
             for (const [range, entry] of cidrs) {
-                if (live(entry, now) && ipAllowed(ip, [range])) return entry;
+                if (!live(entry, now) || !ipAllowed(ip, [range])) continue;
+                if (entry.reason !== "reputation") return entry;
+                weakest ??= entry;
             }
-            return null;
+            return weakest;
         },
         movedAt(userId) {
             return moved.get(userId) ?? null;
@@ -158,8 +185,72 @@ function asEntry(value: unknown): WafIntelEntry | null {
     return {
         reason: raw.reason as WafIntelReason,
         until,
-        ...(typeof raw.note === "string" ? { note: raw.note } : {})
+        ...(typeof raw.note === "string" ? { note: raw.note } : {}),
+        ...(raw.challenge === true ? { challenge: true } : {}),
+        ...((WAF_INTEL_CAUSES as readonly unknown[]).includes(raw.cause) ? { cause: raw.cause } : {})
     };
+}
+
+/**
+ * The paths a person needs to sign in, sign up or accept an invite on the dashboard,
+ * which a REPUTATION verdict alone never closes.
+ *
+ * A reputation provider describes an address, and a shared one - a VPN, WARP, iCloud
+ * Private Relay, a carrier's NAT - is described by what other people did from it. A
+ * ban on that evidence used to take the whole dashboard away, the sign-in page with it,
+ * from somebody who had never been seen before. A jail ban that lifts on its own is
+ * treated the same way (`signInLiftsBan`): the person on the address may not be the
+ * one who tripped it. A permanent ban, a Tor exit and a manual entry keep blocking
+ * everything: those are a credential hunt or the operator's own decision. Once the
+ * person signs in, Polaris lifts the ban itself, so the rest of the dashboard follows.
+ *
+ * Prefixes, matched against the path alone. `/api/auth/` is the sign-in API,
+ * `/oauth/` the sign-in, invite, enrollment and recovery pages (server actions post to
+ * the page's own path), `/edge/` the sign-in handoff for protected services.
+ */
+const SIGN_IN_PREFIXES = [
+    "/oauth/",
+    "/api/auth/",
+    "/edge/",
+    "/_next/static/",
+    "/backgrounds/",
+    "/logos/"
+] as const;
+const SIGN_IN_EXACT = new Set([
+    "/oauth",
+    "/api/version",
+    "/favicon.ico",
+    "/icon.svg",
+    "/apple-touch-icon.png",
+    "/manifest.webmanifest",
+    "/polaris-mark-128.png",
+    "/polaris-mark-192.png",
+    "/polaris-mark-512.png",
+    "/sw.js",
+    "/offline.html",
+    "/robots.txt"
+]);
+
+/**
+ * Whether a ban that lifts on its own leaves the way to sign in open. It is about
+ * what the address did, but a person on it - behind the same router as whoever did
+ * it, or whose own tab misbehaved - has to be able to show they have an account,
+ * and signing in lifts it (`liftBanOnSignIn`). A ban that stands until an operator
+ * lifts it (a credential probe) does not, nor does a Tor exit or a manual entry.
+ */
+export function signInLiftsBan(entry: WafIntelEntry): boolean {
+    return entry.reason === "reputation" || (entry.reason === "ban" && entry.until !== null);
+}
+
+/** Whether an entry is to be stepped over for this request path: one that signing
+ *  in lifts, only these paths, and never a path that walks out of them with `..`. */
+export function reputationSparesPath(
+    entry: WafIntelEntry,
+    path: string | null | undefined
+): boolean {
+    if (!signInLiftsBan(entry) || !path) return false;
+    if (path.includes("..") || path.includes("%2e") || path.includes("%2E")) return false;
+    return SIGN_IN_EXACT.has(path) || SIGN_IN_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
 /** Assemble a snapshot, dropping anything that has already expired so the file does
@@ -174,7 +265,7 @@ export function buildWafIntel(
     for (const [address, entry] of entries) {
         if (!live(entry, now)) continue;
         if (address.includes("/")) cidrs.push([address, entry]);
-        else ips[address] = entry;
+        else if (entry.reason !== "reputation" || !ips[address]) ips[address] = entry;
     }
     return { v: WAF_INTEL_VERSION, at: now, ips, cidrs, moved: Object.fromEntries(moved) };
 }

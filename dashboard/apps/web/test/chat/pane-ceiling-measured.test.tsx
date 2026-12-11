@@ -109,7 +109,7 @@ describe("the ceiling on a drawn screen", () => {
 /**
  * The conversation list's row, which is not that shape.
  *
- * Its growing neighbour is the whole content column, and the thread and members
+ * Its growing neighbor is the whole content column, and the thread and members
  * panels are inside that column with dividers of their own. So the room the list
  * may grow into is not the column's width - most of it is already spoken for.
  */
@@ -137,7 +137,7 @@ function NestedRow({ column, conversation }: { column: number; conversation: num
     );
 }
 
-describe("a panel whose neighbour holds other panels", () => {
+describe("a panel whose neighbor holds other panels", () => {
     // 560 of list and 900 of content column, but 240 of that column is the
     // members list and only 340 of it is conversation. Measuring the column says
     // there are 1100 pixels to play with and hands back the stated ceiling;
@@ -197,7 +197,7 @@ function SwappingRow({ ready }: { ready: boolean }) {
     );
 }
 
-describe("a panel whose neighbour is replaced under it", () => {
+describe("a panel whose neighbor is replaced under it", () => {
     it("measures what is there now, not what was there at mount", async () => {
         // The skeleton fills the column, so there is nothing to give back and the
         // stated ceiling stands.
@@ -214,7 +214,7 @@ describe("a panel whose neighbour is replaced under it", () => {
 });
 
 /**
- * A neighbour that is not a flex row.
+ * A neighbor that is not a flex row.
  *
  * The descent follows `flex-grow` down, and `flex-grow` on the child of anything
  * else is a declaration nothing acts on. The conversation's scroller is an

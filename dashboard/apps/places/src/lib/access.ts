@@ -3,7 +3,7 @@
  *
  * Home is one install per Polaris rather than one per person: there is a single
  * house, and everybody who lives in it is looking at the same cameras. That is
- * the whole reason this is not modelled on the game servers, where every owner
+ * the whole reason this is not modeled on the game servers, where every owner
  * runs their own.
  *
  * The install carries the owner whose storage and servers the cameras run on, so
@@ -16,7 +16,7 @@ import { prisma } from "@polaris/db";
 import { HomeError } from "./home-error";
 import { redirect } from "next/navigation";
 import type { Permission } from "@polaris/core";
-import { placesReach, type PlacesReach } from "./sharing";
+import { placesReach, reachesNothing, type PlacesReach } from "./sharing";
 import { host } from "@polaris/app-host";
 import type { AppHostTypes } from "@polaris/app-host";
 
@@ -87,8 +87,7 @@ export async function requireHomeUser(permission: Permission): Promise<{
 }> {
     const user = await requirePermission(permission);
     const install = await homeInstall();
-    if (!install)
-        redirect(user.isAdmin ? "/apps/marketplace?app=home" : await homePathForUser(user));
+    if (!install) redirect(user.isAdmin ? "/admin/apps?app=home" : await homePathForUser(user));
     const [canControl, canManage] = await Promise.all([
         sessionCanAny(user, "home.control"),
         sessionCanAny(user, "home.manage")
@@ -109,10 +108,16 @@ export async function requireHomeShared(): Promise<{
 }> {
     const user = await requireUser();
     const reach = await placesReach(user);
-    if (!reach.everything && reach.cameras.size === 0 && reach.devices.size === 0) {
+    if (reachesNothing(reach)) {
         throw new HomeError("You do not have access to that");
     }
     return { user, install: await requireHomeInstall(), reach };
+}
+
+/** Whether this account runs the house, for a read a visitor shares with the
+ *  people who live there. A lent thing is never a standing over the house. */
+export async function managesHome(user: SessionUser, reach: PlacesReach): Promise<boolean> {
+    return reach.everything && (await sessionCanAny(user, "home.manage"));
 }
 
 /**
@@ -120,7 +125,7 @@ export async function requireHomeShared(): Promise<{
  *
  * `home.read` is what the people who live somewhere hold, and it is still the
  * whole answer for them. But one camera or one door can be lent to somebody who
- * holds nothing at all - the cleaner, the neighbour, a security team given the
+ * holds nothing at all - the cleaner, the neighbor, a security team given the
  * yard - and for them the permission check is not the question: what they were
  * lent is. So this asks both, and hands back what they reach so the screen can
  * draw that and nothing else.
@@ -134,15 +139,17 @@ export async function requireHomeReach(): Promise<{
     reach: PlacesReach;
     canControl: boolean;
     canManage: boolean;
+    /** What a visitor may do with each device they were lent, for the screen to
+     *  draw those buttons and no others. Empty for a resident. */
+    lent: Record<string, readonly string[]>;
 }> {
     const user = await requireUser();
     const reach = await placesReach(user);
-    if (!reach.everything && reach.cameras.size === 0 && reach.devices.size === 0) {
+    if (reachesNothing(reach)) {
         redirect(`${await homePathForUser(user)}?denied=1`);
     }
     const install = await homeInstall();
-    if (!install)
-        redirect(user.isAdmin ? "/apps/marketplace?app=home" : await homePathForUser(user));
+    if (!install) redirect(user.isAdmin ? "/admin/apps?app=home" : await homePathForUser(user));
     // A visitor holds neither, whatever they were lent: those two are what the
     // house's own people hold, and a lent door is not a standing over the house.
     const [canControl, canManage] = reach.everything
@@ -151,5 +158,12 @@ export async function requireHomeReach(): Promise<{
               sessionCanAny(user, "home.manage")
           ])
         : [false, false];
-    return { user, install, reach, canControl, canManage };
+    return {
+        user,
+        install,
+        reach,
+        canControl,
+        canManage,
+        lent: Object.fromEntries(reach.deviceActions)
+    };
 }

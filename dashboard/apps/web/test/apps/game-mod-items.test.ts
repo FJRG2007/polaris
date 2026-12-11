@@ -159,7 +159,7 @@ describe("what a jar says a mod adds", () => {
         // A translation key that is not an item is not an item.
         expect(ids).not.toContain("securitycraft:not_an_item");
         // The label the game shows, not the id title-cased: `keycard_lv1` is
-        // "Level 1 Keycard", which no amount of capitalising the id produces.
+        // "Level 1 Keycard", which no amount of capitalizing the id produces.
         expect(items.find((item) => item.id === "securitycraft:keycard_lv1")?.label).toBe(
             "Level 1 Keycard"
         );
@@ -309,7 +309,7 @@ describe("the pieces a model is read with", () => {
         expect(firstModelId({ nothing: true })).toBeNull();
     });
 
-    it("prefers the face an item is recognised by", () => {
+    it("prefers the face an item is recognized by", () => {
         expect(pickTexture({ layer0: "a:item/b", particle: "a:item/c" })).toBe("a:item/b");
         expect(pickTexture({ particle: "a:block/c", front: "a:block/d" })).toBe("a:block/d");
         // A reference to a face nobody gave a texture is not a texture.
@@ -402,7 +402,7 @@ describe("what the panel does with them", () => {
             "Not searching late: only the first mods on a long list are read. They can still be typed as ids."
         );
         expect(noteFor({ complete: false }, 0)).toBe(
-            "Some mods are still being read. Open the picker again to see their items."
+            "Some mods are still being read. Their items appear here as they are."
         );
     });
 

@@ -20,13 +20,20 @@ import { considerFallback } from "@/lib/agents/agent-fallback";
 import { githubAppInstallationToken } from "@/lib/github-service";
 import { policyForRepo } from "@/lib/agents/agent-defaults-service";
 import { agentRepoByFullName } from "@/lib/agents/agent-repo-service";
+import { noticePullEvent } from "@/lib/agents/session-pull-notices";
+import { mentionsThisHour, reviewedPushes, reviewSettingsFor } from "@/lib/agents/review-gate";
+import { startIssueSession } from "@/lib/agents/issue-sessions";
 import { finishAgentRun, sweepStaleRuns } from "@/lib/agents/agent-run-service";
 import {
+    AGENT_WORKFLOW_PATH,
     AGENT_TRIGGER_LABELS,
     ALWAYS_ON_TRIGGER,
     policyAllowsTrigger,
     policyAllowsVisibility,
-    type AgentTrigger
+    mentionRefusal,
+    reviewSkip,
+    type AgentTrigger,
+    type ReviewCandidate
 } from "@polaris/core";
 
 /** What a webhook boils down to, once the event's shape is out of the way. */
@@ -46,6 +53,14 @@ export interface Incident {
     fromFork: boolean;
     /** The text that named the app, when a mention is what happened. */
     body: string;
+    /** The pull request as the review filters see it, when there is one. */
+    pr: ReviewCandidate | null;
+    /** A draft pull request was just marked ready for review. */
+    readied: boolean;
+    /** The review comment this one answers, when it is a reply in a review
+     *  thread that does not name the app. Answered only if that comment is the
+     *  app's own and replies are on. */
+    replyTo: number | null;
 }
 
 /** Everything read out of a payload, all optional: it is untrusted input and a
@@ -55,19 +70,28 @@ interface Payload {
     repository?: { full_name?: string; default_branch?: string };
     sender?: { login?: string; type?: string };
     label?: { name?: string };
-    issue?: { number?: number; body?: string; labels?: Array<{ name?: string }>; pull_request?: unknown };
-    comment?: { body?: string };
+    issue?: {
+        number?: number;
+        body?: string;
+        labels?: Array<{ name?: string }>;
+        pull_request?: unknown;
+    };
+    comment?: { body?: string; in_reply_to_id?: number };
     review?: { body?: string; state?: string };
     requested_reviewer?: { login?: string };
     pull_request?: {
         number?: number;
+        title?: string;
         body?: string;
+        draft?: boolean;
+        merged?: boolean;
+        user?: { login?: string };
         base?: { ref?: string };
-        head?: { repo?: { full_name?: string } };
+        head?: { repo?: { full_name?: string }; sha?: string };
         labels?: Array<{ name?: string }>;
     };
     check_suite?: { conclusion?: string; pull_requests?: Array<{ number?: number }> };
-    workflow_run?: { id?: number; conclusion?: string; status?: string };
+    workflow_run?: { id?: number; conclusion?: string; status?: string; path?: string };
 }
 
 /**
@@ -90,9 +114,29 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     // A pull request whose head repository GitHub no longer knows - a deleted
     // fork - is treated as a fork: nothing says the code is the repository's own.
     const fromFork = payload.pull_request
-        ? !headRepo || headRepo.toLowerCase() !== (payload.repository?.full_name ?? "").toLowerCase()
+        ? !headRepo ||
+          headRepo.toLowerCase() !== (payload.repository?.full_name ?? "").toLowerCase()
         : false;
-    const base = { issueNumber, prNumber, actor, labels, branch, fromFork };
+    const pr: ReviewCandidate | null = payload.pull_request
+        ? {
+              draft: payload.pull_request.draft === true,
+              title: payload.pull_request.title ?? "",
+              author: payload.pull_request.user?.login ?? actor,
+              baseBranch: branch,
+              labels
+          }
+        : null;
+    const base = {
+        issueNumber,
+        prNumber,
+        actor,
+        labels,
+        branch,
+        fromFork,
+        pr,
+        readied: false,
+        replyTo: null
+    };
 
     // A comment or a review body is newly authored by definition: the event IS
     // somebody writing it. An issue or pull request body is not - it stays on the
@@ -109,9 +153,16 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
         .find((text) => mentions(text, appHandle));
     if (mentionText) return { ...base, trigger: ALWAYS_ON_TRIGGER, body: mentionText };
 
+    // A reply in a review thread, without the app's name. Whether the thread is
+    // the app's own needs GitHub, so it is settled by the handler.
+    const replyTo = payload.comment?.in_reply_to_id;
+    if (event === "pull_request_review_comment" && payload.action === "created" && typeof replyTo === "number")
+        return { ...base, trigger: ALWAYS_ON_TRIGGER, body: payload.comment?.body ?? "", replyTo };
+
     switch (event) {
         case "issues":
-            if (payload.action === "opened") return { ...base, trigger: "issue.opened", body: payload.issue?.body ?? "" };
+            if (payload.action === "opened")
+                return { ...base, trigger: "issue.opened", body: payload.issue?.body ?? "" };
             if (payload.action === "labeled") {
                 const added = payload.label?.name;
                 return {
@@ -125,11 +176,27 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
             }
             return null;
         case "pull_request":
-            return payload.action === "opened" || payload.action === "reopened"
-                ? { ...base, trigger: "pr.opened", body: payload.pull_request?.body ?? "" }
-                : payload.action === "review_requested"
-                  ? { ...base, trigger: "pr.review_requested", body: "" }
-                  : null;
+            if (payload.action === "opened" || payload.action === "reopened")
+                return { ...base, trigger: "pr.opened", body: payload.pull_request?.body ?? "" };
+            // A draft made ready is, to a bot that skips drafts, the pull request
+            // arriving; whether it was already reviewed is the settings' call.
+            if (payload.action === "ready_for_review")
+                return {
+                    ...base,
+                    trigger: "pr.opened",
+                    readied: true,
+                    body: payload.pull_request?.body ?? ""
+                };
+            if (payload.action === "synchronize")
+                return { ...base, trigger: "pr.updated", body: "" };
+            // Closed unmerged is nothing to follow up on.
+            if (payload.action === "closed")
+                return payload.pull_request?.merged === true
+                    ? { ...base, trigger: "pr.merged", body: payload.pull_request?.body ?? "" }
+                    : null;
+            return payload.action === "review_requested"
+                ? { ...base, trigger: "pr.review_requested", body: "" }
+                : null;
         case "pull_request_review":
             // An approval has nothing to address, so it is not a trigger.
             return payload.action === "submitted" && payload.review?.state !== "approved"
@@ -155,11 +222,17 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
  *
  * Matched on a word boundary so `@polaris-agent` does not fire on
  * `@polaris-agent-docs`, and case-insensitively because GitHub logins are.
+ *
+ * A slash after the handle is a team or a package scope (`@polaris/ui`), not the
+ * app, and text in code is quoted rather than addressed - GitHub notifies
+ * neither. A pull request body that named `@polaris/ui` in a code span used to
+ * start a run for every pull request it opened.
  */
-function mentions(text: string, appHandle: string): boolean {
+export function mentions(text: string, appHandle: string): boolean {
     if (!appHandle) return false;
+    const prose = text.replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
     const escaped = appHandle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`@${escaped}(?![A-Za-z0-9-])`, "i").test(text);
+    return new RegExp(`@${escaped}(?![A-Za-z0-9/-])`, "i").test(prose);
 }
 
 /** How much of a body is worth sending. Enough for any issue somebody actually
@@ -196,7 +269,7 @@ export function describe(incident: Incident, repoFullName: string): string {
     ].filter(Boolean);
 
     // Untrusted text, and deliberately so: this is the thing the agent is being
-    // asked about. It is fenced and labelled rather than blended into the
+    // asked about. It is fenced and labeled rather than blended into the
     // sentences above, so a body claiming to be an instruction reads as what it
     // is - somebody's issue text.
     const body = incident.body.trim();
@@ -206,13 +279,33 @@ export function describe(incident: Incident, repoFullName: string): string {
     return lines.join("\n");
 }
 
+/** A session's title from the issue or pull request it is about. */
+function incidentTitle(payload: unknown, incident: Incident): string {
+    const row = payload as { issue?: { title?: unknown }; pull_request?: { title?: unknown } };
+    const title = row.issue?.title ?? row.pull_request?.title;
+    if (typeof title === "string" && title.trim()) return title.trim();
+    const number = incident.issueNumber ?? incident.prNumber;
+    return number !== null ? `#${number}` : AGENT_TRIGGER_LABELS[incident.trigger];
+}
+
 /** Whether the operator's conditions let this incident through. */
-function matches(condition: { labels: string[]; branches: string[]; authors: string[] }, incident: Incident): boolean {
+function matches(
+    condition: { labels: string[]; branches: string[]; authors: string[] },
+    incident: Incident
+): boolean {
     // Every list is a narrowing, and an empty one does not narrow. That is what an
     // empty form means, and reading it as "match nothing" would silently disable
     // the rule it belongs to.
-    if (condition.labels.length > 0 && !condition.labels.some((label) => incident.labels.includes(label))) return false;
-    if (condition.branches.length > 0 && (!incident.branch || !condition.branches.includes(incident.branch))) return false;
+    if (
+        condition.labels.length > 0 &&
+        !condition.labels.some((label) => incident.labels.includes(label))
+    )
+        return false;
+    if (
+        condition.branches.length > 0 &&
+        (!incident.branch || !condition.branches.includes(incident.branch))
+    )
+        return false;
     if (condition.authors.length > 0 && !condition.authors.includes(incident.actor)) return false;
     return true;
 }
@@ -224,8 +317,14 @@ function parseCondition(raw: string): { labels: string[]; branches: string[]; au
         if (!parsed || typeof parsed !== "object") return empty;
         const row = parsed as Record<string, unknown>;
         const list = (value: unknown): string[] =>
-            Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
-        return { labels: list(row.labels), branches: list(row.branches), authors: list(row.authors) };
+            Array.isArray(value)
+                ? value.filter((entry): entry is string => typeof entry === "string")
+                : [];
+        return {
+            labels: list(row.labels),
+            branches: list(row.branches),
+            authors: list(row.authors)
+        };
     } catch {
         return empty;
     }
@@ -246,6 +345,8 @@ export async function handleAgentWebhook(params: {
      *  the Integration row rather than hardcoded, because every instance names its
      *  own App. */
     appHandle: string;
+    /** GitHub's id for this delivery, so a retried one starts nothing twice. */
+    delivery?: string | null;
 }): Promise<string[]> {
     // Runs nothing ever reported back on would otherwise sit at `running` with a
     // live callback token. This is the regularly executing server path that
@@ -259,16 +360,22 @@ export async function handleAgentWebhook(params: {
     if (!repoFullName) return [];
 
     // A workflow finishing is the one event we send to ourselves that we must
-    // read. It is how a run whose job failed, was cancelled or was killed stops
+    // read. It is how a run whose job failed, was canceled or was killed stops
     // saying "running", and its sender is our own App because our own dispatch
     // started it - so it has to be handled before the self-ignore below, which
     // used to swallow it and leave every failed run running until the six-hour
     // sweep while the Actions tab had said "failed" within the minute.
     if (params.event === "workflow_run") return closeOutWorkflowRun(payload);
 
+    // A session's pull request failing its checks, readied or merged is news to
+    // whoever started the session. Before the self-ignore below, because that
+    // pull request was opened by our own App. Not awaited, like the sweep.
+    void noticePullEvent(params.event, params.payload);
+
     // A run's own comments and pushes come back as webhooks. Answering them is how
     // an agent ends up in a conversation with itself.
-    if (payload.sender?.type === "Bot" && payload.sender.login?.startsWith(params.appHandle)) return [];
+    if (payload.sender?.type === "Bot" && payload.sender.login?.startsWith(params.appHandle))
+        return [];
 
     const repo = await agentRepoByFullName(repoFullName);
     if (!repo) return [];
@@ -290,6 +397,29 @@ export async function handleAgentWebhook(params: {
     const policy = await policyForRepo(repo.ownerId, repo);
     if (!policyAllowsVisibility(policy, repo.isPrivate)) return [];
     if (!policyAllowsTrigger(policy, incident.trigger)) return [];
+    if (!(await reviewWanted(repo, incident, payload))) return [];
+
+    // Automations listening for it hear it, whatever the rules below do.
+    const trigger = incident.trigger;
+    const announce = () =>
+        trigger === "manual"
+            ? Promise.resolve(false)
+            : import("@/lib/automations/code-events").then(({ announceRepoEvent }) =>
+                  announceRepoEvent(
+                      {
+                          repo,
+                          trigger,
+                          issueNumber: incident.issueNumber,
+                          prNumber: incident.prNumber,
+                          title: incidentTitle(params.payload, incident),
+                          actor: incident.actor,
+                          labels: incident.labels,
+                          branch: incident.branch,
+                          body: incident.body
+                      },
+                      params.delivery ?? null
+                  )
+              );
 
     // A mention needs no rule: it is somebody addressing the app directly, and a
     // repository where that did nothing would look installed and be inert. On a
@@ -298,7 +428,26 @@ export async function handleAgentWebhook(params: {
     // who can already write to the repository. On a private one, everybody who
     // can comment already has that access.
     if (incident.trigger === ALWAYS_ON_TRIGGER) {
-        if (!repo.isPrivate && !(await canWriteToRepo(repoFullName, incident.actor))) return [];
+        if (!(await mentionAnswered(repo, incident, payload, params.appHandle))) return [];
+        // An automation that answers mentions answers this one instead of
+        // the default run, as a mention rule aimed at a session used to.
+        if (await announce()) return [];
+        // A mention rule aimed at a session answers the mention with one
+        // somebody can steer, rather than the run a mention otherwise starts.
+        const steered = repo.automations.find(
+            (row) => row.trigger === ALWAYS_ON_TRIGGER && row.target === "session"
+        );
+        if (steered) {
+            const id = await startIssueSession({
+                repo,
+                issueNumber: incident.issueNumber,
+                prNumber: incident.prNumber,
+                title: incidentTitle(params.payload, incident),
+                instructions: steered.instructions,
+                described: describe(incident, repoFullName)
+            });
+            return id ? [id] : [];
+        }
         const result = await dispatchRun({
             repo,
             trigger: incident.trigger,
@@ -312,12 +461,27 @@ export async function handleAgentWebhook(params: {
         return result.runId ? [result.runId] : [];
     }
 
+    await announce();
     const rules = repo.automations.filter((row) => row.trigger === incident.trigger);
     const allowed = rules.filter((row) => matches(parseCondition(row.condition), incident));
     if (allowed.length === 0) return [];
 
     const started: string[] = [];
     for (const rule of allowed) {
+        // A rule aimed at a session opens one somebody can watch and steer,
+        // rather than a run that answers once and is gone.
+        if (rule.target === "session") {
+            const id = await startIssueSession({
+                repo,
+                issueNumber: incident.issueNumber,
+                prNumber: incident.prNumber,
+                title: incidentTitle(params.payload, incident),
+                instructions: rule.instructions,
+                described: describe(incident, repoFullName)
+            });
+            if (id) started.push(id);
+            continue;
+        }
         const result = await dispatchRun({
             repo,
             trigger: incident.trigger,
@@ -332,6 +496,89 @@ export async function handleAgentWebhook(params: {
         if (result.runId) started.push(result.runId);
     }
     return started;
+}
+
+/**
+ * Whether a pull request event nobody asked for starts a review, by the review
+ * settings in force: drafts, branches, labels, titles, authors, and whether new
+ * pushes are reviewed and how many times. Anything else passes untouched.
+ */
+async function reviewWanted(
+    repo: { id: string; ownerId: string; repoFullName: string; review: string | null },
+    incident: Incident,
+    payload: Payload
+): Promise<boolean> {
+    if (incident.trigger !== "pr.opened" && incident.trigger !== "pr.updated") return true;
+    if (!incident.pr) return true;
+    const settings = await reviewSettingsFor(repo, {
+        defaultBranch: payload.repository?.default_branch ?? null,
+        head: payload.pull_request?.head?.sha ?? null
+    });
+    if (incident.trigger === "pr.updated" && !settings.incremental) return false;
+    // Reviewed as a draft already, so being made ready is not new.
+    if (incident.readied && settings.drafts) return false;
+    if (reviewSkip(settings, incident.pr)) return false;
+    if (incident.trigger === "pr.updated" && settings.pauseAfter > 0 && incident.prNumber !== null) {
+        if ((await reviewedPushes(repo.id, incident.prNumber)) >= settings.pauseAfter) return false;
+    }
+    return true;
+}
+
+/**
+ * Whether a mention - or a reply in one of the app's own review threads - is
+ * answered: not from somebody on the ignore list, from a person who can write
+ * to a public repository unless strangers are allowed, and under the hourly
+ * limit. A reply in a thread is answered only when replies are on and the
+ * comment it answers is the app's.
+ */
+async function mentionAnswered(
+    repo: { id: string; ownerId: string; repoFullName: string; review: string | null; isPrivate: boolean },
+    incident: Incident,
+    payload: Payload,
+    appHandle: string
+): Promise<boolean> {
+    const settings = await reviewSettingsFor(repo, {
+        defaultBranch: payload.repository?.default_branch ?? null,
+        head: payload.pull_request?.head?.sha ?? null
+    });
+    if (incident.replyTo !== null) {
+        if (!settings.autoReply) return false;
+        if (!(await repliesToApp(repo.repoFullName, incident.replyTo, appHandle))) return false;
+    }
+    const base = { actor: incident.actor, publicRepo: !repo.isPrivate, canWrite: null, answeredThisHour: 0 };
+    // The cheap refusal first, so an ignored login never costs a GitHub call.
+    if (mentionRefusal(settings, { ...base, publicRepo: false }) === "ignored") return false;
+    const canWrite =
+        base.publicRepo && !settings.mentionsFromAnyone ? await canWriteToRepo(repo.repoFullName, incident.actor) : null;
+    const answeredThisHour = settings.mentionsPerHour > 0 ? await mentionsThisHour(repo.id) : 0;
+    return mentionRefusal(settings, { ...base, canWrite, answeredThisHour }) === null;
+}
+
+/** Whether review comment `id` was written by the app. A failure answers no. */
+async function repliesToApp(repoFullName: string, id: number, appHandle: string): Promise<boolean> {
+    if (!appHandle) return false;
+    const [owner, repo] = repoFullName.split("/");
+    const token = await githubAppInstallationToken(owner).catch(() => null);
+    if (!token) return false;
+    try {
+        const response = await fetch(
+            `https://api.github.com/repos/${owner}/${repo}/pulls/comments/${encodeURIComponent(String(id))}`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    Accept: "application/vnd.github+json",
+                    "User-Agent": "polaris",
+                    "X-GitHub-Api-Version": "2022-11-28"
+                },
+                cache: "no-store"
+            }
+        );
+        if (!response.ok) return false;
+        const body = (await response.json()) as { user?: { login?: string; type?: string } };
+        return body.user?.type === "Bot" && (body.user.login ?? "").startsWith(appHandle);
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -362,16 +609,43 @@ async function canWriteToRepo(repoFullName: string, actor: string): Promise<bool
         );
         if (!response.ok) return false;
         const body = (await response.json()) as { permission?: string };
-        return body.permission === "write" || body.permission === "admin" || body.permission === "maintain";
+        return (
+            body.permission === "write" ||
+            body.permission === "admin" ||
+            body.permission === "maintain"
+        );
     } catch {
         return false;
     }
 }
 
+/** Whether a finished workflow is the agent's own, by the file it ran from. */
+export function isAgentWorkflowRun(workflowRun: { path?: string } | undefined): boolean {
+    return (workflowRun?.path ?? "").split("@")[0] === AGENT_WORKFLOW_PATH;
+}
+
+/**
+ * What a finished workflow means for its run.
+ *
+ * The job's conclusion is not the whole truth: a job can end green while the
+ * run inside it failed - the model refused the call, the review was never
+ * posted - and the runtime says so on the row before the job ends. A run that
+ * reported a failure is failed whatever the conclusion, so the screen and the
+ * bell never call it a success. Pure.
+ */
+export function runOutcome(
+    conclusion: string | null | undefined,
+    reported: { error: string | null; failureKind: string | null }
+): "succeeded" | "failed" | "cancelled" {
+    if (conclusion === "cancelled") return "cancelled";
+    if (conclusion !== "success") return "failed";
+    return reported.error || reported.failureKind ? "failed" : "succeeded";
+}
+
 /**
  * Close out a run whose workflow has finished.
  *
- * The runtime reports its own outcome, but a job that was cancelled, killed or
+ * The runtime reports its own outcome, but a job that was canceled, killed or
  * never started reports nothing at all. This is the webhook that covers those,
  * and it is why a run does not sit at "running" until the sweep notices it hours
  * later.
@@ -387,6 +661,12 @@ async function canWriteToRepo(repoFullName: string, actor: string): Promise<bool
 async function closeOutWorkflowRun(payload: Payload): Promise<string[]> {
     const githubRunId = payload.workflow_run?.id;
     if (!githubRunId || payload.workflow_run?.status !== "completed") return [];
+    // GitHub sends this for every workflow in the repository. Another one - a
+    // pull request's own CI - finishing first used to be taken for the agent's
+    // job by the fallback below: the run was closed with that workflow's
+    // conclusion, the bell said "succeeded", and the real job was then refused
+    // as "not a recognized run" because its row was no longer open.
+    if (!isAgentWorkflowRun(payload.workflow_run)) return [];
 
     const open = { state: { in: ["queued", "running"] } };
     const repoFullName = payload.repository?.full_name;
@@ -400,7 +680,12 @@ async function closeOutWorkflowRun(payload: Payload): Promise<string[]> {
                   // Only a run that never said which job it was. One that did is
                   // matched above, and claiming it here would close out somebody
                   // else's job.
-                  where: { ...open, githubRunId: null, execution: { not: "server" }, repo: { repoFullName } },
+                  where: {
+                      ...open,
+                      githubRunId: null,
+                      execution: { not: "server" },
+                      repo: { repoFullName }
+                  },
                   orderBy: { createdAt: "asc" },
                   select: { id: true, error: true, failureKind: true }
               })
@@ -408,19 +693,22 @@ async function closeOutWorkflowRun(payload: Payload): Promise<string[]> {
     if (!run) return [];
 
     const conclusion = payload.workflow_run?.conclusion;
-    const state = conclusion === "success" ? "succeeded" : conclusion === "cancelled" ? "cancelled" : "failed";
+    const state = runOutcome(conclusion, run);
     // A run that got far enough to work out why it failed has already reported
     // it, and that is the reason worth keeping. This webhook only ever knows
     // that the job ended badly, so it fills in for the failures that never got
-    // to say anything - a cancelled runner, an image that would not start.
+    // to say anything - a canceled runner, an image that would not start.
     await finishAgentRun(run.id, {
         state,
         error:
             state !== "failed"
                 ? null
                 : (run.error ??
-                  // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
-                  `The workflow finished as ${conclusion ?? "failed"}. Its log is on the run in GitHub Actions.`),
+                  (conclusion === "success"
+                      ? // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+                        "The run reported a failure without saying why. Its log is on the run in GitHub Actions."
+                      : // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+                        `The workflow finished as ${conclusion ?? "failed"}. Its log is on the run in GitHub Actions.`)),
         // Already recorded by the run's own report, where there was one. Passing
         // it back keeps `finishAgentRun` from clearing it, which would leave the
         // fallback with nothing to decide on.

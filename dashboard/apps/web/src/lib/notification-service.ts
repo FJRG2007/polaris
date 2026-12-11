@@ -10,6 +10,8 @@
 
 import { prisma } from "@polaris/db";
 import { shelfFilter } from "@/lib/shelf";
+import { noticeDetails, type NoticeDetail } from "@/lib/notifications/notice-details";
+import { eventFallbackHref, notificationEvent } from "@polaris/core";
 import type { NotificationLevel } from "@polaris/core";
 
 export type { NotificationLevel };
@@ -45,7 +47,45 @@ export interface NotificationInput {
      * feature raising the alert - see notifications/presence.
      */
     read?: boolean;
+    /**
+     * What makes this alert the same as an earlier one. Given with `repeat`, a
+     * repeat raised inside the window folds into that row - its count goes up
+     * and it moves to the top - instead of writing another.
+     */
+    dedupKey?: string | null;
+    /** How repeats and bursts are folded; only read with `dedupKey`. */
+    repeat?: RepeatPolicy;
+    /**
+     * With `dedupKey` and no `repeat`: at most one row per reader for that key,
+     * ever. What makes a fan-out safe to run again - a retried or doubled run
+     * writes nothing new for whoever it already told.
+     */
+    once?: boolean;
 }
+
+/**
+ * How the bell folds an alert that keeps being raised.
+ *
+ * Follows Alertmanager: `windowMs` is its `repeat_interval` (one alert per
+ * identity per window; a repeat inside it updates the open one and goes nowhere
+ * else), and `burst` is the ceiling on new rows of one event per reader in a
+ * short span, past which the rest land on one summary row - the way its
+ * group_wait/group_interval turns a storm into one grouped notification.
+ */
+export interface RepeatPolicy {
+    readonly windowMs: number;
+    /** Left out for an event that must never be held back (a critical one). */
+    readonly burst?: {
+        readonly limit: number;
+        readonly windowMs: number;
+        /** The summary row's text, built only when the ceiling is reached. */
+        readonly summary: () => Promise<Pick<NotificationInput, "title" | "body" | "href">>;
+    };
+}
+
+/** What writing one alert came to: a new row, a repeat folded into an earlier
+ *  row, one held on the burst summary, or nothing (the write failed). */
+export type NotificationOutcome = "created" | "collapsed" | "held" | "failed";
 
 export interface NotificationView {
     id: string;
@@ -58,12 +98,16 @@ export interface NotificationView {
     audienceLabel: string | null;
     actionRequired: boolean;
     read: boolean;
+    /** The latest time it was raised: a folded repeat moves it. */
     createdAt: string;
+    /** How many times it was raised while folded into this one row; 1, or left
+     *  out, for an alert that never repeated. */
+    repeatCount?: number;
     /**
      * The person the alert is about, when it is about one.
      *
      * A notification that somebody added you is drawn with their face rather
-     * than with the grey circle every other alert wears - it is news about a
+     * than with the gray circle every other alert wears - it is news about a
      * person, and a column of identical outlines is a column nobody scans. The
      * id is already recorded in the alert's own metadata (see the friends
      * service); the name is resolved when the list is read rather than copied
@@ -71,6 +115,12 @@ export interface NotificationView {
      * of somebody's name.
      */
     about: { id: string; name: string } | null;
+    /**
+     * The readable facts its producer recorded (player, address, reason...),
+     * drawn when the notice is opened. Empty for a row that recorded none, and
+     * left out of rows a client cached before this existed.
+     */
+    details?: NoticeDetail[];
 }
 
 const LEVELS: ReadonlySet<string> = new Set(["info", "success", "warning", "danger"]);
@@ -88,7 +138,8 @@ const ROW_FIELDS = {
     actionRequired: true,
     metadata: true,
     readAt: true,
-    createdAt: true
+    createdAt: true,
+    repeatCount: true
 } as const;
 
 interface NotificationRow {
@@ -104,6 +155,17 @@ interface NotificationRow {
     metadata: string | null;
     readAt: Date | null;
     createdAt: Date;
+    repeatCount?: number;
+}
+
+/**
+ * Where a row opens. A row written without a link, or before every kind had
+ * one, opens its kind's page rather than nothing.
+ */
+function rowHref(row: Pick<NotificationRow, "type" | "href">): string | null {
+    if (row.href) return row.href;
+    const event = notificationEvent(row.type);
+    return event ? eventFallbackHref(event) : null;
 }
 
 function toView(row: NotificationRow, names: ReadonlyMap<string, string>): NotificationView {
@@ -114,16 +176,18 @@ function toView(row: NotificationRow, names: ReadonlyMap<string, string>): Notif
         type: row.type,
         title: row.title,
         body: row.body,
-        href: row.href,
+        href: rowHref(row),
         level: (LEVELS.has(row.level) ? row.level : "info") as NotificationLevel,
         audience: (AUDIENCES.has(row.audience) ? row.audience : "you") as NotificationAudience,
         audienceLabel: row.audienceLabel,
         actionRequired: row.actionRequired,
         read: row.readAt !== null,
         createdAt: row.createdAt.toISOString(),
+        repeatCount: Math.max(1, row.repeatCount ?? 1),
         // Only when the account is still there: a face for somebody who has
         // since been deleted would be a request for a picture that cannot exist.
-        about: personId && name !== undefined ? { id: personId, name } : null
+        about: personId && name !== undefined ? { id: personId, name } : null,
+        details: noticeDetails(row.metadata)
     };
 }
 
@@ -156,28 +220,314 @@ async function namesFor(rows: readonly NotificationRow[]): Promise<Map<string, s
     return new Map(people.map((person) => [person.id, person.name]));
 }
 
-/** Write a notification for a user. Best-effort; never throws to its caller. */
-export async function createNotification(input: NotificationInput): Promise<void> {
+function rowData(input: NotificationInput, now: Date) {
+    return {
+        userId: input.userId,
+        type: input.type,
+        title: input.title,
+        body: input.body ?? null,
+        href: input.href ?? null,
+        level: input.level ?? "info",
+        audience: input.audience ?? "you",
+        audienceLabel: input.audienceLabel ?? null,
+        actionRequired: input.actionRequired ?? false,
+        metadata: input.metadata ? JSON.stringify(input.metadata) : null,
+        shelf: input.shelf ?? null,
+        readAt: input.read ? now : null
+    };
+}
+
+/**
+ * Write a notification for a user. Best-effort; never throws to its caller.
+ *
+ * With a `dedupKey` and a `repeat` policy, a repeat inside the window folds into
+ * the row already written: one conditional UPDATE bumps its count and moves it
+ * to the top, so the bell shows "x12" rather than twelve lines - and nothing a
+ * repeat does can chime, because the client chimes only for an id it has not
+ * seen yet.
+ */
+export async function createNotification(input: NotificationInput): Promise<NotificationOutcome> {
     try {
-        await prisma.notification.create({
-            data: {
-                userId: input.userId,
-                type: input.type,
-                title: input.title,
-                body: input.body ?? null,
-                href: input.href ?? null,
-                level: input.level ?? "info",
-                audience: input.audience ?? "you",
-                audienceLabel: input.audienceLabel ?? null,
-                actionRequired: input.actionRequired ?? false,
-                metadata: input.metadata ? JSON.stringify(input.metadata) : null,
-                shelf: input.shelf ?? null,
-                readAt: input.read ? new Date() : null
+        const now = new Date();
+        if (input.dedupKey && input.once && !input.repeat) {
+            try {
+                await prisma.notification.create({
+                    data: { ...rowData(input, now), dedupKey: input.dedupKey }
+                });
+                return "created";
+            } catch (caught) {
+                // Already told: the unique (userId, dedupKey) is the answer.
+                if ((caught as { code?: string }).code === "P2002") return "collapsed";
+                throw caught;
             }
-        });
+        }
+        if (!input.dedupKey || !input.repeat) {
+            await prisma.notification.create({ data: rowData(input, now) });
+            return "created";
+        }
+        const { windowMs, burst } = input.repeat;
+        if (await foldRepeat(input, input.dedupKey, windowMs, now)) return "collapsed";
+        if (burst && (await overBurst(input.userId, input.type, burst, now))) {
+            const summary = { ...input, ...(await burst.summary()) };
+            const outcome = await writeRepeatable(summary, `burst:${input.type}`, windowMs, now);
+            return outcome === "failed" ? "failed" : "held";
+        }
+        return await writeRepeatable(input, input.dedupKey, windowMs, now);
     } catch {
         // A notification failing must not break the action that triggered it.
+        return "failed";
     }
+}
+
+/**
+ * Which row of a key a repeat may fold into: one first raised inside the window
+ * and still unread. Once the reader has read it, the next repeat is news again
+ * and gets a row of its own - otherwise dismissing an alert would hide every
+ * repeat for the rest of the hour. A repeat that is itself written read (the
+ * page it points at is open, or it is muted) tells nobody anything either way,
+ * so it folds into the row whatever its state.
+ */
+function foldable(input: NotificationInput, windowMs: number, now: Date) {
+    return {
+        firstSeenAt: { gte: new Date(now.getTime() - windowMs) },
+        ...(input.read ? {} : { readAt: null })
+    };
+}
+
+/**
+ * Fold a repeat into the foldable row for its key. A single conditional UPDATE,
+ * so two processes folding at once each add one. The latest text wins, as it
+ * does for a condition; whether it was read is left as the reader left it.
+ */
+async function foldRepeat(
+    input: NotificationInput,
+    dedupKey: string,
+    windowMs: number,
+    now: Date
+): Promise<boolean> {
+    const done = await prisma.notification.updateMany({
+        where: { userId: input.userId, dedupKey, ...foldable(input, windowMs, now) },
+        data: {
+            title: input.title,
+            body: input.body ?? null,
+            ...(input.href !== undefined ? { href: input.href } : {}),
+            level: input.level ?? "info",
+            metadata: input.metadata ? JSON.stringify(input.metadata) : null,
+            repeatCount: { increment: 1 },
+            createdAt: now,
+            updatedAt: now
+        }
+    });
+    return done.count > 0;
+}
+
+/**
+ * A new row for a key no foldable row holds. A row still carrying the key that
+ * cannot be folded into - first raised before the window, or already read -
+ * gives it up first (it stays on the bell as it was, count and all), so the
+ * unique index - one row per key per reader - has room for this one. Only such
+ * a row: a fresh one another process wrote a moment ago is left holding its
+ * key, so this create hits the index and folds into it instead of the two
+ * racing processes ending in two rows.
+ */
+async function writeRepeatable(
+    input: NotificationInput,
+    dedupKey: string,
+    windowMs: number,
+    now: Date
+): Promise<NotificationOutcome> {
+    if (await foldRepeat(input, dedupKey, windowMs, now)) return "collapsed";
+    const cutoff = new Date(now.getTime() - windowMs);
+    await prisma.notification.updateMany({
+        where: {
+            userId: input.userId,
+            dedupKey,
+            OR: [
+                { firstSeenAt: null },
+                { firstSeenAt: { lt: cutoff } },
+                ...(input.read ? [] : [{ readAt: { not: null } }])
+            ]
+        },
+        data: { dedupKey: null }
+    });
+    try {
+        await prisma.notification.create({
+            data: { ...rowData(input, now), dedupKey, firstSeenAt: now, repeatCount: 1 }
+        });
+        return "created";
+    } catch (caught) {
+        if (isUniqueViolation(caught) && (await foldRepeat(input, dedupKey, windowMs, now)))
+            return "collapsed";
+        throw caught;
+    }
+}
+
+/** Whether this reader already got `limit` new rows of this event inside the
+ *  burst window. Bounded by the limit, on the (userId, createdAt) index. A count
+ *  that cannot be read never holds anything back. */
+async function overBurst(
+    userId: string,
+    type: string,
+    burst: NonNullable<RepeatPolicy["burst"]>,
+    now: Date
+): Promise<boolean> {
+    try {
+        const recent = await prisma.notification.count({
+            where: { userId, type, createdAt: { gte: new Date(now.getTime() - burst.windowMs) } },
+            take: burst.limit
+        });
+        return recent >= burst.limit;
+    } catch {
+        return false;
+    }
+}
+
+/** What raising a condition came to: a new notice, the open one rewritten, or nothing. */
+export type ConditionOutcome = "created" | "updated" | "failed";
+
+/** The text a condition's notice is rewritten with. */
+type ConditionText = Pick<
+    NotificationInput,
+    "title" | "body" | "href" | "level" | "actionRequired" | "metadata"
+>;
+
+function conditionText(input: ConditionText): Record<string, unknown> {
+    return {
+        title: input.title,
+        body: input.body ?? null,
+        ...(input.href !== undefined ? { href: input.href } : {}),
+        level: input.level ?? "info",
+        actionRequired: input.actionRequired ?? false,
+        metadata: input.metadata ? JSON.stringify(input.metadata) : null,
+        updatedAt: new Date()
+    };
+}
+
+/** Prisma's unique-constraint violation: somebody else wrote the row first. */
+function isUniqueViolation(caught: unknown): boolean {
+    return (
+        typeof caught === "object" &&
+        caught !== null &&
+        (caught as { code?: unknown }).code === "P2002"
+    );
+}
+
+/**
+ * Raise an ongoing condition for one reader: a new notice the first time, and
+ * the same notice rewritten in place on every later call while the condition
+ * holds - no new row, and the read state is left as the reader left it, so a
+ * checker running every ten minutes is one line on the bell, not one an hour.
+ * `resurface` puts a rewritten notice back to unread, for when the condition
+ * got worse (a second address failing) rather than merely still holding.
+ *
+ * Safe under concurrent callers: the key is unique per reader, so of two raises
+ * racing to create, one creates and the other finds that row and updates it.
+ */
+export async function raiseCondition(
+    conditionKey: string,
+    input: NotificationInput,
+    options: { resurface?: boolean } = {}
+): Promise<ConditionOutcome> {
+    const rewrite = async (): Promise<boolean> => {
+        const done = await prisma.notification.updateMany({
+            where: { userId: input.userId, conditionKey },
+            data: { ...conditionText(input), ...(options.resurface ? { readAt: null } : {}) }
+        });
+        return done.count > 0;
+    };
+    try {
+        if (await rewrite()) return "updated";
+        try {
+            await prisma.notification.create({
+                data: {
+                    userId: input.userId,
+                    type: input.type,
+                    title: input.title,
+                    body: input.body ?? null,
+                    href: input.href ?? null,
+                    level: input.level ?? "info",
+                    audience: input.audience ?? "you",
+                    audienceLabel: input.audienceLabel ?? null,
+                    actionRequired: input.actionRequired ?? false,
+                    metadata: input.metadata ? JSON.stringify(input.metadata) : null,
+                    shelf: input.shelf ?? null,
+                    conditionKey,
+                    readAt: input.read ? new Date() : null
+                }
+            });
+            return "created";
+        } catch (caught) {
+            if (isUniqueViolation(caught) && (await rewrite())) return "updated";
+            throw caught;
+        }
+    } catch {
+        // Like createNotification: an alert failing never breaks the checker.
+        return "failed";
+    }
+}
+
+/**
+ * End a condition: its open notice is marked read and no longer waiting on
+ * anybody, and loses its key, so the next time the condition starts it is a new
+ * notice. `recovery` rewrites the text ("answers again") instead of adding a
+ * second row for the good news. `userIds` narrows it to those readers; left
+ * out, the condition ends for everyone it was raised for (an instance-wide one).
+ * Returns how many notices it closed.
+ */
+export async function resolveCondition(
+    conditionKey: string,
+    options: { userIds?: readonly string[]; recovery?: ConditionText } = {}
+): Promise<number> {
+    try {
+        const done = await prisma.notification.updateMany({
+            where: {
+                conditionKey,
+                ...(options.userIds ? { userId: { in: [...options.userIds] } } : {})
+            },
+            data: {
+                ...(options.recovery ? conditionText(options.recovery) : { updatedAt: new Date() }),
+                conditionKey: null,
+                readAt: new Date(),
+                actionRequired: false
+            }
+        });
+        return done.count;
+    } catch {
+        return 0;
+    }
+}
+
+/** An open condition as a checker reads it back. */
+export interface OpenCondition {
+    conditionKey: string;
+    type: string;
+    metadata: Record<string, unknown>;
+}
+
+/** The conditions still open for one reader under a key prefix, for a checker
+ *  that has to tell which of its conditions a recovery ends. */
+export async function openConditions(userId: string, prefix: string): Promise<OpenCondition[]> {
+    let rows: Array<{ conditionKey: string | null; type: string; metadata: string | null }>;
+    try {
+        rows = await prisma.notification.findMany({
+            where: { userId, conditionKey: { startsWith: prefix } },
+            select: { conditionKey: true, type: true, metadata: true },
+            take: 500
+        });
+    } catch {
+        return [];
+    }
+    return rows.flatMap((row) => {
+        if (!row.conditionKey) return [];
+        let metadata: Record<string, unknown> = {};
+        try {
+            const parsed: unknown = row.metadata ? JSON.parse(row.metadata) : null;
+            if (parsed && typeof parsed === "object") metadata = parsed as Record<string, unknown>;
+        } catch {
+            // Unreadable metadata names no members; the notice is still open.
+        }
+        return [{ conditionKey: row.conditionKey, type: row.type, metadata }];
+    });
 }
 
 /** How many notifications the live feed carries. The bell and the page share it,
@@ -214,7 +564,8 @@ export async function listNotifications(
  * and the count move), a row deleted (the count moves), or a row marked read,
  * which is always stamped with the time it happened - including the clearing
  * of "Action needed", which sets `readAt` alongside it - so the latest
- * `readAt` moves. Nothing edits a row's text in place. What this cannot see is
+ * `readAt` moves. A condition rewriting its notice in place stamps `updatedAt`,
+ * which is read here too. What this cannot see is
  * a name changing on the person an alert is about; the stream re-reads the list
  * on a slower clock for that.
  */
@@ -222,12 +573,13 @@ export async function notificationFeedVersion(userId: string, shelf: string): Pr
     const probe = await prisma.notification.aggregate({
         where: { userId, ...shelfFilter(shelf) },
         _count: { _all: true },
-        _max: { createdAt: true, readAt: true }
+        _max: { createdAt: true, readAt: true, updatedAt: true }
     });
     return [
         probe._count._all,
         probe._max.createdAt?.getTime() ?? 0,
-        probe._max.readAt?.getTime() ?? 0
+        probe._max.readAt?.getTime() ?? 0,
+        probe._max.updatedAt?.getTime() ?? 0
     ].join(":");
 }
 
@@ -363,6 +715,24 @@ export async function markNotificationsReadByType(
         // by being looked at, and "Action needed" left standing after the action
         // was taken is the alert nobody can clear because nothing is wrong.
         data: { readAt: new Date(), actionRequired: false }
+    });
+}
+
+/**
+ * Take alerts of these types off the bell altogether, for every reader or only
+ * `userIds`. For an alert that is superseded rather than answered: marked read,
+ * it still sits in the list, and one a build is one more line saying something
+ * no longer true - a day of merges was a bell of fifty.
+ */
+export async function deleteNotificationsByType(
+    types: readonly string[],
+    userIds?: readonly string[]
+): Promise<void> {
+    await prisma.notification.deleteMany({
+        where: {
+            type: { in: [...types] },
+            ...(userIds ? { userId: { in: [...userIds] } } : {})
+        }
     });
 }
 

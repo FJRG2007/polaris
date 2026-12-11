@@ -4,17 +4,29 @@
         "give": "Pasar a un agente",
         "promptTail": "Actualiza la tarea en Polaris sobre la marcha.",
         "title": "Pasar {reference} a un agente",
-        "noRepos": "Un agente trabaja en un repositorio al que ya llega la app Agentes, y todavía no hay ninguno conectado.",
+        "noRepos": "Un agente trabaja en un repositorio conectado a la revisión de código, y aún no hay ninguno.",
         "repository": "Repositorio",
         "pickRepository": "Elige un repositorio",
-        "agent": "Agente",
+        "repoSearch": "Buscar repositorios",
+        "repoEmpty": "Ningún repositorio coincide",
+        "agent": "Modelo",
         "prompt": "Lo que se le pide",
-        "start": "Empezar"
+        "start": "Empezar",
+        "runTitle": "{count, plural, one {Dar una tarea a agentes} other {Dar # tareas a agentes}}",
+        "mode": "Cómo se reparte",
+        "modeCoordinator": "Un coordinador",
+        "modeWorkers": "Un agente por tarea",
+        "modeCoordinatorHint": "Un coordinador planifica estas tareas y lanza un agente para cada una.",
+        "modeWorkersHint": "{count, plural, one {Un agente empieza la tarea.} other {Empiezan # agentes, uno por tarea.}}",
+        "brief": "Algo que añadir",
+        "briefPlaceholder": "Contexto para todos los agentes",
+        "follows": "El estado de cada tarea sigue a su agente hasta que alguien lo cambie a mano.",
+        "tooMany": "Una ejecución admite hasta {count} tareas. Elige menos.",
+        "noAgents": "Tu cuenta no tiene acceso a Agentes. Pídeselo a un admin."
     },
     "files": {
         "uploadFailed": "No se pudo subir ese archivo",
         "title": "Archivos",
-        "attach": "Adjuntar",
         "attachTitle": "Adjuntar a esta tarea",
         "drop": "Suelta aquí una captura, una grabación o un documento",
         "removeNamed": "Quitar {name}",
@@ -42,7 +54,7 @@
         "creating": "Creando",
         "submit": "Crear tarea",
         "keepTitle": "¿Guardar este borrador?",
-        "keepDescription": "Se queda en este navegador y se te ofrecerá la próxima vez que escribas una tarea en esta lista.",
+        "keepDescription": "{surface, select, app {Se queda en esta app y se te ofrecerá la próxima vez que escribas una tarea en esta lista.} other {Se queda en este navegador y se te ofrecerá la próxima vez que escribas una tarea en esta lista.}}",
         "discard": "Descartarlo",
         "keepWriting": "Continuar",
         "saveDraft": "Guardar borrador"
@@ -72,6 +84,10 @@
         "showEmpty": "Mostrar {count} {count, plural, one {campo vacío} other {campos vacíos}}"
     },
     "share": {
+        "people": {
+            "open": "Dar acceso a personas",
+            "sharedWithYou": "Compartida contigo"
+        },
         "validEmail": "Escribe un correo válido",
         "title": "Compartir tarea",
         "send": {
@@ -100,7 +116,8 @@
             "off": "No",
             "opened": "Abierto {count} {count, plural, one {vez} other {veces}}",
             "label": "el enlace público",
-            "comments": "Incluir la conversación"
+            "comments": "Incluir la conversación",
+            "saveLimits": "Guardar límites"
         }
     },
     "activity": {
@@ -179,6 +196,12 @@
         "blocking": "Bloqueando",
         "thisWaitsOn": "Esta espera a",
         "thisBlocks": "Esta bloquea",
+        "moveUp": "Subir",
+        "moveDown": "Bajar",
+        "moveUpNamed": "Subir {name}",
+        "moveDownNamed": "Bajar {name}",
+        "rename": "Renombrar",
+        "renameNamed": "Renombrar {name}",
         "find": "Busca una tarea por nombre o referencia"
     },
     "panel": {
@@ -213,5 +236,23 @@
         "normal": "Normal",
         "low": "Baja",
         "none": "Sin prioridad"
+    },
+    "reminders": {
+        "remindMe": "Recordármelo",
+        "in15Minutes": "En 15 minutos",
+        "in1Hour": "En 1 hora",
+        "in3Hours": "En 3 horas",
+        "tomorrow": "Mañana",
+        "nextMonday": "Próximo lunes",
+        "custom": "Personalizado...",
+        "set": "Aviso para el {date} a las {time}",
+        "pending": "Tus avisos",
+        "due": "{date} a las {time}",
+        "cancel": "Anular el aviso del {when}",
+        "title": "Recordarme esta tarea",
+        "description": "Recibirás un aviso que abre la tarea.",
+        "confirm": "Programar aviso",
+        "busy": "Guardando...",
+        "summary": "Te avisa el {date} a las {time}."
     }
 }

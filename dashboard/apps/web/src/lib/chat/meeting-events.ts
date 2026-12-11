@@ -15,6 +15,7 @@
  */
 
 import type { CallModeration } from "./voice-moderation";
+import type { CallRemoteCommand } from "./call-remote";
 
 /** Something about the call itself, sent to everybody in it. */
 export interface MeetingEvent {
@@ -23,8 +24,12 @@ export interface MeetingEvent {
      *  claimed - a device took the call over, and every other one of that
      *  account's browsers is now out of it; said - somebody typed something into
      *  the room's own chat; moderated - a moderator muted, deafened or
-     *  disconnected one seat, and only that seat is told. */
-    readonly kind: "roster" | "ended" | "claimed" | "said" | "moderated";
+     *  disconnected one seat, and only that seat is told; remote - the person in
+     *  that seat asked for one of their own controls from somewhere else, a deck
+     *  key, and only that seat is told (`call-remote`). */
+    readonly kind: "roster" | "ended" | "claimed" | "said" | "moderated" | "remote";
+    /** What to do, for `remote`. */
+    readonly remote?: CallRemoteCommand;
     /** What was done, for `moderated`. */
     readonly action?: CallModeration;
     /**
@@ -38,7 +43,7 @@ export interface MeetingEvent {
      * replaced.
      *
      * This is what says so. It is a value a browser made up for itself, and it
-     * is compared rather than trusted: a browser that does not recognise it is a
+     * is compared rather than trusted: a browser that does not recognize it is a
      * browser that is no longer the one on the call.
      */
     readonly deviceId?: string;
@@ -47,7 +52,7 @@ export interface MeetingEvent {
      *
      * Without it a claim is a sentence with no subject, and every browser in the
      * call read it as being about itself: one person joining announced a device
-     * nobody else recognised, so everybody else hung up. Two people could not be
+     * nobody else recognized, so everybody else hung up. Two people could not be
      * on a call at all - whoever arrived second knocked the first one out, and
      * then the first one's rejoin knocked out the second.
      *

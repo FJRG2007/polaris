@@ -21,12 +21,13 @@ import { pingBedrock } from "./raknet";
 import { host } from "@polaris/app-host";
 import type { AppHostTypes } from "@polaris/app-host";
 import { fresh } from "../fresh";
+import { isContainerGateway } from "./access";
 
 const { getLocalEnvironment } = host.networkService;
 const { getHostLanIp, isLanAddress } = host.hostAddress;
 const { getPortBlocks, getPortPolicy } = host.appsPortBlockStore;
 const { probeTcpPort, publicProbeHost } = host.netPortProbe;
-const { gameReachAdvice, gameStoppedAdvice } = host.appsPortAdvice;
+const { gameReachAdvice, gameStoppedAdvice, relayAddress } = host.appsPortAdvice;
 type GamePort = AppHostTypes["GamePort"];
 type GameReachAdvice = AppHostTypes["GameReachAdvice"];
 const { patchInstallConfig, readInstallConfig } = host.appsInstallConfig;
@@ -38,17 +39,23 @@ export async function gamePorts(applicationId: string | null): Promise<GamePort[
         where: { id: applicationId },
         select: { sourceConfig: true }
     });
-    if (!app) return [];
+    return app ? portsFromSourceConfig(app.sourceConfig) : [];
+}
+
+/** The published ports in an application's stored source config. Pure, so a page
+ *  read can parse the config it joined instead of reading each row again. */
+export function portsFromSourceConfig(sourceConfig: string | null): GamePort[] {
     let config: {
         hostPort?: unknown;
         hostProtocol?: unknown;
         extraPorts?: unknown;
     };
     try {
-        config = JSON.parse(app.sourceConfig) as typeof config;
+        config = JSON.parse(sourceConfig ?? "") as typeof config;
     } catch {
         return [];
     }
+    if (typeof config !== "object" || config === null) return [];
     const ports: GamePort[] = [];
     if (typeof config.hostPort === "number") {
         ports.push({
@@ -104,10 +111,16 @@ export async function gameServerRunning(applicationId: string | null): Promise<b
  *
  * Only a public address counts. A join from the same LAN went nowhere near the
  * router, so treating it as proof would clear the warning for exactly the operator
- * who tested from their own desk - the one case where it means nothing.
+ * who tested from their own desk - the one case where it means nothing. While the
+ * relay serves, every player outside arrives from the container gateway, so that
+ * private address counts too.
  */
-export async function noteReachedFrom(installedAppId: string, address: string): Promise<boolean> {
-    if (isLanAddress(address)) return false;
+export async function noteReachedFrom(
+    installedAppId: string,
+    address: string,
+    relayServing = false
+): Promise<boolean> {
+    if (isLanAddress(address) && !(relayServing && isContainerGateway(address))) return false;
     await patchInstallConfig(installedAppId, { portReachableAt: new Date().toISOString() });
     return true;
 }
@@ -191,6 +204,24 @@ const PROBE_EVERY_MS = 30_000;
  *  is a rate limit, not a record - what is proven is written to the install. */
 const probedAt = new Map<string, number>();
 
+/** The most installs the rate limit remembers. Past it the oldest entries go, so
+ *  a sweep over a hosting deployment cannot grow this map without end. */
+const PROBED_MAX = 10_000;
+
+/** How many servers are knocked on at once. Each knock can wait out a timeout, so
+ *  a page of them in turn is minutes; all at once is a burst of sockets. */
+const PROBE_CONCURRENCY = 6;
+
+function noteProbed(installedAppId: string): void {
+    probedAt.delete(installedAppId);
+    probedAt.set(installedAppId, Date.now());
+    while (probedAt.size > PROBED_MAX) {
+        const oldest = probedAt.keys().next().value;
+        if (oldest === undefined) break;
+        probedAt.delete(oldest);
+    }
+}
+
 /** A server whose port is not proven yet, as the probe needs it. */
 export interface PendingReach {
     readonly installedAppId: string;
@@ -206,34 +237,40 @@ export interface PendingReach {
  * forward working. Nothing is concluded from silence - see `probeTcpPort` - and
  * nothing is attempted at all unless this line has an address the internet could
  * dial, since knocking on a LAN address would clear the warning for the one
- * operator whose forward does not exist.
+ * operator whose forward does not exist. While the relay serves, players arrive at
+ * the relay's address, so that is the one knocked on.
  *
  * Returns the installs proven by this pass.
  */
 export async function probeReach(pending: readonly PendingReach[]): Promise<string[]> {
     if (pending.length === 0) return [];
-    const host = await publicProbeHost();
+    const host = (await relayAddress().catch(() => null)) ?? (await publicProbeHost());
     if (!host) return [];
     const reached: string[] = [];
-    for (const entry of pending) {
-        const last = probedAt.get(entry.installedAppId) ?? 0;
-        if (fresh(last, PROBE_EVERY_MS)) continue;
-        probedAt.set(entry.installedAppId, Date.now());
-        // Every port of one server at once. Only one of them tends to answer - a
-        // game's own port says nothing to a stranger, while the query port beside
-        // it does - so asking in turn costs a full timeout for each port that was
-        // never going to reply, on a path a screen is waiting on.
-        const answers = await Promise.all(
-            entry.ports.map((port) =>
-                port.protocol === "tcp"
-                    ? probeTcpPort(host, port.port)
-                    : answersOnUdp(host, port.port, PROBE_TIMEOUT_MS)
-            )
-        );
-        if (answers.some(Boolean) && (await noteReachedFrom(entry.installedAppId, host))) {
-            reached.push(entry.installedAppId);
+    const due = pending.filter((entry) => !fresh(probedAt.get(entry.installedAppId) ?? 0, PROBE_EVERY_MS));
+    let next = 0;
+    const knock = async (): Promise<void> => {
+        while (next < due.length) {
+            const entry = due[next]!;
+            next += 1;
+            noteProbed(entry.installedAppId);
+            // Every port of one server at once. Only one of them tends to answer - a
+            // game's own port says nothing to a stranger, while the query port beside
+            // it does - so asking in turn costs a full timeout for each port that was
+            // never going to reply, on a path a screen is waiting on.
+            const answers = await Promise.all(
+                entry.ports.map((port) =>
+                    port.protocol === "tcp"
+                        ? probeTcpPort(host, port.port)
+                        : answersOnUdp(host, port.port, PROBE_TIMEOUT_MS)
+                )
+            );
+            if (answers.some(Boolean) && (await noteReachedFrom(entry.installedAppId, host))) {
+                reached.push(entry.installedAppId);
+            }
         }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(PROBE_CONCURRENCY, due.length) }, knock));
     return reached;
 }
 
@@ -273,6 +310,9 @@ export async function reachAdviceFor(
     if (!running) return gameStoppedAdvice(ports);
     // Only asked when it would change what is said: a local connect on every
     // render would be a page waiting on a socket for nothing.
-    const listening = await probeListening(ports, lanIp).catch(() => null);
-    return gameReachAdvice(environment, ports, false, lanIp, policy, blocks, listening);
+    const [listening, relay] = await Promise.all([
+        probeListening(ports, lanIp).catch(() => null),
+        relayAddress().catch(() => null)
+    ]);
+    return gameReachAdvice(environment, ports, false, lanIp, policy, blocks, listening, relay);
 }

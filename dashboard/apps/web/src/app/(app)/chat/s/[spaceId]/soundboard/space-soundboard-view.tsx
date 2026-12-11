@@ -19,6 +19,7 @@ import Link from "next/link";
 import * as rules from "@/lib/chat/soundboard";
 import { useChat } from "@/app/(app)/chat/chat-context";
 import { PeoplePicker } from "@/components/people-picker";
+import { ChooseFilesDialog } from "@/components/file-picker/choose-files-dialog";
 import { EmojiPicker } from "@/app/(app)/chat/emoji-picker";
 import { SOUND_GLYPH } from "@/app/(app)/chat/call-signals";
 import { searchPeopleAction } from "@/app/(app)/chat/actions";
@@ -45,10 +46,19 @@ import {
     DialogTitle,
     Input,
     Select,
+    SegmentedControl,
+    isDirty,
     Skeleton,
-    Switch
+    Switch,
+    Slider
 } from "@polaris/ui";
 import * as actions from "@/app/(app)/chat/soundboard-actions";
+import type { SoundSource } from "@/lib/chat/myinstants";
+import {
+    MyInstantsPanel,
+    useMyInstantsOnline,
+    type MyInstantsPick
+} from "@/app/(app)/chat/myinstants-panel";
 
 /** Seconds, one decimal, the way a clip's length is read. */
 function seconds(ms: number): string {
@@ -128,7 +138,7 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-3">
-                <Link
+                <Link data-swipe-back
                     href="/chat"
                     aria-label={t("soundboardSettings.back")}
                     className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
@@ -136,7 +146,7 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
                     <ArrowLeft className="size-4" />
                 </Link>
                 <Music2 className="size-4 shrink-0 text-primary" />
-                <span className="shrink-0 text-sm font-semibold">
+                <span className="min-w-0 max-w-full shrink-0 truncate text-sm font-semibold" title={t("soundboardSettings.title")}>
                     {t("soundboardSettings.title")}
                 </span>
                 {spaceName && (
@@ -267,6 +277,12 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
                                                     ? ` - ${t("soundboardSettings.by", { name: sound.uploaderName })}`
                                                     : ""}
                                             </span>
+                                            {sound.sourceUrl && sound.sourceTitle && (
+                                                <SoundCredit
+                                                    url={sound.sourceUrl}
+                                                    title={sound.sourceTitle}
+                                                />
+                                            )}
                                         </div>
                                         <IconButton
                                             label={t("soundboard.preview", { name: sound.name })}
@@ -568,6 +584,22 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
     );
 }
 
+/** Where an imported sound came from, linked, as MyInstants' terms ask. */
+function SoundCredit({ url, title }: { url: string; title: string }) {
+    const t = useTranslations("chat");
+    return (
+        <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="truncate text-xs text-muted-foreground underline-offset-2 hover:underline"
+            title={url}
+        >
+            {t("soundboardSettings.fromMyInstants", { title })}
+        </a>
+    );
+}
+
 function SwitchRow({
     label,
     hint,
@@ -637,8 +669,10 @@ function SoundDialog({
     onSaved: (sound: SoundView) => void;
 }) {
     const t = useTranslations("chat");
-    const chooser = useRef<HTMLInputElement>(null);
+    const [picking, setPicking] = useState(false);
     const [file, setFile] = useState<File | null>(null);
+    const [source, setSource] = useState<SoundSource | null>(null);
+    const [from, setFrom] = useState<"file" | "myinstants">("file");
     const [decoded, setDecoded] = useState<DecodedSound | null>(null);
     const [decoding, setDecoding] = useState(false);
     const [startMs, setStartMs] = useState(0);
@@ -652,9 +686,12 @@ function SoundDialog({
 
     const open = editing !== null;
     const isNew = editing === "new";
+    const online = useMyInstantsOnline(open && isNew);
     useEffect(() => {
         if (!open) return;
         setFile(null);
+        setSource(null);
+        setFrom("file");
         setDecoded(null);
         setStartMs(0);
         setError(null);
@@ -671,9 +708,10 @@ function SoundDialog({
         }
     }, [open, editing]);
 
-    const choose = async (chosen: File | undefined) => {
+    const choose = async (chosen: File | undefined, credit: SoundSource | null = null) => {
         if (!chosen) return;
         setFile(chosen);
+        setSource(credit);
         setDecoded(null);
         setError(null);
         setDecoding(true);
@@ -711,7 +749,15 @@ function SoundDialog({
                 ? t("errors.soundNameLong")
                 : t("errors.soundNameShort")
             : null;
-    const ready = parsedName.success && (!isNew || decoded !== null) && !saving;
+    // A sound edited back to what it already is has nothing to save.
+    const changed =
+        editing === "new" ||
+        (editing !== null &&
+            isDirty(
+                { name: editing.name, emoji: editing.emoji, volume: editing.volume },
+                { name, emoji, volume }
+            ));
+    const ready = parsedName.success && (!isNew || decoded !== null) && changed && !saving;
     const longer = decoded !== null && decoded.durationMs > rules.SOUND_MAX_MS;
 
     const save = async () => {
@@ -728,6 +774,10 @@ function SoundDialog({
                 form.set("emoji", emoji);
                 form.set("volume", String(volume));
                 form.set("file", new Blob([bytes as BlobPart], { type: "audio/wav" }), "sound.wav");
+                if (source) {
+                    form.set("sourceUrl", source.sourceUrl);
+                    form.set("sourceTitle", source.sourceTitle);
+                }
                 const answer = await actions.uploadSoundAction(form);
                 if (answer.sound) onSaved(answer.sound);
                 else setError(answer.error ?? t("errors.notDone"));
@@ -759,15 +809,43 @@ function SoundDialog({
                     </DialogTitle>
                     <DialogDescription>{t("soundboardSettings.uploadBody")}</DialogDescription>
                 </DialogHeader>
+                {editing && editing !== "new" && editing.sourceUrl && editing.sourceTitle && (
+                    <SoundCredit url={editing.sourceUrl} title={editing.sourceTitle} />
+                )}
 
                 <div className="flex flex-col gap-4">
-                    {isNew && (
+                    {isNew && online && (
+                        <SegmentedControl
+                            size="sm"
+                            aria-label={t("soundboardSettings.sourceLabel")}
+                            value={from}
+                            onValueChange={setFrom}
+                            options={[
+                                { value: "file", label: t("soundboardSettings.sourceFile") },
+                                {
+                                    value: "myinstants",
+                                    label: t("soundboardSettings.sourceMyInstants")
+                                }
+                            ]}
+                        />
+                    )}
+                    {isNew && online && from === "myinstants" && (
+                        <MyInstantsPanel
+                            scope={{ spaceId }}
+                            disabled={decoding || saving}
+                            onPicked={(pick: MyInstantsPick) => {
+                                setFrom("file");
+                                void choose(pick.file, pick.source);
+                            }}
+                        />
+                    )}
+                    {isNew && (!online || from === "file") && (
                         <div className="flex min-w-0 flex-col gap-1.5">
                             <div className="flex min-w-0 items-center gap-2">
                                 <Button
                                     size="sm"
                                     variant="secondary"
-                                    onClick={() => chooser.current?.click()}
+                                    onClick={() => setPicking(true)}
                                     disabled={decoding}
                                 >
                                     {decoding ? (
@@ -779,7 +857,7 @@ function SoundDialog({
                                         ? t("soundboardSettings.otherFile")
                                         : t("soundboardSettings.chooseFile")}
                                 </Button>
-                                {file && (
+                                {file && !source && (
                                     <span
                                         className="min-w-0 truncate text-xs text-muted-foreground"
                                         title={file.name}
@@ -787,19 +865,18 @@ function SoundDialog({
                                         {file.name}
                                     </span>
                                 )}
+                                {file && source && (
+                                    <SoundCredit url={source.sourceUrl} title={source.sourceTitle} />
+                                )}
                             </div>
-                            <input
-                                ref={chooser}
-                                type="file"
-                                accept={SOUND_ACCEPT}
-                                className="sr-only"
-                                tabIndex={-1}
-                                aria-hidden
-                                onChange={(event) => {
-                                    void choose(event.target.files?.[0]);
-                                    event.target.value = "";
-                                }}
-                            />
+                            {picking && (
+                                <ChooseFilesDialog
+                                    accept={SOUND_ACCEPT}
+                                    onClose={() => setPicking(false)}
+                                    onFailed={setError}
+                                    onFiles={(files) => void choose(files[0])}
+                                />
+                            )}
                             {decoded && (
                                 <p className="text-xs text-muted-foreground">
                                     {longer
@@ -814,28 +891,19 @@ function SoundDialog({
                             )}
                             {decoded && longer && (
                                 <label className="flex flex-col gap-1 text-xs">
-                                    <span className="flex items-center justify-between">
-                                        {t("soundboardSettings.start")}
-                                        <span className="tabular-nums text-muted-foreground">
-                                            {t("soundboardSettings.window", {
-                                                from: seconds(startMs),
-                                                to: seconds(
-                                                    Math.min(
-                                                        decoded.durationMs,
-                                                        startMs + rules.SOUND_MAX_MS
-                                                    )
-                                                )
-                                            })}
-                                        </span>
-                                    </span>
-                                    <input
-                                        type="range"
+                                    <span>{t("soundboardSettings.start")}</span>
+                                    <Slider
                                         min={0}
                                         max={Math.max(0, decoded.durationMs - rules.SOUND_MAX_MS)}
                                         step={100}
                                         value={startMs}
-                                        onChange={(event) => setStartMs(Number(event.target.value))}
-                                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                                        format={(from) =>
+                                            t("soundboardSettings.window", {
+                                                from: seconds(from),
+                                                to: seconds(Math.min(decoded.durationMs, from + rules.SOUND_MAX_MS))
+                                            })
+                                        }
+                                        onValueChange={setStartMs}
                                     />
                                 </label>
                             )}
@@ -898,20 +966,14 @@ function SoundDialog({
                     </div>
 
                     <label className="flex flex-col gap-1 text-sm">
-                        <span className="flex items-center justify-between">
-                            {t("soundboardSettings.volume")}
-                            <span className="tabular-nums text-muted-foreground">
-                                {Math.round(volume * 100)}%
-                            </span>
-                        </span>
-                        <input
-                            type="range"
+                        <span>{t("soundboardSettings.volume")}</span>
+                        <Slider
                             min={0}
                             max={100}
                             step={5}
                             value={Math.round(volume * 100)}
-                            onChange={(event) => setVolume(Number(event.target.value) / 100)}
-                            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                            format={(level) => `${level}%`}
+                            onValueChange={(level) => setVolume(level / 100)}
                         />
                         <span className="text-xs text-muted-foreground">
                             {t("soundboardSettings.volumeHint")}

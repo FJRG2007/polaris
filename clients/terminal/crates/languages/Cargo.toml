@@ -1,0 +1,15 @@
+[package]
+name = "languages"
+edition = "2024"
+authors = ["Polaris Terminal Contributors"]
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_yaml.workspace = true
+rust-embed.workspace = true
+arborium.workspace = true
+lazy_static.workspace = true
+pterm_editor = { path = "../editor" }
+pterm_util.workspace = true

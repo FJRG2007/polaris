@@ -18,34 +18,24 @@
  */
 
 import { Button, Select } from "@polaris/ui";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CopyButton } from "@/components/copy-button";
+import { useEffect, useRef, useState } from "react";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import {
     detectRouterBrand,
     fitRuleNames,
-    likelyGateway,
     mergeProtocolRules,
+    routerAdminUrl,
+    routerBrandsFor,
     routerGuide,
     FORWARD_RULES,
-    ROUTER_BRANDS,
     type RouterBrand,
     type RouterForwardRule,
     type RouterFormField
 } from "@/lib/router-guide";
+import { bold, portText, Value } from "./guide-parts";
 import { routerGuideIn } from "./router-words";
-
-/** A value to type elsewhere: shown verbatim, copied in one click. */
-function Value({ text }: { text: string }) {
-    return (
-        <span className="inline-flex items-center gap-1">
-            <code className="text-foreground">{text}</code>
-            <CopyButton value={text} className="[&_svg]:size-3" />
-        </span>
-    );
-}
 
 /** The generic labels, for the brands whose form asks for the usual five things. */
 function genericForwardFields(t: NamespaceTranslator<"admin">): readonly RouterFormField[] {
@@ -58,17 +48,16 @@ function genericForwardFields(t: NamespaceTranslator<"admin">): readonly RouterF
     ];
 }
 
-/** A value from the router's own menus, as it is shown there. */
-function bold(chunks: ReactNode[]) {
-    return (
-        <b key="b" className="font-medium text-foreground">
-            {chunks}
-        </b>
-    );
-}
-
 /** One cell of the forwarding table: what to put in this field for this rule. */
-function ForwardValue({ field, rule, lanIp }: { field: RouterFormField; rule: RouterForwardRule; lanIp: string | null }) {
+function ForwardValue({
+    field,
+    rule,
+    lanIp
+}: {
+    field: RouterFormField;
+    rule: RouterForwardRule;
+    lanIp: string | null;
+}) {
     const t = useTranslations("admin");
     switch (field.value) {
         case "name":
@@ -76,15 +65,16 @@ function ForwardValue({ field, rule, lanIp }: { field: RouterFormField; rule: Ro
         case "protocol":
             return <code className="text-foreground">{rule.protocol}</code>;
         case "port":
-            // A range rule fills the same single field with `start-end`, which every
-            // brand's form accepts - it is how a router is asked for a run of ports.
-            return (
-                <code className="text-foreground">
-                    {rule.endPort && rule.endPort !== rule.port ? `${rule.port}-${rule.endPort}` : rule.port}
-                </code>
-            );
+            return <code className="text-foreground">{portText(rule)}</code>;
+        case "tcpPort":
+        case "udpPort":
+            return rule.protocol === (field.value === "tcpPort" ? "TCP" : "UDP") ? (
+                <code className="text-foreground">{portText(rule)}</code>
+            ) : null;
         case "portRange":
-            return <code className="text-foreground">{`${rule.port} ~ ${rule.endPort ?? rule.port}`}</code>;
+            return (
+                <code className="text-foreground">{`${rule.port} ~ ${rule.endPort ?? rule.port}`}</code>
+            );
         case "anySource":
             // Left at zeroes on purpose: the field limits which WAN addresses may use
             // the rule, and Polaris has to answer the whole internet.
@@ -120,8 +110,7 @@ export function RouterSteps({
     }, [detected]);
 
     const guide = routerGuideIn(t, routerGuide(brand));
-    const gateway = likelyGateway(lanIp);
-    const adminUrl = guide.admin ?? (gateway ? `http://${gateway}` : null);
+    const adminUrl = routerAdminUrl(guide, lanIp);
     // Named for the form in front of the operator rather than for Polaris: a brand
     // whose Name field is too short to hold `polaris-games-tcp` gets it shortened
     // here, so what the page shows is what the router will accept.
@@ -143,7 +132,10 @@ export function RouterSteps({
                             picked.current = true;
                             setBrand(value as RouterBrand);
                         }}
-                        options={ROUTER_BRANDS.map((entry) => ({ value: entry.id, label: routerGuideIn(t, entry).label }))}
+                        options={routerBrandsFor("forward").map((entry) => ({
+                            value: entry.id,
+                            label: routerGuideIn(t, entry).label
+                        }))}
                     />
                 </label>
                 {adminUrl && (
@@ -159,46 +151,62 @@ export function RouterSteps({
                 className="flex w-fit items-center gap-1 font-medium text-foreground hover:underline"
                 onClick={() => setOpen((value) => !value)}
             >
-                <ChevronDown className={`size-3.5 transition-transform ${open ? "" : "-rotate-90"}`} />
+                <ChevronDown
+                    className={`size-3.5 transition-transform ${open ? "" : "-rotate-90"}`}
+                />
                 {open ? t("domainsRouter.hideSteps") : t("domainsRouter.showSteps")}
             </button>
             {!open ? null : (
                 <div className="flex flex-col gap-3">
-                    <ol className="ml-4 flex list-decimal flex-col gap-2">
+                    <ol className="ms-4 flex list-decimal flex-col gap-2">
                         <li>
-                            {t("domainsRouter.steps.openAdmin")}{" "}
-                            {adminUrl
-                                ? t.rich(
-                                      guide.admin === null
-                                          ? "domainsRouter.steps.adminGateway"
-                                          : "domainsRouter.steps.adminKnown",
-                                      {
-                                          brand: guide.label,
-                                          url: adminUrl,
-                                          link: (chunks) => (
-                                              <a
-                                                  key="link"
-                                                  href={adminUrl}
-                                                  target="_blank"
-                                                  rel="noreferrer noopener"
-                                                  className="inline-flex items-center gap-1 text-primary hover:underline"
-                                              >
-                                                  {chunks} <ExternalLink className="size-3" />
-                                              </a>
-                                          )
-                                      }
-                                  )
-                                : t("domainsRouter.steps.adminUnknown")}
+                            {guide.app
+                                ? t("domainsRouter.steps.openApp", { app: guide.app })
+                                : null}
+                            {guide.app ? null : <>{t("domainsRouter.steps.openAdmin")} </>}
+                            {guide.app
+                                ? null
+                                : adminUrl
+                                  ? t.rich(
+                                        guide.admin === null
+                                            ? "domainsRouter.steps.adminGateway"
+                                            : "domainsRouter.steps.adminKnown",
+                                        {
+                                            brand: guide.label,
+                                            url: adminUrl,
+                                            link: (chunks) => (
+                                                <a
+                                                    key="link"
+                                                    href={adminUrl}
+                                                    target="_blank"
+                                                    rel="noreferrer noopener"
+                                                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                                                >
+                                                    {chunks} <ExternalLink className="size-3" />
+                                                </a>
+                                            )
+                                        }
+                                    )
+                                  : t("domainsRouter.steps.adminUnknown")}
                         </li>
                         <li>
                             {t("domainsRouter.steps.signIn")} {guide.signIn}
                         </li>
                         <li>
                             {t.rich("domainsRouter.steps.reserve", {
-                                address: lanIp ? <Value key="ip" text={lanIp} /> : t("domainsRouter.itsAddress")
+                                address: lanIp ? (
+                                    <Value key="ip" text={lanIp} />
+                                ) : (
+                                    t("domainsRouter.itsAddress")
+                                )
                             })}
-                            <ol className="ml-4 mt-1 flex list-decimal flex-col gap-1">
-                                <li>{t.rich("domainsRouter.steps.goTo", { path: guide.reserve.path, b: bold })}</li>
+                            <ol className="ms-4 mt-1 flex list-decimal flex-col gap-1">
+                                <li>
+                                    {t.rich("domainsRouter.steps.goTo", {
+                                        path: guide.reserve.path,
+                                        b: bold
+                                    })}
+                                </li>
                                 {guide.reserve.kind === "device" ? (
                                     <li>
                                         {t.rich("domainsRouter.steps.findDevice", {
@@ -213,16 +221,24 @@ export function RouterSteps({
                                 ) : (
                                     <>
                                         <li>
-                                            {t.rich("domainsRouter.steps.press", { button: guide.reserve.add, b: bold })}
+                                            {t.rich("domainsRouter.steps.press", {
+                                                button: guide.reserve.add,
+                                                b: bold
+                                            })}
                                         </li>
                                         <li>
-                                            {t.rich("domainsRouter.steps.fillIn", { button: guide.reserve.save, b: bold })}
+                                            {t.rich("domainsRouter.steps.fillIn", {
+                                                button: guide.reserve.save,
+                                                b: bold
+                                            })}
                                             <div className="mt-1 overflow-x-auto">
-                                                <table className="w-full min-w-72 border-separate border-spacing-x-3 text-left">
+                                                <table className="w-full min-w-72 border-separate border-spacing-x-3 text-start">
                                                     <tbody className="align-top">
                                                         {guide.reserve.fields.map((field) => (
                                                             <tr key={field.label}>
-                                                                <td className="text-muted-foreground">{field.label}</td>
+                                                                <td className="text-muted-foreground">
+                                                                    {field.label}
+                                                                </td>
                                                                 <td>
                                                                     {field.value === "name" ? (
                                                                         <Value text="polaris" />
@@ -230,18 +246,28 @@ export function RouterSteps({
                                                                         lanIp ? (
                                                                             <Value text={lanIp} />
                                                                         ) : (
-                                                                            t("domainsRouter.thisServerAddress")
+                                                                            t(
+                                                                                "domainsRouter.thisServerAddress"
+                                                                            )
                                                                         )
                                                                     ) : (
-                                                                        t.rich("domainsRouter.steps.mac", {
-                                                                            server: lanIp ? (
-                                                                                <code key="ip" className="text-foreground">
-                                                                                    {lanIp}
-                                                                                </code>
-                                                                            ) : (
-                                                                                t("domainsRouter.thisServer")
-                                                                            )
-                                                                        })
+                                                                        t.rich(
+                                                                            "domainsRouter.steps.mac",
+                                                                            {
+                                                                                server: lanIp ? (
+                                                                                    <code
+                                                                                        key="ip"
+                                                                                        className="text-foreground"
+                                                                                    >
+                                                                                        {lanIp}
+                                                                                    </code>
+                                                                                ) : (
+                                                                                    t(
+                                                                                        "domainsRouter.thisServer"
+                                                                                    )
+                                                                                )
+                                                                            }
+                                                                        )
                                                                     )}
                                                                 </td>
                                                             </tr>
@@ -273,48 +299,62 @@ export function RouterSteps({
                                       b: bold
                                   })}
                             <div className="mt-1 overflow-x-auto">
-                                <table className="w-full min-w-80 border-separate border-spacing-x-3 text-left">
+                                <table className="w-full min-w-80 border-separate border-spacing-x-3 text-start">
                                     <thead>
                                         <tr className="text-muted-foreground">
-                                            <th className="font-normal">{t("domainsRouter.steps.field")}</th>
+                                            <th className="font-normal">
+                                                {t("domainsRouter.steps.field")}
+                                            </th>
                                             {named.map((rule, index) => (
                                                 <th key={rule.name} className="font-normal">
-                                                    {t("domainsRouter.steps.rule", { number: index + 1 })}
+                                                    {t("domainsRouter.steps.rule", {
+                                                        number: index + 1
+                                                    })}
                                                 </th>
                                             ))}
                                         </tr>
                                     </thead>
                                     <tbody className="align-top">
-                                        {(guide.forwardFields ?? genericForwardFields(t)).map((field, index) => (
-                                            <tr key={`${field.label}-${index}`}>
-                                                <td>{field.label}</td>
-                                                {named.map((rule) => (
-                                                    <td key={rule.name}>
-                                                        <ForwardValue field={field} rule={rule} lanIp={lanIp} />
-                                                    </td>
-                                                ))}
-                                            </tr>
-                                        ))}
+                                        {(guide.forwardFields ?? genericForwardFields(t)).map(
+                                            (field, index) => (
+                                                <tr key={`${field.label}-${index}`}>
+                                                    <td>{field.label}</td>
+                                                    {named.map((rule) => (
+                                                        <td key={rule.name}>
+                                                            <ForwardValue
+                                                                field={field}
+                                                                rule={rule}
+                                                                lanIp={lanIp}
+                                                            />
+                                                        </td>
+                                                    ))}
+                                                </tr>
+                                            )
+                                        )}
                                     </tbody>
                                 </table>
                             </div>
-                            {!lanIp && (
-                                <p className="mt-1">{t("domainsRouter.steps.noLanIp")}</p>
-                            )}
+                            {!lanIp && <p className="mt-1">{t("domainsRouter.steps.noLanIp")}</p>}
                         </li>
                         {/* A rule saved but left off is the failure with nothing to see:
                             it is listed, its values are right, and no packet moves. */}
                         {guide.forwardEnable && (
                             <li>
-                                {t("domainsRouter.steps.switchOn", { count: named.length })} {guide.forwardEnable}
+                                {t("domainsRouter.steps.switchOn", { count: named.length })}{" "}
+                                {guide.forwardEnable}
                             </li>
                         )}
                         <li>{t("domainsRouter.steps.checkAgain")}</li>
-                        <li>
-                            {guide.remotePath
-                                ? t.rich("domainsRouter.steps.remote", { path: guide.remotePath, b: bold })
-                                : t("domainsRouter.steps.remoteGeneric")}
-                        </li>
+                        {guide.app ? null : (
+                            <li>
+                                {guide.remotePath
+                                    ? t.rich("domainsRouter.steps.remote", {
+                                          path: guide.remotePath,
+                                          b: bold
+                                      })
+                                    : t("domainsRouter.steps.remoteGeneric")}
+                            </li>
+                        )}
                     </ol>
 
                     {guide.caution && <p className="text-foreground">{guide.caution}</p>}

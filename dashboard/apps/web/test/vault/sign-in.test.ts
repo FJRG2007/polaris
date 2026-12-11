@@ -23,12 +23,21 @@ const verifyTotp = vi.fn(async () => true);
 const hasPermission = vi.fn(async () => true);
 const rateLimit = vi.fn(async () => ({ ok: true }));
 const resetRateLimit = vi.fn(async () => undefined);
+const unbindDevice = vi.fn(async () => ({ count: 0 }));
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        $transaction: async (run: (tx: unknown) => unknown) => {
+            const { prisma } = await import("@polaris/db");
+            return run(prisma);
+        },
         vaultAccount: { findFirst, findUniqueOrThrow },
         vaultOrgUser: { findMany: orgMembers },
-        vaultDevice: { upsert: upsertDevice },
+        vaultDevice: {
+            findFirst: vi.fn(async () => ({ extensionSessionId: null })),
+            upsert: upsertDevice,
+            updateMany: unbindDevice
+        },
         vaultRefreshToken: { create: createRefresh }
     }
 }));
@@ -108,6 +117,17 @@ describe("vaultSignIn", () => {
                 where: { userId_identifier: { userId: USER, identifier: "device-abc" } }
             })
         );
+    });
+
+    it("lets go of a connection that was ended, so the device can sign in again", async () => {
+        await vaultSignIn(INPUT);
+        expect(unbindDevice).toHaveBeenCalledWith({
+            where: {
+                id: expect.any(String),
+                extension: { is: { revokedAt: { not: null } } }
+            },
+            data: { extensionSessionId: null }
+        });
     });
 
     it("answers an unknown address exactly as it answers a wrong password", async () => {

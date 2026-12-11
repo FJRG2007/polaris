@@ -13,8 +13,8 @@
  * administrator's) without knowing anything about sessions.
  */
 
-import type { Permission } from "@polaris/core";
-import { APP_SECTIONS, POLARIS_APPS, type AppEntry } from "@/lib/apps";
+import { openingPermissions, type GrantSubject, type Permission } from "@polaris/core";
+import { APP_SECTIONS, APP_SUBAPPS, POLARIS_APPS, type AppEntry } from "@/lib/apps";
 
 /** Where somebody with no app at all belongs. */
 export const ACCOUNT_HOME = "/account";
@@ -22,6 +22,10 @@ export const ACCOUNT_HOME = "/account";
 /** The id of the landing app, which is only offered alongside something to look
  *  at. */
 export const OVERVIEW_APP = "overview";
+/** Apps that say nothing about what an account holds, so one reaching nothing
+ *  else is not offered these either: Overview shows the others, Polar acts in
+ *  them, and the VPN only connects devices. */
+const COMPANION_APPS = new Set([OVERVIEW_APP, "polar", "vpn"]);
 
 export interface AppAccessInput {
     isAdmin: boolean;
@@ -51,6 +55,29 @@ export interface AppAccessInput {
      * grant written for one person is not part of it.
      */
     alsoReaches?: (appId: string) => Promise<boolean>;
+    /**
+     * Whether this person holds a live grant over any one thing of a subject,
+     * for the rail screens a grant opens (`AppSection.reachedBy`). Absent - a
+     * role preview - means none: a grant is written to people, not to roles.
+     */
+    reachesSubject?: (subject: GrantSubject) => Promise<boolean>;
+    /**
+     * Whether an app is closed to this person by a policy of its own rather
+     * than a permission - Polar's audience, chosen by the administrator.
+     *
+     * Optional, and absent means nothing is closed this way. A role preview
+     * passes nothing, for the same reason it passes no `alsoReaches`.
+     */
+    closes?: (appId: string) => Promise<boolean>;
+}
+
+/**
+ * Whether any grant that opens an app's entry is held: its own permission, or a
+ * finer one the app split it into. Asked one at a time, stopping at the first.
+ */
+async function opens(can: AppAccessInput["can"], permission: Permission): Promise<boolean> {
+    for (const one of openingPermissions(permission)) if (await can(one as Permission)) return true;
+    return false;
 }
 
 /** The apps this person may open, in registry order. Hidden apps (the account
@@ -61,15 +88,16 @@ export interface AppAccessInput {
  *  permission without being an administrator, so the switcher offers them the one
  *  door they have rather than the app's own.
  *
- *  Overview is the exception to "an app with no permission is open to anyone": it
- *  is a view onto the other apps, so for an account that reaches none of them it
+ *  Overview (and Polar and the VPN beside it) is the exception to "an app with no permission
+ *  is open to anyone": it is a view onto the other apps, so for an account that reaches none of them it
  *  is an empty grid offered as somewhere to be. Those accounts belong on their
  *  own account page, which is what dropping it here arranges. */
 export async function reachableApps({
     isAdmin,
     can,
     isInstalled,
-    alsoReaches
+    alsoReaches,
+    closes
 }: AppAccessInput): Promise<AppEntry[]> {
     const decided = await Promise.all(
         POLARIS_APPS.map(async (app) => {
@@ -80,29 +108,36 @@ export async function reachableApps({
                 return null;
             if (app.adminOnly && !isAdmin) {
                 if (!app.guest || !(await can(app.guest.permission))) return null;
+                // A subject whose app is not installed opens its `otherwise`.
+                const missing =
+                    app.guest.requiresApp &&
+                    isInstalled &&
+                    !(await isInstalled(app.guest.requiresApp));
+                const door = missing && app.guest.otherwise ? app.guest.otherwise : app.guest;
                 return {
                     ...app,
-                    label: app.guest.label,
-                    description: app.guest.description,
-                    href: app.guest.href
+                    label: door.label,
+                    description: door.description,
+                    href: door.href
                 };
             }
-            if (app.permission && !(await can(app.permission))) {
+            if (app.permission && !(await opens(can, app.permission))) {
                 // Nothing in the registry says which apps can be lent an item at
                 // a time, because the registry is read in the browser and the
                 // answer is a database query. The caller knows.
                 if (!alsoReaches || !(await alsoReaches(app.id))) return null;
             }
+            if (closes && (await closes(app.id))) return null;
             return app;
         })
     );
     const reachable = decided.filter((app): app is AppEntry => app !== null);
-    return reachable.some((app) => app.id !== OVERVIEW_APP) ? reachable : [];
+    return reachable.some((app) => !COMPANION_APPS.has(app.id)) ? reachable : [];
 }
 
 /**
  * What the switcher needs: the ids this account may open, and which of those it
- * is only reaching through a guest subject.
+ * is only reaching through a guest subject (or that subject's `otherwise`).
  *
  * The second list exists because the switcher is a client component that holds
  * the registry itself - the icons are components and do not cross the boundary -
@@ -111,12 +146,16 @@ export async function reachableApps({
  */
 export async function reachableAppNav(
     input: AppAccessInput
-): Promise<{ ids: string[]; guestIds: string[] }> {
+): Promise<{ ids: string[]; guestIds: string[]; otherwiseIds: string[] }> {
     const apps = await reachableApps(input);
     return {
         ids: apps.map((app) => app.id),
         guestIds: apps
             .filter((app) => app.guest && app.href === app.guest.href)
+            .map((app) => app.id),
+        // Reached through the guest's `otherwise`, because its app is missing.
+        otherwiseIds: apps
+            .filter((app) => app.guest?.otherwise && app.href === app.guest.otherwise.href)
             .map((app) => app.id)
     };
 }
@@ -130,16 +169,24 @@ export async function reachableAppNav(
  * browser. Only the permissions some section names are asked about, which is a
  * handful rather than the whole list.
  */
-export async function heldSectionPermissions({ can }: AppAccessInput): Promise<string[]> {
+export async function heldSectionPermissions({
+    can,
+    reachesSubject
+}: AppAccessInput): Promise<string[]> {
+    const sections = Object.values(APP_SECTIONS).flat();
     const named = [
-        ...new Set(
-            Object.values(APP_SECTIONS)
-                .flat()
-                .flatMap((section) => (section.needs ? [section.needs] : []))
-        )
+        ...new Set(sections.flatMap((section) => (section.needs ? [section.needs] : [])))
     ];
-    const verdicts = await Promise.all(named.map(async (one) => [one, await can(one)] as const));
-    return verdicts.filter(([, allowed]) => allowed).map(([one]) => one);
+    const subjects = [
+        ...new Set(sections.flatMap((section) => (section.reachedBy ? [section.reachedBy] : [])))
+    ];
+    const [verdicts, reached] = await Promise.all([
+        Promise.all(named.map(async (one) => [one, await can(one)] as const)),
+        reachesSubject
+            ? Promise.all(subjects.map(async (one) => [one, await reachesSubject(one)] as const))
+            : []
+    ]);
+    return [...verdicts, ...reached].filter(([, allowed]) => allowed).map(([one]) => one);
 }
 
 /**
@@ -154,13 +201,16 @@ export async function heldSectionPermissions({ can }: AppAccessInput): Promise<s
 export async function installedSectionApps({ isInstalled }: AppAccessInput): Promise<string[]> {
     const named = [
         ...new Set(
-            Object.values(APP_SECTIONS)
-                .flat()
-                .flatMap((section) => (section.requiresApp ? [section.requiresApp] : []))
+            [
+                ...Object.values(APP_SECTIONS).flat(),
+                ...APP_SUBAPPS.flatMap((subapp) => subapp.sections)
+            ].flatMap((section) => (section.requiresApp ? [section.requiresApp] : []))
         )
     ];
     if (!isInstalled) return named;
-    const verdicts = await Promise.all(named.map(async (one) => [one, await isInstalled(one)] as const));
+    const verdicts = await Promise.all(
+        named.map(async (one) => [one, await isInstalled(one)] as const)
+    );
     return verdicts.filter(([, present]) => present).map(([one]) => one);
 }
 
@@ -176,6 +226,19 @@ export async function reachableAppIds(input: AppAccessInput): Promise<string[]> 
  * or their own account when they can open none.
  */
 export async function homePathFor(input: AppAccessInput): Promise<string> {
+    return startPathFor(input, null);
+}
+
+/**
+ * Where entering Polaris lands: the app this person chose, while they can still
+ * open it, and otherwise their home.
+ *
+ * Only the dashboard root asks this. A screen turning somebody away goes to
+ * `homePathFor`, so the choice can never send them round in a circle, and the
+ * Overview keeps its own address for whenever they want it.
+ */
+export async function startPathFor(input: AppAccessInput, chosen: string | null): Promise<string> {
     const apps = await reachableApps(input);
-    return apps[0]?.href ?? ACCOUNT_HOME;
+    const app = apps.find((entry) => entry.id === chosen) ?? apps[0];
+    return app?.href ?? ACCOUNT_HOME;
 }

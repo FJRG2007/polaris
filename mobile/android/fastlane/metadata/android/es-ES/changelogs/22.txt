@@ -1,0 +1,1 @@
+Un enlace de acceso abre un Polaris en su dirección pública y ofrece pasar a su dominio cuando lo tenga.

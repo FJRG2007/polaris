@@ -1,18 +1,27 @@
 "use client";
 
 /**
- * A service's Settings tab, in the service panel: networking, source and
- * deploys, scaling, the rarer machine-level choices, and removal - each a
- * section of cards with a Save of its own, under a navigator that follows the
- * scroll (see settings-kit.tsx for the pieces).
+ * A service's Settings tab, in the service panel: source, networking, security
+ * and edge, scaling, build, deploys, the rest, and removal - each a section of
+ * cards with a Save of its own, under a navigator that follows the scroll and a
+ * filter that finds a setting by name (see settings-kit.tsx for the pieces).
  */
 
+import { ServerPicker } from "@/components/server-picker";
+import { DeployHooksCard } from "./deploy-hooks-card";
+import { RestartPolicyCard } from "./restart-policy-card";
+import { BuildOptionsCard } from "./build-options-card";
+import { RestoreHistoryButton } from "@/components/restore-history";
 import Link from "next/link";
 import * as deployActions from "./actions";
 import { DomainCdnButton } from "./domain-cdn";
+import { DomainCutoverButton } from "./domain-cutover";
+import { DomainPrivateButton } from "./domain-private";
 import { EdgeSettings } from "./edge-settings";
+import { ServiceLoginCard } from "./service-login";
 import * as publicNet from "./public-networking";
-import { useProjectCan } from "./access-context";
+import { useProjectCan, useProjectIsOwner } from "./access-context";
+import { GpuCard } from "./gpu-card";
 import { ScalingSection } from "./scaling-section";
 import type { ProjectApp } from "./deploy-view";
 import { ownDomains } from "./domain-rank";
@@ -21,12 +30,22 @@ import { useParams, useRouter } from "next/navigation";
 import { UploadedSourceSection } from "./upload-source";
 import { stageServiceDeleteAction } from "./project-actions";
 import { BuildMachineSection } from "./build-machine-section";
-import { DeployBehaviourSection } from "./deploy-behaviour-section";
+import { RegistryPickCard } from "./registries/registry-pick-card";
+import { DeployBehaviourCards, useDeployBehaviour } from "./deploy-behaviour-section";
+import { ciAccessAction } from "./source-actions";
+import { BuilderCard, SourceRepositoryCard } from "./service-source-cards";
+import {
+    SERVICE_SETTINGS_SEARCH,
+    SERVICE_SETTINGS_SECTIONS,
+    type ServiceSettingsSection
+} from "./service-settings-index";
 import { isTunnelHostname, runtimeVersionSchema } from "@polaris/core";
+import { ServiceTags } from "./variable-groups";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { MoveOutDialog } from "@/app/(app)/apps/deploy/move-dialogs";
 import { CloudflareMark, NgrokMark } from "@/components/brand-icons";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
+import { machineHref } from "@/lib/machines/machine-links";
 import { PrivateNetworkPanel, privateNetworkAnchor } from "./private-network-panel";
 import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { addTcpProxyAction, setDomainPortByHostnameAction } from "./public-networking-actions";
@@ -54,24 +73,32 @@ import {
     SegmentedControl,
     Select,
     Switch,
-    Textarea
+    Textarea,
+    useResetOnOpen
 } from "@polaris/ui";
+import { useOptimisticToggle } from "@polaris/ui";
+import { DomainEnabledSwitch } from "./domain-enabled-switch";
 import {
     ArrowUpRight,
     CheckCircle2,
     Gauge,
     GitBranch,
     Globe,
+    Hammer,
+    House,
     Loader2,
     MapPin,
     Network,
     Plus,
+    Rocket,
     ShieldCheck,
     SlidersHorizontal,
     Trash2,
     TriangleAlert,
     X
 } from "lucide-react";
+import * as polls from "./deploy-polls";
+import { CodeEditor } from "@/components/json-view";
 
 type ServiceT = NamespaceTranslator<"deployService">;
 
@@ -133,7 +160,7 @@ function ExposureRow({
                 </span>
             )}
             {/* Beside the name when there is room, on a line of their own when not. */}
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <div className="ms-auto flex shrink-0 items-center gap-1.5">
                 {href && (
                     <CopyButton
                         value={href.replace(/^https?:\/\//, "")}
@@ -200,8 +227,8 @@ function QuickTunnelRow({
     const t = useTranslations("deployService");
     const [pending, startTransition] = useTransition();
     useEffect(() => {
-        void deployActions
-            .quickTunnelStatusAction(appId)
+        void polls
+            .quickTunnelStatus(appId)
             .then((result) => {
                 setStatus(result);
                 const held = result.running && result.url ? result.url : null;
@@ -256,8 +283,8 @@ function NgrokTunnelRow({
     const t = useTranslations("deployService");
     const [pending, startTransition] = useTransition();
     useEffect(() => {
-        void deployActions
-            .ngrokTunnelStatusAction(appId)
+        void polls
+            .ngrokTunnelStatus(appId)
             .then((result) => {
                 setStatus(result);
                 const held = result.running && result.url ? result.url : null;
@@ -304,8 +331,8 @@ function NamedTunnelRow({
     const t = useTranslations("deployService");
     const [pending, startTransition] = useTransition();
     useEffect(() => {
-        void deployActions
-            .namedTunnelStatusAction(appId)
+        void polls
+            .namedTunnelStatus(appId)
             .then((result) => {
                 setStatus(result);
                 const held = result.configured && result.hostname ? result.hostname : null;
@@ -313,8 +340,14 @@ function NamedTunnelRow({
             })
             .catch(() => undefined);
     }, [appId, nonce]);
+    const [enabled, toggleEnabled] = useOptimisticToggle(status?.enabled ?? false, async (next) => {
+        const result = await deployActions
+            .setNamedTunnelEnabledAction({ applicationId: appId, enabled: next })
+            .catch(() => ({ error: true }));
+        onChanged();
+        return result;
+    });
     if (!status?.configured || !status.hostname) return null;
-    const enabled = status.enabled;
     return (
         <ExposureRow
             icon={<CloudflareMark className="size-3.5" />}
@@ -332,14 +365,7 @@ function NamedTunnelRow({
             tone={!enabled ? "neutral" : status.managed || status.running ? "primary" : "warning"}
             enabled={enabled}
             pending={pending}
-            onToggle={(next) =>
-                startTransition(async () => {
-                    await deployActions
-                        .setNamedTunnelEnabledAction({ applicationId: appId, enabled: next })
-                        .catch(() => undefined);
-                    onChanged();
-                })
-            }
+            onToggle={toggleEnabled}
             onRemove={() =>
                 startTransition(async () => {
                     await deployActions.stopNamedTunnelAction(appId).catch(() => undefined);
@@ -431,6 +457,7 @@ type DeployZone = Awaited<ReturnType<typeof deployActions.deployZonesAction>>["z
  *  decision being made here. */
 function zoneOptionLabel(zone: DeployZone, t: ServiceT): string {
     if (zone.kind === "base") return t("domains.zoneBase", { host: zone.host });
+    if (zone.kind === "cloud") return t("domains.zoneCloud", { host: zone.host });
     return zone.kind === "owned" ? t("domains.zoneOwned", { host: zone.host }) : `*.${zone.host}`;
 }
 
@@ -463,6 +490,7 @@ function dnsAdvice(
     if (!dns || dns.status === "unchanged") return null;
     if (dns.status === "created")
         return { text: t("domains.dnsCreated", { hostname, ip: dns.ip ?? "" }) };
+    if (dns.noWayIn) return { text: t("domains.dnsNoWayIn", { hostname }) };
     const record = dns.ip
         ? { name: hostname, ip: dns.ip, conflict: dns.status === "conflict" }
         : undefined;
@@ -508,6 +536,11 @@ function DomainCertificateButton({
     const [certPem, setCertPem] = useState("");
     const [keyPem, setKeyPem] = useState("");
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setCertPem("");
+        setKeyPem("");
+        setError(null);
+    });
     const [warning, setWarning] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const t = useTranslations("deployService");
@@ -646,8 +679,8 @@ function useDomainHealth(
     useEffect(() => {
         if (settled || rounds > 30) return;
         const timer = setTimeout(() => {
-            void deployActions
-                .domainHealthAction(applicationId)
+            void polls
+                .domainHealth(applicationId)
                 .then((rows) => setHealth(new Map(rows.map((row) => [row.id, row]))))
                 .catch(() => undefined)
                 .finally(() => setRounds((count) => count + 1));
@@ -659,10 +692,11 @@ function useDomainHealth(
 }
 
 /**
- * The service's Settings tab: five sections - where it answers, where its code
- * comes from and how it ships, how it scales, the rarer machine-level choices,
- * and removing it - each a stack of cards with a Save of its own, under a
- * navigator that follows the scroll.
+ * The service's Settings tab, in Railway's order: where the code comes from,
+ * where it answers, what guards it, how it scales, how it builds, how a new
+ * version goes out, the rest, and removing it - each a stack of cards with a Save
+ * of its own, under a navigator that follows the scroll and a filter that finds
+ * any setting by name (service-settings-index.ts lists every card).
  *
  * Each section is drawn only when the reader may use something in it, and a
  * card the reader cannot change is not drawn at all, as before.
@@ -679,65 +713,130 @@ export function SettingsTab({
     onChanged: () => void;
 }) {
     const t = useTranslations("deployService");
+    const tc = useTranslations("deployConfig");
     const can = useProjectCan();
     const configure = can("service.configure");
     const domains = can("domains.manage");
+    // Held here, once: their cards sit in different sections, and a copy per
+    // section would let one card save over what another had just stored.
+    const source = useSourceCards(app, onChanged);
+    const behaviour = useDeployBehaviour(app.id);
 
-    const sections: (SettingsSectionLink & { intro: string; shown: boolean })[] = [
-        {
+    const sections: Record<
+        ServiceSettingsSection,
+        SettingsSectionLink & { intro: string; shown: boolean }
+    > = {
+        source: {
+            id: `settings-source-${app.id}`,
+            group: "source",
+            label: t("kit.sourceTitle"),
+            intro: t("kit.sourceIntro"),
+            icon: GitBranch,
+            // The source and the deploy triggers are shown, read-only, to anybody.
+            shown: true
+        },
+        networking: {
             id: `settings-networking-${app.id}`,
+            group: "networking",
             label: t("settings.networking"),
             intro: t("kit.networkingIntro"),
             icon: Network,
             // The private network is shown, read-only, to anybody on the tab.
             shown: true
         },
-        {
-            id: `settings-source-${app.id}`,
-            label: t("kit.source"),
-            intro: t("kit.sourceIntro"),
-            icon: GitBranch,
-            // The deploy behaviour is shown, read-only, to anybody on the tab.
+        security: {
+            id: `settings-security-${app.id}`,
+            group: "security",
+            label: t("kit.securityTitle"),
+            intro: t("kit.securityIntro"),
+            icon: ShieldCheck,
+            // The vulnerability gate is shown, read-only, to anybody on the tab.
             shown: true
         },
-        {
+        scale: {
             id: `settings-scaling-${app.id}`,
+            group: "scale",
             label: t("scaling.title"),
             intro: t("kit.scalingIntro"),
             icon: Gauge,
             shown: configure
         },
-        {
-            id: `settings-advanced-${app.id}`,
-            label: t("kit.advanced"),
-            intro: t("kit.advancedIntro"),
-            icon: SlidersHorizontal,
-            shown: configure
+        build: {
+            id: `settings-build-${app.id}`,
+            group: "build",
+            label: t("kit.buildTitle"),
+            intro: t("kit.buildIntro"),
+            icon: Hammer,
+            // What builds the service is shown, read-only, to anybody.
+            shown: true
         },
-        {
+        deploy: {
+            id: `settings-deploy-${app.id}`,
+            group: "deploy",
+            label: t("kit.deployTitle"),
+            intro: t("kit.deployIntro"),
+            icon: Rocket,
+            // How a deploy changes over is shown, read-only, to anybody.
+            shown: true
+        },
+        other: {
+            id: `settings-other-${app.id}`,
+            group: "other",
+            label: t("kit.otherTitle"),
+            intro: t("kit.otherIntro"),
+            icon: SlidersHorizontal,
+            shown: true
+        },
+        danger: {
             id: `settings-danger-${app.id}`,
+            group: "danger",
             label: t("kit.danger"),
             intro: t("kit.dangerIntro"),
             icon: TriangleAlert,
             danger: true,
             shown: can("service.delete")
         }
-    ];
-    const shown = sections.filter((section) => section.shown);
-    const section = (index: number) => sections[index]!;
-    const head = (index: number) => ({
-        id: section(index).id,
-        icon: section(index).icon,
-        title: section(index).label,
-        intro: section(index).intro
+    };
+    const shown = SERVICE_SETTINGS_SECTIONS.map((key) => sections[key]).filter(
+        (section) => section.shown
+    );
+    const head = (key: ServiceSettingsSection) => ({
+        id: sections[key].id,
+        group: key,
+        icon: sections[key].icon,
+        title: sections[key].label,
+        intro: sections[key].intro
     });
+    const sourceProps = { state: source, app, isGit, canConfigure: configure } as const;
 
     return (
-        <SettingsLayout sections={shown}>
-            <SettingsSection {...head(0)}>
+        <SettingsLayout sections={shown} index={SERVICE_SETTINGS_SEARCH}>
+            <SettingsSection {...head("source")}>
+                <SourceRepositoryCard app={app} canConfigure={configure} onChanged={onChanged} />
+                <SourceCards {...sourceProps} part="root" />
+                <SourceCards {...sourceProps} part="autoDeploy" />
+                {configure && (
+                    <UploadedSourceSection applicationId={app.id} onChanged={onChanged} />
+                )}
+                {app.sourceType === "image" && (
+                    <RegistryPickCard applicationId={app.id} canConfigure={configure} />
+                )}
+            </SettingsSection>
+
+            <SettingsSection {...head("networking")}>
                 {domains && <PublicNetworking app={app} onChanged={onChanged} />}
                 <PrivateNetworkPanel kind="application" id={app.id} embedded />
                 {configure && <ContainerPortCard app={app} onChanged={onChanged} />}
+                <DeployBehaviourCards
+                    state={behaviour}
+                    canConfigure={configure}
+                    parts={["networks"]}
+                />
+            </SettingsSection>
+
+            <SettingsSection {...head("security")}>
+                {/* Shown to anybody on the tab: who cannot change it is told why. */}
+                <ServiceLoginCard applicationId={app.id} />
                 {(configure || domains) && (
                     <EdgeSettings
                         applicationId={app.id}
@@ -746,39 +845,60 @@ export function SettingsTab({
                         onChanged={onChanged}
                     />
                 )}
+                <DeployBehaviourCards
+                    state={behaviour}
+                    canConfigure={configure}
+                    parts={["block"]}
+                />
             </SettingsSection>
 
-            <SettingsSection {...head(1)}>
-                {configure && <SourceCards app={app} isGit={isGit} onChanged={onChanged} />}
-                {configure && (
-                    <UploadedSourceSection applicationId={app.id} onChanged={onChanged} />
-                )}
-                <DeployBehaviourSection applicationId={app.id} canConfigure={configure} />
-            </SettingsSection>
-
-            {section(2).shown && (
-                <SettingsSection {...head(2)}>
+            {sections.scale.shown && (
+                <SettingsSection {...head("scale")}>
                     <ScalingSection applicationId={app.id} onChanged={onChanged} />
-                </SettingsSection>
-            )}
-
-            {section(3).shown && (
-                <SettingsSection {...head(3)}>
+                    <GpuCard
+                        applicationId={app.id}
+                        canConfigure={configure}
+                        onChanged={onChanged}
+                    />
                     <ServerSection app={app} onChanged={onChanged} />
-                    <BuildMachineSection applicationId={app.id} />
-                    {can("service.create") && <MoveOutSection app={app} />}
                 </SettingsSection>
             )}
 
-            {section(4).shown && (
-                <SettingsSection {...head(4)} danger>
+            <SettingsSection {...head("build")}>
+                <SourceCards {...sourceProps} part="builder" />
+                <SourceCards {...sourceProps} part="commands" />
+                {app.sourceType === "dockerfile" && (
+                    <BuildOptionsCard applicationId={app.id} canConfigure={configure} />
+                )}
+                {configure && <BuildMachineSection applicationId={app.id} />}
+            </SettingsSection>
+
+            <SettingsSection {...head("deploy")}>
+                <DeployBehaviourCards
+                    state={behaviour}
+                    canConfigure={configure}
+                    parts={["strategy"]}
+                />
+                <RestartPolicyCard applicationId={app.id} canConfigure={configure} />
+                <SourceCards {...sourceProps} part="releases" />
+                {can("deploy.run") && <DeployHooksCard applicationId={app.id} />}
+            </SettingsSection>
+
+            <SettingsSection {...head("other")}>
+                <SettingsCard entry="tags" title={tc("tags.title")}>
+                    <ServiceTags applicationId={app.id} />
+                </SettingsCard>
+                {can("service.create") && <MoveOutSection app={app} />}
+            </SettingsSection>
+
+            {sections.danger.shown && (
+                <SettingsSection {...head("danger")} danger>
                     <DangerSection app={app} staged={staged} onChanged={onChanged} />
                 </SettingsSection>
             )}
         </SettingsLayout>
     );
 }
-
 /**
  * The port the app listens on inside its container. Empty in the stored config
  * means "detect it from the image"; once one is pinned it can be changed but not
@@ -809,6 +929,7 @@ function ContainerPortCard({ app, onChanged }: { app: ProjectApp; onChanged: () 
 
     return (
         <SettingsCard
+            entry="containerPort"
             title={t("settings.containerPort")}
             description={t("settings.containerPortShort")}
             learnMore={t("settings.containerPortHint")}
@@ -835,7 +956,7 @@ function ContainerPortCard({ app, onChanged }: { app: ProjectApp; onChanged: () 
             />
             {app.ipUrl && (
                 <div className="flex min-w-0 items-center gap-1.5 text-xs">
-                    <span className="shrink-0 text-foreground-subtle">
+                    <span className="min-w-0 max-w-full shrink-0 truncate text-foreground-subtle" title={t("kit.directAddress")}>
                         {t("kit.directAddress")}
                     </span>
                     <a
@@ -866,6 +987,7 @@ function sourceFieldsOf(app: ProjectApp) {
         runtimeVersion: app.runtimeVersion ?? "",
         outputDirectory: app.outputDirectory ?? "",
         autoDeploy: app.autoDeploy,
+        waitForCi: app.waitForCi,
         branch: app.deployBranch ?? "",
         filter: app.commitFilter ?? "",
         watchPaths: app.watchPaths ?? "",
@@ -875,10 +997,8 @@ function sourceFieldsOf(app: ProjectApp) {
 
 type SourceFields = ReturnType<typeof sourceFieldsOf>;
 
-const SOURCE_KEYS = [
-    "rootDirectory",
-    "dockerfilePath"
-] as const satisfies readonly (keyof SourceFields)[];
+const ROOT_KEYS = ["rootDirectory"] as const satisfies readonly (keyof SourceFields)[];
+const DOCKERFILE_KEYS = ["dockerfilePath"] as const satisfies readonly (keyof SourceFields)[];
 const BUILD_KEYS = [
     "installCommand",
     "buildCommand",
@@ -888,6 +1008,7 @@ const BUILD_KEYS = [
 ] as const satisfies readonly (keyof SourceFields)[];
 const AUTO_DEPLOY_KEYS = [
     "autoDeploy",
+    "waitForCi",
     "branch",
     "filter",
     "watchPaths"
@@ -895,21 +1016,13 @@ const AUTO_DEPLOY_KEYS = [
 const RELEASE_KEYS = ["keepReleases"] as const satisfies readonly (keyof SourceFields)[];
 
 /**
- * Source, build, auto-deploy and releases. Two server writes sit behind four
- * cards (the repository paths and build commands are one, the deploy triggers and
- * releases the other), so each card saves its own fields over what is stored for
- * the rest - a pending edit in the card next to it is neither sent nor lost.
+ * Root directory, Dockerfile, build commands, auto-deploy and releases. Two
+ * server writes sit behind five cards in three sections (the repository paths and
+ * build commands are one, the deploy triggers and releases the other), so the
+ * form is held once, here, and each card saves its own fields over what is stored
+ * for the rest - a pending edit in another card is neither sent nor lost.
  */
-function SourceCards({
-    app,
-    isGit,
-    onChanged
-}: {
-    app: ProjectApp;
-    isGit: boolean;
-    onChanged: () => void;
-}) {
-    const t = useTranslations("deployService");
+function useSourceCards(app: ProjectApp, onChanged: () => void) {
     const form = useCardForm(sourceFieldsOf(app));
     const [errors, setErrors] = useState<Record<string, string | null>>({});
     const [pendingCard, setPendingCard] = useState<string | null>(null);
@@ -955,6 +1068,7 @@ function SourceCards({
             const result = await deployActions.setAutoDeployAction({
                 applicationId: app.id,
                 autoDeploy: next.autoDeploy,
+                waitForCi: next.waitForCi,
                 deployBranch: next.branch.trim() || undefined,
                 commitFilter: next.filter.trim() || undefined,
                 watchPaths: next.watchPaths.trim() || undefined,
@@ -987,54 +1101,180 @@ function SourceCards({
             onDiscard={() => form.discard(keys)}
         />
     );
-    const plain = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const;
+    return { form, draft, bar, savePaths, saveDeploys, runtimeVersionProblem };
+}
+
+type SourceCardsState = ReturnType<typeof useSourceCards>;
+
+/** Which of the source form's cards to draw: each sits in its own section. */
+type SourcePart = "root" | "builder" | "commands" | "autoDeploy" | "releases";
+
+const PLAIN = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const;
+
+type CiAccess = NonNullable<Awaited<ReturnType<typeof ciAccessAction>>["access"]>;
+
+/**
+ * "Wait for CI", under the push settings: the switch, and - when GitHub is not
+ * set up to let it work - what is missing and the page on GitHub that fixes it.
+ */
+function WaitForCiRow({
+    applicationId,
+    checked,
+    disabled,
+    onChange
+}: {
+    applicationId: string;
+    checked: boolean;
+    disabled: boolean;
+    onChange: (next: boolean) => void;
+}) {
+    const t = useTranslations("deployService");
+    const [access, setAccess] = useState<CiAccess | null>(null);
+
+    useEffect(() => {
+        let active = true;
+        void ciAccessAction(applicationId)
+            .then((result) => {
+                if (active && result.access) setAccess(result.access);
+            })
+            .catch(() => undefined);
+        return () => {
+            active = false;
+        };
+    }, [applicationId]);
+
+    const gap = access?.gap ?? null;
+    const gapText =
+        gap === "app"
+            ? t("settings.ciGapApp")
+            : gap === "install"
+              ? t("settings.ciGapInstall")
+              : gap === "events"
+                ? t("settings.ciGapEvents")
+                : gap === "admins"
+                  ? t("settings.ciGapAdmins")
+                  : null;
+    return (
+        <div className="flex flex-col gap-2 rounded-md border border-border px-3 py-2.5">
+            <div className="flex min-w-0 items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-sm font-medium">{t("settings.waitForCi")}</span>
+                    <span className="text-xs text-muted-foreground">
+                        {t("settings.waitForCiHint")}
+                    </span>
+                </div>
+                <Switch
+                    checked={checked}
+                    onChange={onChange}
+                    disabled={disabled}
+                    aria-label={t("settings.waitForCi")}
+                />
+            </div>
+            {gapText && (checked || gap !== "events") ? (
+                <p
+                    className={cn(
+                        "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2.5 py-2 text-xs",
+                        gap === "events"
+                            ? "bg-surface text-muted-foreground"
+                            : "bg-warning-soft text-warning-ink"
+                    )}
+                >
+                    <span className="min-w-0">{gapText}</span>
+                    {access?.url ? (
+                        <a
+                            href={access.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
+                        >
+                            {t("settings.ciGapLink")}
+                            <ArrowUpRight className="size-3 shrink-0" aria-hidden />
+                        </a>
+                    ) : null}
+                </p>
+            ) : null}
+        </div>
+    );
+}
+
+function SourceCards({
+    state,
+    app,
+    isGit,
+    canConfigure,
+    part
+}: {
+    state: SourceCardsState;
+    app: ProjectApp;
+    isGit: boolean;
+    canConfigure: boolean;
+    part: SourcePart;
+}) {
+    const t = useTranslations("deployService");
+    const { form, draft, bar, savePaths, saveDeploys, runtimeVersionProblem } = state;
+    const plain = PLAIN;
+
+    if (part === "builder") {
+        const editsPath = isGit && canConfigure;
+        return (
+            <BuilderCard
+                app={app}
+                footer={
+                    editsPath
+                        ? bar("dockerfile", DOCKERFILE_KEYS, () =>
+                              savePaths("dockerfile", DOCKERFILE_KEYS)
+                          )
+                        : undefined
+                }
+            >
+                {editsPath && (
+                    <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground sm:max-w-sm">
+                        {t("settings.dockerfilePath")}
+                        <Input
+                            value={draft.dockerfilePath}
+                            onChange={(event) => form.patch({ dockerfilePath: event.target.value })}
+                            // i18n-ignore: a file name
+                            placeholder="Dockerfile"
+                            {...plain}
+                        />
+                        <span className="text-foreground-subtle">
+                            {draft.rootDirectory.trim()
+                                ? t("settings.relativeTo", {
+                                      directory: draft.rootDirectory.trim()
+                                  })
+                                : t("settings.relativeToRoot")}
+                        </span>
+                    </label>
+                )}
+            </BuilderCard>
+        );
+    }
+    if (!canConfigure) return null;
 
     return (
         <>
-            {isGit && (
+            {part === "root" && isGit && (
                 <SettingsCard
-                    title={t("settings.source")}
-                    description={t("settings.sourceShort")}
+                    entry="rootDirectory"
+                    title={t("settings.rootDirectory")}
+                    description={t("settings.rootDirectoryShort")}
                     learnMore={t("settings.rootDirectoryHint")}
-                    footer={bar("source", SOURCE_KEYS, () => savePaths("source", SOURCE_KEYS))}
+                    footer={bar("root", ROOT_KEYS, () => savePaths("root", ROOT_KEYS))}
                 >
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-                            {t("settings.rootDirectory")}
-                            <Input
-                                value={draft.rootDirectory}
-                                onChange={(event) =>
-                                    form.patch({ rootDirectory: event.target.value })
-                                }
-                                placeholder="apps/web"
-                                {...plain}
-                            />
-                        </label>
-                        <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-                            {t("settings.dockerfilePath")}
-                            <Input
-                                value={draft.dockerfilePath}
-                                onChange={(event) =>
-                                    form.patch({ dockerfilePath: event.target.value })
-                                }
-                                // i18n-ignore: a file name
-                                placeholder="Dockerfile"
-                                {...plain}
-                            />
-                            <span className="text-foreground-subtle">
-                                {draft.rootDirectory.trim()
-                                    ? t("settings.relativeTo", {
-                                          directory: draft.rootDirectory.trim()
-                                      })
-                                    : t("settings.relativeToRoot")}
-                            </span>
-                        </label>
-                    </div>
+                    <Input
+                        value={draft.rootDirectory}
+                        onChange={(event) => form.patch({ rootDirectory: event.target.value })}
+                        placeholder="apps/web"
+                        aria-label={t("settings.rootDirectory")}
+                        className="sm:max-w-sm"
+                        {...plain}
+                    />
                 </SettingsCard>
             )}
 
-            {app.sourceType === "nixpacks" && (
+            {part === "commands" && app.sourceType === "nixpacks" && (
                 <SettingsCard
+                    entry="buildCommands"
                     title={t("settings.build")}
                     description={t("settings.buildShort")}
                     learnMore={t("settings.buildIntro")}
@@ -1048,41 +1288,35 @@ function SourceCards({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
                             {t("settings.installCommand")}
-                            <Input
+                            <CodeEditor
+                                language="bash"
+                                singleLine
                                 value={draft.installCommand}
-                                onChange={(event) =>
-                                    form.patch({ installCommand: event.target.value })
-                                }
+                                onChange={(next) => form.patch({ installCommand: next })}
                                 // i18n-ignore: an example command
                                 placeholder="pnpm install --frozen-lockfile"
-                                className="font-mono"
-                                {...plain}
                             />
                         </label>
                         <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
                             {t("settings.buildCommand")}
-                            <Input
+                            <CodeEditor
+                                language="bash"
+                                singleLine
                                 value={draft.buildCommand}
-                                onChange={(event) =>
-                                    form.patch({ buildCommand: event.target.value })
-                                }
+                                onChange={(next) => form.patch({ buildCommand: next })}
                                 // i18n-ignore: an example command
                                 placeholder="pnpm run build"
-                                className="font-mono"
-                                {...plain}
                             />
                         </label>
                         <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
                             {t("settings.startCommand")}
-                            <Input
+                            <CodeEditor
+                                language="bash"
+                                singleLine
                                 value={draft.startCommand}
-                                onChange={(event) =>
-                                    form.patch({ startCommand: event.target.value })
-                                }
+                                onChange={(next) => form.patch({ startCommand: next })}
                                 // i18n-ignore: an example command
                                 placeholder="next start"
-                                className="font-mono"
-                                {...plain}
                             />
                         </label>
                     </div>
@@ -1126,8 +1360,9 @@ function SourceCards({
                 </SettingsCard>
             )}
 
-            {isGit && (
+            {part === "autoDeploy" && isGit && (
                 <SettingsCard
+                    entry="autoDeploy"
                     title={t("settings.autoDeploy")}
                     description={t("settings.autoDeployShort")}
                     badge={
@@ -1181,22 +1416,33 @@ function SourceCards({
                             {t("settings.watchPathsShort")}
                         </span>
                     </label>
+                    <WaitForCiRow
+                        applicationId={app.id}
+                        checked={draft.waitForCi}
+                        disabled={!canConfigure}
+                        onChange={(next) => form.patch({ waitForCi: next })}
+                    />
                 </SettingsCard>
             )}
 
-            <SettingsCard
-                title={t("settings.keepReleases")}
-                description={t("settings.keepReleasesShort")}
-                learnMore={t("settings.keepReleasesHint")}
-                actions={
-                    <Switch
-                        checked={draft.keepReleases}
-                        onChange={(next) => form.patch({ keepReleases: next })}
-                        aria-label={t("settings.keepReleases")}
-                    />
-                }
-                footer={bar("releases", RELEASE_KEYS, () => saveDeploys("releases", RELEASE_KEYS))}
-            />
+            {part === "releases" && (
+                <SettingsCard
+                    entry="keepReleases"
+                    title={t("settings.keepReleases")}
+                    description={t("settings.keepReleasesShort")}
+                    learnMore={t("settings.keepReleasesHint")}
+                    actions={
+                        <Switch
+                            checked={draft.keepReleases}
+                            onChange={(next) => form.patch({ keepReleases: next })}
+                            aria-label={t("settings.keepReleases")}
+                        />
+                    }
+                    footer={bar("releases", RELEASE_KEYS, () =>
+                        saveDeploys("releases", RELEASE_KEYS)
+                    )}
+                />
+            )}
         </>
     );
 }
@@ -1207,7 +1453,9 @@ function SourceCards({
  */
 function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () => void }) {
     const t = useTranslations("deployService");
+    const [confirmTunnel, tunnelDialog] = useConfirm();
     const can = useProjectCan();
+    const isOwner = useProjectIsOwner();
     // Each tunnel's live hostname, by kind. A domain row for the same name - one
     // added by hand before such names were refused - stays listed so it can still
     // be removed, marked as the tunnel's name; the tunnel's row has the true state.
@@ -1234,6 +1482,9 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
     const exposureTouched = useRef(false);
     const [cfConnected, setCfConnected] = useState(false);
     const [duckSub, setDuckSub] = useState<string | null>(null);
+    // The LAN wildcard this box answers: `plr.local`, or `plr-2.local` when another
+    // Polaris on the network had the first name.
+    const [localAppDomain, setLocalAppDomain] = useState("plr.local");
     const [zones, setZones] = useState<DeployZone[]>([]);
     // Where "Add a domain" goes: the account's own domains, or the organization's
     // when that is the shelf this project is on.
@@ -1272,17 +1523,20 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
     // and whether Polaris managed that itself is the one thing the operator has to know.
     const [dnsNote, setDnsNote] = useState<ReturnType<typeof dnsAdvice>>(null);
     const [pending, startTransition] = useTransition();
-    const [rowPending, startRowTransition] = useTransition();
     const [added, markAdded] = useSavedFlash();
 
     useEffect(() => {
-        void deployActions
-            .cloudflareAccountStatusAction()
+        void polls
+            .cloudflareAccountStatus()
             .then((status) => setCfConnected(status.connected))
             .catch(() => undefined);
         void deployActions
             .duckdnsSubdomainAction()
             .then((result) => setDuckSub(result.subdomain))
+            .catch(() => undefined);
+        void deployActions
+            .localAppDomainAction()
+            .then((result) => setLocalAppDomain(result.appDomain))
             .catch(() => undefined);
         // The zones belong to the Polaris host: their wildcard points here, so an app
         // on a remote server would be offered a hostname that resolves to the wrong
@@ -1370,7 +1624,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
     const needsHostname = exposure === "le" || exposure === "proxy" || exposure === "cf-named";
     const labelSuffix =
         exposure === "local"
-            ? ".plr.local"
+            ? `.${localAppDomain}`
             : exposure === "duckdns" && duckSub
               ? `.${duckSub}.duckdns.org`
               : "";
@@ -1432,7 +1686,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
             } else if (exposure === "local") {
                 result = await deployActions.addDomainAction({
                     applicationId: app.id,
-                    hostname: `${labelValue}.plr.local`,
+                    hostname: `${labelValue}.${localAppDomain}`,
                     targetPort: targetPort(),
                     cert: "internal"
                 });
@@ -1462,6 +1716,28 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                     cert: "none"
                 });
             } else if (exposure === "cf-named") {
+                // A pasted token may run a tunnel another machine already serves;
+                // Cloudflare would then split visitors between the two.
+                const elsewhere = cfConnected
+                    ? null
+                    : await deployActions.namedTunnelElsewhereAction({
+                          applicationId: app.id,
+                          token: connectorToken
+                      });
+                if (
+                    elsewhere &&
+                    !(await confirmTunnel({
+                        title: t("tunnels.elsewhereTitle"),
+                        description: t("tunnels.elsewhereBody", {
+                            count: elsewhere.connectors,
+                            origins:
+                                elsewhere.origins.join(", ") || t("tunnels.elsewhereUnknownOrigin")
+                        }),
+                        confirmLabel: t("tunnels.elsewhereConfirm"),
+                        danger: true
+                    }))
+                )
+                    return;
                 result = cfConnected
                     ? await deployActions.provisionNamedTunnelAction({
                           applicationId: app.id,
@@ -1555,7 +1831,9 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
 
     return (
         <>
+            {tunnelDialog}
             <SettingsCard
+                entry="publicDomains"
                 title={t("publicNet.title")}
                 description={t("publicNet.intro")}
                 actions={
@@ -1579,6 +1857,11 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                         <Button size="sm" variant="outline" onClick={() => choose("tcp")}>
                             <Network aria-hidden /> {t("publicNet.tcp")}
                         </Button>
+                        <RestoreHistoryButton
+                            target={{ kind: "routes", applicationId: app.id }}
+                            canRestore
+                            onRestored={onChanged}
+                        />
                     </>
                 }
             >
@@ -1590,7 +1873,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                     {own.map((rendered) => {
                         const domain = { ...rendered, ...(health.get(rendered.id) ?? {}) };
                         const local =
-                            domain.kind === "lan" || domain.hostname.endsWith(".plr.local");
+                            domain.kind === "lan" || /\.plr(?:-\d+)?\.local$/.test(domain.hostname);
                         const tunneled = live.has(domain.hostname.toLowerCase());
                         return (
                             <Fragment key={domain.id}>
@@ -1632,7 +1915,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                                             {domain.hostname}
                                         </span>
                                     )}
-                                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                                    <div className="ms-auto flex shrink-0 items-center gap-1.5">
                                         <CopyButton
                                             value={domain.hostname}
                                             className={cn("shrink-0 rounded p-1", revealOnHover)}
@@ -1678,12 +1961,37 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                                                 onChanged={onChanged}
                                             />
                                         )}
+                                        {isOwner && (
+                                            <Link
+                                                href={machineHref("domain", domain.id)}
+                                                aria-label={t("publicNet.placesOn", {
+                                                    hostname: domain.hostname
+                                                })}
+                                                title={t("publicNet.places")}
+                                                className={cn(
+                                                    "shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                                                    revealOnHover
+                                                )}
+                                            >
+                                                <House className="size-3.5" />
+                                            </Link>
+                                        )}
                                         <DomainCertificateButton
                                             domainId={domain.id}
                                             hostname={domain.hostname}
                                             supplied={domain.hasCertificate === true}
                                             onChanged={onChanged}
                                         />
+                                        {domain.targetPort !== undefined && (
+                                            <DomainPrivateButton
+                                                domainId={domain.id}
+                                                applicationId={app.id}
+                                                hostname={domain.hostname}
+                                                access={domain.privateAccess ?? null}
+                                                canManage={can("domains.manage")}
+                                                onChanged={onChanged}
+                                            />
+                                        )}
                                         {domain.cdn !== undefined && !local && (
                                             <DomainCdnButton
                                                 domainId={domain.id}
@@ -1692,20 +2000,20 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                                                 onChanged={onChanged}
                                             />
                                         )}
-                                        <Switch
-                                            checked={domain.enabled}
-                                            disabled={rowPending}
-                                            onChange={(next) =>
-                                                startRowTransition(async () => {
-                                                    await deployActions.setDomainEnabledAction(
-                                                        domain.id,
-                                                        next
-                                                    );
-                                                    onChanged();
-                                                })
-                                            }
-                                            aria-label={
-                                                domain.enabled
+                                        {domain.targetPort !== undefined && !local && (
+                                            <DomainCutoverButton
+                                                domainId={domain.id}
+                                                hostname={domain.hostname}
+                                                canManage={can("domains.manage")}
+                                                onChanged={onChanged}
+                                            />
+                                        )}
+                                        <DomainEnabledSwitch
+                                            domainId={domain.id}
+                                            enabled={domain.enabled}
+                                            onChanged={onChanged}
+                                            label={(on) =>
+                                                on
                                                     ? t("settings.disableDomainNamed", {
                                                           hostname: domain.hostname
                                                       })
@@ -1769,12 +2077,13 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
 
             <div ref={addForm} className="scroll-mt-16">
                 <SettingsCard
+                    entry="addDomain"
                     title={t("settings.addADomain")}
                     description={t("kit.addADomainShort")}
                     learnMore={t("settings.addADomainIntro")}
                     footer={
                         <>
-                            <p className="mr-auto min-w-0 text-xs" role="status" aria-live="polite">
+                            <p className="me-auto min-w-0 text-xs" role="status" aria-live="polite">
                                 {error ? (
                                     <span className="text-danger-ink">{error}</span>
                                 ) : added ? (
@@ -1790,7 +2099,6 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                                     if (!submitBlocked) submitExposure();
                                 }}
                                 aria-disabled={submitBlocked}
-                                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                             >
                                 {pending && <Loader2 className="animate-spin" aria-hidden />}
                                 {submitLabel}
@@ -1935,7 +2243,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                             : exposure === "subdomain"
                               ? t("exposureHint.subdomain")
                               : exposure === "local"
-                                ? t("exposureHint.local", { example: "<name>.plr.local" })
+                                ? t("exposureHint.local", { example: `<name>.${localAppDomain}` })
                                 : exposure === "le"
                                   ? t("exposureHint.custom", { hostname: hostnameHint })
                                   : exposure === "duckdns"
@@ -2143,6 +2451,7 @@ function MoveOutSection({ app }: { app: ProjectApp }) {
 
     return (
         <SettingsCard
+            entry="moveOut"
             title={t("moveOut.heading")}
             description={t("kit.moveOutShort")}
             learnMore={t("moveOut.body")}
@@ -2199,6 +2508,7 @@ function DangerSection({
 
     return (
         <SettingsCard
+            entry="deleteService"
             danger
             title={t("danger.deleteService")}
             description={staged ? t("danger.queued") : t("danger.hint")}
@@ -2237,24 +2547,13 @@ function DangerSection({
  *  current deployment down on the old server; the service redeploys on the new. */
 function ServerSection({ app, onChanged }: { app: ProjectApp; onChanged: () => void }) {
     const t = useTranslations("deployService");
-    const [servers, setServers] = useState<{ id: string; name: string }[]>([]);
     const [serverId, setServerId] = useState(app.serverId);
+    const [serverName, setServerName] = useState(app.serverName);
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
 
-    useEffect(() => {
-        void deployActions
-            .listDeployServersAction(app.environmentId)
-            .then((list) => setServers(list))
-            .catch(() => undefined);
-    }, [app.environmentId]);
-
     const changed = serverId !== app.serverId;
-    const target = options().find((server) => server.id === serverId)?.name ?? t("server.fallback");
-
-    function options() {
-        return servers.length > 0 ? servers : [{ id: app.serverId, name: app.serverName }];
-    }
+    const target = serverName || t("server.fallback");
 
     function move() {
         if (!changed) return;
@@ -2268,6 +2567,7 @@ function ServerSection({ app, onChanged }: { app: ProjectApp; onChanged: () => v
 
     return (
         <SettingsCard
+            entry="server"
             title={t("server.label")}
             description={t("kit.serverShort")}
             learnMore={t("server.hint")}
@@ -2283,10 +2583,15 @@ function ServerSection({ app, onChanged }: { app: ProjectApp; onChanged: () => v
                 />
             }
         >
-            <Select
+            <ServerPicker
                 value={serverId}
-                onValueChange={setServerId}
-                options={options().map((server) => ({ value: server.id, label: server.name }))}
+                selectedLabel={serverName}
+                onValueChange={(id, server) => {
+                    setServerId(id);
+                    setServerName(server?.name ?? "");
+                }}
+                environmentId={app.environmentId}
+                includeLocal
                 aria-label={t("server.label")}
             />
         </SettingsCard>

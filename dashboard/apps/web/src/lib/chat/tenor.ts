@@ -6,7 +6,7 @@
  * one view-source away from being somebody else's quota.
  *
  * Two services, and the picker never knows which answered. Tenor and Giphy have
- * the same shape of catalogue and differ only in whose account the quota comes
+ * the same shape of catalog and differ only in whose account the quota comes
  * out of, so this asks whichever is connected rather than making an operator
  * choose twice - once by pasting a key and again by picking a name from a list.
  * When both are connected, Giphy answers, because it is the one somebody
@@ -231,7 +231,7 @@ function fromGiphy(raw: IGif): TenorResult[] {
  * live here instead.
  *
  * This once accepted only Tenor's own hosts, which was the wrong shape of
- * defence - it protected the network by refusing every other site, so a picture
+ * defense - it protected the network by refusing every other site, so a picture
  * kept from a link could not be sent again and an instance with no Tenor key
  * could not send one at all. The network is protected by `safe-fetch`, which
  * refuses private addresses at every redirect hop; the caps below are what keep

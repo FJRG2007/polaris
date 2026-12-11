@@ -7,7 +7,7 @@
  * edited in two boxes, each with its own little preview, is two decisions about
  * a picture nobody has seen: the only question worth answering is whether the
  * two look right together - whether the face sits over a part of the band that
- * is not already busy, whether the colours fight. So the card shows exactly what
+ * is not already busy, whether the colors fight. So the card shows exactly what
  * everybody else will see.
  *
  * And the controls sit on the pictures rather than under them. A row of buttons
@@ -37,7 +37,8 @@
 
 import { BLANK_AVATAR_ETAG } from "@/lib/avatar-blank";
 import { Avatar, OrgAvatar } from "@/components/avatar";
-import { useRef, useState, type ReactNode } from "react";
+import { ChooseFilesDialog } from "@/components/file-picker/choose-files-dialog";
+import { useState, type ReactNode } from "react";
 import { ProfileBanner } from "@/components/profile-banner";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -69,7 +70,8 @@ import {
     Dialog,
     DialogContent,
     DialogTitle,
-    cn
+    cn,
+    settingType
 } from "@polaris/ui";
 
 /**
@@ -113,7 +115,7 @@ interface Picture {
  */
 export function usePicture(endpoint: string, pictureUrl: string, shape: CropShape): Picture {
     const t = useTranslations("account");
-    const input = useRef<HTMLInputElement>(null);
+    const [picking, setPicking] = useState(false);
     const [chosen, setChosen] = useState<Blob | null>(null);
     const [sending, setSending] = useState(false);
     const [opening, setOpening] = useState(false);
@@ -198,38 +200,36 @@ export function usePicture(endpoint: string, pictureUrl: string, shape: CropShap
         busy: sending || opening,
         sending,
         error,
-        choose: () => input.current?.click(),
+        choose: () => setPicking(true),
         reframe: () => void reframe(),
         remove: () => void run(() => fetch(endpoint, { method: "DELETE" })),
         // Both are rendered wherever the handle is. The dialog puts itself on
         // top of the page from there, so where that is does not matter.
         field: (
             <>
-                <input
-                    ref={input}
-                    type="file"
-                    accept={CROP_ACCEPTED}
-                    className="hidden"
-                    onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        // Cleared first, so picking the same file twice after a
-                        // failure still counts as a change.
-                        event.target.value = "";
-                        if (!file) return;
-                        // A moving picture does not go through the cropper.
-                        // Framing happens on a canvas, and a canvas holds one
-                        // frame: an animated banner put through it would arrive
-                        // as its first frame, still, with nothing on screen
-                        // saying why. So it is sent as it is - the band is
-                        // already the shape of a banner, and the face is already
-                        // cut to a circle by the page rather than by the bytes.
-                        if (animated(file.type)) {
-                            void upload(file);
-                            return;
-                        }
-                        setChosen(file);
-                    }}
-                />
+                {picking ? (
+                    <ChooseFilesDialog
+                        accept={CROP_ACCEPTED}
+                        onClose={() => setPicking(false)}
+                        onFailed={setError}
+                        onFiles={(files) => {
+                            const file = files[0];
+                            if (!file) return;
+                            // A moving picture does not go through the cropper.
+                            // Framing happens on a canvas, and a canvas holds one
+                            // frame: an animated banner put through it would arrive
+                            // as its first frame, still, with nothing on screen
+                            // saying why. So it is sent as it is - the band is
+                            // already the shape of a banner, and the face is already
+                            // cut to a circle by the page rather than by the bytes.
+                            if (animated(file.type)) {
+                                void upload(file);
+                                return;
+                            }
+                            setChosen(file);
+                        }}
+                    />
+                ) : null}
                 {chosen ? (
                     <ImageCropDialog
                         file={chosen}
@@ -340,7 +340,7 @@ function actionsFor(
  *
  * Which is why the handle is two things rather than one. The sheet that dims the
  * picture belongs to hovering it - it is the thing that says the whole picture
- * is pressable, and it costs the picture its colours while it is up. The chip in
+ * is pressable, and it costs the picture its colors while it is up. The chip in
  * the middle is the handle itself, and wherever the sheet would be a permanent
  * tax the chip is simply always there: a phone, and an empty profile, get the
  * button they can press without anything being dimmed for the rest of its life.
@@ -455,16 +455,16 @@ export function PictureEditor({
                                 type="button"
                                 onClick={() => run(action)}
                                 className={cn(
-                                    "flex items-center gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted",
+                                    "flex items-center gap-3 rounded-md px-2 py-2 text-start transition-colors hover:bg-muted",
                                     action.danger && "text-danger hover:bg-danger-soft"
                                 )}
                             >
                                 <action.Icon className="size-4 shrink-0" />
                                 <span className="flex min-w-0 flex-col">
-                                    <span className="text-sm font-medium">{action.label}</span>
+                                    <span className={cn(settingType.body, "font-medium")}>{action.label}</span>
                                     <span
                                         className={cn(
-                                            "text-xs",
+                                            settingType.small,
                                             action.danger
                                                 ? "text-danger/80"
                                                 : "text-muted-foreground"
@@ -511,7 +511,7 @@ export function ProfilePicturesCard({
             <CardBody className="flex flex-col gap-4">
                 <div>
                     <h2 className="text-sm font-medium">{t("pictures.cardTitle")}</h2>
-                    <p className="text-xs text-muted-foreground">{t("pictures.personHint")}</p>
+                    <p className={settingType.hint}>{t("pictures.personHint")}</p>
                 </div>
 
                 <div className="overflow-hidden rounded-lg border border-border">
@@ -550,13 +550,13 @@ export function ProfilePicturesCard({
                                 radius="full"
                             />
                         </div>
-                        <p className="truncate text-sm font-medium" title={name}>
+                        <p className={cn(settingType.body, "truncate font-medium")} title={name}>
                             {name}
                         </p>
                     </div>
                 </div>
 
-                {error && <p className="text-sm text-danger">{error}</p>}
+                {error && <p className={settingType.error}>{error}</p>}
             </CardBody>
         </Card>
     );
@@ -598,7 +598,7 @@ export function OrgPicturesCard({
             <CardBody className="flex flex-col gap-4">
                 <div>
                     <h2 className="text-sm font-medium">{t("pictures.cardTitle")}</h2>
-                    <p className="text-xs text-muted-foreground">{t("pictures.orgHint")}</p>
+                    <p className={settingType.hint}>{t("pictures.orgHint")}</p>
                 </div>
 
                 <div className="overflow-hidden rounded-lg border border-border">
@@ -635,13 +635,13 @@ export function OrgPicturesCard({
                                 radius="md"
                             />
                         </div>
-                        <p className="truncate text-sm font-medium" title={name}>
+                        <p className={cn(settingType.body, "truncate font-medium")} title={name}>
                             {name}
                         </p>
                     </div>
                 </div>
 
-                {error && <p className="text-sm text-danger">{error}</p>}
+                {error && <p className={settingType.error}>{error}</p>}
             </CardBody>
         </Card>
     );

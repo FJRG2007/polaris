@@ -411,7 +411,7 @@ export function polarisDefaultWafPresets(): WafPresetId[] {
 /**
  * The packs a newly created service starts with, given what it is built from
  * (`stack` is a free-form hint - a builder name, an image reference, a framework).
- * This is where the stack-specific judgement lives: a request for /wp-login.php is
+ * This is where the stack-specific judgment lives: a request for /wp-login.php is
  * ambiguous in general and unambiguous against a Next.js service, so the pack that
  * blocks it is switched on exactly where that is known to be true.
  */

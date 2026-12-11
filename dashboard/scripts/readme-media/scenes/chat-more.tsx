@@ -6,20 +6,22 @@
 
 import { Chrome } from "../runtime/chrome";
 import { defineScene } from "../runtime/scene";
-import { ChatScreen, chatActions } from "./chat";
+import { ChatScreen, chatActions, chatApi } from "./chat";
 import { label, pressMatching, scrollTo } from "../runtime/interact";
 import { ChannelSettings } from "@/app/(app)/chat/channel-settings";
-import { ChatRulesView } from "@/app/(app)/admin/chat/chat-rules-view";
+import { ChatRulesView } from "@/app/(app)/admin/apps/[appId]/settings/_chat/chat-rules-view";
 import { PrivacyView } from "@/app/(app)/account/privacy/privacy-view";
 import { CHAT_RULE_SCOPES, DEFAULT_CHAT_RULES, DEFAULT_PRIVACY } from "@polaris/core";
 import { PageHeader } from "@polaris/ui";
-import { ANA_DM_ID, CHANNEL_ID, DESIGN_ID, GENERAL_ID, generalScheduled } from "../fixtures/chat";
+import { ANA_DM_ID, CHANNEL_ID, DESIGN_ID, GENERAL_ID, GROUP_ID, generalScheduled } from "../fixtures/chat";
 
 export const chatThread = defineScene({
     id: "chat-thread",
+    app: "chat",
     path: `/chat/c/${CHANNEL_ID}`,
     params: { channelId: CHANNEL_ID },
     actions: (ctx) => chatActions(ctx, CHANNEL_ID),
+    api: chatApi,
     render: () => <ChatScreen channelId={CHANNEL_ID} />,
     // The replies under Lena's screens, opened beside the channel.
     prepare: () => pressMatching(/^3\s/)
@@ -27,36 +29,54 @@ export const chatThread = defineScene({
 
 export const chatMedia = defineScene({
     id: "chat-media",
+    app: "chat",
     path: `/chat/c/${DESIGN_ID}`,
     params: { channelId: DESIGN_ID },
     actions: (ctx) => chatActions(ctx, DESIGN_ID),
+    api: chatApi,
     render: () => <ChatScreen channelId={DESIGN_ID} />
 });
 
 export const chatPoll = defineScene({
     id: "chat-poll",
+    app: "chat",
     path: `/chat/c/${GENERAL_ID}`,
     params: { channelId: GENERAL_ID },
     actions: (ctx) => ({
         ...chatActions(ctx, GENERAL_ID),
         listScheduledAction: () => ({ scheduled: generalScheduled(ctx) })
     }),
+    api: chatApi,
     render: () => <ChatScreen channelId={GENERAL_ID} />
 });
 
 export const chatDirect = defineScene({
     id: "chat-direct",
+    app: "chat",
     path: `/chat/c/${ANA_DM_ID}`,
     params: { channelId: ANA_DM_ID },
     actions: (ctx) => chatActions(ctx, ANA_DM_ID),
+    api: chatApi,
     render: () => <ChatScreen channelId={ANA_DM_ID} />
+});
+
+export const chatGroup = defineScene({
+    id: "chat-group",
+    app: "chat",
+    path: `/chat/c/${GROUP_ID}`,
+    params: { channelId: GROUP_ID },
+    actions: (ctx) => chatActions(ctx, GROUP_ID),
+    api: chatApi,
+    render: () => <ChatScreen channelId={GROUP_ID} />
 });
 
 export const chatChannelSettings = defineScene({
     id: "chat-channel-settings",
+    app: "chat",
     path: `/chat/c/${CHANNEL_ID}/settings`,
     params: { channelId: CHANNEL_ID },
     actions: (ctx) => chatActions(ctx, CHANNEL_ID),
+    api: chatApi,
     render: () => (
         <ChatScreen channelId={CHANNEL_ID}>
             <ChannelSettings channelId={CHANNEL_ID} />
@@ -66,7 +86,8 @@ export const chatChannelSettings = defineScene({
 
 export const chatRules = defineScene({
     id: "chat-rules",
-    path: "/admin/chat",
+    app: "chat",
+    path: "/admin/apps/chat/settings",
     render: (ctx) => (
         <Chrome>
             <div className="mx-auto flex w-full max-w-2xl flex-col">
@@ -91,6 +112,7 @@ export const chatRules = defineScene({
 
 export const chatPrivacy = defineScene({
     id: "chat-privacy",
+    app: "chat",
     path: "/account/privacy",
     render: (ctx) => (
         <Chrome>

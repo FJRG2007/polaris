@@ -13,6 +13,10 @@
 import { KeyForm } from "../key-form";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
+import { installedScopes } from "@/lib/permission-presence";
+import { isDeviceSessionKind } from "@/lib/device-sessions/kinds";
+import { polarKeyAccess } from "@/lib/polar/gateway/account-view";
+import { profileIdOfKey } from "@/lib/polar/gateway/profiles";
 import { listAccessGroups, listApiKeys, scopesAvailableTo } from "@polaris/auth";
 
 export const dynamic = "force-dynamic";
@@ -20,14 +24,25 @@ export const dynamic = "force-dynamic";
 export default async function EditApiKeyPage({ params }: { params: Promise<{ keyId: string }> }) {
     const { keyId } = await params;
     const user = await requireUser();
-    const [keys, groups, scopes] = await Promise.all([
+    const [keys, groups, scopes, polar, polarProfileId] = await Promise.all([
         listApiKeys(user.id),
         listAccessGroups(user.id),
-        scopesAvailableTo(user.id, user.isAdmin)
+        scopesAvailableTo(user.id, user.isAdmin).then(installedScopes),
+        polarKeyAccess(user.id),
+        profileIdOfKey(user.id, keyId)
     ]);
 
-    const editing = keys.find((key) => key.id === keyId);
+    // A device's sign-in is a session, not a key to edit: Sessions is where it lives.
+    const editing = keys.find((key) => key.id === keyId && !isDeviceSessionKind(key.kind));
     if (!editing) notFound();
 
-    return <KeyForm groups={groups} availableScopes={scopes} editing={editing} />;
+    return (
+        <KeyForm
+            groups={groups}
+            availableScopes={scopes}
+            editing={editing}
+            polarProfiles={polar?.view.profiles ?? null}
+            polarProfileId={polarProfileId}
+        />
+    );
 }

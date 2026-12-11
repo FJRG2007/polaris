@@ -34,6 +34,7 @@ import { isGameServerApp } from "./games-service";
 import {
     crashLoopOf,
     isCrashLooping,
+    isWorldGenSettingsCrash,
     loaderCrashOf,
     loaderInstallFailure,
     outlivedTheLoop,
@@ -242,6 +243,22 @@ export async function sweepCrashLoops(
             }
         }
 
+        // A Nether or End that Paper 26 imported without its generation settings
+        // stops every boot and nothing in the game will write them, but the
+        // overworld's copy is on the same disk. Put in place while the server is
+        // already stopped, then started again: there is nothing left for the
+        // operator to decide. One that could not be repaired is stopped again and
+        // reported like any other loop.
+        if (isWorldGenSettingsCrash(loop.cause)) {
+            const { repairLevelDimensions } = await import("./minecraft/world-service");
+            if (await repairLevelDimensions(ownerId, install.id).catch(() => false)) {
+                await forget(install.id, CRASH_LOOP_KEY);
+                await setApplicationRunning(applicationId, ownerId, true).catch(() => undefined);
+                continue;
+            }
+            await setApplicationRunning(applicationId, ownerId, false).catch(() => undefined);
+        }
+
         const locale = await ownerLocale(ownerId);
         const t = gameCatalogs.translator(locale, "games");
         await createNotification({
@@ -251,10 +268,23 @@ export async function sweepCrashLoops(
             body: loop.cause
                 ? `${loop.cause}${loop.advice ? ` ${gameMessageIn(locale, loop.advice)}` : ""}`
                 : t("notify.crashLoopBody", { count: loop.restarts }),
-            href: `/apps/installed/${install.id}`,
+            href: `/game-servers/${install.id}`,
             level: "warning",
             actionRequired: true
         });
+        // And to the automations listening for it. Stopping ends the loop, so this
+        // is said once per loop like the notification.
+        await Promise.resolve()
+            .then(() =>
+                host.automations.announceGameServerEvent(
+                    ownerId,
+                    install.id,
+                    "game-server.crashed",
+                    { restarts: loop.restarts, cause: loop.cause?.slice(0, 300) ?? null },
+                    `crash:${Math.floor(now.getTime() / 60_000)}`
+                )
+            )
+            .catch(() => undefined);
     }
     return { checked, stopped, resumed };
 }

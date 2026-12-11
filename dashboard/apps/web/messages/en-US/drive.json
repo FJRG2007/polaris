@@ -25,16 +25,20 @@
         "archives": "Compressed"
     },
     "filesView": {
+        "uploadHere": "Upload to this folder",
+        "pastedImage": "Pasted image",
         "sort": {
             "labels": {
                 "name": "Name",
                 "created": "Created on",
                 "modified": "Last Modified",
-                "size": "Size"
+                "size": "Size",
+                "location": "Original location",
+                "deleted": "Deleted on"
             },
-            "sortedReverse": "Sorted by {column, select, name {name} created {created on} modified {last modified} other {size}}, {dir, select, asc {ascending} other {descending}}. Reverse it.",
-            "sortBy": "Sort by {column, select, name {name} created {created on} modified {last modified} other {size}}",
-            "sorted": "Sorted by {column, select, name {name} created {created on} modified {last modified} other {size}}, {dir, select, asc {ascending} other {descending}}",
+            "sortedReverse": "Sorted by {column, select, name {name} created {created on} modified {last modified} location {original location} deleted {deleted on} other {size}}, {dir, select, asc {ascending} other {descending}}. Reverse it.",
+            "sortBy": "Sort by {column, select, name {name} created {created on} modified {last modified} location {original location} deleted {deleted on} other {size}}",
+            "sorted": "Sorted by {column, select, name {name} created {created on} modified {last modified} location {original location} deleted {deleted on} other {size}}, {dir, select, asc {ascending} other {descending}}",
             "title": "Sort",
             "ascending": "A-Z",
             "descending": "Z-A"
@@ -165,10 +169,6 @@
             "searchingRecursive": "Searching this folder and all subfolders...",
             "results": "{count, plural, one {# result} other {# results}} across subfolders{truncated, select, yes { (first matches only - narrow your search)} other {}}"
         },
-        "view": {
-            "list": "List view",
-            "grid": "Grid view"
-        },
         "filters": {
             "button": "Filters",
             "showAll": "Show all items",
@@ -266,7 +266,23 @@
             "placeholder": "e.g. Documents/Archive",
             "submit": "Move"
         },
-        "retry": "Try again"
+        "retry": "Try again",
+        "listingError": {
+            "up": "Up one folder",
+            "back": "Go back",
+            "details": "Technical details",
+            "openServer": "Open server",
+            "noRoot": "This server was added without root access, so Drive reads it as its sign-in account. Add it again from its server page with root access to open every folder.",
+            "notConfirmed": "This storage was not opened: a different device answers at its address.",
+            "notConfirmedAdmin": "{device} answers at {address}, and it is not the device Polaris knows, so the password was not sent. If it is yours with a new name or after a reset, confirm it.",
+            "notVerifiedAdmin": "{device} answers at {address}, but Polaris could not check that it is the device it knows, so the password was not sent. If it is yours, confirm it.",
+            "notConfirmedAsk": "An administrator has to check it. Ask {names}.",
+            "notConfirmedAskAnyone": "An administrator of this Polaris has to check it.",
+            "notConfirmedDevice": "the device",
+            "notConfirmedStill": "Confirmed, but it still does not sign in. Check it in storage settings.",
+            "thisIsMine": "This is my {device}",
+            "storageSettings": "Storage settings"
+        }
     },
     "page": {
         "title": "Drive",
@@ -326,6 +342,8 @@
         "checkSources": "Check the sources that are not answering",
         "noConnections": "No connections yet.",
         "notAnswering": "Not answering: {reason}",
+        "shareSharingOff": "File sharing is off on the NAS or it is restarting. Turn SMB back on in its settings, or wait a minute.",
+        "shareHostDown": "Nothing answers at this address. The NAS is off, unplugged or on another network.",
         "updateCredentialsFor": "Update credentials for {name}",
         "updateCredentials": "Update credentials",
         "editNamed": "Edit {name}",
@@ -355,15 +373,17 @@
         "trash": {
             "titleOne": "Move item to Trash",
             "titleMany": "Move {count} items to Trash",
-            "bodyOne": "{name} will be moved to the recycle bin. You can restore it from Trash.",
-            "bodyMany": "The selected items will be moved to the recycle bin. You can restore them from Trash.",
-            "confirm": "Move to Trash"
+            "bodyOne": "{name} will be moved to the trash. You can restore it from Trash.",
+            "bodyMany": "The selected items will be moved to the trash. You can restore them from Trash.",
+            "confirm": "Move to Trash",
+            "dontAskAgain": "Don't ask again",
+            "dontAskAgainHint": "Turn it back on in Drive > Settings."
         },
         "empty": {
             "titlePermanent": "Empty folder permanently",
             "titleTrash": "Empty folder to Trash",
             "bodyPermanent": "Everything inside {name} will be permanently deleted. The folder itself is kept. This cannot be undone.",
-            "bodyTrash": "Everything inside {name} will be moved to the recycle bin. The folder itself is kept. You can restore items from Trash.",
+            "bodyTrash": "Everything inside {name} will be moved to the trash. The folder itself is kept. You can restore items from Trash.",
             "confirmPermanent": "Empty permanently",
             "confirmTrash": "Empty to Trash"
         },
@@ -386,7 +406,7 @@
             "bodyOne": "{name} will be deleted at the time you choose.",
             "bodyMany": "{count} items will be deleted at the time you choose.",
             "deleteOn": "Delete on",
-            "permanent": "Delete permanently (skip the recycle bin)",
+            "permanent": "Delete permanently (skip the trash)",
             "hint": "Runs the next time this connection is browsed after that moment, or exactly on time if the deletion cron is configured.",
             "scheduling": "Scheduling...",
             "submit": "Schedule"
@@ -513,7 +533,17 @@
         "testResult": "{device} - {pools} pools, {bays} disks",
         "back": "Back",
         "connecting": "Connecting...",
-        "create": "Create"
+        "create": "Create",
+        "picker": {
+            "search": "Search providers",
+            "none": "No provider matches that search.",
+            "groups": {
+                "nas": "NAS",
+                "cloud": "Cloud",
+                "protocols": "Protocols",
+                "server": "This server"
+            }
+        }
     },
     "removeConnection": {
         "title": "Delete connection",
@@ -599,6 +629,7 @@
         "consolePassword": "Enter the console password",
         "detectHost": "Enter an IP or hostname first",
         "detectFailed": "Detection failed",
+        "serverFolderAdmin": "Only an administrator who manages servers can connect a folder on the server itself.",
         "invalidConnection": "Invalid connection",
         "connectionName": "Enter a connection name",
         "invalidSettings": "Invalid connection settings",
@@ -662,7 +693,6 @@
         "fileGone": "That file no longer exists.",
         "templateName": "Name the template.",
         "templateInvalid": "That template config is invalid.",
-        "invalidCidr": "Invalid IP or range: {value}",
         "wrongPassword": "Incorrect password.",
         "invalidShare": "Invalid share",
         "cannotReveal": "This link cannot be revealed - it predates link recovery. Create a new share instead.",
@@ -687,6 +717,8 @@
         "linkUnrecoverable": "This drop point's link cannot be recovered. Open a new one.",
         "dropPointNotYours": "This drop point is not yours.",
         "notOpenYet": "This drop point is not open yet.",
+        "outsideHours": "This drop point only accepts text at set times. Try again during them.",
+        "dropPointLocationDenied": "This drop point is not available from your location.",
         "closed": "This drop point is closed.",
         "networkDenied": "This drop point is not available from your network.",
         "signInToSend": "Sign in to send this.",
@@ -703,7 +735,9 @@
         "who": "Who",
         "anonymous": "Anonymous",
         "openProfile": "Open {name}'s profile",
-        "signedIn": "{count, plural, one {# signed-in viewer} other {# signed-in viewers}}"
+        "signedIn": "{count, plural, one {# signed-in viewer} other {# signed-in viewers}}",
+        "private": "Private",
+        "privateHint": "Signed-in visitors are shown by their profile, never their address."
     },
     "sharedLinks": {
         "status": {
@@ -724,6 +758,8 @@
         "revokeBody": "It will stop working immediately.",
         "revoke": "Revoke",
         "revealFailed": "Could not reveal the link",
+        "saveFailed": "Could not save the link",
+        "saveFailedBody": "Check your connection and try again.",
         "empty": "You have not shared anything yet. Use the share action on a file or folder in Drive.",
         "root": "(root)",
         "downloadsOf": "{count}/{max} downloads",
@@ -735,14 +771,7 @@
         "logs": "Logs",
         "edit": "Edit",
         "editTitle": "Edit link",
-        "password": "Password",
-        "keepPassword": "Leave blank to keep",
-        "removePassword": "Remove password",
         "maxDownloads": "Max downloads",
-        "unlimited": "Unlimited",
-        "expiresField": "Expires",
-        "cidrs": "Restrict to IPs / ranges",
-        "cidrsPlaceholder": "e.g. 203.0.113.4, 10.0.0.0/24",
         "allowDownload": "Allow downloading",
         "allowPreview": "Allow previewing",
         "allowUpload": "Allow uploads into the folder (drop box)",
@@ -750,7 +779,6 @@
         "allowOverwrite": "Let an upload replace a file of the same name",
         "allowRename": "Allow renaming and moving items",
         "allowDelete": "Allow deleting items (permanent)",
-        "saving": "Saving...",
         "save": "Save changes",
         "logTitle": "Access log",
         "views": "{count} views",
@@ -761,7 +789,7 @@
         "when": "When",
         "action": "Action",
         "actionDenied": "{action} denied ({reason})",
-        "ip": "IP"
+        "ip": "Origin"
     },
     "pages": {
         "drive": {
@@ -814,9 +842,18 @@
             "description": "Links that collect things for you: files into your folders, text into your snippets.",
             "files": "Files",
             "text": "Text"
+        },
+        "settings": {
+            "title": "Settings",
+            "description": "How Drive behaves for you."
         }
     },
     "share": {
+        "existing": {
+            "title": "Your links to this item",
+            "none": "No links to this item yet.",
+            "failed": "Your links to this item could not be loaded."
+        },
         "createFailed": "Could not create the link.",
         "titleMany": "Share {count} items",
         "titleFolder": "Share folder",
@@ -856,7 +893,7 @@
         "loading": "Loading...",
         "nobodyHasOpenedThisLink": "Nobody has opened this link yet.",
         "when": "When",
-        "address": "Address",
+        "address": "Origin",
         "what": "What",
         "status": {
             "private": "Private",
@@ -893,7 +930,7 @@
         "language": "Language",
         "whoCanOpenIt": "Who can open it",
         "aPasswordAnExpiryAnd": "A password, an expiry and a view cap can be set once it exists.",
-        "sealItInThisBrowser": "Seal it in this browser",
+        "sealItInThisBrowser": "{surface, select, app {Seal it in this app} other {Seal it in this browser}}",
         "theKeyGoesInThe": "The key goes in the link and never reaches the server. Polaris cannot preview, search or recover it, and a lost link is a lost snippet.",
         "cancel": "Cancel",
         "saveChanges": "Save changes",
@@ -949,6 +986,30 @@
         "firmware": " - firmware {version}",
         "updated": "- updated {time}"
     },
+    "unasControl": {
+        "fans": "Fan profile",
+        "fanProfile": "Fan profile",
+        "fanQuiet": "Quiet",
+        "fanBalanced": "Balanced",
+        "fanCooling": "Cooling",
+        "fanUnknown": "The NAS did not report its fan profile.",
+        "fanSaved": "Fans set to {profile}.",
+        "fanFailed": "The NAS did not take the fan profile. Try again.",
+        "backups": "Backups",
+        "noBackups": "No backup tasks on this NAS.",
+        "backupsUnavailable": "The NAS did not list its backup tasks.",
+        "run": "Run {name} now",
+        "runStarted": "{name} started.",
+        "runFailed": "The backup did not start. Try again.",
+        "lastRun": "Last run {time}",
+        "neverRun": "Not run yet",
+        "nextRun": "Next {time}",
+        "manualOnly": "Manual only",
+        "failed": "Failed",
+        "overdue": "Overdue",
+        "running": "Running",
+        "managedByAdmins": "Only people who manage connections can change this."
+    },
     "trash": {
         "couldNotRestoreIt": "Could not restore it",
         "permanentlyDeleteThisItem": "Permanently delete this item?",
@@ -965,7 +1026,11 @@
         "restore": "Restore",
         "deleteForever": "Delete forever",
         "root": "(root)",
-        "deletedAt": "- deleted <time></time>"
+        "openOriginalFolder": "Open original folder",
+        "selectionHint": "Select items to restore or delete them for good.",
+        "restoreItem": "Restore {name}",
+        "permanentlyDeleteItems": "Permanently delete {count, plural, one {# item} other {# items}}?",
+        "somethingWentWrong": "Something went wrong. Try again."
     },
     "send": {
         "searchForAPerson": "Search for a person",
@@ -1136,5 +1201,182 @@
             "kind": "You can't replace it: one is a file and the other is a folder.",
             "merge": "Moving or copying a folder onto one with the same name keeps both."
         }
+    },
+    "settings": {
+        "confirmTrash": "Ask before moving to Trash",
+        "confirmTrashHint": "Show a confirmation before anything goes to the trash. Deleting permanently always asks.",
+        "saveFailed": "Could not save that. Try again.",
+        "trashKeep": "Empty the trash",
+        "trashKeepHint": "Items in the trash are deleted for good once they are this old.",
+        "trashKeepChoice": "{days, plural, =0 {Until I empty it} =1 {After a day} other {After # days}}",
+        "encryption": {
+            "title": "End-to-end encryption",
+            "hint": "Only your own devices can read your files and their names. Not Polaris, not an administrator, not anyone with the disk.",
+            "kitFirst": "Save your recovery kit first. If you lose your password and every device, the kit is the only way back to your files.",
+            "saveKit": "Save recovery kit",
+            "setUpHint": "Create your Drive key on this device to turn encryption on.",
+            "setUp": "Create Drive key",
+            "migrating": "Encrypting your files: {sealed} of {total} done.",
+            "reverting": "Turning encryption off. Your files are being restored as they were.",
+            "held": "Encryption is paused on this server. Files already encrypted still open.",
+            "errors": {
+                "noAccountKey": "Unlock your encrypted chats on this device first, then try again.",
+                "noRecoveryKit": "Save your recovery kit before turning encryption on.",
+                "purged": "Encryption can no longer be turned off: some unencrypted copies are already gone.",
+                "held": "Encryption is paused on this server. Try again later.",
+                "failed": "Could not save that. Try again."
+            },
+            "openFiles": "Open encrypted files"
+        }
+    },
+    "disposable": {
+        "title": "Quick send",
+        "description": "Share files by link or send them to people. They delete themselves when they expire or run out of downloads.",
+        "dropHint": "Drop files here",
+        "choose": "Choose files",
+        "limit": "Up to {size} and {count} files per transfer.",
+        "removeFile": "Remove {name}",
+        "removePerson": "Remove {name}",
+        "expiry": "Expires after",
+        "downloads": "Downloads per file",
+        "unlimited": "No limit",
+        "downloadCount": "{count, plural, one {# download} other {# downloads}}",
+        "downloadsLeft": "{count, plural, one {# download left} other {# downloads left}}",
+        "expiries": {
+            "1h": "1 hour",
+            "1d": "1 day",
+            "3d": "3 days",
+            "7d": "7 days",
+            "14d": "14 days"
+        },
+        "sendTo": "Send to people (optional)",
+        "sendToHint": "Search by name",
+        "notReceiving": "Not accepting files",
+        "note": "Note",
+        "notePlaceholder": "Add a note (optional)",
+        "preparing": "Preparing...",
+        "uploading": "Uploading {current} of {total}...",
+        "finishing": "Finishing...",
+        "create": "Create link",
+        "send": "Send",
+        "ready": "Your link is ready",
+        "link": "link",
+        "notified": "{count, plural, one {# person notified.} other {# people notified.}}",
+        "refused": "{count, plural, one {# could not receive it.} other {# could not receive it.}}",
+        "active": "Active transfers",
+        "empty": "Nothing shared right now.",
+        "manyFiles": "{first} and {count, plural, one {# more} other {# more}}",
+        "leftMinutes": "{count} min left",
+        "leftHours": "{count} h left",
+        "leftDays": "{count} d left",
+        "revoke": "Delete now",
+        "revokeTitle": "Delete this transfer?",
+        "revokeBody": "The link stops working and the files are deleted.",
+        "notify": {
+            "title": "{name} sent you files",
+            "body": "{count, plural, one {{first}} other {{first} and # more}}"
+        },
+        "public": {
+            "title": "{count, plural, one {# file shared with you} other {# files shared with you}}",
+            "expires": "Available until {date}",
+            "download": "Download",
+            "downloadNamed": "Download {name}",
+            "preparing": "Preparing...",
+            "hint": "These files delete themselves after the time or download limit.",
+            "goneTitle": "Files no longer available",
+            "slowDown": "Too many requests. Wait a minute and try again.",
+            "gone": {
+                "missing": "This link does not exist or was deleted.",
+                "expired": "This link has expired and its files were deleted.",
+                "exhausted": "These files reached their download limit and were deleted."
+            }
+        },
+        "errors": {
+            "tooMany": "You have too many active transfers. Delete one first.",
+            "notFound": "That transfer no longer exists.",
+            "tooManyFiles": "That is more files than one transfer can hold.",
+            "tooLarge": "Those files are over the size limit.",
+            "finished": "That transfer is already sent.",
+            "empty": "Add at least one file.",
+            "invalid": "Check the options and try again.",
+            "generic": "Something went wrong. Try again.",
+            "fileFailed": "{name} could not be uploaded: {reason}",
+            "revokeFailed": "Could not delete it. Try again."
+        }
+    },
+    "offline": {
+        "title": "Changes waiting for Polaris",
+        "rename": "Rename {from} to {to}",
+        "move": "Move {name} to {folder}",
+        "moveTop": "Move {name} to the top folder",
+        "trash": "Move {name} to the trash",
+        "mkdir": "New folder {name}",
+        "waiting": "Made when Polaris is back",
+        "notMade": "Not made",
+        "retry": "Try again",
+        "drop": "Drop"
+    },
+    "encrypted": {
+        "title": "Encrypted files",
+        "description": "Names and contents are encrypted on this device before they leave it.",
+        "newFolder": "New folder",
+        "upload": "Upload",
+        "sealing": "Encrypting and uploading {name}...",
+        "opening": "Downloading and decrypting {name}...",
+        "saving": "Saving...",
+        "trail": "Folder path",
+        "retry": "Try again",
+        "empty": "This folder is empty",
+        "emptyHint": "Upload files or create a folder. They are encrypted before they are sent.",
+        "unreadable": "Cannot be opened",
+        "download": "Download",
+        "rename": "Rename",
+        "delete": "Delete",
+        "actionsFor": "Actions for {name}",
+        "deleteFolderTitle": "Delete the folder {name}?",
+        "deleteFileTitle": "Delete {name}?",
+        "deleteHint": "It is deleted for good, along with everything inside it. This cannot be undone.",
+        "renameTitle": "Rename",
+        "newFolderTitle": "New folder",
+        "name": "Name",
+        "invalidName": "A name cannot contain / or \\, or be longer than 255 characters.",
+        "cancel": "Cancel",
+        "create": "Create",
+        "openSettings": "Open Drive settings",
+        "errors": {
+            "offline": "Polaris is not answering. Check your connection and try again.",
+            "tampered": "This item did not pass its integrity check, so it was not opened.",
+            "nameTaken": "Something named {name} is already in this folder.",
+            "failed": "That did not work. Try again.",
+            "locked": "This folder's key is not open on this device. Reload the page.",
+            "noParent": "That folder no longer exists.",
+            "held": "Encryption is paused on this server. New files cannot be added right now.",
+            "notOn": "Encryption is off for your account. Turn it on in Drive settings.",
+            "tooBig": "That file is larger than the storage accepts.",
+            "tooDeep": "Folders cannot be nested any deeper here.",
+            "listFailed": "This folder could not be loaded."
+        },
+        "refusals": {
+            "unavailable": {
+                "title": "Encrypted files are not available",
+                "hint": "This server does not offer end-to-end encryption for Drive yet."
+            },
+            "notOn": {
+                "title": "Encryption is off",
+                "hint": "Turn on end-to-end encryption in Drive settings to keep files here."
+            },
+            "noDriveKey": {
+                "title": "No Drive key yet",
+                "hint": "Create your Drive key in Drive settings first."
+            },
+            "locked": {
+                "title": "Locked on this device",
+                "hint": "Unlock your encrypted chats on this device to open your encrypted files.",
+                "action": "Open security settings"
+            }
+        },
+        "clashTitle": "{name} is already in this folder",
+        "clashHint": "Keep both? The new one is saved as {name}.",
+        "keepBoth": "Keep both"
     }
 }

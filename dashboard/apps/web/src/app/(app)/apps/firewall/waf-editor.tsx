@@ -27,20 +27,23 @@
  * on screen.
  */
 
+import { RestoreHistoryButton } from "@/components/restore-history";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import { RuleList } from "./rule-list";
-import { Section } from "./page-parts";
+import { Section } from "@/components/rules/page-parts";
 import { ruleDescription } from "./rule-language";
-import { ChipList } from "./chip-list";
+import { ChipList } from "@/components/rules/chip-list";
 import { Frame, Loader2, Mail, Search } from "lucide-react";
 import { ManagedRulePage } from "./managed-rule-page";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { WafInheritedView } from "@/lib/waf-service";
+import type { WafInheritedView, WafLoginBelowView } from "@/lib/waf-service";
 import { Input, Select, Skeleton, Switch } from "@polaris/ui";
 import { AddressRulesPage, LoginRulePage } from "./access-rules";
 import { emptyRule, RuleEditor, type RulePosition } from "./rule-editor";
 import { PredefinedRuleList, type PredefinedRuleRow } from "./predefined-list";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { DirectAccessNotice } from "./direct-access-notice";
+import { emptyFrameRule, FrameRuleEditor, FrameRuleList } from "./frame-rules";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { localizeManaged } from "./waf-words";
 import {
@@ -49,6 +52,7 @@ import {
     WAF_RULES_MAX,
     wafManagedRule,
     type WafCustomRule,
+    type WafFrameRule,
     type WafManagedRule,
     type WafScopeType
 } from "@polaris/core";
@@ -61,6 +65,7 @@ import {
     type WafRuleMatches,
     type WafScopeRule
 } from "./actions";
+import * as polls from "./firewall-polls";
 
 /** The scope as nothing has ever been written to it. The injection checks and
  *  obfuscation are on here for the same reason they are on in the schema: that is the
@@ -77,6 +82,7 @@ const BLANK: WafScopeRule = {
     emailObfuscation: true,
     frameProtection: true,
     frameAncestors: [],
+    frameRules: [],
     presets: [],
     rules: []
 };
@@ -86,6 +92,7 @@ const BLANK: WafScopeRule = {
 type View =
     | { readonly kind: "list" }
     | { readonly kind: "custom"; readonly index: number | null; readonly rule: WafCustomRule }
+    | { readonly kind: "frame"; readonly index: number | null; readonly rule: WafFrameRule }
     | { readonly kind: "managed"; readonly id: string }
     | { readonly kind: "addresses" }
     | { readonly kind: "login" };
@@ -126,6 +133,17 @@ const RULE_FIELDS: readonly SearchField<{ name: string; description: string }>[]
 /** Said once, because the row and the rule's own page both say it. */
 const armedAbove = (t: Words) => ({ label: t("scope.armedAbove"), why: t("scope.armedAboveWhy") });
 const offAbove = (t: Words) => ({ label: t("scope.offAbove"), why: t("scope.offAboveWhy") });
+
+const NO_LOGIN_BELOW: WafLoginBelowView = { count: 0, services: [] };
+/** Names in the login row's tooltip before the rest are only counted. */
+const BELOW_NAMED = 5;
+function belowNames(below: WafLoginBelowView, t: Words): string {
+    const names = below.services.slice(0, BELOW_NAMED).map((service) => service.name);
+    const rest = below.count - names.length;
+    return rest > 0
+        ? t("scope.loginBelowMore", { names: names.join(", "), count: rest })
+        : names.join(", ");
+}
 const instanceFeed = (t: Words) => ({
     label: t("scope.instanceWide"),
     why: t("scope.instanceWideWhy")
@@ -192,7 +210,9 @@ export function WafEditor({
     /** Traffic, bans and jails, which are instance-wide and belong under the rule list
      *  rather than under whichever rule happens to be open. Rendered by the caller
      *  because it is a server component; shown here only on the list. */
-    instancePanels
+    instancePanels,
+    /** The rule to open on rather than the list, from a link that named one. */
+    initialRule
 }: {
     scopeType: WafScopeType;
     scopeId: string;
@@ -201,6 +221,7 @@ export function WafEditor({
     callerIp?: string | null;
     canOperate?: boolean;
     instancePanels?: React.ReactNode;
+    initialRule?: "login";
 }) {
     const t = useTranslations("firewall");
     // What the server holds. Every immediate change is composed against this, so a
@@ -209,8 +230,16 @@ export function WafEditor({
     // What the scopes above this one already enforce, and the instance-wide feeds.
     // Read with the rule because a row cannot be drawn honestly without them.
     const [inherited, setInherited] = useState<WafInheritedView | null>(null);
+    // Services under this scope already behind a login a narrower rule or a private
+    // address switched on, so this scope's own "off" is not read as "nobody signs in".
+    const [loginBelow, setLoginBelow] = useState<WafLoginBelowView>(NO_LOGIN_BELOW);
     const [tor, setTor] = useState<WafFeedView | null>(null);
-    const [view, setView] = useState<View>({ kind: "list" });
+    // The first read lands on the rule a link named; every read after it (a restore
+    // from History) goes back to the list as before.
+    const opening = useRef<View>(
+        initialRule === "login" && offerLogin ? { kind: "login" } : { kind: "list" }
+    );
+    const [view, setView] = useState<View>(opening.current);
     const [error, setError] = useState<string | null>(null);
     // What the server last accepted, and what is on screen, kept outside React so a
     // save can compare them without running inside a state updater.
@@ -227,23 +256,30 @@ export function WafEditor({
     const [matches, setMatches] = useState<WafRuleMatches | undefined>(undefined);
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState<"all" | "active" | "off">("all");
+    // Bumped after a restore from History, so the rule is read again.
+    const [revision, setRevision] = useState(0);
 
     useEffect(() => {
         let active = true;
         setSaved(null);
         setInherited(null);
+        setLoginBelow(NO_LOGIN_BELOW);
         setTor(null);
         setError(null);
-        setView({ kind: "list" });
+        setView(opening.current);
         setAddresses(null);
         setMatches(undefined);
-        void getWafRuleAction({ scopeType, scopeId }).then((result) => {
+        void polls.wafRule({ scopeType, scopeId }).then((result) => {
             if (!active) return;
-            const rule = result.rule ?? BLANK;
+            opening.current = { kind: "list" };
+            // Filled from BLANK so a field this screen writes is never missing from what
+            // it sends back - a save always carries the whole scope.
+            const rule = { ...BLANK, ...result.rule };
             confirmed.current = rule;
             onScreen.current = rule;
             setSaved(rule);
             setInherited(result.inherited ?? null);
+            setLoginBelow(result.loginBelow ?? NO_LOGIN_BELOW);
             setTor(result.tor ?? null);
             if (result.error) setError(result.error);
         });
@@ -255,7 +291,7 @@ export function WafEditor({
         return () => {
             active = false;
         };
-    }, [scopeType, scopeId]);
+    }, [scopeType, scopeId, revision]);
 
     /**
      * Send what is on screen until the server holds it. One save at a time, always of
@@ -359,6 +395,28 @@ export function WafEditor({
         );
     }
 
+    if (view.kind === "frame") {
+        const at = view.index;
+        return (
+            <FrameRuleEditor
+                rule={view.rule}
+                creating={at === null}
+                onCancel={backToList}
+                onSave={(rule) => {
+                    persist({
+                        frameRules:
+                            at === null
+                                ? [...saved.frameRules, rule]
+                                : saved.frameRules.map((entry, index) =>
+                                      index === at ? rule : entry
+                                  )
+                    });
+                    backToList();
+                }}
+            />
+        );
+    }
+
     if (view.kind === "managed") {
         const found = wafManagedRule(view.id);
         // A pack this build no longer ships can still be named by a saved scope. The
@@ -432,6 +490,7 @@ export function WafEditor({
                 scope={{ scopeType, scopeId }}
                 required={saved.requireLogin}
                 requiredAbove={inherited?.requireLogin ?? false}
+                below={loginBelow}
                 admitted={saved.loginAllowPrincipals}
                 refused={saved.loginDenyPrincipals}
                 onBack={backToList}
@@ -485,6 +544,13 @@ export function WafEditor({
                                     why: t("scope.loginAboveWhy")
                                 }
                               : undefined,
+                      below:
+                          !saved.requireLogin && loginBelow.count > 0
+                              ? {
+                                    label: t("scope.loginBelow", { count: loginBelow.count }),
+                                    why: belowNames(loginBelow, t)
+                                }
+                              : undefined,
                       activity: null
                   }
               ]
@@ -512,7 +578,7 @@ export function WafEditor({
      * The rules are named in the operator's second language as often as their first,
      * so "scaner"/"wordpres"/"tor exit" all have to find the row somebody meant - a
      * typo in the name is forgiven when nothing matches as typed. Run each render
-     * rather than memoised - it is a few dozen short strings, and a stale result
+     * rather than memoized - it is a few dozen short strings, and a stale result
      * would silently stop finding a rule that was just renamed.
      */
     const needle = search.trim();
@@ -565,17 +631,26 @@ export function WafEditor({
         <div className="flex flex-col gap-4">
             {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
 
+            {scopeType !== "polaris" ? (
+                <DirectAccessNotice
+                    scopeType={scopeType}
+                    scopeId={scopeId}
+                    // The close action is held to what saving this scope's rule is.
+                    canClose={scopeType === "global" ? canOperate : true}
+                />
+            ) : null}
+
             <div className="flex flex-wrap items-center gap-2">
-                <div className="relative min-w-0 flex-1">
+                <div className="relative min-w-0 flex-1 basis-64">
                     <Search
-                        className="pointer-events-none absolute left-2.5 top-1/2 size-4 shrink-0 -translate-y-1/2 text-muted-foreground"
+                        className="pointer-events-none absolute start-2.5 top-1/2 size-4 shrink-0 -translate-y-1/2 text-muted-foreground"
                         aria-hidden="true"
                     />
                     <Input
                         value={search}
                         aria-label={t("search.label")}
                         placeholder={t("search.label")}
-                        className="pl-8"
+                        className="ps-8"
                         onChange={(event) => setSearch(event.target.value)}
                     />
                 </div>
@@ -589,6 +664,13 @@ export function WafEditor({
                         { value: "off", label: t("search.off") }
                     ]}
                     onValueChange={(value) => setStatus(value as "all" | "active" | "off")}
+                />
+                <RestoreHistoryButton
+                    target={{ kind: "firewall", scopeType, scopeId }}
+                    canRestore={
+                        scopeType === "polaris" || scopeType === "global" ? canOperate : true
+                    }
+                    onRestored={() => setRevision((value) => value + 1)}
                 />
             </div>
 
@@ -619,7 +701,14 @@ export function WafEditor({
                     setView(id === "addresses" ? { kind: "addresses" } : { kind: "login" })
                 }
                 onToggle={(_, on) => persist({ requireLogin: on })}
-                rows={accessRows.filter((row) => shown(`row:${row.id}`, row.enabled))}
+                rows={accessRows.filter((row) =>
+                    shown(
+                        `row:${row.id}`,
+                        row.enabled === null
+                            ? null
+                            : Boolean(row.decidedElsewhere?.on || row.enabled || row.below)
+                    )
+                )}
             />
 
             <PredefinedRuleList
@@ -679,6 +768,17 @@ export function WafEditor({
                 offFromAbove={framingOffAbove}
                 allowedAbove={inherited?.frameAncestors ?? []}
                 onChange={persist}
+                onCreateRule={() =>
+                    setView({
+                        kind: "frame",
+                        index: null,
+                        rule: emptyFrameRule(saved.frameRules.length, t)
+                    })
+                }
+                onEditRule={(index) => {
+                    const rule = saved.frameRules[index];
+                    if (rule) setView({ kind: "frame", index, rule });
+                }}
             />
 
             {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -709,13 +809,17 @@ function FramingSection({
     saved,
     offFromAbove,
     allowedAbove,
-    onChange
+    onChange,
+    onCreateRule,
+    onEditRule
 }: {
     polaris: boolean;
     saved: WafScopeRule;
     offFromAbove: boolean;
     allowedAbove: readonly string[];
     onChange: (patch: Partial<WafScopeRule>) => void;
+    onCreateRule: () => void;
+    onEditRule: (index: number) => void;
 }) {
     const t = useTranslations("firewall");
     const on = polaris || (saved.frameProtection && !offFromAbove);
@@ -776,6 +880,12 @@ function FramingSection({
                                 {t("framing.allowedAbove", { sites: allowedAbove.join(", ") })}
                             </p>
                         ) : null}
+                        <FrameRuleList
+                            rules={saved.frameRules}
+                            onCreate={onCreateRule}
+                            onEdit={onEditRule}
+                            onChange={(frameRules) => onChange({ frameRules })}
+                        />
                     </div>
                 ) : null}
             </div>

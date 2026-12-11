@@ -65,6 +65,8 @@ function blankState() {
         timeZones: new Map<string, string>(),
         requestLocale: "en-US",
         notices: [] as Notice[],
+        /** Accounts whose decks were told a key changed, with the actions. */
+        deckChanges: [] as { userId: string; actions: readonly string[] }[],
         mails: [] as SentMail[],
         mailError: null as string | null,
         rateKeys: [] as string[],
@@ -180,13 +182,19 @@ export const host = {
         apiUser: async (): Promise<FakeUser | Response> =>
             fake.current ?? new Response(null, { status: 401 })
     },
-    i18nRequest: { getLocale: async () => fake.requestLocale },
+    i18nRequest: { getClient: async () => "browser", getLocale: async () => fake.requestLocale },
     i18nLocaleService: {
-        getUserLocale: async (userId: string) => fake.locales.get(userId) ?? "en-US"
+        getUserLocale: async (userId: string) => fake.locales.get(userId) ?? "en-US",
+        deploymentLocale: async () => "en-US"
     },
     notificationsDispatch: {
         notify: async (notice: Notice): Promise<void> => {
             fake.notices.push(notice);
+        }
+    },
+    deckLive: {
+        deckChanged: async (userId: string, actions: readonly string[]): Promise<void> => {
+            fake.deckChanges.push({ userId, actions });
         }
     },
     rateLimitService: {
@@ -203,6 +211,11 @@ export const host = {
         }
     },
     domainService: { appBaseUrl: async () => "https://polaris.example.test" },
+    // No calendar is handed to a role here; the role path has its own test.
+    accessGrants: {
+        grantedSubjects: async () => new Map<string, string>(),
+        dropGrantsFor: async () => undefined
+    },
     calendarHost: {
         teamIdsOf: async (userId: string) =>
             [...fake.teams.entries()]

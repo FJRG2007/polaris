@@ -19,20 +19,26 @@ import * as md from "./markdown";
 import * as refs from "./references";
 import { BlockMenu, type SlashCommand } from "./block-menu";
 import { baseExtensions } from "./schema";
+import { FoldableHeadings } from "./document-nodes";
 import { RICH_TEXT_PROSE } from "./prose";
 import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { SelectionToolbar } from "./toolbar";
 import type { JSONContent } from "@tiptap/core";
+import { Selection } from "@tiptap/pm/state";
 import { afterComposition } from "./composed-shortcuts";
-import { mentionExtension, popupOpen } from "./suggestion";
+import { findFillIn } from "./fill-in";
+import { sendAction } from "@/lib/poll-fetch";
+import { mentionExtension, popupOpen, seededPeople, type KnownPerson } from "./suggestion";
 import { EditorMenu, type ListAction } from "./editor-menu";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import type { CustomEmojiEntry } from "./custom-emoji";
 import { withCustomEmojiNodes } from "./custom-emoji-doc";
 import { CustomEmojiNode, emojiExtension } from "./emoji-suggestion";
-import { resolveReferencesAction, searchMentionsAction } from "@/app/(app)/mention-actions";
+import type { searchMentionsAction } from "@/app/(app)/mention-actions";
+import { resolveReferencesAction } from "@/app/(app)/mention-actions";
+import { enterBreaksLine, enterKeyHint } from "@/lib/enter-key";
 
 export interface RichTextEditorProps {
     /** The stored Markdown. */
@@ -67,6 +73,18 @@ export interface RichTextEditorProps {
      */
     focusAt?: number;
     /**
+     * Bumped by the caller to start over from `value`: the document replaced
+     * and the undo history with it, so Ctrl+Z after sending never brings the
+     * sent message back.
+     *
+     * In place, on the same editor, rather than by rebuilding it with a new
+     * key. A rebuild takes the caret away for the frames the new editor needs
+     * to mount, and whatever is typed in those frames goes nowhere - pressing
+     * Edit (or the up arrow) and typing straight away lost the first words,
+     * and so did typing the next message right after Enter (BUG-0166).
+     */
+    resetAt?: number;
+    /**
      * Something to drop in where the caret is.
      *
      * Written as Markdown, the way everything else that reaches this surface is,
@@ -79,6 +97,12 @@ export interface RichTextEditorProps {
      * caller; the number itself means nothing.
      */
     insert?: { readonly token: number; readonly text: string } | null;
+    /**
+     * A field a rewrite left to fill (`{{label}}`, see `fill-in.ts`) to select
+     * and bring into view, so typing replaces it. Bumped by the caller, like
+     * `insert`; the number itself means nothing.
+     */
+    reveal?: { readonly token: number; readonly label: string } | null;
     /**
      * Where the caret lands when `focusAt` fires.
      *
@@ -125,6 +149,11 @@ export interface RichTextEditorProps {
      * shared space anywhere else in Polaris.
      */
     mentionsIn?: string | null;
+    /** Offer `@polar`. By default wherever there is a conversation; true also
+     *  offers it without one (a task's thread, where Polar answers as a
+     *  comment), false hides it in one where Polar does not reach - a sealed
+     *  chat, or one with advanced chat privacy (`lib/chat/apps-off.ts`). */
+    polarMentions?: boolean;
     /**
      * Whether @ offers `@everyone` and `@here` in that conversation.
      *
@@ -143,6 +172,13 @@ export interface RichTextEditorProps {
      * has no account for it to be asked about. A caller with its own roster
      * hands it over here, and the picker knows no different.
      */
+    /**
+     * People this screen already has - the conversation's members, the authors
+     * of what is on screen - drawn under "@" the moment it is typed, before any
+     * search answers. The search only adds whoever is not here yet. Read when
+     * the picker opens, so a list that grows while somebody writes is used.
+     */
+    knownPeople?: readonly KnownPerson[];
     mentionSource?:
         | ((
               kinds: readonly refs.ReferenceKind[],
@@ -179,7 +215,22 @@ export interface RichTextEditorProps {
     /** Draw the border and background of a form field. Off by default: a
      *  description should read as part of the panel, not as an input. */
     bordered?: boolean;
+    /** The caller already draws the field around it - a message composer, a
+     *  mail body - so the surface takes no tint of its own on hover. A tint over
+     *  part of a box somebody is about to type in reads as a second control;
+     *  chat clients draw none. */
+    framed?: boolean;
+    /** Drawn under the text, inside the box: a mail composer's "..." over the
+     *  history it trimmed sits where the message ends, not under the field. */
+    after?: ReactNode;
+    /** The field's accessible name, for a form field whose label is not a
+     *  `<label for>` the editable surface could be pointed at. */
+    ariaLabel?: string;
+    /** Marks the field invalid for assistive technology, like `aria-invalid`. */
+    invalid?: boolean;
     className?: string;
+    /** Headings fold their section away, for a long document read in place. */
+    foldableHeadings?: boolean;
 }
 
 /**
@@ -225,18 +276,27 @@ export function RichTextEditor({
     disabled = false,
     autoFocus = false,
     focusAt = 0,
+    resetAt = 0,
     insert = null,
+    reveal = null,
     focusWhere = "end",
     leadingBlankLine = false,
     onPasteFiles,
     mentionsIn = null,
+    polarMentions,
     roomMentions = true,
     slashCommands,
     mentionSource = null,
+    knownPeople,
     listAction,
     emoji = null,
     bordered = false,
-    className
+    framed = false,
+    after = null,
+    ariaLabel,
+    invalid = false,
+    className,
+    foldableHeadings = false
 }: RichTextEditorProps) {
     // Held in a ref rather than in the dependency list: the editor is built once
     // and these change with every render of the parent.
@@ -254,6 +314,8 @@ export function RichTextEditor({
     // Read through a ref, like the commands: the list changes while somebody is
     // writing - an emoji added in another tab - and rebuilding the editor for it
     // would throw away what they were writing.
+    const known = useRef(knownPeople);
+    known.current = knownPeople;
     const customEmoji = useRef(emoji?.custom ?? []);
     customEmoji.current = emoji?.custom ?? [];
     const writesEmoji = emoji !== null;
@@ -275,9 +337,12 @@ export function RichTextEditor({
                     image: entry.image ?? null
                 }));
             }
+            // Through its route, not as a server action: those run one at a
+            // time per tab, and typing "@" also sends the typing ping, so the
+            // search waited behind it (`/api/mentions/search`).
             const result = await runAction(
                 () =>
-                    searchMentionsAction({
+                    sendAction<Awaited<ReturnType<typeof searchMentionsAction>>>("/api/mentions/search", {
                         kinds: [...kinds],
                         query,
                         ...(mentionsIn ? { channelId: mentionsIn } : {})
@@ -299,10 +364,27 @@ export function RichTextEditor({
                 commands: () => commands.current ?? [],
                 say: () => (id) => words.current(`editor.blocks.${id}`)
             }),
-            mentionExtension(search, mentionsIn !== null && roomMentions),
-            ...(writesEmoji ? [CustomEmojiNode, emojiExtension(() => customEmoji.current)] : [])
+            // Polar is offered to everybody, as a bot is: it is somebody in the
+            // conversation whether or not this account may ask it, and the
+            // answer to somebody who may not - or who has no provider yet -
+            // says so in their language (`lib/polar/mention-answer`).
+            mentionExtension(
+                search,
+                mentionsIn !== null && roomMentions,
+                polarMentions ?? mentionsIn !== null,
+                (id) => words.current(`editor.mentions.${id}`),
+                () => seededPeople(known.current)
+            ),
+            ...(writesEmoji ? [CustomEmojiNode, emojiExtension(() => customEmoji.current)] : []),
+            ...(foldableHeadings
+                ? [
+                      FoldableHeadings.configure({
+                          say: () => (key) => words.current(`editor.${key}Section`)
+                      })
+                  ]
+                : [])
         ],
-        [hint, search, mentionsIn, roomMentions, writesEmoji]
+        [hint, search, mentionsIn, polarMentions, roomMentions, writesEmoji, foldableHeadings]
     );
 
     /** A document with the space's emoji drawn as pictures, where this box
@@ -347,11 +429,14 @@ export function RichTextEditor({
                     // The placeholder is drawn by the Placeholder extension as a
                     // pseudo-element on the first empty block.
                     "[&_p.is-editor-empty:first-child::before]:pointer-events-none",
-                    "[&_p.is-editor-empty:first-child::before]:float-left",
+                    "[&_p.is-editor-empty:first-child::before]:float-start",
                     "[&_p.is-editor-empty:first-child::before]:h-0",
                     "[&_p.is-editor-empty:first-child::before]:text-muted-foreground",
                     "[&_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)]"
-                )
+                ),
+                ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
+                // The keyboard's own Enter key says what it will do here.
+                ...(onSubmit ? { enterkeyhint: enterKeyHint() } : {})
             },
             handleKeyDown: (view, event) => {
                 // Somebody is writing. Anything that puts a character in - a
@@ -378,6 +463,14 @@ export function RichTextEditor({
                 if (event.metaKey || event.ctrlKey) return send();
 
                 const { $from } = view.state.selection;
+                // On a phone Enter breaks the line and the send button sends.
+                // A line break rather than a new paragraph, the same as shift+Enter
+                // on a computer, so the message arrives with the lines it was
+                // written with; in a list it is still the next item.
+                if (enterBreaksLine()) {
+                    if ($from.parent.type.name !== "paragraph" || $from.node(-1).type.name === "listItem") return false;
+                    return editorRef.current?.commands.setHardBreak() ?? false;
+                }
                 // Inside a code block Enter is a newline. A composer where the
                 // only way to write two lines of code is to not press Enter is a
                 // composer nobody writes code in.
@@ -418,12 +511,24 @@ export function RichTextEditor({
     const editorRef = useRef<Editor | null>(null);
     editorRef.current = editor;
 
+    // Validity changes while somebody types, and the attributes above are read
+    // once, when the editor is built.
+    useEffect(() => {
+        const dom = editor && !editor.isDestroyed ? editor.view?.dom : null;
+        if (!dom) return;
+        if (invalid) dom.setAttribute("aria-invalid", "true");
+        else dom.removeAttribute("aria-invalid");
+    }, [editor, invalid]);
+
     // A value that changed elsewhere - another tab, a reload after a save, the
     // panel being pointed at a different task - has to reach the surface. While
     // somebody is typing it must not: replacing the document under the caret
-    // loses the position and the undo history.
+    // loses the position and the undo history. The view's own focus as well as
+    // the editor's flag: the flag only follows focus and blur events, and a box
+    // focused again without one (a menu handing the caret back) read as not
+    // typed in, so each keystroke was overwritten by the value one behind it.
     useEffect(() => {
-        if (!editor || editor.isFocused) return;
+        if (!editor || editor.isFocused || (!editor.isDestroyed && editor.view.hasFocus())) return;
         // The document, not the source: the line this may have opened with is
         // not in the Markdown and never will be, so comparing the two strings is
         // what keeps it from being put back on every render.
@@ -436,6 +541,32 @@ export function RichTextEditor({
     useEffect(() => {
         editor?.setEditable(!disabled);
     }, [editor, disabled]);
+
+    // Starting over from the value - see `resetAt`. One ordinary transaction on
+    // the same view: it keeps the focus, stays out of the undo history, and puts
+    // the caret at the end, where somebody correcting a message carries on
+    // writing. Never a fresh `EditorState` swapped under the view: in a real
+    // browser the keys typed after that never reached the document.
+    const resetTo = useRef(resetAt);
+    useEffect(() => {
+        if (!editor || editor.isDestroyed || resetTo.current === resetAt) return;
+        resetTo.current = resetAt;
+        const doc = editor.schema.nodeFromJSON(opened(md.markdownToDoc(value, origin())));
+        const { tr } = editor.state;
+        tr.replaceWith(0, tr.doc.content.size, doc.content);
+        tr.setSelection(Selection.atEnd(tr.doc)).setMeta("addToHistory", false).setMeta("preventUpdate", true);
+        editor.view.dispatch(tr);
+    }, [editor, resetAt, value, opened]);
+
+    // A field to fill was picked from outside: select it and show it.
+    const revealToken = reveal?.token ?? 0;
+    const revealLabel = reveal?.label ?? "";
+    useEffect(() => {
+        if (!revealToken || !editor || editor.isDestroyed || disabled) return;
+        const range = findFillIn(editor.state.doc, revealLabel);
+        if (!range) return;
+        editor.chain().focus().setTextSelection(range).scrollIntoView().run();
+    }, [revealToken, revealLabel, editor, disabled]);
 
     /**
      * The space's emoji arrived, or changed, after the text was put in.
@@ -531,14 +662,18 @@ export function RichTextEditor({
 
     if (!editor) {
         // The same box, before the view exists, so nothing jumps when it does.
-        return <div className={cn(surfaceClass(bordered, disabled), "min-h-[3rem]", className)} />;
+        return (
+            <div
+                className={cn(surfaceClass(bordered, framed, disabled), "min-h-[3rem]", className)}
+            />
+        );
     }
 
     // A surface nobody may write in keeps the browser's menu: every item this
     // one carries changes the document.
     if (disabled) {
         return (
-            <div className={cn(surfaceClass(bordered, disabled), className)}>
+            <div className={cn(surfaceClass(bordered, framed, disabled), className)}>
                 <EditorContent editor={editor} />
             </div>
         );
@@ -546,7 +681,7 @@ export function RichTextEditor({
 
     return (
         <div
-            className={cn(surfaceClass(bordered, disabled), className)}
+            className={cn(surfaceClass(bordered, framed, disabled), className)}
             /**
              * Anywhere in the box starts writing.
              *
@@ -581,23 +716,27 @@ export function RichTextEditor({
             >
                 <EditorContent editor={editor} />
             </EditorMenu>
+            {after}
         </div>
     );
 }
 
 /** Camouflaged by default, and only a field when a caller says so. */
-function surfaceClass(bordered: boolean, disabled: boolean): string {
+function surfaceClass(bordered: boolean, framed: boolean, disabled: boolean): string {
     return cn(
         "w-full",
         bordered
             ? "rounded-md border border-border bg-field px-3 py-2 focus-within:border-border-strong"
-            : // Camouflaged until you point at it, and plain again once the caret
-              // is in: the tint says "this is editable", and once you are editing
-              // it is only a box around what you are writing. Written as one
-              // selector rather than hover plus focus-within, which are the same
-              // specificity and would resolve by stylesheet order.
-              "-mx-2 rounded-md px-2 py-1 transition-colors [&:not(:focus-within):hover]:bg-muted/40",
-        disabled && "cursor-default opacity-70 [&:not(:focus-within):hover]:bg-transparent"
+            : framed
+              ? ""
+              : // Camouflaged until you point at it, and plain again once the caret
+                // is in: the tint says "this is editable", and once you are editing
+                // it is only a box around what you are writing. Written as one
+                // selector rather than hover plus focus-within, which are the same
+                // specificity and would resolve by stylesheet order.
+                "-mx-2 rounded-md px-2 py-1 transition-colors [&:not(:focus-within):hover]:bg-muted/40",
+        disabled && "cursor-default opacity-70",
+        disabled && !framed && "[&:not(:focus-within):hover]:bg-transparent"
     );
 }
 
@@ -689,7 +828,7 @@ interface PendingReference {
     readonly id: string;
 }
 
-/** The chips a paste produced that are still labelled with their own address. */
+/** The chips a paste produced that are still labeled with their own address. */
 function collectReferences(doc: { content?: unknown }): PendingReference[] {
     const found: PendingReference[] = [];
     const walk = (node: Record<string, unknown>) => {

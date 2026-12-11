@@ -3,8 +3,8 @@
 /**
  * The meeting planner: the 24 hours of a chosen day in the reader's zone, and
  * what each of them is in every saved city - green while people there are at
- * work, amber while they are awake but off, grey at night and at the weekend
- * (timeanddate's colours, with the reader's own working hours for their own
+ * work, amber while they are awake but off, gray at night and at the weekend
+ * (timeanddate's colors, with the reader's own working hours for their own
  * city). Picking an hour lines it up across the cities and offers to make an
  * event at that time.
  *
@@ -17,7 +17,7 @@ import * as words from "./words";
 import { useCalendarT } from "../i18n";
 import * as engine from "../../engine";
 import { useRouter } from "next/navigation";
-import { Button, cn, Input } from "@polaris/ui";
+import { Button, cn, DateInput } from "@polaris/ui";
 import * as cities from "../../lib/clock/cities";
 import { hostUi } from "@polaris/app-host/client";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -101,11 +101,11 @@ export function MeetingPlanner({
             <div className="flex flex-wrap items-center gap-2">
                 <h2
                     id="calendar-time-planner"
-                    className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium"
+                    className="min-w-0 flex-[1_1_16rem] truncate text-[0.8125rem] font-medium"
                 >
                     {t("time.planner.title")}
                 </h2>
-                <div className="flex items-center gap-1">
+                <div className="ms-auto flex items-center gap-1">
                     <Button
                         size="icon-sm"
                         variant="ghost"
@@ -115,8 +115,8 @@ export function MeetingPlanner({
                     >
                         <ChevronLeft />
                     </Button>
-                    <Input
-                        type="date"
+                    <DateInput
+                        mode="date"
                         value={day}
                         aria-label={t("time.planner.day")}
                         onChange={(event) => event.target.value && setDay(event.target.value)}
@@ -159,7 +159,7 @@ export function MeetingPlanner({
                                     >
                                         <th
                                             scope="row"
-                                            className="sticky left-0 z-10 w-32 max-w-32 bg-card px-2 py-1.5 text-left normal-case tracking-normal"
+                                            className="sticky start-0 z-10 w-32 max-w-32 bg-card px-2 py-1.5 text-start normal-case tracking-normal"
                                         >
                                             <span
                                                 className="block truncate text-[0.8125rem] font-medium text-foreground"
@@ -261,7 +261,7 @@ export function MeetingPlanner({
                                                 timeZone: cityZone
                                             }).format(chosenAt)}
                                         </span>
-                                        <span className="w-20 text-right font-medium tabular-nums">
+                                        <span className="w-20 text-end font-medium tabular-nums">
                                             {words.instantTimeText(
                                                 chosenAt,
                                                 locale,

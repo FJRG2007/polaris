@@ -11,13 +11,14 @@
  * and nothing to name it. They are a list of keys now, on their own screen.
  */
 
+import { settingType, useOptimisticToggle } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import * as integrationActions from "./actions";
 import { IntegrationLogo } from "@/components/logos";
 import { CopyButton } from "@/components/copy-button";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { CRIMINALIP_RULES } from "@/lib/integrations/criminalip";
+import { CRIMINALIP_RULES } from "@/lib/integrations/criminalip-rules";
 import {
     use,
     useMemo,
@@ -33,6 +34,7 @@ import type { ConnectionFailure } from "@/lib/connections/attention";
 import type { GoogleApiHealth } from "@/lib/connections/google-api-health";
 import { isTunnelToken, type TunnelProviderSlug } from "@/lib/integrations/tunnel-token";
 import {
+    Check,
     CheckCircle2,
     Circle,
     Download,
@@ -74,9 +76,13 @@ import {
     DialogContent,
     Skeleton,
     SegmentedControl,
-    DialogDescription
+    DialogDescription,
+    isDirty
 } from "@polaris/ui";
 import { categoryWords, dymoRule } from "@/lib/integrations/registry-words";
+import { RelativeTime } from "@/components/relative-time";
+import { imageryKeySchema } from "@/lib/map-imagery-schema";
+import { IMAGERY, type ImageryProvider, type KeyedImageryProvider } from "@/lib/map-layers";
 
 /** What every configure dialog takes: the card it is for, and how to close it. */
 export interface IntegrationDialogProps {
@@ -139,6 +145,8 @@ export interface IntegrationCard {
     failure?: ConnectionFailure;
     /** Where a licensed call filter is served from. Set for that card only. */
     filterModuleUrl?: string;
+    /** The Apple push key's identifiers. Set for that card only. */
+    applePush?: { keyId: string; teamId: string; bundleId: string; sandbox: boolean };
     /** Whether a linked account of this service may sign anybody in here, for the
      *  services people link an account of. Undefined for the rest. */
     signInAllowed?: boolean;
@@ -147,6 +155,17 @@ export interface IntegrationCard {
     /** Whether this service's word confirms the address it hands over. Undefined
      *  for a service that hands over none, which is most of them. */
     emailTrusted?: boolean;
+    /** Satellite imagery: the provider in use, whether the instance's own address
+     *  overrides it, and the last time the provider refused its key. */
+    imagery?: {
+        provider: ImageryProvider;
+        envOverride: boolean;
+        failure: {
+            provider: KeyedImageryProvider;
+            reason: "refused" | "limit" | "unreachable";
+            at: string;
+        } | null;
+    };
 }
 
 /** What a card's button opens. Every card in the catalog has to resolve to
@@ -162,8 +181,17 @@ export function dialogFor(card: IntegrationCard): ComponentType<IntegrationDialo
     if (card.slug === "steam") return SteamDialog;
     // Both GIF services are a key and a switch, so they share the dialog and
     // the action; which one the picker asks is decided where the search is made.
-    if (card.slug === "tenor" || card.slug === "giphy") return TenorDialog;
+    // Last.fm, Tailscale and the translation services are the same shape: a key,
+    // and a switch for what it turns on.
+    if (
+        ["tenor", "giphy", "myinstants", "lastfm", "tailscale", "deepl", "google-translate"].includes(
+            card.slug
+        )
+    )
+        return TenorDialog;
     if (card.slug === "krisp") return LicensedFilterDialog;
+    if (card.slug === "satellite-imagery") return SatelliteImageryDialog;
+    if (card.slug === "apple-push") return ApplePushDialog;
     if (OAUTH_APPS[card.slug]) return OAuthAppDialog;
     return null;
 }
@@ -221,7 +249,7 @@ export function IntegrationsView({
     );
 
     /**
-     * The catalogue by category, in the catalogue's own order, with whatever is
+     * The catalog by category, in the catalog's own order, with whatever is
      * already set up at the top of each.
      *
      * A search collapses it to one list: somebody typing has already said what
@@ -260,16 +288,16 @@ export function IntegrationsView({
             <div className="flex flex-col gap-5">
                 <div className="flex flex-wrap items-center gap-3">
                     <div className="relative min-w-0 flex-1">
-                        <Search className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 size-4 shrink-0 -translate-y-1/2" />
+                        <Search className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 shrink-0 -translate-y-1/2" />
                         <Input
                             value={query}
                             onChange={(event) => setQuery(event.target.value)}
                             placeholder={t("integrations.grid.search")}
                             aria-label={t("integrations.grid.search")}
-                            className="pl-9"
+                            className="ps-9"
                         />
                     </div>
-                    <p className="text-muted-foreground whitespace-nowrap text-xs tabular-nums">
+                    <p className={cn(settingType.hint, "whitespace-nowrap tabular-nums")}>
                         {t("integrations.grid.count", { connected, total: cards.length })}
                     </p>
                 </div>
@@ -287,11 +315,11 @@ export function IntegrationsView({
                                 <div>
                                     <h2 className="text-sm font-medium">
                                         {section.name}
-                                        <span className="text-muted-foreground ml-2 text-xs font-normal tabular-nums">
+                                        <span className={cn(settingType.hint, "ms-2 font-normal tabular-nums")}>
                                             {section.cards.length}
                                         </span>
                                     </h2>
-                                    <p className="text-muted-foreground text-xs">{section.hint}</p>
+                                    <p className={settingType.hint}>{section.hint}</p>
                                 </div>
                             ) : null}
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -319,7 +347,7 @@ export function IntegrationsView({
                                                             </Badge>
                                                         ) : null}
                                                     </div>
-                                                    <p className="text-muted-foreground mt-0.5 text-xs">
+                                                    <p className={cn(settingType.hint, "mt-0.5")}>
                                                         {card.summary}
                                                     </p>
                                                 </div>
@@ -327,9 +355,11 @@ export function IntegrationsView({
                                                     is the one thing on this grid worth reading
                                                     before "On": it is on, and it is not working. */}
                                                 {card.failure ? (
-                                                    <Badge variant="warning">
-                                                        {t("integrations.grid.needsAttention")}
-                                                    </Badge>
+                                                    <AttentionBadge
+                                                        slug={card.slug}
+                                                        name={card.name}
+                                                        seen={Boolean(card.failure.seenAt)}
+                                                    />
                                                 ) : card.enabled ? (
                                                     <Badge variant="success">
                                                         {t("integrations.grid.on")}
@@ -345,7 +375,7 @@ export function IntegrationsView({
                                                     href={card.docsUrl}
                                                     target="_blank"
                                                     rel="noreferrer noopener"
-                                                    className="text-muted-foreground hover:text-foreground mr-auto inline-flex items-center gap-1 text-xs"
+                                                    className={cn(settingType.small, "text-muted-foreground hover:text-foreground me-auto inline-flex items-center gap-1")}
                                                 >
                                                     {t("integrations.grid.docs")}
                                                     <ExternalLink className="size-3 shrink-0" />
@@ -397,26 +427,26 @@ function ProvenState({ slug, name, proven }: { slug: string; name: string; prove
 
     if (proven) {
         return (
-            <p className="flex items-start gap-2 rounded-md border border-border p-3 text-xs text-muted-foreground">
+            <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-border p-3 text-muted-foreground")}>
                 <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
                 {t("integrations.proven.done")}
             </p>
         );
     }
     return (
-        <div className="flex flex-col gap-2 rounded-md border border-warning-edge bg-warning-soft p-3 text-sm">
+        <div className={cn(settingType.body, "flex flex-col gap-2 rounded-md border border-warning-edge bg-warning-soft p-3")}>
             <span className="flex items-start gap-2">
                 <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
                 <span>
                     <span className="font-medium">{t("integrations.proven.title")}</span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span className={cn(settingType.hint, "block")}>
                         {t("integrations.proven.body", { name })}
                     </span>
                 </span>
             </span>
             <a
                 href={`/api/connections/${slug}/link`}
-                className="inline-flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline"
+                className={cn(settingType.body, "inline-flex w-fit items-center gap-1 font-medium text-primary hover:underline")}
             >
                 {t("integrations.proven.connect", { name })}
                 <ExternalLink className="size-3 shrink-0" />
@@ -452,15 +482,14 @@ function GoogleApisHealth() {
     // Checked once, when the dialog opens; "Check again" is the reader's.
     useEffect(() => {
         void load(false);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     return (
-        <div className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
+        <div className={cn(settingType.body, "flex flex-col gap-2 rounded-md border border-border p-3")}>
             <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0">
                     <span className="block font-medium">{t("integrations.googleApis.title")}</span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span className={cn(settingType.hint, "block")}>
                         {t("integrations.googleApis.lead")}
                     </span>
                 </span>
@@ -474,7 +503,7 @@ function GoogleApisHealth() {
                     {t("integrations.googleApis.check")}
                 </Button>
             </div>
-            {error ? <p className="text-xs text-danger">{error}</p> : null}
+            {error ? <p className={settingType.error}>{error}</p> : null}
             {apis === null ? (
                 <div className="flex flex-col gap-2" aria-hidden>
                     <Skeleton className="h-9 w-full" />
@@ -519,13 +548,13 @@ function GoogleApiRow({ api }: { api: GoogleApiHealth }) {
                     >
                         {api.title}
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground" title={usedFor}>
+                    <span className={cn(settingType.hint, "block truncate")} title={usedFor}>
                         {usedFor}
                     </span>
                 </span>
                 <span
                     className={cn(
-                        "inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]",
+                        settingType.small, "inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5",
                         chip
                     )}
                 >
@@ -536,7 +565,7 @@ function GoogleApiRow({ api }: { api: GoogleApiHealth }) {
                     href={api.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    className={cn(settingType.small, "inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline")}
                 >
                     {api.state === "disabled"
                         ? t("integrations.googleApis.turnOn")
@@ -544,7 +573,7 @@ function GoogleApiRow({ api }: { api: GoogleApiHealth }) {
                     <ExternalLink className="size-3 shrink-0" />
                 </a>
             </div>
-            {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+            {hint ? <span className={settingType.hint}>{hint}</span> : null}
         </li>
     );
 }
@@ -589,7 +618,7 @@ function AccountLimitField({ slug, current }: { slug: string; current: number })
     }
 
     return (
-        <label className="flex flex-col gap-1 text-sm">
+        <label className={cn(settingType.body, "flex flex-col gap-1")}>
             <span className="font-medium">{t("integrations.accountLimit.label")}</span>
             <Input
                 type="number"
@@ -601,10 +630,10 @@ function AccountLimitField({ slug, current }: { slug: string; current: number })
                 onChange={(event) => setValue(event.target.value)}
                 onBlur={commit}
             />
-            <span className="text-xs text-muted-foreground">
+            <span className={settingType.hint}>
                 {t("integrations.accountLimit.hint")}
             </span>
-            {error ? <span className="text-xs text-danger">{error}</span> : null}
+            {error ? <span className={settingType.error}>{error}</span> : null}
         </label>
     );
 }
@@ -620,7 +649,7 @@ function AccountLimitField({ slug, current }: { slug: string; current: number })
  */
 /** One value the step is asking for, ready to be taken across. The logo is a file
  *  rather than a string, so it is offered as a download instead of a copy. Each
- *  value is labelled with what it is called on the vendor's own form
+ *  value is labeled with what it is called on the vendor's own form
  *  (`setupValue.label`), so the label here matches the field it is meant to be
  *  pasted into. */
 function SetupValue({ kind, value }: { kind: IntegrationSetupValue; value: string }) {
@@ -628,7 +657,7 @@ function SetupValue({ kind, value }: { kind: IntegrationSetupValue; value: strin
 
     return (
         <div className="flex items-center gap-2 rounded border border-border bg-field px-2 py-1">
-            <span className="shrink-0 text-xs text-muted-foreground">
+            <span className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")} title={t(`integrations.setupValue.label.${kind}`)}>
                 {t(`integrations.setupValue.label.${kind}`)}
             </span>
             <code className="min-w-0 flex-1 truncate text-xs" title={value}>
@@ -638,7 +667,7 @@ function SetupValue({ kind, value }: { kind: IntegrationSetupValue; value: strin
                 <a
                     href={value}
                     download
-                    className="inline-flex shrink-0 items-center gap-1 text-xs text-primary hover:underline"
+                    className={cn(settingType.small, "inline-flex shrink-0 items-center gap-1 text-primary hover:underline")}
                 >
                     <Download className="size-3" />
                     {t("integrations.setupValue.download")}
@@ -671,7 +700,7 @@ function SetupSteps({
         <ol className="flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-3">
             {links.map((step, index) => (
                 <li key={`${step.url}-${step.label}`} className="flex gap-2">
-                    <span className="mt-0.5 shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
+                    <span className={cn(settingType.hint, "mt-0.5 shrink-0 font-medium tabular-nums")}>
                         {index + 1}.
                     </span>
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -679,13 +708,13 @@ function SetupSteps({
                             href={step.url}
                             target="_blank"
                             rel="noreferrer noopener"
-                            className="inline-flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline"
+                            className={cn(settingType.body, "inline-flex w-fit items-center gap-1 font-medium text-primary hover:underline")}
                         >
                             {step.label}
                             <ExternalLink className="size-3 shrink-0" />
                         </a>
                         {step.help ? (
-                            <span className="text-xs text-muted-foreground">{step.help}</span>
+                            <span className={settingType.hint}>{step.help}</span>
                         ) : null}
                         {step.values
                             ?.map((kind) => ({ kind, value: values?.[kind] }))
@@ -710,6 +739,65 @@ function SetupSteps({
     );
 }
 
+function useMarkSeen(slug: string) {
+    const router = useRouter();
+    const [pending, startTransition] = useTransition();
+    const [error, setError] = useState<string | null>(null);
+
+    function markSeen() {
+        setError(null);
+        startTransition(async () => {
+            const result = await runAction(
+                () => integrationActions.dismissConnectionFailureAction(slug),
+                setError
+            );
+            if (!result) return;
+            if (result.error) setError(result.error);
+            else router.refresh();
+        });
+    }
+    return { pending, error, markSeen };
+}
+
+/** The grid's "Needs attention", with the same "seen" next to it so its alert
+ *  can be read without opening the card. Seen, the badge stays: the service
+ *  still is not working. */
+function AttentionBadge({ slug, name, seen }: { slug: string; name: string; seen: boolean }) {
+    const t = useTranslations("admin");
+    const { pending, error, markSeen } = useMarkSeen(slug);
+    const label = t("integrations.attention.seenNamed", { name });
+
+    return (
+        <span className="flex shrink-0 flex-col items-end gap-1">
+            <span className="flex items-center gap-1">
+                <Badge variant="warning">{t("integrations.grid.needsAttention")}</Badge>
+                {seen ? null : (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-success size-11 shrink-0 p-0 sm:size-7"
+                        aria-label={label}
+                        title={label}
+                        disabled={pending}
+                        onClick={markSeen}
+                    >
+                        {pending ? (
+                            <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                        ) : (
+                            <Check className="size-3.5 shrink-0" />
+                        )}
+                    </Button>
+                )}
+            </span>
+            {error ? (
+                <span role="alert" className={cn(settingType.error, "max-w-40 text-end")}>
+                    {error}
+                </span>
+            ) : null}
+        </span>
+    );
+}
+
 /**
  * What the last authorization failed with.
  *
@@ -718,18 +806,70 @@ function SetupSteps({
  * this account can open. The alert says the same thing - this is here for
  * whoever arrives at the screen afterwards.
  */
-function AttentionNotice({ failure, name }: { failure: ConnectionFailure; name: string }) {
+function AttentionNotice({
+    failure,
+    name,
+    slug
+}: {
+    failure: ConnectionFailure;
+    name: string;
+    slug: string;
+}) {
     const t = useTranslations("admin");
+    const { pending, error, markSeen: onSeen } = useMarkSeen(slug);
+    const apiOff = failure.kind === "api-off";
+    const stopped = failure.kind === "out-of-service";
 
     return (
-        <div className="flex gap-2 rounded-md border border-warning-edge bg-warning-soft p-3 text-xs">
+        <div className={cn(settingType.small, "flex gap-2 rounded-md border border-warning-edge bg-warning-soft p-3")}>
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
             <div className="flex min-w-0 flex-col gap-1">
-                <span className="text-sm font-medium">{t("integrations.attention.title")}</span>
-                <span className="text-muted-foreground">
-                    {t("integrations.attention.reason", { name, reason: failure.reason })}
+                <span className={cn(settingType.body, "font-medium")}>
+                    {stopped
+                        ? t("integrations.attention.stoppedTitle", { name })
+                        : apiOff
+                          ? t("integrations.attention.apiOffTitle", { name })
+                          : t("integrations.attention.title")}
                 </span>
-                <span className="text-muted-foreground">{t("integrations.attention.clears")}</span>
+                <span className="text-muted-foreground">
+                    {stopped
+                        ? failure.reason === "credits"
+                            ? t("integrations.attention.stoppedCredits", { name })
+                            : failure.reason === "budget"
+                              ? t("integrations.attention.stoppedBudget", { name })
+                              : t("integrations.attention.stoppedKey", { name })
+                        : apiOff
+                          ? t("integrations.attention.apiOffReason", { reason: failure.reason })
+                          : t("integrations.attention.reason", { name, reason: failure.reason })}
+                </span>
+                <span className="text-muted-foreground">
+                    {stopped
+                        ? t("integrations.attention.stoppedClears")
+                        : apiOff
+                          ? t("integrations.attention.apiOffClears")
+                          : t("integrations.attention.clears")}
+                </span>
+                {error ? (
+                    <span role="alert" className="text-danger">
+                        {error}
+                    </span>
+                ) : null}
+                {failure.seenAt ? (
+                    <span className="text-muted-foreground mt-1 inline-flex items-center gap-1">
+                        <Check className="size-3.5 shrink-0" />
+                        {t("integrations.attention.alreadySeen")}
+                    </span>
+                ) : (
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        className="mt-1 self-start"
+                        disabled={pending}
+                        onClick={onSeen}
+                    >
+                        {t("integrations.attention.seen")}
+                    </Button>
+                )}
             </div>
         </div>
     );
@@ -757,48 +897,42 @@ function SignInSwitch({
 }) {
     const t = useTranslations("admin");
 
-    const [value, setValue] = useState(allowed);
     const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
-
-    function toggle(next: boolean) {
-        setValue(next);
-        setError(null);
-        startTransition(async () => {
-            const result = await runAction(
-                () => integrationActions.saveConnectionSignInAction(slug, next),
-                setError
+    const [value, toggle] = useOptimisticToggle(
+        allowed,
+        async (next) => {
+            setError(null);
+            return (
+                (await runAction(() => integrationActions.saveConnectionSignInAction(slug, next), setError)) ?? {
+                    error: true
+                }
             );
-            if (!result || result.error) {
-                setValue(!next);
-                if (result?.error) setError(result.error);
-            }
-        });
-    }
+        },
+        { onRefused: setError }
+    );
 
     return (
-        <div className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
+        <div className={cn(settingType.body, "flex flex-col gap-2 rounded-md border border-border p-3")}>
             <div className="flex items-start justify-between gap-3">
                 <span>
                     <span className="font-medium">{t("integrations.signIn.label", { name })}</span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span className={cn(settingType.hint, "block")}>
                         {t("integrations.signIn.hint", { name })}
                     </span>
                 </span>
                 <Switch
                     checked={value}
-                    disabled={pending}
                     onChange={toggle}
                     aria-label={t("integrations.signIn.label", { name })}
                 />
             </div>
             {warning ? (
-                <p className="flex items-start gap-2 text-xs text-muted-foreground">
+                <p className={cn(settingType.hint, "flex items-start gap-2")}>
                     <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
                     {warning}
                 </p>
             ) : null}
-            {error ? <p className="text-xs text-danger">{error}</p> : null}
+            {error ? <p className={settingType.error}>{error}</p> : null}
         </div>
     );
 }
@@ -823,48 +957,42 @@ function EmailTrustSwitch({
 }) {
     const t = useTranslations("admin");
 
-    const [value, setValue] = useState(trusted);
     const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
-
-    function toggle(next: boolean) {
-        setValue(next);
-        setError(null);
-        startTransition(async () => {
-            const result = await runAction(
-                () => integrationActions.saveConnectionEmailTrustAction(slug, next),
-                setError
+    const [value, toggle] = useOptimisticToggle(
+        trusted,
+        async (next) => {
+            setError(null);
+            return (
+                (await runAction(() => integrationActions.saveConnectionEmailTrustAction(slug, next), setError)) ?? {
+                    error: true
+                }
             );
-            if (!result || result.error) {
-                setValue(!next);
-                if (result?.error) setError(result.error);
-            }
-        });
-    }
+        },
+        { onRefused: setError }
+    );
 
     return (
-        <div className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
+        <div className={cn(settingType.body, "flex flex-col gap-2 rounded-md border border-border p-3")}>
             <div className="flex items-start justify-between gap-3">
                 <span>
                     <span className="font-medium">
                         {t("integrations.emailTrust.label", { name })}
                     </span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span className={cn(settingType.hint, "block")}>
                         {t("integrations.emailTrust.hint", { name })}
                     </span>
                 </span>
                 <Switch
                     checked={value}
-                    disabled={pending}
                     onChange={toggle}
                     aria-label={t("integrations.emailTrust.label", { name })}
                 />
             </div>
-            <p className="flex items-start gap-2 text-xs text-muted-foreground">
+            <p className={cn(settingType.hint, "flex items-start gap-2")}>
                 <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
                 {t("integrations.emailTrust.warning")}
             </p>
-            {error ? <p className="text-xs text-danger">{error}</p> : null}
+            {error ? <p className={settingType.error}>{error}</p> : null}
         </div>
     );
 }
@@ -873,7 +1001,7 @@ function EmailTrustSwitch({
  * What an operator decides about a service people link an account of: whether it
  * may sign them in, and whether its word confirms the address it hands over.
  *
- * Drawn together because they are the same judgement about the same company, and
+ * Drawn together because they are the same judgment about the same company, and
  * every dialog that offers one offers the other. Each half draws only where the
  * service has that half to decide - a provider that vouches for no address gets
  * no switch about addresses.
@@ -921,6 +1049,10 @@ function CriminalIpDialog({ card, onClose }: IntegrationDialogProps) {
     const [deny, setDeny] = useState<Set<string>>(new Set(card.deny));
     const [apiKey, setApiKey] = useState("");
     const [error, setError] = useState<string | null>(null);
+    const values = { enabled, deny, apiKey };
+    // What the dialog opened with: closing it on the same values saves nothing.
+    const [loaded] = useState(() => values);
+    const unchanged = !isDirty(loaded, values);
     const [saving, startSave] = useTransition();
 
     function toggleRule(value: string) {
@@ -957,9 +1089,12 @@ function CriminalIpDialog({ card, onClose }: IntegrationDialogProps) {
                 </DialogHeader>
 
                 <div className="flex flex-col gap-4">
+                    {card.failure ? (
+                        <AttentionNotice failure={card.failure} name={card.name} slug={card.slug} />
+                    ) : null}
                     <SetupSteps links={card.setupLinks} values={card.setupValues} />
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">
                             {card.apiKeyLabel ?? t("integrations.dialog.apiKey")}
                         </span>
@@ -975,12 +1110,12 @@ function CriminalIpDialog({ card, onClose }: IntegrationDialogProps) {
                             }
                         />
                         {card.apiKeyHelp ? (
-                            <span className="text-xs text-muted-foreground">{card.apiKeyHelp}</span>
+                            <span className={settingType.hint}>{card.apiKeyHelp}</span>
                         ) : null}
                     </label>
 
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium">
+                        <span className={cn(settingType.body, "font-medium")}>
                             {t("integrations.criminalIp.block")}
                         </span>
                         <div className="flex flex-wrap gap-1.5">
@@ -990,7 +1125,7 @@ function CriminalIpDialog({ card, onClose }: IntegrationDialogProps) {
                                     type="button"
                                     onClick={() => toggleRule(rule.value)}
                                     className={cn(
-                                        "rounded-full border px-3 py-1 text-xs transition-colors",
+                                        settingType.small, "rounded-full border px-3 py-1 transition-colors",
                                         deny.has(rule.value)
                                             ? "border-primary bg-primary/10 text-primary"
                                             : "border-border text-muted-foreground hover:bg-muted"
@@ -1000,12 +1135,12 @@ function CriminalIpDialog({ card, onClose }: IntegrationDialogProps) {
                                 </button>
                             ))}
                         </div>
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("integrations.criminalIp.hint")}
                         </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 rounded-md border border-border p-2.5 text-sm">
+                    <div className={cn(settingType.body, "flex items-center justify-between gap-3 rounded-md border border-border p-2.5")}>
                         <span className="flex items-center gap-1.5 font-medium">
                             <ShieldCheck className="size-4 text-primary" />
                             {t("integrations.dialog.enable", { name: card.name })}
@@ -1017,13 +1152,13 @@ function CriminalIpDialog({ card, onClose }: IntegrationDialogProps) {
                         />
                     </div>
 
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
 
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
-                        <Button type="button" onClick={onSave} disabled={saving}>
+                        <Button type="button" onClick={onSave} disabled={saving || unchanged}>
                             {saving ? (
                                 <Loader2 className="size-4 animate-spin" />
                             ) : (
@@ -1053,6 +1188,10 @@ function LicensedFilterDialog({ card, onClose }: { card: IntegrationCard; onClos
     const [moduleUrl, setModuleUrl] = useState(card.filterModuleUrl ?? "");
     const [token, setToken] = useState("");
     const [error, setError] = useState<string | null>(null);
+    const values = { enabled, moduleUrl, token };
+    // What the dialog opened with: closing it on the same values saves nothing.
+    const [loaded] = useState(() => values);
+    const unchanged = !isDirty(loaded, values);
     const [saving, startSave] = useTransition();
 
     function onSave() {
@@ -1087,7 +1226,7 @@ function LicensedFilterDialog({ card, onClose }: { card: IntegrationCard; onClos
                 <div className="flex flex-col gap-4">
                     <SetupSteps links={card.setupLinks} values={card.setupValues} />
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">{t("integrations.filter.moduleUrl")}</span>
                         <Input
                             value={moduleUrl}
@@ -1095,14 +1234,14 @@ function LicensedFilterDialog({ card, onClose }: { card: IntegrationCard; onClos
                             placeholder="https://files.example.com/krisp/filter.js"
                             onChange={(event) => setModuleUrl(event.target.value)}
                         />
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t.rich("integrations.filter.moduleHint", {
                                 code: (chunks) => <code key="code">{chunks}</code>
                             })}
                         </span>
                     </label>
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">
                             {card.apiKeyLabel ?? t("integrations.dialog.token")}
                         </span>
@@ -1117,15 +1256,15 @@ function LicensedFilterDialog({ card, onClose }: { card: IntegrationCard; onClos
                                     : t("integrations.dialog.optional")
                             }
                         />
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("integrations.filter.tokenHint")}
                         </span>
                     </label>
 
-                    <div className="flex items-start justify-between gap-3 rounded-md border border-border p-3 text-sm">
+                    <div className={cn(settingType.body, "flex items-start justify-between gap-3 rounded-md border border-border p-3")}>
                         <span>
                             <span className="font-medium">{t("integrations.filter.use")}</span>
-                            <span className="block text-xs text-muted-foreground">
+                            <span className={cn(settingType.hint, "block")}>
                                 {t("integrations.filter.useHint")}
                             </span>
                         </span>
@@ -1136,13 +1275,181 @@ function LicensedFilterDialog({ card, onClose }: { card: IntegrationCard; onClos
                         />
                     </div>
 
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
 
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
-                        <Button type="button" onClick={onSave} disabled={saving}>
+                        <Button type="button" onClick={onSave} disabled={saving || unchanged}>
+                            {saving ? (
+                                <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                                tc("actions.save")
+                            )}
+                        </Button>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/**
+ * The key an iPhone is rung through with the app closed.
+ *
+ * Four values Apple shows in two places and a file it lets you download once.
+ * The file is a secret like every other on this screen: blank keeps the stored
+ * one. The identifiers are not, so they are read back.
+ */
+function ApplePushDialog({ card, onClose }: { card: IntegrationCard; onClose: () => void }) {
+    const t = useTranslations("admin");
+    const tc = useTranslations("common");
+    const stored = card.applePush ?? { keyId: "", teamId: "", bundleId: "", sandbox: false };
+
+    // Nobody pastes a key meaning to leave it unused.
+    const [enabled, setEnabled] = useState(card.hasSecret ? card.enabled : true);
+    const [keyId, setKeyId] = useState(stored.keyId);
+    const [teamId, setTeamId] = useState(stored.teamId);
+    const [bundleId, setBundleId] = useState(stored.bundleId);
+    const [sandbox, setSandbox] = useState(stored.sandbox);
+    const [key, setKey] = useState("");
+    const [error, setError] = useState<string | null>(null);
+    const values = { enabled, keyId, teamId, bundleId, sandbox, key };
+    // What the dialog opened with: closing it on the same values saves nothing.
+    const [loaded] = useState(() => values);
+    const unchanged = !isDirty(loaded, values);
+    const [saving, startSave] = useTransition();
+
+    function onSave() {
+        setError(null);
+        startSave(async () => {
+            const result = await runAction(
+                () => integrationActions.saveApplePushAction(values),
+                setError
+            );
+            if (!result) return;
+            if (result.error) setError(result.error);
+            else onClose();
+        });
+    }
+
+    const field = (
+        label: string,
+        hint: string,
+        value: string,
+        onChange: (next: string) => void,
+        placeholder: string
+    ) => (
+        <label className={cn(settingType.body, "flex min-w-0 flex-col gap-1")}>
+            <span className="font-medium">{label}</span>
+            <Input
+                value={value}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={placeholder}
+                onChange={(event) => onChange(event.target.value)}
+            />
+            <span className={settingType.hint}>{hint}</span>
+        </label>
+    );
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                        <IntegrationLogo slug={card.slug} className="size-5" />
+                        {card.name}
+                    </DialogTitle>
+                    <DialogDescription>{card.description}</DialogDescription>
+                </DialogHeader>
+
+                <div className="flex flex-col gap-4">
+                    <SetupSteps links={card.setupLinks} values={card.setupValues} />
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {field(
+                            t("integrations.applePush.keyId"),
+                            t("integrations.applePush.keyIdHint"),
+                            keyId,
+                            (next) => setKeyId(next.toUpperCase()),
+                            "ABC123DEFG"
+                        )}
+                        {field(
+                            t("integrations.applePush.teamId"),
+                            t("integrations.applePush.teamIdHint"),
+                            teamId,
+                            (next) => setTeamId(next.toUpperCase()),
+                            "XYZ987WVUT"
+                        )}
+                    </div>
+
+                    {field(
+                        t("integrations.applePush.bundleId"),
+                        t("integrations.applePush.bundleIdHint"),
+                        bundleId,
+                        setBundleId,
+                        "app.example.mobile"
+                    )}
+
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
+                        <span className="font-medium">
+                            {card.apiKeyLabel ?? t("integrations.dialog.apiKey")}
+                        </span>
+                        <Textarea
+                            value={key}
+                            autoComplete="off"
+                            spellCheck={false}
+                            rows={4}
+                            onChange={(event) => setKey(event.target.value)}
+                            placeholder={
+                                card.hasSecret
+                                    ? t("integrations.dialog.savedKey")
+                                    : t("integrations.dialog.pasteKey")
+                            }
+                            className="rounded-md border border-border bg-surface px-3 py-2 font-mono text-xs"
+                        />
+                        {card.apiKeyHelp ? (
+                            <span className={settingType.hint}>{card.apiKeyHelp}</span>
+                        ) : null}
+                    </label>
+
+                    <div className={cn(settingType.body, "flex items-start justify-between gap-3 rounded-md border border-border p-3")}>
+                        <span className="min-w-0">
+                            <span className="font-medium">{t("integrations.applePush.sandbox")}</span>
+                            <span className={cn(settingType.hint, "block")}>
+                                {t("integrations.applePush.sandboxHint")}
+                            </span>
+                        </span>
+                        <Switch
+                            checked={sandbox}
+                            onChange={setSandbox}
+                            aria-label={t("integrations.applePush.sandbox")}
+                        />
+                    </div>
+
+                    <div className={cn(settingType.body, "flex items-start justify-between gap-3 rounded-md border border-border p-3")}>
+                        <span className="min-w-0">
+                            <span className="font-medium">{t("integrations.applePush.use")}</span>
+                            <span className={cn(settingType.hint, "block")}>
+                                {t("integrations.applePush.useHint")}
+                            </span>
+                        </span>
+                        <Switch
+                            checked={enabled}
+                            onChange={setEnabled}
+                            aria-label={t("integrations.applePush.use")}
+                        />
+                    </div>
+
+                    {error ? <p className={settingType.error}>{error}</p> : null}
+
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="ghost" onClick={onClose}>
+                            {tc("actions.cancel")}
+                        </Button>
+                        <Button type="button" onClick={onSave} disabled={saving || unchanged}>
                             {saving ? (
                                 <Loader2 className="size-4 animate-spin" />
                             ) : (
@@ -1170,7 +1477,18 @@ function TenorDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
     const [enabled, setEnabled] = useState(card.hasSecret ? card.enabled : true);
     const [apiKey, setApiKey] = useState("");
     const [error, setError] = useState<string | null>(null);
+    const values = { enabled, apiKey };
+    // What the dialog opened with: closing it on the same values saves nothing.
+    const [loaded] = useState(() => values);
+    const unchanged = !isDirty(loaded, values);
     const [saving, startSave] = useTransition();
+    const words =
+        card.slug === "lastfm" || card.slug === "tailscale" || card.slug === "myinstants"
+            ? card.slug
+            : card.slug === "deepl" || card.slug === "google-translate"
+              ? "translation"
+              : null;
+    const switchLabel = words ? t(`integrations.${words}.switch`) : t("integrations.tenor.search");
 
     function onSave() {
         setError(null);
@@ -1199,7 +1517,7 @@ function TenorDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
                 <div className="flex flex-col gap-4">
                     <SetupSteps links={card.setupLinks} values={card.setupValues} />
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">
                             {card.apiKeyLabel ?? t("integrations.dialog.apiKey")}
                         </span>
@@ -1215,33 +1533,179 @@ function TenorDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
                             }
                         />
                         {card.apiKeyHelp ? (
-                            <span className="text-xs text-muted-foreground">{card.apiKeyHelp}</span>
+                            <span className={settingType.hint}>{card.apiKeyHelp}</span>
                         ) : null}
                     </label>
 
-                    <div className="flex items-start justify-between gap-3 rounded-md border border-border p-3 text-sm">
+                    <div className={cn(settingType.body, "flex items-start justify-between gap-3 rounded-md border border-border p-3")}>
                         <span>
-                            <span className="font-medium">{t("integrations.tenor.search")}</span>
-                            <span className="block text-xs text-muted-foreground">
-                                {t("integrations.tenor.hint")}
+                            <span className="font-medium">{switchLabel}</span>
+                            <span className={cn(settingType.hint, "block")}>
+                                {words
+                                    ? t(`integrations.${words}.hint`)
+                                    : t("integrations.tenor.hint")}
                             </span>
                         </span>
-                        <Switch
-                            checked={enabled}
-                            onChange={setEnabled}
-                            aria-label={t("integrations.tenor.search")}
-                        />
+                        <Switch checked={enabled} onChange={setEnabled} aria-label={switchLabel} />
                     </div>
 
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
 
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
-                        <Button type="button" onClick={onSave} disabled={saving}>
+                        <Button type="button" onClick={onSave} disabled={saving || unchanged}>
                             {saving ? (
                                 <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                                tc("actions.save")
+                            )}
+                        </Button>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/**
+ * The satellite imagery shared locations are drawn with: the free default, or a
+ * provider with the operator's key. Saving a key asks the provider for a test
+ * tile first and says on screen whether it drew one; a refusal recorded later,
+ * when the maps fell back to the default, is shown here too.
+ */
+function SatelliteImageryDialog({ card, onClose }: IntegrationDialogProps) {
+    const t = useTranslations("admin");
+    const tc = useTranslations("common");
+    const current = card.imagery?.provider ?? "default";
+    const [provider, setProvider] = useState<ImageryProvider>(current);
+    const [apiKey, setApiKey] = useState("");
+    const [error, setError] = useState<string | null>(null);
+    const [works, setWorks] = useState(false);
+    const values = { provider, apiKey };
+    const [loaded] = useState(() => values);
+    const unchanged = !isDirty(loaded, values);
+    const [saving, startSave] = useTransition();
+    const keyed = provider !== "default";
+    // The same rule the server applies, checked as it is typed; blank keeps the stored key.
+    const keyInvalid = keyed && apiKey.trim() !== "" && !imageryKeySchema.safeParse(apiKey).success;
+    const failure = card.imagery?.failure;
+
+    function onSave() {
+        setError(null);
+        setWorks(false);
+        startSave(async () => {
+            const result = await runAction(
+                () => integrationActions.saveSatelliteImageryAction({ provider, apiKey }),
+                setError
+            );
+            if (!result) return;
+            if (result.error) setError(result.error);
+            else if (result.tested) setWorks(true);
+            else onClose();
+        });
+    }
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                        <IntegrationLogo slug={card.slug} className="size-5" />
+                        {card.name}
+                    </DialogTitle>
+                    <DialogDescription>{card.description}</DialogDescription>
+                </DialogHeader>
+
+                <div className="flex flex-col gap-4">
+                    {card.imagery?.envOverride ? (
+                        <p className={cn(settingType.body, "flex items-start gap-2 rounded-md border border-border p-3")}>
+                            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+                            <span className="min-w-0">{t("integrations.satelliteImagery.envOverride")}</span>
+                        </p>
+                    ) : null}
+
+                    <div className={cn(settingType.body, "flex flex-col gap-1")}>
+                        <span className="font-medium">{t("integrations.satelliteImagery.provider")}</span>
+                        <SegmentedControl
+                            aria-label={t("integrations.satelliteImagery.provider")}
+                            className="flex w-full"
+                            value={provider}
+                            onValueChange={(next) => {
+                                setProvider(next as ImageryProvider);
+                                setWorks(false);
+                                setError(null);
+                            }}
+                            options={[
+                                { value: "default", label: t("integrations.satelliteImagery.default") },
+                                { value: "maptiler", label: IMAGERY.maptiler.name },
+                                { value: "esri", label: IMAGERY.esri.name }
+                            ]}
+                        />
+                        <span className={settingType.hint}>
+                            {t(`integrations.satelliteImagery.hint.${provider}`)}
+                        </span>
+                    </div>
+
+                    {keyed ? (
+                        <>
+                            <SetupSteps links={card.setupLinks} values={card.setupValues} />
+                            <label className={cn(settingType.body, "flex flex-col gap-1")}>
+                                <span className="font-medium">
+                                    {card.apiKeyLabel ?? t("integrations.dialog.apiKey")}
+                                </span>
+                                <Input
+                                    type="password"
+                                    autoComplete="off"
+                                    value={apiKey}
+                                    aria-invalid={keyInvalid || undefined}
+                                    onChange={(event) => {
+                                        setApiKey(event.target.value);
+                                        setWorks(false);
+                                    }}
+                                    placeholder={
+                                        card.hasSecret
+                                            ? t("integrations.dialog.savedKey")
+                                            : t("integrations.dialog.pasteKey")
+                                    }
+                                />
+                                <span className={cn(settingType.small, keyInvalid ? "text-danger" : "text-muted-foreground")}>
+                                    {keyInvalid ? t("integrations.satelliteImagery.badKey") : card.apiKeyHelp}
+                                </span>
+                            </label>
+                        </>
+                    ) : null}
+
+                    {failure && current !== "default" && !works ? (
+                        <p className={cn(settingType.body, "flex items-start gap-2 rounded-md border border-border p-3")}>
+                            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+                            <span className="min-w-0">
+                                {t(`integrations.satelliteImagery.fellBack.${failure.reason}`, {
+                                    provider: IMAGERY[failure.provider].name
+                                })}{" "}
+                                <RelativeTime iso={failure.at} className="text-muted-foreground" />
+                            </span>
+                        </p>
+                    ) : null}
+
+                    {works ? (
+                        <p className={cn(settingType.body, "flex items-center gap-2 text-success")}>
+                            <CheckCircle2 className="size-4 shrink-0" />
+                            {t("integrations.satelliteImagery.works", { provider: IMAGERY[provider].name })}
+                        </p>
+                    ) : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
+
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="ghost" onClick={onClose}>
+                            {works ? t("integrations.satelliteImagery.done") : tc("actions.cancel")}
+                        </Button>
+                        <Button type="button" onClick={onSave} disabled={saving || keyInvalid || (unchanged && !keyed)}>
+                            {saving ? (
+                                <Loader2 className="size-4 animate-spin" />
+                            ) : keyed ? (
+                                t("integrations.satelliteImagery.testAndSave")
                             ) : (
                                 tc("actions.save")
                             )}
@@ -1313,6 +1777,10 @@ function OAuthAppDialog({ card, onClose }: { card: IntegrationCard; onClose: () 
     const [clientId, setClientId] = useState(card.oauthClientId ?? "");
     const [clientSecret, setClientSecret] = useState("");
     const [error, setError] = useState<string | null>(null);
+    const values = { enabled, clientId, clientSecret };
+    // What the dialog opened with: closing it on the same values saves nothing.
+    const [loaded] = useState(() => values);
+    const unchanged = !isDirty(loaded, values);
     const [pending, startTransition] = useTransition();
 
     const canSave =
@@ -1350,12 +1818,12 @@ function OAuthAppDialog({ card, onClose }: { card: IntegrationCard; onClose: () 
 
                 <div className="flex flex-col gap-4">
                     {card.failure ? (
-                        <AttentionNotice failure={card.failure} name={app.name} />
+                        <AttentionNotice failure={card.failure} name={app.name} slug={card.slug} />
                     ) : null}
 
                     <SetupSteps links={card.setupLinks} values={card.setupValues} />
 
-                    <div className="flex items-center justify-between gap-3 rounded-md border border-border p-3 text-sm">
+                    <div className={cn(settingType.body, "flex items-center justify-between gap-3 rounded-md border border-border p-3")}>
                         <span>{t("integrations.dialog.enabled")}</span>
                         <Switch
                             checked={enabled}
@@ -1364,7 +1832,7 @@ function OAuthAppDialog({ card, onClose }: { card: IntegrationCard; onClose: () 
                         />
                     </div>
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">
                             {t(`integrations.oauth.idLabel.${app.idLabel}`)}
                         </span>
@@ -1376,7 +1844,7 @@ function OAuthAppDialog({ card, onClose }: { card: IntegrationCard; onClose: () 
                         />
                     </label>
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">
                             {card.apiKeyLabel ?? t("integrations.dialog.clientSecret")}
                         </span>
@@ -1392,7 +1860,7 @@ function OAuthAppDialog({ card, onClose }: { card: IntegrationCard; onClose: () 
                             autoComplete="off"
                         />
                         {card.apiKeyHelp ? (
-                            <span className="text-xs text-muted-foreground">{card.apiKeyHelp}</span>
+                            <span className={settingType.hint}>{card.apiKeyHelp}</span>
                         ) : null}
                     </label>
 
@@ -1407,13 +1875,13 @@ function OAuthAppDialog({ card, onClose }: { card: IntegrationCard; onClose: () 
                     <ConnectionPolicy card={card} slug={card.slug} name={app.name} />
 
                     {card.oauthCallbackUrl ? (
-                        <div className="flex flex-col gap-1 rounded-md border border-border bg-muted/30 p-3 text-sm">
+                        <div className={cn(settingType.body, "flex flex-col gap-1 rounded-md border border-border bg-muted/30 p-3")}>
                             <span className="font-medium">
                                 {t("integrations.oauth.redirectTitle")}
                             </span>
                             <div className="flex items-center gap-2">
                                 <code
-                                    className="min-w-0 flex-1 truncate text-xs"
+                                    className={cn(settingType.small, "min-w-0 flex-1 truncate")}
                                     title={card.oauthCallbackUrl}
                                 >
                                     {card.oauthCallbackUrl}
@@ -1423,18 +1891,18 @@ function OAuthAppDialog({ card, onClose }: { card: IntegrationCard; onClose: () 
                                     label={t("integrations.oauth.copyRedirect")}
                                 />
                             </div>
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {t("integrations.oauth.redirectHint", { name: app.name })}
                             </span>
                         </div>
                     ) : null}
 
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                     <div className="flex justify-end gap-2">
                         <Button variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
-                        <Button onClick={onSave} disabled={pending || !canSave}>
+                        <Button onClick={onSave} disabled={pending || !canSave || unchanged}>
                             {pending ? tc("actions.saving") : tc("actions.save")}
                         </Button>
                     </div>
@@ -1459,6 +1927,10 @@ function SteamDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
     const [enabled, setEnabled] = useState(card.enabled || !card.hasSecret);
     const [apiKey, setApiKey] = useState("");
     const [error, setError] = useState<string | null>(null);
+    const values = { enabled, apiKey };
+    // What the dialog opened with: closing it on the same values saves nothing.
+    const [loaded] = useState(() => values);
+    const unchanged = !isDirty(loaded, values);
     const [pending, startTransition] = useTransition();
 
     function onSave() {
@@ -1492,10 +1964,10 @@ function SteamDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
                 <div className="flex flex-col gap-4">
                     <SetupSteps links={card.setupLinks} values={card.setupValues} />
 
-                    <div className="flex items-center justify-between gap-3 rounded-md border border-border p-3 text-sm">
+                    <div className={cn(settingType.body, "flex items-center justify-between gap-3 rounded-md border border-border p-3")}>
                         <span className="flex flex-col gap-0.5">
                             <span>{t("integrations.dialog.enabled")}</span>
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {t("integrations.steam.enabledHint")}
                             </span>
                         </span>
@@ -1506,7 +1978,7 @@ function SteamDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
                         />
                     </div>
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">
                             {card.apiKeyLabel ?? t("integrations.dialog.webApiKey")}
                         </span>
@@ -1522,7 +1994,7 @@ function SteamDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
                             autoComplete="off"
                         />
                         {card.apiKeyHelp ? (
-                            <span className="text-xs text-muted-foreground">{card.apiKeyHelp}</span>
+                            <span className={settingType.hint}>{card.apiKeyHelp}</span>
                         ) : null}
                     </label>
 
@@ -1530,12 +2002,12 @@ function SteamDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
 
                     <ConnectionPolicy card={card} slug={card.slug} name={card.name} />
 
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                     <div className="flex justify-end gap-2">
                         <Button variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
-                        <Button onClick={onSave} disabled={pending}>
+                        <Button onClick={onSave} disabled={pending || unchanged}>
                             {pending ? tc("actions.saving") : tc("actions.save")}
                         </Button>
                     </div>
@@ -1594,7 +2066,7 @@ function TunnelDialog({ card, onClose }: { card: IntegrationCard; onClose: () =>
                 <div className="flex flex-col gap-4">
                     <SetupSteps links={card.setupLinks} values={card.setupValues} />
 
-                    <div className="flex items-center justify-between gap-3 rounded-md border border-border p-3 text-sm">
+                    <div className={cn(settingType.body, "flex items-center justify-between gap-3 rounded-md border border-border p-3")}>
                         <span>{t("integrations.dialog.enabled")}</span>
                         <Switch
                             checked={enabled}
@@ -1602,7 +2074,7 @@ function TunnelDialog({ card, onClose }: { card: IntegrationCard; onClose: () =>
                             aria-label={t("integrations.dialog.enabled")}
                         />
                     </div>
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {card.apiKeyLabel ?? t("integrations.dialog.token")}
                         <Input
                             type="password"
@@ -1616,14 +2088,14 @@ function TunnelDialog({ card, onClose }: { card: IntegrationCard; onClose: () =>
                             autoComplete="off"
                         />
                         {entered && !valid ? (
-                            <span className="text-xs text-danger">
+                            <span className={settingType.error}>
                                 {t(`integrations.tunnelHint.${provider}`)}
                             </span>
                         ) : card.apiKeyHelp ? (
-                            <span className="text-xs text-muted-foreground">{card.apiKeyHelp}</span>
+                            <span className={settingType.hint}>{card.apiKeyHelp}</span>
                         ) : null}
                     </label>
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                     <div className="flex justify-end gap-2">
                         <Button variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
@@ -1742,10 +2214,10 @@ function CloudflareApiTokenSection({ card }: { card: IntegrationCard }) {
     return (
         <div className="flex flex-col gap-3 border-t border-border pt-4">
             <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium">
+                <span className={cn(settingType.body, "font-medium")}>
                     {t("integrations.cloudflare.apiAccess")}
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className={settingType.hint}>
                     {t("integrations.cloudflare.apiAccessHint")}
                 </span>
             </div>
@@ -1779,17 +2251,19 @@ function CloudflareApiTokenSection({ card }: { card: IntegrationCard }) {
                                 key={entry}
                                 type="button"
                                 onClick={() => setScope(entry)}
-                                className={`rounded-md border px-2 py-1 text-xs transition-colors ${
+                                className={cn(
+                                    settingType.small,
+                                    "rounded-md border px-2 py-1 transition-colors",
                                     scope === entry
                                         ? "border-primary bg-primary/5 text-foreground"
                                         : "border-border/60 text-muted-foreground hover:bg-muted/40"
-                                }`}
+                                )}
                             >
                                 {t(`integrations.cloudflare.scope.${entry}.label`)}
                             </button>
                         ))}
                     </div>
-                    <span className="text-xs text-muted-foreground">
+                    <span className={settingType.hint}>
                         {t("integrations.cloudflare.scopeHint", {
                             hint: t(`integrations.cloudflare.scope.${scope}.hint`),
                             permissions: CLOUDFLARE_TOKEN_PERMISSIONS[scope].join(", ")
@@ -1804,7 +2278,7 @@ function CloudflareApiTokenSection({ card }: { card: IntegrationCard }) {
                         placeholder={t("integrations.cloudflare.tokenPlaceholder")}
                     />
                     {accounts.length > 0 ? (
-                        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+                        <div className={cn(settingType.hint, "flex flex-col gap-1")}>
                             {t("integrations.cloudflare.pickAccount")}
                             <Select
                                 value={accountId}
@@ -1821,7 +2295,7 @@ function CloudflareApiTokenSection({ card }: { card: IntegrationCard }) {
                             href={CLOUDFLARE_TOKEN_LINKS[scope]}
                             target="_blank"
                             rel="noreferrer noopener"
-                            className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                            className={cn(settingType.small, "inline-flex items-center gap-1 text-primary hover:underline")}
                         >
                             {t("integrations.cloudflare.createToken")}{" "}
                             <ExternalLink className="size-3" />
@@ -1846,8 +2320,8 @@ function CloudflareApiTokenSection({ card }: { card: IntegrationCard }) {
                 </div>
             )}
 
-            {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {note ? <p className={settingType.hint}>{note}</p> : null}
+            {error ? <p className={settingType.error}>{error}</p> : null}
         </div>
     );
 }
@@ -1871,7 +2345,7 @@ function CloudflareCapability({
     return (
         <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface/40 p-2.5">
             <span className="flex min-w-0 flex-col">
-                <span className="flex items-center gap-1.5 text-sm">
+                <span className={cn(settingType.body, "flex items-center gap-1.5")}>
                     {connected ? (
                         <CheckCircle2 className="size-4 shrink-0 text-success" />
                     ) : (
@@ -1879,7 +2353,7 @@ function CloudflareCapability({
                     )}
                     {label}
                 </span>
-                <span className="truncate pl-5.5 text-xs text-muted-foreground">
+                <span className={cn(settingType.hint, "truncate ps-5.5")}>
                     {connected ? detail : t("integrations.cloudflare.notConnected", { detail })}
                 </span>
             </span>
@@ -1954,7 +2428,7 @@ function DuckDnsDialog({ card, onClose }: { card: IntegrationCard; onClose: () =
                 <div className="flex flex-col gap-4">
                     <SetupSteps links={card.setupLinks} values={card.setupValues} />
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">{t("integrations.duckdns.subdomain")}</span>
                         <div className="flex items-center gap-2">
                             <Input
@@ -1963,13 +2437,13 @@ function DuckDnsDialog({ card, onClose }: { card: IntegrationCard; onClose: () =
                                 placeholder="myhome"
                                 autoComplete="off"
                             />
-                            <span className="shrink-0 text-sm text-muted-foreground">
+                            <span className={cn(settingType.body, "shrink-0 text-muted-foreground")}>
                                 .duckdns.org
                             </span>
                         </div>
                     </label>
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">
                             {card.apiKeyLabel ?? t("integrations.dialog.token")}
                         </span>
@@ -1985,12 +2459,12 @@ function DuckDnsDialog({ card, onClose }: { card: IntegrationCard; onClose: () =
                             }
                         />
                         {card.apiKeyHelp ? (
-                            <span className="text-xs text-muted-foreground">{card.apiKeyHelp}</span>
+                            <span className={settingType.hint}>{card.apiKeyHelp}</span>
                         ) : null}
                     </label>
 
                     {card.hasSecret ? (
-                        <div className="flex items-center justify-between gap-3 rounded-md border border-border p-2.5 text-sm">
+                        <div className={cn(settingType.body, "flex items-center justify-between gap-3 rounded-md border border-border p-2.5")}>
                             <span className="text-muted-foreground">
                                 {t("integrations.duckdns.syncHint")}
                             </span>
@@ -2012,12 +2486,12 @@ function DuckDnsDialog({ card, onClose }: { card: IntegrationCard; onClose: () =
                     ) : null}
 
                     {synced ? (
-                        <span className="flex items-center gap-1 text-xs text-success">
+                        <span className={cn(settingType.small, "flex items-center gap-1 text-success")}>
                             <CheckCircle2 className="size-3" />
                             {synced}
                         </span>
                     ) : null}
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
 
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
@@ -2105,9 +2579,12 @@ function DymoDialog({ card, onClose }: { card: IntegrationCard; onClose: () => v
                 </DialogHeader>
 
                 <div className="flex flex-col gap-4">
+                    {card.failure ? (
+                        <AttentionNotice failure={card.failure} name={card.name} slug={card.slug} />
+                    ) : null}
                     <SetupSteps links={card.setupLinks} values={card.setupValues} />
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">
                             {card.apiKeyLabel ?? t("integrations.dialog.apiKey")}
                         </span>
@@ -2137,20 +2614,20 @@ function DymoDialog({ card, onClose }: { card: IntegrationCard; onClose: () => v
                             </Button>
                         </div>
                         {card.apiKeyHelp ? (
-                            <span className="text-xs text-muted-foreground">{card.apiKeyHelp}</span>
+                            <span className={settingType.hint}>{card.apiKeyHelp}</span>
                         ) : null}
                         {tested ? (
-                            <span className="flex items-center gap-1 text-xs text-success">
+                            <span className={cn(settingType.small, "flex items-center gap-1 text-success")}>
                                 <CheckCircle2 className="size-3" />
                                 {tested}
                             </span>
                         ) : null}
                     </label>
 
-                    <div className="flex items-start justify-between gap-3 text-sm">
+                    <div className={cn(settingType.body, "flex items-start justify-between gap-3")}>
                         <span>
                             <span className="font-medium">{t("integrations.dymo.verify")}</span>
-                            <span className="block text-xs text-muted-foreground">
+                            <span className={cn(settingType.hint, "block")}>
                                 {t("integrations.dymo.verifyHint")}
                             </span>
                         </span>
@@ -2162,7 +2639,7 @@ function DymoDialog({ card, onClose }: { card: IntegrationCard; onClose: () => v
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium">{t("integrations.dymo.block")}</span>
+                        <span className={cn(settingType.body, "font-medium")}>{t("integrations.dymo.block")}</span>
                         <div className="flex flex-wrap gap-1.5">
                             {DYMO_IP_RULES.map((rule) => (
                                 <button
@@ -2170,7 +2647,7 @@ function DymoDialog({ card, onClose }: { card: IntegrationCard; onClose: () => v
                                     type="button"
                                     onClick={() => toggleRule(rule.value)}
                                     className={cn(
-                                        "rounded-full border px-3 py-1 text-xs transition-colors",
+                                        settingType.small, "rounded-full border px-3 py-1 transition-colors",
                                         deny.has(rule.value)
                                             ? "border-primary bg-primary/10 text-primary"
                                             : "border-border text-muted-foreground hover:bg-muted"
@@ -2186,7 +2663,7 @@ function DymoDialog({ card, onClose }: { card: IntegrationCard; onClose: () => v
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 rounded-md border border-border p-2.5 text-sm">
+                    <div className={cn(settingType.body, "flex items-center justify-between gap-3 rounded-md border border-border p-2.5")}>
                         <span className="flex items-center gap-1.5 font-medium">
                             <ShieldCheck className="size-4 text-primary" />
                             {t("integrations.dialog.enable", { name: "Dymo API" })}
@@ -2198,7 +2675,7 @@ function DymoDialog({ card, onClose }: { card: IntegrationCard; onClose: () => v
                         />
                     </div>
 
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
 
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
@@ -2239,14 +2716,14 @@ function RunnerAccessAnswer({ pending }: { pending: Promise<RunnerAccessNoteData
     if (!access) return null;
     if (access.ready && !access.advice) {
         return (
-            <p className="flex items-start gap-2 text-xs text-muted-foreground">
+            <p className={cn(settingType.hint, "flex items-start gap-2")}>
                 <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-success" />
                 {t("integrations.runners.ready")}
             </p>
         );
     }
     return (
-        <p className="flex items-start gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-xs text-muted-foreground">
+        <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-muted-foreground")}>
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-warning" />
             <span>
                 <span className="block font-medium text-foreground">
@@ -2288,10 +2765,10 @@ function GitHubConnected({ card, onClose }: { card: IntegrationCard; onClose: ()
                     {/* Connected and refusing people are not exclusive: the App is
                         installed, and the last person through it was turned away. */}
                     {card.failure ? (
-                        <AttentionNotice failure={card.failure} name={card.name} />
+                        <AttentionNotice failure={card.failure} name={card.name} slug={card.slug} />
                     ) : null}
 
-                    <div className="flex items-center gap-2 rounded-md border border-border bg-surface/40 p-3 text-sm">
+                    <div className={cn(settingType.body, "flex items-center gap-2 rounded-md border border-border bg-surface/40 p-3")}>
                         <CheckCircle2 className="size-4 text-success" />
                         {t.rich("integrations.github.connectedVia", {
                             method: isApp ? "app" : "token",
@@ -2317,7 +2794,7 @@ function GitHubConnected({ card, onClose }: { card: IntegrationCard; onClose: ()
                     <ConnectionPolicy card={card} slug="github" name="GitHub" />
 
                     {isApp ? (
-                        <div className="flex flex-col gap-2 text-sm">
+                        <div className={cn(settingType.body, "flex flex-col gap-2")}>
                             <span className="font-medium">
                                 {t("integrations.github.installations")}
                             </span>
@@ -2326,14 +2803,14 @@ function GitHubConnected({ card, onClose }: { card: IntegrationCard; onClose: ()
                                     {card.githubInstallations.map((login) => (
                                         <span
                                             key={login}
-                                            className="rounded-full border border-border px-2 py-0.5 text-xs"
+                                            className={cn(settingType.small, "rounded-full border border-border px-2 py-0.5")}
                                         >
                                             {login}
                                         </span>
                                     ))}
                                 </div>
                             ) : (
-                                <p className="text-xs text-muted-foreground">
+                                <p className={settingType.hint}>
                                     {t("integrations.github.notInstalled")}
                                 </p>
                             )}
@@ -2343,7 +2820,7 @@ function GitHubConnected({ card, onClose }: { card: IntegrationCard; onClose: ()
                                         href={`${card.githubHtmlUrl}/installations/new`}
                                         target="_blank"
                                         rel="noreferrer noopener"
-                                        className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+                                        className={cn(settingType.small, "inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 hover:bg-muted")}
                                     >
                                         {t("integrations.github.installManage")}{" "}
                                         <ExternalLink className="size-3" />
@@ -2375,7 +2852,7 @@ function GitHubConnected({ card, onClose }: { card: IntegrationCard; onClose: ()
                         </div>
                     ) : null}
 
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
 
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
@@ -2475,7 +2952,7 @@ function GitHubConnect({ card, onClose }: { card: IntegrationCard; onClose: () =
                     />
 
                     {method === "app" ? (
-                        <div className="flex flex-col gap-3 text-sm">
+                        <div className={cn(settingType.body, "flex flex-col gap-3")}>
                             <p className="text-muted-foreground">
                                 {t("integrations.github.createIntro")}
                             </p>
@@ -2486,14 +2963,14 @@ function GitHubConnect({ card, onClose }: { card: IntegrationCard; onClose: () =
                             ) : null}
                             <a
                                 href="/api/integrations/github/new"
-                                className="inline-flex w-fit items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                                className={cn(settingType.body, "inline-flex w-fit items-center gap-2 rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary/90")}
                             >
                                 <IntegrationLogo slug="github" className="size-4" />
                                 {t("integrations.github.createGithubApp")}
                             </a>
                         </div>
                     ) : method === "existing" ? (
-                        <div className="flex flex-col gap-3 text-sm">
+                        <div className={cn(settingType.body, "flex flex-col gap-3")}>
                             <label className="flex flex-col gap-1">
                                 <span className="font-medium">
                                     {t("integrations.github.appId")}
@@ -2539,7 +3016,7 @@ function GitHubConnect({ card, onClose }: { card: IntegrationCard; onClose: () =
                                     onChange={(event) => setClientSecret(event.target.value)}
                                     placeholder={t("integrations.dialog.optional")}
                                 />
-                                <span className="text-xs text-muted-foreground">
+                                <span className={settingType.hint}>
                                     {t("integrations.github.clientSecretHint")}
                                 </span>
                             </label>
@@ -2563,7 +3040,7 @@ function GitHubConnect({ card, onClose }: { card: IntegrationCard; onClose: () =
 
                     <ConnectionPolicy card={card} slug="github" name="GitHub" />
 
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                 </div>
             </DialogContent>
         </Dialog>
@@ -2631,7 +3108,7 @@ function VirusTotalDialog({ card, onClose }: { card: IntegrationCard; onClose: (
                 <div className="flex flex-col gap-4">
                     <SetupSteps links={card.setupLinks} values={card.setupValues} />
 
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">
                             {card.apiKeyLabel ?? t("integrations.dialog.apiKey")}
                         </span>
@@ -2661,20 +3138,20 @@ function VirusTotalDialog({ card, onClose }: { card: IntegrationCard; onClose: (
                             </Button>
                         </div>
                         {card.apiKeyHelp ? (
-                            <span className="text-xs text-muted-foreground">{card.apiKeyHelp}</span>
+                            <span className={settingType.hint}>{card.apiKeyHelp}</span>
                         ) : null}
                         {tested ? (
-                            <span className="flex items-center gap-1 text-xs text-success">
+                            <span className={cn(settingType.small, "flex items-center gap-1 text-success")}>
                                 <CheckCircle2 className="size-3" />
                                 {tested}
                             </span>
                         ) : null}
                     </label>
 
-                    <div className="flex items-start justify-between gap-3 text-sm">
+                    <div className={cn(settingType.body, "flex items-start justify-between gap-3")}>
                         <span>
                             <span className="font-medium">{t("integrations.virusTotal.scan")}</span>
-                            <span className="block text-xs text-muted-foreground">
+                            <span className={cn(settingType.hint, "block")}>
                                 {t("integrations.virusTotal.scanHint")}
                             </span>
                         </span>
@@ -2686,7 +3163,7 @@ function VirusTotalDialog({ card, onClose }: { card: IntegrationCard; onClose: (
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium">
+                        <span className={cn(settingType.body, "font-medium")}>
                             {t("integrations.virusTotal.whenFlagged")}
                         </span>
                         <div className="flex flex-col gap-1.5">
@@ -2696,7 +3173,7 @@ function VirusTotalDialog({ card, onClose }: { card: IntegrationCard; onClose: (
                                     type="button"
                                     onClick={() => setOnDetection(action.value)}
                                     className={cn(
-                                        "flex items-start gap-2 rounded-md border p-2.5 text-left text-sm transition-colors",
+                                        settingType.body, "flex items-start gap-2 rounded-md border p-2.5 text-start transition-colors",
                                         onDetection === action.value
                                             ? "border-primary bg-primary/5"
                                             : "border-border hover:bg-muted"
@@ -2720,7 +3197,7 @@ function VirusTotalDialog({ card, onClose }: { card: IntegrationCard; onClose: (
                                                 `integrations.virusTotal.actions.${action.value}.label`
                                             )}
                                         </span>
-                                        <span className="block text-xs text-muted-foreground">
+                                        <span className={cn(settingType.hint, "block")}>
                                             {t(
                                                 `integrations.virusTotal.actions.${action.value}.help`
                                             )}
@@ -2731,7 +3208,7 @@ function VirusTotalDialog({ card, onClose }: { card: IntegrationCard; onClose: (
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 rounded-md border border-border p-2.5 text-sm">
+                    <div className={cn(settingType.body, "flex items-center justify-between gap-3 rounded-md border border-border p-2.5")}>
                         <span className="flex items-center gap-1.5 font-medium">
                             <ShieldCheck className="size-4 text-primary" />
                             {t("integrations.dialog.enable", { name: "VirusTotal" })}
@@ -2743,7 +3220,7 @@ function VirusTotalDialog({ card, onClose }: { card: IntegrationCard; onClose: (
                         />
                     </div>
 
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
 
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>

@@ -14,7 +14,11 @@ name: Prune published images
 # What is never deleted: the version carrying the `latest` tag, and every digest
 # that version references. In the dashboard's package, also the installable apps'
 # bundles the latest dashboard names, which carry a `latest-app-<id>` tag moved in
-# the same job as `latest`; every older bundle goes like an older image. A multi-arch image is an index whose per-architecture
+# the same job as `latest` (and `image-app-<id>`, see dashboard/docker/app-bundles.sh);
+# every older bundle goes like an older image. The
+# service images there (SERVICE_TAGS) keep their tags and what those tags
+# reference - for the tunnel daemon, every version ever published, since an older
+# dashboard still names its own. A multi-arch image is an index whose per-architecture
 # manifests are themselves untagged, and a build attestation is another untagged
 # child - deleting those would leave `latest` pointing at manifests the registry
 # no longer holds, which breaks the pull for everyone. When the tag cannot be
@@ -57,6 +61,7 @@ jobs:
     # been interrupted mid-push; neither is a safe moment to decide what is unused.
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && !(github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.display_title, 'Dry run'))) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: docker/login-action@v4
         with:
@@ -75,9 +80,9 @@ jobs:
             polaris-mdns
             polaris-hostd
             polaris-updater
-            polaris-messaging-bridge
             polaris-edge-guard
             polaris-camera-relay
+            polaris-matter-bridge
             polaris-vision
             polaris-face
           # The buildkit cache, pruned by the other rule below. Its tags (web,
@@ -88,6 +93,11 @@ jobs:
           # when it moves its tag: untagged, one per image per build, and nothing
           # else was ever going to collect it.
           CACHE_PACKAGES: polaris-buildcache
+          # Service images living in the dashboard's package under their own tag.
+          # An entry ending in `*` is every tag with that prefix: the tunnel
+          # daemon is tagged per version, and a dashboard an install still runs,
+          # or rolls back to, names its version, so no published one is dropped.
+          SERVICE_TAGS: latest-service-dns-blocker latest-service-agent-session latest-service-vpn latest-service-tunnel-*
         run: |
           set -uo pipefail
           repo=$(echo "$OWNER" | tr "[:upper:]" "[:lower:]")
@@ -119,6 +129,7 @@ jobs:
             case " $CACHE_PACKAGES " in *" $package "*) cache=true;; *) cache=false;; esac
 
             keep=""
+            signed_tag=""
             if [ "$cache" = false ]; then
               # The tag as the registry resolves it now. Everything it names is
               # load-bearing; anything else in the package is a replaced build.
@@ -130,6 +141,12 @@ jobs:
               fi
               keep=$(echo "$index" | jq -r '.manifests[]?.digest')
               echo "latest references $(echo "$keep" | grep -c . || true) manifest(s)"
+              # The cosign signature of what `latest` names is tagged after the
+              # digest it signs (`sha256-<hex>.sig`, or `sha256-<hex>` for a
+              # referrers fallback), and kept with it: deleting it is a release
+              # that can no longer be verified (docs/integrity.md).
+              signed=$(docker buildx imagetools inspect "ghcr.io/$repo/$package:latest" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty')
+              signed_tag="${signed/:/-}"
             fi
             refused=0
 
@@ -148,6 +165,45 @@ jobs:
               continue
             fi
 
+            # Service images published into the dashboard's package so they are
+            # public without anybody changing a visibility by hand (see the
+            # dnsblock job). Each is a multi-arch index: the tag keeps the index,
+            # and its per-architecture children are kept here. A fixed tag not
+            # published yet has nothing to keep; a tag the listing shows but that
+            # cannot be read skips the package, since its children would go.
+            if [ "$package" = polaris-dashboard ]; then
+              listed=$(printf '%s\n' "$versions" | cut -f4 | tr ',' '\n' | sort -u)
+              unreadable=false
+              # No filename expansion: `*` in SERVICE_TAGS is a tag prefix.
+              set -f
+              for entry in $SERVICE_TAGS; do
+                tags_for=$entry
+                required=false
+                case "$entry" in
+                  *"*")
+                    tags_for=""
+                    required=true
+                    for tag in $listed; do
+                      case "$tag" in "${entry%"*"}"*) tags_for="$tags_for $tag";; esac
+                    done;;
+                esac
+                for tag in $tags_for; do
+                  if ! side=$(docker buildx imagetools inspect "ghcr.io/$repo/$package:$tag" --raw 2>/dev/null); then
+                    [ "$required" = true ] && { echo "$tag is listed but could not be read"; unreadable=true; }
+                    continue
+                  fi
+                  keep=$(printf '%s\n%s' "$keep" "$(echo "$side" | jq -r '.manifests[]?.digest')")
+                done
+              done
+              set +f
+              if [ "$unreadable" = true ]; then
+                echo "skipped rather than guessed at"
+                failed=1
+                echo "::endgroup::"
+                continue
+              fi
+            fi
+
             while IFS=$'\t' read -r id digest created tags; do
               [ -n "${id:-}" ] || continue
               if [ "$cache" = true ]; then
@@ -155,12 +211,23 @@ jobs:
                 [ -z "${tags:-}" ] || continue
               else
                 case ",${tags:-}," in *,latest,*) continue;; esac
+                if [ -n "${signed_tag:-}" ]; then
+                  case ",${tags:-}," in *,"$signed_tag",*|*,"$signed_tag".sig,*|*,"$signed_tag".att,*) continue;; esac
+                fi
                 # The installable apps' bundles live in the dashboard's package,
                 # each tagged `latest-app-<id>` by the job that moves `latest`
                 # (see dashboard/docker/app-bundles.sh). The tag is what the
                 # latest dashboard downloads; a bundle it has moved off is a
-                # replaced build like any other.
-                case ",${tags:-}," in *,latest-app-*) continue;; esac
+                # replaced build like any other. `image-app-<id>` is the bundle the
+                # `latest` dashboard names, kept apart once an app is published
+                # on its own and `latest-app-<id>` has moved past it: a server
+                # installing the app for the first time downloads that one.
+                case ",${tags:-}," in *,latest-app-*|*,image-app-*) continue;; esac
+                case ",${tags:-}," in *,latest-service-*) continue;; esac
+                # A Minecraft world, tagged by its content (app-bundles.sh worlds):
+                # a dashboard downloads it by the hash its catalog names, so one
+                # an older release still names has to stay.
+                case ",${tags:-}," in *,minecraft-world-*) continue;; esac
                 # Fed by a here-string, not a pipe: `grep -q` closing the pipe on
                 # its first hit fails the writer under `pipefail`, and a digest
                 # that is on the keep list would read as one that is not.

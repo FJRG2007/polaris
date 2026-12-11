@@ -15,14 +15,14 @@
  * nobody takes. Pressing one fills the field in, which is the whole point of
  * offering them.
  *
- * Three states and they are deliberately not three colours of the same sentence.
+ * Three states and they are deliberately not three colors of the same sentence.
  * Nothing is said about an empty field or one that has not changed - a handle
  * somebody already owns does not need to be congratulated on every page load.
  * A malformed one is answered by the schema's own words, which is what the save
  * would have said. Only a well-formed, free, changed handle earns a yes.
  */
 
-import { Input, cn } from "@polaris/ui";
+import { Input, cn, settingType } from "@polaris/ui";
 import { usernameField } from "@polaris/core";
 import { checkUsernameAction } from "./actions";
 import { knownMessage } from "./security/known-sentences";
@@ -130,7 +130,7 @@ export function UsernameField({
     const taken = verdict.kind === "taken";
 
     return (
-        <label className="flex flex-col gap-1 text-sm">
+        <label className={cn(settingType.body, "flex flex-col gap-1")}>
             {t("profile.username")}
             <div className="relative">
                 <Input
@@ -142,13 +142,13 @@ export function UsernameField({
                     disabled={locked}
                     aria-describedby="username-hint"
                     aria-invalid={taken || undefined}
-                    className={cn("pr-9", taken && "border-danger")}
+                    className={cn("pe-9", taken && "border-danger")}
                     onChange={(event) => onChange(event.target.value)}
                 />
                 {/* Inside the field, where the answer is about what is in it.
                     Nothing at all while there is no question, so a field nobody
                     has touched is not wearing a mark. */}
-                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">
+                <span className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2">
                     {verdict.kind === "asking" ? (
                         <Loader2 className="size-4 animate-spin text-muted-foreground" />
                     ) : verdict.kind === "free" ? (
@@ -160,7 +160,7 @@ export function UsernameField({
             </div>
             <span
                 id="username-hint"
-                className={cn("text-xs", taken ? "text-danger" : "text-muted-foreground")}
+                className={cn(settingType.small, taken ? "text-danger" : "text-muted-foreground")}
             >
                 {locked
                     ? lockedNote
@@ -172,13 +172,13 @@ export function UsernameField({
             </span>
             {taken && verdict.suggestions.length > 0 ? (
                 <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="text-muted-foreground text-xs">{t("profile.try")}</span>
+                    <span className={settingType.hint}>{t("profile.try")}</span>
                     {verdict.suggestions.map((suggestion) => (
                         <button
                             key={suggestion}
                             type="button"
                             onClick={() => onChange(suggestion)}
-                            className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs transition-colors hover:border-border-strong hover:bg-card-hover"
+                            className={cn(settingType.small, "rounded-full border border-border bg-muted/40 px-2 py-0.5 transition-colors hover:border-border-strong hover:bg-card-hover")}
                         >
                             {suggestion}
                         </button>

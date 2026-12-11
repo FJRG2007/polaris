@@ -15,9 +15,10 @@
 
 import Image from "next/image";
 import * as actions from "./actions";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { runAction } from "@/lib/run-action";
-import { Button, Input, cn } from "@polaris/ui";
+import { Button, Input } from "@polaris/ui";
+import { DropZone } from "@/components/drop-zone";
 import { CopyButton } from "@/components/copy-button";
 import { asFiles } from "@/components/file-picker/as-files";
 import type { PickedFile } from "@/components/file-picker/picked-file";
@@ -26,7 +27,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { CommitLink } from "@/lib/tasks/commit-service";
 import type { AttachmentView } from "@/lib/tasks/attachment-service";
-import { FileText, GitCommitHorizontal, Loader2, Paperclip, Trash2, Upload, X } from "lucide-react";
+import { FileText, GitCommitHorizontal, Loader2, Trash2, Upload, X } from "lucide-react";
 
 /** Bytes as a person reads them. */
 function readableSize(bytes: number): string {
@@ -63,10 +64,9 @@ export function AttachmentSection({
     onError: (message: string) => void;
 }) {
     const t = useTranslations("tasksDetail");
-    const input = useRef<HTMLInputElement | null>(null);
+    const tFiles = useTranslations("components");
     const [busy, setBusy] = useState(false);
     const [picking, setPicking] = useState(false);
-    const [dragging, setDragging] = useState(false);
 
     /**
      * Files chosen from somewhere other than this machine.
@@ -77,7 +77,9 @@ export function AttachmentSection({
      * their having to download it first.
      */
     const takePicked = async (picked: readonly PickedFile[]) => {
-        const { files, failed } = await asFiles(picked);
+        const { files, failed } = await asFiles(picked, {
+            unreachable: tFiles("files.fetchFailed")
+        });
         if (failed.length > 0) onError(failed[0] ?? "");
         if (files.length > 0) await upload(files);
     };
@@ -105,7 +107,6 @@ export function AttachmentSection({
             }
         }
         setBusy(false);
-        if (input.current) input.current.value = "";
         onChanged();
     };
 
@@ -116,22 +117,7 @@ export function AttachmentSection({
         <section className="flex flex-col gap-2">
             <header className="flex items-center justify-between">
                 <h3 className="text-sm font-medium">{t("files.title")}</h3>
-                {canEdit && (
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPicking(true)}>
-                        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Paperclip className="size-3.5" />}
-                        {t("files.attach")}
-                    </Button>
-                )}
             </header>
-
-            <input
-                ref={input}
-                type="file"
-                multiple
-                hidden
-                aria-hidden
-                onChange={(event) => void upload(event.target.files)}
-            />
 
             {picking && (
                 <FilePickerDialog
@@ -142,31 +128,33 @@ export function AttachmentSection({
             )}
 
             {canEdit && (
-                <div
-                    onDragOver={(event) => {
-                        event.preventDefault();
-                        setDragging(true);
-                    }}
-                    onDragLeave={() => setDragging(false)}
-                    onDrop={(event) => {
-                        event.preventDefault();
-                        setDragging(false);
-                        void upload(event.dataTransfer.files);
-                    }}
-                    className={cn(
-                        "rounded-md border border-dashed px-3 py-4 text-center text-xs transition-colors",
-                        dragging ? "border-primary bg-primary/5 text-foreground" : "border-border text-muted-foreground"
-                    )}
+                // The zone is the attach button: pressing it opens the picker,
+                // dropping on it uploads.
+                <DropZone
+                    disabled={busy}
+                    onChoose={() => setPicking(true)}
+                    onFiles={(files) => void upload(files)}
+                    className="w-full px-3 py-4 text-center text-xs text-muted-foreground hover:text-foreground"
                 >
-                    <Upload className="mx-auto mb-1 size-4 opacity-60" />
+                    {busy ? (
+                        <Loader2
+                            className="mx-auto mb-1 size-4 animate-spin opacity-60"
+                            aria-hidden
+                        />
+                    ) : (
+                        <Upload className="mx-auto mb-1 size-4 opacity-60" aria-hidden />
+                    )}
                     {t("files.drop")}
-                </div>
+                </DropZone>
             )}
 
             {images.length > 0 && (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {images.map((file) => (
-                        <figure key={file.id} className="group relative overflow-hidden rounded-md border border-border">
+                        <figure
+                            key={file.id}
+                            className="group relative overflow-hidden rounded-md border border-border"
+                        >
                             <a href={attachmentUrl(file.id)} target="_blank" rel="noreferrer">
                                 <Image
                                     src={attachmentUrl(file.id)}
@@ -189,7 +177,7 @@ export function AttachmentSection({
                                         );
                                         onChanged();
                                     }}
-                                    className="absolute right-1 top-1 rounded bg-background/80 p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
+                                    className="tap-target absolute end-1 top-1 rounded bg-background/80 p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
                                 >
                                     <X className="size-3.5" />
                                 </button>
@@ -227,7 +215,7 @@ export function AttachmentSection({
                                         );
                                         onChanged();
                                     }}
-                                    className="rounded p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
                                 >
                                     <Trash2 className="size-3.5" />
                                 </button>
@@ -298,7 +286,7 @@ export function CommitSection({
                                 className="min-w-0 flex-1 truncate text-sm hover:underline"
                                 title={`${commit.repository}@${commit.sha}`}
                             >
-                                <span className="mr-2 font-mono text-[0.6875rem] text-muted-foreground">
+                                <span className="me-2 font-mono text-[0.6875rem] text-muted-foreground">
                                     {commit.shortSha}
                                 </span>
                                 {commit.message || commit.repository}
@@ -308,17 +296,24 @@ export function CommitSection({
                                     <RelativeTime iso={commit.committedAt} />
                                 </span>
                             )}
-                            <CopyButton value={commit.url} label={t("commits.linkLabel")} className="md:opacity-0 md:group-hover:opacity-100" />
+                            <CopyButton
+                                value={commit.url}
+                                label={t("commits.linkLabel")}
+                                className="md:opacity-0 md:group-hover:opacity-100"
+                            />
                             {canEdit && (
                                 <button
                                     type="button"
                                     aria-label={t("commits.unlinkNamed", { sha: commit.shortSha })}
                                     title={t("commits.unlink")}
                                     onClick={async () => {
-                                        await runAction(() => actions.unlinkCommitAction(taskId, commit.id), onError);
+                                        await runAction(
+                                            () => actions.unlinkCommitAction(taskId, commit.id),
+                                            onError
+                                        );
                                         onChanged();
                                     }}
-                                    className="rounded p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
                                 >
                                     <X className="size-3.5" />
                                 </button>
@@ -340,7 +335,12 @@ export function CommitSection({
                         }}
                         className="h-8 text-sm"
                     />
-                    <Button size="sm" variant="ghost" disabled={busy || !value.trim()} onClick={() => void link()}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy || !value.trim()}
+                        onClick={() => void link()}
+                    >
                         {t("commits.link")}
                     </Button>
                 </div>

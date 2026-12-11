@@ -17,7 +17,15 @@ import { useBusy } from "@/app/(app)/mail/use-busy";
 import { refusalOf } from "@/app/(app)/mail/refusal";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { MailAccountView } from "@/lib/mailbox/accounts";
-import { Button, EmptyState, Switch, useToast } from "@polaris/ui";
+import {
+    Button,
+    cn,
+    EmptyState,
+    settingType,
+    Switch,
+    useOptimisticToggle,
+    useToast
+} from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { forgetSpamAction, setSpamFilterAction } from "@/app/(app)/mail/actions";
 
@@ -58,18 +66,6 @@ export function JunkView({
     const state = taught[account.id] ?? { junk: 0, good: 0, words: 0 };
     const enabled = on[account.id] ?? account.spamFilter;
 
-    function toggle(next: boolean): void {
-        setOn((held) => ({ ...held, [account!.id]: next }));
-        startBusy(async () => {
-            const answer = await setSpamFilterAction(account!.id, next);
-            const said = refusalOf(answer);
-            if (said) {
-                setOn((held) => ({ ...held, [account!.id]: !next }));
-                toast.show({ title: said });
-            }
-        });
-    }
-
     async function forget(): Promise<void> {
         const sure = await confirm({
             title: t("junk.forgetTitle"),
@@ -96,24 +92,24 @@ export function JunkView({
         <div>
             <AccountPicker accounts={accounts} value={account.id} onChange={setAccountId} />
 
-            <p className="rounded-md border border-border bg-card px-3 py-2 text-[13px] text-muted-foreground">
+            <p className={cn(settingType.body, "rounded-md border border-border bg-card px-3 py-2 text-muted-foreground")}>
                 {t("junk.explain")}
             </p>
 
             <section className="mt-4 rounded-md border border-border">
                 <div className="flex items-center gap-3 px-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-medium">{t("junk.judge")}</p>
-                        <p className="text-[12px] text-muted-foreground">{t("junk.judgeHint")}</p>
+                        <p className={cn(settingType.body, "font-medium")}>{t("junk.judge")}</p>
+                        <p className={settingType.hint}>{t("junk.judgeHint")}</p>
                     </div>
-                    <Switch
-                        checked={enabled}
-                        disabled={busy}
-                        onChange={toggle}
-                        aria-label={t("junk.judge")}
+                    <SpamSwitch
+                        key={account.id}
+                        accountId={account.id}
+                        enabled={enabled}
+                        onSaved={(id, next) => setOn((held) => ({ ...held, [id]: next }))}
                     />
                 </div>
-                <p className="border-t border-border px-3 py-2 text-[12px] text-foreground-subtle">
+                <p className={cn(settingType.small, "border-t border-border px-3 py-2 text-foreground-subtle")}>
                     {t("junk.offHint")}
                 </p>
             </section>
@@ -121,15 +117,15 @@ export function JunkView({
             <section className="mt-4">
                 <h2 className="text-[13px] font-medium">{t("junk.learned")}</h2>
                 {state.junk + state.good === 0 ? (
-                    <p className="mt-1 text-[12px] text-muted-foreground">
+                    <p className={cn(settingType.hint, "mt-1")}>
                         {t("junk.nothingYet")}
                     </p>
                 ) : (
                     <>
-                        <p className="mt-1 text-[13px]">
+                        <p className={cn(settingType.body, "mt-1")}>
                             {t("junk.counts", { junk: state.junk, good: state.good, words: state.words })}
                         </p>
-                        <p className="mt-1 text-[12px] text-foreground-subtle">
+                        <p className={cn(settingType.hint, "mt-1")}>
                             {t("junk.changeMind")}
                         </p>
                     </>
@@ -149,4 +145,25 @@ export function JunkView({
             {confirmDialog}
         </div>
     );
+}
+
+/** The filter switch for one mailbox: it moves at once and goes back with a toast
+ *  if the server refuses. Keyed by the mailbox, so switching accounts mid-save never
+ *  carries one mailbox's press onto another. */
+function SpamSwitch({
+    accountId,
+    enabled,
+    onSaved
+}: {
+    accountId: string;
+    enabled: boolean;
+    onSaved: (id: string, enabled: boolean) => void;
+}) {
+    const t = useTranslations("mailSettings");
+    const [on, toggle] = useOptimisticToggle(
+        enabled,
+        (next) => setSpamFilterAction(accountId, next),
+        { onSaved: (next) => onSaved(accountId, next) }
+    );
+    return <Switch checked={on} onChange={toggle} aria-label={t("junk.judge")} />;
 }

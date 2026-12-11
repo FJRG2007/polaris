@@ -85,13 +85,18 @@ describe("what a page may ask the worker for", () => {
                 "fill",
                 "itemsFor",
                 "pendingCapture",
+                "polarBrowserStop",
                 "secondStepCode",
                 "continueSignIn",
                 "openUnlock",
-                "myDetails",
+                "identities",
+                "identity",
                 "menuTarget",
                 "saveCaptured",
-                "totpNow"
+                "totpNow",
+                "launcherIndex",
+                "launcherOpen",
+                "launcherShow"
             ].sort()
         );
     });

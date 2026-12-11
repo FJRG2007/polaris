@@ -10,7 +10,13 @@
  * somebody was told to forget never starts working again.
  */
 
-import { GeoPicker } from "@/components/geo-picker";
+import {
+    LinkAdvancedFields,
+    EMPTY_LINK_ADVANCED,
+    linkHoursIncomplete,
+    linkPeopleLimits,
+    type LinkAdvancedValue
+} from "@/components/link-advanced-fields";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { shareSnippetAction } from "./snippet-actions";
@@ -25,8 +31,10 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Select
+    Select,
+    Checkbox
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** What the dialog needs to know about the snippet it is opened on. */
 export interface SnippetSharing {
@@ -64,8 +72,7 @@ export function ShareSnippetDialog({
     const t = useTranslations("drive");
     const [visibility, setVisibility] = useState("link");
     const [burn, setBurn] = useState(false);
-    const [countries, setCountries] = useState<string[]>([]);
-    const [continents, setContinents] = useState<string[]>([]);
+    const [advanced, setAdvanced] = useState<LinkAdvancedValue>(EMPTY_LINK_ADVANCED);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [url, setUrl] = useState<string | null>(null);
@@ -77,8 +84,7 @@ export function ShareSnippetDialog({
         if (!snippet) return;
         setVisibility(snippet.visibility === "private" ? "link" : snippet.visibility);
         setBurn(snippet.burnAfterRead);
-        setCountries([]);
-        setContinents([]);
+        setAdvanced(EMPTY_LINK_ADVANCED);
         setError(null);
         setUrl(null);
         setCopied(false);
@@ -88,9 +94,10 @@ export function ShareSnippetDialog({
         event.preventDefault();
         if (!snippet) return;
         const form = new FormData(event.currentTarget);
-        const password = String(form.get("password") ?? "").trim();
-        const maxViews = String(form.get("maxViews") ?? "").trim();
-        const expiresAt = String(form.get("expiresAt") ?? "").trim();
+        const password = advanced.password.trim();
+        // Burn after reading is one view by definition, so a cap beside it is moot.
+        const maxViews = burn ? "" : advanced.maxUses.trim();
+        const expiresAt = advanced.expiresAt;
         const invited = entries(String(form.get("inviteUsers") ?? ""));
 
         if (visibility === "invite" && invited.length === 0) {
@@ -107,9 +114,11 @@ export function ShareSnippetDialog({
             expiresAt: expiresAt || null,
             burnAfterRead: burn,
             inviteUsers: invited,
-            allowedCidrs: entries(String(form.get("allowedCidrs") ?? "")),
-            allowedCountries: countries,
-            allowedContinents: continents
+            allowedCidrs: advanced.allowedCidrs,
+            allowedCountries: advanced.allowedCountries,
+            allowedContinents: advanced.allowedContinents,
+            ...linkPeopleLimits(advanced),
+            ...(visibility === "invite" ? { requireLogin: false, allowedUsers: [] } : {})
         });
         setPending(false);
         if (result.error) {
@@ -145,7 +154,7 @@ export function ShareSnippetDialog({
                                 title={t("snippetShare.copyTheLink")}
                                 aria-label={t("snippetShare.copyTheLink")}
                                 onClick={async () => {
-                                    await navigator.clipboard.writeText(url);
+                                    await writeClipboardText(url);
                                     setCopied(true);
                                 }}
                             >
@@ -172,7 +181,10 @@ export function ShareSnippetDialog({
                             <Select
                                 value={visibility}
                                 onValueChange={setVisibility}
-                                options={VISIBILITIES.map((one) => ({ value: one.value, label: t(one.label) }))}
+                                options={VISIBILITIES.map((one) => ({
+                                    value: one.value,
+                                    label: t(one.label)
+                                }))}
                                 aria-label={t("snippetShare.whoCanOpenIt")}
                             />
                         </label>
@@ -195,72 +207,44 @@ export function ShareSnippetDialog({
                             </p>
                         ) : (
                             <>
-                                <label className="flex flex-col gap-1 text-sm">
-                                    {t("snippetShare.passwordOptional")}
-                                    <Input
-                                        name="password"
-                                        type="password"
-                                        placeholder={t("snippetShare.noPassword")}
-                                        autoComplete="off"
-                                    />
-                                </label>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <label className="flex flex-col gap-1 text-sm">
-                                        {t("snippetShare.maxViews")}
-                                        <Input
-                                            name="maxViews"
-                                            type="number"
-                                            min="1"
-                                            placeholder={t("snippetShare.unlimited")}
-                                            disabled={burn}
-                                        />
-                                    </label>
-                                    <label className="flex flex-col gap-1 text-sm">
-                                        {t("snippetShare.expires")}
-                                        <Input name="expiresAt" type="date" />
-                                    </label>
-                                </div>
                                 <label className="flex items-center gap-2 text-sm">
-                                    <input
-                                        type="checkbox"
-                                        className="size-4"
+                                    <Checkbox
                                         checked={burn}
                                         onChange={(event) => setBurn(event.target.checked)}
                                     />
                                     {t("snippetShare.deleteTheTextOnceIt")}
                                 </label>
-                                <label className="flex flex-col gap-1 text-sm">
-                                    {t("snippetShare.restrictToIpsRangesOptional")}
-                                    <Input
-                                        name="allowedCidrs"
-                                        placeholder={t("snippetShare.eG2030113")}
-                                        autoComplete="off"
-                                    />
-                                    <span className="text-xs text-muted-foreground">
-                                        {t("snippetShare.commaOrSpaceSeparatedEmpty")}
-                                    </span>
-                                </label>
-                                <div className="flex flex-col gap-1 text-sm">
-                                    {t("snippetShare.restrictByLocationOptional")}
-                                    <GeoPicker
-                                        countries={countries}
-                                        continents={continents}
-                                        onCountries={setCountries}
-                                        onContinents={setContinents}
-                                    />
-                                </div>
+                                <LinkAdvancedFields
+                                    value={advanced}
+                                    onChange={setAdvanced}
+                                    // A burned snippet is one view by definition; an
+                                    // invite snippet already names its accounts.
+                                    omit={[
+                                        ...(burn ? (["uses"] as const) : []),
+                                        ...(visibility === "invite"
+                                            ? (["signin", "people"] as const)
+                                            : [])
+                                    ]}
+                                    usesLabel={t("snippetShare.maxViews")}
+                                    idPrefix="snippet-share"
+                                />
                             </>
                         )}
 
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         <div className="mt-1 flex justify-end">
-                            <Button type="submit" disabled={pending}>
+                            <Button
+                                type="submit"
+                                disabled={pending || linkHoursIncomplete(advanced)}
+                            >
                                 {pending ? (
                                     <Loader2 className="size-4 animate-spin" />
                                 ) : (
                                     <Link2 className="size-4" />
                                 )}
-                                {visibility === "private" ? t("snippetShare.makeItPrivate") : t("snippetShare.share")}
+                                {visibility === "private"
+                                    ? t("snippetShare.makeItPrivate")
+                                    : t("snippetShare.share")}
                             </Button>
                         </div>
                     </form>

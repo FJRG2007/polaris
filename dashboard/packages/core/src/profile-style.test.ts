@@ -4,8 +4,8 @@
  * Two things are worth pinning here, and neither is about how anything looks.
  *
  * The first is that nothing reaches a `style` attribute without having been
- * recognised: every id is checked against the catalogue it claims to come from,
- * and a colour that is not six hex digits is not a colour. That is what lets the
+ * recognized: every id is checked against the catalog it claims to come from,
+ * and a color that is not six hex digits is not a color. That is what lets the
  * rendering side interpolate these values into CSS without escaping them, so it
  * has to be true of the reading path as well as the writing one - a row written
  * by an older Polaris goes through the same door.
@@ -50,11 +50,11 @@ describe("a background", () => {
         expect(style.readFill("gradient:-45:#000000:#ffffff")).toMatchObject({ angle: 315 });
     });
 
-    it("reads a colour in either case and stores one spelling", () => {
+    it("reads a color in either case and stores one spelling", () => {
         expect(style.readFill("solid:#AABBCC")).toEqual({ kind: "solid", color: "#aabbcc" });
     });
 
-    it("draws a flat colour as a gradient of itself", () => {
+    it("draws a flat color as a gradient of itself", () => {
         // So whatever paints it sets one property, and switching between the two
         // kinds does not switch between two different ones.
         expect(style.fillCss({ kind: "solid", color: "#123456" })).toBe(
@@ -82,7 +82,7 @@ describe("a stored row", () => {
     });
 
     it("drops a choice that is not one of them", () => {
-        // An entry withdrawn from a catalogue has to stop being drawn everywhere
+        // An entry withdrawn from a catalog has to stop being drawn everywhere
         // at once, and a row still naming it must read as nothing rather than as
         // something to guess about.
         expect(
@@ -101,7 +101,7 @@ describe("a stored row", () => {
     });
 });
 
-describe("the catalogues", () => {
+describe("the catalogs", () => {
     it("have no two entries under one id", () => {
         for (const catalogue of [
             style.AVATAR_DECORATIONS,
@@ -113,9 +113,9 @@ describe("the catalogues", () => {
         }
     });
 
-    it("hold nothing but hex colours", () => {
+    it("hold nothing but hex colors", () => {
         // The whole safety argument rests on this: these values are interpolated
-        // into CSS, so a stray character in the catalogue itself would be the one
+        // into CSS, so a stray character in the catalog itself would be the one
         // way in that no amount of checking the input would catch.
         const colors = [
             ...style.AVATAR_DECORATIONS.flatMap((entry) => style.decorationColors(entry)),
@@ -219,7 +219,7 @@ describe("a decoration", () => {
         const circumference = 2 * Math.PI * 0.45;
         const repeats = circumference / (on + off);
         expect(repeats).toBeCloseTo(Math.round(repeats), 9);
-        // Nudged, not redesigned: the proportions the catalogue asked for hold.
+        // Nudged, not redesigned: the proportions the catalog asked for hold.
         expect(on / off).toBeCloseTo(0.07 / 0.05, 9);
     });
 
@@ -233,7 +233,7 @@ describe("a name style", () => {
     it("closes the loop when it moves", () => {
         // A moving name walks one whole tile of its gradient per cycle, so the
         // frame it ends on has to be the frame it started from. If the last
-        // colour is not the first, the walk snaps back in front of the reader -
+        // color is not the first, the walk snaps back in front of the reader -
         // several times a minute, in every list its owner appears in.
         for (const entry of style.NAME_STYLES) {
             expect(entry.colors.length).toBeGreaterThanOrEqual(2);
@@ -250,7 +250,7 @@ describe("a name style", () => {
 });
 
 describe("a style that says nothing", () => {
-    it("is recognised, so it can take its row away rather than store five nulls", () => {
+    it("is recognized, so it can take its row away rather than store five nulls", () => {
         expect(style.styleIsPlain(style.NO_PROFILE_STYLE)).toBe(true);
         expect(style.styleIsPlain({ ...style.NO_PROFILE_STYLE, decoration: "aurora" })).toBe(false);
     });

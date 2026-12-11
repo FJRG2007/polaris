@@ -1,7 +1,7 @@
 /**
- * Every label the rail and the app switcher can draw from the app catalogue.
+ * Every label the rail and the app switcher can draw from the app catalog.
  *
- * Read off the catalogue itself rather than listed here, so a screen added to
+ * Read off the catalog itself rather than listed here, so a screen added to
  * `lib/apps.ts` is a label the navigation catalog test asks a translation for
  * without anybody remembering to.
  */
@@ -28,6 +28,15 @@ export function navLabels(): Set<string> {
         labels.add(subapp.parent.label);
         sections(subapp.sections);
     }
+    for (const id of ["chat", "example"]) {
+        const adminApp = nav.adminAppSubapp(id);
+        labels.add(adminApp.parent.label);
+        sections(adminApp.sections);
+    }
+    // A plugin's group screens are named by the plugin; the rest are the catalog's.
+    const plugin = nav.pluginSubapp("example", { name: "Example", groups: [], profiles: true, actions: true, transfer: true, official: true });
+    labels.add(plugin.parent.label);
+    sections(plugin.sections);
     const org = nav.orgSubapp("example");
     labels.add(org.parent.label);
     sections(org.sections);

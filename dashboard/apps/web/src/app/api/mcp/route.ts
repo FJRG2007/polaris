@@ -26,16 +26,19 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
-import { mcpTools } from "@/lib/mcp/catalog";
+import { mcpServerFeatures, mcpTools } from "@/lib/mcp/catalog";
+import type { McpServerFeatures } from "@/lib/mcp/resources";
 import { readCappedBody } from "@/lib/request-body";
-import type { McpScope } from "@/lib/mcp/scope-table";
-import { DEPLOY_TOOLS } from "@/lib/mcp/tools/deploy";
+import { offeredMcpScopes, type McpScope } from "@/lib/mcp/scope-table";
+import { TURN_TOKEN_PREFIX, readTurnToken } from "@/lib/polar/claude-subscription/mcp-token";
 import { authenticateApiKey } from "@/lib/api-key-auth";
-import { throttleDeployKey, tooManyCalls } from "@/lib/deploy/api/http";
+import { withKeyUsage } from "@/lib/api-usage/recorder";
+import { tooManyCalls } from "@/lib/deploy/api/http";
+import { auditToolChange, spendToolBudget, viaOf } from "@/lib/mcp/call-guard";
 import { sessionForToken, sessionOwner } from "@/lib/agents/session-service";
+import { sessionRole } from "@/lib/agents/orchestration-service";
+import { sessionScopes } from "@/lib/mcp/session-scopes";
 import { clientIp } from "@/lib/request-context";
-import { recordAudit } from "@/lib/audit-service";
-import { rateLimit } from "@/lib/rate-limit-service";
 import { mcpScopes } from "@/lib/mcp/oauth/scopes";
 import { originOf } from "@/lib/mcp/oauth/origin";
 import { serverIcons } from "@/lib/mcp/server-icons";
@@ -53,6 +56,7 @@ import {
     RPC_INVALID_REQUEST,
     RPC_PARSE_ERROR,
     handleMcpMessage,
+    rpcError,
     toolFailure,
     type JsonRpcResponse,
     type McpCaller,
@@ -136,6 +140,14 @@ const envelopeSchema = z.union([
  * wants that hands over an API key, which is a decision rather than a default.
  */
 const SESSION_SCOPES: McpScope[] = ["tasks.read", "tasks.manage", "agents.read"];
+
+/** What a subscription chat turn may reach: every tool its person could use
+ *  in Polar Chat, except starting and steering agents, for the same reason a
+ *  session may not. */
+const turnScopes = (): McpScope[] =>
+    offeredMcpScopes().filter(
+        (scope) => scope !== "agents.manage" && scope !== "agents.coordinate" && scope !== "agents.report"
+    );
 
 /** A connected app carries no address rules of its own; its person's still
  *  apply, through `evaluateAccountAccess`. */
@@ -227,6 +239,17 @@ async function callerFor(
         };
     }
 
+    // A turn of Polar Chat on the person's own Claude subscription: Polaris's
+    // tools in that person's name, cut on every call to what they hold now,
+    // and never the ones that start agents (`claude-subscription/mcp-token.ts`).
+    if (token.startsWith(TURN_TOKEN_PREFIX)) {
+        const turn = readTurnToken(token);
+        if (!turn) return null;
+        const scopes = await sessionScopes(turn.userId, turnScopes());
+        if (!scopes) return null;
+        return { userId: turn.userId, isAdmin: false, scopes };
+    }
+
     const session = await sessionForToken(token);
     if (!session) return null;
     const owner = await sessionOwner(session.id);
@@ -234,69 +257,56 @@ async function callerFor(
     // Never an administrator, whoever started it. A session acts inside one
     // person's work; the instance-wide reach an admin has is not something an
     // agent should inherit by being started by one.
-    return { userId: owner, isAdmin: false, scopes: SESSION_SCOPES, sessionId: session.id };
+    // A session in an orchestration run gets exactly the scope its part in it
+    // needs, and nothing that starts sessions of its own choosing.
+    const role = await sessionRole(session.id).catch(() => ({ coordinates: false, works: false }));
+    const fixed: McpScope[] = [
+        ...SESSION_SCOPES,
+        // A session on its own may start and message other sessions of its
+        // person (agent_session_start / agent_session_prompt), as several
+        // agents on one project do. A worker in a run may not: its run decides.
+        ...(role.works || role.coordinates ? [] : (["agents.manage"] as const)),
+        ...(role.coordinates ? (["agents.coordinate"] as const) : []),
+        ...(role.works ? (["agents.report"] as const) : [])
+    ];
+    // Cut to what the person holds right now, plus the devices in their places
+    // when they hold those (`session-scopes.ts`); nothing at all once they are
+    // banned or switched off. The token was minted when the session started, and
+    // what its person may do can have changed since.
+    const scopes = await sessionScopes(owner, fixed);
+    if (!scopes) return null;
+    return { userId: owner, isAdmin: false, scopes, sessionId: session.id };
 }
 
-/**
- * Spend a deploy tool call against the key's Deploy API budgets, the same ones a
- * REST call spends. Counted per call rather than per request, so a batch of
- * twenty deploy_start calls costs what twenty deploys through the API cost and
- * is held back where they would be. Answers the reply for a call over budget,
- * or null for one that may run - including every message that is not a deploy
- * tool call, which the handler answers as it always has.
- */
+/** A read over budget: a server error in JSON-RPC's own range, since a resource has no "isError" result. */
+const RPC_TOO_MANY_CALLS = -32000;
+
+/** Spend a tool call's budgets (see `lib/mcp/call-guard`). Answers the reply
+ *  for a call over budget, or null for one that may run - including every
+ *  message that is not a tool call, which the handler answers as it always has. */
 async function overBudget(
     message: Record<string, unknown>,
     caller: McpCaller,
     tools: readonly McpTool<never>[]
 ): Promise<JsonRpcResponse | null> {
-    if (message.method !== "tools/call") return null;
     const id = message.id;
     // A notification is answered with nothing and runs nothing, and a malformed
     // id is the handler's to refuse.
     if (typeof id !== "string" && typeof id !== "number" && id !== null) return null;
+    // Reading a resource runs an app's code, so it spends a read from the same budget a tool call does.
+    if (message.method === "resources/read") {
+        const wait = await spendToolBudget({ name: "resources/read", readOnly: true }, caller);
+        return wait === null ? null : rpcError(id, RPC_TOO_MANY_CALLS, tooManyCalls(wait));
+    }
+    if (message.method !== "tools/call") return null;
     const name = (message.params as { name?: unknown } | undefined)?.name;
     const tool = tools.find((candidate) => candidate.name === name);
     if (!tool) return null;
-
-    // Every tool, for every credential: a model in a loop is the ordinary way
-    // this gets called far too often, and each call reaches the database.
-    const credential =
-        caller.keyId ??
-        caller.grantId ??
-        (caller.sessionId ? `session:${caller.sessionId}` : `user:${caller.userId}`);
-    for (const [bucket, limit] of [
-        [`mcp-call:${credential}`, CALLS_PER_MINUTE],
-        ...(tool.readOnly ? [] : [[`mcp-change:${credential}`, CHANGES_PER_MINUTE] as const])
-    ] as const) {
-        const throttle = await rateLimit(bucket, limit, 60_000);
-        if (!throttle.ok)
-            return toolFailure(
-                id,
-                tooManyCalls(Math.max(1, Math.ceil(throttle.retryAfterMs / 1000)))
-            );
-    }
-
-    // And the deploy tools spend the Deploy API's own budgets on top, keyed the
-    // same way a REST call with this credential would be.
-    const deployKey = caller.keyId ?? caller.grantId;
-    if (!deployKey || !DEPLOY_TOOLS.some((candidate) => candidate.name === name)) return null;
-    const wait = await throttleDeployKey(deployKey, !tool.readOnly);
+    const wait = await spendToolBudget(tool, caller);
     return wait === null ? null : toolFailure(id, tooManyCalls(wait));
 }
 
-/** How many tool calls one credential may make a minute, and how many of them
- *  may change something. Generous for an assistant working a task, and well
- *  short of what a runaway loop would make. */
-const CALLS_PER_MINUTE = 120;
-const CHANGES_PER_MINUTE = 30;
-
-/**
- * Write a tool call that changed something to the person's activity, saying
- * which credential made it. Centrally rather than per tool, so a tool added
- * later cannot forget to - and only for calls that went through, since a
- * refusal changed nothing.
- */
+/** Audit a tool call that changed something and went through. */
 async function auditChange(
     message: Record<string, unknown>,
     reply: JsonRpcResponse | null,
@@ -306,19 +316,9 @@ async function auditChange(
     if (message.method !== "tools/call" || !reply || reply.error) return;
     const name = (message.params as { name?: unknown } | undefined)?.name;
     const tool = tools.find((candidate) => candidate.name === name);
-    if (!tool || tool.readOnly) return;
+    if (!tool) return;
     if ((reply.result as { isError?: boolean } | undefined)?.isError) return;
-    await recordAudit({
-        actorId: caller.userId,
-        action: "mcp.tool.called",
-        targetType: "mcpTool",
-        metadata: {
-            tool: tool.name,
-            via: caller.grantId ? "oauth" : caller.keyId ? "api-key" : "agent-session",
-            ...(caller.grantId ? { grantId: caller.grantId } : {}),
-            ...(caller.keyId ? { keyId: caller.keyId } : {})
-        }
-    });
+    await auditToolChange(tool, caller, viaOf(caller));
 }
 
 /** One message, answered after its budgets are spent, and audited if it
@@ -328,13 +328,14 @@ async function answer(
     message: Record<string, unknown>,
     caller: McpCaller,
     tools: readonly McpTool<never>[],
-    server: McpServerInfo
+    server: McpServerInfo,
+    features: McpServerFeatures
 ): Promise<JsonRpcResponse | null> {
     const refused = await overBudget(message, caller, tools);
     if (refused) return refused;
     let reply: JsonRpcResponse | null;
     try {
-        reply = await handleMcpMessage(message, tools, caller, server);
+        reply = await handleMcpMessage(message, tools, caller, server, features);
     } catch (error) {
         logMcp(message, caller, null, error);
         throw error;
@@ -364,7 +365,7 @@ function logMcp(
     const result = (reply as { result?: { tools?: unknown[] } } | null)?.result;
     const line = {
         method,
-        via: caller.grantId ? "oauth" : caller.keyId ? "api-key" : "agent-session",
+        via: viaOf(caller),
         ...(caller.grantId ? { grantId: caller.grantId } : {}),
         ...(typeof params?.protocolVersion === "string"
             ? { protocol: params.protocolVersion.slice(0, 32) }
@@ -392,7 +393,7 @@ async function unauthorized(request: Request, hadToken: boolean): Promise<Respon
     );
 }
 
-export async function POST(request: Request): Promise<Response> {
+export const POST = withKeyUsage(async (request: Request): Promise<Response> => {
     const caller = await callerFor(request);
     // A 403 rather than a 401: the credential is good, and a client told to
     // sign in again would only loop. The description says where to change it.
@@ -438,7 +439,7 @@ export async function POST(request: Request): Promise<Response> {
     const payload = envelope.data;
 
     const headers = { "MCP-Protocol-Version": MCP_PROTOCOL_VERSION };
-    const tools = await mcpTools();
+    const [tools, features] = await Promise.all([mcpTools(), mcpServerFeatures()]);
     // The icons are on the origin the client used, which is the one it checks.
     const server = { ...SERVER, icons: serverIcons(originOf(request)) };
 
@@ -448,17 +449,17 @@ export async function POST(request: Request): Promise<Response> {
     if (Array.isArray(payload)) {
         const answers: JsonRpcResponse[] = [];
         for (const message of payload) {
-            const reply = await answer(message, caller, tools, server);
+            const reply = await answer(message, caller, tools, server, features);
             if (reply) answers.push(reply);
         }
         if (answers.length === 0) return new Response(null, { status: 202, headers });
         return Response.json(answers, { headers });
     }
 
-    const reply = await answer(payload, caller, tools, server);
+    const reply = await answer(payload, caller, tools, server, features);
     if (!reply) return new Response(null, { status: 202, headers });
     return Response.json(reply, { headers });
-}
+});
 
 /**
  * A client opening the server-to-client stream.

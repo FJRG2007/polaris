@@ -45,6 +45,8 @@ vi.mock("@polaris/db", () => {
     const client = {
         userBlock: { findMany: async () => [] },
         chatChannel: {
+            // Nobody here joined too late to read: the history-visibility lookup finds no closed room.
+            findMany: async () => [],
             findUnique: async () => ({
                 id: "channel-1",
                 spaceId: null,
@@ -62,9 +64,12 @@ vi.mock("@polaris/db", () => {
         chatSpaceMember: { findUnique: async () => null },
         chatChannelMember: {
             findUnique: async () => ({ role: "member" }),
+            updateMany: async () => ({ count: 0 }),
             findMany: async () => [],
             upsert: async () => undefined
         },
+        // The disappearing-messages mode, read on every send: never set here.
+        setting: { findUnique: async () => null },
         chatMessage: {
             findUnique: async () => ({
                 id: "message-1",
@@ -76,7 +81,13 @@ vi.mock("@polaris/db", () => {
                 deletedAt: null,
                 createdAt: SENT
             }),
-            findFirst: async () => null,
+            // The readable check looks the message up by id; nothing else asked
+            // here finds one.
+            findFirst(args: { where?: { id?: unknown } } = {}) {
+                return typeof args.where?.id === "string"
+                    ? this.findUnique(args as never)
+                    : Promise.resolve(null);
+            },
             findMany: async () => [],
             count: async () => 0,
             create: async ({ data }: { data: { body: string } }) => {
@@ -98,7 +109,7 @@ vi.mock("@polaris/db", () => {
         user: { findMany: async () => [], findUnique: async () => null },
         $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(client)
     };
-    return { prisma: client };
+    return { prisma: client, Prisma: { DbNull: null } };
 });
 
 const { send, edit } = await import("@/lib/chat/messages");

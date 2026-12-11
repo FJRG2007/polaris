@@ -3,7 +3,7 @@
  *
  * Polaris is full of pickers that list things by name: move this task to a list,
  * file this note in a folder, put this service in a project. A name is what
- * somebody recognises, so a name is what a row shows - right up until two of them
+ * somebody recognizes, so a name is what a row shows - right up until two of them
  * are called "Tasks", and then the picker is asking a question it has not given
  * the reader enough to answer.
  *

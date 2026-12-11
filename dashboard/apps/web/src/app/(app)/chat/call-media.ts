@@ -11,8 +11,12 @@
  */
 
 import type { CallDevice } from "./call-state";
+import { desktopBridge } from "@/lib/desktop-bridge";
 import { micConstraints } from "./mic-cleanup";
+import { screenFit } from "./call-quality";
 import { withCameraDevice } from "./camera-device";
+import { canPickDesktopShare, pickDesktopShare } from "./desktop-share-picker";
+import { ownAudioCanBeLeftOut, screenAudioRequest } from "./share-audio";
 
 /**
  * Open what this browser can, and say what it could not.
@@ -30,7 +34,7 @@ import { withCameraDevice } from "./camera-device";
 export async function openMedia(
     withVideo: boolean,
     camera?: MediaTrackConstraints
-): Promise<{ stream: MediaStream | null; note: string; denied: boolean }> {
+): Promise<{ stream: MediaStream | null; note: Refusal | null; denied: boolean }> {
     const ask = (audio: boolean, video: boolean) =>
         navigator.mediaDevices.getUserMedia({
             // Echo, background noise and a level that keeps somebody audible
@@ -45,7 +49,7 @@ export async function openMedia(
         });
 
     try {
-        return { stream: await ask(true, withVideo), note: "", denied: false };
+        return { stream: await ask(true, withVideo), note: null, denied: false };
     } catch (first) {
         if (!withVideo) {
             return { stream: null, note: refused(first, "microphone"), denied: isDenial(first) };
@@ -69,7 +73,7 @@ export async function openMedia(
             } catch (third) {
                 return {
                     stream: null,
-                    note: refused(second, "microphone or camera"),
+                    note: refused(second, "other"),
                     denied: isDenial(second) || isDenial(third)
                 };
             }
@@ -81,11 +85,23 @@ export async function openMedia(
  *  is asked for one once rather than on every press. */
 const NO_SCREEN_SOUND = "polaris.call.no-screen-sound";
 
+/**
+ * Which browser said so: the note holds for that build and no other.
+ *
+ * It used to be a bare "1" kept for good, so one bad moment - or a browser
+ * since updated to one that can - left every share from that machine silent
+ * with nothing on screen saying why. A note from another build, those included,
+ * is asked about again.
+ */
+function engine(): string {
+    return (typeof navigator !== "undefined" && navigator.userAgent) || "unknown";
+}
+
 /** Whether a screen's sound is worth asking this browser for at all. */
 function screenSoundWorthAsking(): boolean {
     if (typeof window === "undefined") return false;
     try {
-        return window.localStorage.getItem(NO_SCREEN_SOUND) !== "1";
+        return window.localStorage.getItem(NO_SCREEN_SOUND) !== engine();
     } catch {
         // Storage refused. Asking is the right guess: every browser that can
         // carry a screen's sound is one that would have answered yes here.
@@ -93,16 +109,22 @@ function screenSoundWorthAsking(): boolean {
     }
 }
 
-/** Written down the moment a browser says it cannot, and never unwritten: this
- *  is a fact about the engine, not about the moment. */
+/** Written down the moment a browser says it cannot: a fact about the engine,
+ *  not about the moment, so it holds until the browser changes. */
 function rememberNoScreenSound(): void {
     if (typeof window === "undefined") return;
     try {
-        window.localStorage.setItem(NO_SCREEN_SOUND, "1");
+        window.localStorage.setItem(NO_SCREEN_SOUND, engine());
     } catch {
         // The share still happens; this browser will simply be asked the long
         // way round again next time.
     }
+}
+
+/** The refusals that are about what the engine can do, not about this moment. */
+function cannotCarrySound(error: unknown): boolean {
+    const name = (error as Error | undefined)?.name;
+    return name === "TypeError" || name === "NotSupportedError";
 }
 
 /**
@@ -115,6 +137,40 @@ function rememberNoScreenSound(): void {
  */
 export function canShareScreen(): boolean {
     return typeof navigator?.mediaDevices?.getDisplayMedia === "function";
+}
+
+/** Each open screen's own size, read before anything scaled it. */
+const sources = new WeakMap<MediaStreamTrack, { readonly width: number; readonly height: number }>();
+
+/**
+ * The size of the screen behind this track, as it was opened - not the size it
+ * is being sent at - so a later change of quality never hands an oversized
+ * screen back at full size.
+ */
+export function screenSource(
+    track: MediaStreamTrack | null | undefined
+): { readonly width?: number; readonly height?: number } | null {
+    if (!track) return null;
+    return sources.get(track) ?? track.getSettings?.() ?? null;
+}
+
+/**
+ * Bring a screen larger than a 4K display's worth of pixels down to it, in its
+ * own shape (`screenFit`).
+ *
+ * Asked of the open track rather than in the request, because naming a size in
+ * the request is what caps Safari's capture far below it. A screen that already
+ * fits is never touched, and a refusal leaves the capture as it was.
+ */
+export async function fitScreen(stream: MediaStream): Promise<MediaStream> {
+    const track = stream.getVideoTracks?.()[0];
+    const settings = track?.getSettings?.();
+    if (!track || !settings?.width || !settings.height) return stream;
+    sources.set(track, { width: settings.width, height: settings.height });
+    const fit = screenFit(settings);
+    if (!fit.width) return stream;
+    await track.applyConstraints({ ...track.getConstraints(), ...fit }).catch(() => undefined);
+    return stream;
 }
 
 /**
@@ -139,44 +195,85 @@ export function canShareScreen(): boolean {
  * @param video - The size to ask the screen for, from `call-quality`.
  */
 export async function openScreen(video: MediaTrackConstraints): Promise<MediaStream> {
+    // Inside the desktop app, the app's screens and windows are offered in
+    // Polaris's own picker first; the pick is handed over just before the
+    // request below, which then shares exactly that. Closing it is the same
+    // answer as canceling a browser's picker.
+    // The picker opens at once and fills itself in: listing what can be shared
+    // takes the app most of a second on Windows. A capture device (a capture
+    // card, a camera) picked there is opened as a camera and goes out as the
+    // share; macOS, whose own picker is the one to use, never sees this one.
+    const desktop = desktopBridge();
+    if (
+        desktop?.shareSources &&
+        desktop.chooseShare &&
+        desktop.platform !== "darwin" &&
+        canPickDesktopShare()
+    ) {
+        const pick = await pickDesktopShare(desktop);
+        if (!pick) throw new DOMException("The share was canceled.", "AbortError");
+        if (pick.kind === "device") return openCaptureDevice(pick, video);
+        if (pick.kind === "source") await desktop.chooseShare({ id: pick.id, sound: pick.sound });
+    }
+    // Whether the system can keep the call out of the sound. Asked once and
+    // kept; the first answer is a quick round trip to the browser, well inside
+    // the few seconds the press on Share stays usable for.
+    const restrictOwnAudio = screenSoundWorthAsking() && (await ownAudioCanBeLeftOut());
     const ask = (withSound: boolean) =>
         navigator.mediaDevices.getDisplayMedia(
+            // Offered, never forced: the browser's picker has the box that says
+            // whether a tab's or the system's sound goes with it. The call
+            // itself is left out of that sound where the system can - see
+            // `share-audio`.
             withSound
-                ? {
-                      ...PICKER,
-                      video,
-                      // Offered, never forced: the browser's picker has the box
-                      // that says whether a tab's or the system's sound goes
-                      // with it. Raw, because echo cancelling a film against the
-                      // call is what turns music into mush.
-                      audio: {
-                          echoCancellation: false,
-                          noiseSuppression: false,
-                          autoGainControl: false
-                      },
-                      // Chrome's names for "offer the whole system's sound too"
-                      // and "keep playing the tab here while it is shared".
-                      ...({ systemAudio: "include", suppressLocalAudioPlayback: false } as object)
-                  }
+                ? { ...PICKER, video, ...screenAudioRequest(restrictOwnAudio) }
                 : { ...PICKER, video }
         );
 
-    if (!screenSoundWorthAsking()) return ask(false);
+    if (!screenSoundWorthAsking()) return fitScreen(await ask(false));
     try {
-        return await ask(true);
+        return fitScreen(await ask(true));
     } catch (caught) {
-        // A refusal is the reader's own answer - cancelling the picker is what
+        // A refusal is the reader's own answer - canceling the picker is what
         // it usually is - and asking the same question twice over one press is
         // not something to do with it.
         if (isDenial(caught) || (caught as Error)?.name === "AbortError") throw caught;
-        // The sound is the only difference between the two requests, so this is
-        // the browser saying it cannot carry one. Written down before the retry
-        // rather than after it, because the retry is the half that may have
-        // nothing left to spend - and once this is written there is no first
-        // request to spend it.
-        rememberNoScreenSound();
-        return await ask(false);
+        // The sound is the only difference between the two requests, so this
+        // share goes without it. Only an engine that says it cannot take the
+        // request is written down - before the retry, because the retry is the
+        // half that may have nothing left to spend. Anything else, a capture
+        // that would not start this once, costs this share its sound and not
+        // every share after it.
+        if (cannotCarrySound(caught)) rememberNoScreenSound();
+        return fitScreen(await ask(false));
     }
+}
+
+/**
+ * Open a capture device picked in the desktop picker, as a share.
+ *
+ * `getUserMedia` rather than `getDisplayMedia`: a capture card is a camera as
+ * far as the browser is concerned. Its sound, when asked for, is the audio
+ * input that belongs to the same device, raw for the reason a screen's is.
+ *
+ * @param video - The size to ask for, from `call-quality`; only ideals, so a
+ *   device that cannot meet them still opens.
+ */
+async function openCaptureDevice(
+    pick: { readonly deviceId: string; readonly audioId: string | null },
+    video: MediaTrackConstraints
+): Promise<MediaStream> {
+    return navigator.mediaDevices.getUserMedia({
+        video: { ...video, deviceId: { exact: pick.deviceId } },
+        audio: pick.audioId
+            ? {
+                  deviceId: { exact: pick.audioId },
+                  echoCancellation: false,
+                  noiseSuppression: false,
+                  autoGainControl: false
+              }
+            : false
+    });
 }
 
 /**
@@ -212,24 +309,26 @@ export function isDenial(error: unknown): boolean {
     return name === "NotAllowedError" || name === "SecurityError";
 }
 
+/** A device the browser can refuse, as the catalogs' `{device}` select names
+ *  it: `other` is the microphone and the camera together. */
+export type RefusedDevice = "microphone" | "camera" | "screen" | "other";
+
+/** What the browser refused and why, worded by whoever shows it - in the
+ *  reader's language, from `chat.media.refused.<kind>`. */
+export interface Refusal {
+    readonly kind: ReturnType<typeof refusalOf>;
+    readonly device: RefusedDevice;
+}
+
 /**
- * What the browser refused, in words somebody can do something about.
+ * What the browser refused, for a sentence somebody can do something about.
  *
  * `NotReadable` is the one worth naming precisely: on Windows a device is held
  * exclusively, and "another application is using it" is a sentence somebody can
  * act on in a way that "could not reach your microphone" is not.
  */
-export function refused(error: unknown, what: string): string {
-    switch (refusalOf(error)) {
-        case "denied":
-            return `Polaris has not been allowed to use your ${what}. Your browser is blocking it, not Polaris: open the permissions beside the address and allow it, then rejoin.`;
-        case "busy":
-            return `Your ${what} is busy - another application is holding it. Close it, or pick a different device, and rejoin.`;
-        case "missing":
-            return `No ${what} was found on this device.`;
-        default:
-            return `Polaris could not reach your ${what}.`;
-    }
+export function refused(error: unknown, device: RefusedDevice): Refusal {
+    return { kind: refusalOf(error), device };
 }
 
 /** Which of those refusals it was, for a screen that words it in the reader's
@@ -292,7 +391,10 @@ export interface CallStage {
  */
 export function stagesOf(room: {
     localScreen: MediaStream | null;
-    /** This browser's seat, which is how its own screen is recognised coming
+    /** The sharer asked not to see their own stream: neither the local one nor
+     *  the copy coming back from the server is drawn. */
+    ownHidden?: boolean;
+    /** This browser's seat, which is how its own screen is recognized coming
      *  back from the server. Not known for the first moment of a call. */
     participantId: string | null;
     screens: ReadonlyMap<string, MediaStream>;
@@ -301,7 +403,7 @@ export function stagesOf(room: {
     words: { yourScreen: string; theirScreen: (name: string) => string };
 }): CallStage[] {
     const stages: CallStage[] = [];
-    if (room.localScreen) {
+    if (room.localScreen && !room.ownHidden) {
         stages.push({
             key: LOCAL_SCREEN_KEY,
             stream: room.localScreen,
@@ -312,7 +414,7 @@ export function stagesOf(room: {
         // This browser's own screen coming back from the server, which happens
         // where a client subscribes to itself. Drawn twice it would be two
         // copies of one picture, one of them a round trip late.
-        if (room.localScreen && personId === room.participantId) continue;
+        if ((room.localScreen || room.ownHidden) && personId === room.participantId) continue;
         stages.push({
             key: `screen:${personId}`,
             stream,
@@ -363,22 +465,6 @@ export function stillShared(away: readonly string[], stages: readonly CallStage[
     return away.filter((key) => stages.some((stage) => stage.key === key));
 }
 
-/**
- * The screens that were not there a moment ago.
- *
- * What a room does with these is the whole difference between two ways of
- * treating a share. Somewhere with room to spare can put a new one straight on
- * the stage, because the cost of being wrong is a picture somebody closes. In a
- * direct message it is not: the panel is a band a few hundred pixels tall over
- * the conversation it was started from, and a screen arriving into it takes the
- * lot without anybody having asked to watch anything. There the arrival is
- * offered rather than taken - which is what every client with this problem
- * settled on, and it is the same set of keys either way.
- */
-export function arrivedKeys(before: readonly string[], now: readonly CallStage[]): string[] {
-    return now.map((stage) => stage.key).filter((key) => !before.includes(key));
-}
-
 /** How the room is laid out around whatever is being watched. */
 export interface CallStaging {
     /** The screens with the big place, in the order they take it. */
@@ -392,7 +478,14 @@ export interface CallStaging {
      *  the big place and the strip, so "make this bigger" made nothing bigger
      *  until a second person shared. */
     readonly enlarged: boolean;
+    /** The game being played in the call has its place on the stage. Off while
+     *  something else was asked for by name - the game is kept running out of
+     *  sight then, never closed, so it does not load again. */
+    readonly activity: boolean;
 }
+
+/** The key a game played in the call has among the stage's pictures. */
+export const ACTIVITY_KEY = "activity";
 
 /**
  * What the room is built around right now.
@@ -402,17 +495,30 @@ export interface CallStaging {
  * with the room: a face enlarged with nobody sharing got no more room, and a
  * screen hidden behind an enlarged face held room it was not using.
  *
+ * A game played in the call is one more picture on the stage, the way a shared
+ * screen is: it takes the big place with the faces a strip under it, it can be
+ * asked for by name (`ACTIVITY_KEY`) to take the panel whole, and it steps
+ * aside for a screen or a face asked for by name.
+ *
  * @param live The key somebody asked to see bigger, already checked against
  *  what is in the room. A key naming nothing leaves the room as it was.
+ * @param playing Whether this reader is playing a game in the call.
  */
-export function stagingOf(stages: readonly CallStage[], live: string | null): CallStaging {
+export function stagingOf(
+    stages: readonly CallStage[],
+    live: string | null,
+    playing = false
+): CallStaging {
     // A face and a screen take the same place, so only one of them can have it.
     const camera = live !== null && live.startsWith("camera:");
     const showing = camera ? [] : stages.filter((stage) => live === null || live === stage.key);
+    const activity = playing && !camera && (live === null || live === ACTIVITY_KEY);
+    const pictures = showing.length + (activity ? 1 : 0);
     return {
         showing,
-        staged: showing.length > 0 || camera,
-        enlarged: !camera && live !== null && showing.length > 0
+        staged: pictures > 0 || camera,
+        enlarged: !camera && live !== null && pictures > 0,
+        activity
     };
 }
 

@@ -8,13 +8,22 @@
  * Opening it puts the caret in the search; Enter runs the first command left, the
  * arrows walk the list, and the arrow to the right of a command (or a press on
  * its "..." ) opens what else can be done with it - edit, schedule, put it in the
- * box, forget it. The menu is portalled and kept on screen, so neither the card
+ * box, duplicate it, forget it. The menu is portalled and kept on screen, so neither the card
  * nor a narrow phone can cut it off, and it floats over the console instead of
  * pushing it down.
  */
 
 import { useMemo, useState } from "react";
-import { BookmarkCheck, CalendarClock, ChevronDown, MoreHorizontal, Trash2 } from "lucide-react";
+import {
+    BookmarkCheck,
+    CalendarClock,
+    ChevronDown,
+    Copy,
+    ListOrdered,
+    MoreHorizontal,
+    Repeat,
+    Trash2
+} from "lucide-react";
 import {
     Button,
     DropdownMenu,
@@ -30,12 +39,39 @@ import {
     menuSearchMatches
 } from "@polaris/ui";
 import { useGameText } from "../game-text";
-import type { SavedCommand } from "../../lib/console-commands";
+import {
+    MAX_SAVED_LABEL,
+    commandPreview,
+    isSequence,
+    keptCommandCount,
+    placeholderRange,
+    scheduleProblem,
+    type SavedCommand
+} from "../../lib/console-commands";
+import { MOST_SCHEDULED_WAIT_S } from "../../lib/console-schedule";
+import type { KeepDraft } from "./console-keep-dialog";
 
 /** The kept commands left after typing, in the order they were kept. Matched on
  *  the name and on the command itself. */
 export function filterKeptCommands(saved: readonly SavedCommand[], query: string): SavedCommand[] {
     return saved.filter((entry) => menuSearchMatches(`${entry.label} ${entry.command}`, query));
+}
+
+/** A new command to keep, written from an existing one: the same command and
+ *  blanks under a name that says it is a copy, cut so the whole name still fits.
+ *  It has no id, so keeping it adds one instead of rewriting the original. */
+export function duplicateDraft(entry: SavedCommand, copyName: (name: string) => string): KeepDraft {
+    let name = entry.label;
+    let label = copyName(name);
+    while (label.length > MAX_SAVED_LABEL && name.length > 0) {
+        name = name.slice(0, -1).trimEnd();
+        label = copyName(name);
+    }
+    return {
+        label: label.slice(0, MAX_SAVED_LABEL),
+        command: entry.command,
+        variables: entry.variables ?? []
+    };
 }
 
 export function KeptCommandsMenu({
@@ -45,7 +81,9 @@ export function KeptCommandsMenu({
     onRun,
     onEdit,
     onSchedule,
+    onRepeat,
     onLoad,
+    onDuplicate,
     onForget
 }: {
     saved: readonly SavedCommand[];
@@ -56,7 +94,10 @@ export function KeptCommandsMenu({
     onRun: (entry: SavedCommand) => void;
     onEdit: (entry: SavedCommand) => void;
     onSchedule: (entry: SavedCommand) => void;
+    /** Run it several times, a gap between runs. */
+    onRepeat?: (entry: SavedCommand) => void;
     onLoad: (entry: SavedCommand) => void;
+    onDuplicate: (entry: SavedCommand) => void;
     onForget: (entry: SavedCommand) => void;
 }) {
     const t = useGameText("games");
@@ -104,9 +145,19 @@ export function KeptCommandsMenu({
                                 title={entry.command}
                                 className="min-w-0 flex-1 flex-col items-start gap-0"
                             >
-                                <span className="w-full truncate">{entry.label}</span>
+                                <span className="flex w-full min-w-0 items-center gap-1.5">
+                                    <span className="min-w-0 truncate">{entry.label}</span>
+                                    {isSequence(entry.command) && (
+                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-muted px-1 text-[0.6875rem] text-muted-foreground">
+                                            <ListOrdered className="size-3" />
+                                            {t("console.keptCount", {
+                                                count: keptCommandCount(entry.command)
+                                            })}
+                                        </span>
+                                    )}
+                                </span>
                                 <span className="w-full truncate font-mono text-[0.6875rem] text-muted-foreground">
-                                    {entry.command}
+                                    {commandPreview(entry.command)}
                                 </span>
                             </DropdownMenuItem>
                             <DropdownMenuSub>
@@ -124,17 +175,54 @@ export function KeptCommandsMenu({
                                         className="truncate font-mono normal-case tracking-normal"
                                         title={entry.command}
                                     >
-                                        {entry.command}
+                                        {commandPreview(entry.command)}
                                     </DropdownMenuLabel>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem onSelect={() => onEdit(entry)}>
                                         {t("console.edit")}
                                     </DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={() => onSchedule(entry)}>
-                                        <CalendarClock /> {t("consoleSchedule.scheduleIt")}
-                                    </DropdownMenuItem>
+                                    {/* A scheduled run holds its pauses in the background,
+                                        up to a bound in all. */}
+                                    {scheduleProblem(entry.command) ? (
+                                        <DropdownMenuItem
+                                            disabled
+                                            className="flex-col items-start gap-0"
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <CalendarClock /> {t("consoleSchedule.scheduleIt")}
+                                            </span>
+                                            <span className="text-[0.6875rem] text-muted-foreground">
+                                                {t("console.waitsTooLongToSchedule", {
+                                                    minutes: MOST_SCHEDULED_WAIT_S / 60
+                                                })}
+                                            </span>
+                                        </DropdownMenuItem>
+                                    ) : (
+                                        <DropdownMenuItem onSelect={() => onSchedule(entry)}>
+                                            <CalendarClock /> {t("consoleSchedule.scheduleIt")}
+                                        </DropdownMenuItem>
+                                    )}
+                                    {/* A blank still to fill in is filled in the box, once;
+                                        repeating it would send the blank. */}
+                                    {onRepeat && !placeholderRange(entry.command) && (
+                                        <DropdownMenuItem
+                                            disabled={!canRun}
+                                            onSelect={() => onRepeat(entry)}
+                                        >
+                                            <Repeat /> {t("consoleRepeat.repeatIt")}
+                                        </DropdownMenuItem>
+                                    )}
                                     <DropdownMenuItem onSelect={() => onLoad(entry)}>
                                         {t("console.putItInTheBox")}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        aria-label={t("console.duplicateName", {
+                                            name: entry.label
+                                        })}
+                                        title={t("console.duplicateName", { name: entry.label })}
+                                        onSelect={() => onDuplicate(entry)}
+                                    >
+                                        <Copy /> {t("console.duplicateIt")}
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                         variant="danger"

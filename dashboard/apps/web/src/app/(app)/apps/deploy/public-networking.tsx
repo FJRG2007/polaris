@@ -35,8 +35,10 @@ import {
     DialogTitle,
     DnsRecordTable,
     Input,
-    Select
+    Select,
+    useResetOnOpen
 } from "@polaris/ui";
+import * as polls from "./deploy-polls";
 
 type ServiceT = NamespaceTranslator<"deployService">;
 
@@ -48,8 +50,8 @@ export function useServicePorts(applicationId: string): ServicePorts | null {
     const [ports, setPorts] = useState<ServicePorts | null>(null);
     useEffect(() => {
         let active = true;
-        void netActions
-            .servicePortsAction(applicationId)
+        void polls
+            .servicePorts(applicationId)
             .then((result) => {
                 if (active && !("error" in result)) setPorts(result);
             })
@@ -174,6 +176,11 @@ export function EditDomainButton({
     } | null>(null);
     const [checking, setChecking] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setSubdomain("");
+        setPort("");
+        setError(null);
+    });
     const [pending, startTransition] = useTransition();
     const asked = useRef<string | null>(null);
 
@@ -371,8 +378,8 @@ export function useDomainReadings(
     useEffect(() => {
         let active = true;
         setLoading(true);
-        void netActions
-            .domainReadingsAction(applicationId)
+        void polls
+            .domainReadings(applicationId)
             .then((result) => {
                 if (!active || "error" in result) return;
                 setReadings(new Map(result.readings.map((reading) => [reading.id, reading])));
@@ -419,9 +426,10 @@ export function DomainReadingView({ reading }: { reading: DomainReading | undefi
     // A generated name's certificate is only worth a line when something is wrong
     // with it; on a name somebody brought, its state is part of the setup.
     const cert = line && (dns || (line.tone !== "ok" && line.tone !== "quiet")) ? line : null;
-    if (!dns && !cert) return null;
+    const tailnet = reading.tailnet ?? null;
+    if (!dns && !cert && !tailnet) return null;
     return (
-        <div className="ml-4 flex min-w-0 flex-col gap-2 pb-1 text-xs">
+        <div className="ms-4 flex min-w-0 flex-col gap-2 pb-1 text-xs">
             {dns && (
                 <p
                     className={cn(
@@ -495,6 +503,21 @@ export function DomainReadingView({ reading }: { reading: DomainReading | undefi
                     <Lock className="size-3 shrink-0" /> {cert.text}
                 </p>
             )}
+            {tailnet && (
+                <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                    <span className="min-w-0 max-w-full shrink-0 truncate" title={t("publicNet.tailnetAddress")}>{t("publicNet.tailnetAddress")}</span>
+                    <a
+                        href={tailnet}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-w-0 truncate font-mono text-primary hover:underline"
+                        title={tailnet}
+                    >
+                        {tailnet}
+                    </a>
+                    <CopyButton value={tailnet} label={t("publicNet.tailnetCopy")} />
+                </p>
+            )}
         </div>
     );
 }
@@ -533,8 +556,8 @@ export function TcpProxyList({
             setStale(true);
         }
         let active = true;
-        void netActions
-            .tcpProxiesAction(applicationId)
+        void polls
+            .tcpProxies(applicationId)
             .then((result) => {
                 if (active && !("error" in result)) setView(result);
             })
@@ -592,7 +615,7 @@ export function TcpProxyList({
                         <span className="min-w-0 flex-1 truncate font-mono text-xs" title={address}>
                             {address}
                         </span>
-                        <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[0.625rem] text-muted-foreground">
+                        <span className="min-w-0 max-w-full shrink-0 truncate rounded-full bg-muted px-1.5 py-0.5 text-[0.625rem] text-muted-foreground" title={t("publicNet.tcpTo", { port: proxy.container })}>
                             {t("publicNet.tcpTo", { port: proxy.container })}
                         </span>
                         {host && <CopyButton value={address} label={address} />}

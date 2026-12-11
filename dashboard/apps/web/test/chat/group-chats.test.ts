@@ -47,6 +47,12 @@ vi.mock("@/lib/avatar-service", () => ({ discardAvatars: async () => undefined }
 vi.mock("@/lib/access/grants", () => ({ dropGrantsFor: async () => undefined }));
 
 vi.mock("@/lib/orgs/org-service", () => ({ memberOrgIds: async () => [] }));
+// Who may be added, by each person's own setting, has its own tests
+// (`group-friends.test.ts`); here everybody may.
+vi.mock("@/lib/chat/group-reach", async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    groupRefusals: async () => []
+}));
 
 vi.mock("@polaris/auth", () => ({
     can: async () => true
@@ -253,6 +259,17 @@ describe("who may add people to a group", () => {
         written = {};
         await expect(
             chat.setGroupOptions(grace, "channel-1", { membersMayMention: true })
+        ).rejects.toThrow(/Only the owner/);
+        expect(written.options).toBeUndefined();
+    });
+
+    it("lets the owner alone decide whether people added later read earlier history", async () => {
+        await chat.setGroupOptions(ada, "channel-1", { newcomersReadHistory: false });
+        expect(written.options).toEqual({ newcomerHistory: "off" });
+
+        written = {};
+        await expect(
+            chat.setGroupOptions(grace, "channel-1", { newcomersReadHistory: true })
         ).rejects.toThrow(/Only the owner/);
         expect(written.options).toBeUndefined();
     });

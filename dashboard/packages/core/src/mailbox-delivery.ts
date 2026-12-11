@@ -62,7 +62,7 @@ function oneLine(text: string): string {
 /**
  * Read a submission failure.
  *
- * Unrecognised is temporary, which is the safer of the two mistakes: a message
+ * Unrecognized is temporary, which is the safer of the two mistakes: a message
  * tried again is at worst a duplicate refusal in a log, and a message given up
  * on is one somebody believes they sent.
  */
@@ -230,7 +230,7 @@ function reportKind(text: string, status: string): MailReportKind {
  * The headers first, because a server that answered the message by its id is
  * telling the truth about which one it means. The returned copy inside the
  * report second: a report carries the original's own headers, and its
- * `Message-ID:` line is in them. Both are ids Polaris then has to recognise as
+ * `Message-ID:` line is in them. Both are ids Polaris then has to recognize as
  * one of its own sends - an id read here that matches nothing is the same as no
  * id at all.
  */

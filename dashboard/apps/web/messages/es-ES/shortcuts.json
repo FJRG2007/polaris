@@ -16,7 +16,7 @@
     "resetAllHint": "Se borran los cambios de tu cuenta y los de este dispositivo.",
     "fixedHint": "Siempre, no se puede cambiar",
     "deviceOnly": "Solo este equipo",
-    "deviceOnlyHint": "Las teclas que cambies ahora solo valen en este navegador, sobre las de tu cuenta.",
+    "deviceOnlyHint": "{surface, select, app {Las teclas que cambies ahora solo valen en esta app, sobre las de tu cuenta.} other {Las teclas que cambies ahora solo valen en este navegador, sobre las de tu cuenta.}}",
     "onDevice": "Cambiado en este equipo",
     "moved": "Cambiado",
     "cancel": "Cancelar",
@@ -35,7 +35,7 @@
         "reserved": "{keys} es del navegador o sirve para moverse entre controles. Elige otra.",
         "clash": "{keys} ya hace {action} aquí.",
         "tooMany": "Una acción puede tener hasta {count} teclas.",
-        "deviceNotSaved": "Este navegador no guardó el cambio. Vale hasta que cierres la pestaña."
+        "deviceNotSaved": "{surface, select, app {Esta app no guardó el cambio. Vale hasta que cierres la ventana.} other {Este navegador no guardó el cambio. Vale hasta que cierres la pestaña.}}"
     },
     "actions": {
         "general": {
@@ -91,47 +91,6 @@
                 "previous": "Ir al periodo anterior"
             }
         },
-        "calendar": {
-            "previous": "Periodo anterior",
-            "next": "Periodo siguiente",
-            "today": "Hoy",
-            "goTo": "Ir a una fecha",
-            "view": {
-                "day": "Ver día",
-                "week": "Ver semana",
-                "month": "Ver mes",
-                "year": "Ver año",
-                "list": "Ver lista",
-                "days": "Ver a medida"
-            },
-            "create": "Nuevo evento",
-            "open": "Abrir evento elegido",
-            "delete": "Borrar evento elegido",
-            "undo": "Deshacer cambio",
-            "copy": "Copiar el evento elegido",
-            "paste": "Pegar en el día activo",
-            "search": "Buscar",
-            "refresh": "Actualizar",
-            "settings": "Ajustes",
-            "addCalendar": "Crear calendario",
-            "help": "Atajos de teclado",
-            "close": "Cerrar",
-            "grid": {
-                "menu": "Abrir el menú",
-                "moveFocus": "Moverse entre días",
-                "createHere": "Nuevo evento en el día activo"
-            },
-            "editor": {
-                "save": "Guardar, en el editor",
-                "delete": "Borrar, en el editor",
-                "duplicate": "Duplicar, en el editor"
-            },
-            "stopwatch": {
-                "startStop": "Iniciar o parar",
-                "lap": "Vuelta",
-                "reset": "A cero"
-            }
-        },
         "drive": {
             "newFolder": "Carpeta nueva",
             "newFile": "Crear archivo",
@@ -162,16 +121,9 @@
             "edit": "Editar tu mensaje",
             "delete": "Borrar el mensaje",
             "copy": "Copiar el mensaje",
+            "dictate": "Dictar en el mensaje",
             "toggleMic": "Callar o hablar",
             "toggleDeafen": "Ensordecer o no"
-        },
-        "places": {
-            "clips": {
-                "selectAll": "Elegir todos",
-                "delete": "Borrar los elegidos",
-                "open": "Ver el clip",
-                "clearSelection": "Quitar la selección"
-            }
         },
         "databases": {
             "run": "Ejecutar consulta"
@@ -222,6 +174,18 @@
                 "duplicate": "Duplicar la diapositiva",
                 "delete": "Borrar diapositiva"
             }
+        },
+        "code": {
+            "newSession": "Nueva tarea",
+            "nextSession": "Ir a la sesión siguiente",
+            "previousSession": "Ir a la sesión anterior",
+            "interrupt": "Parar al agente",
+            "focusComposer": "Responder",
+            "commands": "Abrir los comandos",
+            "modelPicker": "Elegir el modelo",
+            "toggleHistory": "Mostrar u ocultar tus sesiones",
+            "toggleWorkspace": "Mostrar u ocultar archivos y cambios",
+            "help": "Ver los atajos"
         }
     },
     "groups": {
@@ -232,37 +196,32 @@
         "tasksList": "Listas",
         "tasksRows": "Filas",
         "tasksCalendar": "Calendario",
-        "calendarMove": "Moverse",
-        "calendarViews": "Vistas",
-        "calendarEvents": "Eventos",
-        "calendarApp": "La app",
-        "calendarGrid": "Cuadrícula",
-        "calendarEditor": "El editor",
-        "calendarClock": "Cronómetro",
         "driveCreate": "Añadir",
         "driveFiles": "Archivos",
         "viewerRead": "Leer",
         "viewerSlides": "Presentaciones",
         "viewerPictures": "Imágenes",
         "chatMessages": "Mensajes",
+        "chatComposer": "Escribir",
         "chatCalls": "Llamadas",
-        "placesClips": "Clips",
         "databasesQuery": "Consultas",
         "vaultItems": "Entradas",
         "officeSlides": "Presentaciones",
-        "officeSlideList": "Diapositivas"
+        "officeSlideList": "Diapositivas",
+        "codeSessions": "Sesiones",
+        "codeComposer": "Escribir",
+        "codePanels": "Paneles"
     },
     "apps": {
         "general": "En todas",
         "mail": "Correo",
         "tasks": "Tareas",
-        "calendar": "Calendario",
         "drive": "Drive",
         "viewer": "Visores",
         "chat": "Chat",
-        "places": "Lugares",
         "databases": "Bases",
         "vault": "Vault",
-        "office": "Office"
+        "office": "Office",
+        "code": "Polar Code"
     }
 }

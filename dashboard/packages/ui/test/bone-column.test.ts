@@ -7,7 +7,7 @@ function capture(width: number, bones: number[][]): CapturedLayout {
 }
 
 describe("the width a route skeleton is drawn at", () => {
-    it("recovers a centred column in pixels, so it does not stretch on a wide screen", () => {
+    it("recovers a centered column in pixels, so it does not stretch on a wide screen", () => {
         // /settings as recorded: a max-w-2xl column in a 982px content area.
         const column = columnOf(capture(982, [[15.78, 0, 31.2, 28, 8], [15.78, 76, 68.44, 403, 12]]));
         expect(column?.width).toBe(672);
@@ -27,7 +27,7 @@ describe("the width a route skeleton is drawn at", () => {
 
     it("leaves a screen that is only narrow because of its content on percentages", () => {
         // A grid with one card in it: half the width, and against the left edge
-        // rather than centred, so it follows the width it is given like the card does.
+        // rather than centered, so it follows the width it is given like the card does.
         expect(columnOf(capture(992, [[0, 0, 51, 28, 8]]))).toBeNull();
     });
 

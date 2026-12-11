@@ -19,12 +19,13 @@ import { Readable } from "node:stream";
 import type { Prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { createReadStream } from "node:fs";
-import { sourceFor } from "./sources/registry";
+import type { Locale } from "@polaris/core";
+import { appResourceKindWords, resourceKindInfo, sourceFor } from "./sources/registry";
 import { isSealedCopy, openSealed, plainName } from "./sealed-copies";
 import { refreshResourceCounters } from "./service";
 import { encryptCredentials } from "@polaris/storage";
 import { nextBackupAt, readPolicy, type RetentionPolicy } from "./policy";
-import { isResourceKind, RESOURCE_KINDS_INFO, type ResourceKind } from "./kinds";
+import { APP_RESOURCE_KIND, type ResourceKind } from "./kinds";
 import { isSourceLocal, openDestination, type DestinationRow } from "./destination";
 import { SourceUnavailableError, stageDir, type SourceResource } from "./sources/types";
 import {
@@ -53,6 +54,25 @@ export interface ResourceRow {
     /** The destinations its plan writes to, for the column that names them. */
     readonly destinations: readonly string[];
     readonly canRestore: boolean;
+    /** What putting a copy back does, in the reader's words, for a kind an app
+     *  brings that says so; null for the console's own sentence. */
+    readonly restoreNote?: string | null;
+}
+
+/**
+ * What a row says about its kind. Polaris's own kinds go out in English and
+ * the screens word them from core's catalog; a kind an app brings is worded
+ * here, in the reader's language, from the app's catalogs. A kind nothing
+ * provides any more shows as it is stored, and cannot be restored.
+ */
+function kindFacts(kind: string, locale: Locale): { kindLabel: string; canRestore: boolean; restoreNote: string | null } {
+    const info = resourceKindInfo(kind);
+    const words = appResourceKindWords(kind, locale);
+    return {
+        kindLabel: words?.label ?? info?.label ?? kind,
+        canRestore: info?.canRestore ?? false,
+        restoreNote: words?.restoreNote ?? null
+    };
 }
 
 export interface ResourcePage {
@@ -77,7 +97,8 @@ const SORT_COLUMNS = {
  */
 export async function listResources(
     ownerId: string,
-    input: ListResourcesInput
+    input: ListResourcesInput,
+    locale: Locale = "en-US"
 ): Promise<ResourcePage> {
     const where: Prisma.ProtectedResourceWhereInput = {
         ownerId,
@@ -124,7 +145,7 @@ export async function listResources(
         rows: page.map((row) => ({
             id: row.id,
             kind: row.kind,
-            kindLabel: isResourceKind(row.kind) ? RESOURCE_KINDS_INFO[row.kind].label : row.kind,
+            ...kindFacts(row.kind, locale),
             name: row.name,
             status: row.status,
             planId: row.planId,
@@ -135,8 +156,7 @@ export async function listResources(
             nextDueAt: row.nextDueAt?.toISOString() ?? null,
             copyCount: row.copyCount,
             sizeBytes: Number(row.sizeBytes),
-            destinations: row.plan?.destinations.map((entry) => entry.destination.name) ?? [],
-            canRestore: isResourceKind(row.kind) ? RESOURCE_KINDS_INFO[row.kind].canRestore : false
+            destinations: row.plan?.destinations.map((entry) => entry.destination.name) ?? []
         })),
         nextCursor: rows.length > input.limit ? (page.at(-1)?.id ?? null) : null,
         total
@@ -198,7 +218,8 @@ export interface PointRow {
 /** Everything the detail page shows about one protected thing. */
 export async function getResourceDetail(
     ownerId: string,
-    resourceId: string
+    resourceId: string,
+    locale: Locale = "en-US"
 ): Promise<{
     resource: ResourceRow;
     points: readonly PointRow[];
@@ -281,7 +302,7 @@ export async function getResourceDetail(
         resource: {
             id: row.id,
             kind: row.kind,
-            kindLabel: isResourceKind(row.kind) ? RESOURCE_KINDS_INFO[row.kind].label : row.kind,
+            ...kindFacts(row.kind, locale),
             name: row.name,
             status: row.status,
             planId: row.planId,
@@ -292,8 +313,7 @@ export async function getResourceDetail(
             nextDueAt: row.nextDueAt?.toISOString() ?? null,
             copyCount: row.copyCount,
             sizeBytes: Number(row.sizeBytes),
-            destinations: row.plan?.destinations.map((entry) => entry.destination.name) ?? [],
-            canRestore: isResourceKind(row.kind) ? RESOURCE_KINDS_INFO[row.kind].canRestore : false
+            destinations: row.plan?.destinations.map((entry) => entry.destination.name) ?? []
         },
         points: row.points.map((point) => ({
             id: point.id,
@@ -378,7 +398,7 @@ export async function protectResource(
 }
 
 function defaultNameFor(kind: ResourceKind): string {
-    return RESOURCE_KINDS_INFO[kind].label;
+    return resourceKindInfo(kind)?.label ?? kind;
 }
 
 /** Recompute when the next scheduled copy is due, after a plan change. */
@@ -545,7 +565,7 @@ function toSourceResource(row: {
     name: string;
     config: string;
 }): SourceResource {
-    if (!isResourceKind(row.kind)) throw new SourceUnavailableError(`Unknown kind: ${row.kind}`);
+    if (!APP_RESOURCE_KIND.test(row.kind)) throw new SourceUnavailableError(`Unknown kind: ${row.kind}`);
     let config: Record<string, unknown> = {};
     try {
         const parsed: unknown = JSON.parse(row.config);
@@ -619,7 +639,8 @@ export async function openCopy(
     // once opened is not the stored one, so none is claimed.
     const sealed = isSealedCopy(copy);
     const fileName = plainName(stored);
-    const reveal = (stream: ReadableStream<Uint8Array>) => (sealed ? openSealed(ownerId, stream) : stream);
+    const reveal = (stream: ReadableStream<Uint8Array>) =>
+        sealed ? openSealed(ownerId, stream) : stream;
     const sizeBytes = sealed ? 0 : Number(copy.sizeBytes);
     if (isSourceLocal(copy.destination)) {
         const resource = toSourceResource(copy.point.resource);
@@ -669,7 +690,7 @@ export async function restoreCopy(ownerId: string, copyId: string, actorId: stri
     const source = sourceFor(resource.kind);
     if (!source.restore) {
         throw new SourceUnavailableError(
-            `A ${RESOURCE_KINDS_INFO[resource.kind].label.toLowerCase()} cannot be put back from here - download it instead`
+            `A ${(resourceKindInfo(resource.kind)?.label ?? resource.kind).toLowerCase()} cannot be put back from here - download it instead`
         );
     }
 
@@ -726,12 +747,15 @@ export async function restoreCopy(ownerId: string, copyId: string, actorId: stri
 }
 
 /** The plans, with what each writes to and how many things use it. */
-export async function listPlans(ownerId: string) {
+/** `lent` are plans another administrator shared with this one
+ *  (`backup.plan`): listed beside their own, marked shared, to read only. */
+export async function listPlans(ownerId: string, lent: ReadonlySet<string> = new Set()) {
     const plans = await prisma.backupPlan.findMany({
-        where: { ownerId },
+        where: lent.size > 0 ? { OR: [{ ownerId }, { id: { in: [...lent] } }] } : { ownerId },
         orderBy: { name: "asc" },
         select: {
             id: true,
+            ownerId: true,
             name: true,
             every: true,
             keepLast: true,
@@ -755,7 +779,8 @@ export async function listPlans(ownerId: string) {
         notifyOnFailure: plan.notifyOnFailure,
         destinationIds: plan.destinations.map((entry) => entry.destinationId),
         destinationNames: plan.destinations.map((entry) => entry.destination.name),
-        usedBy: plan._count.resources
+        usedBy: plan._count.resources,
+        shared: plan.ownerId !== ownerId
     }));
 }
 
@@ -779,6 +804,10 @@ export async function savePlan(
         maxBytes: BigInt(input.maxBytes),
         notifyOnFailure: input.notifyOnFailure
     };
+    // Only the owner's own plan is replaced: one shared with them reads, nothing more.
+    if (planId && (await prisma.backupPlan.count({ where: { id: planId, ownerId } })) === 0) {
+        throw new SourceUnavailableError("That plan does not exist");
+    }
     const plan = planId
         ? await prisma.backupPlan.update({ where: { id: planId }, data, select: { id: true } })
         : await prisma.backupPlan.create({ data: { ownerId, ...data }, select: { id: true } });
@@ -840,10 +869,14 @@ export async function listDestinations(ownerId: string) {
     const sizes = await prisma.recoveryPointCopy.groupBy({
         by: ["destinationId"],
         where: { destination: { ownerId }, status: "available" },
-        _sum: { sizeBytes: true }
+        _sum: { sizeBytes: true },
+        _count: { _all: true }
     });
     const bytesByDestination = new Map(
         sizes.map((row) => [row.destinationId, Number(row._sum.sizeBytes ?? 0n)])
+    );
+    const availableByDestination = new Map(
+        sizes.map((row) => [row.destinationId, row._count._all])
     );
     return rows.map((row) => ({
         id: row.id,
@@ -857,6 +890,7 @@ export async function listDestinations(ownerId: string) {
         via: row.connection?.name ?? row.host?.name ?? null,
         viaKind: row.connection?.kind ?? (row.host ? "host" : null),
         copyCount: row._count.copies,
+        movableCount: availableByDestination.get(row.id) ?? 0,
         usedByPlans: row._count.plans,
         storedBytes: bytesByDestination.get(row.id) ?? 0
     }));
@@ -1051,6 +1085,10 @@ export async function sealResourceSecret(
  * So it writes through: the world becomes a protected thing if it is not one,
  * and the schedule becomes a plan of its own named after the server. Turning it
  * off detaches the plan rather than deleting the world's copies.
+ *
+ * App boundary: part of the host API (`host.backupsManage`) the Game servers
+ * World screen calls, so a bundle built against it keeps working; it writes the
+ * selector the app's own source reads (docs/bugs/BUG-0231).
  */
 export async function applyWorldSchedule(
     ownerId: string,

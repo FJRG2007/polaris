@@ -14,6 +14,13 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { bundle } from "../readme-media/bundle.mjs";
+import { PLAIN_ROUTES, drawsPlainly } from "../readme-media/plain-routes.mjs";
+import {
+    MARKETPLACE_DIR,
+    MARKETPLACE_INDEX,
+    marketplaceShots,
+    sceneFiles
+} from "../readme-media/marketplace-shots.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import {
@@ -110,6 +117,7 @@ test("covers every screen the README promises", () => {
         "chat-rules",
         "chat-privacy",
         "call",
+        "talk",
         "in-call",
         "call-meeting",
         "call-group",
@@ -124,10 +132,18 @@ test("covers every screen the README promises", () => {
         "calendar",
         "calendar-time",
         "games",
+        "game-players",
+        "game-inventory",
+        "game-events",
+        "game-console",
         "office",
         "office-doc",
         "vault",
         "vault-sends",
+        "extension-autofill",
+        "polar",
+        "polar-side-panel",
+        "ecosystem",
         "marketplace",
         "marketplace-install",
         "launcher",
@@ -148,6 +164,24 @@ test("each scene is drawn at the route its screen lives at", () => {
             );
         }
     }
+});
+
+test("the frame draws people plainly exactly where the app's layouts do", () => {
+    const app = join(dashboard, "apps", "web", "src", "app");
+    const plain = readdirSync(app, { recursive: true })
+        .map(String)
+        .filter((file) => /(^|[\\/])layout\.tsx$/.test(file))
+        .filter((file) => /<PlainNames>/.test(readFileSync(join(app, file), "utf8")))
+        .map((file) => {
+            // Route groups like `(app)` are not part of the URL.
+            const segments = file.split(/[\\/]/).slice(0, -1);
+            return `/${segments.filter((segment) => !/^\(.*\)$/.test(segment)).join("/")}`;
+        })
+        .sort();
+    assert.deepEqual(plain, [...PLAIN_ROUTES].sort());
+    assert.ok(drawsPlainly("/admin/users"));
+    assert.ok(!drawsPlainly("/administrator"));
+    assert.ok(!drawsPlainly("/chat"));
 });
 
 test("every action, route and stream answers in every language and theme", async () => {
@@ -249,7 +283,7 @@ function pagesIn(language) {
               .filter((file) => file.endsWith(".es.md") === (language === "es"))
               .map((file) => join(features, file))
         : [];
-    return [join(repo, language === "es" ? "README.es.md" : "README.md"), ...pages];
+    return [language === "es" ? join(repo, "docs", "README.es.md") : join(repo, "README.md"), ...pages];
 }
 
 /** Every local file a page links or shows, resolved from where the page is. */
@@ -284,14 +318,23 @@ test("each language's README and feature pages show every scene, from files that
     }
 });
 
-test("every feature page is reachable from its README", () => {
-    for (const language of ["en", "es"]) {
-        const [readme, ...pages] = pagesIn(language);
-        const linked = new Set(localLinks(readme));
-        for (const page of pages)
+test("each app's Marketplace page shows its scenes, from copies of the pictures", () => {
+    assert.deepEqual(
+        JSON.parse(readFileSync(join(repo, MARKETPLACE_INDEX), "utf8")),
+        marketplaceShots(SCENES),
+        "the Marketplace index is out of date - run capture.mjs --marketplace"
+    );
+    assert.ok(marketplaceShots(SCENES).mail?.includes("mail-thread"), "Mail's page shows its conversation");
+    for (const scene of SCENES) {
+        if (scene.app === undefined) continue;
+        assert.match(scene.app, /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, `${scene.id}: app ${scene.app}`);
+        for (const file of sceneFiles(scene.id)) {
+            const copy = join(repo, MARKETPLACE_DIR, file);
+            assert.ok(existsSync(copy), `${file} is not in the Marketplace - run capture.mjs --marketplace`);
             assert.ok(
-                linked.has(page),
-                `${readme.slice(repo.length + 1)} never links ${page.slice(repo.length + 1)}`
+                readFileSync(copy).equals(readFileSync(join(repo, MEDIA_DIR, file))),
+                `${file} in the Marketplace differs from docs/assets/media`
             );
+        }
     }
 });

@@ -88,7 +88,7 @@ describe("what it offers when the name is gone", () => {
     it("builds them out of who this account is", async () => {
         taken = ["ada"];
         const verdict = await checkUsername(ME, "ada", SEEDS);
-        // Their two names, joined - the suggestion a person recognises as theirs
+        // Their two names, joined - the suggestion a person recognizes as theirs
         // rather than as a slot number.
         expect(verdict.suggestions.join(" ")).toContain("adalovelace");
     });

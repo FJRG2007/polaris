@@ -10,147 +10,121 @@
  * one was hiding behind. There is now one answer to that question, and the two
  * screens point here.
  *
- * **Ordered by what exists.** What can be installed right now is at the top, and
- * what is coming is a short list underneath rather than four more cards with a
- * disabled button in each - a page of things you cannot have is a worse answer
- * than a page that says plainly which two you can.
+ * **A card per thing, rows per place it runs.** Each card says what the thing
+ * does, lists where it can be installed with the one thing to press beside each,
+ * and ends on a drawing of it in use. The long step-by-step instructions open
+ * from a row rather than filling the card. What can be installed right now comes
+ * first; what is coming says so, with no button that implies a file.
  *
- * Everything that waits on GitHub waits behind its own boundary: the cards, the
- * headings and the instructions are drawn before the release lookup has answered,
- * because a page about downloading things must not be blank while it finds out
- * what the versions are.
+ * Nothing waits on GitHub or the stores. Every card is drawn whole in the first
+ * paint - its rows, labels, "Planned" rows and buttons - and each lookup is handed
+ * to its list unawaited (`components/app-download.tsx`): the version this browser
+ * saw last shows at once, the buttons stay disabled until their files are known,
+ * and the fresh answer replaces only what changed. A page about downloading things
+ * must not be a skeleton while it finds out what the versions are.
  */
 
-import Link from "next/link";
-import { Suspense } from "react";
 import { loadEnv } from "@polaris/config";
+import { listApiKeys } from "@polaris/auth";
+import { TvOffer } from "./tv-offer";
+import { ThisDeviceApp } from "@/components/this-app/this-device-app";
+import { DownloadsPage as DownloadsView } from "@polaris/ui/account-downloads/downloads-page";
 import { requireUser } from "@/lib/session";
 import { publicAppUrl } from "@/lib/domain-service";
-import { CliSection } from "./cli-section";
-import { ExtensionSteps } from "./extension-steps";
-import { getTranslations } from "@/lib/i18n/request";
-import { ExtensionCommand } from "./extension-command";
-import { InstallAppCard } from "@/components/installed-app";
-import { Puzzle, Smartphone } from "lucide-react";
-import { DesktopFiles, ExtensionFiles } from "@/components/app-download";
-import { Badge, Card, CardBody, CardHeader, CardTitle, Skeleton } from "@polaris/ui";
+import { InstallAppOffer, NativeAppOffer } from "@/components/installed-app";
+import {
+    AndroidFiles,
+    CompanionRelease,
+    DesktopFiles,
+    ExtensionFiles,
+    StreamDeckRelease,
+    TerminalFiles
+} from "@/components/app-download";
+import { FIREFOX_PACKAGE_ROUTE } from "@/lib/extension-package";
+import { signedFirefoxFile } from "@polaris/ui/account-downloads/extension-install";
+import { tvDownload, extensionDownload, tvInstallable } from "@/lib/app-releases";
+import { StreamDeckSection, type ConnectedDeck } from "./streamdeck-section";
 
 export const dynamic = "force-dynamic";
 
-/** The shape of a list of files, while the release is being looked up. */
-function FilesSkeleton() {
-    return (
-        <div className="flex flex-col gap-2">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-        </div>
-    );
+/** The decks connected to this account: its live keys of kind "streamdeck". */
+async function connectedDecks(userId: string): Promise<ConnectedDeck[]> {
+    const now = Date.now();
+    return (await listApiKeys(userId))
+        .filter(
+            (key) =>
+                key.kind === "streamdeck" &&
+                !key.revokedAt &&
+                (!key.expiresAt || Date.parse(key.expiresAt) > now)
+        )
+        .map((key) => ({
+            id: key.id,
+            name: key.name,
+            createdAt: key.createdAt,
+            lastUsedAt: key.lastUsedAt
+        }));
 }
 
 export default async function DownloadsPage() {
-    const [, t, serverUrl] = await Promise.all([
-        requireUser(),
-        getTranslations("account"),
+    const user = await requireUser();
+    const [serverUrl, decks] = await Promise.all([
         // The address the CLI signs in to. Null falls back to the one this page
         // is open on, which the reader has just proven reaches this Polaris.
-        publicAppUrl().catch(() => null)
+        publicAppUrl().catch(() => null),
+        connectedDecks(user.id)
     ]);
     const repo = loadEnv().POLARIS_REPO;
 
     return (
-        <div className="mx-auto flex max-w-2xl flex-col gap-4">
-            <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
-                    {t("downloads.page.title")}
-                </h1>
-                <p className="text-sm text-muted-foreground">{t("downloads.page.intro")}</p>
-            </div>
-
-            {/* The PWA install and the native builds, in the card that already held
-                both. The per-platform list is the only thing here that waits. */}
-            <InstallAppCard
-                nativeApp={
-                    <Suspense fallback={<FilesSkeleton />}>
+        <DownloadsView
+            repo={repo}
+            serverUrl={serverUrl}
+            thisDevice={<ThisDeviceApp desktop={false} />}
+            webApp={<InstallAppOffer />}
+            tv={
+                <TvOffer
+                    // Not awaited: the card draws now and learns whether there is
+                    // anything to install when GitHub answers.
+                    released={tvDownload(repo).then(tvInstallable)}
+                    download={
                         <DesktopFiles repo={repo} />
-                    </Suspense>
-                }
-            />
-
-            <Card>
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                        <Puzzle className="size-4" />
-                        {t("downloads.extension.title")}
-                    </CardTitle>
-                </CardHeader>
-                <CardBody className="flex flex-col gap-4 text-sm">
-                    <p className="text-muted-foreground">{t("downloads.extension.description")}</p>
-
-                    <div className="flex flex-col gap-2">
-                        <p className="flex items-center gap-2 font-medium">
-                            {t("downloads.extension.store")}
-                            <Badge variant="neutral">{t("downloads.extension.notYet")}</Badge>
-                        </p>
-                        <p className="text-muted-foreground">
-                            {t("downloads.extension.storeHint")}
-                        </p>
-                    </div>
-
-                    <div className="flex flex-col gap-4 border-t border-border/60 pt-4">
-                        <p className="font-medium">{t("downloads.extension.loadYourself")}</p>
-                        {/* First, because it is the only way on this screen that
-                            keeps itself current afterward - the line sets up a
-                            job that swaps in new releases and the extension
-                            restarts into them on its own. The zip and the steps
-                            stay under it for anybody who would rather do it by
-                            hand, with nothing keeping that copy current. */}
-                        <ExtensionCommand repo={repo} />
-                        <Suspense fallback={<FilesSkeleton />}>
-                            <ExtensionFiles repo={repo} />
-                        </Suspense>
-                        {/* Guided rather than described, like the router steps in
-                            the domain setup: this is somebody working in a window
-                            that is not this one, where every value has to be
-                            exact and a paragraph holding five of them is a
-                            paragraph they lose their place in. */}
-                        <ExtensionSteps />
-                    </div>
-
-                    <p className="border-t border-border/60 pt-4 text-muted-foreground">
-                        {t.rich("downloads.extension.alreadyHave", {
-                            link: (chunks) => (
-                                <Link key="link" className="underline" href="/account/extension">
-                                    {chunks}
-                                </Link>
-                            )
-                        })}
-                    </p>
-                </CardBody>
-            </Card>
-
-            <CliSection repo={repo} serverUrl={serverUrl} />
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>{t("downloads.later.title")}</CardTitle>
-                </CardHeader>
-                <CardBody className="flex flex-col gap-4 text-sm">
-                    {/* Present, unlinked and honest. Each of these is a real plan with
-                        nothing built, and saying so is the only thing that can be said
-                        about it - a disabled button implies a file that is nearly
-                        ready, which would be a different and untrue statement. */}
-                    <div className="flex items-start gap-3">
-                        <Smartphone className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                        <div>
-                            <p className="font-medium">{t("downloads.later.mobile")}</p>
-                            <p className="text-muted-foreground">
-                                {t("downloads.later.mobileHint")}
-                            </p>
-                        </div>
-                    </div>
-                </CardBody>
-            </Card>
-        </div>
+                    }
+                />
+            }
+            // Not awaited either: the button learns whether Firefox has a signed
+            // package when GitHub answers, and offers the steps until then.
+            signedFirefox={extensionDownload(repo)
+                .then((found) =>
+                    found && signedFirefoxFile(found.files) ? FIREFOX_PACKAGE_ROUTE : null
+                )
+                .catch(() => null)}
+            extensionFiles={
+                <ExtensionFiles repo={repo} />
+            }
+            deck={
+                <StreamDeckSection
+                    decks={decks}
+                    repo={repo}
+                    address={serverUrl?.replace(/\/+$/, "") ?? null}
+                    pluginFile={
+                        <StreamDeckRelease repo={repo} />
+                    }
+                    moduleFile={
+                        <CompanionRelease repo={repo} />
+                    }
+                />
+            }
+            mobileFiles={
+                <AndroidFiles repo={repo} />
+            }
+            terminalFiles={
+                <TerminalFiles repo={repo} />
+            }
+            desktopFiles={
+                <NativeAppOffer>
+                    <DesktopFiles repo={repo} />
+                </NativeAppOffer>
+            }
+        />
     );
 }

@@ -111,7 +111,7 @@ describe("a claim on a seat", () => {
     it("does not reach anybody else in the call", async () => {
         // The bug, stated: Grace is on the call and Ada's browser announces
         // itself. Told about it, Grace's browser reads a device it cannot
-        // recognise and hangs up on a call it was never asked to leave.
+        // recognize and hangs up on a call it was never asked to leave.
         const grace = await listen(GRACE);
 
         publishMeetingEvent({

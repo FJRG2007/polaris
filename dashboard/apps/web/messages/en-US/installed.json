@@ -3,7 +3,10 @@
         "installing": "Installing",
         "running": "Running",
         "stopped": "Stopped",
-        "failed": "Failed"
+        "failed": "Failed",
+        "starting": "Starting",
+        "stopping": "Stopping",
+        "redeploying": "Redeploying"
     },
     "stop": "Stop",
     "start": "Start",
@@ -14,15 +17,12 @@
     "waitingOutput": "Waiting for output...",
     "notRunning": "The app is not running.",
     "kind": "app",
-    "uninstallDescription": "This tears down its container and removes it from your apps. Data on server-local volumes is lost; data on a NAS mount is kept.",
     "channels": {
         "title": "Channels",
-        "hint": "Connect WhatsApp, Telegram, Discord or Slack. Each channel's token, phone number or QR is entered in the Inbox when you connect it.",
+        "hint": "Connect WhatsApp, Telegram, Discord or Slack. Each channel's token, phone number or QR is entered under Channels when you connect it.",
         "connect": "Connect a channel",
         "loading": "Loading channels...",
-        "empty": "No channels connected yet. Connect one to start receiving and sending messages from the Inbox.",
-        "goToInbox": "Go to the Inbox",
-        "openInbox": "Open the Inbox",
+        "empty": "No channels connected yet. Connect one to start sending alerts and codes through it.",
         "status": {
             "connected": "connected",
             "connecting": "connecting",
@@ -37,6 +37,9 @@
         "update": "Could not update the app",
         "ownerOnly": "Only the person who installed this app can remove it",
         "uninstall": "Could not uninstall the app",
+        "filesLeft": "Some of its files could not be deleted. Check that its storage is reachable and try again. Nothing else was removed.",
+        "stoppedContainers": "It could not be stopped and removed from its server, so it is still installed. Check the server is online and try again.",
+        "stoppedData": "Its app is gone, but some of its data could not be deleted. Try again to finish.",
         "readAccess": "Could not read who can reach this server",
         "checkDetails": "Check the details and try again",
         "give": "Could not give access",
@@ -45,10 +48,10 @@
         "copying": "This server is being copied. It can be started once the copy is done."
     },
     "deployGap": {
-        "none": "Redeploy has no downtime: the new version takes over once it answers.",
-        "hostPort": "Redeploy restarts it: it binds port {port}/{protocol} on the server, which two versions cannot share.",
-        "volumes": "Redeploy restarts it: it keeps data on {names}, which two copies must not write at once.",
-        "other": "Redeploy restarts it. Its service settings in Deploy say why."
+        "none": "Redeploying causes no outage: the new version takes over once it is ready.",
+        "hostPort": "Redeploying cuts it for a moment: it uses port {port}/{protocol}, so the old version stops before the new one starts.",
+        "volumes": "Redeploying cuts it for a moment: the old version stops first, so two copies never write to {names} at once.",
+        "other": "Redeploying cuts it for a moment. Its service settings in Deploy show why."
     },
     "duplicate": "Duplicate",
     "duplicateCannotCreate": "You can't create servers, so you can't duplicate this one.",

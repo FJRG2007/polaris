@@ -12,13 +12,18 @@
  * role gates the project.
  */
 
+import * as recycleBin from "@/lib/deploy/recycle-bin";
 import { firstIssue, reply } from "./reply";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import * as deployService from "@/lib/deploy-service";
 import * as staged from "@/lib/deploy-staged-changes";
+import { prisma } from "@polaris/db";
 import { recordDeployAudit } from "@/lib/deploy-audit";
+import * as promotion from "@/lib/deploy/promotion";
+import type { PromotionPreview } from "@/lib/deploy/promotion";
+import * as envSync from "@/lib/deploy/environment-sync";
 import * as projectService from "@/lib/deploy-project-service";
 import { readMonthToDate, type StatementView } from "@/lib/billing/statement";
 import {
@@ -38,6 +43,10 @@ import {
 import {
     environmentNameSchema,
     environmentNetworkModeSchema,
+    environmentPromotionSchema,
+    environmentStageSchema,
+    environmentSyncPreviewSchema,
+    environmentSyncSchema,
     projectAccessInputSchema,
     projectFlagsSchema,
     projectGeneralSchema,
@@ -45,6 +54,9 @@ import {
     projectVisibilitySchema,
     projectWebhookInputSchema,
     type EnvironmentNetworkMode,
+    type EnvironmentPromotionInput,
+    type EnvironmentStage,
+    type EnvironmentSyncInput,
     type ProjectAccessInput,
     type ProjectCapability,
     type ProjectFlags,
@@ -56,7 +68,11 @@ import {
 const DEPLOY_PATH = "/apps/deploy";
 
 /** What a token that may change things can do through the Deploy API. */
-const TOKEN_CHANGE_CAPABILITIES: readonly ProjectCapability[] = ["deploy.run", "variables.write", "domains.manage"];
+const TOKEN_CHANGE_CAPABILITIES: readonly ProjectCapability[] = [
+    "deploy.run",
+    "variables.write",
+    "domains.manage"
+];
 
 /** The one shape every action here answers with, so a caller never has to guess
  *  whether a missing `error` means success or a field it forgot to read. */
@@ -71,6 +87,8 @@ async function attempt<T>(
     try {
         return await body();
     } catch (caught) {
+        if (caught instanceof promotion.PromotionRefusal)
+            return { error: await reply(caught.key, caught.params) };
         return { error: caught instanceof Error ? caught.message : await reply(fallback) };
     }
 }
@@ -183,7 +201,8 @@ export async function renameEnvironmentAction(input: {
     return attempt("environment.renameFailed", async () => {
         const user = await requirePermission("deploy.manage");
         const parsed = environmentNameSchema.safeParse(input);
-        if (!parsed.success) return { error: await firstIssue(parsed.error, "environment.checkName") };
+        if (!parsed.success)
+            return { error: await firstIssue(parsed.error, "environment.checkName") };
         const access = await requireEnvironmentAccess(
             parsed.data.environmentId,
             user.id,
@@ -373,7 +392,10 @@ export async function createProjectTokenAction(
         );
         // A token acts with its minter's access and never more, so one that may
         // change things is only minted by somebody who can change something here.
-        if (parsed.data.canManage && !TOKEN_CHANGE_CAPABILITIES.some((can) => accessCan(access, can))) {
+        if (
+            parsed.data.canManage &&
+            !TOKEN_CHANGE_CAPABILITIES.some((can) => accessCan(access, can))
+        ) {
             return {
                 error: await reply("tokens.beyondYourAccess")
             };
@@ -569,7 +591,7 @@ export async function stageServiceDeleteAction(input: {
         if (!app) return { error: await reply("common.serviceNotFound") };
 
         if (!(await staged.projectStagesChanges(access.projectId))) {
-            await deployService.deleteApplication(input.applicationId, access.ownerId);
+            await recycleBin.binApplication(input.applicationId, access.ownerId, user.id);
             await recordDeployAudit({
                 actorId: user.id,
                 orgId: access.orgId ?? undefined,
@@ -608,8 +630,7 @@ export async function stageDatabaseDeleteAction(input: {
         );
 
         if (!(await staged.projectStagesChanges(access.projectId))) {
-            const { deleteDatabase } = await import("@/lib/database-service");
-            await deleteDatabase(input.databaseId, access.ownerId);
+            await recycleBin.binDatabase(input.databaseId, access.ownerId, user.id);
             await recordDeployAudit({
                 actorId: user.id,
                 orgId: access.orgId ?? undefined,
@@ -723,7 +744,28 @@ export async function applyStagedChangesAction(input: {
         const access = await requireEnvironmentAccess(input.environmentId, user.id, "deploy.run");
         if (access.projectId !== input.projectId)
             return { error: await reply("environment.elsewhere") };
-        const result = await staged.applyStagedChanges(input.environmentId, access.ownerId);
+        const result = await staged.applyStagedChanges(input.environmentId, access.ownerId, {
+            // A parked sync runs with what the person deploying it may do now,
+            // not with what whoever parked it could.
+            sync: async (change) => {
+                const sourceId = change.payload.sourceEnvironmentId;
+                if (!sourceId || !accessInEnvironment(access, sourceId))
+                    throw new Error(await reply("environment.notFound"));
+                const outcome = await envSync.applySync({
+                    sourceId,
+                    targetId: input.environmentId,
+                    ownerId: access.ownerId,
+                    actorId: user.id,
+                    items: change.payload.items ?? [],
+                    reach: { source: access.capabilities, target: access.capabilities }
+                });
+                deployAffected(outcome.affected, access.ownerId, user.id);
+                // Left staged until every picked item went in; applying it again
+                // does only what is still different.
+                const failed = outcome.failures[0] ?? null;
+                if (failed) throw new Error(failed.error);
+            }
+        });
         await recordDeployAudit({
             actorId: user.id,
             action: "deploy.changeset.apply",
@@ -805,5 +847,281 @@ export async function wipeVolumeAction(volumeId: string): Promise<Result> {
         });
         refresh(access.projectId);
         return {};
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Stages and promotion
+// ---------------------------------------------------------------------------
+
+/** Mark what an environment is for - production, staging or development. */
+export async function setEnvironmentStageAction(input: {
+    environmentId: string;
+    stage: EnvironmentStage | null;
+}): Promise<Result> {
+    return attempt("environment.stageFailed", async () => {
+        const user = await requirePermission("deploy.manage");
+        const parsed = environmentStageSchema.safeParse(input);
+        if (!parsed.success) return { error: await reply("common.pickOption") };
+        const access = await requireEnvironmentAccess(
+            parsed.data.environmentId,
+            user.id,
+            "project.settings"
+        );
+        await prisma.environment.update({
+            where: { id: parsed.data.environmentId },
+            data: { stage: parsed.data.stage }
+        });
+        refresh(access.projectId);
+        return {};
+    });
+}
+
+/** What the dialog sends; the data stays out unless it says otherwise. */
+type PromotionRequest = {
+    sourceEnvironmentId: string;
+    targetEnvironmentId: string;
+    includeData?: boolean;
+};
+
+/**
+ * Who may promote: deploying into the target, being allowed into the source
+ * (its releases and, with the data, its contents leave it), and managing the
+ * target's databases when their contents are replaced. The preview answers
+ * with the same checks, so the dialog offers only what the action allows.
+ */
+async function promotionAccess(input: EnvironmentPromotionInput, userId: string) {
+    const access = await requireEnvironmentAccess(
+        input.targetEnvironmentId,
+        userId,
+        "project.read"
+    );
+    if (!accessInEnvironment(access, input.sourceEnvironmentId))
+        throw new Error(await reply("environment.notFound"));
+    return {
+        access,
+        canDeploy: accessCan(access, "deploy.run"),
+        canCopyData: accessCan(access, "deploy.run") && accessCan(access, "databases.manage")
+    };
+}
+
+export async function previewPromotionAction(
+    input: PromotionRequest
+): Promise<Result<{ preview: PromotionPreview; canDeploy: boolean; canCopyData: boolean }>> {
+    return attempt("environment.promoteFailed", async () => {
+        const user = await requirePermission("deploy.read");
+        const parsed = environmentPromotionSchema.safeParse(input);
+        if (!parsed.success)
+            return { error: await firstIssue(parsed.error, "environment.checkDetails") };
+        const { access, canDeploy, canCopyData } = await promotionAccess(parsed.data, user.id);
+        const preview = await promotion.previewPromotion(
+            access.projectId,
+            access.ownerId,
+            parsed.data.sourceEnvironmentId,
+            parsed.data.targetEnvironmentId
+        );
+        return { preview, canDeploy, canCopyData };
+    });
+}
+
+/** Promote one environment into another; runs on, followed in the history. */
+export async function promoteEnvironmentAction(
+    input: PromotionRequest
+): Promise<Result<{ id: string }>> {
+    return attempt("environment.promoteFailed", async () => {
+        const user = await requirePermission("deploy.manage");
+        const parsed = environmentPromotionSchema.safeParse(input);
+        if (!parsed.success)
+            return { error: await firstIssue(parsed.error, "environment.checkDetails") };
+        const { access, canDeploy, canCopyData } = await promotionAccess(parsed.data, user.id);
+        if (!canDeploy) return { error: await reply("environment.promoteCannotDeploy") };
+        if (parsed.data.includeData && !canCopyData)
+            return { error: await reply("environment.promoteCannotCopyData") };
+        const started = await promotion.startPromotion({
+            projectId: access.projectId,
+            ownerId: access.ownerId,
+            actorId: user.id,
+            sourceId: parsed.data.sourceEnvironmentId,
+            targetId: parsed.data.targetEnvironmentId,
+            includeData: parsed.data.includeData
+        });
+        await recordDeployAudit({
+            actorId: user.id,
+            orgId: access.orgId ?? undefined,
+            action: "deploy.env.promote",
+            targetType: "environment",
+            targetId: parsed.data.targetEnvironmentId,
+            metadata: {
+                from: parsed.data.sourceEnvironmentId,
+                includeData: parsed.data.includeData
+            }
+        });
+        refresh(access.projectId);
+        return { id: started.id };
+    });
+}
+
+export async function listPromotionsAction(
+    projectId: string
+): Promise<Result<{ promotions: promotion.PromotionView[] }>> {
+    return attempt("environment.promoteFailed", async () => {
+        const user = await requirePermission("deploy.read");
+        const access = await requireProjectAccess(projectId, user.id, "project.read");
+        return { promotions: await promotion.listPromotions(access.projectId) };
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Environment sync
+// ---------------------------------------------------------------------------
+
+/**
+ * What the reader holds on each side of a sync. Capabilities are the project's;
+ * an entry limited to some environments has to reach both of them, or the sync
+ * is refused as if the other one did not exist.
+ */
+async function syncAccess(
+    input: { sourceEnvironmentId: string; targetEnvironmentId: string },
+    userId: string
+) {
+    const access = await requireEnvironmentAccess(
+        input.targetEnvironmentId,
+        userId,
+        "project.read"
+    );
+    if (!accessInEnvironment(access, input.sourceEnvironmentId))
+        throw new Error(await reply("environment.notFound"));
+    return { access, reach: { source: access.capabilities, target: access.capabilities } };
+}
+
+/** Deploy the services a sync changed. Each one is its own release; one that
+ *  fails to start is in its own history and does not hold up the others. */
+function deployAffected(applicationIds: readonly string[], ownerId: string, actorId: string) {
+    for (const id of applicationIds)
+        void deployService
+            .deployApplication(id, ownerId, actorId, { audit: { reason: "environment.sync" } })
+            .catch((error: unknown) =>
+                console.error("polaris: a service changed by a sync did not deploy:", error)
+            );
+}
+
+export async function previewSyncAction(input: {
+    sourceEnvironmentId: string;
+    targetEnvironmentId: string;
+}): Promise<Result<{ preview: envSync.SyncPreview; canDeploy: boolean }>> {
+    return attempt("environment.syncFailed", async () => {
+        const user = await requirePermission("deploy.read");
+        const parsed = environmentSyncPreviewSchema.safeParse(input);
+        if (!parsed.success)
+            return { error: await firstIssue(parsed.error, "environment.checkDetails") };
+        const { access, reach } = await syncAccess(parsed.data, user.id);
+        const preview = await envSync.previewSync(
+            parsed.data.sourceEnvironmentId,
+            parsed.data.targetEnvironmentId,
+            access.ownerId,
+            reach
+        );
+        return { preview, canDeploy: accessCan(access, "deploy.run") };
+    });
+}
+
+/**
+ * Apply the picked changes of a sync and deploy what they touched, or park the
+ * whole sync in the receiving environment's changeset to deploy later. Parking
+ * it again replaces the earlier pick rather than adding a second one.
+ */
+export async function syncEnvironmentAction(input: EnvironmentSyncInput): Promise<
+    Result<{
+        staged: boolean;
+        applied: number;
+        deployed: number;
+        refused: number;
+        stagedRemovals: string[];
+        failures: { id: string; error: string }[];
+    }>
+> {
+    return attempt("environment.syncFailed", async () => {
+        const user = await requirePermission("deploy.manage");
+        const parsed = environmentSyncSchema.safeParse(input);
+        if (!parsed.success)
+            return { error: await firstIssue(parsed.error, "environment.checkDetails") };
+        const { access, reach } = await syncAccess(parsed.data, user.id);
+        const sourceId = parsed.data.sourceEnvironmentId;
+        const targetId = parsed.data.targetEnvironmentId;
+        const preview = await envSync.previewSync(sourceId, targetId, access.ownerId, reach);
+        const picked = parsed.data.items.filter((id) =>
+            preview.diff.items.some((item) => item.id === id)
+        );
+        const allowed = picked.filter((id) => !preview.refusals[id]);
+        if (picked.length > 0 && allowed.length === 0)
+            return { error: await reply("environment.syncNotAllowed") };
+        if (allowed.length === 0) return { error: await reply("environment.syncNothing") };
+        if (!accessCan(access, "deploy.run"))
+            return { error: await reply("environment.syncCannotDeploy") };
+
+        if (parsed.data.mode === "stage") {
+            await staged.stageChange({
+                environmentId: targetId,
+                kind: "environment.sync",
+                targetType: "environment",
+                targetId,
+                targetName: preview.targetName,
+                payload: {
+                    sourceEnvironmentId: sourceId,
+                    sourceName: preview.sourceName,
+                    items: allowed
+                },
+                createdById: user.id
+            });
+            await recordDeployAudit({
+                actorId: user.id,
+                orgId: access.orgId ?? undefined,
+                action: "deploy.env.sync.stage",
+                targetType: "environment",
+                targetId,
+                metadata: { from: sourceId, items: allowed.length }
+            });
+            refresh(access.projectId);
+            return {
+                staged: true,
+                applied: 0,
+                deployed: 0,
+                refused: picked.length - allowed.length,
+                stagedRemovals: [],
+                failures: []
+            };
+        }
+
+        const outcome = await envSync.applySync({
+            sourceId,
+            targetId,
+            ownerId: access.ownerId,
+            actorId: user.id,
+            items: allowed,
+            reach
+        });
+        deployAffected(outcome.affected, access.ownerId, user.id);
+        await recordDeployAudit({
+            actorId: user.id,
+            orgId: access.orgId ?? undefined,
+            action: "deploy.env.sync",
+            targetType: "environment",
+            targetId,
+            metadata: {
+                from: sourceId,
+                applied: outcome.applied,
+                failed: outcome.failures.map((failure) => failure.id),
+                deployed: outcome.affected.length
+            }
+        });
+        refresh(access.projectId);
+        return {
+            staged: false,
+            applied: outcome.applied.length,
+            deployed: outcome.affected.length,
+            refused: picked.length - allowed.length + outcome.refused.length,
+            stagedRemovals: outcome.stagedRemovals,
+            failures: outcome.failures
+        };
     });
 }

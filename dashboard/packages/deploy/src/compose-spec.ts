@@ -6,12 +6,14 @@
  * `DeploySpec` (serde, deny_unknown_fields) field-for-field.
  */
 
+import { isIP } from "node:net";
 import { traefikLabels } from "./traefik.js";
 import type {
     AppDeployPlan,
     DbDeployPlan,
     DbMemberPlan,
-    ResourceLimits
+    ResourceLimits,
+    RestartPolicy
 } from "./runtime/driver.js";
 
 export interface ComposeSpecPort {
@@ -20,6 +22,23 @@ export interface ComposeSpecPort {
     /** Transport to publish. Defaults to TCP; a Bedrock game server is the case
      *  that is UDP, and publishing it as TCP means nothing can reach it. */
     readonly protocol?: "tcp" | "udp";
+    /** The one host address to bind. Absent means every interface. A DNS server
+     *  binds the LAN address only, so it does not collide with the machine's own
+     *  resolver listening on a loopback address of port 53. */
+    readonly hostIp?: string;
+}
+
+/**
+ * The host-address part of a published port: empty for every interface, the
+ * address and a colon otherwise, an IPv6 one bracketed so compose does not read
+ * its colons as the separators between host and container ports. Anything that is
+ * not an address binds every interface rather than reaching the file.
+ */
+export function publishedBind(hostIp: string | undefined): string {
+    if (!hostIp) return "";
+    if (isIP(hostIp) === 4) return `${hostIp}:`;
+    if (isIP(hostIp) === 6) return `[${hostIp}]:`;
+    return "";
 }
 
 export interface ComposeSpecVolume {
@@ -95,6 +114,9 @@ export interface ComposeSpecService {
     readonly extraHosts?: string[];
     readonly dependsOn?: string[];
     readonly restart?: string;
+    /** Swarm only: how many times a task that exits is started again - 0 never,
+     *  absent without limit. Plain compose carries the same in `restart`. */
+    readonly restartMaxAttempts?: number;
     readonly healthcheck?: ComposeSpecHealth;
     /** `service:<name>` to share another service's network namespace - the port-80
      *  forwarder (see `private-names.ts`), which then has no networks, ports or
@@ -113,6 +135,76 @@ export interface ComposeSpecService {
      *  no limit. */
     readonly cpus?: number;
     readonly memoryMb?: number;
+    /** NVIDIA cards handed to the container, every one or a count. Absent is
+     *  none. */
+    readonly gpus?: GpuCount;
+    /** AMD and Intel cards handed to the container, as the host's device nodes
+     *  (`/dev/dri`, a render node under it, `/dev/kfd` for ROCm). Nothing else
+     *  is accepted - see `validDevicePath`. Absent is none. */
+    readonly devices?: readonly string[];
+    /** Supplementary groups, by number, that own those nodes on the host: what
+     *  a process that is not root inside needs to open them. Only beside
+     *  `devices`. */
+    readonly groupAdd?: readonly number[];
+}
+
+/** How many NVIDIA cards a container asks for. */
+export type GpuCount = "all" | number;
+
+/** The most device nodes, and groups, one container may be given - the host
+ *  daemon's own ceilings (`crates/polaris-hostd/src/deploy.rs`). */
+export const MAX_DEVICES = 16;
+export const MAX_GROUPS = 8;
+
+/**
+ * Whether `path` is a device node a container may be handed: `/dev/dri` whole,
+ * one of its render nodes (`renderD128`-`renderD255`: compute, nothing that
+ * drives a display), or `/dev/kfd`, ROCm's compute node. Exact shapes only, so
+ * no `..` and no other node under `/dev` - a disk, the host's memory - gets
+ * through. The host daemon holds the same list (`valid_device`). Pure.
+ */
+export function validDevicePath(path: string): boolean {
+    if (path === "/dev/dri" || path === "/dev/kfd") return true;
+    const render = /^\/dev\/dri\/renderD(\d{3})$/.exec(path);
+    if (!render) return false;
+    const number = Number(render[1]);
+    return number >= 128 && number <= 255;
+}
+
+/**
+ * A service's `devices:` and `group_add:` lines, or none. Throws, naming the
+ * service, on a node outside the list, a repeated one, a group without a
+ * device or a group that is not 1-65535 - what the host daemon refuses too,
+ * so a server reached over SSH is held to the same list. Pure.
+ */
+export function deviceLines(service: Pick<ComposeSpecService, "name" | "devices" | "groupAdd">): string[] {
+    const devices = service.devices ?? [];
+    const groups = service.groupAdd ?? [];
+    if (devices.length > MAX_DEVICES) throw new Error(`too many devices for ${service.name}`);
+    if (new Set(devices).size !== devices.length) throw new Error(`duplicate device for ${service.name}`);
+    for (const device of devices) {
+        if (!validDevicePath(device)) {
+            throw new Error(`device for ${service.name} must be /dev/dri, a render node under it, or /dev/kfd`);
+        }
+    }
+    if (groups.length > 0 && devices.length === 0) throw new Error(`groups for ${service.name} are only given beside a device`);
+    if (groups.length > MAX_GROUPS) throw new Error(`too many groups for ${service.name}`);
+    for (const group of groups) {
+        if (!Number.isInteger(group) || group < 1 || group > 65_535) {
+            throw new Error(`group for ${service.name} must be between 1 and 65535`);
+        }
+    }
+    const lines: string[] = [];
+    if (devices.length > 0) {
+        lines.push("    devices:");
+        // The node keeps its own path inside, where the Vulkan and ROCm loaders look.
+        for (const device of devices) lines.push(`      - ${yamlQuote(`${device}:${device}`)}`);
+    }
+    if (groups.length > 0) {
+        lines.push("    group_add:");
+        for (const group of groups) lines.push(`      - "${group}"`);
+    }
+    return lines;
 }
 
 export interface ComposeSpec {
@@ -266,14 +358,16 @@ export function appComposeSpec(
                                   container: plan.expose.container,
                                   ...(plan.expose.protocol
                                       ? { protocol: plan.expose.protocol }
-                                      : {})
+                                      : {}),
+                                  ...(plan.expose.hostIp ? { hostIp: plan.expose.hostIp } : {})
                               }
                           ]
                         : []),
                     ...(plan.extraPorts ?? []).map((port) => ({
                         host: port.host,
                         container: port.container,
-                        ...(port.protocol ? { protocol: port.protocol } : {})
+                        ...(port.protocol ? { protocol: port.protocol } : {}),
+                        ...(port.hostIp ? { hostIp: port.hostIp } : {})
                     }))
                 ],
                 volumes: plan.volumes.map((volume) => ({
@@ -287,7 +381,7 @@ export function appComposeSpec(
                 ...(plan.alias && plan.alias !== plan.ref.name ? { aliases: [plan.alias] } : {}),
                 ...networkAliasesFor(plan.networkAliases, networks),
                 extraHosts: [HOST_GATEWAY],
-                restart: "unless-stopped",
+                restart: composeRestart(plan.restart),
                 replicas: plan.replicas > 1 ? plan.replicas : undefined,
                 ...limitFields(plan.limits),
                 healthcheck: plan.healthcheck
@@ -321,12 +415,53 @@ export function appComposeSpec(
  * does not come up. A service with a volume keeps swarm's stop-first default,
  * because two tasks writing one volume is how data gets corrupted.
  */
+/**
+ * The compose `restart` value for a service's restart policy: `no`, `on-failure:N`
+ * or `unless-stopped`. No policy is `unless-stopped`, which is what every service
+ * ran with before the setting existed.
+ */
+export function composeRestart(restart: RestartPolicy | undefined): string {
+    if (!restart) return "unless-stopped";
+    if (restart.policy === "never") return "no";
+    if (restart.policy === "on-failure") return `on-failure:${restart.maxRetries}`;
+    return "unless-stopped";
+}
+
+/**
+ * The same spec as this machine's daemon takes it. A daemon that reports
+ * `countedRestart` takes `on-failure:N` as it is; an older one accepts the plain
+ * restart policy names only, so there `on-failure:N` goes over as `on-failure`:
+ * it still stops a service that exits cleanly, and retries one that fails
+ * without a count until the daemon updates.
+ */
+export function forDaemon(spec: ComposeSpec, options: { readonly countedRestart?: boolean } = {}): ComposeSpec {
+    if (options.countedRestart) return spec;
+    return {
+        ...spec,
+        services: spec.services.map((service) =>
+            service.restart?.startsWith("on-failure:")
+                ? { ...service, restart: "on-failure" }
+                : service
+        )
+    };
+}
+
+/** Swarm's `max_attempts` for a compose restart value: 0 for `no`, N for
+ *  `on-failure:N`, and nothing - no limit - for the rest. */
+function swarmRestartAttempts(restart: string | undefined): number | undefined {
+    if (restart === "no") return 0;
+    const counted = /^on-failure:(\d+)$/.exec(restart ?? "");
+    return counted ? Number(counted[1]) : undefined;
+}
+
 export function forSwarm(spec: ComposeSpec): ComposeSpec {
     return {
         ...spec,
-        services: spec.services.map(({ pullPolicy: _dropped, ...service }) =>
-            service.volumes.length === 0 ? { ...service, rollingUpdate: true } : service
-        )
+        services: spec.services.map(({ pullPolicy: _dropped, ...service }) => {
+            const attempts = swarmRestartAttempts(service.restart);
+            const counted = attempts === undefined ? service : { ...service, restartMaxAttempts: attempts };
+            return service.volumes.length === 0 ? { ...counted, rollingUpdate: true } : counted;
+        })
     };
 }
 
@@ -422,16 +557,40 @@ function cpusValue(cpus: number): string {
 }
 
 /**
+ * The device reservation that hands a container NVIDIA cards, under
+ * `deploy.resources`. Compose turns it into a device request for the `nvidia`
+ * driver on plain compose; a swarm stack has no device requests, so the setting
+ * is refused there (`lib/deploy/gpu-service.ts`). The host daemon renders the same
+ * lines (`crates/polaris-hostd/src/deploy.rs`).
+ */
+export function gpuReservationLines(gpus: GpuCount): string[] {
+    return [
+        "        reservations:",
+        "          devices:",
+        "            - driver: nvidia",
+        `              count: ${gpus === "all" ? "all" : Math.max(1, Math.floor(gpus))}`,
+        '              capabilities: ["gpu"]'
+    ];
+}
+
+/**
  * A service's `deploy:` block, or none when it needs nothing there: swarm's
  * replicas and start-first update, and the resource limits - which plain compose
  * reads from the same place, so one block serves both engines.
  */
 export function deployBlockLines(
-    service: Pick<ComposeSpecService, "replicas" | "rollingUpdate" | "cpus" | "memoryMb">
+    service: Pick<
+        ComposeSpecService,
+        "replicas" | "rollingUpdate" | "cpus" | "memoryMb" | "gpus" | "restartMaxAttempts"
+    >
 ): string[] {
     const replicated = service.replicas !== undefined && service.replicas > 1;
     const limited = service.cpus !== undefined || service.memoryMb !== undefined;
-    if (!replicated && !service.rollingUpdate && !limited) return [];
+    // Swarm reads the restart policy from here and ignores `restart:`; plain
+    // compose ignores this one, so writing it is harmless there.
+    const counted = service.restartMaxAttempts !== undefined;
+    if (!replicated && !service.rollingUpdate && !limited && service.gpus === undefined && !counted)
+        return [];
     const lines = ["    deploy:"];
     if (replicated || service.rollingUpdate) {
         lines.push(
@@ -444,6 +603,10 @@ export function deployBlockLines(
         if (service.cpus !== undefined) lines.push(`          cpus: "${cpusValue(service.cpus)}"`);
         if (service.memoryMb !== undefined) lines.push(`          memory: ${service.memoryMb}M`);
     }
+    if (service.gpus !== undefined) {
+        if (!limited) lines.push("      resources:");
+        lines.push(...gpuReservationLines(service.gpus));
+    }
     if (service.rollingUpdate) {
         lines.push(
             "      update_config:",
@@ -452,6 +615,17 @@ export function deployBlockLines(
             "        monitor: 30s",
             "      rollback_config:",
             "        order: start-first"
+        );
+    }
+    if (counted) {
+        lines.push(
+            "      restart_policy:",
+            service.restartMaxAttempts === 0
+                ? "        condition: none"
+                : "        condition: on-failure",
+            ...((service.restartMaxAttempts ?? 0) > 0
+                ? [`        max_attempts: ${service.restartMaxAttempts}`]
+                : [])
         );
     }
     return lines;
@@ -491,7 +665,12 @@ export function serviceNetworkLines(
 export function dbComposeSpec(plan: DbDeployPlan, network: string): ComposeSpec {
     const ports: ComposeSpecPort[] =
         plan.exposePort !== undefined
-            ? [{ host: plan.exposePort, container: defaultDbPort(plan.image) }]
+            ? [
+                  {
+                      host: plan.exposePort,
+                      container: plan.containerPort ?? defaultDbPort(plan.image)
+                  }
+              ]
             : [];
     const networks = joinedNetworks(plan.networks, network);
     // Its private names go on the container that carries the database's own name.
@@ -550,7 +729,17 @@ export function dbComposeSpec(plan: DbDeployPlan, network: string): ComposeSpec 
                 networks,
                 extraHosts: [HOST_GATEWAY],
                 restart: "unless-stopped",
-                ...limitFields(plan.limits)
+                ...limitFields(plan.limits),
+                ...(plan.healthcheck
+                    ? {
+                          healthcheck: {
+                              test: [...plan.healthcheck.test],
+                              interval: plan.healthcheck.intervalSeconds,
+                              retries: plan.healthcheck.retries,
+                              startPeriod: plan.healthcheck.startPeriodSeconds
+                          }
+                      }
+                    : {})
             }
         ],
         volumes: [
@@ -636,10 +825,11 @@ function dbPullPolicy(plan: DbDeployPlan): ComposePullPolicy {
 /** A plan's limits as spec fields, leaving out the ones it does not set. */
 function limitFields(
     limits: ResourceLimits | undefined
-): Pick<ComposeSpecService, "cpus" | "memoryMb"> {
+): Pick<ComposeSpecService, "cpus" | "memoryMb" | "gpus"> {
     return {
         ...(limits?.cpus !== undefined ? { cpus: limits.cpus } : {}),
-        ...(limits?.memoryMb !== undefined ? { memoryMb: limits.memoryMb } : {})
+        ...(limits?.memoryMb !== undefined ? { memoryMb: limits.memoryMb } : {}),
+        ...(limits?.gpus !== undefined ? { gpus: limits.gpus } : {})
     };
 }
 
@@ -688,7 +878,9 @@ export function renderComposeYaml(
             lines.push("    ports:");
             for (const port of service.ports) {
                 const suffix = port.protocol === "udp" ? "/udp" : "";
-                lines.push(`      - ${yamlQuote(`${port.host}:${port.container}${suffix}`)}`);
+                lines.push(
+                    `      - ${yamlQuote(`${publishedBind(port.hostIp)}${port.host}:${port.container}${suffix}`)}`
+                );
             }
         }
         if (service.volumes.length > 0) {
@@ -714,6 +906,7 @@ export function renderComposeYaml(
             lines.push("    extra_hosts:");
             for (const entry of service.extraHosts) lines.push(`      - ${yamlQuote(entry)}`);
         }
+        lines.push(...deviceLines(service));
         if (service.entrypoint && service.entrypoint.length > 0) {
             lines.push(`    entrypoint: [${service.entrypoint.map(yamlQuote).join(", ")}]`);
         }

@@ -13,10 +13,14 @@
 import { z } from "zod";
 import { getPlace } from "./places";
 import { prisma } from "@polaris/db";
+import { host } from "@polaris/app-host";
+import { listFloors, listRooms } from "./rooms";
+import { listLabels } from "./labels";
 import { listDevices } from "./devices";
 import { HomeError } from "./home-error";
 import * as auto from "./automation-kinds";
 import { automationEngine } from "./automation-runtime";
+import { LEGACY_PREFIX } from "./automation-central";
 import { json, toAutomation, toRun } from "./automation-store";
 
 const FIELDS = {
@@ -30,7 +34,8 @@ const FIELDS = {
     armedAt: true,
     lastRunAt: true,
     lastStatus: true,
-    updatedAt: true
+    updatedAt: true,
+    movedToId: true
 } as const;
 
 type Row = {
@@ -45,6 +50,7 @@ type Row = {
     lastRunAt: Date | null;
     lastStatus: string | null;
     updatedAt: Date;
+    movedToId?: string | null;
 };
 
 async function ownerNames(ids: readonly string[]): Promise<Map<string, string>> {
@@ -68,8 +74,34 @@ function toView(row: Row, owners: ReadonlyMap<string, string>): auto.AutomationV
         definition: record.definition,
         lastRunAt: row.lastRunAt?.toISOString() ?? null,
         lastStatus: auto.runStatus(row.lastStatus),
-        updatedAt: row.updatedAt.toISOString()
+        updatedAt: row.updatedAt.toISOString(),
+        movedTo: row.movedToId ?? null
     };
+}
+
+/**
+ * A moved row as it is now: switched, renamed and run on the central engine,
+ * where this row no longer follows it. A twin that cannot be read leaves the
+ * row as it was.
+ */
+async function withCentral(views: auto.AutomationView[]): Promise<auto.AutomationView[]> {
+    const moved = views.filter((view) => view.movedTo);
+    if (moved.length === 0) return views;
+    const central = await host.automations
+        .legacySummaries(moved.map((view) => `${LEGACY_PREFIX}${view.id}`))
+        .catch(() => ({}) as Record<string, never>);
+    return views.map((view) => {
+        const twin = view.movedTo ? central[`${LEGACY_PREFIX}${view.id}`] : undefined;
+        if (!twin) return view;
+        return {
+            ...view,
+            movedTo: twin.id,
+            name: twin.name,
+            enabled: twin.enabled,
+            lastRunAt: twin.lastRunAt,
+            lastStatus: auto.runStatus(twin.lastStatus)
+        };
+    });
 }
 
 const idSchema = z.string().uuid();
@@ -84,19 +116,22 @@ async function requireAutomation(installedAppId: string, id: string): Promise<Ro
     return row;
 }
 
-/** The automations of one place, oldest first: the order they were written in
- *  is the order somebody remembers them in. */
+/** The automations of one place, or of several, oldest first: the order they
+ *  were written in is the order somebody remembers them in. */
 export async function listAutomations(
     installedAppId: string,
-    placeId: string
+    placeId: string | readonly string[]
 ): Promise<auto.AutomationView[]> {
     const rows = await prisma.placeAutomation.findMany({
-        where: { installedAppId, placeId },
+        where: {
+            installedAppId,
+            placeId: typeof placeId === "string" ? placeId : { in: [...placeId] }
+        },
         orderBy: { createdAt: "asc" },
         select: FIELDS
     });
     const owners = await ownerNames(rows.map((row) => row.ownerId));
-    return rows.flatMap((row) => toView(row, owners) ?? []);
+    return withCentral(rows.flatMap((row) => toView(row, owners) ?? []));
 }
 
 export async function getAutomation(
@@ -107,6 +142,25 @@ export async function getAutomation(
     const view = toView(row, await ownerNames([row.ownerId]));
     if (!view) throw new HomeError("That automation was saved by a newer Polaris");
     return view;
+}
+
+/** How many of a place's automations name each of its rooms and floors, by id. */
+export async function placeUses(
+    installedAppId: string,
+    placeId: string
+): Promise<Record<string, number>> {
+    const rows = await prisma.placeAutomation.findMany({
+        where: { installedAppId, placeId },
+        select: FIELDS
+    });
+    const uses: Record<string, number> = {};
+    for (const row of rows) {
+        const definition = toAutomation(row)?.definition;
+        if (!definition) continue;
+        for (const id of new Set(auto.namedPlaces(definition).map((ref) => ref.id)))
+            uses[id] = (uses[id] ?? 0) + 1;
+    }
+    return uses;
 }
 
 /**
@@ -121,16 +175,22 @@ export async function checkAutomation(
 ): Promise<auto.AutomationIssue[]> {
     const place = await getPlace(installedAppId, input.placeId);
     if (!place) return [{ path: ["placeId"], message: "automations.errors.place" }];
-    const [devices, others] = await Promise.all([
+    const [devices, others, roomList, floorList, labelList] = await Promise.all([
         listDevices(installedAppId, input.placeId),
         prisma.placeAutomation.findMany({
             where: { installedAppId, placeId: input.placeId },
             select: { id: true }
-        })
+        }),
+        listRooms(installedAppId, input.placeId),
+        listFloors(installedAppId, input.placeId),
+        listLabels(installedAppId, input.placeId)
     ]);
     return auto.deviceIssues(input.definition, devices, {
         automationIds: others.map((other) => other.id),
-        selfId
+        selfId,
+        rooms: roomList,
+        floors: floorList,
+        labels: labelList
     });
 }
 

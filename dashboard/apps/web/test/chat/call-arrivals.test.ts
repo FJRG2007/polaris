@@ -11,9 +11,11 @@
 import { describe, expect, it } from "vitest";
 import {
     arrivalNotice,
+    fromMediaHere,
     fromMediaJoined,
     fromMediaLeft,
     fromRoster,
+    othersInRoom,
     startPresence
 } from "@/app/(app)/chat/call-arrivals";
 
@@ -69,6 +71,42 @@ describe("the call server first", () => {
         expect(fromRoster(back.state, roster(ME, ANA), "seat-me").joined).toEqual([]);
     });
 
+    it("announces somebody whose seat was already open, once they really connect", () => {
+        // Ana's seat was open when this browser came in - a tab closed before
+        // the sweep, or the lobby let her in earlier - but she was not on the
+        // call server. Coming back takes the same seat, so the roster does not
+        // change at all: only the call server says she is here now.
+        const start = startPresence(roster(ME, ANA));
+        const arrived = fromMediaJoined(start, "seat-ana");
+        expect(arrived.joined).toEqual(["Ana"]);
+        expect(fromMediaJoined(arrived.state, "seat-ana").joined).toEqual([]);
+        expect(fromRoster(arrived.state, roster(ME, ANA), "seat-me").joined).toEqual([]);
+        // And her leaving is still heard.
+        expect(fromMediaLeft(arrived.state, "seat-ana").left).toEqual(["Ana"]);
+    });
+
+    it("does not announce a new seat twice - once from the roster, again on connecting", () => {
+        const start = startPresence(roster(ME));
+        const seated = fromRoster(start, roster(ME, ANA), "seat-me");
+        expect(seated.joined).toEqual(["Ana"]);
+        expect(fromMediaJoined(seated.state, "seat-ana").joined).toEqual([]);
+    });
+
+    it("announces a seat that left and came back, after it was first heard on connecting", () => {
+        const start = startPresence(roster(ME, ANA));
+        const arrived = fromMediaJoined(start, "seat-ana");
+        const dropped = fromMediaLeft(arrived.state, "seat-ana");
+        expect(fromMediaJoined(dropped.state, "seat-ana").joined).toEqual(["Ana"]);
+    });
+
+    it("stays quiet about somebody already on the call server, when a reconnect reports them again", () => {
+        const start = startPresence(roster(ME, ANA, BEA));
+        // Ana was really connected before this browser came in; Bea's seat was not.
+        const here = fromMediaHere(start, ["seat-ana"]);
+        expect(fromMediaJoined(here, "seat-ana").joined).toEqual([]);
+        expect(fromMediaJoined(here, "seat-bea").joined).toEqual(["Bea"]);
+    });
+
     it("ignores connections nobody announced - its own, or one not let in", () => {
         const start = startPresence(roster(ME, ANA));
         expect(fromMediaLeft(start, "recorder").left).toEqual([]);
@@ -98,5 +136,40 @@ describe("the toast", () => {
     it("leads with arrivals, and says nothing for nothing", () => {
         expect(arrivalNotice(["Bea"], ["Ana"])?.key).toBe("joined");
         expect(arrivalNotice([], [])).toBeNull();
+    });
+});
+
+describe("othersInRoom", () => {
+    const seat = (id: string, userId: string | null, name: string, admission = "admitted") => ({
+        id,
+        userId,
+        name,
+        admission
+    });
+
+    it("waits until this browser's own seat is in the room", () => {
+        const room = [seat("seat-ana", "user-ana", "Ana")];
+        expect(othersInRoom(room, null)).toBeNull();
+        expect(othersInRoom(room, "seat-me")).toBeNull();
+        expect(
+            othersInRoom([...room, seat("seat-me", "user-me", "Me", "waiting")], "seat-me")
+        ).toBeNull();
+    });
+
+    it("leaves out every seat of this account, so another tab or device is not an arrival", () => {
+        const room = [
+            seat("seat-me", "user-me", "Me"),
+            seat("seat-me-phone", "user-me", "Me"),
+            seat("seat-ana", "user-ana", "Ana"),
+            seat("seat-bea", "user-bea", "Bea", "waiting")
+        ];
+        expect([...othersInRoom(room, "seat-me")!.keys()]).toEqual(["seat-ana"]);
+        const start = startPresence(othersInRoom(room.slice(0, 1).concat(room[2]!), "seat-me")!);
+        expect(fromRoster(start, othersInRoom(room, "seat-me")!, "seat-me").joined).toEqual([]);
+    });
+
+    it("leaves out only a guest's own seat", () => {
+        const room = [seat("seat-guest", null, "Guest"), seat("seat-other", null, "Other guest")];
+        expect([...othersInRoom(room, "seat-guest")!.keys()]).toEqual(["seat-other"]);
     });
 });

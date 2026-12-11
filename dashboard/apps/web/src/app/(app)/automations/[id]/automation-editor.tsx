@@ -1,0 +1,1549 @@
+"use client";
+
+/**
+ * The automation editor: one graph, drawn either on the canvas or as the list
+ * view - "When" (triggers), the steps in order with If branches nested, and
+ * "Always, at the end". The graph is the one source of truth; the list view
+ * edits a `ListFlow` turned back into the graph with `graphFromList` (notes and
+ * positions kept), the same pure functions the tests round-trip. On a phone
+ * the canvas is for looking and the list view is the editor.
+ */
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import * as polls from "../automations-polls";
+import {
+    ArrowDown,
+    ArrowLeft,
+    ArrowUp,
+    Check,
+    FlaskConical,
+    GitCompare,
+    History,
+    Pencil,
+    Play,
+    Plus,
+    Trash2,
+    X
+} from "lucide-react";
+import {
+    Button,
+    Checkbox,
+    ConfirmDeleteDialog,
+    Badge,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+    Input,
+    PageHeader,
+    SegmentedControl,
+    Select,
+    Skeleton,
+    Switch,
+    Textarea,
+    isDirty,
+    useToast,
+    type SelectOption,
+    useResetOnOpen
+} from "@polaris/ui";
+import { useOptimisticToggle } from "@polaris/ui";
+import * as core from "@polaris/core";
+import type { SecretSummary } from "@/lib/automations/secrets";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import type { AutomationDetail } from "@/lib/automations/service";
+import {
+    deleteAutomationAction,
+    getAutomationAction,
+    compareVersionsAction,
+    renameVersionAction,
+    listVersionsAction,
+    publishAction,
+    restoreVersionAction,
+    startPartialRunAction,
+    startTestRunAction,
+    runNowAction,
+    saveDraftAction,
+    setLocalNetworkAction,
+    updateSettingsAction
+} from "../actions";
+import { useWide } from "@polaris/ui/automation-blocks";
+import { useDraftHistory } from "@polaris/ui/automation-history";
+import type {
+    ComparedNode,
+    RunDetail,
+    VersionComparison,
+    VersionRow
+} from "@/lib/automations/history";
+import { CanvasEditor, Palette, nodeLabel } from "./canvas-editor";
+import { IssuesPanel, nodeIssues } from "./issues-panel";
+import { EditorGraphProvider, ReferenceScope } from "./references";
+import {
+    LoadFailed,
+    RowsSkeleton,
+    Section,
+    NodeIcon,
+    StatusChip,
+    nodeHint,
+    nodeTitle,
+    portLabel,
+    useCachedAction,
+    when
+} from "../shared";
+import { NodeFields, configValid, newNode } from "./node-fields";
+import { TestRunStarted } from "./webhook-fields";
+import { FailureFields, WhenFields } from "./flow-fields";
+import { isTriggerType, pickedNode } from "./node-catalog";
+import { AssistPrepare, PolarAssist } from "../polar-assist";
+import { usePolarChanges } from "@/lib/polar/tool-changes";
+
+/** The list it belongs in: narrowed to the app and the thing of it that made it. */
+function listHref(detail: Pick<AutomationDetail, "origin" | "originRef"> | undefined): string {
+    return detail?.origin
+        ? core.automationsListHref(detail.origin, detail.originRef)
+        : core.AUTOMATIONS_LIST_PATH;
+}
+
+export function AutomationEditor({ id }: { id: string }) {
+    const t = useTranslations("automations");
+    const { data, error, refresh, replace } = useCachedAction(`polaris.automations.one.${id}`, () =>
+        getAutomationAction(id)
+    );
+
+    return (
+        <div className="space-y-6">
+            <Link data-swipe-back
+                href={listHref(data?.automation)}
+                className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+                <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+                {t("editor.back")}
+            </Link>
+            {error !== null && !data ? (
+                <LoadFailed
+                    message={error || t("list.loadFailed")}
+                    onRetry={() => void refresh()}
+                />
+            ) : !data ? (
+                <>
+                    <Skeleton className="h-7 w-64" />
+                    <RowsSkeleton rows={5} />
+                </>
+            ) : (
+                <Loaded
+                    key={data.automation.id}
+                    detail={data.automation}
+                    secrets={data.secrets}
+                    onChanged={() => void refresh()}
+                    onStored={(graph) =>
+                        replace((current) => ({
+                            ...current,
+                            automation: { ...current.automation, draft: graph }
+                        }))
+                    }
+                />
+            )}
+        </div>
+    );
+}
+
+type View = "canvas" | "list";
+const VIEW_KEY = "polaris.automations.view";
+
+function readView(): View | null {
+    try {
+        const value = localStorage.getItem(VIEW_KEY);
+        return value === "canvas" || value === "list" ? value : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The list view's edits, back onto the graph: notes stay, positions travel on the nodes, and a new step gets a free spot. */
+function withList(graph: core.AutomationGraph, flow: core.ListFlow): core.AutomationGraph {
+    return core.placeNew({ ...core.graphFromList(flow), notes: graph.notes });
+}
+
+/** The newest test run, refetched while it is still going. */
+function useTestRun(runId: string | null): RunDetail | null {
+    const [run, setRun] = useState<RunDetail | null>(null);
+    useEffect(() => {
+        if (!runId) return setRun(null);
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const controller = new AbortController();
+        const load = async () => {
+            const answer = await polls.run(runId, controller.signal).catch(() => null);
+            if (stopped) return;
+            if (answer?.ok) setRun(answer.run);
+            if (!answer?.ok || !core.runFinished(answer.run.status)) timer = setTimeout(load, 1500);
+        };
+        void load();
+        return () => {
+            stopped = true;
+            controller.abort();
+            clearTimeout(timer);
+        };
+    }, [runId]);
+    return run;
+}
+
+function Loaded({
+    detail,
+    secrets,
+    onChanged,
+    onStored
+}: {
+    detail: AutomationDetail;
+    secrets: SecretSummary[];
+    onChanged: () => void;
+    onStored: (graph: core.AutomationGraph) => void;
+}) {
+    const t = useTranslations("automations");
+    const toast = useToast();
+    const router = useRouter();
+    const wide = useWide("(min-width: 768px)");
+    const initial = useMemo(() => core.layoutGraph(detail.draft), [detail.draft]);
+    const draft = useDraftHistory<core.AutomationGraph>(initial);
+    const graph = draft.value ?? initial;
+    const [saved, setSaved] = useState(() => JSON.stringify(initial));
+    const shown = useRef(initial);
+    useEffect(() => {
+        if (shown.current === initial) return;
+        shown.current = initial;
+        const next = JSON.stringify(initial);
+        const current = JSON.stringify(graph);
+        if (current === saved && current !== next) draft.reset(initial);
+        setSaved(next);
+    }, [initial]);
+    const [pending, start] = useTransition();
+    const [deleting, setDeleting] = useState(false);
+    const [versionsOpen, setVersionsOpen] = useState(false);
+    const [lan, setLan] = useOptimisticToggle(
+        detail.allowLocalNetwork,
+        (next) => setLocalNetworkAction(detail.id, next),
+        {
+            onSaved: (next) =>
+                toast.show({
+                    title: next ? t("editor.localNetworkOn") : t("editor.localNetworkOff")
+                })
+        }
+    );
+    const [chosen, setChosen] = useState<View | null>(null);
+    const [testRunId, setTestRunId] = useState<string | null>(detail.lastTestRunId);
+    const testRun = useTestRun(testRunId);
+    const flow = useMemo(() => core.listFromGraph(graph), [graph]);
+    const dirty = JSON.stringify(graph) !== saved;
+    const readOnly = !detail.canEdit;
+    const [name, setName] = useState(detail.name);
+    const [naming, setNaming] = useState<string | null>(null);
+    useEffect(() => setName(detail.name), [detail.name]);
+
+    /** Saves a new name at once, shown before the answer and put back when it is refused. */
+    const rename = async (next: string): Promise<void> => {
+        const parsed = core.automationSettingsSchema.shape.name.safeParse(next);
+        if (!parsed.success || parsed.data === name) return;
+        const before = name;
+        setName(parsed.data);
+        const answer = await updateSettingsAction(detail.id, {
+            name: parsed.data,
+            description: detail.description,
+            mode: detail.mode,
+            maxRuns: detail.maxRuns,
+            rateLimit: detail.rateLimit
+        });
+        if (!answer.ok) {
+            setName(before);
+            toast.show({ title: answer.error });
+            return;
+        }
+        onChanged();
+    };
+
+    // A new automation is created unnamed; its first trigger names it until somebody does.
+    const onAdded = (type: string) => {
+        if (!readOnly && detail.unnamed && name === detail.name && isTriggerType(type))
+            void rename(nodeTitle(t, type));
+    };
+    const nameValid =
+        naming !== null && core.automationSettingsSchema.shape.name.safeParse(naming).success;
+
+    useEffect(() => setChosen(readView()), []);
+    const view: View = !flow ? "canvas" : (chosen ?? (wide ? "canvas" : "list"));
+    const choose = (next: View) => {
+        setChosen(next);
+        try {
+            localStorage.setItem(VIEW_KEY, next);
+        } catch {
+            // The choice is only kept for this visit.
+        }
+    };
+
+    const samples = useMemo(() => {
+        const out: Record<string, unknown> = {};
+        for (const step of testRun?.steps ?? [])
+            if (step.output !== null && step.output !== undefined) out[step.nodeId] = step.output;
+        return out;
+    }, [testRun]);
+    const states = useMemo(() => {
+        if (!testRun) return undefined;
+        const out: Record<string, string> = {};
+        for (const step of testRun.steps) out[step.nodeId] = step.status;
+        return out;
+    }, [testRun]);
+
+    useEffect(() => {
+        if (!dirty) return;
+        const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener("beforeunload", warn);
+        return () => window.removeEventListener("beforeunload", warn);
+    }, [dirty]);
+
+    // Checked as you edit, as the server checks it on save and publish.
+    const issues = useMemo(
+        () => core.automationIssues(graph, { automationId: detail.id }),
+        [graph, detail.id]
+    );
+    const publishBlocked = useMemo(
+        () =>
+            core.blockingIssues(
+                core.automationIssues(graph, { automationId: detail.id, forPublish: true })
+            ).length > 0,
+        [graph, detail.id]
+    );
+    const titleOf = useCallback(
+        (id: string) => nodeLabel(t, graph.nodes.find((node) => node.id === id)),
+        [t, graph]
+    );
+    const issuesByNode = useMemo(() => nodeIssues(t, issues, titleOf), [t, issues, titleOf]);
+
+    const save = useCallback(async (): Promise<boolean> => {
+        const answer = await saveDraftAction(detail.id, graph);
+        if (!answer.ok) {
+            toast.show({ title: answer.error });
+            return false;
+        }
+        setSaved(JSON.stringify(graph));
+        onStored(graph);
+        return true;
+    }, [detail.id, graph, onStored, toast]);
+
+    const act = (work: () => Promise<void>) => start(work);
+
+    // Polar changes the saved draft: unsaved edits are saved before it is asked
+    // (`AssistPrepare`), and the canvas refetches once its change lands.
+    usePolarChanges((change) => {
+        if (change.automationId === detail.id) onChanged();
+    });
+    const prepare = useCallback(
+        async () => readOnly || !dirty || (await save()),
+        [readOnly, dirty, save]
+    );
+
+    useEffect(() => {
+        if (readOnly) return;
+        const onKey = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+                event.preventDefault();
+                if (dirty)
+                    start(
+                        async () =>
+                            void ((await save()) && toast.show({ title: t("editor.saved") }))
+                    );
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [dirty, readOnly, save, t, toast]);
+
+    const update = (change: Partial<core.ListFlow>) =>
+        flow &&
+        draft.change((current) => withList(current, { ...flow, ...change }), { group: true });
+    const hasManual = graph.nodes.some((node) => node.type === "core.manual");
+    const differs = core.draftDiffers(graph, detail.publishedVersion?.graph ?? null);
+    const testing =
+        testRun !== null && !core.runFinished(testRun.status) && testRun.id === testRunId;
+
+    const editorGraph = useMemo(
+        () => ({
+            graph,
+            samples,
+            label: (nodeId: string) =>
+                nodeLabel(
+                    t,
+                    graph.nodes.find((node) => node.id === nodeId)
+                )
+        }),
+        [graph, samples, t]
+    );
+
+    return (
+        <AssistPrepare value={prepare}>
+            <EditorGraphProvider value={editorGraph}>
+              <TestRunStarted.Provider value={setTestRunId}>
+                {naming !== null ? (
+                    <form
+                        className="mb-5 flex min-w-0 flex-wrap items-center gap-2"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            if (!nameValid) return;
+                            setNaming(null);
+                            void rename(naming);
+                        }}
+                    >
+                        <Input
+                            autoFocus
+                            className="min-w-0 flex-1 sm:max-w-md"
+                            value={naming}
+                            maxLength={core.AUTOMATION_LIMITS.nameLength}
+                            aria-label={t("create.name")}
+                            onChange={(event) => setNaming(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Escape") setNaming(null);
+                            }}
+                        />
+                        <Button
+                            type="submit"
+                            size="sm"
+                            disabled={!nameValid}
+                            aria-disabled={!nameValid}
+                        >
+                            <Check aria-hidden="true" />
+                            {t("editor.renameSave")}
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setNaming(null)}
+                        >
+                            {t("create.cancel")}
+                        </Button>
+                    </form>
+                ) : null}
+                <PageHeader
+                    title={name}
+                    description={detail.description || undefined}
+                    actions={
+                        readOnly ? undefined : (
+                            <div className="flex flex-wrap gap-2">
+                                {naming === null ? (
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        className="self-center"
+                                        aria-label={t("editor.rename")}
+                                        title={t("editor.rename")}
+                                        onClick={() => setNaming(name)}
+                                    >
+                                        <Pencil aria-hidden="true" />
+                                    </Button>
+                                ) : null}
+                                {dirty ? (
+                                    <span className="self-center text-xs text-muted-foreground">
+                                        {t("editor.unsaved")}
+                                    </span>
+                                ) : null}
+                                <Button
+                                    variant="outline"
+                                    disabled={!dirty || pending}
+                                    onClick={() =>
+                                        act(
+                                            async () =>
+                                                void (
+                                                    (await save()) &&
+                                                    toast.show({ title: t("editor.saved") })
+                                                )
+                                        )
+                                    }
+                                >
+                                    {t("editor.save")}
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    disabled={pending || testing}
+                                    title={t("canvas.testHint")}
+                                    onClick={() =>
+                                        act(async () => {
+                                            if (dirty && !(await save())) return;
+                                            const answer = await startTestRunAction({
+                                                automationId: detail.id
+                                            });
+                                            if (!answer.ok)
+                                                return void toast.show({ title: answer.error });
+                                            setTestRunId(answer.runId);
+                                            toast.show({ title: t("canvas.testStarted") });
+                                        })
+                                    }
+                                >
+                                    <FlaskConical aria-hidden="true" />
+                                    {testing ? t("canvas.testing") : t("canvas.test")}
+                                </Button>
+                                <Button
+                                    disabled={pending || publishBlocked}
+                                    title={publishBlocked ? t("issues.publishBlocked") : undefined}
+                                    onClick={() =>
+                                        act(async () => {
+                                            if (dirty && !(await save())) return;
+                                            const answer = await publishAction(detail.id);
+                                            toast.show({
+                                                title: answer.ok
+                                                    ? t("editor.published")
+                                                    : answer.error
+                                            });
+                                            if (answer.ok) onChanged();
+                                        })
+                                    }
+                                >
+                                    {t("editor.publish")}
+                                </Button>
+                                <Button
+                                    variant="secondary"
+                                    disabled={pending || !detail.published || !hasManual}
+                                    title={
+                                        !hasManual
+                                            ? t("editor.noManual")
+                                            : !detail.published
+                                              ? t("list.notPublished")
+                                              : undefined
+                                    }
+                                    onClick={() =>
+                                        act(async () => {
+                                            const answer = await runNowAction(detail.id);
+                                            toast.show({
+                                                title: answer.ok
+                                                    ? t("editor.runStarted")
+                                                    : answer.error
+                                            });
+                                        })
+                                    }
+                                >
+                                    <Play aria-hidden="true" />
+                                    {t("editor.runNow")}
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={t("editor.delete")}
+                                    title={t("editor.delete")}
+                                    onClick={() => setDeleting(true)}
+                                >
+                                    <Trash2 aria-hidden="true" />
+                                </Button>
+                            </div>
+                        )
+                    }
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                    {detail.publishedVersion ? (
+                        <Badge variant={differs ? "warning" : "success"}>
+                            {differs
+                                ? t("versions.draftDiffers", {
+                                      number: detail.publishedVersion.number
+                                  })
+                                : t("versions.draftSame", {
+                                      number: detail.publishedVersion.number
+                                  })}
+                        </Badge>
+                    ) : (
+                        <Badge variant="neutral">{t("versions.notPublished")}</Badge>
+                    )}
+                    <Button variant="ghost" size="sm" onClick={() => setVersionsOpen(true)}>
+                        <History aria-hidden="true" />
+                        {t("versions.title")}
+                    </Button>
+                    {testRun ? (
+                        <Link
+                            href={`/automations/runs/${testRun.id}`}
+                            className="inline-flex min-w-0 items-center gap-2 text-xs text-muted-foreground hover:text-foreground"
+                        >
+                            <span className="truncate">{t("canvas.lastTest")}</span>
+                            <StatusChip status={testRun.status} />
+                        </Link>
+                    ) : null}
+                    <SegmentedControl
+                        className="ms-auto"
+                        size="sm"
+                        value={view}
+                        onValueChange={choose}
+                        aria-label={t("canvas.view")}
+                        options={[
+                            { value: "canvas", label: t("canvas.viewCanvas") },
+                            {
+                                value: "list",
+                                label: t("canvas.viewList"),
+                                disabled: !flow,
+                                title: !flow ? t("canvas.listUnavailable") : undefined
+                            }
+                        ]}
+                    />
+                </div>
+                {readOnly ? (
+                    <p className="text-sm text-muted-foreground">{t("editor.readOnly")}</p>
+                ) : null}
+                {!flow ? (
+                    <p className="text-xs text-muted-foreground">{t("canvas.listUnavailable")}</p>
+                ) : null}
+                {!readOnly ? <IssuesPanel issues={issues} title={titleOf} /> : null}
+                {view === "canvas" && !wide && !readOnly ? (
+                    <p className="text-xs text-muted-foreground">{t("canvas.phoneReadOnly")}</p>
+                ) : null}
+
+                {view === "canvas" ? (
+                    <CanvasEditor
+                        graph={graph}
+                        change={draft.change}
+                        undo={draft.undo}
+                        redo={draft.redo}
+                        readOnly={readOnly || !wide}
+                        detail={detail}
+                        secrets={secrets}
+                        samples={samples}
+                        states={states}
+                        issues={issuesByNode}
+                        onChanged={onChanged}
+                        onAdded={onAdded}
+                        onRunFrom={
+                            readOnly || testing
+                                ? undefined
+                                : (nodeId) =>
+                                      act(async () => {
+                                          if (dirty && !(await save())) return;
+                                          const answer = await startPartialRunAction({
+                                              automationId: detail.id,
+                                              nodeId
+                                          });
+                                          if (!answer.ok) {
+                                              const missing =
+                                                  "missing" in answer ? answer.missing : [];
+                                              const names = missing
+                                                  .map((id) =>
+                                                      nodeLabel(
+                                                          t,
+                                                          graph.nodes.find((node) => node.id === id)
+                                                      )
+                                                  )
+                                                  .join(", ");
+                                              return void toast.show({
+                                                  title: answer.error,
+                                                  body: names || undefined
+                                              });
+                                          }
+                                          setTestRunId(answer.runId);
+                                          toast.show({
+                                              title: t("canvas.runFromStarted", {
+                                                  name: nodeLabel(
+                                                      t,
+                                                      graph.nodes.find((node) => node.id === nodeId)
+                                                  )
+                                              })
+                                          });
+                                      })
+                        }
+                    />
+                ) : flow ? (
+                    <div className="mx-auto w-full max-w-4xl space-y-6">
+                        <p className="text-xs text-muted-foreground">
+                            {t("editor.references", { example: "{{trigger.body.name}}" })}
+                        </p>
+                        <Section
+                            title={t("editor.when")}
+                            hint={
+                                flow.when && flow.when.kind !== "any"
+                                    ? t("flow.whenCombined")
+                                    : t("editor.whenHint")
+                            }
+                        >
+                            <WhenFields
+                                when={flow.when ?? { kind: "any" }}
+                                triggers={flow.triggers.length}
+                                readOnly={!detail.canEdit}
+                                onChange={(when) => update({ when })}
+                            />
+                            <NodeList
+                                nodes={flow.triggers.map((node) => ({ node }))}
+                                onChange={(steps) =>
+                                    update({ triggers: steps.map((step) => step.node) })
+                                }
+                                only="triggers"
+                                addLabel={t("editor.addTrigger")}
+                                onAdded={onAdded}
+                                detail={detail}
+                                secrets={secrets}
+                                readOnly={readOnly}
+                                onChanged={onChanged}
+                            />
+                        </Section>
+                        <Section title={t("editor.steps")} hint={t("editor.stepsHint")}>
+                            <NodeList
+                                nodes={flow.steps}
+                                onChange={(steps) => update({ steps })}
+                                only="steps"
+                                addLabel={t("editor.addStep")}
+                                detail={detail}
+                                secrets={secrets}
+                                readOnly={readOnly}
+                                onChanged={onChanged}
+                            />
+                        </Section>
+                        <Section title={t("editor.always")} hint={t("editor.alwaysHint")}>
+                            <NodeList
+                                nodes={flow.finally}
+                                onChange={(steps) => update({ finally: steps })}
+                                only="steps"
+                                addLabel={t("editor.addStep")}
+                                detail={detail}
+                                secrets={secrets}
+                                readOnly={readOnly}
+                                onChanged={onChanged}
+                            />
+                            <label className="flex items-center gap-2 text-sm">
+                                <Checkbox
+                                    checked={flow.finallyOnCancel}
+                                    disabled={readOnly}
+                                    onChange={(event) =>
+                                        update({ finallyOnCancel: event.target.checked })
+                                    }
+                                />
+                                {t("editor.alsoOnCancel")}
+                            </label>
+                        </Section>
+                    </div>
+                ) : null}
+
+                <div className="mx-auto w-full max-w-4xl space-y-6">
+                    {readOnly ? null : (
+                        <Settings key={detail.name} detail={detail} onSaved={onChanged} />
+                    )}
+                    <section className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border p-4">
+                        <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium">{t("editor.localNetwork")}</p>
+                            <p className="text-xs text-muted-foreground">
+                                {detail.localNetworkRefusal === "orgAdminOnly"
+                                    ? t("editor.localNetworkOrgAdminOnly")
+                                    : detail.localNetworkRefusal === "instanceAdminOnly"
+                                      ? t("editor.localNetworkInstanceAdminOnly")
+                                      : t("editor.localNetworkHint")}
+                            </p>
+                        </div>
+                        <Switch
+                            checked={lan}
+                            disabled={readOnly || detail.localNetworkRefusal !== null}
+                            aria-label={t("editor.localNetwork")}
+                            onChange={setLan}
+                        />
+                    </section>
+                </div>
+
+                <VersionsDialog
+                    open={versionsOpen}
+                    onOpenChange={setVersionsOpen}
+                    automationId={detail.id}
+                    canRestore={!readOnly}
+                    onRestored={(restored) => {
+                        const laid = core.layoutGraph(restored);
+                        draft.change(() => laid, { group: false });
+                        setSaved(JSON.stringify(laid));
+                        onStored(restored);
+                        toast.show({ title: t("versions.restored") });
+                    }}
+                />
+                <ConfirmDeleteDialog
+                    open={deleting}
+                    onOpenChange={setDeleting}
+                    name={detail.name}
+                    kind={t("title")}
+                    requireTyping={false}
+                    confirmLabel={t("editor.delete")}
+                    pending={pending}
+                    onConfirm={() =>
+                        act(async () => {
+                            const answer = await deleteAutomationAction(detail.id);
+                            if (!answer.ok) return void toast.show({ title: answer.error });
+                            toast.show({ title: t("editor.deleted") });
+                            router.push(listHref(detail));
+                        })
+                    }
+                />
+              </TestRunStarted.Provider>
+            </EditorGraphProvider>
+        </AssistPrepare>
+    );
+}
+
+function VersionsDialog({
+    open,
+    onOpenChange,
+    automationId,
+    canRestore,
+    onRestored
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    automationId: string;
+    canRestore: boolean;
+    onRestored: (graph: core.AutomationGraph) => void;
+}) {
+    const t = useTranslations("automations");
+    const locale = useLocale();
+    const toast = useToast();
+    const [rows, setRows] = useState<VersionRow[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [busy, setBusy] = useState<string | null>(null);
+    const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
+    const [against, setAgainst] = useState<string>("draft");
+    useResetOnOpen(open, () => {
+        setError(null);
+        setRenaming(null);
+        setAgainst("draft");
+    });
+    const [comparing, setComparing] = useState<{
+        versionId: string;
+        result: VersionComparison | null;
+    } | null>(null);
+    const nameCheck = renaming ? core.versionNameSchema.safeParse(renaming.value) : null;
+
+    const rename = async (row: VersionRow, value: string) => {
+        const parsed = core.versionNameSchema.safeParse(value);
+        setRenaming(null);
+        if (!parsed.success || parsed.data === row.name) return;
+        const name = parsed.data;
+        // Shown at once, put back if the server refuses.
+        setRows(
+            (current) =>
+                current?.map((entry) => (entry.id === row.id ? { ...entry, name } : entry)) ??
+                current
+        );
+        const answer = await renameVersionAction({ automationId, versionId: row.id, name }).catch(
+            () => null
+        );
+        if (!answer?.ok) {
+            setRows(
+                (current) =>
+                    current?.map((entry) =>
+                        entry.id === row.id ? { ...entry, name: row.name } : entry
+                    ) ?? current
+            );
+            toast.show({ title: answer?.error ?? t("errors.generic") });
+        }
+    };
+
+    const compare = async (versionId: string, base: string) => {
+        setComparing({ versionId, result: null });
+        const answer = await compareVersionsAction({
+            automationId,
+            versionId,
+            against: base
+        }).catch(() => null);
+        if (!answer?.ok) {
+            setComparing(null);
+            return void toast.show({ title: answer?.error ?? t("errors.generic") });
+        }
+        setComparing((current) =>
+            current?.versionId === versionId ? { versionId, result: answer.comparison } : current
+        );
+    };
+
+    const load = useCallback(async () => {
+        setError(null);
+        const answer = await listVersionsAction(automationId).catch(() => null);
+        if (answer?.ok) setRows(answer.rows);
+        else setError(answer?.error ?? t("errors.generic"));
+    }, [automationId, t]);
+    useEffect(() => {
+        if (open) void load();
+    }, [open, load]);
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-lg">
+                <DialogTitle>{t("versions.title")}</DialogTitle>
+                <DialogDescription>{t("versions.hint")}</DialogDescription>
+                {error !== null && !rows ? (
+                    <LoadFailed message={error} onRetry={() => void load()} />
+                ) : !rows ? (
+                    <RowsSkeleton rows={3} />
+                ) : rows.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">{t("versions.empty")}</p>
+                ) : (
+                    <>
+                        <label className="flex min-w-0 items-center gap-2 text-sm">
+                            <span className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground" title={t("versions.compareWith")}>
+                                {t("versions.compareWith")}
+                            </span>
+                            <Select
+                                className="min-w-0 flex-1"
+                                value={against}
+                                aria-label={t("versions.compareWith")}
+                                onValueChange={(value) => {
+                                    setAgainst(value);
+                                    if (comparing) void compare(comparing.versionId, value);
+                                }}
+                                options={[
+                                    { value: "draft", label: t("versions.theDraft") },
+                                    ...rows.map((row) => ({
+                                        value: row.id,
+                                        label: row.name
+                                            ? t("versions.named", {
+                                                  name: row.name,
+                                                  number: row.number
+                                              })
+                                            : t("versions.number", { number: row.number })
+                                    }))
+                                ]}
+                            />
+                        </label>
+                        {comparing ? (
+                            <section
+                                className="space-y-2 rounded-lg border border-border p-3"
+                                aria-live="polite"
+                            >
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <h3 className="min-w-0 flex-1 truncate text-sm font-medium">
+                                        {t("versions.comparing", {
+                                            from: t("versions.number", {
+                                                number:
+                                                    rows.find(
+                                                        (row) => row.id === comparing.versionId
+                                                    )?.number ?? 0
+                                            }),
+                                            to:
+                                                against === "draft"
+                                                    ? t("versions.theDraft")
+                                                    : t("versions.number", {
+                                                          number:
+                                                              rows.find((row) => row.id === against)
+                                                                  ?.number ?? 0
+                                                      })
+                                        })}
+                                    </h3>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={t("versions.closeCompare")}
+                                        title={t("versions.closeCompare")}
+                                        onClick={() => setComparing(null)}
+                                    >
+                                        <X aria-hidden="true" />
+                                    </Button>
+                                </div>
+                                {!comparing.result ? (
+                                    <RowsSkeleton rows={2} />
+                                ) : (
+                                    <ComparisonList comparison={comparing.result} />
+                                )}
+                            </section>
+                        ) : null}
+                        <ul className="max-h-96 divide-y divide-border overflow-y-auto overscroll-contain rounded-lg border border-border">
+                            {rows.map((row) => (
+                                <li
+                                    key={row.id}
+                                    className="flex min-w-0 flex-wrap items-center gap-2 p-3"
+                                >
+                                    <div className="min-w-0 flex-1">
+                                        {renaming?.id === row.id ? (
+                                            <Input
+                                                autoFocus
+                                                value={renaming.value}
+                                                maxLength={core.VERSION_NAME_LENGTH}
+                                                placeholder={t("versions.number", {
+                                                    number: row.number
+                                                })}
+                                                aria-label={t("versions.name")}
+                                                aria-invalid={
+                                                    nameCheck && !nameCheck.success
+                                                        ? true
+                                                        : undefined
+                                                }
+                                                onChange={(event) =>
+                                                    setRenaming({
+                                                        id: row.id,
+                                                        value: event.target.value
+                                                    })
+                                                }
+                                                onKeyDown={(event) => {
+                                                    if (event.key === "Enter") {
+                                                        event.preventDefault();
+                                                        void rename(row, renaming.value);
+                                                    } else if (event.key === "Escape") {
+                                                        event.preventDefault();
+                                                        event.stopPropagation();
+                                                        setRenaming(null);
+                                                    }
+                                                }}
+                                            />
+                                        ) : (
+                                            <p
+                                                className="truncate text-sm font-medium"
+                                                title={row.name ?? undefined}
+                                            >
+                                                {row.name
+                                                    ? t("versions.named", {
+                                                          name: row.name,
+                                                          number: row.number
+                                                      })
+                                                    : t("versions.number", { number: row.number })}
+                                            </p>
+                                        )}
+                                        <p className="truncate text-xs text-muted-foreground">
+                                            {when(row.createdAt, locale)}
+                                            {row.savedBy
+                                                ? ` - ${t("versions.by", { name: row.savedBy })}`
+                                                : ""}
+                                        </p>
+                                    </div>
+                                    {row.live ? (
+                                        <Badge variant="success">{t("versions.live")}</Badge>
+                                    ) : null}
+                                    {canRestore ? (
+                                        renaming?.id === row.id ? (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                aria-label={t("versions.saveName")}
+                                                title={t("versions.saveName")}
+                                                disabled={
+                                                    (nameCheck !== null && !nameCheck.success) ||
+                                                    !isDirty(row.name, renaming.value)
+                                                }
+                                                onClick={() => void rename(row, renaming.value)}
+                                            >
+                                                <Check aria-hidden="true" />
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                aria-label={t("versions.rename")}
+                                                title={t("versions.rename")}
+                                                onClick={() =>
+                                                    setRenaming({
+                                                        id: row.id,
+                                                        value: row.name ?? ""
+                                                    })
+                                                }
+                                            >
+                                                <Pencil aria-hidden="true" />
+                                            </Button>
+                                        )
+                                    ) : null}
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={t("versions.compare")}
+                                        title={t("versions.compare")}
+                                        disabled={against === row.id}
+                                        aria-pressed={comparing?.versionId === row.id}
+                                        onClick={() => void compare(row.id, against)}
+                                    >
+                                        <GitCompare aria-hidden="true" />
+                                    </Button>
+                                    {canRestore ? (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={busy !== null}
+                                            onClick={async () => {
+                                                setBusy(row.id);
+                                                const answer = await restoreVersionAction({
+                                                    automationId,
+                                                    versionId: row.id
+                                                }).catch(() => null);
+                                                setBusy(null);
+                                                if (!answer?.ok)
+                                                    return void toast.show({
+                                                        title: answer?.error ?? t("errors.generic")
+                                                    });
+                                                onRestored(answer.graph);
+                                                onOpenChange(false);
+                                            }}
+                                        >
+                                            {t("versions.restore")}
+                                        </Button>
+                                    ) : null}
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function ComparisonList({ comparison }: { comparison: VersionComparison }) {
+    const t = useTranslations("automations");
+    const name = (node: ComparedNode) => node.alias || nodeTitle(t, node.type);
+    const groups = [
+        { label: t("versions.added"), nodes: comparison.added, variant: "success" as const },
+        { label: t("versions.removed"), nodes: comparison.removed, variant: "danger" as const },
+        { label: t("versions.changed"), nodes: comparison.changed, variant: "warning" as const }
+    ].filter((group) => group.nodes.length > 0);
+    if (groups.length === 0)
+        return (
+            <p className="text-xs text-muted-foreground">
+                {comparison.rewired ? t("versions.onlyRewired") : t("versions.noDifference")}
+            </p>
+        );
+    return (
+        <div className="space-y-2">
+            {groups.map((group) => (
+                <div key={group.label} className="space-y-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground-subtle">
+                        {group.label} ({group.nodes.length})
+                    </p>
+                    <ul className="flex flex-wrap gap-1">
+                        {group.nodes.map((node) => (
+                            <li key={node.id} className="min-w-0 max-w-full">
+                                <Badge
+                                    variant={group.variant}
+                                    className="max-w-full truncate"
+                                    title={name(node)}
+                                >
+                                    {name(node)}
+                                </Badge>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ))}
+            {comparison.rewired ? (
+                <p className="text-xs text-muted-foreground">{t("versions.rewired")}</p>
+            ) : null}
+        </div>
+    );
+}
+
+function Settings({ detail, onSaved }: { detail: AutomationDetail; onSaved: () => void }) {
+    const t = useTranslations("automations");
+    const toast = useToast();
+    const [form, setForm] = useState({
+        name: detail.name,
+        description: detail.description,
+        mode: detail.mode,
+        maxRuns: detail.maxRuns,
+        rateLimit: detail.rateLimit
+    });
+    const parsed = core.automationSettingsSchema.safeParse(form);
+    const changed = isDirty(
+        {
+            name: detail.name,
+            description: detail.description,
+            mode: detail.mode,
+            maxRuns: detail.maxRuns,
+            rateLimit: detail.rateLimit
+        },
+        form
+    );
+    const [pending, start] = useTransition();
+    const modes: SelectOption[] = core.AUTOMATION_MODES.map((mode) => ({
+        value: mode,
+        label: t(`modes.${mode}`)
+    }));
+    return (
+        <Section title={t("editor.settings")}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="space-y-1 text-sm">
+                    <span>{t("create.name")} *</span>
+                    <Input
+                        value={form.name}
+                        maxLength={core.AUTOMATION_LIMITS.nameLength}
+                        onChange={(event) => setForm({ ...form, name: event.target.value })}
+                        aria-invalid={!parsed.success && form.name.trim() !== "" ? true : undefined}
+                    />
+                </label>
+                <label className="space-y-1 text-sm">
+                    <span>{t("editor.mode")}</span>
+                    <Select
+                        value={form.mode}
+                        onValueChange={(mode) =>
+                            setForm({ ...form, mode: mode as core.AutomationMode })
+                        }
+                        options={modes}
+                        aria-label={t("editor.mode")}
+                    />
+                    <span className="block text-xs text-muted-foreground">
+                        {t(`modeHints.${form.mode}`)}
+                    </span>
+                </label>
+                <label className="space-y-1 text-sm sm:col-span-2">
+                    <span>{t("create.descriptionLabel")}</span>
+                    <Textarea
+                        rows={2}
+                        value={form.description}
+                        maxLength={core.AUTOMATION_LIMITS.descriptionLength}
+                        onChange={(event) => setForm({ ...form, description: event.target.value })}
+                    />
+                </label>
+                <NumberField
+                    label={t("editor.maxRuns")}
+                    value={form.maxRuns}
+                    min={1}
+                    max={core.AUTOMATION_LIMITS.maxRunsCeiling}
+                    onChange={(maxRuns) => setForm({ ...form, maxRuns })}
+                />
+                <NumberField
+                    label={t("editor.rateLimit")}
+                    value={form.rateLimit}
+                    min={1}
+                    max={core.AUTOMATION_LIMITS.rateLimitCeiling}
+                    onChange={(rateLimit) => setForm({ ...form, rateLimit })}
+                />
+            </div>
+            <div className="flex justify-end">
+                <Button
+                    variant="outline"
+                    disabled={!changed || !parsed.success || pending}
+                    onClick={() =>
+                        start(async () => {
+                            const answer = await updateSettingsAction(detail.id, form);
+                            toast.show({
+                                title: answer.ok ? t("editor.settingsSaved") : answer.error
+                            });
+                            if (answer.ok) onSaved();
+                        })
+                    }
+                >
+                    {t("editor.saveSettings")}
+                </Button>
+            </div>
+        </Section>
+    );
+}
+
+function NumberField({
+    label,
+    value,
+    min,
+    max,
+    onChange
+}: {
+    label: string;
+    value: number;
+    min: number;
+    max: number;
+    onChange: (value: number) => void;
+}) {
+    const valid = Number.isInteger(value) && value >= min && value <= max;
+    return (
+        <label className="space-y-1 text-sm">
+            <span>{label}</span>
+            <Input
+                type="number"
+                inputMode="numeric"
+                min={min}
+                max={max}
+                value={Number.isNaN(value) ? "" : value}
+                aria-invalid={valid ? undefined : true}
+                onChange={(event) => onChange(event.target.valueAsNumber)}
+            />
+        </label>
+    );
+}
+
+interface ListProps {
+    nodes: core.ListStep[];
+    onChange: (steps: core.ListStep[]) => void;
+    /** What the add picker offers: the list's triggers, or the steps after them. */
+    only: "triggers" | "steps";
+    addLabel: string;
+    /** Told the type of each node added, so the first trigger can name the automation. */
+    onAdded?: (type: string) => void;
+    detail: AutomationDetail;
+    secrets: SecretSummary[];
+    readOnly: boolean;
+    onChanged: () => void;
+}
+
+export function NodeList({ nodes, onChange, only, addLabel, onAdded, ...rest }: ListProps) {
+    const [picking, setPicking] = useState(false);
+    const replaceAt = (index: number, step: core.ListStep | null) =>
+        onChange(
+            step
+                ? nodes.map((entry, at) => (at === index ? step : entry))
+                : nodes.filter((_, at) => at !== index)
+        );
+    // The same picker as the canvas: grouped by app, with presets and app nodes.
+    const add = (value: string) => {
+        const picked = pickedNode(value);
+        if (!picked) return;
+        const node = newNode(picked.type);
+        const fresh = picked.config === undefined ? node : { ...node, config: picked.config };
+        onChange([...nodes, core.listStepFor(fresh)]);
+        onAdded?.(picked.type);
+    };
+    return (
+        <div className="space-y-2">
+            {nodes.map((step, index) => (
+                <NodeCard
+                    key={step.node.id}
+                    step={step}
+                    onChange={(next) => replaceAt(index, next)}
+                    onMove={(by) => onChange(core.moveBy(nodes, index, by))}
+                    first={index === 0}
+                    last={index === nodes.length - 1}
+                    {...rest}
+                />
+            ))}
+            {rest.readOnly ? null : (
+                <>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full sm:w-auto"
+                        onClick={() => setPicking(true)}
+                    >
+                        <Plus aria-hidden="true" />
+                        {addLabel}
+                    </Button>
+                    <Palette
+                        open={picking}
+                        stepsOnly={only === "steps"}
+                        triggersOnly={only === "triggers"}
+                        title={addLabel}
+                        apps={[
+                            ...Object.keys(rest.detail.appNodes ?? {}),
+                            ...(rest.detail.eventApps ?? [])
+                        ]}
+                        appSteps={rest.detail.appSteps}
+                        appEvents={rest.detail.appEvents}
+                        assist={
+                            <PolarAssist
+                                target={{
+                                    kind: "nodes",
+                                    automationId: rest.detail.id,
+                                    edge: null
+                                }}
+                                onSent={() => setPicking(false)}
+                            />
+                        }
+                        onOpenChange={setPicking}
+                        onPick={(value) => {
+                            setPicking(false);
+                            add(value);
+                        }}
+                    />
+                </>
+            )}
+        </div>
+    );
+}
+
+function NodeCard({
+    step,
+    onChange,
+    onMove,
+    first,
+    last,
+    detail,
+    secrets,
+    readOnly,
+    onChanged
+}: Omit<ListProps, "nodes" | "onChange" | "only" | "addLabel" | "onAdded"> & {
+    step: core.ListStep;
+    onChange: (step: core.ListStep | null) => void;
+    onMove: (by: number) => void;
+    first: boolean;
+    last: boolean;
+}) {
+    const t = useTranslations("automations");
+    const [open, setOpen] = useState(() => !configValid(step.node));
+    const valid = configValid(step.node);
+    // Nested lists follow their output when a Choose case or a lane is added or removed.
+    const setNode = (change: Partial<core.GraphNode>) => {
+        const node = { ...step.node, ...change };
+        if (!step.branches) return onChange({ ...step, node });
+        const moves = core.portMoves(step.node, node);
+        const old = core.nodePorts(step.node.type, step.node);
+        const branches = core.nodePorts(node.type, node).map((port) => {
+            const from = old.find((before) => moves.get(before) === port);
+            return from ? (step.branches?.[old.indexOf(from)] ?? []) : [];
+        });
+        onChange({ ...step, node, branches });
+    };
+    const setConfig = (config: unknown) => setNode({ config });
+    return (
+        <div className="rounded-lg border border-border bg-card">
+            <div className="flex items-center gap-2 p-3">
+                <NodeIcon type={step.node.type} />
+                <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{nodeTitle(t, step.node.type)}</p>
+                    {open ? null : (
+                        <p className="truncate text-xs text-muted-foreground">
+                            {nodeHint(t, step.node.type)}
+                        </p>
+                    )}
+                    {!valid ? (
+                        <p className="text-xs text-warning-ink">{t("runErrors.badConfig")}</p>
+                    ) : null}
+                </div>
+                {readOnly ? null : (
+                    <div className="flex shrink-0 gap-1">
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={first}
+                            aria-label={t("editor.moveUp")}
+                            title={t("editor.moveUp")}
+                            onClick={() => onMove(-1)}
+                        >
+                            <ArrowUp aria-hidden="true" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={last}
+                            aria-label={t("editor.moveDown")}
+                            title={t("editor.moveDown")}
+                            onClick={() => onMove(1)}
+                        >
+                            <ArrowDown aria-hidden="true" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={open ? t("editor.done") : t("editor.edit")}
+                            title={open ? t("editor.done") : t("editor.edit")}
+                            onClick={() => setOpen(!open)}
+                        >
+                            <Pencil aria-hidden="true" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t("editor.remove")}
+                            title={t("editor.remove")}
+                            onClick={() => onChange(null)}
+                        >
+                            <Trash2 aria-hidden="true" />
+                        </Button>
+                    </div>
+                )}
+            </div>
+            {open || readOnly ? (
+                <fieldset disabled={readOnly} className="space-y-3 border-t border-border p-3">
+                    <ReferenceScope nodeId={step.node.id}>
+                        <NodeFields
+                            node={step.node}
+                            setConfig={setConfig}
+                            detail={detail}
+                            secrets={secrets}
+                            onChanged={onChanged}
+                        />
+                    </ReferenceScope>
+                    <FailureFields node={step.node} onChange={setNode} allowPort={false} />
+                </fieldset>
+            ) : null}
+            {step.branches ? (
+                <div className="space-y-3 border-t border-border p-3 ps-4 sm:ps-6">
+                    {core.nodePorts(step.node.type, step.node).map((port, at) => (
+                        <div key={port} className="space-y-2">
+                            <p className="text-xs font-semibold uppercase text-muted-foreground">
+                                {portLabel(t, step.node, port)}
+                            </p>
+                            <NodeList
+                                nodes={step.branches?.[at] ?? []}
+                                onChange={(branch) =>
+                                    onChange({
+                                        ...step,
+                                        branches: core
+                                            .nodePorts(step.node.type, step.node)
+                                            .map((_, index) =>
+                                                index === at
+                                                    ? branch
+                                                    : (step.branches?.[index] ?? [])
+                                            )
+                                    })
+                                }
+                                only="steps"
+                                addLabel={t("editor.addStep")}
+                                detail={detail}
+                                secrets={secrets}
+                                readOnly={readOnly}
+                                onChanged={onChanged}
+                            />
+                        </div>
+                    ))}
+                </div>
+            ) : null}
+            {step.body ? (
+                <div className="space-y-2 border-t border-border p-3 ps-4 sm:ps-6">
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">
+                        {portLabel(t, step.node, core.bodyPort(step.node.type) ?? "each")}
+                    </p>
+                    <NodeList
+                        nodes={step.body}
+                        onChange={(body) => onChange({ ...step, body })}
+                        only="steps"
+                        addLabel={t("editor.addStep")}
+                        detail={detail}
+                        secrets={secrets}
+                        readOnly={readOnly}
+                        onChanged={onChanged}
+                    />
+                </div>
+            ) : null}
+            {step.node.type === "core.try" ? (
+                <div className="space-y-3 border-t border-border p-3 ps-4 sm:ps-6">
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">
+                        {portLabel(t, step.node, "catch")}
+                    </p>
+                    <NodeList
+                        nodes={step.onError ?? []}
+                        onChange={(onError) => onChange({ ...step, onError })}
+                        only="steps"
+                        addLabel={t("editor.addStep")}
+                        detail={detail}
+                        secrets={secrets}
+                        readOnly={readOnly}
+                        onChanged={onChanged}
+                    />
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">
+                        {portLabel(t, step.node, "always")}
+                    </p>
+                    <NodeList
+                        nodes={step.always ?? []}
+                        onChange={(always) => onChange({ ...step, always })}
+                        only="steps"
+                        addLabel={t("editor.addStep")}
+                        detail={detail}
+                        secrets={secrets}
+                        readOnly={readOnly}
+                        onChanged={onChanged}
+                    />
+                    <p className="text-xs text-muted-foreground">{t("editor.tryThen")}</p>
+                </div>
+            ) : null}
+            {step.node.type === "core.if" ? (
+                <div className="space-y-3 border-t border-border p-3 ps-4 sm:ps-6">
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">
+                        {t("editor.then")}
+                    </p>
+                    <NodeList
+                        nodes={step.then ?? []}
+                        onChange={(then) => onChange({ ...step, then })}
+                        only="steps"
+                        addLabel={t("editor.addStep")}
+                        detail={detail}
+                        secrets={secrets}
+                        readOnly={readOnly}
+                        onChanged={onChanged}
+                    />
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">
+                        {t("editor.else")}
+                    </p>
+                    <NodeList
+                        nodes={step.else ?? []}
+                        onChange={(otherwise) => onChange({ ...step, else: otherwise })}
+                        only="steps"
+                        addLabel={t("editor.addStep")}
+                        detail={detail}
+                        secrets={secrets}
+                        readOnly={readOnly}
+                        onChanged={onChanged}
+                    />
+                </div>
+            ) : null}
+        </div>
+    );
+}

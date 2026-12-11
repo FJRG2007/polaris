@@ -315,7 +315,7 @@ describe("a document", () => {
     it("gathers the items of a list into one list rather than leaving them loose", async () => {
         const imported = await importFile("List.md", utf8.encode("- one\n- two\n- three\n"));
         // The exporter walks the tree, so three items reaching it means the
-        // three list items were inside a list node it recognised.
+        // three list items were inside a list node it recognized.
         const out = await exportDocument("doc", "List", imported.update, "md");
         const lines = new TextDecoder().decode(out?.bytes).trim().split(/\r?\n/);
         expect(lines.filter((line) => line.startsWith("- "))).toHaveLength(3);

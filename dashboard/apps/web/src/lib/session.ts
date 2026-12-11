@@ -14,11 +14,13 @@
 import { cache } from "react";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
+import { stemmedHeaders } from "@/lib/host-cookies";
 import { redirect } from "next/navigation";
-import { guardSession, type SessionVerdict } from "@/lib/session-guard";
+import { ENROLL_PATH, SECURITY_KEY_PATH, guardSession, type SessionVerdict } from "@/lib/session-guard";
+import { appLockRedirect } from "@/lib/app-lock-service";
 import { canAny, userHasPermission } from "@polaris/auth";
 import { isAppInstalled } from "@/lib/apps/install-presence";
-import { hasPermission, type Permission } from "@polaris/core";
+import { hasPermission, type GrantSubject, type Permission } from "@polaris/core";
 import { homePathFor, type AppAccessInput } from "@/lib/app-access";
 import { resolveViewAs, type ViewAsIdentity } from "@/lib/view-as-service";
 
@@ -56,7 +58,9 @@ export interface SessionUser {
 export const getSession = cache(async function getSession() {
     try {
         return await auth.api.getSession({
-            headers: await headers(),
+            // Stemmed again for an API route, which the middleware does not
+            // reach (lib/host-cookies); a no-op for a screen it already did.
+            headers: stemmedHeaders(await headers()),
             query: { disableRefresh: true }
         });
     } catch {
@@ -103,6 +107,13 @@ const clearedSession = cache(async function clearedSession(
         touch
     });
     if (!verdict.ok) return { redirect: verdict.redirect };
+    // A PIN-locked app is checked on the screens and actions a person drives,
+    // never on a background poll, which must not count as activity in it.
+    if (touch) {
+        const path = (await headers()).get("x-polaris-path");
+        const locked = path ? await appLockRedirect(resolved.id, resolved.sessionId, path) : null;
+        if (locked) return { redirect: locked };
+    }
     return { user: await identityFor(resolved, verdict.view) };
 });
 
@@ -174,6 +185,32 @@ export async function resolveSession(): Promise<(SessionUser & { sessionCreatedA
     };
 }
 
+/** The gates whose own screen proves the account password: the idle lock, the
+ *  second factor an instance demands, and the security key it demands. */
+function passwordGates(): readonly string[] {
+    return ["/oauth/lock", ENROLL_PATH, SECURITY_KEY_PATH];
+}
+
+/**
+ * The real session when it is cleared or held only at a gate whose screen checks
+ * the account password (docs/chat-e2ee-phase1.md, "Password flows over OPAQUE"),
+ * or null. Every other refusal - a ban, a lockdown, a refused address, a sign-in
+ * waiting for approval or a step-up - still answers null, exactly as
+ * backgroundUser does. Only the OPAQUE proof start of those screens may use it;
+ * nothing else widens for a gated session.
+ */
+export async function passwordGateSession(): Promise<(SessionUser & { sessionCreatedAt: Date }) | null> {
+    const resolved = await resolveSession();
+    if (!resolved) return null;
+    const verdict = await guardSession({
+        userId: resolved.id,
+        sessionId: resolved.sessionId,
+        sessionCreatedAt: resolved.sessionCreatedAt,
+        touch: false
+    });
+    return verdict.ok || passwordGates().includes(verdict.redirect) ? resolved : null;
+}
+
 /**
  * Whether a resolved user holds a capability right now. One answer for all three
  * cases: a role preview is judged on the previewed grants alone, an administrator
@@ -205,6 +242,15 @@ export async function sessionCanAny(user: SessionUser, permission: Permission): 
     return canAny(user.id, permission);
 }
 
+/** The grant subjects that open an app to somebody who holds none of its
+ *  permissions: Watch's connectivity record or a server, one Analytics site, one
+ *  Telemetry project. Every other app that lends single things is an extension. */
+const LENT_SUBJECTS: Record<string, GrantSubject[]> = {
+    watch: ["watch.connectivity", "place.server"],
+    analytics: ["analytics.site"],
+    telemetry: ["telemetry.project"]
+};
+
 /** This user's own capability check, in the shape the app registry asks for. Built
  *  on the "anywhere at all" answer, because that is what deciding whether to draw
  *  a link means. Carries the install probe too, so an app that only exists once
@@ -220,8 +266,32 @@ export function accessFor(user: SessionUser): AppAccessInput {
         // open. Asked only after the permission has said no, and imported here
         // rather than in the app registry because that one is read in the
         // browser.
+        // A role preview carries only the role's grants, never the things
+        // lent to the person previewing it.
         alsoReaches: async (appId) =>
-            (await import("@/lib/app-extensions/registry")).appReaches(appId, user.id)
+            appId in LENT_SUBJECTS
+                ? user.viewingAs?.mode !== "role" &&
+                  (await import("@/lib/access/grants")).reachesAnySubject(
+                      user.id,
+                      LENT_SUBJECTS[appId]!
+                  )
+                : (await import("@/lib/app-extensions/registry")).appReaches(appId, user.id),
+        reachesSubject: async (subject) =>
+            user.viewingAs?.mode !== "role" &&
+            (await import("@/lib/access/grants")).reachesAnySubject(user.id, [subject]),
+        // Polar and the VPN read only statements that name them, so a role
+        // holding `*` does not open either: the same answer every Polar and VPN
+        // route checks - never merely being signed in.
+        closes: async (appId) => {
+            if (user.viewingAs?.mode === "role") return false;
+            if (appId === "polar")
+                return !(await (await import("@/lib/polar/access")).polarAccessFor(user.id)).use;
+            if (appId === "vpn")
+                return (
+                    (await (await import("@/lib/vpn/wireguard-service")).accessOf(user)) === null
+                );
+            return false;
+        }
     };
 }
 

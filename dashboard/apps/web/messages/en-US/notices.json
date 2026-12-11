@@ -39,12 +39,20 @@
         "account_phone_set": "A phone number was added to your account",
         "account_phone_verified": "Your phone number was confirmed",
         "account_phone_removed": "Your phone number was removed",
+        "account_phone_taken": "Your number {phone} moved to another account",
+        "account_phone_taken_body": "Somebody proved they receive messages at it, so it no longer signs in or gets codes here. If it is still yours, add it again and confirm it.",
+        "account_phone_contested": "Somebody else receives messages at {phone}",
+        "account_phone_contested_body": "It is your only way to finish signing in, so it stays on your account for now. Add another way to sign in, then replace the number.",
         "account_2fa_methods_updated": "Your two-factor methods changed",
         "account_2fa_backup_codes_issued": "A new set of backup codes was issued",
         "account_2fa_trusted_device_revoked": "A remembered device was removed",
         "account_2fa_trusted_devices_revoked": "Every remembered device was removed",
         "account_passkey_removed": "A passkey was removed from your account",
         "account_passkey_added": "A passkey was added to your account",
+        "chat_device_removed": "A device was removed from your encrypted chats",
+        "vault_passkey_added": "A passkey can now unlock your vault",
+        "vault_passkey_removed": "A passkey can no longer unlock your vault",
+        "vault_passkeys_reset": "Your vault passkeys were turned off after a key change. Turn them on again to use them",
         "account_login_approval_enabled": "Sign-ins now have to be approved",
         "account_login_approval_disabled": "Sign-ins no longer have to be approved",
         "account_new_device_grace_updated": "The wait for a new device changed",
@@ -74,7 +82,11 @@
         "account_oauth_ip_rule_changed": "Where a connected AI assistant may connect from was changed",
         "account_oauth_network_exception_changed": "An exception to your account's network rules was changed on a connected AI assistant",
         "account_oauth_replay_detected": "A connected assistant was disconnected because its token was used twice",
-        "advice": "If this was not you, change your password and sign out every other device."
+        "advice": "If this was not you, change your password and sign out every other device.",
+        "key_device_added": "New device added to your encrypted chats",
+        "key_device_added_body": "{origin}, at {at}. It reads your encrypted chats and files, earlier ones included. Not yours? Remove it on the sessions page.",
+        "key_device_waiting": "A new device is waiting for your approval",
+        "key_device_waiting_body": "{origin}, at {at}. It gets your encrypted chats and files only once you approve it on a device that already has them. Not yours? Deny it and remove it on the sessions page."
     },
     "friends": {
         "somebody": "Somebody",
@@ -114,8 +126,11 @@
         "backTitle": "Your account is back",
         "backBody": "Signing in brought it back. Nothing was lost.",
         "recoveryTitle": "Someone is locked out of their account",
-        "recoveryVerified": "They answered their recovery questions. Approve it in People to let them set a new password.",
-        "recoveryUnverified": "They could not answer any recovery questions. Check who they are before approving it in People."
+        "recoveryVerified": "They answered their recovery questions - a hint, not proof, as people close to them may know the answers. Check who they are before approving it in People.",
+        "recoveryUnverified": "They could not answer any recovery questions. Check who they are before approving it in People.",
+        "signInRefusedTitle": "A sign-in was refused from your phone",
+        "signInRefusedBody": "You said it was not you. If somebody knows your password, change it, or lock your account down from Security.",
+        "signInMismatchBody": "The wrong number was picked, so it was denied. If this was not you, somebody may know your password: change it, or lock your account down from Security."
     },
     "safety": {
         "lockedDownTitle": "An account has been locked down",
@@ -128,6 +143,13 @@
         "subject": "{name} ({email})",
         "anAccount": "An account",
         "subjectSaid": "{who}: {detail}"
+    },
+    "transfers": {
+        "somebody": "Somebody",
+        "offeredTitle": "{from} wants to hand you {name}",
+        "offeredBody": "Accept it to take it over, or turn it down. The offer ends in one day.",
+        "acceptedTitle": "{who} accepted {name}",
+        "declinedTitle": "{who} turned down {name}"
     },
     "orgs": {
         "somebody": "Somebody",
@@ -149,9 +171,14 @@
         "partialTitle": "Upload could not be fully scanned",
         "failedTitle": "Upload could not be scanned",
         "notScanned": "\"{file}\" uploaded to \"{dropPoint}\" could not be scanned ({detail}). It was kept.",
-        "unavailable": "scanner unavailable"
+        "unavailable": "scanner unavailable",
+        "waitedTooLong": "VirusTotal took no requests for a week"
     },
     "connections": {
+        "stoppedTitle": "{name} has stopped working",
+        "stoppedCredits": "{name} is out of credits, so Polaris stopped asking it. Its checks are off until it has credits again.",
+        "stoppedKey": "{name} refused the key, so Polaris stopped asking it. Its checks are off until the key works.",
+        "stoppedBudget": "{name} used up today's requests, so Polaris stopped asking it. Its checks come back at midnight UTC.",
         "expiredTitle": "Your GitHub account {label} stopped working",
         "expiredToken": "The token you pasted has run out or been withdrawn. Until it is replaced, deploys from your private repositories will be refused.",
         "expiredLink": "GitHub no longer accepts that link. Until it is connected again, deploys from your private repositories will be refused.",
@@ -167,7 +194,9 @@
         "suggestTitle": "Link your {name} account",
         "suggestBody": "You signed up with a {name} address. Linking it confirms the address, and lets you sign in without a password.",
         "refusedTitle": "{name} could not complete an authorization",
-        "refusedBody": "Somebody tried to connect their {name} account and it was refused. {name} said: {reason}"
+        "refusedBody": "Somebody tried to connect their {name} account and it was refused. {name} said: {reason}",
+        "driveOffTitle": "Google Drive is turned off for Polaris",
+        "driveOffBody": "Somebody tried to open a file from Google Drive, but the Google Drive API is disabled in the Google Cloud project Polaris signs in with. Enable it in that project's Google Cloud console, then they can try again."
     },
     "modelKeys": {
         "expiringTitle": "{whose, select, mine {Your} other {The deployment''s}} {provider} key \"{name}\" expires soon",
@@ -176,14 +205,40 @@
         "expiredMine": "It is no longer used. Runs fall back to the next key in your list, or to the deployment's.",
         "expiredDeployment": "It is no longer used. Runs fall back to the next key in the list, or to whatever each account brought itself."
     },
+    "appUpdate": {
+        "readyTitle": "{name} {version} is available",
+        "readyBody": "What changed: {notes} {plan}",
+        "readyBodyPlain": "{plan}",
+        "planManual": "Automatic updates are off for it. Update it from its settings.",
+        "planPermissions": "It asks for access it did not have ({permissions}), so it waits for you to review it in its settings.",
+        "updatedTitle": "{name} updated itself to {version}",
+        "updatedBody": "What changed: {notes}",
+        "updatedBodyPlain": "It is running the new release now.",
+        "rolledBackTitle": "{name} went back to {version}",
+        "rolledBackBody": "Release {failed} did not keep running, so the one before it is serving again. It will not be tried by itself again; update it from its settings when a fix is out.",
+        "failedTitle": "{name} could not update itself",
+        "failedBody": "Release {version} could not be installed, and the release serving now keeps serving. Try it again from its settings."
+    },
     "update": {
         "readyTitle": "A Polaris update is ready to install",
         "readyBody": "Build {sha}. {plan}",
         "planDaily": "It installs itself at {at}, or install it now from Settings.",
+        "planQuiet": "It installs itself at {at}, the quietest hour here, or install it now from Settings.",
         "planNow": "It is being installed now.",
+        "planSecurityNow": "It fixes a {severity} vulnerability, so it is being installed now.",
+        "planSecurityQuiet": "It fixes a {severity} vulnerability, so it installs itself at {at}, the quietest hour here.",
+        "planSecurityDaily": "It fixes a {severity} vulnerability, so it installs itself at {at}.",
+        "severity": {
+            "critical": "critical",
+            "high": "high",
+            "medium": "medium",
+            "low": "low"
+        },
         "planManual": "Install it from Settings, where you can also see what changed.",
         "installingTitle": "Polaris is installing an update",
         "installingBody": "Build {sha}. The dashboard keeps serving while the new build starts; Settings shows the log.",
+        "installedTitle": "Polaris updated itself",
+        "installedBody": "Now running build {sha}. Settings shows what changed.",
         "notStartedTitle": "Polaris could not install an update",
         "notStartedBody": "{reason} Build {sha} is waiting; Settings > Updates installs it once it can.",
         "reasonUnavailable": "This installation cannot update itself: it updates only by installing it again.",
@@ -193,6 +248,10 @@
         "failedBody": "Build {sha}. The updater stopped with exit code {code}; Settings has the log and can report it."
     },
     "address": {
+        "downManyTitle": "{count} addresses are not answering",
+        "downManyBody": "Nothing answered at {names}. Polaris can reach the internet, so this is about those addresses.",
+        "backManyTitle": "{count} addresses answer again",
+        "backManyBody": "{names} are reachable again.",
         "backTitle": "{host} is answering again",
         "backBody": "{url} is reachable again.",
         "tunnelGoneTitle": "The tunnel address is gone",
@@ -227,9 +286,18 @@
         "pointsTitle": "{domain} now points at {to}",
         "changedBody": "This server's public address changed from {from} to {to}, so {count} DNS {count, plural, one {record was} other {records were}} repointed. Nothing else was touched.",
         "setBody": "This server's public address is {to}, so {count} DNS {count, plural, one {record was} other {records were}} repointed.",
+        "fixedTitle": "{domain} points at this server again",
+        "fixedBody": "Every record Polaris looks after names {current} again.",
         "staleTitle": "{domain} does not point at this server",
         "notUpdated": "This server now answers on {current}, but the records could not be updated: {detail}",
-        "conflict": "This server now answers on {current}, but {names} points at {contents}. Polaris does not repoint a record it did not write - change it yourself if it should name this server."
+        "conflict": "This server now answers on {current}, but {names} points at {contents}. Polaris does not repoint a record it did not write - change it yourself if it should name this server.",
+        "movedTitle": "Public address is now {to}",
+        "movedBody": "This server's public address changed from {from} to {to}. Its DNS records already point at it, so nothing had to change.",
+        "noToken": "This server now answers on {current}, but Polaris has no Cloudflare token to update {domain}. Connect one under Integrations, then press Check now on Admin -> Domains.",
+        "unreachedTitle": "{domain} still shows the old address",
+        "unreachedBody": "Polaris pointed the records at {current}, but public resolvers still answer {seen} after the record's TTL. Admin -> Domains shows what the records hold now.",
+        "cgnatTitle": "{domain} cannot take visitors on this line",
+        "cgnatBody": "This internet line ({current}) is shared with other customers and takes no visitors, so Polaris left the records for {domain} where they were. Pick a way in under Admin -> Domains."
     },
     "preview": {
         "noSecretsTitle": "The preview of {pull} has no secrets",
@@ -249,6 +317,11 @@
     "cron": {
         "failedTitle": "Scheduled job failed: {job}",
         "didNotFinish": "It did not finish."
+    },
+    "automations": {
+        "failedTitle": "Automation failed: {name}",
+        "failedBody": "An action did not work. Open the project's automations to see which.",
+        "creatorBody": "It did not run: the person it acts as can no longer deploy this project. Save it again to run it as you."
     },
     "router": {
         "forward": "Forward ports 80 and 443 on your router to this server.",
@@ -293,17 +366,293 @@
         "unreachableAnswering": "Polaris could not use the storage {name}. It answers at {address}, but would not take the file: check its sign-in and share in the storage settings. New uploads are kept on this server meanwhile and move to it once it takes them.",
         "unreachableImpostor": "Polaris could not reach the storage {name}. A different device answers at {address} ({device}), so the password of {name} is not sent there, and {name} was not found anywhere else on the network. Check the address on the uploads screen. New uploads are kept on this server meanwhile.",
         "unreachableCandidates": "Polaris could not reach the storage {name}. {count, plural, one {An SMB server answers} other {# SMB servers answer}} on the network, the first at {address} ({device}), but Polaris has no record of who {name} is, so it cannot tell whether that is it. If it is, choose it on the uploads screen. New uploads are kept on this server meanwhile.",
+        "signInRefusedTitle": "Polaris cannot sign in to {name}",
+        "signInIdentityBody": "{name} answers at {address}, but now calls itself {device}, so Polaris does not send it the password. If it is your device, open Uploads and press This is my {device}.",
+        "signInUnverifiedBody": "{device} answers at {address}, but Polaris could not check that it is {name}, so it does not send the password. If it is yours, open Uploads and press This is my {device}.",
+        "signInAuthBody": "{name} answers, but turns down the user name and password Polaris has for it. Enter its current password in the storage's Drive settings.",
+        "signInUnreachableBody": "{name} does not answer at {address}, so Polaris cannot sign in. Check that the device is on and connected: Polaris signs in again on its own once it answers.",
         "movedTitle": "{name} moved to a new address",
         "movedBody": "{name} moved from {from} to {to} on your network, and Polaris follows it there now. So it does not move again, reserve {to} for the device {mac} in your router's DHCP settings.",
         "movedBodyNoMac": "{name} moved from {from} to {to} on your network, and Polaris follows it there now. So it does not move again, reserve {to} for it in your router's DHCP settings."
     },
+    "unas": {
+        "poolUnprotectedTitle": "{name}: pool {subject} is not protected",
+        "poolUnprotectedBody": "The storage pool {subject} on {name} has no redundancy left, so one more failing disk loses data. Check its bays in Drive.",
+        "poolUsageTitle": "{name}: pool {subject} is {value}% full",
+        "poolUsageBody": "The storage pool {subject} on {name} is {value}% full. Free up space or add a disk before it runs out.",
+        "diskUnhealthyTitle": "{name}: the disk in bay {subject} has a problem",
+        "diskUnhealthyBody": "The disk in bay {subject} of {name} reports it is not healthy. Replace it before the pool loses its protection.",
+        "diskTemperatureTitle": "{name}: the disk in bay {subject} is running hot",
+        "diskTemperatureBody": "The disk in bay {subject} of {name} is at {value} °C. Check the airflow around the NAS, or set its fans to Cooling in Drive.",
+        "backupFailedTitle": "{name}: backup {subject} failed",
+        "backupFailedBody": "The last run of the backup {subject} on {name} ended with errors. Run it again from Drive, or check its destination on the console.",
+        "backupOverdueTitle": "{name}: backup {subject} did not run",
+        "backupOverdueBody": "The backup {subject} on {name} is scheduled but missed its last run. Run it now from Drive."
+    },
     "volume": {
         "downTitle": "{service} cannot read its NAS volumes",
         "unreachableBody": "Polaris cannot reach {storage}, where the volumes of {service} live ({volumes}). The service is still running, but cannot read or write those files. Check that the device is on and connected: Polaris reconnects it on its own as soon as it answers.",
+        "unreachableSharingOffBody": "{storage} answers, but its file sharing refuses the connection, so {service} cannot read or write its volumes ({volumes}). File sharing is off on the NAS or it is restarting: turn SMB back on in its settings, or wait for it to finish. Polaris reconnects on its own.",
+        "unreachableHostDownBody": "Nothing answers at the address of {storage}, where the volumes of {service} live ({volumes}). The NAS is off, unplugged or on another network. Turn it on or reconnect it: Polaris reconnects on its own as soon as it answers.",
+        "unreachableNotConfirmedBody": "{storage} answers at its address, but now calls itself {device}, so Polaris does not send it the password and {service} cannot use its volumes ({volumes}). If it is your device, an administrator can confirm it under Uploads.",
         "detachedBody": "The volumes of {service} ({volumes}) do not answer inside the service, although {storage} does, and restarting the service did not bring them back. Redeploy the service; if that fails too, its deploy log says why.",
         "backTitle": "{service} can read its NAS volumes again",
         "backBody": "The volumes of {service} ({volumes}) on {storage} answer again.",
         "reconnectedTitle": "{service} was reconnected to its NAS volumes",
         "reconnectedBody": "The connection to {storage} had dropped, so {service} could not read its volumes ({volumes}). Polaris reconnected it and restarted the service."
+    },
+    "webhooks": {
+        "disabledTitle": "Webhook switched off: {name}",
+        "disabledBody": "Its last five deliveries failed, so Polaris stopped sending to it. Fix the endpoint, then switch it back on in Webhooks."
+    },
+    "serverInsights": {
+        "highTitle": "{server}: {metric} is unusually high",
+        "lowTitle": "{server}: {metric} is unusually low",
+        "anomalyBody": "It reached {value}, where it usually sits around {usual}.",
+        "fillsTitle": "{server}'s disk fills in about {days, plural, one {# day} other {# days}}",
+        "fullTitle": "{server}'s disk is full",
+        "fillsBody": "It has been growing {rate} a day and {free} is left. Open the server to see what is using it.",
+        "metrics": {
+            "cpu": "CPU",
+            "memory": "Memory",
+            "disk": "Disk",
+            "network": "Network traffic"
+        }
+    },
+    "ups": {
+        "onBattery": {
+            "title": "{name} is on battery",
+            "body": "The power went out. {charge}% charge, about {minutes} min left."
+        },
+        "online": {
+            "title": "{name} is back on mains",
+            "body": "The power is back. Charge at {charge}%."
+        },
+        "lowBattery": {
+            "title": "{name} battery is nearly empty",
+            "body": "{charge}% charge, about {minutes} min left. Protected machines may shut down."
+        },
+        "test": {
+            "title": "{name} finished a battery test",
+            "body": "Result: {result}"
+        },
+        "replaceBattery": {
+            "title": "{name} needs a new battery",
+            "body": "The UPS reports a worn battery. Replace it before the next outage."
+        },
+        "shutdownFailed": {
+            "title": "{machine} did not shut down",
+            "body": "{name} is on battery and Polaris could not power it off. It keeps trying until the power is back."
+        },
+        "kinds": {
+            "FSD": {
+                "title": "{name} is shutting down",
+                "body": "The UPS ordered a forced shutdown. Its machines are being turned off."
+            },
+            "CAL": {
+                "title": "{name} is calibrating",
+                "body": "The UPS is running a battery calibration."
+            },
+            "TRIM": {
+                "title": "{name} is lowering the voltage",
+                "body": "The mains voltage is high and the UPS is trimming it."
+            },
+            "BOOST": {
+                "title": "{name} is raising the voltage",
+                "body": "The mains voltage is low and the UPS is boosting it."
+            },
+            "OFF": {
+                "title": "{name} is off",
+                "body": "The UPS output is off. Its machines have no power."
+            },
+            "OVERLOAD": {
+                "title": "{name} is overloaded",
+                "body": "The UPS is asked for more power than it can give. Unplug something."
+            },
+            "BYPASS": {
+                "title": "{name} is on bypass",
+                "body": "The mains reaches the machines directly. They are not protected."
+            },
+            "COMMOK": {
+                "title": "{name} answers again",
+                "body": "Polaris can read the UPS again."
+            },
+            "COMMBAD": {
+                "title": "{name} stopped answering",
+                "body": "Polaris cannot read the UPS. Check its cable or network."
+            },
+            "NOCOMM": {
+                "title": "{name} has been silent for 5 min",
+                "body": "Polaris still cannot read the UPS. An outage now would go unseen."
+            },
+            "SHUTDOWN": {
+                "title": "{name} is shutting machines down",
+                "body": "The battery reached your limit. The protected machines are being shut down."
+            }
+        },
+        "report": {
+            "ready": {
+                "title": "UPS report for {name}",
+                "body": "Saved to your drive as {file}."
+            },
+            "title": "UPS report: {name}",
+            "period": "From {from} to {to} (UTC).",
+            "energy": "Energy",
+            "kwh": "{value} kWh used",
+            "cost": "{value} {currency} spent",
+            "day": "Day",
+            "load": "Load and battery",
+            "avgLoad": "Average load: {value}%",
+            "maxLoad": "Highest load: {value}%",
+            "minCharge": "Lowest charge: {value}%",
+            "events": "Events",
+            "noEvents": "Nothing happened in this period."
+        }
+    },
+    "agents": {
+        "waitingTitle": "{session} needs you",
+        "waitingBody": "The agent stopped to ask something and is waiting for your answer.",
+        "runSucceededTitle": "Agent run on {repo} succeeded",
+        "runFailedTitle": "Agent run on {repo} has failed",
+        "runSucceededBody": "The run finished without errors. Open it to see what it did.",
+        "runFailedBody": "The run did not finish. Open it to see what went wrong.",
+        "pausedCreditsTitle": "Automatic agent runs are paused",
+        "pausedCreditsBody": "Your model provider ran out of credit and no fallback model is left. Add credit or change the provider, then resume them from Runs.",
+        "endedTitle": "{session} has ended",
+        "failedBody": "The session failed. Open it to read the last thing it reported.",
+        "silentBody": "The machine running this session stopped reporting, so Polaris closed it.",
+        "exitedBody": "The agent exited on its own. Start a new session to carry on.",
+        "workKeptTitle": "The work in {session} was not pushed",
+        "workKeptBody": "Polaris could not push {branch}, so it kept the session's machine and its work. Open the session to try again or discard it.",
+        "ciFailedTitle": "Checks failed on {session}",
+        "ciFailedBody": "A check on pull request #{number} failed. Open the session to see it.",
+        "prReadyTitle": "{session} has a pull request ready",
+        "prReadyBody": "Pull request #{number} is ready for review.",
+        "prMergedTitle": "{session}: pull request merged",
+        "prMergedBody": "Pull request #{number} was merged.",
+        "permissionTitle": "{session} asks for permission",
+        "permissionAllow": "Allow",
+        "permissionDeny": "Deny",
+        "reply": "Answer",
+        "permissionAlways": "Always allow this"
+    },
+    "cloudLeft": {
+        "title": "{name} may still be running in CloudAMQP",
+        "body": "CloudAMQP refused the stored API key, so the instance {name} could not be removed there. Delete it in the CloudAMQP console so it stops billing."
+    },
+    "connectivity": {
+        "downTitle": "The internet is down",
+        "downBody": "Polaris cannot reach the internet. Everything on your local network keeps working; anything outside it waits until the line is back.",
+        "downBodyDns": "The line answers, but names do not resolve: the DNS server this box uses is not answering. Anything that looks up a name outside your network waits until it does.",
+        "backTitle": "The internet is back",
+        "backBody": "The connection is working again after {duration} without it.",
+        "ipTitle": "Your public IP changed",
+        "ipBody": "Your connection's public address went from {previous} to {current}. Anything outside that points at the old one stops reaching you until it is updated.",
+        "unreachableTitle": "Polaris is not reachable from outside",
+        "unreachableBody": "The internet works, but this dashboard's public name no longer points at your connection's address, so nobody outside your network can reach it. Check the domain in Settings.",
+        "speed": {
+            "slow": {
+                "downTitle": "Downloads are slow",
+                "downBody": "The last speed tests measured {value} down, against a usual {normal}.",
+                "upTitle": "Uploads are slow",
+                "upBody": "The last speed tests measured {value} up, against a usual {normal}.",
+                "latencyTitle": "The connection responds slowly",
+                "latencyBody": "The last speed tests measured {value} of latency, against a usual {normal}.",
+                "bufferbloatTitle": "The connection lags under load",
+                "bufferbloatBody": "While busy, the line adds {value} of latency, against a usual {normal}."
+            },
+            "back": {
+                "downTitle": "Downloads are back to normal",
+                "downBody": "The last speed test measured {value} down, close to the usual {normal}.",
+                "upTitle": "Uploads are back to normal",
+                "upBody": "The last speed test measured {value} up, close to the usual {normal}.",
+                "latencyTitle": "Latency is back to normal",
+                "latencyBody": "The last speed test measured {value} of latency, close to the usual {normal}.",
+                "bufferbloatTitle": "The connection no longer lags under load",
+                "bufferbloatBody": "While busy, the line adds {value} of latency, close to the usual {normal}."
+            }
+        }
+    },
+    "backupAccess": {
+        "onTitle": "{domain} is on backup access",
+        "onBody": "The direct path stopped answering, so visitors now reach Polaris through the backup path. It switches back by itself.",
+        "offTitle": "{domain} is direct again",
+        "offBody": "The direct path answers again and the original DNS records are back.",
+        "onAlwaysBody": "Backup access is set to always on, so visitors now reach Polaris through the backup path.",
+        "onManualBody": "Switched to the backup path by hand. It stays there until it is switched back.",
+        "offManualBody": "Switched back to the direct path by hand, and the original DNS records are back.",
+        "offUnconfiguredBody": "The backup path was turned off, so the original DNS records are back.",
+        "namesLeftTitle": "DNS names left behind",
+        "namesLeftBody": "Cloudflare refused changes to {names} for a day, so Polaris stopped moving them. Point them at {address} at your DNS provider."
+    },
+    "lanAddress": {
+        "movedTitle": "Polaris is now at {to}",
+        "movedBody": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or http://{name} - links to {from} no longer work. To keep the address, reserve {to} for this server in your router's DHCP settings.",
+        "movedBodyDns": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or http://{name} - links to {from} no longer work. The network filter moved too: devices that use {from} as their DNS server need {to} now. To keep the address, reserve {to} for this server in your router's DHCP settings."
+    },
+    "deadContainers": {
+        "title": "{count, plural, one {Polaris removed a container that served nothing} other {Polaris removed # containers that served nothing}}",
+        "line": "{name} - {feature}, {reason}",
+        "leftovers": "{count, plural, one {# container of a deleted service} other {# containers of deleted services}}",
+        "reason": {
+            "owner-gone": "its service is gone",
+            "feature-off": "the feature is off"
+        },
+        "feature": {
+            "tunnel-ngrok": "ngrok tunnel",
+            "tunnel-cloudflare": "Cloudflare tunnel",
+            "share-tunnel": "Share link tunnel",
+            "backup-tunnel": "Backup access tunnel",
+            "app-tunnel-named": "Service named tunnel",
+            "app-tunnel-quick": "Service quick tunnel",
+            "app-tunnel-ngrok": "Service ngrok tunnel"
+        }
+    },
+    "accountAdmin": {
+        "resetMail": {
+            "subject": "Reset your Polaris password",
+            "body": "An administrator sent you this link to set a new password:\n\n{url}\n\nIt works once and expires in {minutes} minutes. If you did not ask for it, ignore this email."
+        },
+        "emailChanged": {
+            "title": "Your sign-in email changed",
+            "body": "An administrator changed your sign-in email from {from} to {to}."
+        }
+    },
+    "vpnNode": {
+        "blockedTitle": "VPN server {name} is not reachable",
+        "blockedBody": "Nothing reaches UDP {port} on {address}, so no device can connect. Open it in the firewall in front of the server and in its own.",
+        "backTitle": "VPN server {name} is reachable again",
+        "backBody": "UDP {port} on {address} gets through again."
+    },
+    "repeats": {
+        "burstTitle": "More alerts like this arrived too fast to list"
+    },
+    "analytics": {
+        "spikeTitle": "Traffic spike on {site}",
+        "spikeBody": "{count, plural, one {# visitor is} other {# visitors are}} on the site right now.",
+        "dropTitle": "Traffic drop on {site}",
+        "dropBody": "{count, plural, one {# visitor} other {# visitors}} in the last 24 hours, under the {threshold} you set.",
+        "weeklyTitle": "{site}: your week",
+        "monthlyTitle": "{site}: your month",
+        "digestBody": "{visitors} visitors ({visitorsChange}) and {views} views ({viewsChange}) compared with the period before.",
+        "noChange": "no change",
+        "noPrevious": "nothing before"
+    },
+    "compromised": {
+        "title": "{device} was cut off from your account",
+        "body": "Its sessions were ended and your remembered browsers forgotten. If this was not you, change your password now."
+    },
+    "breachNotice": {
+        "title": "Security notice from your administrator",
+        "body": "This server may have been accessed by someone else. Review your sign-ins, change your password, and sign in again where you were signed out.",
+        "link": "Review your security"
+    },
+    "sharedDeviceLost": {
+        "title": "Signed out on a device you share",
+        "body": "Someone who also signs in on that device reported it lost. {count, plural, one {Your session there was ended} other {Your # sessions there were ended}}. Your other devices are unaffected."
+    },
+    "memberDeviceLost": {
+        "title": "A member of {org} reported a lost device",
+        "body": "{member} reported a device lost. Review the keys and secrets they can reach."
     }
 }

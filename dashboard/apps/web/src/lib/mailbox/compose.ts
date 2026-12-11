@@ -18,19 +18,27 @@ import { findFolderForRole } from "./folder-roles";
 import { prisma } from "@polaris/db";
 import { publishMail } from "./live";
 import * as core from "@polaris/core";
-import { refreshThreads } from "./sync";
+import { refreshThreads, syncFolderNow } from "./sync";
 import type { ImapFlow } from "imapflow";
 import type { Prisma } from "@polaris/db";
 import { readMailPreferences } from "./prefs";
 import { rememberContacts } from "./contacts";
 import { MailAuthError } from "./credentials";
 import { recordCredentialRefusal } from "./refused";
-import { readUpload, attachUploads } from "./uploads";
+import { readUpload, attachUploads, releaseDraftUploads } from "./uploads";
 import { addressesFrom, asJson, stringsFrom } from "./json";
 import { withImap, type MailConnectionSource } from "./imap";
 import { ACCOUNT_COLUMNS, MailAccessError, ownedAccount } from "./access";
+import { delegateSender } from "./delegate";
+import { recordGrantUse } from "@/lib/access/grants";
 import { composeMime, sendMime, MailRejectedError, type OutgoingMessage } from "./send";
-import { announcePartial, announceUnsent, recordSend, recordSentCopy, type MailSentCopy } from "./delivery";
+import {
+    announcePartial,
+    announceUnsent,
+    recordSend,
+    recordSentCopy,
+    type MailSentCopy
+} from "./delivery";
 
 /** What the composer sends up. */
 export interface ComposeInput {
@@ -48,6 +56,9 @@ export interface ComposeInput {
     readonly sendAt: Date | null;
     readonly requestReceipt: boolean;
     readonly draftId: string | null;
+    /** One emoji when this is a reaction to `inReplyToId` - see
+     *  `mail-reaction` in core. Absent for an ordinary message. */
+    readonly reaction?: string;
 }
 
 /**
@@ -60,12 +71,30 @@ export interface ComposeInput {
  * clients that do it are complained about for. It is written when the composer
  * closes.
  */
-export async function saveDraft(userId: string, input: ComposeInput): Promise<string> {
+export async function saveDraft(
+    userId: string,
+    input: ComposeInput,
+    /** Somebody the mailbox is lent to, writing from it; null is its holder.
+     *  `userId` is the holder either way - see `delegate-act`, the only
+     *  caller that passes one, after asking the grant. */
+    authorId: string | null = null
+): Promise<string> {
     await ownedAccount(userId, input.accountId);
+    // The address it goes from belongs to the mailbox it goes through: an
+    // identity of another mailbox would put one address on the From line of a
+    // message sent by a different one.
+    if (input.identityId) {
+        const identity = await prisma.mailIdentity.findFirst({
+            where: { id: input.identityId, accountId: input.accountId },
+            select: { id: true }
+        });
+        if (!identity) throw new MailAccessError();
+    }
     const ancestry = await ancestryFor(userId, input.inReplyToId);
 
     const data = {
         accountId: input.accountId,
+        authorId,
         identityId: input.identityId,
         toJson: asJson(input.to),
         ccJson: asJson(input.cc),
@@ -78,6 +107,7 @@ export async function saveDraft(userId: string, input: ComposeInput): Promise<st
         references: asJson(ancestry.references),
         forward: input.forward,
         requestReceipt: input.requestReceipt,
+        reaction: input.reaction ?? "",
         state: "draft",
         failure: "",
         // Somebody editing a message the server refused has changed it, so the
@@ -88,7 +118,7 @@ export async function saveDraft(userId: string, input: ComposeInput): Promise<st
 
     const draft = input.draftId
         ? await prisma.mailDraft.update({
-              where: { id: await ownedDraftId(userId, input.draftId) },
+              where: { id: await ownedDraftId(userId, input.draftId, authorId) },
               data,
               select: { id: true }
           })
@@ -107,21 +137,118 @@ export async function saveDraft(userId: string, input: ComposeInput): Promise<st
  */
 export async function queueSend(
     userId: string,
-    input: ComposeInput
+    input: ComposeInput,
+    authorId: string | null = null
 ): Promise<{ draftId: string; sendAt: Date }> {
-    const draftId = await saveDraft(userId, input);
+    const draftId = await saveDraft(userId, input, authorId);
     // A message somebody scheduled goes when they said. Everything else waits
     // out the reader's own undo window - see `mail-prefs`, where zero means Send
     // is final and is a choice somebody has to make rather than the default.
-    const held = await readMailPreferences(userId);
+    const held = await readMailPreferences(authorId ?? userId);
     const sendAt = input.sendAt ?? new Date(Date.now() + held.undoSeconds * 1_000);
     await prisma.mailDraft.update({
         where: { id: draftId },
         data: { state: "queued", sendAt, attempts: 0, failure: "", permanent: false }
     });
     scheduleQueued(draftId, sendAt);
-    publishMail({ accountId: input.accountId, kind: "sending", actorId: userId });
+    publishMail({ accountId: input.accountId, kind: "sending", actorId: authorId ?? userId });
     return { draftId, sendAt };
+}
+
+/** How long a device's send key answers a replay: longer than any device is
+ *  likely to keep retrying a send whose answer it lost. */
+const SEND_KEY_DAYS = 30;
+
+/** A replay of a send whose first attempt is still being taken: the device
+ *  tries again a moment later, by which time it has its answer. */
+export class SendInProgressError extends Error {}
+
+/**
+ * `queueSend` for a send a device kept offline and may send more than once:
+ * the first one with its key is queued, every later one is answered with what
+ * the first was queued as, and the message goes once. The key is claimed before
+ * anything is written, so two replays racing each other cannot both queue it.
+ */
+export async function queueSendOnce(
+    userId: string,
+    input: ComposeInput,
+    sendKey: string
+): Promise<{ draftId: string; sendAt: Date }> {
+    const now = new Date();
+    await prisma.mailSendKey.deleteMany({ where: { expiresAt: { lt: now } } });
+    try {
+        await prisma.mailSendKey.create({
+            data: { key: sendKey, userId, expiresAt: new Date(now.getTime() + SEND_KEY_DAYS * 86_400_000) }
+        });
+    } catch (caught) {
+        if ((caught as { code?: string } | null)?.code !== "P2002") throw caught;
+        const taken = await prisma.mailSendKey.findUnique({ where: { key: sendKey } });
+        // Somebody else's key answers as a message that is not there.
+        if (!taken || taken.userId !== userId) throw new MailAccessError();
+        if (!taken.draftId || !taken.sendAt) throw new SendInProgressError();
+        return { draftId: taken.draftId, sendAt: taken.sendAt };
+    }
+    try {
+        const queued = await queueSend(userId, input);
+        await prisma.mailSendKey.update({
+            where: { key: sendKey },
+            data: { draftId: queued.draftId, sendAt: queued.sendAt }
+        });
+        return queued;
+    } catch (caught) {
+        // Not taken: the next attempt starts over.
+        await prisma.mailSendKey.delete({ where: { key: sendKey } }).catch(() => undefined);
+        throw caught;
+    }
+}
+
+/**
+ * `saveDraft` for a composer that may write the same draft more than once
+ * without ever hearing back - a draft kept on a device while Polaris could not
+ * be reached, saved again when it answers.
+ *
+ * The key names the draft before it has an id: the first save claims it and
+ * creates the draft, every later one writes over that same draft. A draft
+ * that has moved on - queued, sending, sent - is left as it is: words kept on
+ * a device are older than a message somebody went on to send.
+ */
+export async function saveDraftOnce(
+    userId: string,
+    input: ComposeInput,
+    draftKey: string
+): Promise<string> {
+    if (input.draftId) {
+        const id = await ownedDraftId(userId, input.draftId);
+        return (await stillADraft(id)) ? saveDraft(userId, { ...input, draftId: id }) : id;
+    }
+    const now = new Date();
+    await prisma.mailSendKey.deleteMany({ where: { expiresAt: { lt: now } } });
+    try {
+        await prisma.mailSendKey.create({
+            data: { key: draftKey, userId, expiresAt: new Date(now.getTime() + SEND_KEY_DAYS * 86_400_000) }
+        });
+    } catch (caught) {
+        if ((caught as { code?: string } | null)?.code !== "P2002") throw caught;
+        const taken = await prisma.mailSendKey.findUnique({ where: { key: draftKey } });
+        if (!taken || taken.userId !== userId) throw new MailAccessError();
+        if (!taken.draftId) throw new SendInProgressError();
+        const id = await ownedDraftId(userId, taken.draftId);
+        return (await stillADraft(id)) ? saveDraft(userId, { ...input, draftId: id }) : id;
+    }
+    try {
+        const draftId = await saveDraft(userId, input);
+        await prisma.mailSendKey.update({ where: { key: draftKey }, data: { draftId } });
+        return draftId;
+    } catch (caught) {
+        await prisma.mailSendKey.delete({ where: { key: draftKey } }).catch(() => undefined);
+        throw caught;
+    }
+}
+
+/** Whether a draft is still being written, rather than queued or gone out. */
+async function stillADraft(draftId: string): Promise<boolean> {
+    const draft = await prisma.mailDraft.findUnique({ where: { id: draftId }, select: { state: true } });
+    return draft?.state === "draft";
 }
 
 /**
@@ -132,8 +259,12 @@ export async function queueSend(
  * reaches zero for exactly this reason, and this refuses anyway, because the
  * screen's clock and this one's are not the same clock.
  */
-export async function cancelSend(userId: string, draftId: string): Promise<boolean> {
-    const id = await ownedDraftId(userId, draftId);
+export async function cancelSend(
+    userId: string,
+    draftId: string,
+    authorId: string | null = null
+): Promise<boolean> {
+    const id = await ownedDraftId(userId, draftId, authorId);
     const undone = await prisma.mailDraft.updateMany({
         where: { id, state: "queued" },
         data: { state: "draft", sendAt: null }
@@ -149,8 +280,12 @@ export async function cancelSend(userId: string, draftId: string): Promise<boole
  * wait runs out. Only possible while it is still queued - a message already on
  * its way has nothing left to skip.
  */
-export async function sendNow(userId: string, draftId: string): Promise<boolean> {
-    const id = await ownedDraftId(userId, draftId);
+export async function sendNow(
+    userId: string,
+    draftId: string,
+    authorId: string | null = null
+): Promise<boolean> {
+    const id = await ownedDraftId(userId, draftId, authorId);
     const now = new Date();
     const moved = await prisma.mailDraft.updateMany({
         where: { id, state: "queued" },
@@ -161,10 +296,15 @@ export async function sendNow(userId: string, draftId: string): Promise<boolean>
     return true;
 }
 
-/** The draft, if it is on one of this person's mailboxes. */
-async function ownedDraftId(userId: string, draftId: string): Promise<string> {
+/** The draft, if it is on one of this person's mailboxes and was written by
+ *  `authorId` - null being the holder, so neither side reaches the other's. */
+async function ownedDraftId(
+    userId: string,
+    draftId: string,
+    authorId: string | null = null
+): Promise<string> {
     const draft = await prisma.mailDraft.findFirst({
-        where: { id: draftId, account: { userId } },
+        where: { id: draftId, account: { userId }, authorId },
         select: { id: true }
     });
     if (!draft) throw new MailAccessError("That draft is not yours.");
@@ -179,10 +319,15 @@ async function ancestryFor(
     if (!inReplyToId) return { inReplyTo: "", references: [] };
     const parent = await prisma.mailMessage.findFirst({
         where: { id: inReplyToId, account: { userId } },
-        select: { messageId: true, references: true }
+        select: { messageId: true, references: true, inReplyTo: true }
     });
     if (!parent?.messageId) return { inReplyTo: "", references: [] };
-    const held = stringsFrom(parent.references).map(core.bareMessageId).filter(Boolean);
+    const listed = stringsFrom(parent.references).map(core.bareMessageId).filter(Boolean);
+    // A parent with no References but an In-Reply-To answered one message, and
+    // RFC 5322 3.6.4 has that id stand in for the chain - without it the reply
+    // reaches clients that thread by References as the start of a conversation.
+    const answered = core.bareMessageId(parent.inReplyTo);
+    const held = listed.length > 0 ? listed : answered ? [answered] : [];
     return {
         inReplyTo: `<${parent.messageId}>`,
         // The whole chain, oldest first, with this message's own id last. A
@@ -257,6 +402,55 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
     });
     if (!account) return false;
 
+    // Written by somebody the mailbox is lent to: the grant is asked again now,
+    // not when they pressed Send, so taking it back stops a message still
+    // waiting out its undo window or its scheduled hour.
+    let delegate: Awaited<ReturnType<typeof delegateSender>> = null;
+    try {
+        delegate = draft.authorId ? await delegateSender(draft.authorId, account.id) : null;
+    } catch (caught) {
+        console.warn("polaris: could not check a delegated send's grant:", caught);
+        await prisma.mailDraft.update({
+            where: { id: draft.id },
+            data: {
+                state: "failed",
+                failure:
+                    "Not sent yet. Polaris could not check this mailbox is still shared, and will try again.",
+                permanent: false
+            }
+        });
+        publishMail({
+            accountId: account.id,
+            kind: "sending",
+            actorId: draft.authorId ?? account.userId
+        });
+        return false;
+    }
+    if (draft.authorId && !delegate) {
+        await prisma.mailDraft.update({
+            where: { id: draft.id },
+            data: {
+                state: "failed",
+                failure: "Not sent. This mailbox is no longer shared with you.",
+                permanent: true,
+                sendAt: null
+            }
+        });
+        await recordGrantUse({
+            grantId: null,
+            subjectType: "mail.mailbox",
+            subjectId: account.id,
+            targetType: "mail.draft",
+            targetId: draft.id,
+            userId: draft.authorId,
+            action: "send",
+            outcome: "refused",
+            reason: "no longer shared"
+        });
+        publishMail({ accountId: account.id, kind: "sending", actorId: draft.authorId });
+        return false;
+    }
+
     /**
      * Whether the outgoing server has taken the message.
      *
@@ -266,11 +460,29 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
      * draft the sweep sends a second time, to the same people.
      */
     let gone = false;
+    let sentCopy: { readonly messageId: string; readonly copy: MailSentCopy } | null = null;
     try {
-        const message = await outgoingFromDraft(draft, account, { signature: true });
+        const written = await outgoingFromDraft(draft, account, { signature: true });
+        // On the holder's behalf unless they chose otherwise: From stays their
+        // address, Sender names who wrote it, and the envelope and the outgoing
+        // server are the mailbox's own either way.
+        const message =
+            delegate && !account.delegateSendAs ? { ...written, sender: delegate.sender } : written;
         const composed = await composeMime(message);
         const outcome = await sendMime(account, message, composed.mime);
         gone = true;
+        if (delegate && draft.authorId) {
+            await recordGrantUse({
+                grantId: delegate.grantId,
+                subjectType: "mail.mailbox",
+                subjectId: account.id,
+                targetType: "mail.message",
+                targetId: composed.messageId,
+                userId: draft.authorId,
+                action: account.delegateSendAs ? "send as" : "send on behalf",
+                outcome: "done"
+            });
+        }
         // Written before anything else that can fail, because from here on the
         // message exists in the world and this row is the only thing that knows
         // it - including for the report that may come back about it days later.
@@ -282,7 +494,11 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
             refused: outcome.refused,
             probe: draft.probe
         });
-        await recordSentCopy(deliveryId, account.id, await fileInSent(account, composed.mime));
+        sentCopy = {
+            messageId: composed.messageId,
+            copy: await fileInSent(account, composed.mime)
+        };
+        await recordSentCopy(deliveryId, account.id, sentCopy.copy);
         // The quietest way to lose mail: the server took the message for
         // somebody, so it is in Sent and the composer closed, and the people it
         // refused are in a list nobody read.
@@ -290,7 +506,8 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
             await announcePartial(
                 account.id,
                 draft.subject,
-                core.partialSendSentence(outcome.refused)
+                core.partialSendSentence(outcome.refused),
+                draft.authorId
             ).catch(() => undefined);
         }
         await rememberContacts(account.id, "sent", {
@@ -302,19 +519,24 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
         // Gone means gone: the row is the queue entry, not a record of what was
         // sent. What was sent is in the Sent folder, which is where somebody
         // looks for it - and so is its copy in Drafts, which goes with it.
+        // Its files first: the rows cascade with the draft, the bytes do not.
+        await releaseDraftUploads([draft.id]);
         await prisma.mailDraft.delete({ where: { id: draft.id } });
         await removeDraftFromServer(account, draft.id);
         if (draft.inReplyToHeader) await markAnswered(account.id, draft.inReplyToHeader);
         await refreshThreads(account.id);
         publishMail({ accountId: account.id, kind: "sending", actorId: account.userId });
+        pickUpSentCopy(account.id, sentCopy);
         return true;
     } catch (caught) {
         if (gone) {
             // Sent. Whatever failed after it is logged and the queue entry goes,
             // so the sweep never finds it again.
             console.warn("polaris: a message went, and tidying up after it failed:", caught);
+            await releaseDraftUploads([draft.id]).catch(() => undefined);
             await prisma.mailDraft.deleteMany({ where: { id: draft.id } }).catch(() => undefined);
             publishMail({ accountId: draft.accountId, kind: "sending", actorId: account.userId });
+            pickUpSentCopy(account.id, sentCopy);
             return true;
         }
         const auth = caught instanceof MailAuthError;
@@ -322,7 +544,9 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
         // way: the mailbox pauses and its owner is told once. The queue then
         // leaves this message alone until the credential works again.
         if (auth) {
-            await recordCredentialRefusal(account.id, caught.message).catch(() => undefined);
+            await recordCredentialRefusal(account.id, caught.message, {
+                grantRefused: caught.grantRefused
+            }).catch(() => undefined);
         }
 
         /**
@@ -356,7 +580,9 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
             data: { state: "failed", failure, permanent, ...(permanent ? { sendAt: null } : {}) }
         });
         if (permanent) {
-            await announceUnsent(account.id, draft.subject, failure).catch(() => undefined);
+            await announceUnsent(account.id, draft.subject, failure, draft.authorId).catch(
+                () => undefined
+            );
         }
         publishMail({ accountId: draft.accountId, kind: "sending", actorId: account.userId });
         return false;
@@ -372,8 +598,12 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
  * the same lock `deliverQueued` uses, for the same reason: this is the button
  * whose bug is sending somebody's message twice.
  */
-export async function retrySend(userId: string, draftId: string): Promise<boolean> {
-    const id = await ownedDraftId(userId, draftId);
+export async function retrySend(
+    userId: string,
+    draftId: string,
+    authorId: string | null = null
+): Promise<boolean> {
+    const id = await ownedDraftId(userId, draftId, authorId);
     const now = new Date();
     const moved = await prisma.mailDraft.updateMany({
         where: { id, state: "failed" },
@@ -391,6 +621,7 @@ export async function retrySend(userId: string, draftId: string): Promise<boolea
 export const DRAFT_COLUMNS = {
     id: true,
     accountId: true,
+    authorId: true,
     attempts: true,
     probe: true,
     subject: true,
@@ -402,6 +633,7 @@ export const DRAFT_COLUMNS = {
     inReplyToHeader: true,
     references: true,
     requestReceipt: true,
+    reaction: true,
     identity: { select: { address: true, displayName: true, signature: true } },
     attachments: { select: { id: true } }
 } as const;
@@ -449,18 +681,72 @@ export async function outgoingFromDraft(
         bcc: addressesFrom(draft.bccJson),
         replyTo: draft.replyTo,
         subject: draft.subject,
-        body: how.signature
-            ? withSignature(draft.body, signature, {
-                  above: account.signatureAboveQuote,
-                  auto: account.signatureAuto,
-                  answering: Boolean(draft.inReplyToHeader)
-              })
-            : draft.body,
+        // A reaction is one emoji and nothing else: a signature under it would
+        // be the whole of what a client that cannot draw reactions shows.
+        body:
+            how.signature && !draft.reaction
+                ? withSignature(draft.body, signature, {
+                      above: account.signatureAboveQuote,
+                      auto: account.signatureAuto,
+                      answering: Boolean(draft.inReplyToHeader)
+                  })
+                : draft.body,
         attachments,
         inReplyTo: draft.inReplyToHeader,
         references: stringsFrom(draft.references),
-        requestReceipt: draft.requestReceipt
+        requestReceipt: draft.requestReceipt,
+        reaction: draft.reaction
     };
+}
+
+/**
+ * The pause before each read of the Sent folder after a send.
+ *
+ * The first read is at once, which is all a copy Polaris filed itself needs. A
+ * provider that files its own copy (Gmail) usually has it there within a second
+ * or two, but not always by the time the first read arrives, so the folder is
+ * read a few more times until the message is in it - and then left to the
+ * ordinary passes, which find it anyway, just later.
+ */
+export const SENT_COPY_READS_MS: readonly number[] = [0, 2_000, 6_000, 15_000];
+
+/**
+ * Bring the message just sent into its conversation now, in the background.
+ *
+ * The listener that makes new mail instant only watches the inbox, so a sent
+ * message used to wait for the next whole pass to be read out of Sent: a
+ * reply showed up in the recipient's mailbox - and in a copied mailbox here -
+ * before it showed up in the conversation it was written in. This reads Sent
+ * alone through `syncFolderNow`, the same code a pass runs, so the row is the
+ * one a pass would store (keyed on folder and uid, never written twice), the
+ * thread is joined the same way, and the open tabs are told the same way.
+ *
+ * Never awaited by the send and never throws: the message has already gone,
+ * and nothing here may hold up or undo that.
+ */
+function pickUpSentCopy(
+    accountId: string,
+    sent: { readonly messageId: string; readonly copy: MailSentCopy } | null
+): void {
+    // Without a copy there is nothing in Sent to find: none was filed, or the
+    // mailbox has no Sent folder.
+    if (!sent || (sent.copy !== "filed" && sent.copy !== "automatic")) return;
+    void (async () => {
+        const folder = await findFolderForRole(accountId, "sent");
+        if (!folder) return;
+        for (const wait of SENT_COPY_READS_MS) {
+            if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+            await syncFolderNow(accountId, folder.id);
+            if (!sent.messageId) return;
+            const held = await prisma.mailMessage.findFirst({
+                where: { accountId, folderId: folder.id, messageId: sent.messageId },
+                select: { id: true }
+            });
+            if (held) return;
+        }
+    })().catch((caught) => {
+        console.warn("polaris: a sent message could not be read back from Sent:", caught);
+    });
 }
 
 /**
@@ -520,7 +806,9 @@ async function fileInSent(
  */
 export async function fileDraftOnServer(userId: string, draftId: string): Promise<void> {
     const draft = await prisma.mailDraft.findFirst({
-        where: { id: draftId, account: { userId }, state: "draft" },
+        // The holder's own drafts only: a delegate's half-written message is
+        // theirs, and is not put in the holder's Drafts folder for them to find.
+        where: { id: draftId, account: { userId }, authorId: null, state: "draft" },
         select: DRAFT_COLUMNS
     });
     if (!draft) return;
@@ -635,7 +923,7 @@ function withSignature(
     if (how.auto === "new" && how.answering) return body;
     if (SIGNATURE_LINE.test(body)) return body;
     const above = how.above;
-    // The two-hyphen line is the convention every client recognises as the start
+    // The two-hyphen line is the convention every client recognizes as the start
     // of a signature, which is what lets them collapse it.
     const block = `-- \n${trimmed}`;
     const lines = body.split("\n");
@@ -726,7 +1014,9 @@ export async function listDrafts(userId: string): Promise<MailDraftView[]> {
         // The sending check's own message is Polaris writing to itself. It is
         // reported on its own screen and has no business appearing in somebody's
         // drafts as a message they half wrote.
-        where: { account: { userId }, probe: false },
+        // A delegate writing from one of these mailboxes keeps their drafts to
+        // themselves: they are listed on the shared mailbox, never here.
+        where: { account: { userId }, authorId: null, probe: false },
         orderBy: { updatedAt: "desc" },
         take: 200
     });
@@ -751,12 +1041,17 @@ export async function listDrafts(userId: string): Promise<MailDraftView[]> {
 
 /** Throw one away. Nothing was ever sent, so there is nothing to take back -
  *  except its copy in the server's Drafts folder, which goes with it. */
-export async function discardDraft(userId: string, draftId: string): Promise<void> {
+export async function discardDraft(
+    userId: string,
+    draftId: string,
+    authorId: string | null = null
+): Promise<void> {
     const draft = await prisma.mailDraft.findFirst({
-        where: { id: draftId, account: { userId } },
+        where: { id: draftId, account: { userId }, authorId },
         select: { id: true, account: { select: ACCOUNT_COLUMNS } }
     });
     if (!draft) return;
+    await releaseDraftUploads([draft.id]);
     await prisma.mailDraft.delete({ where: { id: draft.id } });
     await removeDraftFromServer(draft.account, draft.id);
 }

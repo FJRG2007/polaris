@@ -37,16 +37,20 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
 import * as blocking from "@/lib/mailbox/blocking";
+import { blockInputSchema } from "@/lib/mailbox/block-value";
 import * as accounts from "@/lib/mailbox/accounts";
 import * as mailImport from "@/lib/mailbox/import";
 import * as mailExport from "@/lib/mailbox/export";
 import * as messages from "@/lib/mailbox/messages";
+import * as mailNotices from "@/lib/mailbox/mail-notices";
 import * as contacts from "@/lib/mailbox/contacts";
-import { mailShelfFor } from "@/lib/mailbox/shelf";
+import { mailShelfOfTab } from "@/lib/mailbox/shelf";
 import * as templates from "@/lib/mailbox/templates";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import * as attachFrom from "@/lib/mailbox/attach-from";
+import * as uploads from "@/lib/mailbox/uploads";
 import { MailAuthError } from "@/lib/mailbox/credentials";
+import { MailAccountSignedOut, MailActionRefused } from "@/lib/mailbox/action-refusal";
 import { discoverMailbox } from "@/lib/mailbox/autoconfig";
 import { emptyEveryFolderOfRole } from "@/lib/mailbox/trash";
 import * as subscriptions from "@/lib/mailbox/subscriptions";
@@ -74,6 +78,16 @@ async function failure(
 }> {
     const t = await getTranslations("mail");
     const said = (error: Error) => mailRefusalText(t, error.message);
+    // Every refusal leaves a line in the server log, the expected ones included:
+    // a mailbox that would not delete anything and said so only on somebody's
+    // screen left nothing for whoever looks into it afterwards. The class and
+    // the English sentence only - never a subject, an address or a body.
+    if (caught instanceof Error && !(caught instanceof MailAccessError)) {
+        console.warn("polaris: a mail action was refused:", caught.name, caught.message);
+    }
+    if (caught instanceof MailActionRefused || caught instanceof MailAccountSignedOut) {
+        return { error: said(caught) };
+    }
     // The one refusal a screen answers with a question rather than a sentence:
     // this mailbox has no folder for what was asked, and its owner can say which
     // of theirs it is. Carried out structured so the dialog knows what to ask.
@@ -90,6 +104,7 @@ async function failure(
     if (caught instanceof labels.MailLabelNameTaken) return { error: said(caught) };
     if (caught instanceof folders.MailFolderError) return { error: said(caught) };
     if (caught instanceof rules.MailRuleError) return { error: said(caught) };
+    if (caught instanceof blocking.MailBlockError) return { error: said(caught) };
     if (caught instanceof templates.MailTemplateNameTaken)
         return { error: said(caught), field: "name" };
     if (caught instanceof subscriptions.MailSubscriptionMissing) return { error: said(caught) };
@@ -114,7 +129,7 @@ async function inputError(message: string | undefined, fallback: MailErrorKey): 
  * counts, which the layout resolves.
  *
  * **For a change to the shape of a mailbox, never for a message moving.** Filing,
- * reading, labelling, snoozing and sending change rows and counts, and nothing
+ * reading, labeling, snoozing and sending change rows and counts, and nothing
  * here draws either of those: the list routes render no conversations at all (see
  * `list-page`), and the rail's three things come from `/api/mail/rail`, which the
  * screen pulls for itself the moment an action answers. So a message action that
@@ -229,7 +244,7 @@ export async function exportSizeAction(input: unknown) {
     }
 }
 
-/** Give a folder a colour, or take one off. Polaris' own: a mail server has no
+/** Give a folder a color, or take one off. Polaris' own: a mail server has no
  *  notion of it, so nothing is told about this but us. */
 export async function setFolderColorAction(folderId: string, color: string) {
     const userId = await actorId();
@@ -406,11 +421,11 @@ export async function syncAccountAction(accountId: string) {
 }
 
 /** Every mailbox at once, for the refresh on the unified view. */
-export async function syncAllAction() {
+export async function syncAllAction(shelf?: string) {
     const userId = await actorId();
     // The shelf being looked at, because this is the refresh button on a rail:
     // it syncs what is in front of somebody, not every mailbox they have.
-    const ids = await ownedAccountIds(userId, await mailShelfFor(userId));
+    const ids = await ownedAccountIds(userId, await mailShelfOfTab(userId, shelf));
     for (const id of ids) await syncAccount(id).catch(() => undefined);
     refresh();
     return {};
@@ -420,17 +435,32 @@ export async function syncAllAction() {
 /* Messages                                                                    */
 /* -------------------------------------------------------------------------- */
 
+/** Actions after which a conversation is dealt with, and a notice about it on
+ *  the bell is not something to go on counting. */
+const DEALT_WITH: ReadonlySet<z.infer<typeof core.mailMessageAction>> = new Set([
+    "read",
+    "archive",
+    "trash",
+    "delete",
+    "junk"
+]);
+
 export async function actOnAction(input: unknown) {
     const userId = await actorId();
     const parsed = core.mailActionSchema.safeParse(input);
     if (!parsed.success) return { error: await errorText("errors.nothingSelected") };
     try {
+        const threads = DEALT_WITH.has(parsed.data.action)
+            ? await mailNotices.threadsOfMessages(userId, parsed.data.messageIds)
+            : [];
         const done = await messages.actOnMessages(
             userId,
             parsed.data.messageIds,
             parsed.data.action,
-            { scope: parsed.data.scope }
+            { scope: parsed.data.scope, strict: true }
         );
+        // Read, filed or thrown away: the bell's notices about it go too.
+        await mailNotices.readNoticesAboutThreads(userId, threads);
         return { done };
     } catch (caught) {
         return failure(caught, "errors.serverRefused");
@@ -459,11 +489,14 @@ export async function moveAction(input: unknown) {
     const parsed = core.mailMoveSchema.safeParse(input);
     if (!parsed.success) return { error: await errorText("errors.nothingSelected") };
     try {
+        const threads = await mailNotices.threadsOfMessages(userId, parsed.data.messageIds);
         const done = await messages.moveMessages(
             userId,
             parsed.data.messageIds,
-            parsed.data.folderId
+            parsed.data.folderId,
+            { scope: parsed.data.scope, strict: true }
         );
+        await mailNotices.readNoticesAboutThreads(userId, threads);
         return { done };
     } catch (caught) {
         return failure(caught, "errors.serverRefused");
@@ -525,7 +558,7 @@ export async function trustSenderAction(accountId: string, input: unknown) {
  * Say which of this mailbox's folders is its Trash, Archive or Junk.
  *
  * Asked once, when an action finds the mailbox has none under a name Polaris
- * recognises. The answer sticks through every later sync.
+ * recognizes. The answer sticks through every later sync.
  */
 export async function setFolderRoleAction(folderId: string, role: string) {
     const userId = await actorId();
@@ -579,12 +612,25 @@ export async function fileDraftOnServerAction(draftId: string) {
     return {};
 }
 
+/** What a suggestion lookup may be asked: a fragment of a name or an address
+ *  somebody is typing, never a paragraph. */
+const contactLookupSchema = z.object({
+    query: z.string().trim().min(1).max(320),
+    shelf: z.string().trim().max(64).optional()
+});
+
 /** Who to offer as somebody types a recipient. */
-export async function suggestContactsAction(query: string) {
+export async function suggestContactsAction(query: unknown, shelf?: unknown) {
+    const parsed = contactLookupSchema.safeParse({ query, shelf });
+    if (!parsed.success) return { suggestions: [] };
+    return suggestContacts(parsed.data.query, parsed.data.shelf);
+}
+
+async function suggestContacts(query: string, shelf: string | undefined) {
     const userId = await actorId();
     // The people this shelf writes to. A company address suggesting a personal
     // contact is the wrong recipient offered on the wrong letterhead.
-    const accountIds = await ownedAccountIds(userId, await mailShelfFor(userId));
+    const accountIds = await ownedAccountIds(userId, await mailShelfOfTab(userId, shelf));
     return { suggestions: await contacts.suggestContacts(accountIds, query) };
 }
 
@@ -864,6 +910,44 @@ export async function duplicateRuleAction(accountId: string, ruleId: string, nam
     }
 }
 
+/** The conditions of a filter being written, as the preview takes them. */
+const previewConditions = z
+    .object({
+        match: z.enum(["all", "any"]),
+        groups: z.array(core.mailFilterGroupSchema).min(1).max(core.MAIL_FILTER_LIMITS.groups)
+    })
+    .refine(
+        (held) =>
+            held.groups.reduce((sum, group) => sum + group.items.length, 0) <=
+            core.MAIL_FILTER_LIMITS.conditions
+    );
+
+/** Which mail already in the inbox a filter being written would catch. Read
+ *  only: nothing is moved. */
+export async function previewFilterAction(
+    accountId: string,
+    conditions: unknown,
+    after: string | null = null
+) {
+    const userId = await actorId();
+    if (!isUuid(accountId) || (after !== null && !isUuid(after)))
+        return { error: await errorText("errors.checkRule") };
+    // The conditions alone: what a filter catches does not wait on its steps
+    // being finished.
+    const parsed = previewConditions.safeParse(conditions);
+    if (!parsed.success) return { error: await errorText("errors.checkRule") };
+    const definition: core.MailFilterDefinition = {
+        triggers: [{ id: "arrival", kind: "arrival" }],
+        conditions: parsed.data,
+        actions: []
+    };
+    try {
+        return { preview: await rules.previewFilter(userId, accountId, definition, after) };
+    } catch (caught) {
+        return failure(caught, "errors.checkRule");
+    }
+}
+
 /** Run a saved filter over the mail already in the inbox. */
 export async function runRuleOverInboxAction(accountId: string, ruleId: string) {
     const userId = await actorId();
@@ -953,6 +1037,19 @@ export async function attachFromMessageAction(input: unknown) {
     }
 }
 
+/** The files already on a draft, for a composer reopening it - without them the
+ *  reopened draft showed none, and its first autosave took them off. */
+export async function draftAttachmentsAction(input: unknown) {
+    const userId = await actorId();
+    const parsed = z.object({ draftId: z.string().uuid() }).safeParse(input);
+    if (!parsed.success) return { error: await errorText("errors.filesCarry") };
+    try {
+        return { uploads: await uploads.listDraftUploads(userId, parsed.data.draftId) };
+    } catch (caught) {
+        return failure(caught, "errors.filesCarry");
+    }
+}
+
 /**
  * Refuse a sender.
  *
@@ -963,32 +1060,98 @@ export async function attachFromMessageAction(input: unknown) {
  */
 export async function blockSenderAction(accountId: string, input: unknown) {
     const userId = await actorId();
-    const parsed = core.mailBlockSenderSchema.safeParse(input);
-    if (!parsed.success) return { error: await errorText("errors.notEmail") };
+    // `address` is what every screen sent before a domain could be blocked.
+    const raw =
+        typeof input === "object" && input !== null && !("value" in input) && "address" in input
+            ? { ...input, value: (input as { address: unknown }).address }
+            : input;
+    const parsed = blockInputSchema.safeParse(raw);
+    if (!parsed.success || !isUuid(accountId)) return { error: await errorText("errors.notBlockable") };
     try {
-        await ownedAccount(userId, accountId);
-        await blocking.blockSender(userId, accountId, parsed.data.address, parsed.data.as);
+        const blocked = await blocking.blockSender(userId, accountId, parsed.data);
         refresh();
-        return {};
+        return { blocked };
     } catch (caught) {
         return failure(caught, "errors.senderBlock");
     }
 }
 
-/** Take a block off. What was already thrown away stays in the trash, where it
- *  can be fetched back by hand. */
-export async function unblockSenderAction(accountId: string, ruleId: string) {
+const blockedListInput = z.object({
+    query: z.string().max(400).optional().default(""),
+    after: z.string().uuid().nullable().optional().default(null)
+});
+
+/** One page of a mailbox's blocked senders, searched by address, domain or
+ *  name. */
+export async function listBlockedAction(accountId: string, input: unknown) {
     const userId = await actorId();
+    const parsed = blockedListInput.safeParse(input);
+    if (!parsed.success || !isUuid(accountId)) return { error: await errorText("errors.blockedList") };
     try {
-        await ownedAccount(userId, accountId);
-        await blocking.unblockSender(userId, accountId, ruleId);
+        return {
+            page: await blocking.listBlockedSenders(userId, accountId, {
+                query: parsed.data.query,
+                after: parsed.data.after
+            })
+        };
+    } catch (caught) {
+        return failure(caught, "errors.blockedList");
+    }
+}
+
+const unblockInput = z.array(z.string().uuid()).min(1).max(blocking.UNBLOCK_BATCH);
+
+/** Take one or many blocks off. What was already thrown away stays in the
+ *  trash, where it can be fetched back by hand. */
+export async function unblockSendersAction(accountId: string, ids: unknown) {
+    const userId = await actorId();
+    const parsed = unblockInput.safeParse(ids);
+    if (!parsed.success || !isUuid(accountId)) return { error: await errorText("errors.blockRemove") };
+    try {
+        const removed = await blocking.unblockSenders(userId, accountId, parsed.data);
         refresh();
-        return {};
+        return { removed };
     } catch (caught) {
         return failure(caught, "errors.blockRemove");
     }
 }
 
+/** Take one block off - what older screens call. */
+export async function unblockSenderAction(accountId: string, id: string) {
+    const userId = await actorId();
+    if (!isUuid(accountId) || !isUuid(id)) return { error: await errorText("errors.blockRemove") };
+    try {
+        const removed = await blocking.unblockSenders(userId, accountId, [id]);
+        refresh();
+        return { removed };
+    } catch (caught) {
+        return failure(caught, "errors.blockRemove");
+    }
+}
+
+const importInput = z.array(z.unknown()).max(blocking.IMPORT_BATCH);
+
+/**
+ * Add a batch of rows from an imported list. Each row is checked on its own and
+ * the ones that are not an address or a domain are counted, not refused as a
+ * batch, so one typo in a file of thousands does not stop the rest.
+ */
+export async function importBlockedAction(accountId: string, rows: unknown) {
+    const userId = await actorId();
+    const parsed = importInput.safeParse(rows);
+    if (!parsed.success || !isUuid(accountId)) return { error: await errorText("errors.blockedImport") };
+    const valid = parsed.data.flatMap((row) => {
+        const one = blockInputSchema.safeParse(row);
+        return one.success ? [one.data] : [];
+    });
+    try {
+        const added = await blocking.importBlockedSenders(userId, accountId, valid);
+        refresh();
+        return { added, invalid: parsed.data.length - valid.length };
+    } catch (caught) {
+        return failure(caught, "errors.blockedImport");
+    }
+}
 /* -------------------------------------------------------------------------- */
 /* Subscriptions                                                               */
 /* -------------------------------------------------------------------------- */
@@ -1055,17 +1218,26 @@ export async function retrySendAction(draftId: string) {
     }
 }
 
+/** The drafts screen's list again, for when a message on it has gone. One
+ *  query, rather than the router re-rendering the whole signed-in frame. */
+export async function listDraftsAction() {
+    return await compose.listDrafts(await actorId());
+}
+
 /** Put messages in a folder, for the drag onto the rail and the Move to menu. */
 export async function moveToFolderAction(input: unknown) {
     const userId = await actorId();
     const parsed = core.mailMoveSchema.safeParse(input);
     if (!parsed.success) return { error: await errorText("errors.nothingMoved") };
     try {
+        const threads = await mailNotices.threadsOfMessages(userId, parsed.data.messageIds);
         const done = await messages.moveMessages(
             userId,
             parsed.data.messageIds,
-            parsed.data.folderId
+            parsed.data.folderId,
+            { scope: parsed.data.scope, strict: true }
         );
+        await mailNotices.readNoticesAboutThreads(userId, threads);
         return { done };
     } catch (caught) {
         return failure(caught, "errors.moveFailed");

@@ -1,0 +1,39 @@
+/**
+ * Polar in a sealed conversation (docs/chat-e2ee-mls.md, "Server-run
+ * members"): it neither opens nor answers anything there (BUG-0079).
+ *
+ * It used to, where a person had added it as a member: its own MLS device
+ * opened the question and the conversation before it, and the model provider
+ * read them. That is the sealed text leaving its members' devices, which is
+ * what sealing promises never happens, so every way in now refuses before any
+ * device is opened: a question is never handed to it, and "Approve" and "Try
+ * again" under an earlier sealed answer are refused (`apps-off.ts` holds the
+ * rule). Only "Cancel" under a change it offered before still works, because
+ * it reads nothing: Polar's device seals the canceled sentence over its own
+ * offer.
+ *
+ * Server-only.
+ */
+
+import { sealedChatServed } from "./flag";
+import * as polar from "@/lib/chat/polar-mention";
+import { withServiceDevice } from "./service-device";
+import { polarAdded } from "@/lib/chat/service-members";
+import { encodeSealedContent } from "./sealed-chat";
+import { updateAgentMessage } from "@/lib/chat/agent-message";
+
+/**
+ * "Cancel" under a change Polar offered in its sealed answer `answerId`: the
+ * answer becomes `text`, sealed by Polar's device, and its buttons come off.
+ * Where Polar can no longer seal there, only the buttons come off: nothing
+ * runs either way.
+ */
+export async function cancelSealedPolar(channelId: string, answerId: string, text: string): Promise<void> {
+    if ((await sealedChatServed()) && (await polarAdded(channelId))) {
+        await withServiceDevice("polar", channelId, async (device) => {
+            await device.ensureGroup(channelId);
+            await device.editSealed(channelId, answerId, encodeSealedContent({ body: text }));
+        }).catch((error: unknown) => console.error("chat: Polar could not seal a canceled change:", error));
+    }
+    await updateAgentMessage({ messageId: answerId, channelId, agent: polar.POLAR_AGENT, components: [], edited: false });
+}

@@ -17,7 +17,6 @@
  */
 
 import Link from "next/link";
-import { listWorkAction } from "./actions";
 import { RelativeTime } from "@/components/relative-time";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn, EmptyState, SegmentedControl, Skeleton } from "@polaris/ui";
@@ -33,6 +32,7 @@ import {
     Search
 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import * as polls from "./code-polls";
 
 /** How long typing pauses before the list is asked again. GitHub's search takes
  *  thirty requests a minute and a qualifier is thirty keystrokes, so a request
@@ -64,7 +64,7 @@ export function CodeView() {
         setError("");
         const timer = setTimeout(
             async () => {
-                const result = await listWorkAction({ kind, scope: effectiveScope, state, query });
+                const result = await polls.codeWork({ kind, scope: effectiveScope, state, query });
                 if (mine !== asked.current) return;
                 if (result.error) {
                     setError(result.error);
@@ -106,14 +106,14 @@ export function CodeView() {
                         { value: "all", label: t("list.all") }
                     ]}
                 />
-                <div className="relative ml-auto min-w-[12rem] flex-1 sm:max-w-xs">
-                    <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <div className="relative ms-auto min-w-[12rem] flex-1 sm:max-w-xs">
+                    <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder={t("list.narrowPlaceholder")}
                         aria-label={t("list.narrow")}
-                        className="h-8 w-full rounded-md border border-border bg-field pl-7 pr-2 text-xs hover:border-border-strong focus:border-border-strong"
+                        className="h-8 w-full rounded-md border border-border bg-field ps-7 pe-2 text-xs hover:border-border-strong focus:border-border-strong"
                     />
                 </div>
             </div>
@@ -227,24 +227,38 @@ function WorkRow({ item }: { item: CodeItem }) {
     );
 }
 
-/** The state, before the title is read. Four shapes and four colours, which is
+/** The state, before the title is read. Four shapes and four colors, which is
  *  what GitHub itself settled on and what everybody who reads these already
  *  knows. */
 export function StateIcon({ state, kind }: { state: CodeItem["state"]; kind: CodeKind }) {
     const t = useTranslations("code");
     if (kind === "issue") {
         return state === "closed" ? (
-            <CircleSlash className="mt-0.5 size-4 shrink-0 text-[#8957e5]" aria-label={t("states.closed")} />
+            <CircleSlash
+                className="mt-0.5 size-4 shrink-0 text-[#8957e5]"
+                aria-label={t("states.closed")}
+            />
         ) : (
-            <CircleDot className="mt-0.5 size-4 shrink-0 text-[#3fb950]" aria-label={t("states.open")} />
+            <CircleDot
+                className="mt-0.5 size-4 shrink-0 text-[#3fb950]"
+                aria-label={t("states.open")}
+            />
         );
     }
     if (state === "merged") {
-        return <GitMerge className="mt-0.5 size-4 shrink-0 text-[#a371f7]" aria-label={t("states.merged")} />;
+        return (
+            <GitMerge
+                className="mt-0.5 size-4 shrink-0 text-[#a371f7]"
+                aria-label={t("states.merged")}
+            />
+        );
     }
     if (state === "closed") {
         return (
-            <GitPullRequest className="mt-0.5 size-4 shrink-0 text-[#f85149]" aria-label={t("states.closed")} />
+            <GitPullRequest
+                className="mt-0.5 size-4 shrink-0 text-[#f85149]"
+                aria-label={t("states.closed")}
+            />
         );
     }
     if (state === "draft") {
@@ -255,5 +269,10 @@ export function StateIcon({ state, kind }: { state: CodeItem["state"]; kind: Cod
             />
         );
     }
-    return <GitPullRequest className="mt-0.5 size-4 shrink-0 text-[#3fb950]" aria-label={t("states.open")} />;
+    return (
+        <GitPullRequest
+            className="mt-0.5 size-4 shrink-0 text-[#3fb950]"
+            aria-label={t("states.open")}
+        />
+    );
 }

@@ -19,6 +19,7 @@ import { spaceShelf } from "./shelf";
 import { translate } from "@/lib/i18n/translate";
 import { getUserLocale } from "@/lib/i18n/locale-service";
 import { TaskRefusal } from "./refusal";
+import { answerTaskPolarLater } from "./polar-comment";
 
 // ---------------------------------------------------------------------------
 // Comments
@@ -38,7 +39,7 @@ async function audience(taskId: string, exceptUserId: string | null): Promise<st
 
 /**
  * Post a comment. Commenting also starts watching the task, which is the
- * behaviour people expect: having said something, you want to hear the reply.
+ * behavior people expect: having said something, you want to hear the reply.
  */
 export async function addComment(actorId: string, input: core.CommentInput): Promise<string> {
     const commentId = await comments.post(actorId, {
@@ -69,7 +70,9 @@ export async function addComment(actorId: string, input: core.CommentInput): Pro
             title: task?.name ?? translate(await getUserLocale(userId), "tasks.notify.aTask"),
             body: input.body.slice(0, 200),
             href: `/tasks/t/${input.taskId}`,
-            shelf
+            shelf,
+            // What a person wrote: two identical ones are two messages.
+            dedupKey: null
         });
     }
     // Being named in a comment reaches somebody who follows none of this. The
@@ -83,6 +86,17 @@ export async function addComment(actorId: string, input: core.CommentInput): Pro
         except: [...recipients]
     });
     await runAutomations({ trigger: "task.commentAdded", taskId: input.taskId, actorId });
+    // Named in it, Polar answers in the same thread, later: the comment is posted now.
+    if (task) {
+        answerTaskPolarLater({
+            taskId: input.taskId,
+            spaceId: task.spaceId,
+            commentId,
+            authorId: actorId,
+            parentId: input.parentId,
+            body: input.body
+        });
+    }
     return commentId;
 }
 
@@ -137,17 +151,39 @@ export async function createChecklist(taskId: string, name: string): Promise<str
     return checklist.id;
 }
 
-export async function renameChecklist(checklistId: string, name: string): Promise<void> {
-    await prisma.taskChecklist.update({ where: { id: checklistId }, data: { name } });
+/** Rename a checklist on the task the caller was authorized for. */
+export async function renameChecklist(
+    taskId: string,
+    checklistId: string,
+    name: string
+): Promise<void> {
+    const { count } = await prisma.taskChecklist.updateMany({
+        where: { id: checklistId, taskId },
+        data: { name }
+    });
+    if (count === 0) throw new TaskRefusal("refusals.checklistGone");
+}
+
+/** Reword a step, on a checklist of the task the caller was authorized for. */
+export async function renameChecklistItem(
+    taskId: string,
+    itemId: string,
+    name: string
+): Promise<void> {
+    const { count } = await prisma.taskChecklistItem.updateMany({
+        where: { id: itemId, checklist: { taskId } },
+        data: { name }
+    });
+    if (count === 0) throw new TaskRefusal("refusals.stepGone");
 }
 
 /**
  * The order key for a row dropped between two others.
  *
- * The drop is reported as the two neighbours rather than an index, the same way
+ * The drop is reported as the two neighbors rather than an index, the same way
  * a task drag is, so two people rearranging the same checklist at once cannot
- * renumber each other. When the gap between the neighbours has run out of room
- * the whole container is re-spaced first and the neighbours are read again.
+ * renumber each other. When the gap between the neighbors has run out of room
+ * the whole container is re-spaced first and the neighbors are read again.
  */
 async function orderForDrop(
     read: (id: string) => Promise<number | null>,
@@ -156,7 +192,7 @@ async function orderForDrop(
 ): Promise<number | null> {
     const before = move.beforeId ? await read(move.beforeId) : null;
     const after = move.afterId ? await read(move.afterId) : null;
-    // A neighbour that has since been deleted means the drop was aimed at a row
+    // A neighbor that has since been deleted means the drop was aimed at a row
     // that is no longer there; refusing beats guessing a position.
     if ((move.beforeId && before === null) || (move.afterId && after === null)) return null;
 
@@ -175,9 +211,15 @@ export async function moveChecklist(
     move: { beforeId: string | null; afterId: string | null }
 ): Promise<void> {
     const order = await orderForDrop(
+        // A neighbor is read on this task only: an id from another task is not a
+        // place in this list, and reading it would leak where that one sits.
         async (id) =>
-            (await prisma.taskChecklist.findUnique({ where: { id }, select: { order: true } }))
-                ?.order ?? null,
+            (
+                await prisma.taskChecklist.findFirst({
+                    where: { id, taskId },
+                    select: { order: true }
+                })
+            )?.order ?? null,
         async () => {
             const siblings = await prisma.taskChecklist.findMany({
                 where: { taskId },
@@ -232,8 +274,12 @@ export async function moveChecklistItem(
 
     const order = await orderForDrop(
         async (id) =>
-            (await prisma.taskChecklistItem.findUnique({ where: { id }, select: { order: true } }))
-                ?.order ?? null,
+            (
+                await prisma.taskChecklistItem.findFirst({
+                    where: { id, checklistId: move.checklistId },
+                    select: { order: true }
+                })
+            )?.order ?? null,
         async () => {
             const siblings = await prisma.taskChecklistItem.findMany({
                 where: { checklistId: move.checklistId },
@@ -377,9 +423,87 @@ export async function addDependency(spaceId: string, input: core.DependencyInput
         }
     }
 
+    // A new link goes at the end of both lists it is drawn in.
+    const [lastBlocking, lastWaiting] = await Promise.all([
+        prisma.taskDependency.findFirst({
+            where: { blockerId },
+            orderBy: { blockingOrder: "desc" },
+            select: { blockingOrder: true }
+        }),
+        prisma.taskDependency.findFirst({
+            where: { blockedId },
+            orderBy: { waitingOrder: "desc" },
+            select: { waitingOrder: true }
+        })
+    ]);
     await prisma.taskDependency
-        .create({ data: { blockerId, blockedId, type: input.type } })
+        .create({
+            data: {
+                blockerId,
+                blockedId,
+                type: input.type,
+                blockingOrder: (lastBlocking?.blockingOrder ?? 0) + core.ORDER_STEP,
+                waitingOrder: (lastWaiting?.waitingOrder ?? 0) + core.ORDER_STEP
+            }
+        })
         .catch(() => undefined);
+}
+
+/**
+ * Reorder one of a task's two dependency lists after a drag.
+ *
+ * An edge is in the blocker's "blocking" list and the blocked task's "waiting
+ * on" list, each with its own key, so arranging one task's list never moves
+ * anything on the other task. The edge and both neighbors have to be in that
+ * same list of the task the caller was authorized for.
+ */
+export async function moveDependency(
+    taskId: string,
+    dependencyId: string,
+    move: {
+        direction: core.DependencyDirection;
+        beforeId: string | null;
+        afterId: string | null;
+    }
+): Promise<void> {
+    const side =
+        move.direction === "blocking"
+            ? ({ owner: "blockerId", key: "blockingOrder" } as const)
+            : ({ owner: "blockedId", key: "waitingOrder" } as const);
+    const inList = { [side.owner]: taskId };
+
+    const order = await orderForDrop(
+        async (id) => {
+            const row = await prisma.taskDependency.findFirst({
+                where: { id, ...inList },
+                select: { blockingOrder: true, waitingOrder: true }
+            });
+            return row ? row[side.key] : null;
+        },
+        async () => {
+            const siblings = await prisma.taskDependency.findMany({
+                where: inList,
+                orderBy: [{ [side.key]: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+                select: { id: true }
+            });
+            const orders = core.rebalanceOrders(siblings.length);
+            await prisma.$transaction(
+                siblings.map((row, index) =>
+                    prisma.taskDependency.update({
+                        where: { id: row.id },
+                        data: { [side.key]: orders[index] }
+                    })
+                )
+            );
+        },
+        move
+    );
+    if (order === null) throw new TaskRefusal("refusals.spotMovedShort");
+    const { count } = await prisma.taskDependency.updateMany({
+        where: { id: dependencyId, ...inList },
+        data: { [side.key]: order }
+    });
+    if (count === 0) throw new TaskRefusal("refusals.linkGone");
 }
 
 export async function removeDependency(taskId: string, dependencyId: string): Promise<void> {
@@ -447,6 +571,23 @@ export async function addReminder(
     });
 }
 
+/** The most pending reminders one task lists for one person. */
+const TASK_REMINDERS_LISTED = 20;
+
+/** This person's reminders on one task that have not gone off, soonest first. */
+export async function pendingReminders(
+    userId: string,
+    taskId: string
+): Promise<{ id: string; remindAt: string }[]> {
+    const rows = await prisma.taskReminder.findMany({
+        where: { userId, taskId, sentAt: null },
+        orderBy: { remindAt: "asc" },
+        take: TASK_REMINDERS_LISTED,
+        select: { id: true, remindAt: true }
+    });
+    return rows.map((row) => ({ id: row.id, remindAt: row.remindAt.toISOString() }));
+}
+
 export async function deleteReminder(userId: string, reminderId: string): Promise<void> {
     await prisma.taskReminder.deleteMany({ where: { id: reminderId, userId } });
 }
@@ -494,7 +635,9 @@ export async function dispatchDueReminders(now = new Date()): Promise<number> {
                     userId: reminder.userId,
                     event: "tasks.due",
                     title: reminder.task.name,
-                    body: reminder.note || translate(await getUserLocale(reminder.userId), "tasks.notify.reminder"),
+                    body:
+                        reminder.note ||
+                        translate(await getUserLocale(reminder.userId), "tasks.notify.reminder"),
                     href: `/tasks/t/${reminder.taskId}`,
                     shelf: { orgId: reminder.task.space.orgId }
                 });

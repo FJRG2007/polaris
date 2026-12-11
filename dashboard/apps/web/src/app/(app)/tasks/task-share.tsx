@@ -18,6 +18,16 @@
 import * as actions from "./actions";
 import * as core from "@polaris/core";
 import { useEffect, useState } from "react";
+import {
+    LinkAdvancedFields,
+    EMPTY_LINK_ADVANCED,
+    linkLimits,
+    linkExpiryDay,
+    linkGuardFields,
+    NO_LINK_GUARDS,
+    linkHoursIncomplete,
+    type LinkAdvancedValue
+} from "@/components/link-advanced-fields";
 import { runAction } from "@/lib/run-action";
 import { schemaMessage } from "./schema-message";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -26,7 +36,8 @@ import type { PersonRef } from "@/lib/tasks/facts";
 import { CopyButton } from "@/components/copy-button";
 import type { TaskShareView } from "@/lib/tasks/share-service";
 import { PersonName, PersonRow } from "@/components/person-name";
-import { Globe, Link2, Loader2, Mail, UserPlus, X } from "lucide-react";
+import { Globe, Link2, Loader2, Mail, UserPlus, Users, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import {
     Button,
     Checkbox,
@@ -36,10 +47,18 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    Skeleton,
     Switch,
     Textarea,
     cn
 } from "@polaris/ui";
+import * as polls from "./tasks-polls";
+
+/** The person picker, loaded when somebody asks for it (`task.task`). */
+const PeopleShareDialog = dynamic(
+    () => import("@/components/access/share-dialog").then((module) => module.ShareDialog),
+    { ssr: false }
+);
 
 /** A link in a box with the copy control, the same shape in both blocks. */
 function LinkRow({ url, label }: { url: string; label: string }) {
@@ -101,27 +120,36 @@ export function ShareDialog({
     const [error, setError] = useState("");
     const [privateUrl, setPrivateUrl] = useState("");
     const [canShare, setCanShare] = useState(false);
+    const [sharingPeople, setSharingPeople] = useState(false);
     const [share, setShare] = useState<TaskShareView | null>(null);
+    const [advanced, setAdvanced] = useState<LinkAdvancedValue>(EMPTY_LINK_ADVANCED);
+    const [savingLimits, setSavingLimits] = useState(false);
 
     const [userIds, setUserIds] = useState<string[]>([]);
     const [emails, setEmails] = useState<string[]>([]);
     const [draftEmail, setDraftEmail] = useState("");
     const [note, setNote] = useState("");
     const [sending, setSending] = useState(false);
-    const [outcome, setOutcome] = useState<{ sent: string[]; failures: { recipient: string; reason: string }[] } | null>(
-        null
-    );
+    const [outcome, setOutcome] = useState<{
+        sent: string[];
+        failures: { recipient: string; reason: string }[];
+    } | null>(null);
 
     useEffect(() => {
         if (!open) return;
         setLoading(true);
         setError("");
         setOutcome(null);
+        setUserIds([]);
+        setEmails([]);
+        setDraftEmail("");
+        setNote("");
         void (async () => {
-            const result = await runAction(() => actions.getTaskShareAction(taskId), setError);
+            const result = await runAction(() => polls.taskShare(taskId), setError);
             if (result?.error) setError(result.error);
             setPrivateUrl(result?.privateUrl ?? "");
             setShare(result?.share ?? null);
+            setAdvanced(advancedOf(result?.share ?? null));
             setCanShare(result?.canShare ?? false);
             setLoading(false);
         })();
@@ -149,7 +177,25 @@ export function ShareDialog({
     const setPublic = async (enabled: boolean, showComments: boolean) => {
         const previous = share;
         setError("");
-        setShare(enabled ? { url: previous?.url ?? "", showComments, views: previous?.views ?? 0, createdAt: "" } : null);
+        setShare(
+            enabled
+                ? {
+                      ...(previous ?? {
+                          url: "",
+                          views: 0,
+                          createdAt: "",
+                          hasPassword: false,
+                          expiresAt: null,
+                          maxViews: null,
+                          allowedCidrs: [],
+                          allowedCountries: [],
+                          allowedContinents: [],
+                          guards: NO_LINK_GUARDS
+                      }),
+                      showComments
+                  }
+                : null
+        );
         const result = await runAction(
             () => actions.setTaskShareAction({ taskId, enabled, showComments }),
             setError
@@ -160,6 +206,37 @@ export function ShareDialog({
             return;
         }
         setShare(result?.share ?? null);
+        if (!enabled || !previous) setAdvanced(advancedOf(result?.share ?? null));
+    };
+
+    // The limits as saved: a typed password is always a change, because a
+    // stored one cannot be read back to compare.
+    const limitsChanged =
+        share !== null &&
+        (advanced.password !== "" ||
+            JSON.stringify(advanced) !== JSON.stringify(advancedOf(share)));
+
+    const saveLimits = async () => {
+        if (!share) return;
+        setSavingLimits(true);
+        setError("");
+        const result = await runAction(
+            () =>
+                actions.setTaskShareAction({
+                    taskId,
+                    enabled: true,
+                    showComments: share.showComments,
+                    limits: linkLimits(advanced)
+                }),
+            setError
+        );
+        setSavingLimits(false);
+        if (!result || result.error) {
+            if (result?.error) setError(result.error);
+            return;
+        }
+        setShare(result.share ?? null);
+        setAdvanced(advancedOf(result.share ?? null));
     };
 
     const send = async () => {
@@ -190,13 +267,22 @@ export function ShareDialog({
                 </DialogHeader>
 
                 {loading ? (
-                    <div className="flex h-40 items-center justify-center text-muted-foreground">
-                        <Loader2 className="size-5 animate-spin" />
+                    <div aria-busy="true" className="flex flex-col gap-6">
+                        {[0, 1].map((index) => (
+                            <div key={index} className="flex flex-col gap-2">
+                                <Skeleton className="h-4 w-32" />
+                                <Skeleton className="h-3 w-56 max-w-full" />
+                                <Skeleton className="h-9 w-full" />
+                            </div>
+                        ))}
                     </div>
                 ) : (
                     <div className="flex flex-col gap-6">
                         {error && (
-                            <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+                            <p
+                                role="alert"
+                                className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                            >
                                 {error}
                             </p>
                         )}
@@ -213,13 +299,15 @@ export function ShareDialog({
                                             as="span"
                                             key={person.id}
                                             personId={person.id}
-                                            className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pl-0.5 pr-2 text-xs"
+                                            className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 ps-0.5 pe-2 text-xs"
                                         >
                                             <Avatar person={person} size={18} />
                                             <PersonName id={person.id} name={person.name} />
                                             <button
                                                 type="button"
-                                                aria-label={t("share.remove", { name: person.name })}
+                                                aria-label={t("share.remove", {
+                                                    name: person.name
+                                                })}
                                                 onClick={() =>
                                                     setUserIds((current) =>
                                                         current.filter((id) => id !== person.id)
@@ -281,7 +369,12 @@ export function ShareDialog({
                                         }}
                                         className="h-8 flex-1 text-xs"
                                     />
-                                    <Button size="sm" variant="ghost" disabled={!draftEmail.trim()} onClick={addEmail}>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        disabled={!draftEmail.trim()}
+                                        onClick={addEmail}
+                                    >
                                         {t("share.add")}
                                     </Button>
                                 </div>
@@ -295,15 +388,15 @@ export function ShareDialog({
                                 />
 
                                 {blockedOutside && (
-                                    <p className="text-xs text-warning">
-                                        {t("share.linkOff")}
-                                    </p>
+                                    <p className="text-xs text-warning">{t("share.linkOff")}</p>
                                 )}
 
                                 <div className="flex items-center gap-3">
                                     <Button
                                         size="sm"
-                                        disabled={sending || (userIds.length === 0 && emails.length === 0)}
+                                        disabled={
+                                            sending || (userIds.length === 0 && emails.length === 0)
+                                        }
                                         onClick={() => void send()}
                                     >
                                         {sending && <Loader2 className="size-3.5 animate-spin" />}
@@ -342,7 +435,7 @@ export function ShareDialog({
                                     <span className="text-sm">
                                         {share ? t("share.public.on") : t("share.public.off")}
                                         {share && share.views > 0 && (
-                                            <span className="ml-2 text-xs text-muted-foreground">
+                                            <span className="ms-2 text-xs text-muted-foreground">
                                                 {t("share.public.opened", { count: share.views })}
                                             </span>
                                         )}
@@ -350,24 +443,88 @@ export function ShareDialog({
                                     <Switch
                                         checked={share !== null}
                                         aria-label={t("share.public.title")}
-                                        onChange={(checked) => void setPublic(checked, share?.showComments ?? false)}
+                                        onChange={(checked) =>
+                                            void setPublic(checked, share?.showComments ?? false)
+                                        }
                                     />
                                 </div>
                                 <div className={cn("flex flex-col gap-2", !share && "hidden")}>
-                                    {share?.url && <LinkRow url={share.url} label={t("share.public.label")} />}
+                                    {share?.url && (
+                                        <LinkRow url={share.url} label={t("share.public.label")} />
+                                    )}
                                     <label className="flex items-center gap-2 text-xs text-muted-foreground">
                                         <Checkbox
                                             checked={share?.showComments ?? false}
-                                            onChange={(event) => void setPublic(true, event.target.checked)}
+                                            onChange={(event) =>
+                                                void setPublic(true, event.target.checked)
+                                            }
                                         />
                                         {t("share.public.comments")}
                                     </label>
+                                    <LinkAdvancedFields
+                                        value={advanced}
+                                        onChange={setAdvanced}
+                                        passwordSet={share?.hasPassword ?? false}
+                                        clearablePassword
+                                        idPrefix="task-share"
+                                    />
+                                    <div className="flex justify-end">
+                                        <Button
+                                            size="sm"
+                                            disabled={
+                                                savingLimits ||
+                                                !limitsChanged ||
+                                                linkHoursIncomplete(advanced)
+                                            }
+                                            onClick={() => void saveLimits()}
+                                        >
+                                            {savingLimits && (
+                                                <Loader2 className="size-4 animate-spin" />
+                                            )}
+                                            {t("share.public.saveLimits")}
+                                        </Button>
+                                    </div>
                                 </div>
                             </Section>
                         )}
+                        {canShare ? (
+                            <div className="flex justify-end">
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setSharingPeople(true)}
+                                >
+                                    <Users className="size-4" />
+                                    {t("share.people.open")}
+                                </Button>
+                            </div>
+                        ) : null}
                     </div>
                 )}
             </DialogContent>
+            {sharingPeople ? (
+                <PeopleShareDialog
+                    open
+                    onOpenChange={setSharingPeople}
+                    subject="task.task"
+                    subjectId={taskId}
+                    name={taskName}
+                />
+            ) : null}
         </Dialog>
     );
+}
+
+/** A saved link's limits as the Advanced section edits them. */
+function advancedOf(share: TaskShareView | null): LinkAdvancedValue {
+    if (!share) return EMPTY_LINK_ADVANCED;
+    return {
+        password: "",
+        expiresAt: linkExpiryDay(share.expiresAt),
+        maxUses: share.maxViews === null ? "" : String(share.maxViews),
+        allowedCidrs: share.allowedCidrs,
+        allowedCountries: share.allowedCountries,
+        allowedContinents: share.allowedContinents,
+        ...linkGuardFields(share.guards)
+    };
 }

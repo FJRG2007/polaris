@@ -35,11 +35,18 @@ export interface UiStrings {
      *  nothing in it at all. */
     readonly noData: string;
     readonly noDataInRange: string;
-    /** The hex field of a colour picker, alone and beside the caller's label. */
+    /** Beside a chart's headline: the window's mean and its highest reading. */
+    readonly seriesAverage: string;
+    readonly seriesPeak: string;
+    /** The hex field of a color picker, alone and beside the caller's label. */
     readonly hexColour: string;
     readonly hexOf: (label: string) => string;
     /** The unit picker beside a size. */
     readonly unit: string;
+    /** A long list's search box, its empty result, and the line under a cut list. */
+    readonly selectSearch: string;
+    readonly selectEmpty: string;
+    readonly selectMore: (hidden: number) => string;
     /** A notification's reply box and buttons, and what it says when they fail. */
     readonly reply: string;
     readonly send: string;
@@ -81,9 +88,14 @@ export const ENGLISH_UI_STRINGS: UiStrings = {
     hidePassword: "Hide password",
     noData: "No data",
     noDataInRange: "No data in this range",
+    seriesAverage: "avg",
+    seriesPeak: "peak",
     hexColour: "Hex color",
     hexOf: (label) => `${label}: hex`,
     unit: "Unit",
+    selectSearch: "Search",
+    selectEmpty: "No matches",
+    selectMore: (hidden) => `${hidden} more: keep typing to find them`,
     reply: "Reply",
     send: "Send",
     sent: "Sent",
@@ -109,7 +121,13 @@ export const ENGLISH_UI_STRINGS: UiStrings = {
 
 const UiStringsContext = createContext<UiStrings>(ENGLISH_UI_STRINGS);
 
-export function UiStringsProvider({ strings, children }: { strings: UiStrings; children: ReactNode }) {
+export function UiStringsProvider({
+    strings,
+    children
+}: {
+    strings: UiStrings;
+    children: ReactNode;
+}) {
     return <UiStringsContext.Provider value={strings}>{children}</UiStringsContext.Provider>;
 }
 

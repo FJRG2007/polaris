@@ -3,7 +3,10 @@
         "installing": "Instalando",
         "running": "En marcha",
         "stopped": "Detenida",
-        "failed": "Fallida"
+        "failed": "Fallida",
+        "starting": "Arrancando",
+        "stopping": "Parando",
+        "redeploying": "Redesplegando"
     },
     "stop": "Parar",
     "start": "Iniciar",
@@ -14,15 +17,12 @@
     "waitingOutput": "Esperando salida...",
     "notRunning": "La aplicación no está en marcha.",
     "kind": "app",
-    "uninstallDescription": "Esto elimina su contenedor y la quita de tus aplicaciones. Los datos en volúmenes locales del servidor se pierden; los que están en un montaje NAS se conservan.",
     "channels": {
         "title": "Canales",
-        "hint": "Conecta WhatsApp, Telegram, Discord o Slack. El token, el número de teléfono o el QR de cada canal se introduce en Entrada al conectarlo.",
+        "hint": "Conecta WhatsApp, Telegram, Discord o Slack. El token, el número o el QR de cada canal se introduce en Canales al conectarlo.",
         "connect": "Conectar un canal",
         "loading": "Cargando canales...",
-        "empty": "Aún no hay canales conectados. Conecta uno para empezar a recibir y enviar mensajes desde Entrada.",
-        "goToInbox": "Ir a Entrada",
-        "openInbox": "Abrir Entrada",
+        "empty": "Aún no hay canales conectados. Conecta uno para enviar alertas y códigos por él.",
         "status": {
             "connected": "conectado",
             "connecting": "conectando",
@@ -37,6 +37,9 @@
         "update": "Falló el cambio de estado",
         "ownerOnly": "Solo quien instaló esta aplicación puede quitarla",
         "uninstall": "Falló la desinstalación",
+        "filesLeft": "No se han podido borrar algunos de sus archivos. Comprueba que su almacenamiento está accesible y vuelve a intentarlo. No se ha quitado nada más.",
+        "stoppedContainers": "No se ha podido detener y quitar de su servidor, así que sigue instalada. Comprueba que el servidor está en línea y vuelve a intentarlo.",
+        "stoppedData": "La aplicación ya no está, pero parte de sus datos no se ha podido borrar. Vuelve a intentarlo para terminar.",
         "readAccess": "No se ha podido leer quién puede entrar en este servidor",
         "checkDetails": "Revisa los datos y vuelve a intentarlo",
         "give": "No se ha podido dar acceso",
@@ -45,10 +48,10 @@
         "copying": "Este servidor se está copiando. Podrás arrancarlo cuando termine la copia."
     },
     "deployGap": {
-        "none": "Redesplegar no corta el servicio: la versión nueva entra cuando responde.",
-        "hostPort": "Redesplegar lo reinicia: ocupa el puerto {port}/{protocol} del servidor, que dos versiones no pueden compartir.",
-        "volumes": "Redesplegar lo reinicia: guarda datos en {names}, que dos copias no deben escribir a la vez.",
-        "other": "Redesplegar lo reinicia. Sus ajustes en Deploy dicen por qué."
+        "none": "Redesplegar no corta el servicio: la versión nueva entra cuando está lista.",
+        "hostPort": "Redesplegar lo corta un momento: usa el puerto {port}/{protocol}, así que la versión vieja se para antes de arrancar la nueva.",
+        "volumes": "Redesplegar lo corta un momento: la versión vieja se para antes, para que dos copias no escriban en {names} a la vez.",
+        "other": "Redesplegar lo corta un momento. Sus ajustes en Deploy dicen por qué."
     },
     "duplicate": "Duplicar",
     "duplicateCannotCreate": "No puedes crear servidores, así que no puedes duplicar este.",

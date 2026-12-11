@@ -32,6 +32,7 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         mailRule: { findMany: ruleRows, updateMany: ruleUpdateMany },
         mailMessage: { findUnique: messageRow },
+        mailBlockedSender: { findFirst: vi.fn(async () => null) },
         mailAccount: { findUnique: vi.fn(async () => ({ userId: "u1" })) }
     }
 }));
@@ -125,7 +126,7 @@ describe("a message that arrives after the filter was saved", () => {
             }
         ]);
         messageRow.mockResolvedValue(arriving("PR run failed: CI"));
-        // What a mailbox with no folder recognised as its Trash, or a server
+        // What a mailbox with no folder recognized as its Trash, or a server
         // that refused the move, used to throw out of the sync.
         actOnMessages.mockRejectedValueOnce(new Error("This mailbox has no folder for trash."));
         const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);

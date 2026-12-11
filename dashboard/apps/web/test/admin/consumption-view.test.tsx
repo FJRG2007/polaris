@@ -109,18 +109,18 @@ describe("the split at the top", () => {
         const { container } = render(<ConsumptionSplit consumption={CONSUMPTION} />);
         const bar = container.querySelector('[role="presentation"]');
         // Polaris, apps and everything else - not the empty services group, which
-        // would be a sliver of colour standing for nothing.
+        // would be a sliver of color standing for nothing.
         expect(bar?.children).toHaveLength(3);
         expect(
             [...(bar?.children ?? [])].map((segment) => segment.getAttribute("title"))
-        ).toContain("Marketplace apps: 8 GB");
+        ).toContain("Apps: 8 GB");
     });
 
     it("gives every group a figure in the legend, including the empty one", () => {
         render(<ConsumptionSplit consumption={CONSUMPTION} />);
         for (const label of [
             "Polaris itself",
-            "Marketplace apps",
+            "Apps",
             "Deployed services",
             "Everything else"
         ]) {

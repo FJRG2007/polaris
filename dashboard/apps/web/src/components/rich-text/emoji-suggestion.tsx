@@ -27,7 +27,7 @@ import { cn } from "@polaris/ui";
 import * as core from "@polaris/core";
 import Suggestion from "@tiptap/suggestion";
 import { ReactRenderer } from "@tiptap/react";
-import { searchEmoji } from "@/lib/chat/emoji";
+import { searchEmoji } from "@/lib/emoji/emoji";
 import { EmojiPicture, type CustomEmojiEntry } from "./custom-emoji";
 import { CUSTOM_EMOJI_NODE, customEmojiNode } from "./custom-emoji-doc";
 import { Extension, InputRule, mergeAttributes, Node } from "@tiptap/core";
@@ -35,6 +35,7 @@ import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
 import {
     EMOJI_MENU_KEY,
+    mountPopup,
     POPUP_CLASS,
     POPUP_ITEM_CLASS,
     POPUP_LAYER_CLASS,
@@ -290,7 +291,7 @@ function emojiSuggestion(
                         editor: props.editor,
                         className: POPUP_LAYER_CLASS
                     });
-                    unmount = props.mount(renderer.element as HTMLElement);
+                    unmount = mountPopup(props.mount, renderer.element as HTMLElement, props.editor.view.dom);
                 },
                 onUpdate: (props) => renderer?.updateProps(props),
                 onKeyDown: (props) => {

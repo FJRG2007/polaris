@@ -315,6 +315,7 @@ const MODELS: Record<string, Model> = {
             zone: undefined,
             nextFireAt: null,
             snoozed: false,
+            stoppedDue: null,
             createdAt: now,
             updatedAt: now
         },
@@ -333,6 +334,7 @@ const MODELS: Record<string, Model> = {
             remainingMs: null,
             firedAt: null,
             pomodoro: null,
+            stoppedDue: null,
             createdAt: now,
             updatedAt: now
         },
@@ -344,6 +346,21 @@ const MODELS: Record<string, Model> = {
         fields: { userId: undefined, startedAt: null, elapsedMs: 0, laps: "[]", updatedAt: now },
         relations: { user: { model: "user", kind: "one", foreignKey: "userId", references: "id" } },
         unique: [["userId"]],
+        updatedAt: true
+    },
+    clockStopwatchLane: {
+        fields: {
+            id: uuid,
+            userId: undefined,
+            label: "",
+            startedAt: null,
+            elapsedMs: 0,
+            laps: "[]",
+            createdAt: now,
+            updatedAt: now
+        },
+        relations: { user: { model: "user", kind: "one", foreignKey: "userId", references: "id" } },
+        unique: [["id"]],
         updatedAt: true
     }
 };
@@ -878,6 +895,7 @@ export function createFakeDb() {
         clockAlarm: delegate("clockAlarm"),
         clockTimer: delegate("clockTimer"),
         clockStopwatch: delegate("clockStopwatch"),
+        clockStopwatchLane: delegate("clockStopwatchLane"),
         $transaction: async (work: unknown): Promise<unknown> => {
             if (Array.isArray(work)) {
                 const results: unknown[] = [];

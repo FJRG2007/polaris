@@ -14,7 +14,13 @@
 
 import { describe, expect, it } from "vitest";
 import type { Permission } from "@polaris/core";
-import { ACCOUNT_HOME, homePathFor, reachableAppIds, reachableAppNav, reachableApps } from "@/lib/app-access";
+import {
+    ACCOUNT_HOME,
+    homePathFor,
+    reachableAppIds,
+    reachableAppNav,
+    reachableApps
+} from "@/lib/app-access";
 
 /** A person who holds exactly these permissions and is not an administrator. */
 function holding(...permissions: Permission[]) {
@@ -26,8 +32,26 @@ const ADMIN = { isAdmin: true, can: async () => true };
 
 describe("reachableAppIds", () => {
     it("offers only the apps the permissions open", async () => {
-        expect(await reachableAppIds(holding("drive.read"))).toEqual(["overview", "drive"]);
-        expect(await reachableAppIds(holding("tasks.read"))).toEqual(["overview", "tasks"]);
+        expect(await reachableAppIds(holding("drive.read"))).toEqual([
+            "overview",
+            "drive",
+            "vpn",
+            "polar"
+        ]);
+        expect(await reachableAppIds(holding("tasks.read"))).toEqual([
+            "overview",
+            "vpn",
+            "tasks",
+            "polar"
+        ]);
+    });
+
+    it("withholds an app its own policy closes to this person", async () => {
+        const closesPolar = {
+            ...holding("drive.read"),
+            closes: async (app: string) => app === "polar"
+        };
+        expect(await reachableAppIds(closesPolar)).toEqual(["overview", "drive", "vpn"]);
     });
 
     it("gives an administrator Management, and withholds it from everyone else", async () => {
@@ -36,12 +60,20 @@ describe("reachableAppIds", () => {
     });
 
     it("opens Watch on the same permission as Apps, since it reports on them", async () => {
-        expect(await reachableAppIds(holding("deploy.read"))).toEqual(["overview", "apps", "watch"]);
+        expect(await reachableAppIds(holding("deploy.read"))).toEqual([
+            "overview",
+            "apps",
+            "vpn",
+            "polar",
+            "watch"
+        ]);
     });
 
     it("offers nothing to a role that grants nothing, Overview included", async () => {
         // Overview asks for no permission, so it would otherwise be the one app
         // an account that reaches nothing is handed - an empty grid.
+        // Polar is the same: it acts in the other apps, so with none it has
+        // nothing to do.
         expect(await reachableAppIds(holding())).toEqual([]);
     });
 
@@ -51,23 +83,23 @@ describe("reachableAppIds", () => {
 });
 
 /**
- * Inbox stopped being an app of its own and became a subject of Management, which
- * only administrators can open - and `member` and `viewer` both hold `inbox.read`.
- * Without a door of their own they would keep the permission and lose every way to
- * use it, which is the regression these cover.
+ * `member` and `viewer` both hold `inbox.read`, and Management is otherwise only
+ * an administrator's. Without a door of their own they would keep the permission
+ * and lose every way to use it - their own email and SMS senders - which is the
+ * regression these cover.
  */
-describe("the Inbox door inside Management", () => {
-    it("offers Management to a member, under Inbox's name and landing on it", async () => {
+describe("the Email & SMS door inside Management", () => {
+    it("offers Management to a member, under Email & SMS's name and landing on it", async () => {
         const apps = await reachableApps(holding("inbox.read"));
-        expect(apps.map((app) => app.id)).toEqual(["overview", "admin"]);
+        expect(apps.map((app) => app.id)).toEqual(["overview", "vpn", "polar", "admin"]);
         const app = apps.find((entry) => entry.id === "admin");
-        expect(app?.label).toBe("Inbox");
-        expect(app?.href).toBe("/admin/inbox");
+        expect(app?.label).toBe("Email & SMS");
+        expect(app?.href).toBe("/admin/integrations/email");
     });
 
     it("keeps the member's one door out of the Overview they land on", async () => {
         // Their landing screen is the grid like everybody else's; what this
-        // protects is that Inbox is still on the switcher behind it, since the
+        // protects is that Email & SMS is still on the switcher behind it, since the
         // permission is the only thing they hold.
         expect(await homePathFor(holding("inbox.read"))).toBe("/home");
         expect(await reachableAppIds(holding("inbox.read"))).toContain("admin");
@@ -81,14 +113,25 @@ describe("the Inbox door inside Management", () => {
 
     it("marks the guest entry for the switcher, and only the guest one", async () => {
         expect(await reachableAppNav(holding("inbox.read"))).toEqual({
-            ids: ["overview", "admin"],
-            guestIds: ["admin"]
+            ids: ["overview", "vpn", "polar", "admin"],
+            guestIds: ["admin"],
+            otherwiseIds: []
         });
         expect((await reachableAppNav(ADMIN)).guestIds).toEqual([]);
     });
 
     it("gives nothing to somebody who holds neither", async () => {
         expect(await reachableAppIds(holding("drive.read"))).not.toContain("admin");
+    });
+
+    it("opens the same senders whether or not any app is installed", async () => {
+        const input = { ...holding("inbox.read"), isInstalled: async () => false };
+        const app = (await reachableApps(input)).find((entry) => entry.id === "admin");
+        expect(app?.label).toBe("Email & SMS");
+        expect(app?.href).toBe("/admin/integrations/email");
+        const navIds = await reachableAppNav(input);
+        expect(navIds.guestIds).toEqual(["admin"]);
+        expect(navIds.otherwiseIds).toEqual([]);
     });
 });
 

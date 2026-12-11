@@ -16,8 +16,10 @@
  * crouched there, or kept to an untouched corner, used to make the rest dig
  * the whole floor blind. So every player inside glows - seen through the snow
  * - and from `SHRINK_AFTER_MS` after the start the floors close in from the
- * walls, a ring every `SHRINK_EVERY_MS`, the next ring turning red first,
- * until there is no floor left (`shrinkLines`).
+ * walls one at a time, the top one first, a ring every `SHRINK_EVERY_MS`, the
+ * next ring turning red first, until it is gone and the one under it starts:
+ * whoever is left drops to the next floor down, and the game runs on until
+ * there is no floor left (`shrinkLines`).
  *
  * Built only into air, taken out only where its own blocks still are.
  */
@@ -39,6 +41,15 @@ const WALLS: readonly Box["block"][] = [
     "minecraft:lime_stained_glass",
     "minecraft:yellow_stained_glass"
 ];
+/** The parts that only frame the game (`arena-decor.SEASON_TRIM`): each
+ *  floor's wall and its corner lights. Never the snow, which the snowball pack
+ *  reads, nor the net. */
+export const TRIM: decor.Trim = {
+    [CORNER_LIGHT]: "light",
+    [WALLS[0]!]: "wallA",
+    [WALLS[1]!]: "wallB",
+    [WALLS[2]!]: "wallC"
+};
 /** How many floors. */
 export const LAYERS = 3;
 /** How far under each floor the next one is. */
@@ -50,12 +61,17 @@ const WALL_HEIGHT = 3;
 const HEADROOM = 5;
 
 /** When the floors start closing in, after the start. */
-export const SHRINK_AFTER_MS = 90_000;
+export const SHRINK_AFTER_MS = 45_000;
 /** How often the next ring of every floor goes once they do. */
-export const SHRINK_EVERY_MS = 5_000;
+export const SHRINK_EVERY_MS = 4_000;
 /** Glowing for whoever is inside, given again on every look and gone a moment
  *  after the last, so nobody keeps it once they are out - online or not. */
 export const GLOW = "effect give @a[tag=pe_in] minecraft:glowing 4 0 true";
+/** Resistance V for whoever is inside an arena from a build, given again on
+ *  every look like `GLOW`: a build's floors and its net lie further apart than
+ *  a generated arena's, and the falls through them add up to more than a
+ *  player's health (`stage.fallProof`). */
+export const FALL_PROOF = "effect give @a[tag=pe_in] minecraft:resistance 4 4 true";
 
 export const VARIANTS = SPLEEF_VARIANTS;
 export type Variant = (typeof VARIANTS)[number];
@@ -79,6 +95,9 @@ export interface Arena {
     readonly boxes: readonly Box[];
     readonly volume: Volume;
     readonly reach: number;
+    /** Where players start, on the top floor, for an arena from a build
+     *  (`world-builds/arenas`): its own starts, not the generated ring. */
+    readonly starts?: readonly { readonly x: number; readonly y: number; readonly z: number }[];
 }
 
 export function arena(
@@ -157,6 +176,20 @@ export function arena(
  * top floor, facing the middle, on top of the snow.
  */
 export function spots(arena: Arena, count: number): Spot[] {
+    if (arena.starts && arena.starts.length > 0) {
+        const starts = arena.starts;
+        return Array.from({ length: count }, (_, index) => {
+            const at = starts[index % starts.length]!;
+            const dx = at.x - arena.center.x;
+            const dz = at.z - arena.center.z;
+            return {
+                x: at.x + 0.5,
+                y: at.y,
+                z: at.z + 0.5,
+                yaw: Math.round((Math.atan2(dx, -dz) * 180) / Math.PI)
+            };
+        });
+    }
     const ring = Math.max(1, Math.round(arena.size * 0.6));
     return Array.from({ length: count }, (_, index) => {
         const angle = (index / Math.max(1, count)) * Math.PI * 2;
@@ -170,6 +203,27 @@ export function spots(arena: Arena, count: number): Spot[] {
             yaw
         };
     });
+}
+
+/**
+ * One cell of `block` at each floor's low corner: the corner the event pack is
+ * switched on with (`snowball-pack.armLines`, `tnt-run.armLines`), which is
+ * what its `stopLines` read to tell this arena's switch from a newer one's.
+ * Exactly the generated floors' own corners; an arena from a build, whose
+ * floors are pasted rather than boxes, is told apart by these.
+ */
+export function floorMarks(arena: Arena, block: Box["block"]): Box[] {
+    const r = arena.size;
+    const { x, z } = arena.center;
+    return arena.floors.map((at) => ({
+        x1: x - r,
+        y1: at,
+        z1: z - r,
+        x2: x - r,
+        y2: at,
+        z2: z - r,
+        block
+    }));
 }
 
 /** Fell through the last floor: below the top of the lowest one. */
@@ -200,15 +254,19 @@ export function warnBoxes(arena: Arena): Box[] {
  * floors, only where it is still the arena's snow. With `rings` closed in, the
  * red ring the floors close in to next is left for `shrinkLines` to take.
  */
-export function decayLines(arena: Arena, inArena: string, rings = 0): string[] {
+export function decayLines(arena: Arena, inArena: string, total = 0): string[] {
     const r = arena.size;
     const { x, z } = arena.center;
-    const s = rings > 0 ? r - rings - 1 : r;
     return [
-        ...(s < 0 ? [] : (arena.floors ?? [arena.floor])).map(
-            (at) =>
-                `execute in minecraft:overworld run fill ${x - s} ${at} ${z - s} ${x + s} ${at} ${z + s} minecraft:air replace ${WARN}`
-        ),
+        ...(arena.floors ?? [arena.floor]).flatMap((at, index) => {
+            const rings = floorRings(arena, total, index);
+            const s = rings > 0 ? r - rings - 1 : r;
+            return s < 0
+                ? []
+                : [
+                      `execute in minecraft:overworld run fill ${x - s} ${at} ${z - s} ${x + s} ${at} ${z + s} minecraft:air replace ${WARN}`
+                  ];
+        }),
         `execute in minecraft:overworld as @a[tag=${inArena}] at @s if block ~ ~-1 ~ ${FLOOR} if entity @s[x=${x - r},dx=${2 * r},z=${z - r},dz=${2 * r},y=${arena.floors?.at(-1) ?? arena.floor},dy=${arena.floor - (arena.floors?.at(-1) ?? arena.floor) + 2}] run setblock ~ ~-1 ~ ${WARN}`
     ];
 }
@@ -216,22 +274,34 @@ export function decayLines(arena: Arena, inArena: string, rings = 0): string[] {
 /** How many snowballs a player is topped up to in the snowball game. */
 export const SNOWBALLS = 16;
 
-/** How many rings of every floor have gone `elapsed` after the start, from the
- *  wall in: none before `SHRINK_AFTER_MS`, then one more each `SHRINK_EVERY_MS`. */
+/** How many rings have gone `elapsed` after the start, counted across the
+ *  floors top first (`floorRings`): none before `SHRINK_AFTER_MS`, then one
+ *  more each `SHRINK_EVERY_MS`. */
 export function shrunk(elapsed: number): number {
     if (elapsed < SHRINK_AFTER_MS) return 0;
     return Math.floor((elapsed - SHRINK_AFTER_MS) / SHRINK_EVERY_MS) + 1;
 }
 
 /**
- * Every floor with its outer `rings` gone and the ring inside them turned red,
+ * How many of `rings` - counted across the floors - one floor has lost, the top
+ * one (`index` 0) first: a floor starts closing in only once every floor over it
+ * is gone, which takes its `size` rings and the middle.
+ */
+export function floorRings(arena: Arena, rings: number, index: number): number {
+    const whole = arena.size + 1;
+    return Math.max(0, Math.min(whole, rings - index * whole));
+}
+
+/**
+ * Every floor, the top one first (`floorRings`), with its outer rings gone and
+ * the ring inside them turned red,
  * as a warning - only the arena's own snow, white or red, is ever touched, so
  * the walls and a floor already dug stay as they are. Everything gone up to
  * here goes again on every look, so a missed look is caught up on the next.
  * With every ring gone, so is the middle.
  */
-export function shrinkLines(arena: Arena, rings: number): string[] {
-    if (rings <= 0) return [];
+export function shrinkLines(arena: Arena, total: number): string[] {
+    if (total <= 0) return [];
     const r = arena.size;
     const { x, z } = arena.center;
     const lines: string[] = [];
@@ -245,7 +315,9 @@ export function shrinkLines(arena: Arena, rings: number): string[] {
         from: string
     ) =>
         `execute in minecraft:overworld run fill ${x1} ${at} ${z1} ${x2} ${at} ${z2} ${to} replace ${from}`;
-    for (const at of arena.floors ?? [arena.floor]) {
+    for (const [index, at] of (arena.floors ?? [arena.floor]).entries()) {
+        const rings = floorRings(arena, total, index);
+        if (rings <= 0) continue;
         if (rings > r) {
             for (const block of [FLOOR, WARN])
                 lines.push(fill(x - r, z - r, x + r, z + r, at, "minecraft:air", block));

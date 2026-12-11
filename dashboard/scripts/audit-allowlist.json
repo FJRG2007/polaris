@@ -2,12 +2,6 @@
     "$comment": "High/critical npm advisories accepted by scripts/audit-gate.mjs. Each entry needs a GHSA id, the package npm reports it on, why it cannot reach Polaris, and an expiry date - an expired entry fails the gate again. Background and removal conditions: docs/dependencies.md.",
     "accepted": [
         {
-            "id": "GHSA-86w9-cpqp-85rv",
-            "package": "node-forge",
-            "reason": "No fixed node-forge release (<=1.4.0, the latest). Pulled in by acme-client, which only uses forge to generate keys, build CSRs and parse PEM; it never verifies an RSA PKCS#1 v1.5 signature, the only affected function.",
-            "expires": "2027-01-05"
-        },
-        {
             "id": "GHSA-c475-qrg2-pj4r",
             "package": "basic-ftp",
             "reason": "No fixed release. Reached only through whatsapp-web.js -> puppeteer -> proxy-agent, which uses FTP to download a browser; the bridge image sets PUPPETEER_SKIP_DOWNLOAD and runs the system Chromium, so no FTP listing is ever parsed.",
@@ -47,6 +41,12 @@
             "id": "GHSA-28wg-ghj8-5hjv",
             "package": "nanoid",
             "reason": "@univerjs/core 0.25 pins nanoid 5.1.11 exactly, and npm does not apply an override to it. Univer calls generateRandomId with fixed positive sizes (4 to 21), never a negative one. Univer 1.x drops nanoid.",
+            "expires": "2027-01-05"
+        },
+        {
+            "id": "GHSA-mrhx-c7xc-m3w5",
+            "package": "zod",
+            "reason": "No Zod 3 release carries the fix; it ships only in 4.6.6. Every workspace pins zod 3.25.76 and imports the v3 API, so the fix is the Zod 4 migration, its own project. Not unreachable: an unbounded z.array() over request input can be fed a large array, bounded only by the request body size. Transitive 4.x copies (better-auth, MCP SDK, fastmcp) move with their parents.",
             "expires": "2027-01-05"
         }
     ]

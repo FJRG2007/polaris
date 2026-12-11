@@ -68,17 +68,17 @@
         "connectedAccounts": "Cuentas conectadas"
     },
     "browser": {
-        "title": "Avisos del navegador",
+        "title": "{clientKind, select, desktop {Avisos del sistema} phone {Notificaciones} other {Avisos del navegador}}",
         "standing": {
             "app": "La app de Polaris las muestra por sí misma. No hay nada que permitir.",
-            "granted": "Polaris puede avisarte de esto mientras estás en otra pestaña.",
-            "denied": "Este navegador las está bloqueando. Permite las notificaciones de este sitio en sus ajustes para volver a activarlas.",
-            "askable": "Deja que Polaris te avise de una llamada o un mensaje mientras estás en otra pestaña.",
-            "unsupported": "Este navegador no puede mostrarlas."
+            "granted": "{clientKind, select, desktop {Polaris puede avisarte de esto mientras estás en otra ventana.} phone {Polaris puede avisarte de esto mientras estás en otra app.} other {Polaris puede avisarte de esto mientras estás en otra pestaña.}}",
+            "denied": "{clientKind, select, desktop {El sistema las está bloqueando. Permite las notificaciones de Polaris en los ajustes del sistema para volver a activarlas.} phone {El móvil las está bloqueando. Permite las notificaciones de Polaris en los ajustes del móvil para volver a activarlas.} other {Este navegador las está bloqueando. Permite las notificaciones de este sitio en sus ajustes para volver a activarlas.}}",
+            "askable": "{clientKind, select, desktop {Deja que Polaris te avise de una llamada o un mensaje mientras estás en otra ventana.} phone {Deja que Polaris te avise de una llamada o un mensaje mientras estás en otra app.} other {Deja que Polaris te avise de una llamada o un mensaje mientras estás en otra pestaña.}}",
+            "unsupported": "{clientKind, select, desktop {Esta app no puede mostrarlas.} phone {Esta app no puede mostrarlas.} other {Este navegador no puede mostrarlas.}}"
         },
         "testBody": "Así es un aviso de Polaris.",
         "testSent": "Enviado. Si no ha aparecido nada, el sistema lo está reteniendo: revisa sus propios ajustes de notificaciones.",
-        "testRefused": "Este navegador no ha querido mostrarlo.",
+        "testRefused": "{clientKind, select, desktop {El sistema no ha querido mostrarlo.} phone {El móvil no ha querido mostrarlo.} other {Este navegador no ha querido mostrarlo.}}",
         "allowed": "Permitidas",
         "on": "Sí",
         "blocked": "Bloqueadas",
@@ -91,7 +91,7 @@
             },
             "messages": {
                 "title": "Mensajes de Chat",
-                "hint": "Un mensaje en una conversación que sigues, mientras estás en otra pestaña."
+                "hint": "{surface, select, app {Un mensaje en una conversación que sigues, mientras estás en otra ventana.} other {Un mensaje en una conversación que sigues, mientras estás en otra pestaña.}}"
             },
             "mail": {
                 "title": "Correo",
@@ -102,8 +102,8 @@
                 "hint": "Una compilación terminada, un servidor que se ha parado, cualquier cosa que llevaría la campana."
             }
         },
-        "outsideTab": "{kind} fuera de la pestaña",
-        "keptHere": "Esto se guarda para este navegador, no para tu cuenta, igual que el sonido de abajo. Lo que llega a la campana, a tu correo y a todo lo demás está más abajo."
+        "outsideTab": "{surface, select, app {{kind} fuera de la ventana} other {{kind} fuera de la pestaña}}",
+        "keptHere": "{clientKind, select, desktop {Esto se guarda para esta app, no para tu cuenta, igual que el sonido de abajo. Lo que llega a la campana, a tu correo y a todo lo demás está más abajo.} phone {Esto se guarda para este móvil, no para tu cuenta, igual que el sonido de abajo. Lo que llega a la campana, a tu correo y a todo lo demás está más abajo.} other {Esto se guarda para este navegador, no para tu cuenta, igual que el sonido de abajo. Lo que llega a la campana, a tu correo y a todo lo demás está más abajo.}}"
     },
     "sound": {
         "title": "Sonido",
@@ -116,16 +116,16 @@
         "volumeHint": "Para todos los sonidos de Polaris: avisos, mensajes y llamadas. Se guarda en tu cuenta."
     },
     "tabIcon": {
-        "title": "Icono",
-        "label": "Qué muestra el icono de la pestaña cuando hay algo pendiente",
+        "title": "{surface, select, app {Icono} other {Icono}}",
+        "label": "{surface, select, app {Qué muestra el icono de la app cuando hay algo pendiente} other {Qué muestra el icono de la pestaña cuando hay algo pendiente}}",
         "styles": {
             "count": {
                 "label": "Número",
-                "hint": "Cuántos hay pendientes, en el icono de la pestaña."
+                "hint": "{surface, select, app {Cuántos hay pendientes, en el icono de la app.} other {Cuántos hay pendientes, en el icono de la pestaña.}}"
             },
             "dot": {
                 "label": "Punto",
-                "hint": "Un punto en el icono de la pestaña, sin el número."
+                "hint": "{surface, select, app {Un punto en el icono de la app, sin el número.} other {Un punto en el icono de la pestaña, sin el número.}}"
             },
             "none": {
                 "label": "Nada",
@@ -137,8 +137,39 @@
         "muted": "Silencio",
         "inApp": "En la app",
         "securityAlways": "Los avisos de seguridad siempre aparecen en Polaris",
+        "shownOnItsScreen": "Se muestra en Apps, no en la campana",
         "email": "Correo",
         "destinationOff": "Este destino está desactivado"
+    },
+    "holds": {
+        "summary": "{on} de {total} activas",
+        "options": "Opciones de {name}",
+        "muteFor": "Silenciar",
+        "durations": {
+            "1h": "Por 1 hora",
+            "8h": "Por 8 horas",
+            "24h": "Por 24 horas",
+            "1w": "Por 1 semana",
+            "off": "Hasta que lo reactive"
+        },
+        "muted": "En pausa",
+        "mutedUntil": "En pausa hasta {time}",
+        "unmute": "Reactivar",
+        "setSchedule": "Fijar horas",
+        "editSchedule": "Cambiar horas",
+        "scheduleTitle": "Cuándo puede avisarte {name}",
+        "scheduleHint": "Fuera de este horario se queda en tu bandeja, sin sonido, contador, correo ni webhook. Horas en {zone}.",
+        "days": "Días",
+        "needDays": "Elige al menos un día.",
+        "removeSchedule": "Sin horario",
+        "cancel": "Cancelar",
+        "everyDay": "Cada día",
+        "weekdays": "Lun-Vie",
+        "weekends": "Sáb y dom",
+        "allDay": "día entero",
+        "hours": "{from}-{to}",
+        "muteMentions": "Silenciar menciones",
+        "mentionsOn": "Sí"
     },
     "destinations": {
         "title": "Destinos",
@@ -151,7 +182,7 @@
         "switchOn": "Activar",
         "test": "Probar",
         "remove": "Quitar",
-        "smsNotReady": "Los mensajes de texto no se enviarán hasta que haya un remitente de SMS conectado en <link>Canales</link>.",
+        "smsNotReady": "Los SMS no se enviarán hasta que haya un remitente de SMS conectado en <link>Correo y SMS</link>.",
         "testSent": "Aviso de prueba enviado.",
         "lastUsed": "Último uso {time}",
         "checkForm": "Revisa los datos",
@@ -170,7 +201,15 @@
             "detect": "Detectar por la URL",
             "rawJson": "JSON puro",
             "number": "Número",
-            "numberHint": "En formato internacional, con el prefijo del país."
+            "botToken": "Token",
+            "chatId": "ID chat",
+            "chatIdHint": "El chat, grupo o canal donde publica el bot, como -1001234567890 o @tucanal."
+        },
+        "levelLabel": "Enviar",
+        "level": {
+            "info": "Todo",
+            "warning": "Avisos y más",
+            "danger": "Solo errores"
         }
     },
     "deliveries": {
@@ -202,6 +241,14 @@
         "cronFailed": {
             "label": "Falló una tarea programada",
             "description": "El comando programado de un servicio falló en su último intento o se quedó sin tiempo."
+        },
+        "deployAutomationFailed": {
+            "label": "Falló una automatización",
+            "description": "Una automatización del proyecto se detuvo en una acción que no funcionó."
+        },
+        "deployAutomationNotice": {
+            "label": "Una automatización del proyecto te avisa",
+            "description": "Un paso de una automatización del proyecto pidió avisarte."
         },
         "domainDown": {
             "label": "Un dominio dejó de servir",
@@ -243,41 +290,25 @@
             "label": "Aviso de tarea",
             "description": "Un recordatorio que pusiste en una tarea, y el trabajo que vence hoy."
         },
-        "calendarReminder": {
-            "label": "Recordatorio",
-            "description": "Un recordatorio puesto en un evento o una tarea de tus calendarios."
-        },
-        "calendarClock": {
-            "label": "Alarma o temporizador",
-            "description": "Sonó una alarma o un temporizador del área Hora de Calendario."
-        },
-        "calendarInvitation": {
-            "label": "Invitación",
-            "description": "Alguien te invitó a un evento, o cambió o canceló uno en el que estás."
-        },
-        "calendarReply": {
-            "label": "Invitación respondida",
-            "description": "Alguien aceptó, rechazó o respondió quizá a un evento que organizaste."
-        },
-        "calendarShared": {
-            "label": "Calendario compartido",
-            "description": "Alguien compartió uno de sus calendarios contigo o con un equipo tuyo."
-        },
-        "calendarBooking": {
-            "label": "Nueva reserva",
-            "description": "Alguien reservó, movió o canceló tiempo en una de tus páginas de reserva."
-        },
-        "calendarProposal": {
-            "label": "Propuesta votada",
-            "description": "Alguien votó las horas de una reunión que propusiste."
-        },
-        "calendarSyncFailed": {
-            "label": "Un calendario dejó de sincronizar",
-            "description": "Un calendario enlazado de Google, Microsoft o un servidor CalDAV rechazó a Polaris o no respondió."
-        },
         "watchAlarm": {
             "label": "Alarma activa",
             "description": "Un servicio, dominio o recurso vigilado ha incumplido su condición."
+        },
+        "telemetryAssigned": {
+            "label": "Incidencia asignada",
+            "description": "Alguien te ha asignado un error para revisar en Telemetry."
+        },
+        "telemetryNewIssue": {
+            "label": "Nueva incidencia",
+            "description": "Una regla de alerta vio un fallo que el proyecto no había enviado nunca."
+        },
+        "telemetryIssueSpike": {
+            "label": "Incidencia muy repetida",
+            "description": "Una regla de alerta vio un fallo enviado más veces de las que permite."
+        },
+        "telemetryRegression": {
+            "label": "Volvió una incidencia",
+            "description": "Una regla de alerta vio repetirse un fallo marcado como resuelto."
         },
         "watchOk": {
             "label": "Alarma resuelta",
@@ -323,6 +354,10 @@
             "label": "Llamada perdida",
             "description": "Alguien te ha llamado y nadie ha contestado."
         },
+        "chatReminder": {
+            "label": "Recordatorios",
+            "description": "Ha llegado la hora de un recordatorio que pusiste en un mensaje."
+        },
         "accountOrgInvite": {
             "label": "Invitaciones a organizaciones",
             "description": "Te han invitado a una organización, o alguien ha aceptado la tuya."
@@ -359,29 +394,33 @@
             "label": "No se analizó una subida",
             "description": "El analizador no terminó. El archivo se ha conservado."
         },
-        "placesSighting": {
-            "label": "Una cámara ha visto algo",
-            "description": "Una persona, un vehículo, un animal o un paquete ha entrado en el campo de una cámara."
+        "securityVulnerability": {
+            "label": "Vulnerabilidad grave en una imagen activa",
+            "description": "Un análisis halló una vulnerabilidad crítica o alta nueva en una imagen de tus servidores."
         },
-        "placesAlert": {
-            "label": "Ha saltado una alerta tuya",
-            "description": "Ha pasado algo de lo que preguntaba una de tus alertas."
+        "securityUpdates": {
+            "label": "Actualizaciones de servidor",
+            "description": "Polaris activó las actualizaciones de seguridad automáticas de un servidor, o un servidor necesita reiniciarse para terminarlas."
         },
-        "placesTamper": {
-            "label": "Han manipulado una cámara",
-            "description": "Una cámara ha informado de que la han tapado, movido o desconectado."
+        "securityFirewall": {
+            "label": "Servidor sin cortafuegos",
+            "description": "Un servidor no tiene cortafuegos y la revisión de lo que cerraría activarlo te espera."
         },
-        "placesOffline": {
-            "label": "Una cámara ha dejado de responder",
-            "description": "Una cámara se ha quedado en silencio, o ha vuelto después de estarlo."
-        },
-        "placesAutomation": {
-            "label": "Aviso de una automatización",
-            "description": "Un paso de una de tus automatizaciones pidió avisarte."
+        "securitySsh": {
+            "label": "Servidor que acepta claves",
+            "description": "Un servidor aún deja probar contraseñas por SSH y desactivarlo te espera."
         },
         "serverSpace": {
             "label": "Un servidor se queda sin espacio",
             "description": "Polaris ha liberado todo lo que no usaba nada y el disco sigue casi lleno."
+        },
+        "serverAnomaly": {
+            "label": "Un servidor actúa de forma inusual",
+            "description": "La CPU, la memoria, el disco o el tráfico de un servidor se alejó mucho de lo habitual."
+        },
+        "serverForecast": {
+            "label": "El disco de un servidor va a llenarse",
+            "description": "Al ritmo al que ha crecido, el disco de un servidor se llena en menos de dos semanas."
         },
         "mailserverInbound": {
             "label": "Correo según regla",
@@ -415,6 +454,30 @@
             "label": "Una dirección no responde",
             "description": "Una de las direcciones en las que se llega a este Polaris se ha caído, o ha vuelto."
         },
+        "networkInternetDown": {
+            "label": "Internet se cae",
+            "description": "Polaris perdió la conexión, o el servidor DNS dejó de responder."
+        },
+        "networkInternetBack": {
+            "label": "Internet vuelve",
+            "description": "La conexión vuelve a funcionar, y cuánto tiempo faltó."
+        },
+        "networkPublicIp": {
+            "label": "Cambia tu IP pública",
+            "description": "Cambió la dirección que tu conexión tiene en internet."
+        },
+        "networkUnreachable": {
+            "label": "Polaris no se ve desde fuera",
+            "description": "El nombre público ya no apunta a tu conexión."
+        },
+        "networkSpeedSlow": {
+            "label": "La conexión va lenta",
+            "description": "Las pruebas de velocidad salen muy por debajo de lo habitual en la línea."
+        },
+        "networkSpeedBack": {
+            "label": "La velocidad se recupera",
+            "description": "Las pruebas de velocidad vuelven a lo habitual en la línea."
+        },
         "integrationAttention": {
             "label": "Una integración necesita atención",
             "description": "Un servicio en el que alguien intentó conectar una cuenta ha rechazado la autorización."
@@ -427,6 +490,30 @@
             "label": "Actualizado automáticamente",
             "description": "Se ha ejecutado una actualización programada o automática, y cómo ha ido."
         },
+        "appsUpdate": {
+            "label": "App con actualización",
+            "description": "Se ha publicado una versión más nueva de una app instalada, y qué cambia."
+        },
+        "appsUpdated": {
+            "label": "Una app se ha actualizado sola",
+            "description": "Una app ha instalado su versión más nueva por sí misma, o ha vuelto atrás al fallar."
+        },
+        "instanceAnnouncement": {
+            "label": "Aviso de la administración",
+            "description": "Un mensaje que un administrador de esta instancia te ha enviado a ti o a un grupo del que formas parte."
+        },
+        "instanceAnnouncementCritical": {
+            "label": "Aviso crítico",
+            "description": "Un mensaje urgente de un administrador, como una caída del servicio. Siempre llega a la campana."
+        },
+        "polarChatReady": {
+            "label": "Polar acabó mientras no estabas",
+            "description": "Una respuesta de Polar acabó, se paró o te necesita mientras estabas fuera."
+        },
+        "polarKeyBudget": {
+            "label": "Una clave de IA llega a su límite",
+            "description": "Una clave de proveedor alcanzó el 80 % o la totalidad de un tope diario o mensual que le pusiste."
+        },
         "storageUnreachable": {
             "label": "El almacenamiento no responde",
             "description": "El almacenamiento de archivos dejó de responder, así que las subidas nuevas se guardan en este servidor. Solo llega a administradores."
@@ -434,25 +521,355 @@
         "storageMoved": {
             "label": "Almacenamiento con nueva dirección",
             "description": "Un NAS tomó otra dirección en la red local y Polaris lo encontró y lo sigue. Solo llega a administradores."
+        },
+        "storageNasAlert": {
+            "label": "Un NAS UniFi necesita atención",
+            "description": "Un grupo de almacenamiento perdió su protección o está casi lleno, un disco falla o se calienta, o una copia falló o no se hizo."
+        },
+        "automationsMessage": {
+            "label": "Mensaje de una automatización",
+            "description": "Un paso Avisar de una de tus automatizaciones te envió un mensaje."
+        },
+        "webhookDisabled": {
+            "label": "Se desactivó un webhook",
+            "description": "Uno de tus webhooks falló cinco entregas seguidas, así que Polaris dejó de enviarle."
+        },
+        "upsOnBattery": {
+            "label": "Se fue la luz",
+            "description": "Un SAI está funcionando con su batería."
+        },
+        "upsOnline": {
+            "label": "Volvió la luz",
+            "description": "Un SAI que estaba con batería vuelve a funcionar con la red."
+        },
+        "upsLowBattery": {
+            "label": "La batería de un SAI se agota",
+            "description": "Un SAI con batería está a punto de agotarse y las máquinas que protege pueden apagarse."
+        },
+        "upsTest": {
+            "label": "Terminó un test de batería",
+            "description": "El resultado de un test de batería del SAI."
+        },
+        "upsReplaceBattery": {
+            "label": "Un SAI pide batería nueva",
+            "description": "Un SAI indica que su batería está gastada."
+        },
+        "upsShutdownFailed": {
+            "label": "Una máquina no se apagó",
+            "description": "Un SAI se quedó sin batería y Polaris no pudo apagar una máquina que protege."
+        },
+        "upsShutdown": {
+            "label": "Un SAI apaga equipos",
+            "description": "La batería se agota y se están apagando los equipos protegidos."
+        },
+        "upsOverload": {
+            "label": "Un SAI está sobrecargado",
+            "description": "Un SAI está entregando más potencia de la que puede dar."
+        },
+        "upsCommLost": {
+            "label": "Un SAI dejó de responder",
+            "description": "Polaris ya no puede leer un SAI."
+        },
+        "upsCommRestored": {
+            "label": "Un SAI responde",
+            "description": "Un SAI que había dejado de responder vuelve a leerse."
+        },
+        "upsPowerIssue": {
+            "label": "Un SAI corrige la tensión",
+            "description": "Un SAI está reduciendo o elevando la tensión, en bypass, calibrando o apagado."
+        },
+        "upsReport": {
+            "label": "Informe de SAI listo",
+            "description": "Se guardó en tu unidad un informe programado de un SAI."
+        },
+        "agentWaiting": {
+            "label": "Un agente te necesita",
+            "description": "Una sesión se paró en una pregunta o un permiso y espera tu respuesta."
+        },
+        "agentRun": {
+            "label": "Falló una ejecución",
+            "description": "Una ejecución de agente lanzada por un disparador o desde Polaris falló."
+        },
+        "agentRunSucceeded": {
+            "label": "Salió bien una ejecución",
+            "description": "Una ejecución de agente lanzada por un disparador o desde Polaris terminó sin problemas."
+        },
+        "agentEnded": {
+            "label": "Una sesión terminó sola",
+            "description": "Una sesión falló, dejó de informar o su agente salió sin que nadie pulsara Detener."
+        },
+        "agentApproval": {
+            "label": "Un agente pide aprobación",
+            "description": "Una sesión quiere ejecutar algo y puedes permitirlo o denegarlo desde el aviso."
+        },
+        "agentCiFailed": {
+            "label": "Fallaron las pruebas del PR de una sesión",
+            "description": "Una comprobación del pull request de una sesión terminó con un fallo."
+        },
+        "agentPrReady": {
+            "label": "El pull request de una sesión está listo",
+            "description": "Se abrió el pull request de una sesión o se marcó listo para revisar."
+        },
+        "agentPrMerged": {
+            "label": "Se fusionó el pull request de una sesión",
+            "description": "Se fusionó el pull request que abrió una sesión."
+        },
+        "agentSchedule": {
+            "label": "Terminó una tarea programada",
+            "description": "Terminó el turno que pidió una de tus tareas programadas, o la tarea no pudo ejecutarse."
+        },
+        "agentWork": {
+            "label": "No se subió el trabajo",
+            "description": "Una sesión terminó con commits o cambios que Polaris no pudo subir, y los guardó."
+        },
+        "alertsMin": {
+            "label": "Alertas: mínima",
+            "description": "Una alerta de la gravedad más baja. En la campana, sin sonido."
+        },
+        "alertsLow": {
+            "label": "Alertas: baja",
+            "description": "Una alerta de gravedad baja."
+        },
+        "alertsDefault": {
+            "label": "Alertas: normal",
+            "description": "Una alerta de gravedad normal."
+        },
+        "alertsHigh": {
+            "label": "Alertas: alta",
+            "description": "Una alerta de gravedad alta."
+        },
+        "alertsUrgent": {
+            "label": "Alertas: urgente",
+            "description": "Una alerta urgente. Llega en horas de silencio."
+        },
+        "analyticsTraffic": {
+            "label": "Pico o caída de tráfico",
+            "description": "Un sitio que sigues en Analytics pasó el número de visitantes que fijaste."
+        },
+        "analyticsDigest": {
+            "label": "Resumen de Analytics",
+            "description": "Visitantes y vistas de un sitio en la semana o el mes elegido."
+        },
+        "chatGroupInvite": {
+            "label": "Invitaciones a grupos",
+            "description": "Alguien te pidió unirte a un grupo al que no podía añadirte."
+        },
+        "chatJoinRequest": {
+            "label": "Pedir entrar",
+            "description": "Alguien pidió unirse a un espacio que llevas y que pregunta antes de dejar entrar."
+        },
+        "accountSessionSharedDevice": {
+            "label": "Perdieron un equipo que compartes",
+            "description": "Otra persona con sesión en un dispositivo que también usas lo ha dado por perdido, y se cerró tu sesión allí."
+        },
+        "orgMemberDeviceLost": {
+            "label": "Un miembro perdió un dispositivo",
+            "description": "Un miembro de una organización que diriges ha dado un dispositivo por perdido. Revisa las claves y secretos a su alcance."
         }
     },
     "groups": {
         "deploy": "Deploy",
         "watch": "Watch",
         "tasks": "Tareas",
-        "calendar": "Calendario",
         "security": "Seguridad",
         "drive": "Drive",
         "places": "Lugares",
         "mail": "Correo",
         "network": "Red",
         "people": "Personas",
-        "system": "Polaris"
+        "agents": "Agentes",
+        "polar": "Polar",
+        "system": "Polaris",
+        "apps": "De tus apps",
+        "alerts": "Alertas"
     },
     "badges": {
         "title": "Quitar avisos al abrir la pantalla",
         "label": "Quitar el aviso al abrir su pantalla",
         "onHint": "Una actualización o un reporte deja de contar en cuanto abres su pantalla. Lo nuevo vuelve a contar.",
         "offHint": "Los avisos siguen hasta que se resuelve: la actualización instalada, el reporte cerrado."
+    },
+    "quiet": {
+        "title": "Modo silencio",
+        "description": "Correo, webhooks y SMS no se envían durante estas horas. La campana lo registra todo. Horas en {zone}.",
+        "toggle": "Modo silencio",
+        "from": "Desde",
+        "until": "Hasta",
+        "critical": "Dejar pasar alertas críticas",
+        "invalid": "Escribe ambas horas como HH:MM.",
+        "save": "Guardar"
+    },
+    "webhooks": {
+        "page": {
+            "title": "Webhooks",
+            "intro": "Polaris envía los eventos que elijas a tus propios destinos, firmados para que sepan que vienen de aquí."
+        },
+        "list": {
+            "title": "Destinos",
+            "add": "Añadir destino",
+            "empty": "Aún no hay destinos. Añade uno para que Polaris le envíe eventos.",
+            "limit": "Tienes el máximo de {max} destinos. Quita uno para añadir otro.",
+            "eventCount": "{count, plural, one {# evento} other {# eventos}}",
+            "off": "Parado",
+            "switchedOff": "Se desactivó tras cinco entregas fallidas seguidas. Arregla el destino y vuelve a activarlo.",
+            "lastDelivery": "Última entrega {time}",
+            "neverDelivered": "Nada entregado aún",
+            "switchOn": "Activar",
+            "switchOff": "Desactivar",
+            "test": "Enviar una prueba",
+            "editEvents": "Cambiar eventos",
+            "rotate": "Nuevo secreto",
+            "remove": "Quitar destino",
+            "log": "Entregas",
+            "testSent": "Evento de prueba entregado.",
+            "testFailed": "La prueba falló: {reason}",
+            "request": "Cabeceras y acceso"
+        },
+        "form": {
+            "title": "Añadir un destino",
+            "description": "Polaris envía un POST con un cuerpo JSON a esta dirección por cada evento que elijas.",
+            "name": "Nombre",
+            "namePlaceholder": "Bot de deploy",
+            "url": "URL",
+            "events": "Eventos",
+            "selectAll": "Todos",
+            "selectNone": "Ninguno",
+            "eventsPicked": "{count, plural, one {# evento elegido} other {# eventos elegidos}}",
+            "save": "Guardar",
+            "editTitle": "Eventos de {name}",
+            "editDescription": "Polaris solo envía estos eventos a este destino."
+        },
+        "secret": {
+            "title": "Secreto de firma",
+            "description": "Cópialo ahora. Solo se muestra esta vez; si lo pierdes, crea otro.",
+            "verify": "Cada petición lleva X-Polaris-Timestamp y X-Polaris-Signature: sha256= seguido del HMAC-SHA256 en hex de la marca de tiempo, un punto y el cuerpo, con este secreto.",
+            "done": "Ya lo he copiado"
+        },
+        "rotate": {
+            "title": "¿Crear un secreto nuevo?",
+            "question": "Las peticiones a {name} se firman con el secreto nuevo desde ya, y el anterior deja de valer.",
+            "confirm": "Crear secreto"
+        },
+        "remove": {
+            "question": "¿Quitar {name}? Su registro de entregas se borra y Polaris deja de enviarle.",
+            "confirm": "Quitar"
+        },
+        "deliveries": {
+            "title": "Entregas a {name}",
+            "description": "Los últimos 30 días, lo más reciente primero.",
+            "empty": "Nada enviado a este destino en los últimos 30 días.",
+            "loadFailed": "No se pudo cargar el registro.",
+            "retry": "Reintentar",
+            "more": "Cargar más",
+            "redeliver": "Reenviar",
+            "redelivered": "Enviado de nuevo.",
+            "attempts": "{count, plural, one {# intento} other {# intentos}}",
+            "nextTry": "Próximo intento {time}",
+            "took": "{ms} ms",
+            "status": {
+                "pending": "Pendiente",
+                "sent": "Entregado",
+                "failed": "Fallido"
+            },
+            "errors": {
+                "refused": "La dirección no es pública, así que Polaris no le envía.",
+                "redirect": "Respondió con una redirección ({status}). Usa la dirección final.",
+                "http": "Respondió {status}.",
+                "timeout": "No respondió en 10 segundos.",
+                "network": "No se pudo contactar.",
+                "unreadable": "No se pudo leer la dirección guardada. Quita el destino y vuelve a añadirlo.",
+                "disabled": "No enviado: el destino estaba desactivado."
+            }
+        },
+        "errors": {
+            "limit": "Tienes el máximo de {max} destinos.",
+            "rateLimited": "Demasiados intentos. Espera unos minutos y vuelve a probar.",
+            "unreachable": "Esa dirección no es pública, así que Polaris no puede enviarle.",
+            "notFound": "Ese destino ya no existe.",
+            "invalid": "Revisa el formulario: un nombre, una URL completa y al menos un evento.",
+            "notSaved": "No se guardó. Vuelve a probar.",
+            "missingSecret": "Escribe el secreto: aún no hay uno guardado."
+        },
+        "request": {
+            "title": "Cabeceras y acceso de {name}",
+            "description": "Van en cada petición, junto a la firma. Los secretos se guardan cifrados y no se vuelven a mostrar.",
+            "auth": "Acceso",
+            "authNone": "Ninguno",
+            "authBearer": "Token Bearer",
+            "authBasic": "Usuario y contraseña",
+            "authHeader": "Cabecera propia",
+            "token": "Token",
+            "username": "Usuario",
+            "password": "Contraseña",
+            "headerName": "Cabecera",
+            "headerValue": "Valor",
+            "secretSet": "Puesto y oculto",
+            "replace": "Cambiar",
+            "keep": "Dejar el actual",
+            "headers": "Cabeceras extra",
+            "addHeader": "Otra cabecera",
+            "noHeaders": "Sin cabeceras extra.",
+            "secret": "Secreto",
+            "removeHeader": "Quitar cabecera",
+            "errors": {
+                "headerName": "Solo letras, cifras y - _ . ! # $ % & ' * + ^ ` | ~.",
+                "headerReserved": "Polaris pone esta cabecera.",
+                "headerAuthorization": "Pon Authorization en Acceso.",
+                "headerValue": "No se admiten saltos de línea.",
+                "headerDuplicate": "Esa cabecera ya está puesta.",
+                "required": "Rellena esto.",
+                "username": "Sin dos puntos ni saltos."
+            }
+        }
+    },
+    "dnd": {
+        "paused": "Pausado por No molestar",
+        "pausedUntil": "Pausado por No molestar hasta {time}",
+        "chosen": "Lo activaste tú.",
+        "schedule": "Lo activó tu horario semanal.",
+        "call": "Estás en una llamada.",
+        "meeting": "Estás en una reunión.",
+        "critical": "Todo sigue llegando a la campana, sin sonidos ni avisos. Las alertas críticas, como las de seguridad, sí llegan."
+    },
+    "push": {
+        "title": "Avisos en este dispositivo",
+        "description": "Agentes y alertas llegan aquí aunque Polaris esté cerrado.",
+        "turnOn": "Activar",
+        "turnOff": "Desactivar",
+        "failed": "No se pudo suscribir este dispositivo. Inténtalo de nuevo.",
+        "standing": {
+            "on": "Activado en este dispositivo.",
+            "off": "Desactivado en este dispositivo.",
+            "desktop": "Polaris Desktop muestra estos avisos por sí mismo mientras está abierto o en la bandeja.",
+            "denied": "{clientKind, select, desktop {El sistema bloquea los avisos de Polaris. Permítelos en la configuración del sistema.} phone {El móvil bloquea los avisos de Polaris. Permítelos en los ajustes del móvil.} other {Este navegador bloquea los avisos de Polaris. Permítelos en su configuración del sitio.}}",
+            "unsupported": "{clientKind, select, desktop {Esta app no puede recibir avisos con Polaris cerrado.} phone {Esta app no puede recibir avisos con Polaris cerrado.} other {Este navegador no puede recibir avisos con Polaris cerrado.}}"
+        }
+    },
+    "appHolds": {
+        "chat": "Chat",
+        "chatHint": "Mensajes, sonidos y menciones"
+    },
+    "callSounds": {
+        "title": "Sonidos de llamada",
+        "description": "Lo que oyes en una llamada. Se guarda en este dispositivo.",
+        "hear": "Escuchar {name}",
+        "cues": {
+            "userJoin": "Alguien entra",
+            "userLeave": "Alguien sale",
+            "disconnect": "Sales o se corta",
+            "mute": "Silenciarte",
+            "unmute": "Activar tu micro",
+            "deafen": "Ensordecerte",
+            "undeafen": "Dejar de ensordecer",
+            "pttActivate": "Pulsar para hablar",
+            "pttDeactivate": "Soltar para hablar",
+            "streamStart": "Empieza a compartir",
+            "streamEnd": "Deja de compartir",
+            "viewerJoin": "Alguien ve tu pantalla",
+            "viewerLeave": "Alguien deja de verla",
+            "handUp": "Mano levantada",
+            "incomingRing": "Llamada entrante",
+            "outgoingRing": "Llamada saliente"
+        }
     }
 }

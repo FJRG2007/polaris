@@ -146,7 +146,7 @@ interface Normalized {
     readonly fields: readonly (readonly string[])[];
     /**
      * What a misspelt word is compared with: every word of the title, and every
-     * two neighbouring ones run together, so "useragent" still finds
+     * two neighboring ones run together, so "useragent" still finds
      * "user agent".
      */
     readonly titleWords: readonly string[];
@@ -221,6 +221,31 @@ function startsWord(text: string, word: string): boolean {
 const containedIn = (values: readonly string[], word: string): boolean =>
     values.some((value) => value.includes(word));
 
+/** How a title alone answers a query: 0 it is the query, 1 it starts with it, 2
+ *  every word starts a word of it, 3 every word is inside it; null otherwise. */
+function titleRank(title: readonly string[], parsed: ParsedQuery): number | null {
+    if (title.includes(parsed.whole)) return 0;
+    if (title.some((value) => value.startsWith(parsed.whole))) return 1;
+    if (parsed.words.every((word) => title.some((value) => startsWord(value, word)))) return 2;
+    if (parsed.words.every((word) => containedIn(title, word))) return 3;
+    return null;
+}
+
+/**
+ * How well a row's shown name alone answers `query`, by the same ranks a search
+ * gives a title: 0 the name is the query, 1 it starts with it, 2 every word
+ * starts a word of it, 3 every word is inside it. Null when the name does not
+ * carry the query and the row was found by something else - a keyword, a
+ * description, a file name. Lets rows found by different searches (Polaris's
+ * own and a computer's program list) be ordered by one rule.
+ */
+export function nameMatchRank(name: string, query: string): number | null {
+    const parsed = parseQuery(query);
+    const title = normalizeSearchText(name);
+    if (parsed.words.length === 0 || !title) return null;
+    return titleRank([title], parsed);
+}
+
 /**
  * How well a row matched as typed, lower being better, or null when it did not.
  *
@@ -234,11 +259,8 @@ function exactRank<T>(
     parsed: ParsedQuery,
     fields: readonly SearchField<T>[]
 ): number | null {
-    const title = row.fields[0] ?? [];
-    if (title.includes(parsed.whole)) return 0;
-    if (title.some((value) => value.startsWith(parsed.whole))) return 1;
-    if (parsed.words.every((word) => title.some((value) => startsWord(value, word)))) return 2;
-    if (parsed.words.every((word) => containedIn(title, word))) return 3;
+    const named = titleRank(row.fields[0] ?? [], parsed);
+    if (named !== null) return named;
     let carried = 0;
     let possible = 0;
     for (const word of parsed.words) {
@@ -258,14 +280,14 @@ function exactRank<T>(
 }
 
 /** How many mistakes a word of this length may carry and still be the word. */
-function allowedEdits(word: string): number {
+export function allowedEdits(word: string): number {
     if (word.length < MIN_FUZZY_WORD) return 0;
     return word.length >= TWO_EDIT_WORD ? 2 : 1;
 }
 
 /**
  * How many mistakes turn `typed` into `word` - a letter added, dropped, changed,
- * or two neighbours swapped, each counting one - or `limit + 1` once it is
+ * or two neighbors swapped, each counting one - or `limit + 1` once it is
  * plainly more than `limit`.
  */
 export function editDistance(typed: string, word: string, limit: number): number {

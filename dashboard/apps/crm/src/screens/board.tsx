@@ -12,15 +12,20 @@
  */
 
 import { useCrmT } from "./i18n";
+import { useCustomFields, fieldLabel, optionLabel } from "./custom-fields";
 import { cn } from "@polaris/ui";
 import { CellPicker } from "./cell-picker";
 import { editorFor } from "./cell-editors";
+import { morePages } from "./use-records";
 import type { RowGroup } from "./use-groups";
 import type { ViewColumn } from "../model/views";
 import type { InputValue } from "../model/values";
 import { CellDisplay, optionDot } from "./cell-display";
-import { ArrowRightLeft, Check, Plus } from "lucide-react";
-import { useState, type DragEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { openInPanel } from "./record-table";
+import { recordHref } from "../model/related";
+import { ArrowRightLeft, ArrowUpRight, Check, Plus } from "lucide-react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import {
     Button,
     DropdownMenu,
@@ -56,6 +61,8 @@ export interface BoardProps {
     /** The view's visible columns: the fields a card shows, in order. */
     readonly columns: readonly ViewColumn[];
     readonly canEdit: boolean;
+    /** Fields the reader's role may see but not change. */
+    readonly locked?: readonly string[];
     readonly people: readonly Ref[];
     readonly defaultCurrency: string;
     /** Cards keep the sorted order, so a drop only changes the column. */
@@ -73,27 +80,40 @@ export interface BoardProps {
         stored: InputValue,
         shown: FieldValue
     ) => void;
+    /** Open a card's record in the side panel. */
+    readonly onOpen?: (id: string) => void;
+    /** A column to open a new card in as soon as it is drawn. */
+    readonly draftIn?: string | null;
 }
 
 export function Board(props: BoardProps) {
     const { object, field, groups } = props;
     const t = useCrmT();
+    const custom = useCustomFields();
     const [dragging, setDragging] = useState<string | null>(null);
     const [target, setTarget] = useState<{ value: string; beforeId: string | null } | null>(null);
     const [drafting, setDrafting] = useState<string | null>(null);
+    useEffect(() => {
+        if (props.draftIn) setDrafting(props.draftIn);
+    }, [props.draftIn]);
     const [editing, setEditing] = useState<{ id: string; key: string } | null>(null);
     const primary = primaryField(object);
     const DraftEditor = editorFor(primary);
     const shown = props.columns
-        .map((column) => fieldOf(object, column.key))
+        .map((column) => fieldOf(object, column.key, custom))
         .filter((one): one is FieldDef => Boolean(one) && !one!.primary && one!.key !== field.key)
         .slice(0, CARD_FIELDS);
-    const label = (value: string) =>
-        t(`options.${object}.${field.key}.${value}` as Parameters<typeof t>[0]);
+    const label = (value: string) => optionLabel(t, object, field, value);
+    const changeable = (one: FieldDef) =>
+        props.canEdit && !one.readOnly && !props.locked?.includes(one.key);
+    // A card changes column by changing the board's field, and a new card in a
+    // column is made with it (and named), so a locked one stops both.
+    const canMove = changeable(field);
+    const canAdd = canMove && changeable(primary);
     const byId = new Map(groups.flatMap((group) => group.rows).map((row) => [row.id, row]));
 
     const open = (record: CrmRecord, one: FieldDef) => {
-        if (!props.canEdit || one.readOnly) return;
+        if (!changeable(one)) return;
         if (one.kind === "boolean") {
             const next = !record.values[one.key];
             props.onEdit(record, one, next, next);
@@ -108,11 +128,11 @@ export function Board(props: BoardProps) {
         const active = editing?.id === record.id && editing.key === one.key;
         const close = () => setEditing(null);
         const Editor = active ? editorFor(one) : null;
-        const can = props.canEdit && !one.readOnly;
+        const can = changeable(one);
         return (
             <div
                 tabIndex={can ? 0 : undefined}
-                aria-label={t(`fields.${object}.${one.key}` as Parameters<typeof t>[0])}
+                aria-label={fieldLabel(t, object, one)}
                 className={cn(
                     "relative flex min-w-0 flex-1 items-center rounded",
                     can && "-mx-1 cursor-text px-1 hover:bg-card-hover",
@@ -162,8 +182,7 @@ export function Board(props: BoardProps) {
         );
     };
 
-    const accepts = (event: DragEvent) =>
-        props.canEdit && event.dataTransfer.types.includes(CARD_DRAG);
+    const accepts = (event: DragEvent) => canMove && event.dataTransfer.types.includes(CARD_DRAG);
 
     /** Where in a column a card would land: before the first card whose middle
      *  is below the pointer. */
@@ -194,7 +213,7 @@ export function Board(props: BoardProps) {
         <div
             className="flex min-h-0 flex-1 gap-3 overflow-x-auto overscroll-x-contain pb-1"
             aria-label={t("board.label", {
-                field: t(`fields.${object}.${field.key}` as Parameters<typeof t>[0])
+                field: fieldLabel(t, object, field)
             })}
             role="region"
         >
@@ -225,10 +244,10 @@ export function Board(props: BoardProps) {
                             <span className="text-[0.75rem] tabular-nums text-muted-foreground">
                                 {group.total}
                             </span>
-                            {props.canEdit ? (
+                            {canAdd ? (
                                 <button
                                     type="button"
-                                    className="ml-auto grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-card-hover hover:text-foreground"
+                                    className="ms-auto grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-card-hover hover:text-foreground"
                                     aria-label={t("board.add", { column: label(group.value) })}
                                     title={t("board.add", { column: label(group.value) })}
                                     onClick={() => setDrafting(group.value)}
@@ -281,9 +300,7 @@ export function Board(props: BoardProps) {
                                     <article
                                         key={record.id}
                                         data-card={record.id}
-                                        draggable={
-                                            props.canEdit && !pending && editing?.id !== record.id
-                                        }
+                                        draggable={canMove && !pending && editing?.id !== record.id}
                                         aria-label={name}
                                         onDragStart={(event) => {
                                             event.dataTransfer.setData(CARD_DRAG, record.id);
@@ -296,7 +313,7 @@ export function Board(props: BoardProps) {
                                         }}
                                         className={cn(
                                             "group/card relative flex shrink-0 flex-col gap-1.5 rounded-md border border-border bg-card p-2.5 shadow-sm",
-                                            props.canEdit &&
+                                            canMove &&
                                                 !pending &&
                                                 "cursor-grab active:cursor-grabbing",
                                             dragging === record.id && "opacity-50",
@@ -317,7 +334,21 @@ export function Board(props: BoardProps) {
                                                     {name}
                                                 </span>
                                             )}
-                                            {props.canEdit && !pending ? (
+                                            {pending ? null : (
+                                                <Link
+                                                    href={recordHref(object, record.id)}
+                                                    onClick={(event) =>
+                                                        openInPanel(event, record.id, props.onOpen)
+                                                    }
+                                                    draggable={false}
+                                                    aria-label={t("record.open")}
+                                                    title={t("record.open")}
+                                                    className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/card:opacity-100 max-sm:opacity-100"
+                                                >
+                                                    <ArrowUpRight className="size-3.5" />
+                                                </Link>
+                                            )}
+                                            {canMove && !pending ? (
                                                 <MoveMenu
                                                     label={label}
                                                     field={field}
@@ -349,11 +380,7 @@ export function Board(props: BoardProps) {
                                                     className="flex min-w-0 items-center gap-2 text-[0.75rem]"
                                                 >
                                                     <span className="w-24 shrink-0 truncate text-muted-foreground">
-                                                        {t(
-                                                            `fields.${object}.${one.key}` as Parameters<
-                                                                typeof t
-                                                            >[0]
-                                                        )}
+                                                        {fieldLabel(t, object, one)}
                                                     </span>
                                                     {editable(
                                                         record,
@@ -372,7 +399,7 @@ export function Board(props: BoardProps) {
                             {over && target?.beforeId === null ? (
                                 <span aria-hidden className="h-0.5 shrink-0 rounded bg-primary" />
                             ) : null}
-                            {group.rows.length < group.total ? (
+                            {morePages(group) ? (
                                 <Button
                                     variant="ghost"
                                     size="sm"

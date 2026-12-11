@@ -21,6 +21,7 @@ import { z } from "zod";
 import { subscribeSharedStream } from "@/lib/shared-stream";
 import { useSessionScope } from "@/components/session-scope";
 import { canNotify, closeDesktopNotice, notifyDesktop, tabIsWatched } from "@/lib/desktop-notify";
+import { anotherClientSounds } from "@/lib/notifications/sounding-client";
 import { noticeAllowed } from "@/lib/notifications/browser-notices";
 import {
     createContext,
@@ -30,11 +31,17 @@ import {
     useMemo,
     useRef,
     useState,
+    useSyncExternalStore,
     type ReactNode
 } from "react";
 import { useShelfSeed } from "@/components/shelf-scope";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import {
+    subscribeUnreadOverlay,
+    unreadOverlay,
+    unreadOverlayVersion
+} from "@/lib/mailbox/unread-overlay";
 
 export interface MailUnread {
     /** Unread messages across the open shelf's mailboxes - the ones Mail lists. */
@@ -48,32 +55,10 @@ const NOTHING: MailUnread = { messages: 0, mailboxes: 0 };
 
 const UnreadContext = createContext<MailUnread>(NOTHING);
 
-/**
- * Tell the badge about mail somebody has just read, before the server says so.
- *
- * This count is the server's, asked for when the live channel says a mailbox
- * moved - so reading a message moved the numbers inside Mail at once and left
- * the badge on the app switcher standing at its old figure until the mail
- * server had been told, had answered, and had announced it. Seconds, over
- * somebody else's IMAP server, with the message plainly read on the screen
- * beside it.
- *
- * Negative for mail that stopped being unread. Laid over the server's figure
- * and dropped the moment that figure moves - the same overlay the rail inside
- * Mail keeps, for the same reason and exactly as long.
- */
-const NudgeContext = createContext<(by: number) => void>(() => {});
-
 /** What is waiting in Mail. Zero outside the provider, which is the honest
  *  answer for a screen mounted without one rather than a reason to throw. */
 export function useMailUnread(): MailUnread {
     return useContext(UnreadContext);
-}
-
-/** Move the badge by what this screen has just done - see `NudgeContext`. Does
- *  nothing outside the provider. */
-export function useNudgeMailUnread(): (by: number) => void {
-    return useContext(NudgeContext);
 }
 
 const STREAM_PATH = "/api/mail/stream";
@@ -139,6 +124,35 @@ function laterOf(left: string | null, right: string | null): string | null {
     return a >= b ? left : right;
 }
 
+/** Long enough for any real name; the desktop app refuses a title over 200. */
+const SENDER_MAX = 120;
+
+function clipped(from: string): string {
+    return from.length > SENDER_MAX ? `${from.slice(0, SENDER_MAX - 3)}...` : from;
+}
+
+/**
+ * Move the cursor to now without announcing anything: what arrived while
+ * somebody was looking at Polaris was on their screen.
+ *
+ * Frames used to be acted on only while nobody was looking, so the cursor
+ * stood still for as long as Polaris had their attention. The first frame after
+ * they looked away - and a pass sends one every twenty seconds - then announced
+ * every unread message since, which is how mail that came in an hour earlier
+ * arrived as a notice an hour late.
+ *
+ * Moved on a frame seen while watched rather than on leaving the tab: a frame
+ * still settling when somebody looks away is mail they never saw, and a cursor
+ * moved past it on the way out would drop it without a notice.
+ */
+async function catchUp(cursor: { current: string | null }): Promise<void> {
+    if (!canNotify() || !noticeAllowed("mail")) return;
+    const answer = await fetchArrivals(null);
+    if (!answer) return;
+    cursor.current = laterOf(cursor.current, answer.cursor);
+    keepSharedCursor(laterOf(sharedCursor(), answer.cursor) ?? answer.cursor);
+}
+
 /**
  * Tell the system about mail that arrived while Polaris was out of sight.
  *
@@ -161,12 +175,25 @@ async function announceArrivals(
     // server what has arrived: the answer would only be thrown away.
     if (!since || !canNotify() || !noticeAllowed("mail")) return;
     const answer = await fetchArrivals(since);
-    if (!answer) return;
+    if (!answer) {
+        // Asked again shortly rather than on the next frame, which only comes
+        // when the mailbox changes again - possibly an hour later.
+        retryLater(() => {
+            if (!tabIsWatched()) void announceArrivals(cursor, t);
+        });
+        return;
+    }
     cursor.current = answer.cursor;
     keepSharedCursor(answer.cursor);
     for (const arrival of answer.named) {
         await notifyDesktop({
-            title: arrival.from,
+            // Says it is mail: a bare name over a subject read as a chat message
+            // or anything else, and the system's notice center gives no other clue.
+            // The sender is the title and "Email" the line under it where the
+            // notice draws one; the sentence where it does not.
+            title: clipped(arrival.from),
+            subtitle: t("mailUnread.kind"),
+            combined: t("mailUnread.from", { from: clipped(arrival.from) }),
             body: arrival.subject,
             tag: `mail:${arrival.threadId}`,
             href: `/mail/t/${arrival.threadId}`
@@ -180,6 +207,44 @@ async function announceArrivals(
             href: "/mail"
         });
     }
+}
+
+/** How long a failed ask waits before it is made again. */
+export const ARRIVALS_RETRY_MS = 30_000;
+
+let retry: ReturnType<typeof setTimeout> | null = null;
+
+/** One retry pending at a time, however many asks failed. */
+function retryLater(run: () => void): void {
+    if (retry) return;
+    retry = setTimeout(() => {
+        retry = null;
+        run();
+    }, ARRIVALS_RETRY_MS);
+}
+
+/**
+ * What a settled mail frame does about notices.
+ *
+ * Watched, the mail is on screen and the cursor moves past it. Not watched, the
+ * tab that took the frame off the wire announces it - five open tabs are one
+ * notice. Another tab of the device being the watched one moves the cursor all
+ * of them read, so its owner does not announce what was looked at.
+ */
+export async function noticeMailFrame(
+    cursor: { current: string | null },
+    owner: boolean,
+    t: NamespaceTranslator<"components">
+): Promise<void> {
+    // The desktop app, when it is the one the server elected, draws mail notices
+    // instead of the browser - never both - and the tab holding the connection
+    // keeps the device's cursor level. Only that one: every tab is handed the
+    // same frame, and each asking the server for the same cursor was one
+    // request per open tab per frame for a value the shared cursor already
+    // carries to the others.
+    if (tabIsWatched()) return catchUp(cursor);
+    if (anotherClientSounds()) return owner ? catchUp(cursor) : undefined;
+    if (owner) return announceArrivals(cursor, t);
 }
 
 /**
@@ -218,38 +283,57 @@ export function MailUnreadProvider({
         if (unread.messages === 0) closeDesktopNotice("mail:more");
     }, [unread.messages]);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    /** What this browser has already done that the server's count predates. */
-    const [drift, setDrift] = useState(0);
-    const nudge = useCallback((by: number) => {
-        if (by !== 0) setDrift((held) => held + by);
-    }, []);
-    // The server has spoken since. Whatever was laid over its count was either
-    // this, and is now counted twice, or was never true.
-    useEffect(() => {
-        setDrift((held) => (held === 0 ? held : 0));
-    }, [unread]);
+    /**
+     * When the count on screen was asked for: 0 for the one the server rendered
+     * into the page. What Mail has just done and the server has not counted yet
+     * is laid over it from the shared ledger - see `lib/mailbox/unread-overlay`
+     * - until a count asked for after the change was confirmed arrives, so a
+     * recount that set off before the click cannot put the old number back.
+     */
+    const [countedAt, setCountedAt] = useState(0);
+    const overlayVersion = useSyncExternalStore(
+        subscribeUnreadOverlay,
+        unreadOverlayVersion,
+        () => 0
+    );
     const shown = useMemo<MailUnread>(() => {
-        if (drift === 0) return unread;
-        const messages = Math.max(0, unread.messages + drift);
+        const by = unreadOverlay(countedAt).inbox;
+        if (by === 0) return unread;
+        const messages = Math.max(0, unread.messages + by);
         // Never a mailbox with nothing waiting in it: the second number only
         // exists to say "in two of your mailboxes", and saying that over a
         // badge that has gone is the screen arguing with itself.
         return { messages, mailboxes: messages === 0 ? 0 : unread.mailboxes };
-    }, [unread, drift]);
+        // The ledger's version is what says the overlay moved.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [unread, countedAt, overlayVersion]);
 
     const recount = useCallback(() => {
+        const asked = Date.now();
         void fetch(UNREAD_PATH, { cache: "no-store" })
             .then((response) => (response.ok ? response.json() : null))
             .then((body) => {
                 const parsed = unreadSchema.safeParse(body);
-                if (parsed.success) setUnread(parsed.data);
+                if (!parsed.success) return;
+                setUnread(parsed.data);
+                setCountedAt(asked);
             })
             .catch(() => {
                 // Left as it was. A count that could not be fetched is not a
                 // count of zero, and clearing the badge over one failed request
                 // is how somebody misses the message it was there for.
             });
-    }, []);
+    }, [setUnread]);
+
+    // A change Mail made has been confirmed: ask for the count now rather than
+    // waiting for the live channel to go round, so the badge settles on the
+    // server's figure as soon as the server has it.
+    useEffect(() => {
+        if (!enabled) return;
+        return subscribeUnreadOverlay((event) => {
+            if (event === "settled") recount();
+        });
+    }, [enabled, recount]);
 
     /**
      * Where the last ask for new mail left off, in the server's own clock.
@@ -273,16 +357,23 @@ export function MailUnreadProvider({
             } catch {
                 return;
             }
+            // The connection opened. On a reconnection - the cursor is already
+            // held - mail may have arrived while it was down and its frame is
+            // gone, so it is treated as one. The first opening is not: that
+            // would announce what was waiting before the page was opened.
+            if (kind === "ready" && !cursor.current) return;
+            // Mail's badge cleared on another screen: a recount, and nothing
+            // to announce - no mail arrived.
+            if (kind === "badge") {
+                recount();
+                return;
+            }
             // A queued message changing state does not change what is unread.
-            if (kind !== "mail") return;
+            if (kind !== "mail" && kind !== "ready") return;
             if (timer.current) clearTimeout(timer.current);
             timer.current = setTimeout(() => {
                 recount();
-                // A notice belongs to the device, not the tab, so only the tab
-                // that took the frame off the wire raises one - five open tabs
-                // are one notice. And only when nobody is looking at Polaris:
-                // the list is already on screen for somebody who is.
-                if (owner && !tabIsWatched()) void announceArrivals(cursor, words.current);
+                void noticeMailFrame(cursor, owner, words.current);
             }, SETTLE_MS);
         });
         return () => {
@@ -292,9 +383,5 @@ export function MailUnreadProvider({
         };
     }, [enabled, scope, recount]);
 
-    return (
-        <NudgeContext.Provider value={nudge}>
-            <UnreadContext.Provider value={shown}>{children}</UnreadContext.Provider>
-        </NudgeContext.Provider>
-    );
+    return <UnreadContext.Provider value={shown}>{children}</UnreadContext.Provider>;
 }

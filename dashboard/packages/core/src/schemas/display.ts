@@ -11,11 +11,15 @@
  * locale, because the point of the setting is that the order and the width are
  * the user's choice rather than whatever their locale implies. Money still goes
  * through Intl: currency symbols and grouping are not something to reinvent.
+ * Numbers and money follow the reader's region rather than the interface
+ * language (see `i18n/region.ts`), so "12,50 €" in Spain reads the same in
+ * English as in Spanish.
  */
 
 import { z } from "zod";
 import { THEME_IDS } from "./themes.js";
 import { DEFAULT_LOCALE, LOCALE_INFO, LOCALES, type Locale } from "../i18n/locales.js";
+import { AUTOMATIC_REGION, isRegion, numberLocaleFor } from "../i18n/region.js";
 
 export const TEMPERATURE_UNITS = ["c", "f"] as const;
 export const DATE_ORDERS = ["dmy", "mdy"] as const;
@@ -139,6 +143,19 @@ export const CURRENCIES = [
 
 export type CurrencyCode = (typeof CURRENCIES)[number]["code"];
 
+/**
+ * A region as it is stored: `auto` or an ISO 3166-1 alpha-2 country, whatever
+ * case it arrived in. A country the list no longer has reads as `auto` rather
+ * than failing the whole stored blob - every other choice in it still stands.
+ */
+export const regionField = z
+    .preprocess((value) => {
+        if (typeof value !== "string") return value;
+        const trimmed = value.trim();
+        return trimmed.toLowerCase() === AUTOMATIC_REGION ? AUTOMATIC_REGION : trimmed.toUpperCase();
+    }, z.string().refine(isRegion, "Not a region Polaris knows"))
+    .catch(AUTOMATIC_REGION);
+
 const CURRENCY_CODES = CURRENCIES.map((entry) => entry.code) as [CurrencyCode, ...CurrencyCode[]];
 
 export type TemperatureUnit = (typeof TEMPERATURE_UNITS)[number];
@@ -156,6 +173,9 @@ export const displayPreferencesSchema = z.object({
     clock: z.enum(CLOCK_FORMATS),
     weekStart: z.enum(WEEK_STARTS),
     currency: z.enum(CURRENCY_CODES),
+    /** Where numbers and money are written for ("ES" writes "12,50 €"), or
+     *  `auto` to work it out from the browser. Separate from the language. */
+    region: regionField,
     // "en" is what this held before there was more than one language.
     language: z.preprocess((value) => (value === "en" ? DEFAULT_LOCALE : value), z.enum(LANGUAGES)),
     /** An IANA zone name, or `auto` for the clock of the device in front of the
@@ -182,6 +202,7 @@ export const DISPLAY_DEFAULTS: DisplayPreferences = {
     clock: "24h",
     weekStart: "sun",
     currency: "EUR",
+    region: AUTOMATIC_REGION,
     language: DEFAULT_LOCALE,
     timeZone: AUTOMATIC_TIME_ZONE,
     theme: "dark",
@@ -428,6 +449,10 @@ export function zonedInstant(
 /** The formatters every screen uses. Bound to one set of preferences. */
 export interface DisplayFormat {
     readonly preferences: DisplayPreferences;
+    /** The BCP 47 tag numbers and money are written with: the language as the
+     *  region writes numbers ("es-ES-u-nu-latn" for an English reader in Spain).
+     *  For the screens that build their own `Intl.NumberFormat`. */
+    readonly numberLocale: string;
     /** The `getDay()` index the week starts on, for the views that draw one. */
     readonly weekStartsOn: number;
     /** "31/07/2026", "07/31/26", ... */
@@ -440,13 +465,16 @@ export interface DisplayFormat {
     temperature(celsius: number | null | undefined): string;
     /** An amount in the chosen currency. */
     currency(amount: number | null | undefined): string;
-    /** A plain number, grouped and punctuated the way the reader's language
+    /** A plain number, grouped and punctuated the way the reader's region
      *  writes it ("1,234.5" or "1234,5"). */
     number(value: number | null | undefined, options?: Intl.NumberFormatOptions): string;
 }
 
 export function createDisplayFormat(preferences: DisplayPreferences): DisplayFormat {
-    const { dateOrder, yearFormat, clock, temperature, currency, language, timeZone } = preferences;
+    const { dateOrder, yearFormat, clock, temperature, currency, language, timeZone, region } = preferences;
+    // `auto` that reached here unresolved (no request to detect from) reads as
+    // the language's own country, the same on the server and in the browser.
+    const numberLocale = numberLocaleFor(localeFor(language), region);
 
     function date(value: Formattable): string {
         const parsed = toDate(value);
@@ -473,6 +501,7 @@ export function createDisplayFormat(preferences: DisplayPreferences): DisplayFor
 
     return {
         preferences,
+        numberLocale,
         weekStartsOn: weekStartIndex(preferences.weekStart),
         date,
         time,
@@ -486,11 +515,11 @@ export function createDisplayFormat(preferences: DisplayPreferences): DisplayFor
         },
         currency(amount) {
             if (amount === null || amount === undefined || !Number.isFinite(amount)) return "-";
-            return new Intl.NumberFormat(localeFor(language), { style: "currency", currency }).format(amount);
+            return new Intl.NumberFormat(numberLocale, { style: "currency", currency }).format(amount);
         },
         number(value, options) {
             if (value === null || value === undefined || !Number.isFinite(value)) return "-";
-            return new Intl.NumberFormat(localeFor(language), options).format(value);
+            return new Intl.NumberFormat(numberLocale, options).format(value);
         }
     };
 }
@@ -521,7 +550,7 @@ export const PRESENCE_LABELS: Record<PresenceChoice, string> = {
     invisible: "Invisible"
 };
 
-/** What is actually drawn. Invisible is not one of these: there is no colour for
+/** What is actually drawn. Invisible is not one of these: there is no color for
  *  it, and a state that renders differently is a state that gives itself away. */
 export const PRESENCE_STATES = ["online", "idle", "busy", "offline"] as const;
 
@@ -541,7 +570,7 @@ export const PRESENCE_WORDS: Record<Presence, string> = {
  * put on for a meeting and still on two days later is worse than never having
  * set it: everybody around them stops expecting an answer, and they are not
  * told. So the same list every application that solved this settled on, and the
- * last entry is the old behaviour rather than an absence - somebody who means
+ * last entry is the old behavior rather than an absence - somebody who means
  * "until I say otherwise" should be able to say it.
  *
  * Minutes rather than a timestamp, because it is chosen relative to now and the

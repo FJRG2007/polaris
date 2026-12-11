@@ -17,9 +17,10 @@
  * somebody's agent to change what it was doing.
  */
 
-import { hookEventFailed, normalizeHookEvent } from "@/lib/agents/session-hooks";
-import { recordSessionEvents, sessionForToken } from "@/lib/agents/session-service";
+import { sessionForToken } from "@/lib/agents/session-service";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { parseHookSequence } from "@polaris/core";
+import { hookBearer, ingestHookPayload } from "@/lib/agents/session-hook-ingest";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,12 +29,6 @@ export const dynamic = "force-dynamic";
  *  whole file, and a limit here is what stops one agent's Write call being the
  *  instance's memory problem. */
 const MAX_BODY = 256 * 1024;
-
-function bearer(request: Request): string {
-    const header = request.headers.get("authorization") ?? "";
-    const [scheme, ...rest] = header.trim().split(/\s+/);
-    return scheme?.toLowerCase() === "bearer" ? rest.join("") : "";
-}
 
 /** A fresh response every time: a Response body is a single-use stream, so one
  *  shared object would serve the first hook and throw for every hook after it. */
@@ -46,11 +41,14 @@ export async function POST(
     { params }: { params: Promise<{ id: string }> }
 ): Promise<Response> {
     const { id } = await params;
-    const session = await sessionForToken(bearer(request));
+    const session = await sessionForToken(hookBearer(request));
     // The token names a session; the URL names one too. They have to be the same
     // one, or a token would be a way to write into any session on the instance.
     if (!session || session.id !== id)
-        return Response.json({ error: (await readerWords("api"))("errors.unauthorized") }, { status: 401 });
+        return Response.json(
+            { error: (await readerWords("api"))("errors.unauthorized") },
+            { status: 401 }
+        );
 
     const body = await request.text();
     if (body.length > MAX_BODY) return acknowledged();
@@ -62,15 +60,6 @@ export async function POST(
         return acknowledged();
     }
 
-    const event = normalizeHookEvent(payload);
-    // An event this build cannot place says nothing, and moving the session for a
-    // reason no screen could explain is worse than missing it.
-    if (!event) return acknowledged();
-
-    // A tool that failed and one that worked arrive through the same event; the
-    // outcome is in what the tool answered.
-    const kind = event.kind === "tool.end" && hookEventFailed(payload) ? "tool.failed" : event.kind;
-
-    await recordSessionEvents(id, [{ kind, detail: event.detail, subject: event.subject }]);
+    await ingestHookPayload(session, payload, parseHookSequence(request.headers.get("x-polaris-seq")));
     return acknowledged();
 }

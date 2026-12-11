@@ -12,6 +12,7 @@
  * was otherwise enough to attach a permanent way in.
  */
 
+import { stepUpRefusal } from "@/lib/step-up-gate";
 import { auth } from "@/lib/auth";
 import { prisma } from "@polaris/db";
 import { requireUser } from "@/lib/session";
@@ -19,8 +20,16 @@ import { recordAudit } from "@/lib/audit-service";
 import { newDeviceRefusal } from "@/lib/device-grace";
 import { getTranslations } from "@/lib/i18n/request";
 import { localized } from "./action-messages";
-import { confirmAccountPassword } from "@polaris/auth";
+import {
+    ADVANCED_PROTECTION_MIN_PASSKEYS,
+    advancedProtectionEnrolled,
+    confirmAccountPassword,
+    removePasskeyAboveFloor
+} from "@polaris/auth";
+import { withPasswordOrProof } from "@/lib/chat/e2ee/opaque-password";
 import { listUserPasskeys, type PasskeyView } from "@/lib/passkey-directory";
+import { announceNewPasskey } from "@/lib/passkey-announce";
+import { phishingResistantRequiredFor } from "@/lib/instance-security";
 
 /**
  * The signed-in user's passkeys, oldest first. Resolves the session rather than
@@ -40,64 +49,83 @@ export async function listPasskeys(): Promise<PasskeyView[]> {
  * back, so nothing the browser holds can be replayed as one, and a prompt the
  * user dismissed and reopened does not ask again.
  */
-export async function confirmPasswordForPasskeyAction(password: unknown): Promise<{ error?: string }> {
+export async function confirmPasswordForPasskeyAction(
+    password: unknown
+): Promise<{ error?: string }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
-    const ok = await confirmAccountPassword(auth, user.id, user.sessionId, String(password ?? ""));
+    const ok = await withPasswordOrProof(user.id, password, (typed) =>
+        confirmAccountPassword(auth, user.id, user.sessionId, typed)
+    );
     if (!ok) return { error: (await getTranslations("accountSecurity"))("known.wrongPassword") };
     return {};
 }
 
-/** How recently a credential must have been written for this to be the call that
- *  announces it. Long enough for a slow ceremony, short enough that it cannot be
- *  used to re-announce a passkey registered last week. */
-const REGISTRATION_WINDOW_MS = 5 * 60 * 1000;
-
-/**
- * Record that a passkey was registered, once the browser's ceremony has
- * finished.
- *
- * A permanent way into the account is being created, so the owner is told - but
- * the credential itself is written by better-auth from the client, which leaves
- * nothing on the server to hang that on. So the client says it is done and the
- * server checks: it announces the newest passkey on the account, only while it
- * is newly written, and only if it has not been announced already. A caller that
- * says this without registering anything therefore gets nothing, and a caller
- * that says it twice gets one alert.
- */
+/** Log and announce the passkey just registered, once (see `announceNewPasskey`). */
 export async function notePasskeyAddedAction(): Promise<void> {
     const user = await requireUser();
-    const newest = await prisma.passkey.findFirst({
-        where: { userId: user.id },
-        orderBy: { createdAt: "desc" },
-        select: { id: true, name: true, createdAt: true }
-    });
-    if (!newest || Date.now() - newest.createdAt.getTime() > REGISTRATION_WINDOW_MS) return;
-
-    const announced = await prisma.auditLog.findFirst({
-        where: { actorId: user.id, action: "account.passkey.added", targetId: newest.id },
-        select: { id: true }
-    });
-    if (announced) return;
-
-    await recordAudit({
-        actorId: user.id,
-        action: "account.passkey.added",
-        targetType: "passkey",
-        targetId: newest.id,
-        metadata: newest.name ? { name: newest.name } : undefined
-    });
+    await announceNewPasskey(user.id);
 }
 
-export async function removePasskeyAction(passkeyId: unknown): Promise<{ error?: string }> {
+export async function removePasskeyAction(
+    passkeyId: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
-    if (typeof passkeyId !== "string") return { error: (await getTranslations("accountSecurity"))("errors.unknownPasskey") };
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
+    if (typeof passkeyId !== "string")
+        return { error: (await getTranslations("accountSecurity"))("errors.unknownPasskey") };
     // Scoped to the owner, so an id from somewhere else deletes nothing.
-    const removed = await prisma.passkey.deleteMany({ where: { id: passkeyId, userId: user.id } });
-    if (removed.count === 0) return { error: (await getTranslations("accountSecurity"))("errors.passkeyGone") };
-    await recordAudit({ actorId: user.id, action: "account.passkey.removed", targetType: "passkey" });
+    const passkey = await prisma.passkey.findFirst({
+        where: { id: passkeyId, userId: user.id },
+        select: { credentialID: true }
+    });
+    let removed: { count: number };
+    // How many must stay: two under advanced protection, which always keeps a
+    // spare, one where the instance requires a key, none otherwise.
+    const advanced = await advancedProtectionEnrolled(user.id);
+    const floor = advanced
+        ? ADVANCED_PROTECTION_MIN_PASSKEYS
+        : (await phishingResistantRequiredFor(user.id))
+          ? 1
+          : 0;
+    if (passkey && floor > 0) {
+        // The instance requires this account to sign in with a passkey or a
+        // security key, so its last one cannot go: without it the next sign-in
+        // could not meet the requirement. The same serializable removal
+        // better-auth's own endpoint is held to, so two removals racing over
+        // the last ones cannot both see one left, whichever door each used.
+        const outcome = await removePasskeyAboveFloor(user.id, passkeyId, floor);
+        const t = await getTranslations("accountSecurity");
+        if (outcome === "floor")
+            return {
+                error: advanced
+                    ? t("errors.advancedProtectionKeys", {
+                          count: ADVANCED_PROTECTION_MIN_PASSKEYS
+                      })
+                    : t("errors.lastRequiredPasskey")
+            };
+        if (outcome === "retry") return { error: t("errors.passkeyRetry") };
+        removed = { count: outcome === "removed" ? 1 : 0 };
+    } else {
+        [removed] = await prisma.$transaction([
+            prisma.passkey.deleteMany({ where: { id: passkeyId, userId: user.id } }),
+            prisma.vaultPasskey.deleteMany({
+                where: passkey
+                    ? { userId: user.id, credentialId: passkey.credentialID }
+                    : { id: { in: [] } }
+            })
+        ]);
+    }
+    if (removed.count === 0)
+        return { error: (await getTranslations("accountSecurity"))("errors.passkeyGone") };
+    await recordAudit({
+        actorId: user.id,
+        action: "account.passkey.removed",
+        targetType: "passkey"
+    });
     return {};
 }

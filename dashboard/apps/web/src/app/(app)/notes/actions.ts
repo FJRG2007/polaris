@@ -13,10 +13,12 @@
  * open - so the sentence comes back and the caller shows it where it happened.
  */
 
+import { z } from "zod";
 import * as core from "@polaris/core";
 import { getTranslations } from "@/lib/i18n/request";
 import { revalidatePath } from "next/cache";
 import * as access from "@/lib/notes/access";
+import { dropGrantsFor } from "@/lib/access/grants";
 import { requirePermission } from "@/lib/session";
 import * as notes from "@/lib/notes/note-service";
 import * as shelves from "@/lib/notes/shelf-service";
@@ -26,11 +28,14 @@ import { listAdministeredOrgs } from "@/lib/orgs/org-service";
 import { cookies } from "next/headers";
 import { loadEnv } from "@polaris/config";
 import * as share from "@/lib/notes/share-service";
+import * as templates from "@/lib/notes/template-service";
 import { clientIp, hashForLog } from "@/lib/request-context";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit-service";
 
 const NOTES_PATH = "/notes";
 const ARCHIVE_PATH = "/notes/archive";
+/** `noteTitle` in core: a conflict copy's longer title is cut to fit it. */
+const NOTE_TITLE_MAX = 200;
 
 /** Guesses at one link's password, per address, per window. Low, because the
  *  password on a public link is the only thing standing in front of it. */
@@ -64,14 +69,25 @@ export async function createNoteAction(input: unknown): Promise<{ id?: string; e
     const caller = await actor();
     const parsed = core.noteCreateSchema.safeParse(input);
     if (!parsed.success)
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("notes"))("errors.noteSave") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("notes"))("errors.noteSave")
+        };
 
     try {
         await access.requirePlacement(caller, {
             spaceId: parsed.data.spaceId ?? null,
             folderId: parsed.data.folderId ?? null
         });
-        const id = await notes.createNote(caller.id, parsed.data);
+        const start = parsed.data.templateId
+            ? await templates.templateForPlacement(
+                  caller,
+                  parsed.data.templateId,
+                  parsed.data.spaceId ?? null
+              )
+            : null;
+        const id = await notes.createNote(caller.id, { ...parsed.data, ...start });
         refresh();
         return { id };
     } catch (caught) {
@@ -79,15 +95,88 @@ export async function createNoteAction(input: unknown): Promise<{ id?: string; e
     }
 }
 
+// ---------------------------------------------------------------------------
+// Templates
+// ---------------------------------------------------------------------------
+
+export async function templateFromNoteAction(input: unknown): Promise<{ id?: string; error?: string }> {
+    const caller = await actor();
+    const t = await getTranslations("notes");
+    const parsed = core.noteTemplateFromNoteSchema.safeParse(input);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? t("errors.templateSave") };
+    try {
+        const id = await templates.templateFromNote(caller, parsed.data);
+        refresh();
+        return { id };
+    } catch (caught) {
+        return failure(caught, t("errors.templateSave"));
+    }
+}
+
+/** At most this many templates are asked for at once: every shelf's, for the
+ *  most shelves a reader is likely to have open. */
+const TEMPLATE_CONTENTS_MAX = 500;
+
+/** The title and text of templates, for this device to keep so a note can start
+ *  from one while Polaris cannot be reached. */
+export async function templateContentsAction(ids: unknown): Promise<templates.NoteTemplateContent[]> {
+    const caller = await actor();
+    const parsed = z.array(core.noteTemplateUpdateSchema.shape.templateId).max(TEMPLATE_CONTENTS_MAX).safeParse(ids);
+    if (!parsed.success) return [];
+    return templates.templateContents(caller, [...new Set(parsed.data)]);
+}
+
+export async function updateTemplateAction(input: unknown): Promise<{ error?: string }> {
+    const caller = await actor();
+    const t = await getTranslations("notes");
+    const parsed = core.noteTemplateUpdateSchema.safeParse(input);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? t("errors.templateSave") };
+    try {
+        await templates.updateTemplate(caller, parsed.data);
+        refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, t("errors.templateSave"));
+    }
+}
+
+export async function deleteTemplateAction(templateId: unknown): Promise<{ error?: string }> {
+    const caller = await actor();
+    const t = await getTranslations("notes");
+    const parsed = core.noteTemplateUpdateSchema.shape.templateId.safeParse(templateId);
+    if (!parsed.success) return { error: t("errors.templateSave") };
+    try {
+        await templates.deleteTemplate(caller, parsed.data);
+        refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, t("errors.templateSave"));
+    }
+}
+
 export async function updateNoteAction(input: unknown): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.noteUpdateSchema.safeParse(input);
     if (!parsed.success)
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("notes"))("errors.noteSave") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("notes"))("errors.noteSave")
+        };
 
     try {
-        await access.requireNote(caller, parsed.data.noteId, "member");
-        if (!(await notes.updateNote(parsed.data))) return { error: (await getTranslations("notes"))("errors.noteGone") };
+        await access
+            .requireNote(caller, parsed.data.noteId, "member")
+            .catch(async (refused: unknown) => {
+                // A note shared to edit on its own: its title and text, nothing else.
+                const textOnly = Object.keys(parsed.data).every((key) =>
+                    ["noteId", "title", "body"].includes(key)
+                );
+                if (!textOnly || (await access.sharedNote(caller, parsed.data.noteId)) !== "edit")
+                    throw refused;
+            });
+        if (!(await notes.updateNote(parsed.data)))
+            return { error: (await getTranslations("notes"))("errors.noteGone") };
         refresh();
         return {};
     } catch (caught) {
@@ -95,11 +184,72 @@ export async function updateNoteAction(input: unknown): Promise<{ error?: string
     }
 }
 
+const noteTextSaveSchema = z.object({
+    noteId: core.noteUpdateSchema.shape.noteId,
+    title: core.noteUpdateSchema.shape.title.unwrap(),
+    body: core.noteUpdateSchema.shape.body.unwrap(),
+    /** The note's version the device last saw; null writes regardless. */
+    baseUpdatedAt: z.string().datetime().nullable(),
+    /** The device's write key: the id of the copy kept on a conflict. */
+    copyId: z.string().uuid()
+});
+
+/**
+ * The autosave, live or replayed from this device's offline queue
+ * (`notes/offline-writes`). Answers the note's new version; on an edit made
+ * elsewhere since `baseUpdatedAt`, leaves that edit alone and keeps the device's
+ * text as a note of its own beside it (`copyId`), or `conflict` where the reader
+ * cannot add notes there.
+ */
+export async function saveNoteTextAction(
+    input: unknown
+): Promise<{ updatedAt?: string; copyId?: string; conflict?: true; error?: string }> {
+    const caller = await actor();
+    const t = await getTranslations("notes");
+    const parsed = noteTextSaveSchema.safeParse(input);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? t("errors.noteSave") };
+    const { noteId, title, body, baseUpdatedAt, copyId } = parsed.data;
+
+    try {
+        await access.requireNote(caller, noteId, "member").catch(async (refused: unknown) => {
+            if ((await access.sharedNote(caller, noteId)) !== "edit") throw refused;
+        });
+        const saved = await notes.saveNoteText(
+            { noteId, title, body },
+            baseUpdatedAt ? new Date(baseUpdatedAt) : null
+        );
+        if (!saved) return { error: t("errors.noteGone") };
+        if ("updatedAt" in saved) {
+            refresh();
+            return { updatedAt: saved.updatedAt.toISOString() };
+        }
+        const placed = await access
+            .requirePlacement(caller, { spaceId: saved.stale.spaceId, folderId: saved.stale.folderId })
+            .then(
+                () => true,
+                () => false
+            );
+        if (!placed) return { conflict: true };
+        const kept = await notes.keepConflictCopy(caller.id, copyId, saved.stale, {
+            title: t("offline.conflictTitle", { title }).slice(0, NOTE_TITLE_MAX),
+            body
+        });
+        refresh();
+        return { copyId: kept };
+    } catch (caught) {
+        return failure(caught, t("errors.noteSave"));
+    }
+}
+
 export async function moveNoteAction(input: unknown): Promise<{ error?: string }> {
     const caller = await actor();
     const parsed = core.noteMoveSchema.safeParse(input);
     if (!parsed.success)
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("notes"))("errors.noteMove") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("notes"))("errors.noteMove")
+        };
 
     try {
         // Both ends: the note as it is now, and the shelf it is going to.
@@ -120,8 +270,12 @@ export async function moveNoteAction(input: unknown): Promise<{ error?: string }
 export async function deleteNoteAction(noteId: string): Promise<{ error?: string }> {
     const caller = await actor();
     try {
+        // Already gone is what was asked for: a delete kept offline and sent
+        // again after a lost answer, or one somebody else got to first.
+        if (!(await notes.noteExists(noteId))) return {};
         await access.requireNote(caller, noteId, "member");
-        if (!(await notes.deleteNote(noteId))) return { error: (await getTranslations("notes"))("errors.noteGone") };
+        if (!(await notes.deleteNote(noteId))) return {};
+        await dropGrantsFor("note.note", noteId);
         refresh();
         return {};
     } catch (caught) {
@@ -144,7 +298,11 @@ export async function createSpaceAction(input: unknown): Promise<{ id?: string; 
     const caller = await actor();
     const parsed = core.noteSpaceCreateSchema.safeParse(input);
     if (!parsed.success)
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("notes"))("errors.notebookMake") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("notes"))("errors.notebookMake")
+        };
 
     try {
         if (parsed.data.orgId) {
@@ -167,7 +325,11 @@ export async function updateSpaceAction(input: unknown): Promise<{ error?: strin
     const caller = await actor();
     const parsed = core.noteSpaceUpdateSchema.safeParse(input);
     if (!parsed.success)
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("notes"))("errors.notebookChange") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("notes"))("errors.notebookChange")
+        };
 
     try {
         await access.requireSpace(caller, parsed.data.spaceId, "admin");
@@ -189,7 +351,11 @@ export async function spaceContentsAction(
         await access.requireSpace(caller, spaceId, "admin");
         return { ...(await shelves.spaceContents(spaceId)) };
     } catch (caught) {
-        return { notes: 0, folders: 0, ...failure(caught, (await getTranslations("notes"))("errors.notebookRead")) };
+        return {
+            notes: 0,
+            folders: 0,
+            ...failure(caught, (await getTranslations("notes"))("errors.notebookRead"))
+        };
     }
 }
 
@@ -199,7 +365,8 @@ export async function deleteSpaceAction(spaceId: string): Promise<{ error?: stri
         // Deleting takes the writing with it, so it is the owner's alone - an
         // admin of a shelf may run it without being able to end it.
         const role = await access.requireSpace(caller, spaceId, "admin");
-        if (role !== "owner") return { error: (await getTranslations("notes"))("errors.notebookOwner") };
+        if (role !== "owner")
+            return { error: (await getTranslations("notes"))("errors.notebookOwner") };
         await shelves.deleteSpace(spaceId);
         refresh();
         return {};
@@ -222,7 +389,7 @@ export async function spaceAccessAction(spaceId: string): Promise<{
     try {
         await access.requireSpace(caller, spaceId, "admin");
         const [people, teams, eligibleTeams] = await Promise.all([
-            shelves.spacePeople(spaceId),
+            shelves.spacePeople(spaceId, caller),
             shelves.spaceTeams(spaceId),
             shelves.teamsForSpace(spaceId)
         ]);
@@ -287,7 +454,11 @@ export async function createFolderAction(input: unknown): Promise<{ id?: string;
     const caller = await actor();
     const parsed = core.noteFolderCreateSchema.safeParse(input);
     if (!parsed.success)
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("notes"))("errors.folderMake") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("notes"))("errors.folderMake")
+        };
 
     try {
         await access.requirePlacement(caller, {
@@ -306,7 +477,11 @@ export async function updateFolderAction(input: unknown): Promise<{ error?: stri
     const caller = await actor();
     const parsed = core.noteFolderUpdateSchema.safeParse(input);
     if (!parsed.success)
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("notes"))("errors.folderChange") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("notes"))("errors.folderChange")
+        };
 
     try {
         await access.requireFolder(caller, parsed.data.folderId, "member");
@@ -346,7 +521,11 @@ export async function folderContentsAction(
         await access.requireFolder(caller, folderId, "member");
         return { ...(await shelves.folderContents(folderId)) };
     } catch (caught) {
-        return { notes: 0, folders: 0, ...failure(caught, (await getTranslations("notes"))("errors.folderRead")) };
+        return {
+            notes: 0,
+            folders: 0,
+            ...failure(caught, (await getTranslations("notes"))("errors.folderRead"))
+        };
     }
 }
 
@@ -395,7 +574,8 @@ export async function importNotesAction(form: FormData): Promise<{
     if (!parsed.success) return { error: (await getTranslations("notes"))("errors.importRead") };
 
     const uploaded = form.getAll("files").filter((entry): entry is File => entry instanceof File);
-    if (uploaded.length === 0) return { error: (await getTranslations("notes"))("errors.importChoose") };
+    if (uploaded.length === 0)
+        return { error: (await getTranslations("notes"))("errors.importChoose") };
     const weight = uploaded.reduce((total, file) => total + file.size, 0);
     if (weight > IMPORT_MAX_BYTES) {
         return { error: (await getTranslations("notes"))("errors.importTooBig") };
@@ -407,7 +587,8 @@ export async function importNotesAction(form: FormData): Promise<{
             folderId: parsed.data.folderId
         });
         const files = await readUploads(uploaded);
-        if (files.length === 0) return { error: (await getTranslations("notes"))("errors.importEmpty") };
+        if (files.length === 0)
+            return { error: (await getTranslations("notes"))("errors.importEmpty") };
         const result = await importVault(caller.id, parsed.data, files);
         refresh();
         return result;
@@ -488,7 +669,11 @@ export async function publishNoteAction(
     const caller = await actor();
     const parsed = core.noteShareSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("notes"))("errors.settingsRead") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("notes"))("errors.settingsRead")
+        };
     }
     try {
         const published = await share.publishNote(caller, noteId, parsed.data);
@@ -512,7 +697,7 @@ export async function revealNoteShareAction(
 }
 
 /** Take it down. What goes back up later is a new address, which is the honest
- *  behaviour: a link that was revoked and restored is not the same link. */
+ *  behavior: a link that was revoked and restored is not the same link. */
 export async function unpublishNoteAction(noteId: string): Promise<{ error?: string }> {
     const caller = await actor();
     try {
@@ -538,7 +723,8 @@ export async function unlockNoteShareAction(
 ): Promise<{ error?: string }> {
     const link = await share.resolveNoteShareByToken(token);
     if (!link) return { error: (await getTranslations("notes"))("errors.linkUnavailable") };
-    if (!share.noteShareUsability(link).ok) return { error: (await getTranslations("notes"))("errors.linkGone") };
+    if (!share.noteShareUsability(link).ok)
+        return { error: (await getTranslations("notes"))("errors.linkGone") };
 
     const limitKey = `note-unlock:${link.id}:${hashForLog(await clientIp()) ?? "unknown"}`;
     if (!(await rateLimit(limitKey, UNLOCK_LIMIT, UNLOCK_WINDOW_MS)).ok) {

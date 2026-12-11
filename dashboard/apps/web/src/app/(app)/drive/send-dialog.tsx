@@ -7,7 +7,7 @@
  * anybody. A copy is the default, and the other option says what it does in
  * words rather than in a verb - "send the file itself" beside a line saying it
  * leaves your Drive, because "move" reads as a filing operation right up until
- * the file is gone. And a name that cannot receive is shown, greyed, rather than
+ * the file is gone. And a name that cannot receive is shown, grayed, rather than
  * hidden: a person missing from a list learns nothing, while a person who is
  * there and not offered is a question with an answer.
  */
@@ -16,11 +16,8 @@ import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Building2, Send, User, X } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
-import {
-    findTransferPeopleAction,
-    sendTransferAction,
-    transferOrgsAction
-} from "./transfer-actions";
+import { findTransferPeopleAction, sendTransferAction } from "./transfer-actions";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import {
     Button,
     Dialog,
@@ -31,6 +28,7 @@ import {
     Switch,
     Textarea
 } from "@polaris/ui";
+import * as polls from "./drive-reads";
 
 interface Candidate {
     readonly id: string;
@@ -55,6 +53,7 @@ export function SendDialog({
     readonly onSent?: (count: number) => void;
 }) {
     const t = useTranslations("drive");
+    const gate = useStepUpGate("ownership-transfer");
     const [query, setQuery] = useState("");
     const [found, setFound] = useState<Candidate[]>([]);
     const [orgs, setOrgs] = useState<Candidate[]>([]);
@@ -72,7 +71,8 @@ export function SendDialog({
         setNote("");
         setGiveUp(false);
         setError(null);
-        void transferOrgsAction()
+        void polls
+            .transferOrgs()
             .then((rows) => setOrgs(rows.map((org) => ({ ...org, allowed: true, isOrg: true }))))
             .catch(() => setOrgs([]));
     }, [open]);
@@ -112,8 +112,8 @@ export function SendDialog({
         if (chosen.length === 0) return;
         startTransition(() => {
             void runAction(
-                () =>
-                    sendTransferAction({
+                async () =>
+                    (await gate.run(() => sendTransferAction({
                         connectionId,
                         path,
                         mode,
@@ -121,9 +121,11 @@ export function SendDialog({
                         to: chosen.map((one) =>
                             one.isOrg ? { orgId: one.id } : { userId: one.id }
                         )
-                    }),
+                    }))) ?? { cancelled: true as const },
                 setError
             ).then((result) => {
+                // Backed out of the proof a move asks for: nothing was sent.
+                if (result && "cancelled" in result) return;
                 if (result?.error) {
                     setError(result.error);
                     return;
@@ -137,12 +139,19 @@ export function SendDialog({
     const rows = [...orgs, ...found.filter((person) => !orgs.some((org) => org.id === person.id))];
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                if (!next) gate.cancel();
+                onOpenChange(next);
+            }}
+        >
             <DialogContent className="max-h-[85vh] overflow-y-auto overscroll-contain">
                 <DialogHeader>
                     <DialogTitle>{t("send.title", { name })}</DialogTitle>
                 </DialogHeader>
-                <div className="space-y-4">
+                {gate.pending ? gate.panel : null}
+                <div className={gate.pending ? "hidden" : "space-y-4"}>
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
 
                     <Input
@@ -165,7 +174,7 @@ export function SendDialog({
                                         onClick={() => pick(one)}
                                         title={t("send.removeNamed", { name: one.name })}
                                         aria-label={t("send.removeNamed", { name: one.name })}
-                                        className="flex max-w-52 items-center gap-1.5 rounded-full bg-primary/10 py-1 pl-2.5 pr-2 text-xs hover:bg-primary/20"
+                                        className="flex max-w-52 items-center gap-1.5 rounded-full bg-primary/10 py-1 ps-2.5 pe-2 text-xs hover:bg-primary/20"
                                     >
                                         {one.isOrg ? (
                                             <Building2 className="size-3 shrink-0 text-muted-foreground" />
@@ -192,8 +201,8 @@ export function SendDialog({
                                     onClick={() => pick(candidate)}
                                     disabled={!candidate.allowed}
                                     aria-pressed={picked}
-                                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
-                                        picked ? "bg-primary/10" : "hover:bg-surface-sunken"
+                                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm ${
+                                        picked ? "bg-primary/10" : "hover:bg-muted"
                                     } ${candidate.allowed ? "" : "opacity-50"}`}
                                 >
                                     {candidate.isOrg ? (
@@ -208,7 +217,7 @@ export function SendDialog({
                                         {candidate.name}
                                     </span>
                                     {candidate.allowed ? null : (
-                                        <span className="shrink-0 text-xs text-muted-foreground">
+                                        <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("send.notAcceptingFiles")}>
                                             {t("send.notAcceptingFiles")}
                                         </span>
                                     )}
@@ -253,7 +262,9 @@ export function SendDialog({
                         </Button>
                         <Button onClick={send} disabled={busy || chosen.length === 0}>
                             <Send className="size-4 shrink-0" />
-                            {chosen.length > 1 ? t("send.sendTo", { count: chosen.length }) : t("send.send")}
+                            {chosen.length > 1
+                                ? t("send.sendTo", { count: chosen.length })
+                                : t("send.send")}
                         </Button>
                     </div>
                 </div>

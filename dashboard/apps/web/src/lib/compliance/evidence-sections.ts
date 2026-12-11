@@ -21,6 +21,12 @@ import type { BackupReading, EvidenceReadings, EvidenceSection } from "@/lib/com
 export interface EvidenceWords {
     readonly t: NamespaceTranslator<"compliance">;
     readonly backups: NamespaceTranslator<"backups">;
+    /** The language of these words, for what the server asks the apps to word. */
+    readonly locale?: core.Locale;
+    /** What a kind an installed app brings is called, in the same language;
+     *  null for Polaris's own kinds, which `backups` words. Filled in by the
+     *  server (`readEvidence`), since only it can ask the apps. */
+    readonly appKind?: (kind: string) => string | null;
 }
 
 /** English, for a report nobody in particular asked for - and for the tests that
@@ -100,7 +106,7 @@ function authentication(readings: EvidenceReadings, { t }: EvidenceWords): Secti
         title: t("sections.authentication.title"),
         where: [
             { label: t("where.security"), href: "/admin/security" },
-            { label: t("where.email"), href: "/admin/email" }
+            { label: t("where.email"), href: "/admin/integrations/email" }
         ],
         facts: [
             {
@@ -121,6 +127,12 @@ function authentication(readings: EvidenceReadings, { t }: EvidenceWords): Secti
                 label: t("facts.afterConnected"),
                 value: policy.challengeConnectionSignIn,
                 text: policy.challengeConnectionSignIn ? t("facts.askedToo") : t("facts.standsForBoth")
+            },
+            {
+                id: "second-factor.phishing-resistant",
+                label: t("facts.keySignIn"),
+                value: policy.requirePhishingResistant,
+                text: t(`facts.keySignIn_${policy.requirePhishingResistant}`)
             },
             {
                 id: "accounts.second-factor",
@@ -343,7 +355,7 @@ function lastResultText(t: EvidenceWords["t"], status: string): string {
     return status === "ok" || status === "partial" || status === "failed" ? t(`backups.result.${status}`) : status;
 }
 
-function backups(readings: EvidenceReadings, { t, backups: tb }: EvidenceWords): SectionDraft {
+function backups(readings: EvidenceReadings, { t, backups: tb, appKind }: EvidenceWords): SectionDraft {
     const b = readings.backups;
     return {
         id: "backups",
@@ -388,7 +400,7 @@ function backups(readings: EvidenceReadings, { t, backups: tb }: EvidenceWords):
                     label: item.name,
                     href: `/apps/backups/${item.id}`,
                     facts: [
-                        { id: "kind", label: t("facts.kind"), value: item.kind, text: kindLabel(tb, item.kind) },
+                        { id: "kind", label: t("facts.kind"), value: item.kind, text: appKind?.(item.kind) ?? kindLabel(tb, item.kind) },
                         {
                             id: "schedule",
                             label: t("facts.schedule"),

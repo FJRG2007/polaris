@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Profiles ("Who's watching?"). English and Spanish only for now; every other launcher language falls back
+     to these English strings until they are translated. -->
+<resources>
+    <string name="profile_picker_title">Who\'s watching?</string>
+    <string name="profile_default_name">Me</string>
+    <string name="profile_add">Add profile</string>
+    <string name="profile_manage">Manage profiles</string>
+    <string name="profile_switch">Switch profile</string>
+    <string name="profile_switch_hint">Now: %1$s</string>
+    <string name="profiles_row">Profiles</string>
+    <string name="profiles_row_count">Profiles: %1$d</string>
+    <string name="profile_name_title">Profile name</string>
+    <string name="profile_name_hint">Up to 20 characters</string>
+    <string name="profile_avatar_title">Choose a color</string>
+    <string name="profile_rename">Rename</string>
+    <string name="profile_change_avatar">Change color</string>
+    <string name="profile_move_up">Move earlier</string>
+    <string name="profile_move_down">Move later</string>
+    <string name="profile_delete">Delete profile</string>
+    <string name="profile_delete_confirm">Delete %1$s? Its recent apps on this TV go with it. Apps and settings stay.</string>
+    <string name="profile_delete_last">A TV always keeps one profile, so this one can\'t be deleted.</string>
+    <string name="profile_full">This TV has the most profiles it can hold (6). Delete one to add another.</string>
+    <string name="profile_name_empty">Type a name for the profile.</string>
+    <string name="profile_linked_note">Linked to Polaris</string>
+    <string name="profile_avatar_blue">Blue</string>
+    <string name="profile_avatar_teal">Teal</string>
+    <string name="profile_avatar_green">Green</string>
+    <string name="profile_avatar_lime">Lime</string>
+    <string name="profile_avatar_amber">Amber</string>
+    <string name="profile_avatar_orange">Orange</string>
+    <string name="profile_avatar_red">Red</string>
+    <string name="profile_avatar_pink">Pink</string>
+    <string name="profile_avatar_purple">Purple</string>
+    <string name="profile_avatar_indigo">Indigo</string>
+    <string name="profile_avatar_slate">Gray</string>
+    <string name="profile_avatar_brown">Brown</string>
+    <!-- PIN pad and profile PINs. -->
+    <string name="pin_enter">Enter the PIN</string>
+    <string name="pin_new">Choose a PIN of 4 to 6 digits, then OK</string>
+    <string name="pin_confirm">Enter the same PIN again</string>
+    <string name="pin_saving">Saving the PIN</string>
+    <string name="pin_wrong">Wrong PIN</string>
+    <string name="pin_too_short">A PIN has 4 to 6 digits</string>
+    <string name="pin_mismatch">The two PINs were different. Choose one again.</string>
+    <string name="pin_locked_out">Too many wrong tries. Try again in %1$s</string>
+    <string name="pin_check_failed">The PIN couldn\'t be checked. Try again.</string>
+    <string name="pin_save_failed">The PIN couldn\'t be saved. Try again.</string>
+    <string name="pin_delete">Delete</string>
+    <string name="pin_forgot">Forgot PIN?</string>
+    <string name="pin_forgot_explain">To reset it, open the TV\'s Settings, then Apps, Polaris TV, and choose Clear data. That also removes every profile and launcher setting on this TV.</string>
+    <string name="pin_locked_tile">PIN</string>
+    <string name="profile_pin_set">Set a PIN</string>
+    <string name="profile_pin_change">Change PIN</string>
+    <string name="profile_pin_remove">Remove PIN</string>
+    <!-- Kids profiles. -->
+    <string name="kids_badge">Kids</string>
+    <string name="kids_parent_pin">A grown-up\'s PIN is needed</string>
+    <string name="kids_parent_pick">Whose PIN will you type?</string>
+    <string name="kids_parent_pick_set">Which profile gets the PIN?</string>
+    <string name="kids_make_kids">Make it a kids profile</string>
+    <string name="kids_make_standard">Make it a standard profile</string>
+    <string name="kids_apps_row">Apps on Home: %1$d</string>
+    <string name="kids_apps_title">Apps for %1$s</string>
+    <string name="kids_apps_save">Save</string>
+    <string name="kids_apps_saved">%2$s sees %1$d apps on Home. What each app shows inside is set in that app.</string>
+    <string name="kids_apps_none_installed">No apps are installed that could be put on Home.</string>
+    <string name="kids_kind_title">Who is this profile for?</string>
+    <string name="kids_kind_standard">Standard profile</string>
+    <string name="kids_kind_kids">Kids profile</string>
+    <string name="kids_needs_parent_pin">Leaving %1$s will need a grown-up\'s PIN. Set a PIN on a profile that isn\'t a kids profile first.</string>
+    <string name="kids_needs_adult">A kids profile needs a grown-up\'s profile with a PIN to leave it by. Add one first.</string>
+    <string name="kids_last_parent_pin">This is the only grown-up\'s PIN, and a kids profile needs it to be left. Make the kids profile a standard one first, or set a PIN on another profile.</string>
+    <string name="kids_last_parent_delete">This profile has the only grown-up\'s PIN, and a kids profile needs it to be left. Set a PIN on another profile first.</string>
+    <string name="kids_home_empty">No apps on %1$s\'s Home yet. A grown-up can add them in Manage profiles.</string>
+</resources>

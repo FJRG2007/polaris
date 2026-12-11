@@ -29,10 +29,11 @@ import { raiseAlerts, type Said } from "./alerts";
 import { englishPlaces } from "../../messages";
 import { placesTFor, type PlacesTranslator } from "./i18n";
 import { POWER_SOURCES } from "./camera-models";
+import { recordCameraHardware, relocateCamera, type FollowedCamera } from "./camera-addresses";
 
 /** The answers that mean "this camera is spending its own charge". Derived from
  *  the list rather than written out again, so a fourth answer added later cannot
- *  be forgotten here - which would be this pass quietly dialling it. */
+ *  be forgotten here - which would be this pass quietly dialing it. */
 const BATTERY_POWER: readonly string[] = POWER_SOURCES.filter((source) => source !== "mains");
 import { OFFLINE_GRACE_MS } from "./availability";
 import {
@@ -59,13 +60,11 @@ const PROBE_TIMEOUT_MS = 10_000;
 const PROBE_QUALITY = "sub" as const;
 
 /** One camera, as this pass needs it. */
-interface Watched {
-    readonly id: string;
+interface Watched extends FollowedCamera {
     readonly name: string;
     readonly placeId: string | null;
-    readonly installedAppId: string;
-    readonly reachVia: string;
     readonly offlineSince: Date | null;
+    readonly offlineReportedAt: Date | null;
 }
 
 /** What one pass did, for the scheduler's log and for the tests. */
@@ -157,7 +156,11 @@ export function outageHeadline(
 
 /** How long it was gone, in the words somebody would use. Read off the row
  *  rather than counted in passes, so a restart does not reset it. */
-export function outageLength(since: Date, until: Date, t: PlacesTranslator = englishPlaces): string {
+export function outageLength(
+    since: Date,
+    until: Date,
+    t: PlacesTranslator = englishPlaces
+): string {
     const minutes = Math.max(1, Math.round((until.getTime() - since.getTime()) / 60_000));
     if (minutes < 60) return t("outage.minutes", { count: minutes });
     const hours = Math.round(minutes / 60);
@@ -166,18 +169,31 @@ export function outageLength(since: Date, until: Date, t: PlacesTranslator = eng
 }
 
 /**
- * Whether this outage has already been written down.
+ * Whether this outage has already been reported.
  *
- * Derived from the events rather than kept in a column of its own: the row that
- * records the outage is the record that it was reported, and one fewer piece of
- * state is one fewer way for the two to disagree after a restart.
+ * Read off the camera first (`offlineReportedAt`), and only then off the log.
+ * It used to be the log alone, and the log is the operator's to clear: somebody
+ * removing the outage line from the events list - which is what a person does
+ * with an alert they have already seen - made the next pass find nothing, report
+ * the same outage again and write the row back, a minute later and every minute
+ * they cleared it. The log is still asked for an outage reported before the
+ * column existed, and the column is filled in from it so it is asked once.
  */
-async function alreadyReported(cameraId: string, since: Date): Promise<boolean> {
+async function alreadyReported(camera: Watched, since: Date): Promise<boolean> {
+    if (camera.offlineReportedAt && camera.offlineReportedAt.getTime() >= since.getTime())
+        return true;
     const existing = await prisma.cameraEvent.findFirst({
-        where: { cameraId, kind: "offline", at: { gte: since } },
+        where: { cameraId: camera.id, kind: "offline", at: { gte: since } },
         select: { id: true }
     });
-    return existing !== null;
+    if (!existing) return false;
+    await markReported(camera.id, since);
+    return true;
+}
+
+/** Note on the camera that the outage starting at `since` has been reported. */
+async function markReported(cameraId: string, since: Date): Promise<void> {
+    await prisma.camera.update({ where: { id: cameraId }, data: { offlineReportedAt: since } });
 }
 
 /**
@@ -255,18 +271,22 @@ async function reportRecovery(camera: Watched, since: Date, now: Date, said: Sai
         select: { id: true },
         orderBy: { at: "desc" }
     });
+    // Reported, and the line in the log cleared since: the person who was told
+    // it went dark is still owed being told it came back.
+    const reported =
+        camera.offlineReportedAt !== null && camera.offlineReportedAt.getTime() >= since.getTime();
     // Nothing was ever reported, so this was a blip inside the grace window and
     // there is nothing to close and nobody to tell.
-    if (!open) return;
+    if (!open && !reported) return;
 
-    await prisma.cameraEvent.update({ where: { id: open.id }, data: { endedAt: now } });
+    if (open) await prisma.cameraEvent.update({ where: { id: open.id }, data: { endedAt: now } });
     await tell(
         camera.installedAppId,
         (t) => ({
             title: t("outage.back", { camera: camera.name }),
             body: t("outage.wasQuiet", { length: outageLength(since, now, t) })
         }),
-        open.id,
+        open?.id ?? null,
         said
     );
 }
@@ -277,12 +297,14 @@ async function reportRecovery(camera: Watched, since: Date, now: Date, said: Sai
 async function tell(
     installedAppId: string,
     words: (t: PlacesTranslator) => { title: string; body: string },
-    eventId: string,
+    eventId: string | null,
     said: Said
 ): Promise<void> {
-    // One line per sentence per pass. The dispatcher does not deduplicate, so a
-    // place that went dark all at once would otherwise leave one bell entry per
-    // camera, every one of them reading "Every camera at Home stopped answering".
+    // One line per sentence per pass, so a place that went dark all at once is
+    // one bell entry rather than one per camera, every one of them reading
+    // "Every camera at Home stopped answering". Across passes the same sentence
+    // also carries the same `dedupKey`, so the dispatcher folds a repeat into
+    // the entry already on the bell instead of writing another.
     const line = `${installedAppId}:${words(englishPlaces).title}`;
     if (said.has(line)) return;
     said.add(line);
@@ -299,8 +321,9 @@ async function tell(
         event: "places.offline",
         title,
         body,
-        href: `/places/events?event=${eventId}`,
-        metadata: { eventId }
+        href: eventId ? `/places/events?event=${eventId}` : "/places/events",
+        metadata: eventId ? { eventId } : null,
+        dedupKey: `places.offline:${line}`
     });
 }
 
@@ -328,14 +351,21 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
         // that is the thing that decides it: several of these models are sold
         // with a battery and run just as happily on a cable, and one on a cable
         // is a camera this pass should be watching like any other.
-        where: { enabled: true, power: { notIn: [...BATTERY_POWER] } },
+        where: { enabled: true, privacy: false, power: { notIn: [...BATTERY_POWER] } },
         select: {
             id: true,
             name: true,
             placeId: true,
             installedAppId: true,
             reachVia: true,
-            offlineSince: true
+            offlineSince: true,
+            offlineReportedAt: true,
+            address: true,
+            hardwareAddress: true,
+            vendor: true,
+            power: true,
+            enabled: true,
+            privacy: true
         }
     });
     if (cameras.length === 0) return { probed: 0, reported: 0, recovered: 0 };
@@ -361,12 +391,25 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
             if (relay.serving && !relay.serving.has(streamName(camera.id, PROBE_QUALITY)))
                 return { camera, reachable: null as boolean | null };
             const reachable = await withTimeout(answers(relay.endpoint, camera.id));
-            return { camera, reachable };
+            if (reachable) return { camera, reachable };
+            // Quiet at the address it was stored with. If the network handed it
+            // another one, it is found there by its hardware address, moved,
+            // and asked once more - a camera that only changed address is not
+            // an outage.
+            const moved = await relocateCamera(relay.endpoint, camera);
+            if (!moved) return { camera, reachable };
+            return { camera, reachable: await withTimeout(answers(relay.endpoint, camera.id)) };
         })
     );
 
     const asked = results.filter(
         (result): result is { camera: Watched; reachable: boolean } => result.reachable !== null
+    );
+    // Every camera that answered and has no hardware address yet gets one now,
+    // which is what lets the pass above find it again after a move - including
+    // the cameras added before it was recorded.
+    await recordCameraHardware(
+        asked.filter((result) => result.reachable).map((result) => result.camera)
     );
     // How much of each place is down, counted across everything this pass asked -
     // which is what turns "a camera stopped" into "the building went dark".
@@ -398,7 +441,7 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
                 }
                 await prisma.camera.update({
                     where: { id: camera.id },
-                    data: { lastSeenAt: now, offlineSince: null }
+                    data: { lastSeenAt: now, offlineSince: null, offlineReportedAt: null }
                 });
                 continue;
             }
@@ -413,7 +456,7 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
                 continue;
             }
             if (now.getTime() - camera.offlineSince.getTime() < OFFLINE_GRACE_MS) continue;
-            if (await alreadyReported(camera.id, camera.offlineSince)) continue;
+            if (await alreadyReported(camera, camera.offlineSince)) continue;
 
             const key = camera.placeId ?? "";
             await reportOutage(
@@ -424,6 +467,7 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
                 totalAt.get(key) ?? 1,
                 said
             );
+            await markReported(camera.id, camera.offlineSince);
             reported += 1;
         } catch (error) {
             console.error("polaris: could not record a camera's availability:", error);

@@ -56,7 +56,17 @@ let release: () => void = () => undefined;
 let gate: Promise<void> = Promise.resolve();
 let answer: (value: { device?: DeviceView; error?: string }) => void = () => undefined;
 
+vi.mock("next/navigation", async (original) => ({
+    ...(await original<typeof import("next/navigation")>()),
+    useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined })
+}));
+
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
+    listRoomsAction: async () => ({ rooms: [] }),
+    listPlaceHardwareAction: async () => ({ hardware: [] }),
+    readingHistoryAction: async (input: { measure: string; range: string }) => ({
+        history: { ...input, from: 0, to: 0, points: [], stats: null }
+    }),
     listDevicesAction: async () => {
         listCalls += 1;
         await gate;

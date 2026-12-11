@@ -1,4 +1,9 @@
 {
+    "network": {
+        "address": "Dirección IP",
+        "mac": "Dirección MAC",
+        "failed": "No se pudieron leer los datos de red."
+    },
     "camera": {
         "batteryNoPicture": "Sin imagen. Abre sus ajustes para probarla.",
         "batteryOpenToWatch": "Con batería: ábrela para verla",
@@ -9,8 +14,6 @@
         "quiet": "Inactiva",
         "rec": "REC",
         "recording": "Grabando",
-        "settings": "Ajustes",
-        "settingsFor": "Ajustes de {name}",
         "starting": "Iniciando",
         "switchedOff": "Apagada"
     },
@@ -41,6 +44,13 @@
             "motion": "Guarda movimiento",
             "off": "No guarda nada"
         },
+        "layout": {
+            "label": "Ver como",
+            "list": "Lista",
+            "wall": "Mosaico"
+        },
+        "listFailed": "No se han podido listar las cámaras",
+        "moreFor": "Más de {name}",
         "noArea": "Sin zona",
         "noMatch": {
             "description": "En la zona que estás viendo no hay nada que se llame así ni que esté en esa dirección.",
@@ -60,11 +70,14 @@
         "search": "Buscar cámaras",
         "share": "Compartir",
         "shareName": "Compartir {name}",
-        "subtitleQuiet": "No responde desde {since}"
+        "subtitleQuiet": "No responde desde {since}",
+        "switchFailed": "No se pudo cambiar esa cámara. Inténtalo otra vez.",
+        "switchOff": "Apagar",
+        "switchOn": "Encender",
+        "whatItKeeps": "Qué guarda"
     },
     "common": {
         "cancel": "Cancelar",
-        "required": " *",
         "save": "Guardar",
         "deleteQuestion": "¿Borrar <em>{name}</em>?"
     },
@@ -122,11 +135,15 @@
     "models": {
         "brandOther": "Otra",
         "conditionalNote": "Esta solo responde por RTSP cuando está conectada a la corriente, tiene el puente puesto y está configurada para no dormirse en la app de Tapo. Con batería no publica nada, y Polaris llega a ella por el protocolo propio de TP-Link.",
+        "tips": {
+            "frameRate25": "Recomendado: en la app de Tapo, en los ajustes de la cámara, apartado de vídeo, pon la frecuencia de imagen en 25 fps. Con los 15 de serie se ve a saltos en Polaris."
+        },
         "names": {
             "amcrest-other": "Cualquier Amcrest",
             "dahua-other": "Cualquier Dahua",
             "generic-other": "Otra cosa",
             "hikvision-other": "Cualquier Hikvision",
+            "matter-other": "Cámara o timbre Matter",
             "onvif-other": "Cámara ONVIF",
             "reolink-other": "Cualquier Reolink",
             "tapo-other": "Otra cámara Tapo",
@@ -146,12 +163,16 @@
             "title": "Avisos"
         },
         "cameras": {
-            "description": "Qué es cada cámara, cómo llega Polaris a ella y qué puede detectar.",
+            "description": "Las cámaras de este sitio, lo que ven ahora y cómo están puestas.",
             "title": "Cámaras"
         },
         "clips": {
             "description": "Grabaciones, de la más reciente a la más antigua. Lo que conserves sobrevive al periodo de retención.",
             "title": "Clips"
+        },
+        "deviceAccounts": {
+            "description": "Las nubes de fabricante, puentes y hubs de los que vienen los dispositivos.",
+            "title": "Cuentas"
         },
         "devices": {
             "description": "Las cerraduras, interruptores y luces de este sitio: qué están haciendo, quién los ha usado y los botones para manejarlos.",
@@ -165,10 +186,6 @@
             "description": "Enseña a las cámaras quién vive aquí, para que solo se avise de los demás. Las fotos se quedan en la máquina que ejecuta el reconocedor.",
             "title": "Personas"
         },
-        "place": {
-            "addCamera": "Añadir cámara",
-            "description": "Todas las cámaras de este sitio y lo que ven ahora mismo."
-        },
         "settings": {
             "description": "Dónde guarda la casa lo que graba y qué reconoce las caras.",
             "title": "Ajustes"
@@ -179,9 +196,6 @@
         },
         "overview": {
             "description": "Cómo está este sitio ahora mismo: qué está encendido, qué necesita atención y qué han visto las cámaras."
-        },
-        "live": {
-            "title": "Directo"
         }
     },
     "placeOverview": {
@@ -234,7 +248,8 @@
             "add": "Añadir cámara",
             "more": "{count, plural, one {# cámara más} other {# cámaras más}}",
             "watch": "Ver {name}",
-            "noPicture": "Sin imagen"
+            "noPicture": "Sin imagen",
+            "connecting": "Conectando..."
         },
         "routines": {
             "title": "Rutinas",
@@ -257,7 +272,18 @@
         "description": "Una casa, una oficina, un taller: cualquier sitio con sus propias cámaras.",
         "kind": "Qué es",
         "name": "Nombre",
-        "namePlaceholder": "El piso"
+        "namePlaceholder": "El piso",
+        "location": "Ubicación",
+        "locationHint": "Opcional, para amanecer y atardecer. Se guarda a ~1 km.",
+        "latitude": "Latitud",
+        "longitude": "Longitud",
+        "errors": {
+            "latitude": "Usa una latitud entre -90 y 90.",
+            "longitude": "Usa una longitud entre -180 y 180.",
+            "both": "Rellena las dos o deja ambas vacías."
+        },
+        "advanced": "Coordenadas",
+        "located": "Fijado en {latitude}, {longitude}"
     },
     "placeKinds": {
         "house": "Casa",
@@ -280,13 +306,19 @@
     },
     "ptz": {
         "down": "Abajo",
+        "failed": "Ese movimiento no llegó a la cámara",
         "in": "Acercar",
         "left": "Izquierda",
         "out": "Alejar",
+        "privacyClear": "No girar en privado",
+        "privacyMove": "Girar aquí en privado (sustituye)",
+        "privacySave": "Girar aquí en privado",
+        "privacySaved": "Guardado: gira aquí en privado",
         "right": "Derecha",
         "up": "Arriba"
     },
     "switcher": {
+        "share": "Compartir {name}",
         "add": "Añadir sitio",
         "label": "Qué sitio"
     },
@@ -303,6 +335,11 @@
         },
         "hikvision": {
             "label": "Hikvision"
+        },
+        "matter": {
+            "label": "Cámara o timbre Matter",
+            "method": "Matter",
+            "note": "Para una cámara o videotimbre compatible con Matter. Polaris se une como una app más, con el código de vinculación que comparte la app de la cámara, así que esa app sigue funcionando como antes."
         },
         "onvif": {
             "label": "Cámara ONVIF",
@@ -336,7 +373,7 @@
         "fullscreen": "Pantalla completa",
         "leaveFullscreen": "Salir de pantalla completa",
         "mute": "Silenciar",
-        "notAnswering": "Esta cámara no responde",
+        "notAnswering": "La cámara no envía imagen - reconectando",
         "pause": "Pausar",
         "picturesOnly": "Solo imágenes: la emisión en directo no ha arrancado<retry>Reintentar</retry>",
         "play": "Reproducir",
@@ -346,13 +383,6 @@
         "zoomReset": "{scale}x - restablecer"
     },
     "wall": {
-        "empty": {
-            "add": "Añadir cámara",
-            "manage": "Añade una y Polaris encontrará sus emisiones, o busca las que ya están en tu red.",
-            "title": "Aún no hay cámaras",
-            "view": "Nadie ha añadido todavía una cámara a esta casa."
-        },
-        "listFailed": "No se han podido listar las cámaras",
         "unzoned": "Resto de sitios"
     },
     "dialog": {
@@ -363,7 +393,7 @@
         "tapoPassword": "Contraseña de Tapo",
         "noOwnAlerts": "Una cámara así no puede contarle a Polaris lo que vio, así que sus propios avisos se quedan en la app Tapo. Polaris se conecta al abrirla y la suelta al salir.",
         "facesOn": "El reconocimiento facial está activado. Enséñale quién vive aquí en Personas y esta cámara empezará a usar sus nombres.",
-        "sensitivity": "Sensibilidad: {value}",
+        "sensitivity": "Sensibilidad",
         "noAnswer": "La cámara no respondió.",
         "videoMainOnly": "El vídeo se abrió. Esta cámara solo publica su flujo a tamaño completo, así que Polaris usa ese.",
         "videoWorks": "El vídeo se abrió. Esta cámara funciona.",
@@ -381,6 +411,8 @@
         "zone": "Hacia dónde apunta",
         "zoneHint": "Agrupa el muro. Déjalo vacío si tienes pocas.",
         "zonePlaceholder": "Fuera",
+        "room": "Sala",
+        "roomHint": "Permite activar privacidad en toda la sala.",
         "brand": "Marca",
         "model": "Modelo",
         "modelHint": "Escríbelo si la lista es larga. Las cámaras TP-Link se venden como Tapo, así que ambos nombres las encuentran.",
@@ -430,7 +462,12 @@
         "keepForHint": "Días. Lo que fijes sobrevive a esto.",
         "enabled": "Encendida",
         "enabledHint": "Apagada significa que Polaris no se conecta a ella en absoluto.",
-        "addCamera": "Añadir cámara"
+        "addCamera": "Añadir cámara",
+        "matterCode": "Código Matter",
+        "matterCodeHint": "En la app de la cámara, compártela con otra app (Matter). Escribe el código de 11 cifras que muestra.",
+        "matterAdded": "Añadida. Para vincularla de nuevo, quita la cámara y añádela con un código nuevo.",
+        "matterCodeFormat": "Escribe el código de 11 cifras, o el que empieza por MT:",
+        "matterCodeCheck": "Hay una cifra mal. Compara el código con el de la app de la cámara"
     },
     "activity": {
         "none": "Ningún detector ha informado sobre esta cámara. Si acabas de guardarla, dale un minuto: el proceso pide sus cámaras cada medio minuto.",
@@ -450,6 +487,13 @@
         "justNow": "ahora mismo"
     },
     "refusals": {
+        "linkClosed": "Este enlace no abre nada ahora mismo",
+        "linkTooMany": "Demasiadas pulsaciones. Espera un minuto y vuelve a probar",
+        "linkNotThat": "Este enlace no permite eso",
+        "nearbyUnasked": "Solo se puede usar cerca del lugar. Permite tu ubicación para seguir",
+        "nearbyFar": "Solo se puede usar cerca del lugar, y no estás allí",
+        "nearbyVague": "Tu ubicación no es lo bastante precisa para saber si estás cerca del lugar",
+        "nearbyUnplaced": "El lugar aún no tiene ubicación, así que no se puede comprobar que estás cerca",
         "notSetUp": "Places aún no está listo",
         "noAccess": "No tienes acceso a eso",
         "giveName": "Ponle un nombre",
@@ -479,6 +523,8 @@
         "moveCameras": "Mueve o quita antes sus cámaras",
         "lastPlace": "Tiene que haber un sitio para las cámaras",
         "noPtz": "Esta cámara no se mueve",
+        "ptzLate": "La cámara no recibió el movimiento a tiempo y se le pidió parar",
+        "ptzUnreachable": "No se pudo llegar a la cámara para moverla",
         "notInstalled": "Places no está instalado",
         "recognizerMissing": "El reconocedor se instaló pero no aparece",
         "recognizerAddress": "Escribe la dirección como http://192.168.1.20:8000",
@@ -506,11 +552,33 @@
         "nukiRate": "Nuki está atendiendo demasiadas peticiones a la vez. Inténtalo de nuevo en un minuto.",
         "nukiOdd": "Nuki respondió algo inesperado.",
         "tuyaUnreachable": "No se pudo contactar con Tuya. Inténtalo de nuevo en un momento.",
+        "mideaMissing": "A esa conexión le falta el correo o la contraseña",
+        "mideaNoKey": "MSmartHome no dio clave para este deshumectador. Sincroniza en un minuto.",
+        "mideaNoMode": "Este deshumectador no tiene ese modo.",
+        "mideaNoSpeed": "Este deshumectador no tiene esa velocidad.",
+        "mideaCannot": "Un deshumectador no puede hacer eso.",
+        "mideaNone": "Esa cuenta de MSmartHome no tiene deshumectador. Añádelo en su app y vuelve a conectar.",
+        "mideaGone": "Ese deshumectador ya no está en la cuenta de MSmartHome.",
+        "mideaCloudPassword": "MSmartHome rechazó ese email o esa contraseña.",
+        "mideaCloudEnded": "MSmartHome cerró la sesión. Vuelve a iniciar sesión.",
+        "mideaCloudLocked": "MSmartHome bloqueó la cuenta unos cinco minutos tras demasiados intentos. Vuelve a probar pasado ese tiempo.",
+        "mideaCloudCrowded": "Hay demasiados móviles y apps con sesión iniciada en esa cuenta de MSmartHome. Cierra la sesión en uno y vuelve a probar.",
+        "mideaCloudOtherAccount": "Ese aparato pertenece a otra cuenta de MSmartHome.",
+        "mideaCloudUnreachable": "No se pudo contactar con MSmartHome. Vuelve a probar en un momento.",
+        "mideaCloudUnknownEmail": "MSmartHome no conoce ese email.",
+        "mideaCloudUnfinished": "MSmartHome no terminó el inicio de sesión. Vuelve a probar en un momento.",
+        "mideaCloudCode": "MSmartHome respondió con el error {code}{said}.",
+        "mideaTooManyAddresses": "Escribe {count} direcciones como mucho",
+        "mideaUnreachableAt": "El deshumectador no respondió en {address}. Comprueba que está encendido y en la misma red que Polaris.",
+        "mideaOffline": "{name} aparece sin conexión en la app MSmartHome. Comprueba que está enchufado y conectado a la wifi.",
+        "mideaNotFound": "{name} no respondió a la búsqueda en esta red. Escribe su IP en la conexión: aparece en la lista de dispositivos de tu router.",
+        "mideaKeyRefused": "El deshumectador de {address} rechazó la clave que dio MSmartHome. Quítalo de la app MSmartHome, vuelve a añadirlo y sincroniza.",
+        "mideaHumidityRange": "Un deshumectador admite del {min} al {max} % de humedad.",
         "tuyaOdd": "Tuya respondió algo inesperado.",
         "tuyaKeys": "Tuya rechazó las claves. Puede que se hayan revocado o que el proyecto no cubra estos dispositivos.",
         "tuyaRefused": "Tuya rechazó la petición.",
         "reconnect": "Hay que volver a conectar {name}",
-        "kindCannot": "A {kind, select, lock {una cerradura} opener {un abridor de puerta} switch {un interruptor} outlet {un enchufe} light {una luz} climate {un aire acondicionado} air {un purificador} appliance {un electrodoméstico} other {un sensor}} no se le puede pedir que {action, select, lock {cierre} unlock {abra el cerrojo} unlatch {abra} turnOn {se encienda} turnOff {se apague} setMode {cambie de modo} setTemperature {cambie de temperatura} setFan {cambie el ventilador} setOption {cambie un ajuste} setHumidity {cambie la humedad} stop {se pare} other {haga eso}}",
+        "kindCannot": "A {kind, select, lock {una cerradura} opener {un abridor de puerta} switch {un interruptor} outlet {un enchufe} light {una luz} climate {un aire acondicionado} air {un purificador} appliance {un electrodoméstico} other {un sensor}} no se le puede pedir que {action, select, lock {cierre} unlock {abra el cerrojo} unlatch {abra} turnOn {se encienda} turnOff {se apague} setMode {cambie de modo} setTemperature {cambie de temperatura} setFan {cambie el ventilador} setOption {cambie un ajuste} setHumidity {cambie la humedad} setBrightness {cambie el brillo} setColorTemp {cambie la temperatura de color} setColor {cambie de color} stop {se pare} other {haga eso}}",
         "watchOnly": "{name} está configurado para vigilarse, no para manejarse",
         "notConnected": "{name} no está conectado a nada",
         "notAnswering": "{name} no respondía la última vez que se comprobó",
@@ -563,6 +631,7 @@
         "shellyThrottled": "El Shelly rechaza peticiones durante un rato tras demasiadas contraseñas erróneas.",
         "shellyNothing": "Ese Shelly no tiene relé ni luz que controlar. Persianas y medidores aún no se pueden manejar desde Polaris.",
         "shellyCannot": "A un Shelly no se le puede pedir eso",
+        "shellyLightCannot": "A esa luz Shelly no se le puede pedir eso",
         "shellyChannelGone": "Ese dispositivo ya no está en este Shelly.",
         "hueKey": "El puente Hue ya no acepta a Polaris. Vuelve a conectarlo pulsando antes el botón del puente.",
         "hueNotBridge": "Esa dirección no respondió con un certificado de puente Hue. Revisa la dirección y, si es un puente antiguo, actualízalo en la app Hue.",
@@ -616,6 +685,11 @@
         "greeNoPair": "El aire respondió pero no quiso emparejarse. Quítale la corriente un minuto y vuelve a intentarlo.",
         "airNoHumidity": "Ese dispositivo no humidifica",
         "airHumidity": "Este dispositivo no admite esa humedad",
+        "lightUnknown": "Esa luz aún no ha dicho qué admite",
+        "lightNoDimming": "Esa luz no se puede atenuar",
+        "lightNoTemperature": "Esa luz no tiene temperatura de color que cambiar",
+        "lightTemperature": "Esta luz no admite esa temperatura de color",
+        "lightNoColor": "Esa luz no tiene color que cambiar",
         "philipsQuiet": "El purificador no respondió.",
         "philipsLocalOff": "El firmware de este modelo no permite el control local. Responde en tu red, pero no al protocolo local que usa Polaris. Prueba a conectarlo con una cuenta Philips Air+.",
         "philipsGarbled": "El purificador respondió de una forma que Polaris no pudo leer.",
@@ -646,9 +720,79 @@
         "apkAmbiguous": "Ese archivo tiene más de un candidato y Polaris no sabe cuál usa Philips. Sube la propia app Philips Air+.",
         "pairingRanOut": "Ese paso ha tardado demasiado y ha caducado. Vuelve a empezar la conexión.",
         "uploadToGoOn": "Sube el archivo de la app Philips Air+ para seguir",
+        "petkitTooMany": "Demasiadas órdenes a PETKIT en un minuto; prueba de nuevo en un momento",
+        "petkitNoAccount": "PETKIT no tiene una cuenta con ese correo en ese país. En la app de PETKIT abre Settings > Account management > Change the region, revisa el país (puede que se eligiera mal al crear la cuenta) y elige aquí el mismo.",
+        "noSuchSetting": "Esa conexión no tiene ese ajuste",
+        "petkitTakenOver": "PETKIT cerró la sesión de Polaris porque esta cuenta inició sesión en otro sitio, casi seguro la app de PETKIT: solo permite una sesión por cuenta. Activa \"Recuperar la sesión\" en los ajustes de esta conexión o vuelve a conectarla.",
+        "petkitEndedWaiting": "La sesión de Polaris en PETKIT ha terminado y \"Recuperar la sesión\" está desactivado, así que Polaris no ha vuelto a entrar para no cerrar la sesión de la app de PETKIT. Actívalo en los ajustes de esta conexión o vuelve a conectarla.",
+        "litterNothingRunning": "No tiene nada en marcha que pausar o reanudar",
+        "litterNoDeodorizerReset": "El ambientador de este arenero no se reinicia desde aquí",
+        "notOnAccount": "Ese dispositivo no está en esta cuenta",
         "fileTooLarge": "Ese archivo es más grande de lo que puede ser una app.",
         "fileEmpty": "No ha llegado nada. Vuelve a elegir el archivo.",
-        "macNotFound": "Nada en esta red responde como {mac}. Comprueba que el dispositivo está encendido y en la misma red que Polaris, o escribe su IP."
+        "macNotFound": "Nada en esta red responde como {mac}. Comprueba que el dispositivo está encendido y en la misma red que Polaris, o escribe su IP.",
+        "brokerQuiet": "El broker local se instaló, pero aún no tiene dirección en esta red",
+        "notNuki": "Solo una cuenta de Nuki se puede vincular en local",
+        "noLocalLink": "Esta cuenta de Nuki no tiene enlace local",
+        "roomGone": "Sala inexistente",
+        "roomElsewhere": "Esa sala es de otro sitio",
+        "ownPrivacy": "Esta cámara tiene su modo privado",
+        "presetRefused": "La cámara no guardó esa posición",
+        "setGone": "Ese grupo ya no existe",
+        "setElsewhere": "Una cámara del grupo es de otro sitio",
+        "pickCamera": "Elige al menos una cámara",
+        "setTooBig": "Demasiadas cámaras para un grupo",
+        "setNameLong": "El nombre, menos de 60 letras",
+        "floorGone": "Planta inexistente",
+        "floorElsewhere": "Esa planta es de otro sitio",
+        "floorTaken": "Ya hay una planta con ese nombre",
+        "notOnEarth": "Eso no es un lugar de la Tierra.",
+        "batteryLine": "Entre 1 y 99",
+        "panelGone": "Ese panel ya no está",
+        "panelsFull": "Un lugar admite hasta 20 paneles",
+        "panelElsewhere": "Una tarjeta de ese panel no está en este lugar",
+        "panelName": "Ponle un nombre al panel",
+        "panelNameLong": "Nombre demasiado largo",
+        "panelCards": "Un panel admite hasta 48 tarjetas",
+        "panelSame": "Dos tarjetas de ese panel son la misma",
+        "panelOverlap": "Dos tarjetas de ese panel se solapan",
+        "panelEdge": "Una tarjeta se sale del borde del panel",
+        "panelSmall": "Esa tarjeta es más pequeña de lo que se puede dibujar",
+        "tapoPassword": "La cámara no acepta la contraseña que Polaris tiene guardada",
+        "tapoLocked": "La cámara ha pausado los inicios de sesión un rato. Vuelve a probar más tarde",
+        "tapoUnreachable": "No se pudo conectar con la cámara",
+        "tapoRefused": "La cámara no ha hecho eso",
+        "tapoNotOffered": "Esta cámara no ofrece eso",
+        "talkElsewhere": "Otra persona está hablando a través de esta cámara",
+        "talkStarting": "Ya estás empezando a hablar por esta cámara",
+        "talkEnded": "La charla ha terminado",
+        "talkCannot": "Esta cámara no puede reproducir una voz desde Polaris",
+        "cameraOff": "Esta cámara está apagada",
+        "cameraPrivate": "Esta cámara es privada",
+        "relayStarting": "El relé de cámaras aún se está iniciando",
+        "matterBridgeSilent": "El puente Matter se ha instalado pero aún no responde",
+        "matterBridgeStarting": "El puente Matter aún se está iniciando",
+        "matterCodeMissing": "Escribe el código de vinculación que compartió la app de la cámara",
+        "matterNotAdded": "Esta cámara Matter aún no se ha añadido",
+        "matterCodeInvalid": "Ese código de vinculación no es de una cámara Matter",
+        "matterCodeRefused": "La cámara rechazó ese código de vinculación. Vuelve a compartirla desde la app de la cámara",
+        "matterNoAnswer": "La cámara no respondió. Vuelve a compartirla desde su app y añádela en unos minutos",
+        "matterNotCertified": "La cámara no pudo demostrar que es un dispositivo Matter certificado",
+        "matterNotCamera": "Ese código de vinculación es de un dispositivo Matter que no es una cámara",
+        "matterAddFailed": "No se pudo añadir la cámara. Vuelve a compartirla desde su app e inténtalo otra vez",
+        "relayNotAnswering": "El relé de cámaras no responde",
+        "relayNoVoice": "El relé de cámaras no aceptó la voz",
+        "relayUpdating": "El relé de cámaras se está actualizando para poder llevar tu voz. Vuelve a probar en un minuto",
+        "relayOld": "El relé de cámaras está desactualizado. Actualiza Polaris en Ajustes para hablar a través de las cámaras",
+        "talkNotPlayed": "La cámara no reprodujo la voz",
+        "labelGone": "Etiqueta eliminada",
+        "labelTaken": "Ya hay una etiqueta con ese nombre",
+        "labelsFull": "Este lugar ya tiene todas las etiquetas posibles",
+        "labelElsewhere": "Esa etiqueta es de otro lugar",
+        "tuyaLapsed": "Tuya ha detenido la suscripción IoT Core del proyecto en la nube, así que rechaza cada orden. Amplíala en la plataforma de desarrolladores de Tuya en Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, y Polaris lo notará en cuanto Tuya la apruebe. La prueba gratuita es limitada, así que hay que ampliarla de nuevo cada vez que termine, o conecta la app Smart Life, que no necesita suscripción.",
+        "upsGone": "SAI inexistente",
+        "nasGone": "NAS inexistente",
+        "deviceDisconnected": "Ese dispositivo ya no está conectado"
     },
     "connections": {
         "nuki-web": {
@@ -751,7 +895,7 @@
         "tuya-cloud": {
             "label": "Proyecto de Tuya Cloud",
             "summary": "Todo lo de la cuenta de la app Smart Life o Tuya, lleve la marca que lleve: interruptores, enchufes y luces.",
-            "note": "Tuya es lo que hay dentro de unos miles de marcas, así que un enchufe con otro nombre en la caja suele ser esto. Las claves salen de su consola de desarrollo, que es gratuita, y la cuenta de la app tiene que estar vinculada al proyecto allí: unas claves que funcionan sin la cuenta vinculada son la única forma de que esto falle en silencio, así que Polaris lo dice en lugar de mostrar una lista vacía.",
+            "note": "Tuya es lo que hay dentro de unos miles de marcas, así que un enchufe con otro nombre en la caja suele ser esto. Las claves salen de su consola de desarrollo, que es gratuita, y la cuenta de la app tiene que estar vinculada al proyecto allí: unas claves que funcionan sin la cuenta vinculada son la única forma de que esto falle en silencio, así que Polaris lo dice en lugar de mostrar una lista vacía. La prueba gratuita de IoT Core del proyecto es limitada y hay que ampliarla a mano cada vez que termina (Cloud, Cloud Services, IoT Core, Extend Trial Period), o Tuya deja de responder; la conexión con la app Smart Life no tiene ese límite.",
             "steps": {
                 "s0": "Abre la consola de Tuya IoT y crea un proyecto en la nube, eligiendo el centro de datos en el que está tu cuenta de la app.",
                 "s1": "En la pestaña Devices del proyecto, vincula la cuenta de la app Smart Life o Tuya en la que están tus dispositivos.",
@@ -1083,7 +1227,65 @@
         "notPort": "Escribe un número de puerto del 1 al 65535.",
         "notAreas": "Escribe números de área del 1 al 255, separados por comas, hasta 64.",
         "macShort": "Una MAC tiene 12 dígitos.",
-        "macReserved": "Esa no es la MAC de un dispositivo."
+        "macReserved": "Esa no es la MAC de un dispositivo.",
+        "chooseFile": "Elegir archivo",
+        "petkit-cloud": {
+            "label": "Cuenta de PETKIT",
+            "summary": "Areneros autolimpiables como el Pura Max de tu cuenta de PETKIT, accesibles desde cualquier sitio.",
+            "note": "PETKIT solo permite una sesión por cuenta a la vez, así que conectar aquí tu cuenta principal cierra la sesión del móvil. Crea una segunda cuenta de PETKIT, comparte con ella el arenero desde la app de PETKIT y conecta esa. Los comederos y las fuentes se quedan fuera por ahora.",
+            "steps": {
+                "s0": "En la app de PETKIT, crea una segunda cuenta o usa una con la que ya compartas dispositivos.",
+                "s1": "Desde tu cuenta principal, comparte con ella el arenero y después inicia sesión con ella aquí."
+            },
+            "fields": {
+                "country": {
+                    "label": "País",
+                    "hint": "El que tiene la app de PETKIT en Settings > Account management > Change the region."
+                },
+                "email": {
+                    "label": "Correo",
+                    "placeholder": "El correo de la cuenta de PETKIT"
+                },
+                "password": {
+                    "label": "Contraseña"
+                }
+            },
+            "options": {
+                "takeBack": {
+                    "label": "Recuperar la sesión",
+                    "hint": "PETKIT permite una sola sesión por cuenta: entrar aquí cierra la app de PETKIT en esa cuenta. Activo, Polaris vuelve a entrar cuando la app se la quita. Desactívalo mientras uses la app."
+                }
+            }
+        },
+        "midea-lan": {
+            "label": "Midea / Comfee",
+            "summary": "Deshumectadores Midea y Comfee de tu cuenta de MSmartHome, controlados en esta red.",
+            "note": "Tu cuenta de MSmartHome indica los deshumectadores y sus claves. Las lecturas y los cambios van directos a cada equipo, así que tiene que estar en la misma red que Polaris.",
+            "steps": {
+                "s0": "Añade el deshumectador en la app MSmartHome y comprueba que aparece conectado.",
+                "s1": "Inicia sesión aquí con el mismo correo y la misma contraseña.",
+                "s2": "Si no se encuentra un deshumectador, escribe su IP. La lista de dispositivos del router la muestra."
+            },
+            "fields": {
+                "email": {
+                    "label": "Correo",
+                    "placeholder": "El correo de la cuenta de MSmartHome"
+                },
+                "password": {
+                    "label": "Contraseña"
+                },
+                "hosts": {
+                    "label": "Direcciones",
+                    "hint": "Solo para un deshumectador que la búsqueda en la red no encuentre. Separa varias con comas.",
+                    "placeholder": "192.168.1.40, 192.168.1.41"
+                }
+            }
+        }
+    },
+    "machinePicker": {
+        "placeholder": "Elige una máquina",
+        "search": "Buscar máquinas",
+        "empty": "Sin coincidencias"
     },
     "actions": {
         "defaultStorage": "Donde este Polaris guarde las grabaciones ({name})",
@@ -1106,7 +1308,8 @@
         "areaNotSaved": "No se pudo guardar esa área.",
         "personNotAdded": "No se pudo añadir.",
         "photoTooLarge": "Esa fotografía es demasiado grande.",
-        "nameNotSaved": "No se pudo guardar ese nombre."
+        "nameNotSaved": "No se pudo guardar ese nombre.",
+        "placeLocation": "Esa ubicación no es válida."
     },
     "settings": {
         "footageBody": "Las grabaciones y las imágenes de los eventos se escriben en <em>{storage}</em>. Eso se decide para toda la instancia en Subidas, junto a dónde van las fotos y los adjuntos: un sitio para una decisión. Una cámara que quiera su propio disco lo indica en sus propios ajustes.",
@@ -1341,7 +1544,9 @@
             "sensor": "Sensor",
             "climate": "Aire acondicionado",
             "air": "Purificador",
-            "appliance": "Electrodoméstico"
+            "dehumidifier": "Deshumectador",
+            "appliance": "Electrodoméstico",
+            "litter": "Arenero"
         },
         "groups": {
             "lock": "Puertas",
@@ -1352,7 +1557,9 @@
             "sensor": "Sensores",
             "climate": "Clima",
             "air": "Aire",
-            "appliance": "Cocina"
+            "dehumidifier": "Aire",
+            "appliance": "Cocina",
+            "litter": "Gatos"
         },
         "states": {
             "locked": "Cerrada",
@@ -1390,7 +1597,15 @@
             "set-fan": "Ventilador",
             "set-option": "Ajuste",
             "set-humidity": "Humedad",
-            "stop": "Parar"
+            "set-brightness": "Brillo",
+            "set-color-temp": "Temperatura de color",
+            "set-color": "Color",
+            "stop": "Parar",
+            "clean": "Limpiar",
+            "pause": "Pausar",
+            "resume": "Seguir",
+            "dump": "Vaciar arena",
+            "reset-deodorizer": "Ambientador nuevo"
         },
         "via": {
             "polaris": "desde Polaris",
@@ -1418,10 +1633,23 @@
             "set-fan": "Ventilador cambiado",
             "set-option": "Ajuste cambiado",
             "set-humidity": "Humedad fijada",
-            "stop": "Parado"
+            "set-brightness": "Brillo fijado",
+            "set-color-temp": "Temperatura de color fijada",
+            "set-color": "Color fijado",
+            "stop": "Parado",
+            "clean": "Limpiado",
+            "pause": "Pausado",
+            "resume": "Reanudado",
+            "dump": "Arena vaciada",
+            "reset-deodorizer": "Ambientador a cero",
+            "bin-full": "Cubo lleno",
+            "litter-low": "Queda poca arena",
+            "fault": "Parado por un fallo",
+            "moved": "Llegó desde otra conexión"
         },
         "event": "{what}{hasActor, select, yes { por {actor}} other {}}{hasHow, select, yes { {how}} other {}}",
         "failedBecause": "{line} - {note}",
+        "withNote": "{line} - {note}",
         "failed": "{line} - no terminó",
         "readings": {
             "open": "Abierto",
@@ -1491,9 +1719,15 @@
                 "natural": "Natural",
                 "ventilation": "Ventilación",
                 "eco": "Eco",
-                "pet_hair": "Pelo de mascota"
+                "pet_hair": "Pelo de mascota",
+                "manual": "Objetivo",
+                "continuous": "Continuo",
+                "clothes_dry": "Secar ropa",
+                "shoes_dry": "Calzado",
+                "silent": "Silencio"
             },
             "speeds": {
+                "lowest": "Mínima",
                 "sleep": "Sueño",
                 "night": "Noche",
                 "gentle": "Suave",
@@ -1512,7 +1746,8 @@
                 "speed_10": "Nivel 10",
                 "speed_11": "Nivel 11",
                 "speed_12": "Nivel 12",
-                "turbo": "Turbo"
+                "turbo": "Turbo",
+                "auto": "Auto"
             },
             "options": {
                 "childLock": "Bloqueo niños",
@@ -1580,14 +1815,72 @@
                 "pairing": "Vinculando"
             },
             "left": "quedan {time}"
+        },
+        "litter": {
+            "statuses": {
+                "idle": "Listo",
+                "cleaning": "Limpiando",
+                "dumping": "Vaciando arena",
+                "deodorizing": "Ambientando",
+                "resetting": "Reiniciando",
+                "leveling": "Nivelando arena",
+                "calibrating": "Calibrando",
+                "maintenance": "Mantenimiento",
+                "working": "Trabajando"
+            },
+            "options": {
+                "auto-clean": "Limpiar tras cada visita",
+                "avoid-repeat": "Evitar limpiezas seguidas",
+                "periodic-clean": "Limpieza programada",
+                "kitten": "Modo gatito",
+                "deep-clean": "Limpieza a fondo",
+                "deep-deodorize": "Ambientado a fondo",
+                "auto-deodorize": "Ambientar tras limpiar",
+                "display": "Pantalla",
+                "child-lock": "Bloqueo"
+            },
+            "fault": "Necesita atención",
+            "binFull": "Cubo lleno",
+            "litterLow": "Poca arena",
+            "litterLevel": "Arena {percent}%"
+        },
+        "colorValue": "Tono {hue} grados, saturación {saturation}%",
+        "kelvinValue": "{value} K",
+        "reach": {
+            "local": "Conectado en tu red",
+            "cloud": "No está en esta red, se usa la nube",
+            "cloud-key": "Rechazó la conexión local, se usa la nube",
+            "cloud-only": "Este equipo solo funciona por la nube"
+        },
+        "switchSettings": {
+            "powerOn": {
+                "off": "Apagado",
+                "on": "Encender",
+                "last": "Como estaba"
+            },
+            "indicator": {
+                "off": "Apagada",
+                "on": "Encendida",
+                "status": "Luce encendido",
+                "position": "Luce apagado"
+            },
+            "countdown": {
+                "off": "Ninguno",
+                "minutes": "{minutes} min",
+                "hours": "{hours} h",
+                "hoursMinutes": "{hours} h {minutes} min"
+            }
         }
     },
     "devicesView": {
-        "disconnectName": "Desconectar {name}",
+        "accounts": "Cuentas",
+        "noAccountsManage": "Conecta la cuenta de un fabricante, un puente o un hub para traer sus dispositivos.",
+        "noAccountsTitle": "Aún no hay cuentas",
+        "noAccountsView": "Nadie ha conectado aún una cuenta aquí.",
+        "rooms": "Salas",
         "refused": "{name} rechaza lo que Polaris usa para abrirla, así que sus dispositivos no se están leyendo. Probablemente se revocó.",
         "unreachable": "No se pudo contactar con {name}, así que sus dispositivos siguen como estaban la última vez que respondió.",
         "unplacedNote": "Una cuenta llega sabiendo lo que tiene pero no dónde está, así que todo lo marcado como sin ubicar aparece en la lista de todos los sitios. Abre uno para decir a cuál pertenece.",
-        "batteryPercent": "Batería {percent} %",
         "disconnectTitle": "Borrar conexión",
         "disconnectQuestion": "¿Borrar <em>{name}</em>?",
         "connect": "Conectar dispositivo",
@@ -1595,8 +1888,6 @@
         "emptyManage": "Conecta la cuenta de tus cerraduras, interruptores y luces y aparecerán aquí, con su estado, sus controles y todo lo que han hecho.",
         "emptyView": "Quien administre Places puede conectar la cuenta de los dispositivos.",
         "notChecked": "sin comprobar",
-        "refusing": "rechaza lo que se le dio",
-        "notAnswering": "no responde",
         "updated": "Actualizado",
         "checkAgain": "Comprobar",
         "reconnect": "Reconectar",
@@ -1607,7 +1898,67 @@
         "disconnectBody": "Sus dispositivos se van con ella, y también todo lo que han hecho. Polaris no guarda copia de un edificio del que le han dicho que no es asunto suyo.",
         "disconnect": "Desconectar",
         "filterSoon": "Filtro: cambiar pronto",
-        "filterNow": "Cambiar filtro"
+        "filterNow": "Cambiar filtro",
+        "tankFull": "Tanque lleno",
+        "tankFullHint": "Vacía el depósito de agua para que vuelva a funcionar",
+        "accountSettings": "Ajustes de {name}",
+        "batteryLowTitle": "Batería al {percent}% o menos",
+        "lapsed": "{name} ha dejado de funcionar porque su plan con el fabricante caducó, y sus dispositivos no responden.",
+        "openWhere": "Abrir {where}",
+        "connectInstead": "Conectar {label}",
+        "movedIn": "{count, plural, one {# dispositivo pasó} other {# dispositivos pasaron}} de {from} a {to}, con sus nombres, salas, automatizaciones e historial.",
+        "movedOut": "{from} ya no tiene dispositivos: pasaron a {to}, con todo lo que tenían.",
+        "removeEmpty": "Quitar {name}",
+        "disconnectMovedBody": "Sus dispositivos ya pasaron a {to} y se quedan allí, con su historial.",
+        "goneTitle": "Ya no están aquí",
+        "goneAway": "Su cuenta dejó de mostrarlo: vendido, regalado o dejado atrás. Nada actúa sobre él.",
+        "goneBack": "Ha vuelto a una de tus conexiones. Recupera sus ajustes e historial, o empieza de cero.",
+        "goneRestore": "Recuperar",
+        "goneFresh": "Empezar de cero",
+        "goneRemove": "Quitar",
+        "goneRemoveTitle": "Quitar aparato",
+        "goneRemoveQuestion": "¿Quitar <em>{name}</em> para siempre?",
+        "goneRemoveBody": "Su historial y lo que se haya compartido de él se van con él. Si vuelve, llega como uno nuevo.",
+        "kinds": {
+            "camera": "Cámaras",
+            "ups": "SAI",
+            "nas": "Discos NAS"
+        },
+        "search": "Buscar equipos",
+        "typeFilter": "Tipo",
+        "allTypes": "Todos",
+        "noMatchTitle": "Nada coincide",
+        "noMatchBody": "Prueba otra búsqueda u otro tipo.",
+        "showMore": "Mostrar {count} más",
+        "moreFor": "Más de {name}",
+        "open": "Abrir",
+        "moveToRoom": "Mover a sala",
+        "noRoom": "Sin sala",
+        "createAutomation": "Crear automatización",
+        "sharedAddress": "Se llega por {account}, compartida con otros dispositivos.",
+        "accountsLabel": "Cuentas conectadas",
+        "searchAccounts": "Buscar cuentas",
+        "integrationFilter": "Integración",
+        "allIntegrations": "Todas",
+        "statusFilter": "Estado",
+        "allStatuses": "Todos",
+        "columnAccount": "Cuenta",
+        "columnIntegration": "Integración",
+        "columnStatus": "Estado",
+        "columnDevices": "Equipos",
+        "columnLastSync": "Comprobada",
+        "statusOk": "Conectada",
+        "statusUnauthorized": "Hay que reconectar",
+        "statusLapsed": "Plan caducado",
+        "statusUnreachable": "No responde",
+        "noAccountMatch": "Ninguna cuenta coincide",
+        "noAccountMatchBody": "Prueba otra búsqueda u otro filtro.",
+        "showDevices": "Ver sus dispositivos",
+        "devicesOf": "Dispositivos de {name}",
+        "showAllDevices": "Ver todos",
+        "settingsItem": "Ajustes",
+        "connectLocallyItem": "Conectar en local",
+        "deviceCount": "{count, plural, one {# dispositivo} other {# dispositivos}}"
     },
     "devicePanel": {
         "watchOnly": "Configurado para vigilarse, no para manejarse.",
@@ -1615,7 +1966,7 @@
         "firmware": "firmware {version}",
         "battery": "batería {percent} %",
         "readAt": "leído a las {time}",
-        "batteryLow": "La batería está casi agotada. Cuando se acabe dejará de responder y lo que hace habrá que hacerlo a mano.",
+        "batteryLow": "La batería está baja. Cuando se acabe dejará de responder y lo que hace habrá que hacerlo a mano.",
         "usage": "Veces usado, últimos {days} días",
         "failed": "No ha funcionado.",
         "edit": "Editar",
@@ -1635,10 +1986,9 @@
             "modeName": "Modo de {name}",
             "fanName": "Ventilador de {name}",
             "targetName": "Temperatura objetivo de {name}",
-            "lower": "Bajar el objetivo de {name}",
-            "raise": "Subir el objetivo de {name}",
             "typeTarget": "Escribir el objetivo de {name}",
             "typeTargetNow": "{value}, escribir el objetivo de {name}",
+            "roomNow": "Sala {value}",
             "typedNumber": "Escribe un número",
             "typedRange": "Entre {min} y {max}",
             "typedStep": "En pasos de {step}",
@@ -1655,8 +2005,6 @@
             "speedName": "Velocidad de {name}",
             "target": "Humedad objetivo",
             "targetName": "Humedad objetivo de {name}",
-            "lower": "Bajar la humedad objetivo de {name}",
-            "raise": "Subir la humedad objetivo de {name}",
             "switches": "Opciones",
             "optionName": "{option} en {name}",
             "readings": "Lecturas",
@@ -1678,7 +2026,74 @@
             "watchOnly": "Solo se vigila: Polaris no maneja este modelo.",
             "nothingToStop": "No hay nada en marcha",
             "stopName": "Parar {name}"
+        },
+        "litter": {
+            "status": "Estado",
+            "fault": "Fallo",
+            "litter": "Arena",
+            "bin": "Cubo",
+            "binOk": "Con sitio",
+            "litterOk": "Bien",
+            "deodorizer": "Ambientador",
+            "daysLeft": "{days, plural, one {Queda # día} other {Quedan # días}}",
+            "usesToday": "Visitas hoy",
+            "lastUse": "Última visita",
+            "recentUses": "Visitas de hoy",
+            "someCat": "Un gato",
+            "weight": "{kg} kg",
+            "settings": "Ajustes",
+            "unknown": "Todavía no ha dicho cómo está.",
+            "nothingRunning": "No hay nada en marcha",
+            "alreadyRunning": "Ya está haciendo un ciclo",
+            "noDeodorizerReset": "El ambientador de este modelo no se reinicia desde aquí",
+            "actionName": "{action} {name}",
+            "dumpTitle": "¿Vaciar toda la arena de {name}?",
+            "dumpBody": "El arenero vuelca toda la arena en su cubo de residuos. Tendrás que rellenarlo antes de que tu gato pueda volver a usarlo.",
+            "dumpConfirm": "Vaciar arena",
+            "cancel": "Cancelar"
+        },
+        "batteryLine": "baja al {percent}%",
+        "switchSettings": {
+            "title": "Ajustes",
+            "powerOn": "Tras un corte",
+            "indicator": "Luz indicadora",
+            "childLock": "Bloqueo niños",
+            "countdownWhenOn": "Se apaga en",
+            "countdownWhenOff": "Se enciende en",
+            "left": "Quedan {time}"
         }
+    },
+    "roomsDialog": {
+        "title": "Salas y plantas",
+        "description": "Nombra las salas y plantas de este sitio para usarlas en automatizaciones.",
+        "floors": "Plantas",
+        "rooms": "Salas",
+        "noFloors": "Aún sin plantas.",
+        "noRooms": "Aún sin salas.",
+        "noFloor": "Sin planta",
+        "floorName": "Nombre de planta",
+        "roomName": "Nombre de sala",
+        "floorOf": "Planta de {room}",
+        "saveName": "Guardar {name}",
+        "removeName": "Quitar {name}",
+        "newFloor": "Nueva planta",
+        "newFloorPlaceholder": "Planta baja",
+        "addFloor": "Añadir planta",
+        "newRoom": "Nueva sala",
+        "newRoomPlaceholder": "Cocina",
+        "newRoomFloor": "Planta de la sala nueva",
+        "addRoom": "Añadir sala",
+        "unreadable": "No se pudieron leer las salas. Reinténtalo.",
+        "floorKind": "planta",
+        "roomKind": "sala",
+        "removeFloorTitle": "Quitar planta",
+        "removeRoomTitle": "Quitar sala",
+        "removeQuestion": "¿Quitar <em>{name}</em>?",
+        "removeFloorBody": "Sus salas siguen, sin planta.",
+        "removeRoomBody": "Sus dispositivos siguen aquí, sin sala.",
+        "removeUsed": "{count, plural, one {# automatización la usa y dejará de actuar sobre ella.} other {# automatizaciones la usan y dejarán de actuar sobre ella.}}",
+        "remove": "Quitar",
+        "shareName": "Compartir {name}"
     },
     "deviceDialog": {
         "connected": "Conectado a través de la cuenta en la que está.",
@@ -1691,7 +2106,35 @@
         "noPlace": "Sin decidir",
         "operate": "Manejar desde Polaris",
         "operateHint": "Desactivado conserva el estado y el historial y quita los botones.",
-        "saving": "Guardando"
+        "saving": "Guardando",
+        "room": "Sala",
+        "noRoom": "Sin sala",
+        "newRoom": "Nueva sala",
+        "loadingRooms": "Cargando salas",
+        "roomHint": "Las automatizaciones pueden elegir dispositivos por su sala.",
+        "roomName": "Nombre",
+        "roomNamePlaceholder": "Cocina",
+        "floor": "Planta",
+        "floorPlaceholder": "Planta baja",
+        "batteryLine": "Batería baja al",
+        "batteryLineHint": "Con esta carga o menos su batería cuenta como baja, para automatizaciones y el resumen. Déjalo vacío para usar {percent}%, el valor por defecto de este tipo.",
+        "batteryLineFlag": "El dispositivo también avisa él mismo de batería baja, y eso cuenta diga lo que diga esto.",
+        "labels": "Etiquetas",
+        "labelsHint": "Nombra parte de una sala, o lo mismo en varias, para que una automatización las encienda juntas.",
+        "loadingLabels": "Leyendo las etiquetas...",
+        "labelsFailed": "No se pudieron leer las etiquetas. Se quedan como están.",
+        "addLabel": "Etiquetar",
+        "newLabel": "Etiqueta",
+        "newLabelPlaceholder": "Techo, Luces de noche",
+        "createLabel": "Crear etiqueta",
+        "removeLabel": "Quitar {label}",
+        "editLabels": "Editar lista",
+        "doneEditingLabels": "Listo",
+        "renameLabel": "Renombrar {label}",
+        "saveLabelName": "Guardar el nombre de {label}",
+        "deleteLabel": "Eliminar {label}",
+        "confirmDeleteLabel": "Eliminar en todo",
+        "deleteLabelUsed": "{count, plural, one {# automatización la usa y dejará de actuar sobre ella.} other {# automatizaciones la usan y dejarán de actuar sobre ella.}}"
     },
     "connect": {
         "reconnectTitle": "Reconectar {name}",
@@ -1701,6 +2144,7 @@
         "reconnectIntro": "Los dispositivos conservan sus nombres, sus sitios y todo lo que han hecho. Solo cambia lo que Polaris usa para abrirlos.",
         "intro": "Elige lo que tienes y cómo debe llegar Polaris. Lo que encuentre llega como dispositivos a los que puedes dar nombre y sitio.",
         "make": "Marca",
+        "apps": "{count, plural, one {app {apps}} other {apps {apps}}}",
         "search": "Busca una marca o un dispositivo",
         "noMatch": "Nada coincide con «{query}». Lo que use MQTT o ya esté en Home Assistant puede entrar por ahí.",
         "change": "Cambiar",
@@ -1800,6 +2244,9 @@
         "other": "{kind, select, vehicle {Un vehículo} animal {Un animal} package {Un paquete} other {Algo}} en {camera}"
     },
     "automations": {
+        "nodeFields": {
+            "groupsMatch": "Cómo se unen los grupos"
+        },
         "anyValue": "Cualquiera",
         "missingDevice": "Un dispositivo que ya no está",
         "missingAutomation": "Una automatización que ya no está",
@@ -1809,7 +2256,12 @@
             "door": "Su puerta",
             "reading": "Su lectura",
             "mode": "Su modo",
-            "filter": "Sus filtros"
+            "filter": "Sus filtros",
+            "temperature": "Su temperatura",
+            "figure": "Lectura: {measure}",
+            "number": "Su lectura como número",
+            "online": "Si responde",
+            "battery": "Su batería"
         },
         "triggers": {
             "change": "Un aparato cambia",
@@ -1817,20 +2269,24 @@
             "threshold": "Una lectura cruza",
             "time": "A una hora",
             "interval": "Cada cierto tiempo",
-            "manual": "Solo a mano"
+            "manual": "Solo a mano",
+            "sun": "El sol"
         },
         "conditions": {
             "device": "Estado de un aparato",
             "reading": "Una lectura es",
             "time": "Entre horas",
-            "weekday": "Qué días"
+            "weekday": "Qué días",
+            "sun": "El sol está",
+            "triggeredBy": "Lanzada por"
         },
         "steps": {
             "device": "Usar un aparato",
             "delay": "Esperar un rato",
             "wait": "Esperar a un aparato",
             "notify": "Avisarme",
-            "run": "Lanzar automatización"
+            "run": "Lanzar automatización",
+            "privacy": "Privacidad"
         },
         "compare": {
             "gt": "Más de",
@@ -1838,7 +2294,9 @@
             "lt": "Menos de",
             "lte": "Como mucho",
             "eq": "Justo",
-            "ne": "No es"
+            "ne": "No es",
+            "between": "Entre",
+            "outside": "Fuera de"
         },
         "days": "{which, select, every {todos los días} weekdays {entre semana} weekends {los fines de semana} other {{list}}}",
         "units": {
@@ -1847,25 +2305,40 @@
             "hours": "{count, plural, one {# hora} other {# horas}}"
         },
         "say": {
+            "inPlace": "cualquiera en {place}",
             "time": "A las {time}, {days}",
             "interval": "Cada {every}",
             "manual": "Solo cuando se lanza a mano",
-            "threshold": "{device} pasa {direction, select, above {de} other {por debajo de}} {value}",
-            "change": "{device}: {hasTo, select, yes {{hasFrom, select, yes {de {from} a {to}} other {pasa a {to}}}} other {{hasFrom, select, yes {deja de estar {from}} other {cambia}}}}",
+            "threshold": "{device} {direction, select, above {pasa de {value}} below {pasa por debajo de {value}} between {entra en {value} a {upper}} other {sale de {value} a {upper}}}{hasFor, select, yes { durante {span}} other {}}",
+            "change": "{device}: {hasTo, select, yes {{hasFrom, select, yes {de {from} a {to}} other {pasa a {to}}}} other {{hasFrom, select, yes {deja de estar {from}} other {cambia}}}}{hasFor, select, yes { durante {span}} other {}}",
             "stays": "{device}: {value} durante {span}",
-            "is": "{device} {negate, select, yes {no está} other {está}} {value}",
-            "reading": "{device}: {compare} {value}",
+            "is": "{device} {negate, select, yes {no está} other {está}} {value}{hasFor, select, yes { durante {span}} other {}}",
+            "reading": "{device}: {compare} {value}{hasFor, select, yes { durante {span}} other {}}",
             "between": "Entre las {from} y las {to}",
             "on": "Días: {days}",
             "act": "{action}: {device}",
             "delay": "Esperar {span}",
+            "privacyOn": "Privado: {target}",
+            "privacyOff": "Sin privado: {target}",
+            "someCameras": "Cámaras que ya no están",
             "wait": "Esperar a que {device} esté {value}, hasta {span}",
             "notify": "Avisar: {message}",
             "run": "Lanzar {name}",
             "set": "Poner {device} en {value}",
             "figure": "{measure} de {device}",
-            "qualityThreshold": "{device} pasa a ser {direction, select, above {peor} other {mejor}} que {value}",
-            "qualityReading": "{device}: {op, select, gt {peor que {value}} gte {{value} o peor} lt {mejor que {value}} lte {{value} o mejor} eq {{value}} other {no {value}}}"
+            "qualityThreshold": "{device} pasa a ser {direction, select, above {peor} other {mejor}} que {value}{hasFor, select, yes { durante {span}} other {}}",
+            "qualityReading": "{device}: {op, select, gt {peor que {value}} gte {{value} o peor} lt {mejor que {value}} lte {{value} o mejor} eq {{value}} other {no {value}}}{hasFor, select, yes { durante {span}} other {}}",
+            "readingRange": "{device}: {op, select, between {de {value} a {upper}} other {fuera de {value} a {upper}}}{hasFor, select, yes { durante {span}} other {}}",
+            "deviceSet": "{count, plural, one {{first} y uno más} other {{first} y # más}}",
+            "sun": "{hasOffset, select, yes {{offset} {direction, select, before {antes} other {después}} del } other {Al }}{event, select, dawn {alba} sunrise {amanecer} sunset {atardecer} other {anochecer}}",
+            "sunEdge": "{hasOffset, select, yes {{offset} {direction, select, before {antes} other {después}} del } other {el }}{event, select, sunrise {amanecer} other {atardecer}}",
+            "sunAfter": "Tras {edge}, hasta medianoche",
+            "sunBefore": "Hasta {edge}, desde medianoche",
+            "sunBetween": "Tras {after} y hasta {before}",
+            "triggeredBy": "Lanzada por {count, plural, one {el disparador} other {los disparadores}} {numbers}",
+            "everywhere": "todo el lugar",
+            "kindsInPlace": "{kinds} en {place}",
+            "except": "{set}, salvo {count, plural, one {uno} other {#}}"
         },
         "cause": {
             "automation": "La lanzó {name}",
@@ -1873,7 +2346,9 @@
             "time": "A su hora",
             "interval": "En su intervalo",
             "stays": "{device} llevaba {value} {span}",
-            "change": "{device} pasó de {from} a {to}"
+            "change": "{device} pasó de {from} a {to}",
+            "held": "{device} pasó de {from} a {to} y siguió así durante {span}",
+            "sun": "{event, select, dawn {Al alba} sunrise {Al amanecer} sunset {Al atardecer} other {Al anochecer}}"
         },
         "status": {
             "queued": "En cola",
@@ -1912,12 +2387,17 @@
             "loop": "No se lanzó: unas automatizaciones se lanzaban entre sí en bucle.",
             "failed": "El dispositivo no respondió. No se cambió nada.",
             "notifyFailed": "No se pudo enviar el aviso.",
+            "privacyFailed": "Una cámara no cambió su privacidad.",
+            "camerasGone": "Esas cámaras ya no están aquí.",
             "automationGone": "Esa automatización ya no está.",
             "automationOff": "Esa automatización está apagada, así que no se lanzó.",
             "automationHeld": "Esa automatización no se lanzó: se ejecutó demasiadas veces en los últimos minutos, o este paso ya la había lanzado.",
             "toggleUnknown": "No se sabía su estado, así que no había nada que cambiar."
         },
         "errors": {
+            "placeGone": "Esa sala, planta o etiqueta ya no está.",
+            "privacyTarget": "Elige qué cámaras.",
+            "placeEmpty": "Nada de ahí puede hacer esto.",
             "broken": "Algo en esta tarjeta no está bien. Quítala y vuelve a añadirla.",
             "time": "Escribe la hora como 07:30.",
             "days": "Elige al menos un día.",
@@ -1926,6 +2406,7 @@
             "number": "Escribe un número.",
             "whole": "Usa un número entero.",
             "tooSmall": "Es demasiado pequeño.",
+            "staysRightAway": "Mínimo 1 minuto. Para actuar en el momento, usa \"Un aparato cambia\".",
             "tooBig": "Es demasiado grande.",
             "tooLong": "Es demasiado largo.",
             "tooMany": "Es el máximo que admite una automatización.",
@@ -1940,6 +2421,8 @@
             "sameTime": "El inicio y el final son la misma hora.",
             "name": "Ponle un nombre.",
             "place": "Ese sitio ya no está.",
+            "template": "No se ha podido abrir esa plantilla. Empieza una en blanco.",
+            "limit": "Ya tienes el máximo de automatizaciones. Elimina una para crear otra.",
             "deviceGone": "Ese dispositivo ya no está en este sitio.",
             "attribute": "Ese dispositivo no tiene nada así que vigilar.",
             "notSensor": "Elige un sensor, un aire acondicionado o un purificador.",
@@ -1951,13 +2434,21 @@
             "noControl": "No puedes usar los dispositivos de aquí, así que una automatización que guardes tampoco podría.",
             "noAutoOff": "Ese dispositivo no tiene nada que apagar solo.",
             "setting": "Elige un valor que admita este aparato.",
-            "measure": "Ese dispositivo no informa de eso."
+            "measure": "Ese dispositivo no informa de eso.",
+            "upper": "Indica el tope del rango.",
+            "upperBelow": "Ponlo por encima del inicio.",
+            "sunEdge": "Elige tras, hasta o ambos.",
+            "noTriggerPicked": "Elige al menos un disparador.",
+            "triggerGone": "Nombra un disparador que ya no está. Desmárcalo.",
+            "allExcluded": "Todo lo de ahí queda fuera."
         },
         "notice": {
             "title": "Automatización: {name}"
         },
         "list": {
             "intro": "Lo que este sitio hace solo. Cada una actúa como quien la guardó por última vez.",
+            "unmovedTitle": "Sin mover todavía",
+            "unmovedHint": "Siguen funcionando aquí. Pasarán a la lista de arriba cuando puedan.",
             "new": "Crear nueva",
             "blank": "Empezar vacía",
             "emptyTitle": "Sin automatizaciones",
@@ -1977,7 +2468,8 @@
             "removeName": "Quitar {name}",
             "removeTitle": "Quitar automatización",
             "removeQuestion": "¿Quitar {name}?",
-            "removeBody": "Se para en el acto, también lo que estuviera esperando para hacer, y su registro se va con ella."
+            "removeBody": "Se para en el acto, también lo que estuviera esperando para hacer, y su registro se va con ella.",
+            "appName": "Lugares"
         },
         "editor": {
             "back": "Automatizaciones",
@@ -2047,10 +2539,14 @@
             "edgeHelp": "Conexión entre dos nodos."
         },
         "fields": {
+            "where": "Qué dispositivos",
+            "whereChosen": "Los elegidos aquí",
+            "wholeFloor": "Todo en {floor}",
+            "wholeRoom": "Todo en {room}",
+            "placeGone": "Una sala, planta o etiqueta que ya no está",
             "at": "A las",
             "days": "Días",
             "every": "Cada",
-            "minutesSuffix": "min",
             "manualHint": "Solo empieza con Lanzar ya o desde otra automatización.",
             "device": "Aparato",
             "sensor": "Sensor",
@@ -2076,6 +2572,12 @@
             "timeoutContinue": "Seguir igualmente",
             "message": "Mensaje",
             "messagePlaceholder": "La luz del porche sigue encendida",
+            "privacyCameras": "Cámaras",
+            "chooseCameras": "Elige cámaras",
+            "noCameras": "Aún no hay cámaras en este sitio.",
+            "privacyState": "Privacidad",
+            "privacyOn": "Sí",
+            "privacyOff": "No",
             "automation": "Automatización",
             "chooseAutomation": "Elige una automatización",
             "chooseDevice": "Elige un aparato",
@@ -2090,7 +2592,8 @@
             "units": {
                 "seconds": "Segundos",
                 "minutes": "Minutos",
-                "hours": "Horas"
+                "hours": "Horas",
+                "days": "Días"
             },
             "mode": "Modo",
             "target": "Temperatura",
@@ -2101,7 +2604,84 @@
             "speed": "Velocidad",
             "humidity": "Humedad",
             "worse": "Pasa a peor que",
-            "better": "Pasa a mejor que"
+            "better": "Pasa a mejor que",
+            "between": "Entra en",
+            "outside": "Sale de",
+            "upper": "Hasta",
+            "forMinutes": "Al menos",
+            "alreadyThere": "Ahora está en {value}: salta la próxima vez que cambie a {value}.",
+            "alsoDevice": "Y",
+            "addDevice": "Añadir otro",
+            "removeDevice": "Quitar este dispositivo",
+            "behaviour": "Salta con",
+            "behaviours": {
+                "each": "Cada uno",
+                "first": "El primero de ellos",
+                "all": "Todos a la vez"
+            },
+            "quantifier": "Se cumple si",
+            "quantifiers": {
+                "any": "Alguno lo está",
+                "all": "Todos lo están"
+            },
+            "sunEvent": "Momento",
+            "sunEvents": {
+                "dawn": "Alba",
+                "sunrise": "Amanecer",
+                "sunset": "Atardecer",
+                "dusk": "Anochecer"
+            },
+            "offset": "Desfase",
+            "offsetWay": "Sentido",
+            "offsetWays": {
+                "before": "Antes",
+                "after": "Después"
+            },
+            "sunPasses": "Se cumple",
+            "sunModes": {
+                "after": "Tras",
+                "before": "Hasta",
+                "between": "Entre"
+            },
+            "sunAfter": "Tras",
+            "sunBefore": "Hasta",
+            "sunToday": "Hoy: {time}",
+            "sunNotToday": "Hoy no ocurre en este sitio.",
+            "noLocation": "Este sitio aún no tiene ubicación; sin ella no se sabe la hora del sol.",
+            "noLocationAsk": "Este sitio aún no tiene ubicación. Pide a un gestor que la fije.",
+            "triggeredBy": "Disparadores",
+            "noTriggers": "Aún no hay disparadores. Añade uno antes.",
+            "triggerNumber": "Disparador {number}",
+            "triggerPosition": "Disparador {number}",
+            "triggerMissing": "Disparador que falta. Desmárcalo para quitarlo.",
+            "wholePlace": "Todo en este lugar",
+            "withLabel": "Todo con la etiqueta {label}",
+            "alsoArea": "Además",
+            "addArea": "Añadir sala, planta o etiqueta",
+            "removeArea": "Quitar",
+            "onlyKinds": "Solo",
+            "anyKind": "Cualquier dispositivo",
+            "addKind": "Añadir tipo",
+            "removeKind": "Quitar",
+            "except": "Excepto",
+            "addExcept": "Dejar algo fuera",
+            "removeExcept": "Incluir",
+            "targetNone": "Nada de ahí responde a esto aún.",
+            "targetCount": "{count, plural, one {# dispositivo} other {# dispositivos}}",
+            "targetExcluded": "{count, plural, one {# excluido} other {# excluidos}}",
+            "kindCount": {
+                "lock": "{count, plural, one {# cerradura} other {# cerraduras}}",
+                "opener": "{count, plural, one {# abrepuertas} other {# abrepuertas}}",
+                "climate": "{count, plural, one {# aire acondicionado} other {# aires acondicionados}}",
+                "air": "{count, plural, one {# purificador} other {# purificadores}}",
+                "dehumidifier": "{count, plural, one {# deshumectador} other {# deshumectadores}}",
+                "switch": "{count, plural, one {# interruptor} other {# interruptores}}",
+                "outlet": "{count, plural, one {# enchufe} other {# enchufes}}",
+                "light": "{count, plural, one {# luz} other {# luces}}",
+                "sensor": "{count, plural, one {# sensor} other {# sensores}}",
+                "appliance": "{count, plural, one {# electrodoméstico} other {# electrodomésticos}}",
+                "litter": "{count, plural, one {# arenero} other {# areneros}}"
+            }
         },
         "log": {
             "title": "Qué hizo",
@@ -2110,7 +2690,8 @@
             "emptyBody": "Cada vez que salte, aquí queda qué hizo y por qué.",
             "resumes": "Sigue a las {time}.",
             "noSteps": "No se ejecutó ningún paso.",
-            "stepGone": "Un paso ya quitado"
+            "stepGone": "Un paso ya quitado",
+            "byTrigger": "Disparador {number}: {name}"
         },
         "shortcut": {
             "offTitle": "Apagar solo",
@@ -2146,14 +2727,201 @@
             "lt": "Mejor que",
             "lte": "Esta o mejor",
             "eq": "Justo",
-            "ne": "No es"
+            "ne": "No es",
+            "between": "Entre",
+            "outside": "Fuera de"
+        },
+        "blocks": {
+            "menu": "Más acciones",
+            "rename": "Renombrar",
+            "addNote": "Añadir nota",
+            "editNote": "Editar nota",
+            "duplicate": "Duplicar",
+            "copy": "Copiar",
+            "cut": "Cortar",
+            "paste": "Pegar",
+            "moveUp": "Subir",
+            "moveDown": "Bajar",
+            "disable": "Desactivar",
+            "enable": "Activar",
+            "remove": "Eliminar",
+            "disabled": "Desactivado",
+            "note": "Nota",
+            "closePanel": "Cerrar panel",
+            "resizePanel": "Redimensionar",
+            "save": "Guardar",
+            "cancel": "Cancelar",
+            "removeNote": "Quitar nota",
+            "undo": "Deshacer",
+            "redo": "Rehacer",
+            "nameLabel": "Nombre que se ve en lugar de la frase",
+            "noteLabel": "Nota sobre este bloque",
+            "noRoom": "Aquí ya no cabe ninguno más.",
+            "renameTitle": {
+                "trigger": "Renombrar disparador",
+                "group": "Renombrar condición",
+                "step": "Renombrar paso"
+            },
+            "noteTitle": {
+                "trigger": "Nota del disparador",
+                "group": "Nota de la condición",
+                "step": "Nota del paso"
+            },
+            "copied": {
+                "trigger": "Disparador copiado",
+                "group": "Condición copiada",
+                "step": "Paso copiado"
+            },
+            "cutDone": {
+                "trigger": "Disparador cortado",
+                "group": "Condición cortada",
+                "step": "Paso cortado"
+            },
+            "pasted": {
+                "trigger": "Disparador pegado",
+                "group": "Condición pegada",
+                "step": "Paso pegado"
+            },
+            "removed": {
+                "trigger": "Disparador borrado",
+                "group": "Condición borrada",
+                "step": "Paso borrado"
+            }
+        },
+        "leave": {
+            "title": "¿Guardar los cambios?",
+            "body": "Has cambiado esta automatización. Guarda los cambios o sal sin ellos.",
+            "newTitle": "¿Guardar la automatización nueva?",
+            "newBody": "Esta automatización aún no está guardada. Guárdala o sal sin crearla.",
+            "save": "Guardar y salir",
+            "discard": "Salir sin guardar",
+            "discardNew": "Salir sin crearla",
+            "stay": "Seguir editando"
+        },
+        "add": {
+            "noFloor": "Sin planta",
+            "noRoom": "Sin sala",
+            "title": {
+                "trigger": "Añadir disparador",
+                "condition": "Añadir condición",
+                "step": "Nuevo paso"
+            },
+            "search": "Buscar",
+            "byTarget": "Por objetivo",
+            "byType": "Por tipo",
+            "blocks": "Bloques",
+            "back": "Volver",
+            "close": "Cerrar",
+            "noMatch": "Nada coincide con {term}.",
+            "nothingForTarget": "Todavía no se puede añadir nada para este.",
+            "more": "{count} más. Afina la búsqueda para verlos.",
+            "groups": {
+                "devices": "Equipos",
+                "time": "Hora",
+                "other": "Otros"
+            },
+            "paste": {
+                "trigger": "Pegar el disparador copiado",
+                "condition": "Pegar la condición copiada",
+                "step": "Pegar el paso copiado"
+            },
+            "pasteAbout": "El bloque que copiaste o cortaste, añadido al final.",
+            "about": {
+                "trigger": {
+                    "change": "Cuando un dispositivo se enciende, se apaga, se abre, se bloquea o cambia de otra forma.",
+                    "stays": "Cuando un dispositivo lleva un rato en un estado.",
+                    "threshold": "Cuando una lectura cruza una cifra, o entra o sale de un rango.",
+                    "time": "A una hora del día, los días que elijas.",
+                    "interval": "Una y otra vez, cada tantos minutos u horas.",
+                    "manual": "Nunca por sí sola. Solo se ejecuta cuando alguien la inicia.",
+                    "sun": "Al amanecer, atardecer, alba o anochecer, o un rato antes o después."
+                },
+                "condition": {
+                    "device": "Solo mientras un dispositivo está en un estado.",
+                    "reading": "Solo mientras una lectura se compara con una cifra.",
+                    "time": "Solo entre dos horas del día.",
+                    "weekday": "Solo los días de la semana que elijas.",
+                    "sun": "Solo antes o después del amanecer o atardecer, o de noche.",
+                    "triggeredBy": "Solo si la lanzó un disparador concreto."
+                },
+                "step": {
+                    "device": "Encender, apagar, bloquear, abrir o ajustar un dispositivo.",
+                    "privacy": "Activa o quita la privacidad.",
+                    "wait": "Esperar a que un dispositivo esté en un estado, o rendirse tras un rato.",
+                    "delay": "Pausa antes del siguiente paso.",
+                    "notify": "Enviarte una notificación.",
+                    "run": "Iniciar otra automatización de este lugar."
+                }
+            },
+            "roomOnFloor": "{floor} - {room}"
+        },
+        "purposes": {
+            "trigger": {
+                "opened": "Puerta se abre",
+                "closed": "Puerta se cierra",
+                "locked": "Echan la llave",
+                "unlocked": "Abren la cerradura",
+                "motion": "Se ve movimiento",
+                "still": "Cesa el movimiento",
+                "batteryLow": "Batería se agota",
+                "unavailable": "Dispositivo no responde"
+            },
+            "condition": {
+                "open": "Puerta abierta",
+                "shut": "Puerta cerrada",
+                "isLocked": "Cerradura echada",
+                "isUnlocked": "Cerradura abierta",
+                "moving": "Hay movimiento",
+                "quiet": "Todo quieto",
+                "batteryIsLow": "Batería baja",
+                "isUnavailable": "Dispositivo sin respuesta"
+            },
+            "about": {
+                "trigger": {
+                    "opened": "Cuando un sensor de puerta o ventana marca abierto.",
+                    "closed": "Cuando un sensor de puerta o ventana marca cerrado.",
+                    "locked": "Cuando una cerradura dice que está echada.",
+                    "unlocked": "Cuando una cerradura dice que está abierta.",
+                    "motion": "Cuando un sensor de movimiento lo detecta.",
+                    "still": "Cuando un sensor de movimiento deja de verlo.",
+                    "batteryLow": "Cuando una batería baja al nivel de su dispositivo, fijado en sus ajustes, o el dispositivo avisa de que está baja.",
+                    "unavailable": "Cuando ya no se puede llegar a un dispositivo."
+                },
+                "condition": {
+                    "open": "Solo con una puerta o ventana abierta.",
+                    "shut": "Solo con una puerta o ventana cerrada.",
+                    "isLocked": "Solo con una cerradura echada.",
+                    "isUnlocked": "Solo con una cerradura abierta.",
+                    "moving": "Solo mientras un sensor ve movimiento.",
+                    "quiet": "Solo mientras un sensor no ve nada.",
+                    "batteryIsLow": "Solo mientras la batería de un dispositivo está baja.",
+                    "isUnavailable": "Solo mientras no se puede llegar a un dispositivo."
+                }
+            }
+        },
+        "availability": {
+            "online": "Responde",
+            "offline": "No responde"
+        },
+        "battery": {
+            "low": "Baja",
+            "ok": "Bien",
+            "lowAt": "Baja (al {percent}% o menos)",
+            "lowAtOrFlag": "Baja (al {percent}% o menos, o cuando el propio dispositivo lo avise)",
+            "okOver": "Bien (más del {percent}%)"
+        },
+        "start": {
+            "title": "Nueva automatización",
+            "hint": "Ponle nombre y móntala con todos los disparadores y pasos: dispositivos, webhooks y más. No se ejecuta hasta publicarla.",
+            "create": "Crear"
         }
     },
     "overview": {
+        "upsTitle": "Equipos SAI",
         "statusLabel": "Estado de dispositivos",
         "statusHint": "Cómo están los dispositivos que elijas: temperaturas, calidad del aire, lecturas y baterías.",
         "controlsLabel": "Controles rápidos",
-        "controlsHint": "Enciende o apaga los dispositivos que elijas y fija la temperatura de un aire acondicionado.",
+        "controlsHint": "Enciende, cierra y ajusta lo que elijas: encendido, clima, humedad y luces.",
         "room": "Sala",
         "target": "Fijado a",
         "mode": "Modo",
@@ -2166,6 +2934,405 @@
         "setTo": "Fijar a",
         "offline": "Sin red",
         "watchOnly": "Solo para vigilar, no para manejar",
-        "noControl": "No puedes manejarlo desde aquí"
+        "noControl": "No puedes manejarlo desde aquí",
+        "unlatch": "Abrir puerta",
+        "unlatchConfirm": "¿Abrir ya?",
+        "fan": "Ventilador",
+        "humidityTarget": "Humedad objetivo",
+        "brightness": "Brillo",
+        "warmth": "Calidez",
+        "color": "Color",
+        "colors": {
+            "red": "Rojo",
+            "orange": "Naranja",
+            "yellow": "Amarillo",
+            "green": "Verde",
+            "cyan": "Cian",
+            "blue": "Azul",
+            "purple": "Morado",
+            "pink": "Rosa"
+        }
+    },
+    "nukiLocal": {
+        "title": "Conecta tus cerraduras Nuki en local",
+        "intro": "Las cerraduras que publican por MQTT avisan aquí de cada cambio al instante, sin esperar a que se pregunte a Nuki.",
+        "startHint": "Polaris iniciará un pequeño broker en esta máquina para tus cerraduras. Sirve con Smart Lock 3.0 Pro, 4.ª generación, Pro y Ultra.",
+        "start": "Iniciar el broker local",
+        "starting": "Iniciando el broker...",
+        "steps": {
+            "s0": "En la app de Nuki, abre la cerradura y ve a sus ajustes de MQTT (Funciones y configuración, o Administración en versiones antiguas).",
+            "s1": "Activa MQTT y escribe la dirección, el usuario y la contraseña de abajo. El puerto siempre es 1883.",
+            "s2": "Deja activado Permitir bloqueo, para que Polaris pueda seguir abriendo y cerrando.",
+            "s3": "Guarda y deja esta ventana abierta: cada cerradura aparece abajo en cuanto se conecta."
+        },
+        "host": "Dirección",
+        "port": "Puerto",
+        "username": "Usuario",
+        "password": "Contraseña",
+        "connected": "Conectada - los cambios llegan al instante",
+        "waiting": "Esperando a {id}",
+        "unreachable": "Polaris no llega al broker ahora. Puede que aún esté arrancando; esto se actualiza solo.",
+        "fallback": "Tu cuenta de Nuki sigue funcionando desde cualquier sitio y responde cuando una cerradura no está en esta red."
+    },
+    "location": {
+        "use": "Usar mi ubicación",
+        "locating": "Buscando...",
+        "denied": "Se denegó la ubicación. Permítela o escríbela.",
+        "failed": "No se pudo obtener la ubicación. Reinténtalo.",
+        "unsupported": "{surface, select, app {Esta app no puede dar su ubicación.} other {Este navegador no puede dar su ubicación.}}"
+    },
+    "guest": {
+        "until": "Funciona hasta el {when}.",
+        "nearby": "Solo funciona a menos de {meters} m del lugar. El navegador te pedirá la ubicación al pulsar."
+    },
+    "litterAlerts": {
+        "bin-full": {
+            "title": "{name}: cubo de residuos lleno",
+            "body": "Vacía el cubo para que pueda seguir limpiando."
+        },
+        "litter-low": {
+            "title": "{name}: queda poca arena",
+            "body": "Rellena la arena pronto."
+        },
+        "fault": {
+            "title": "{name} se ha parado por un fallo",
+            "body": "Ha dicho: {fault}"
+        }
+    },
+    "connectionAlerts": {
+        "lapsed": {
+            "title": "{name} ha dejado de funcionar",
+            "body": "Su plan con el fabricante caducó y sus dispositivos no responden. Abre Places para ver cómo renovarlo."
+        },
+        "refused": {
+            "title": "Hay que volver a conectar {name}",
+            "body": "Rechazó lo que Polaris usa para abrirla y sus dispositivos no responden. Abre Places para reconectarla."
+        }
+    },
+    "privacy": {
+        "on": "Privada",
+        "tile": "Privada: Polaris no la mira",
+        "tileNative": "Privada: cámara apagada",
+        "turnOn": "Activar privacidad",
+        "turnOff": "Quitar privacidad",
+        "groupOn": "Privacidad en {group}",
+        "groupOff": "Sin privacidad {group}",
+        "allCameras": "Todas",
+        "failedSome": "{count} de {total} no cambiaron: {names}",
+        "password": "Falta la clave de la app Tapo en una Tapo.",
+        "account": "Usa la clave de la app Tapo, no la de cámara.",
+        "locked": "Muchos intentos. Espera {seconds} s.",
+        "unsupported": "Este firmware pide un acceso que Polaris aún no conoce.",
+        "certificate": "Respondió otro aparato en esta dirección.",
+        "trustAgain": "Confiar en la cámara",
+        "unreachable": "La cámara no respondió.",
+        "failed": "La cámara rechazó el cambio.",
+        "badTarget": "No es cámara, sala, grupo, zona ni lugar."
+    },
+    "cameraSets": {
+        "title": "Grupos de cámaras",
+        "intro": "Grupos que eliges, para activar privacidad en todas a la vez.",
+        "empty": "Aún no hay grupos.",
+        "count": "{count, plural, one {# cámara} other {# cámaras}}",
+        "edit": "Editar {name}",
+        "remove": "Quitar {name}",
+        "name": "Nombre",
+        "namePlaceholder": "Arriba",
+        "cameras": "Cámaras",
+        "close": "Cerrar",
+        "add": "Nuevo",
+        "noCameras": "Añade antes una cámara",
+        "back": "Volver",
+        "save": "Guardar",
+        "notSaved": "No se guardó el grupo.",
+        "removeTitle": "Quitar grupo",
+        "removeQuestion": "¿Quitar {name}?",
+        "removeBody": "Sus cámaras quedan como están.",
+        "removeConfirm": "Quitar"
+    },
+    "guestCamera": {
+        "closed": "Este enlace no muestra nada ahora mismo.",
+        "tooMany": "Abierto demasiadas veces. Espera un minuto.",
+        "offline": "La cámara no responde en este momento.",
+        "opening": "Abriendo la cámara",
+        "live": "{name}, en vivo",
+        "watch": "Ver en vivo",
+        "roomEmpty": "Aún no hay nada en esta sala.",
+        "private": "Privada ahora mismo."
+    },
+    "panels": {
+        "title": "Paneles",
+        "description": "Pantallas completas para una tableta en la pared, hechas con tus dispositivos y salas.",
+        "empty": "Aún no hay paneles en este lugar.",
+        "emptyHint": "Crea uno y ábrelo en la pantalla que cuelga de la pared.",
+        "add": "Nuevo panel",
+        "name": "Nombre",
+        "namePlaceholder": "Tableta pasillo",
+        "create": "Crear",
+        "cancel": "Cancelar",
+        "rename": "Renombrar {name}",
+        "renameTitle": "Renombrar panel",
+        "save": "Guardar",
+        "notSaved": "El panel no se ha guardado.",
+        "edit": "Organizar",
+        "done": "Listo",
+        "open": "Abrir en grande",
+        "share": "Compartir {name}",
+        "remove": "Quitar {name}",
+        "removeTitle": "Quitar panel",
+        "removeQuestion": "¿Quitar {name}?",
+        "removeBody": "Su enlace deja de funcionar. Los dispositivos siguen como están.",
+        "removeConfirm": "Quitar",
+        "cards": "{count, plural, =0 {Sin tarjetas} one {# tarjeta} other {# tarjetas}}",
+        "addCard": "Añadir",
+        "addDevice": "Aparato",
+        "addRoom": "Sala",
+        "addClock": "Reloj",
+        "pickDevice": "Elige aparato",
+        "pickRoom": "Elige una sala",
+        "noDevices": "Añade un aparato",
+        "noRooms": "Añade antes una sala",
+        "full": "No queda sitio en este panel. Haz una tarjeta más pequeña o quita una.",
+        "noCards": "Aún no hay nada en este panel.",
+        "noCardsHint": "Pulsa Organizar para añadir dispositivos, salas y un reloj.",
+        "removeCard": "Quitar tarjeta",
+        "moveCard": "Mover {name}",
+        "resizeCard": "Cambiar tamaño de {name}",
+        "arrangeHint": "Arrastra una tarjeta por su asa para moverla y por su esquina para cambiar su tamaño.",
+        "cardGone": "El dispositivo o la sala de esta tarjeta ya no está.",
+        "roomEmpty": "No hay dispositivos en esta sala.",
+        "clock": "Reloj",
+        "panelsAt": "Paneles de este lugar",
+        "addCamera": "Cámara",
+        "addAction": "Automatismo",
+        "addSensor": "Sensor",
+        "pickCamera": "Cámaras",
+        "pickAction": "Botones de acción",
+        "pickSensor": "Lecturas de sensor",
+        "noCameras": "Aún no hay cámaras en este lugar.",
+        "noAutomations": "Aún no hay automatizaciones en este lugar.",
+        "askFirstPick": "Pedir confirmación",
+        "askFirst": "Preguntar antes de ejecutar {name}",
+        "cameraFull": "Ver {name} a pantalla completa",
+        "runStarted": "En marcha",
+        "runNotAllowed": "Solo quien gestiona la casa puede ejecutarla",
+        "runPaused": "En pausa - solo se lanza desde aquí",
+        "runQuestion": "¿Lanzar {name}?",
+        "runBody": "Se ejecuta ahora, como Ejecutar ahora en la pantalla de automatizaciones.",
+        "runConfirm": "Lanzar",
+        "runFailed": "Esa automatización no pudo empezar. Vuelve a intentarlo.",
+        "sensorSince": "Desde las {time}",
+        "sensorOffline": "No responde",
+        "weather": "Tiempo",
+        "addWeather": "Tiempo",
+        "style": "Estilo: {name}",
+        "preview": "Vista",
+        "previewHint": "Como lo ve una tableta, con su aspecto.",
+        "tableName": "Nombre",
+        "tablePlace": "Lugar",
+        "tableCards": "Tarjetas",
+        "tableLayout": "Diseño",
+        "tableOpened": "Abierto",
+        "neverOpened": "Nunca",
+        "search": "Buscar paneles",
+        "noMatch": "Ningún panel",
+        "openFull": "Pantalla completa",
+        "duplicate": "Duplicar",
+        "duplicateName": "{name} (copia)",
+        "actionsFor": "Acciones de {name}",
+        "back": "Paneles",
+        "layoutValue": "{size}, {orientation}"
+    },
+    "panelWall": {
+        "nightDark": "Oscuro de noche",
+        "awake": "Pantalla activa",
+        "awakeOff": "Puede apagarse",
+        "fullscreen": "Ampliar",
+        "exitFullscreen": "Ventana normal",
+        "reconnecting": "Reconectando",
+        "empty": "Aún no hay nada en este panel.",
+        "view": "Vista",
+        "viewGrid": "Tarjetas",
+        "viewList": "Lista",
+        "wake": "Activar pantalla",
+        "close": "Cerrar",
+        "more": "Abrir {name}",
+        "notAllowed": "Sin permiso",
+        "roomOn": "{on} de {count} activos",
+        "pages": "Páginas",
+        "page": "Página {page} de {count}"
+    },
+    "battery": {
+        "level": "Batería {percent}%",
+        "low": "Batería baja",
+        "unknown": "Nivel de batería desconocido"
+    },
+    "tapo": {
+        "cameraKind": "cámara",
+        "failed": "No se pudieron leer los controles de la cámara",
+        "flip": "Boca abajo",
+        "led": "Luz de estado",
+        "motion": "Detectar movimiento",
+        "night": "Visión nocturna",
+        "nightModes": {
+            "auto": "Auto",
+            "color": "Color",
+            "infrared": "Infrarrojos",
+            "off": "No",
+            "on": "Sí",
+            "smart": "Smart"
+        },
+        "none": "Esta cámara no tiene más controles",
+        "open": "Control de cámara",
+        "positions": "Posiciones",
+        "reading": "Consultando la cámara",
+        "restart": "Reiniciar",
+        "restartQuestion": "¿Reiniciar {name}? La imagen se detiene un minuto aproximadamente.",
+        "restartTitle": "Reiniciar la cámara",
+        "restarting": "Reiniciando la cámara",
+        "retry": "Reintentar",
+        "sensitivity": {
+            "high": "Alta",
+            "low": "Baja",
+            "medium": "Media"
+        },
+        "siren": "Sirena",
+        "sirenStart": "Activar",
+        "sirenStop": "Detener"
+    },
+    "talk": {
+        "start": "Hablar",
+        "stop": "Dejar de hablar",
+        "noMic": "Permite el micrófono para hablar a través de la cámara.",
+        "failed": "No se pudo empezar a hablar. Vuelve a probar.",
+        "ended": "Se ha dejado de hablar.",
+        "rtsp": "Para hablar a través de esta cámara, edítala y elige TP-Link Tapo (contraseña de Tapo)."
+    },
+    "panelWeather": {
+        "clear": "Despejado",
+        "partly": "Algo nublado",
+        "cloudy": "Nublado",
+        "fog": "Niebla",
+        "drizzle": "Llovizna",
+        "rain": "Lluvia",
+        "snow": "Nieve",
+        "storm": "Tormenta",
+        "unknown": "Tiempo",
+        "range": "Máx. {high}, mín. {low}",
+        "failed": "El tiempo no está disponible ahora.",
+        "noLocation": "Indica dónde está este lugar para ver su tiempo."
+    },
+    "panelList": {
+        "search": "Buscar en el panel",
+        "count": "{count, plural, one {# dispositivo} other {# dispositivos}}",
+        "label": "Dispositivos del panel",
+        "noMatch": "Sin resultados.",
+        "empty": "Sin dispositivos en el panel.",
+        "noRoom": "Sin sala",
+        "roomOnFloor": "{room}, {floor}"
+    },
+    "panelStyle": {
+        "title": "Apariencia",
+        "description": "Cómo se ve este panel en la pared.",
+        "theme": "Tema",
+        "accent": "Acento",
+        "density": "Densidad",
+        "background": "Fondo",
+        "screensaver": "Salvapantallas",
+        "screensaverOff": "Nunca",
+        "screensaverAfter": "{count, plural, one {Tras # minuto} other {Tras # minutos}}",
+        "themes": {
+            "auto": "Igual que la app",
+            "light": "Claro",
+            "dark": "Oscuro"
+        },
+        "accents": {
+            "default": "Del tema",
+            "blue": "Azul",
+            "teal": "Turquesa",
+            "green": "Verde",
+            "amber": "Ámbar",
+            "rose": "Rosa"
+        },
+        "densities": {
+            "comfortable": "Holgada",
+            "compact": "Compacta"
+        },
+        "backgrounds": {
+            "plain": "Liso",
+            "tinted": "Teñido",
+            "gradient": "Degradado"
+        },
+        "textScale": "Texto",
+        "textScaleValue": "{percent}%",
+        "cardSize": "Tarjetas",
+        "cardSizes": {
+            "small": "Pequeñas",
+            "medium": "Medianas",
+            "large": "Grandes"
+        },
+        "orientation": "Orientación",
+        "orientations": {
+            "auto": "Girar con tableta",
+            "landscape": "Horizontal",
+            "portrait": "Vertical"
+        }
+    },
+    "readings": {
+        "title": "Lecturas",
+        "range": "Periodo",
+        "measure": "Medida",
+        "ranges": {
+            "24h": "24 h",
+            "7d": "7 días",
+            "30d": "30 días",
+            "1y": "1 año"
+        },
+        "measures": {
+            "temperature": "Temperatura",
+            "humidity": "Humedad",
+            "target": "Objetivo",
+            "pm25": "PM2,5",
+            "allergen": "Alérgenos",
+            "gas": "Gases (COV)",
+            "filter": "Filtro",
+            "power": "Potencia",
+            "energy": "Energía",
+            "co2": "CO2",
+            "reading": "Lectura"
+        },
+        "stats": {
+            "min": "Mín",
+            "avg": "Media",
+            "max": "Máx"
+        },
+        "empty": "Aún no hay nada registrado en este periodo.",
+        "failed": "No se pudieron cargar las lecturas.",
+        "tracking": "Lecturas pasadas",
+        "trackingHint": "Qué medidas se guardan con el tiempo.",
+        "trackName": "Guardar el historial de {measure}",
+        "offTitle": "¿Dejar de guardar {measure}?",
+        "offBody": "Su historial se borra ahora, para ahorrar espacio o por privacidad, y no se registra nada nuevo hasta que lo vuelvas a activar.",
+        "offConfirm": "Parar y borrar"
+    },
+    "locationSearch": {
+        "placeholder": "Busca una ciudad o dirección",
+        "failed": "La búsqueda no está disponible. Inténtalo de nuevo.",
+        "none": "Ningún lugar con ese nombre.",
+        "results": "Resultados"
+    },
+    "weatherCard": {
+        "title": "El tiempo",
+        "description": "De dónde es el tiempo que muestra y si enseña los próximos días.",
+        "where": "Ubicación",
+        "placeOwn": "Este lugar",
+        "other": "Otra ubicación",
+        "pickBelow": "Busca una ciudad abajo",
+        "showing": "Mostrando {name}",
+        "thisDevice": "Este equipo",
+        "forecast": "Ver los próximos días",
+        "nextDays": "Próximos",
+        "pick": "Elegir ubicación",
+        "settings": "Ajustes del tiempo"
     }
 }

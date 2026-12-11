@@ -8,9 +8,12 @@
  */
 
 import Link from "next/link";
+import { SIDE_PANEL } from "./side-panel";
 import { CronPanel } from "./cron-panel";
 import { FilesPanel } from "./files-panel";
 import * as deployActions from "./actions";
+import * as polls from "./deploy-polls";
+import { useUnmountSignal } from "@/lib/poll-fetch";
 import { VolumesTab } from "./volumes-panel";
 import { SettingsTab } from "./service-settings";
 import { SettingsSection } from "./settings-kit";
@@ -21,6 +24,11 @@ import { DeployCallouts } from "./deploy-callouts";
 import { LogViewer } from "@/components/log-viewer";
 import type { HttpLogEntry } from "@polaris/deploy";
 import { VariablesEditor } from "./variables-editor";
+import { SecurityChip, SecurityNote } from "./deployment-security";
+import { DependenciesPanel } from "./dependencies-panel";
+import { useSearchParams } from "next/navigation";
+import { ImageVulnerabilitiesPanel } from "./image-vulnerabilities-panel";
+import { LinkedGroupsPanel } from "./variable-groups";
 import { Discussion } from "@/components/discussion";
 import { isInFlightStatus } from "@/lib/deploy/status";
 import { RuntimeLogs } from "@/components/runtime-logs";
@@ -66,12 +74,15 @@ import {
     Input,
     ScrollRow,
     SegmentedControl,
-    Select
+    Select,
+    DateInput,
+    pollWhileVisible
 } from "@polaris/ui";
 import {
     Activity,
     ArrowUpRight,
     Braces,
+    Bug,
     Clock,
     FolderOpen,
     HardDrive,
@@ -127,6 +138,7 @@ const TABS = [
     "Volumes",
     "Cron",
     "Notes",
+    "Vulnerabilities",
     "Settings"
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -142,6 +154,7 @@ const TAB_LABEL = {
     Volumes: "tabs.volumes",
     Cron: "tabs.cron",
     Notes: "tabs.notes",
+    Vulnerabilities: "tabs.vulnerabilities",
     Settings: "tabs.settings"
 } as const satisfies Record<Tab, string>;
 
@@ -162,6 +175,8 @@ const TAB_CAPABILITY: Record<Tab, readonly ProjectCapability[]> = {
     // gated again inside, on the console.
     Cron: ["logs.read"],
     Notes: ["project.read"],
+    // Reading findings is reading the project; scanning again asks for deploy.run inside.
+    Vulnerabilities: ["project.read"],
     // Settings holds three separate jobs - how the service is built, where it
     // answers, and removing it - so any one of them is enough to open it, and the
     // sections inside are gated one by one.
@@ -179,7 +194,7 @@ const LINKED_TABS = [
         label: "tabs.analytics",
         title: "tabs.openAnalytics",
         icon: ChartColumn,
-        href: (id: string) => `/apps/analytics?scope=application&id=${id}`
+        href: (id: string) => `/analytics?scope=application&id=${id}`
     }
 ] as const;
 
@@ -200,21 +215,35 @@ export function ServiceDetail({
     onClose: () => void;
 }) {
     const t = useTranslations("deployService");
-    const [tab, setTab] = useState<Tab>("Deployments");
-    const [full, setFull] = useState(false);
-    const isGit = app.sourceType === "dockerfile" || app.sourceType === "nixpacks";
     const can = useProjectCan();
     const tabs = TABS.filter((name) => TAB_CAPABILITY[name].some(can));
+    const linked = tabFromQuery(useSearchParams()?.get("tab"));
+    const [tab, setTab] = useState<Tab>(linked && tabs.includes(linked) ? linked : "Deployments");
+    // A link followed while the panel is open (the deploy check's "See
+    // findings") moves it to that tab too.
+    useEffect(() => {
+        if (linked && tabs.includes(linked)) setTab(linked);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [linked]);
+    function selectTab(name: Tab) {
+        setTab(name);
+        const url = new URL(window.location.href);
+        url.searchParams.set("tab", name.toLowerCase());
+        window.history.replaceState(null, "", url);
+    }
+    const [full, setFull] = useState(false);
+    const isGit = app.sourceType === "dockerfile" || app.sourceType === "nixpacks";
     const dots = tabAttention(app.attention, t);
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent
-                // Its cards and switches are tuned for a raised surface
-                // (globals.css, "The service panel's surface and switches").
+                // Drawn on the page ground, like a page (globals.css, "The
+                // deploy side panels' ground and switches").
                 data-service-panel=""
                 className={cn(
-                    "right-0 left-auto top-0 flex h-full max-h-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none rounded-l-xl border-y-0 border-r-0 p-0 data-[state=open]:slide-in-from-right-4",
+                    SIDE_PANEL,
+                    "gap-0 p-0",
                     full
                         ? "w-full max-w-none"
                         : "w-full max-w-none sm:w-[820px] sm:max-w-[calc(100vw-2rem)]"
@@ -230,11 +259,11 @@ export function ServiceDetail({
                     </DialogTitle>
                     {app.deployStatus && <RunStatePill app={app} />}
                     {staged && (
-                        <span className="shrink-0 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                        <span className="min-w-0 max-w-full shrink-0 truncate rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary" title={t("panel.removalPending")}>
                             {t("panel.removalPending")}
                         </span>
                     )}
-                    <div className="ml-auto mr-8 flex shrink-0 items-center gap-1">
+                    <div className="ms-auto me-8 flex shrink-0 items-center gap-1">
                         <DesktopServiceActions
                             projectId={project.id}
                             projectName={project.name}
@@ -264,7 +293,7 @@ export function ServiceDetail({
                         <button
                             key={name}
                             type="button"
-                            onClick={() => setTab(name)}
+                            onClick={() => selectTab(name)}
                             className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 transition-colors ${
                                 tab === name
                                     ? "border-primary text-foreground"
@@ -275,7 +304,7 @@ export function ServiceDetail({
                             {dots[name] && (
                                 <TabAttentionDot
                                     label={dots[name]}
-                                    className="mb-0.5 ml-1.5 align-middle"
+                                    className="mb-0.5 ms-1.5 align-middle"
                                 />
                             )}
                         </button>
@@ -321,6 +350,13 @@ export function ServiceDetail({
                             {tab === "Volumes" && <VolumesTab app={app} />}
                             {tab === "Cron" && <CronPanel applicationId={app.id} />}
                             {tab === "Notes" && <NotesTab applicationId={app.id} />}
+                            {tab === "Vulnerabilities" && (
+                                <div className="flex min-w-0 flex-col gap-5">
+                                    <ImageVulnerabilitiesPanel applicationId={app.id} />
+                                    {/* Built from a repository: its lockfiles are what a deploy reads. */}
+                                    {isGit && <DependenciesPanel applicationId={app.id} />}
+                                </div>
+                            )}
                         </TabFrame>
                     )}
                     {tab === "Settings" && (
@@ -351,8 +387,15 @@ const TAB_FRAME: Record<
     Files: { icon: FolderOpen, intro: "tabIntro.files", card: false },
     Volumes: { icon: HardDrive, intro: "tabIntro.volumes", card: false },
     Cron: { icon: Clock, intro: "tabIntro.cron", card: false },
-    Notes: { icon: MessageSquare, intro: "tabIntro.notes", card: true }
+    Notes: { icon: MessageSquare, intro: "tabIntro.notes", card: true },
+    Vulnerabilities: { icon: Bug, intro: "tabIntro.vulnerabilities", card: true }
 };
+
+/** The tab a link opens on (`?tab=vulnerabilities`, as an alert links it). Pure. */
+export function tabFromQuery(value: string | null | undefined): Tab | null {
+    const wanted = value?.trim().toLowerCase();
+    return TABS.find((name) => name.toLowerCase() === wanted) ?? null;
+}
 
 /** A tab drawn in the same shape as the Settings sections: icon, title, one
  *  line, and the content on one card. */
@@ -393,12 +436,11 @@ function depBadge(deployment: DepSummary): {
         | "badge.removed";
     variant: "success" | "danger" | "warning" | "neutral";
 } {
+    // Stopped is not failed, and never the active release whatever points at it.
+    if (deployment.status === "cancelled") return { label: "badge.cancelled", variant: "neutral" };
     if (deployment.isCurrent) return { label: "badge.active", variant: "success" };
     if (UNSUCCESSFUL_DEPLOY_STATUSES.includes(deployment.status))
-        return {
-            label: deployment.status === "cancelled" ? "badge.cancelled" : "badge.failed",
-            variant: "danger"
-        };
+        return { label: "badge.failed", variant: "danger" };
     if (["queued", "deploying"].includes(deployment.status))
         return {
             label: deployment.status === "queued" ? "badge.queued" : "badge.deploying",
@@ -478,11 +520,13 @@ function deploySubtitle(
               ? t("deployments.viaScale")
               : deployment.trigger === "upload"
                 ? t("deployments.viaUpload")
-                : deployment.trigger === "preview"
-                  ? t("deployments.viaPreview", { source })
-                  : deployment.trigger === "push"
-                    ? t("deployments.viaPush", { source })
-                    : t("deployments.via", { source });
+                : deployment.trigger === "promotion"
+                  ? t("deployments.viaPromotion")
+                  : deployment.trigger === "preview"
+                    ? t("deployments.viaPreview", { source })
+                    : deployment.trigger === "push"
+                      ? t("deployments.viaPush", { source })
+                      : t("deployments.via", { source });
     const took =
         deployment.durationMs !== null
             ? t("deployments.took", { duration: duration(deployment.durationMs) })
@@ -760,8 +804,12 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
     const [successOpen, setSuccessOpen] = useState(false);
     const [busy, startTransition] = useTransition();
 
+    const signal = useUnmountSignal();
     function reload() {
-        void deployActions.listDeploymentsAction(app.id).then(setItems);
+        void polls
+            .deployments(app.id, signal())
+            .then(setItems)
+            .catch(() => undefined);
     }
     useEffect(reload, [app.id]);
 
@@ -772,10 +820,16 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
     // three seconds with nothing left to learn.
     useEffect(() => {
         if (!items?.some((item) => !isSettled(item))) return;
-        const timer = setInterval(reload, 3000);
-        return () => clearInterval(timer);
+        return pollWhileVisible(reload, 3000);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [items]);
+
+    /** Open the deployment a "Deploy anyway" started, and read the list again. */
+    function follow(deploymentId: string) {
+        setLogsFor(deploymentId);
+        reload();
+        onChanged();
+    }
 
     function deploy() {
         startTransition(async () => {
@@ -804,6 +858,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                     reload();
                     onChanged();
                 }}
+                onDeployStarted={follow}
             />
         );
     }
@@ -823,7 +878,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
     return (
         <div className="flex flex-col gap-4 py-2">
             <div className="flex flex-wrap items-center gap-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
                     {primary ? (
                         <a
                             href={`https://${primary.hostname}`}
@@ -834,7 +889,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                             <Globe className="size-4 shrink-0 text-muted-foreground" />{" "}
                             {primary.hostname}
                             {isLocalDomain(primary) && (
-                                <span className="shrink-0 rounded bg-warning-soft px-1 text-[0.625rem] font-medium text-warning-ink">
+                                <span className="min-w-0 max-w-full shrink-0 truncate rounded bg-warning-soft px-1 text-[0.625rem] font-medium text-warning-ink" title={t("deployments.lan")}>
                                     {t("deployments.lan")}
                                 </span>
                             )}
@@ -849,21 +904,21 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                             href={app.ipUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex min-w-0 items-center gap-1.5 truncate pl-[1.375rem] text-xs text-muted-foreground hover:text-primary hover:underline"
+                            className="inline-flex min-w-0 items-center gap-1.5 truncate ps-[1.375rem] text-xs text-muted-foreground hover:text-primary hover:underline"
                             title={t("deployments.ipTitle")}
                         >
                             {app.ipUrl.replace(/^https?:\/\//, "")}
                         </a>
                     )}
                 </div>
-                <div className="ml-auto hidden items-center gap-4 text-xs text-muted-foreground sm:flex">
+                <div className="ms-auto hidden items-center gap-4 text-xs text-muted-foreground sm:flex">
                     <span className="inline-flex items-center gap-1">
                         <MapPin className="size-3.5" /> {region}
                     </span>
                     <span>{t("deployments.replicas", { count: app.replicas })}</span>
                 </div>
                 {can("deploy.run") && (
-                    <Button size="sm" disabled={busy} onClick={deploy}>
+                    <Button className="ms-auto" size="sm" disabled={busy} onClick={deploy}>
                         {busy ? (
                             <Loader2 className="size-4 animate-spin" />
                         ) : (
@@ -894,7 +949,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                         }}
                     />
                     {active && (
-                        <div className="overflow-hidden rounded-xl border border-success-edge bg-success/[0.06]">
+                        <div className="overflow-hidden rounded-xl border border-success-edge bg-card">
                             <div className="flex items-center gap-3 p-3">
                                 <StateBadge deployment={active} />
                                 <DeployAvatar app={app} deployment={active} />
@@ -905,12 +960,18 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                                     <p className="truncate text-xs text-muted-foreground">
                                         {deploySubtitle(active, app, format, t)}
                                     </p>
+                                    <SecurityNote
+                                        deployment={active}
+                                        onDeployStarted={follow}
+                                        className="mt-1"
+                                    />
                                 </div>
                                 {active.commitSha && (
                                     <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
                                         <CommitRef deployment={active} />
                                     </span>
                                 )}
+                                <SecurityChip deployment={active} />
                                 <KeptChip deployment={active} />
                                 <Button
                                     variant="outline"
@@ -942,7 +1003,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                                       : t("deployments.status", { status: active.status })}
                                 <ChevronDown
                                     className={cn(
-                                        "ml-auto size-3.5 transition-transform",
+                                        "ms-auto size-3.5 transition-transform",
                                         successOpen && "rotate-180"
                                     )}
                                 />
@@ -981,9 +1042,11 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                             {historyOpen && (
                                 <ul className="flex flex-col gap-2">
                                     {history.map((deployment) => {
-                                        const failed = UNSUCCESSFUL_DEPLOY_STATUSES.includes(
-                                            deployment.status
-                                        );
+                                        const failed =
+                                            deployment.status !== "cancelled" &&
+                                            UNSUCCESSFUL_DEPLOY_STATUSES.includes(
+                                                deployment.status
+                                            );
                                         return (
                                             <li
                                                 key={deployment.id}
@@ -1004,9 +1067,18 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                                                     <p className="truncate text-xs text-muted-foreground">
                                                         {deploySubtitle(deployment, app, format, t)}
                                                     </p>
-                                                    <DeployFailureLine
-                                                        status={deployment.status}
-                                                        error={deployment.error}
+                                                    {/* A release the check held back
+                                                        says so in its own words below. */}
+                                                    {!deployment.canDeployAnyway && (
+                                                        <DeployFailureLine
+                                                            status={deployment.status}
+                                                            error={deployment.error}
+                                                        />
+                                                    )}
+                                                    <SecurityNote
+                                                        deployment={deployment}
+                                                        onDeployStarted={follow}
+                                                        className="mt-1"
                                                     />
                                                     {!isSettled(deployment) && (
                                                         <InFlightSteps
@@ -1019,6 +1091,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                                                         <CommitRef deployment={deployment} />
                                                     </span>
                                                 )}
+                                                <SecurityChip deployment={deployment} />
                                                 <KeptChip deployment={deployment} />
                                                 <ReleaseLink deployment={deployment} />
                                                 {/* A deploy still in flight is listed
@@ -1067,9 +1140,10 @@ function FollowToggle({ applicationId }: { applicationId: string }) {
 
     useEffect(() => {
         setFollowing(null);
-        void deployActions
-            .serviceFollowStateAction(applicationId)
-            .then((state) => setFollowing(state.following));
+        void polls
+            .serviceFollowState(applicationId)
+            .then((state) => setFollowing(state.following))
+            .catch(() => undefined);
     }, [applicationId]);
 
     if (following === null) return null;
@@ -1166,7 +1240,10 @@ function ServiceActivity({ applicationId }: { applicationId: string }) {
 
     useEffect(() => {
         setLines(null);
-        void deployActions.serviceHistoryAction(applicationId).then(setLines);
+        void polls
+            .serviceHistory(applicationId)
+            .then(setLines)
+            .catch(() => setLines([]));
     }, [applicationId]);
 
     // Nothing yet means nothing to open, and a heading over an empty box is a
@@ -1269,11 +1346,14 @@ function DeploymentLogsView({
     onRedeploy,
     redeploying,
     onBack,
-    onDone
+    onDone,
+    onDeployStarted
 }: {
     app: ProjectApp;
     deploymentId: string;
     deployment: DepSummary | null;
+    /** A new deployment started from here ("Deploy anyway"); the caller follows it. */
+    onDeployStarted?: (deploymentId: string) => void;
     /** Start a new deploy of this service; absent for readers who may not deploy. */
     onRedeploy?: () => void;
     redeploying?: boolean;
@@ -1313,7 +1393,7 @@ function DeploymentLogsView({
     return (
         <div className="flex flex-col gap-2 py-2">
             <div className="flex items-center gap-2">
-                <button
+                <button data-swipe-back
                     type="button"
                     onClick={onBack}
                     className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -1335,8 +1415,9 @@ function DeploymentLogsView({
                     </>
                 )}
                 {deployment && <StateBadge deployment={deployment} />}
+                {deployment && <SecurityChip deployment={deployment} />}
                 {deployment && (
-                    <span className="ml-auto text-xs text-muted-foreground">
+                    <span className="ms-auto text-xs text-muted-foreground">
                         {format.dateTime(deployment.createdAt)}
                     </span>
                 )}
@@ -1364,7 +1445,14 @@ function DeploymentLogsView({
 
             {/* Why it did not go live, above every tab, so no tab is a log that
                 just stops. The build log carries its own, next to the output. */}
-            {deployment && cat !== "Build Logs" && (
+            {deployment && (
+                <SecurityNote
+                    deployment={deployment}
+                    onDeployStarted={(id) => onDeployStarted?.(id)}
+                    className="rounded-md bg-surface p-3"
+                />
+            )}
+            {deployment && cat !== "Build Logs" && !deployment.canDeployAnyway && (
                 <DeployFailureNote
                     status={deployment.status}
                     error={deployment.error}
@@ -1628,16 +1716,25 @@ function RuntimeLogView({
     const t = useTranslations("deployService");
     const pending = deployment !== null && !isSettled(deployment);
     const failed = deployment !== null && UNSUCCESSFUL_DEPLOY_STATUSES.includes(deployment.status);
+    const stopped = deployment?.status === "cancelled";
 
     if (pending || failed) {
         return (
             <div className="flex flex-col items-center gap-3 py-10 text-center">
                 <p className="text-sm text-muted-foreground">
-                    {pending ? t("logs.stillBuilding") : t("logs.neverStarted")}
+                    {pending
+                        ? t("logs.stillBuilding")
+                        : stopped
+                          ? t("logs.stoppedEarly")
+                          : t("logs.neverStarted")}
                 </p>
                 <Button size="sm" variant="outline" onClick={onSeeBuild}>
                     <ScrollText className="size-4" />
-                    {pending ? t("logs.watchBuild") : t("logs.seeWhatWentWrong")}
+                    {pending
+                        ? t("logs.watchBuild")
+                        : stopped
+                          ? t("logs.seeBuild")
+                          : t("logs.seeWhatWentWrong")}
                 </Button>
             </div>
         );
@@ -1835,12 +1932,12 @@ function HttpLogsView({
         <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
                 <div className="relative min-w-0 flex-1">
-                    <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         placeholder={t("http.filterPlaceholder")}
-                        className="pl-8 text-xs"
+                        className="ps-8 text-xs"
                     />
                 </div>
                 <Button
@@ -1891,19 +1988,19 @@ function HttpLogsView({
                     className="h-8 w-36 min-w-[9rem]"
                     aria-label={t("http.status")}
                 />
-                <Input
-                    type="datetime-local"
+                <DateInput
+                    mode="datetime"
                     value={from}
                     onChange={(event) => setFrom(event.target.value)}
-                    className="h-8 w-auto text-xs"
+                    className="w-auto"
                     aria-label={t("http.from")}
                 />
                 <span className="text-muted-foreground">{t("http.to")}</span>
-                <Input
-                    type="datetime-local"
+                <DateInput
+                    mode="datetime"
                     value={to}
                     onChange={(event) => setTo(event.target.value)}
-                    className="h-8 w-auto text-xs"
+                    className="w-auto"
                     aria-label={t("http.toLabel")}
                 />
                 {(from || to || method !== "all" || statusClass !== "all" || ipFilter) && (
@@ -1939,7 +2036,7 @@ function HttpLogsView({
                                 type="button"
                                 onClick={() => setIpFilter(null)}
                                 aria-label={t("http.clearIp")}
-                                className="ml-0.5 rounded-full p-0.5 hover:bg-card-hover"
+                                className="ms-0.5 rounded-full p-0.5 hover:bg-card-hover"
                             >
                                 <X className="size-3" />
                             </button>
@@ -1950,7 +2047,7 @@ function HttpLogsView({
 
             {entries === null && !error ? (
                 <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-                    <Loader2 className="mr-2 size-4 animate-spin" /> {t("http.reading")}
+                    <Loader2 className="me-2 size-4 animate-spin" /> {t("http.reading")}
                 </div>
             ) : error ? (
                 <Empty text={error} />
@@ -1981,7 +2078,7 @@ function HttpLogsView({
                 <div className="max-h-[26rem] overflow-auto overscroll-contain rounded-md border border-border">
                     <table className="w-full text-xs">
                         <thead className="sticky top-0 bg-card text-muted-foreground">
-                            <tr className="border-b border-border text-left">
+                            <tr className="border-b border-border text-start">
                                 <th className="whitespace-nowrap px-3 py-2 font-medium">
                                     {t("http.time")}
                                 </th>
@@ -2082,6 +2179,9 @@ function VariablesTab({ app }: { app: ProjectApp }) {
                 }
                 onConfigureShared={() => setScope("environment")}
             />
+            {scope === "application" && (
+                <LinkedGroupsPanel applicationId={app.id} canDeploy={can("deploy.run")} />
+            )}
         </div>
     );
 }
@@ -2115,7 +2215,7 @@ function MetricsTab({ applicationId }: { applicationId: string }) {
             {loading ? (
                 <Loading />
             ) : data?.state ? (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Meter label={t("metrics.cpu")} value={data.cpuPercent} />
                     <Meter
                         label={t("metrics.memory")}
@@ -2242,7 +2342,7 @@ function Meter({
                 <span className="font-medium">{label}</span>
                 <span className="text-muted-foreground">
                     {display}
-                    {text ? <span className="ml-2 text-xs">{text}</span> : null}
+                    {text ? <span className="ms-2 text-xs">{text}</span> : null}
                 </span>
             </div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">

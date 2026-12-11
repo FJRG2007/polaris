@@ -2,7 +2,7 @@
 
 /**
  * Announce: a title across the middle of every screen, a line under it, one
- * above the hotbar and a message in the chat - written with colours and styles,
+ * above the hotbar and a message in the chat - written with colors and styles,
  * previewed as the game will draw it, and kept as templates to send again.
  *
  * Before this the way to do it was typing `title @a title [{"text":...}]` into
@@ -41,7 +41,7 @@ import {
 } from "../../lib/minecraft/announcement";
 import { COMMAND_BYTES_MAX, commandBytes } from "../../lib/minecraft/command-size";
 import {
-    VARIABLES,
+    textVariables,
     previewText,
     visibleLength,
     type KnownValues
@@ -74,7 +74,9 @@ import {
     Input,
     Select,
     Switch,
-    cn
+    cn,
+    isDirty,
+    DateInput
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -98,10 +100,7 @@ export function insertsFor(
     edition: MinecraftEdition,
     scope: "all" | "server" = "all"
 ) {
-    return VARIABLES.filter(
-        (spec) =>
-            (edition !== "bedrock" || spec.bedrock) && (scope === "all" || spec.kind === "server")
-    ).map((spec) => ({
+    return textVariables(edition, scope).map((spec) => ({
         label: spec.label,
         text: `{${spec.name}}`,
         title:
@@ -127,7 +126,6 @@ export function FieldNote({
     known?: KnownValues;
 }) {
     const schemaText = useSchemaText();
-    const t = useGameText("minecraft");
     const used = visibleLength(mc.stripMotd(text), known);
     return (
         <span
@@ -371,6 +369,17 @@ export function MinecraftAnnounce({
         });
     }
 
+    // Overwriting a template with the name and the announcement it already holds
+    // would store exactly what is there.
+    const overwritten = naming?.id ? templates.find((one) => one.id === naming.id) : undefined;
+    const unchangedTemplate =
+        naming !== null &&
+        overwritten !== undefined &&
+        !isDirty(
+            { name: overwritten.name, announcement: overwritten.announcement },
+            { name: naming.name, announcement: draft }
+        );
+
     async function forget(template: AnnouncementTemplate): Promise<void> {
         const agreed = await confirm({
             title: t("announce.deleteTitle", { name: template.name }),
@@ -392,7 +401,7 @@ export function MinecraftAnnounce({
     const java = edition !== "bedrock";
 
     return (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-4">
                 <Card>
                     <CardBody className="flex flex-col gap-4">
@@ -484,7 +493,7 @@ export function MinecraftAnnounce({
                                                         name: template.name
                                                     })}
                                                     disabled={!templatesHeard}
-                                                    className="border-l border-border px-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                                                    className="border-s border-border px-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
                                                 >
                                                     <MoreHorizontal className="size-3.5" />
                                                 </button>
@@ -655,7 +664,7 @@ export function MinecraftAnnounce({
 
                         <div className="flex flex-col gap-1 text-sm">
                             <span className="font-medium">{t("announce.staysOnScreen")}</span>
-                            <div className="grid gap-2 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 <Select
                                     value={draft.hold}
                                     onValueChange={(value) =>
@@ -671,8 +680,8 @@ export function MinecraftAnnounce({
                                     aria-label={t("announce.howLongItStaysOn")}
                                 />
                                 {draft.hold === "until" && (
-                                    <Input
-                                        type="datetime-local"
+                                    <DateInput
+                                        mode="datetime"
                                         value={toLocalInput(draft.until)}
                                         onChange={(event) => {
                                             const moment = Date.parse(event.target.value);
@@ -831,7 +840,7 @@ export function MinecraftAnnounce({
 
             {/* The preview kept in view, and what can be written in the room
                 under it that the longer form beside it leaves. */}
-            <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--header-height)+1rem)] lg:max-h-[calc(100dvh-var(--header-height)-2rem)] lg:self-start">
+            <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-var(--header-height)-2rem)] lg:self-start">
                 <AnnouncementPreview announcement={draft} edition={edition} />
                 <VariablesHelp edition={edition} scope="all" className="lg:min-h-0" />
             </div>
@@ -860,7 +869,12 @@ export function MinecraftAnnounce({
                                     setNaming({ ...naming, name: event.target.value })
                                 }
                                 onKeyDown={(event) => {
-                                    if (event.key === "Enter" && naming.name.trim()) keep();
+                                    if (
+                                        event.key === "Enter" &&
+                                        naming.name.trim() &&
+                                        !unchangedTemplate
+                                    )
+                                        keep();
                                 }}
                             />
                         </label>
@@ -879,7 +893,10 @@ export function MinecraftAnnounce({
                                 </Button>
                             )}
                             <Button
-                                disabled={pending || naming.name.trim().length === 0}
+                                disabled={
+                                    pending || naming.name.trim().length === 0 || unchangedTemplate
+                                }
+                                title={unchangedTemplate ? t("settings.nothingToSave") : undefined}
                                 onClick={keep}
                             >
                                 {naming.id ? t("announce.save") : t("announce.saveTemplate")}
@@ -1068,7 +1085,7 @@ function AnnouncementPreview({
                     </div>
 
                     {chat.some((spans) => spans.length > 0) && (
-                        <div className="absolute bottom-[14%] left-1 flex max-w-[60%] flex-col text-[10px] leading-snug">
+                        <div className="absolute bottom-[14%] start-1 flex max-w-[60%] flex-col text-[10px] leading-snug">
                             {chat.map((spans, index) => (
                                 <p key={index} className="whitespace-pre-wrap bg-black/40 px-1">
                                     {index === 0 && tagged && (

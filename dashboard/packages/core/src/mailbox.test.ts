@@ -153,12 +153,164 @@ describe("addresses", () => {
         expect(one.to.map((entry) => entry.address)).toEqual(["ada@x.com"]);
         expect(one.cc).toHaveLength(0);
 
+        // Reply all: who it was addressed to stays in To, who was copied stays
+        // in Cc - the way Gmail and Thunderbird lay it out.
         const all = mailbox.replyRecipients(message, ["me@x.com"], true);
-        expect(all.to.map((entry) => entry.address)).toEqual(["ada@x.com"]);
-        expect(all.cc.map((entry) => entry.address)).toEqual(["cal@x.com", "dee@x.com"]);
+        expect(all.to.map((entry) => entry.address)).toEqual(["ada@x.com", "cal@x.com"]);
+        expect(all.cc.map((entry) => entry.address)).toEqual(["dee@x.com"]);
     });
 
-    it("honours Reply-To, which is what a mailing list depends on", () => {
+    it("leaves out every address the reader sends as, in any case", () => {
+        const message = {
+            ...envelope({
+                from: [{ name: "Ada", address: "ada@x.com" }],
+                to: [
+                    { name: "Me", address: "ME@x.com" },
+                    { name: "Alias", address: "Alias@Work.example" }
+                ],
+                cc: [
+                    { name: "", address: "me@x.com" },
+                    { name: "Dee", address: "dee@x.com" }
+                ]
+            }),
+            replyTo: []
+        };
+        const all = mailbox.replyRecipients(message, ["me@x.com", "alias@work.example"], true);
+        expect(all.to.map((entry) => entry.address)).toEqual(["ada@x.com"]);
+        expect(all.cc.map((entry) => entry.address)).toEqual(["dee@x.com"]);
+    });
+
+    it("names nobody twice, and keeps the name a copy carried", () => {
+        const message = {
+            ...envelope({
+                from: [{ name: "", address: "ada@x.com" }],
+                to: [
+                    { name: "Ada Lovelace", address: "Ada@x.com" },
+                    { name: "Cal", address: "cal@x.com" }
+                ],
+                cc: [
+                    { name: "Cal again", address: "CAL@x.com" },
+                    { name: "Dee", address: "dee@x.com" },
+                    { name: "", address: "dee@x.com" }
+                ]
+            }),
+            replyTo: []
+        };
+        const all = mailbox.replyRecipients(message, ["me@x.com"], true);
+        expect(all.to).toEqual([
+            { name: "Ada Lovelace", address: "ada@x.com" },
+            { name: "Cal", address: "cal@x.com" }
+        ]);
+        expect(all.cc).toEqual([{ name: "Dee", address: "dee@x.com" }]);
+    });
+
+    it("answers your own sent message to the people it went to", () => {
+        const message = {
+            ...envelope({
+                from: [{ name: "Me", address: "me@x.com" }],
+                to: [
+                    { name: "Bob", address: "bob@x.com" },
+                    { name: "Eve", address: "eve@x.com" }
+                ],
+                cc: [{ name: "Dee", address: "dee@x.com" }]
+            }),
+            replyTo: []
+        };
+        const one = mailbox.replyRecipients(message, ["me@x.com"], false);
+        expect(one.to.map((entry) => entry.address)).toEqual(["bob@x.com", "eve@x.com"]);
+        expect(one.cc).toHaveLength(0);
+        const all = mailbox.replyRecipients(message, ["me@x.com"], true);
+        expect(all.to.map((entry) => entry.address)).toEqual(["bob@x.com", "eve@x.com"]);
+        expect(all.cc.map((entry) => entry.address)).toEqual(["dee@x.com"]);
+    });
+
+    it("puts Reply-To in To on reply all as well, and keeps the others", () => {
+        const message = {
+            ...envelope({
+                from: [{ name: "Ada", address: "ada@x.com" }],
+                to: [
+                    { name: "Me", address: "me@x.com" },
+                    { name: "Cal", address: "cal@x.com" }
+                ],
+                cc: [{ name: "Dee", address: "dee@x.com" }]
+            }),
+            replyTo: [{ name: "Support", address: "help@x.com" }]
+        };
+        const all = mailbox.replyRecipients(message, ["me@x.com"], true);
+        expect(all.to.map((entry) => entry.address)).toEqual(["help@x.com", "cal@x.com"]);
+        expect(all.cc.map((entry) => entry.address)).toEqual(["dee@x.com"]);
+    });
+
+    it("keeps a decoded name with accents and commas as it was", () => {
+        const message = {
+            ...envelope({
+                from: [{ name: "Muñoz, María", address: "maria@x.com" }],
+                to: [{ name: "Me", address: "me@x.com" }]
+            }),
+            replyTo: []
+        };
+        expect(mailbox.replyRecipients(message, ["me@x.com"], false).to).toEqual([
+            { name: "Muñoz, María", address: "maria@x.com" }
+        ]);
+    });
+
+    it("sends a reply to all where Mail-Followup-To asks, and only there", () => {
+        const message = {
+            ...envelope({
+                from: [{ name: "Ada", address: "ada@x.com" }],
+                to: [{ name: "List", address: "list@x.com" }],
+                cc: [
+                    { name: "Me", address: "me@x.com" },
+                    { name: "Dee", address: "dee@x.com" }
+                ]
+            }),
+            replyTo: [],
+            followupTo: [
+                { name: "List", address: "list@x.com" },
+                { name: "Me", address: "me@x.com" }
+            ]
+        };
+        const all = mailbox.replyRecipients(message, ["me@x.com"], true);
+        expect(all.to.map((entry) => entry.address)).toEqual(["list@x.com"]);
+        expect(all.cc).toHaveLength(0);
+        // A plain reply is still to the person who wrote.
+        expect(mailbox.replyRecipients(message, ["me@x.com"], false).to[0]?.address).toBe(
+            "ada@x.com"
+        );
+    });
+
+    it("adds the list from List-Post to a reply to all that would miss it", () => {
+        const message = {
+            ...envelope({
+                from: [{ name: "Ada", address: "ada@x.com" }],
+                to: [{ name: "Me", address: "me@x.com" }],
+                cc: [{ name: "Dee", address: "dee@x.com" }]
+            }),
+            replyTo: [],
+            listPost: "List@X.com"
+        };
+        const all = mailbox.replyRecipients(message, ["me@x.com"], true);
+        expect(all.to.map((entry) => entry.address)).toEqual(["ada@x.com", "list@x.com"]);
+        expect(all.cc.map((entry) => entry.address)).toEqual(["dee@x.com"]);
+        expect(mailbox.replyRecipients(message, ["me@x.com"], false).to).toHaveLength(1);
+    });
+
+    it("leaves a list already copied where it was", () => {
+        const message = {
+            ...envelope({
+                from: [{ name: "Ada", address: "ada@x.com" }],
+                to: [{ name: "Me", address: "me@x.com" }],
+                cc: [{ name: "List", address: "list@x.com" }]
+            }),
+            replyTo: [],
+            listPost: "list@x.com"
+        };
+        const all = mailbox.replyRecipients(message, ["me@x.com"], true);
+        expect(all.to.map((entry) => entry.address)).toEqual(["ada@x.com"]);
+        expect(all.cc.map((entry) => entry.address)).toEqual(["list@x.com"]);
+    });
+
+    it("honors Reply-To, which is what a mailing list depends on", () => {
         const message = {
             ...envelope({ from: [{ name: "", address: "noreply@x.com" }] }),
             replyTo: [{ name: "List", address: "list@x.com" }]
@@ -180,7 +332,7 @@ describe("what the list shows", () => {
         expect(mailbox.snippetFrom("x".repeat(400)).length).toBeLessThanOrEqual(200);
     });
 
-    it("undoes the encoding a message travelled in", () => {
+    it("undoes the encoding a message traveled in", () => {
         // Straight out of a real thread. Every one of these was on screen.
         expect(mailbox.snippetFrom("Hola Mar=C3=ADa, =C2=BFqu=C3=A9 tal?")).toBe(
             "Hola María, ¿qué tal?"
@@ -234,7 +386,7 @@ describe("folders", () => {
         expect(mailbox.folderRole("Papelera", ["\\Trash"], "/")).toBe("trash");
     });
 
-    it("recognises a role by name where the server flags nothing", () => {
+    it("recognizes a role by name where the server flags nothing", () => {
         expect(mailbox.folderRole("Gesendete Objekte", [], "/")).toBe("sent");
         expect(mailbox.folderRole("INBOX/Sent Items", [], "/")).toBe("sent");
         expect(mailbox.folderRole("Projects/2026", [], "/")).toBe("none");
@@ -532,16 +684,16 @@ describe("privacy", () => {
 
     it("hands over the address a browser would fetch, with its entities read", () => {
         // The report: a map image whose address was written into the message as
-        // `?lat=36.7&amp;lon=-4.4&amp;presetId=email` showed in every other mail
+        // `?lat=12.3&amp;lon=-4.5&amp;presetId=email` showed in every other mail
         // client and never here. The proxy asked for `&amp;lon=...` verbatim and
         // the server answered 400 with a page, which is not a picture.
         const { urls } = proxied(
-            '<img src="https://maps.ex/view?lat=36.7&amp;lon=-4.4&#38;preset=email&#x26;z=3">' +
+            '<img src="https://maps.ex/view?lat=12.3&amp;lon=-4.5&#38;preset=email&#x26;z=3">' +
                 '<td background="https://a.ex/bg.png?a=1&amp;b=2"></td>' +
                 "<div style=\"background-image:url('https://a.ex/c.png?x=1&amp;y=2')\"></div>"
         );
         expect(urls).toEqual([
-            "https://maps.ex/view?lat=36.7&lon=-4.4&preset=email&z=3",
+            "https://maps.ex/view?lat=12.3&lon=-4.5&preset=email&z=3",
             "https://a.ex/bg.png?a=1&b=2",
             "https://a.ex/c.png?x=1&y=2"
         ]);
@@ -635,7 +787,7 @@ describe("privacy", () => {
 });
 
 describe("working out where a domain's mail lives", () => {
-    it("recognises a company on a hosting provider by its exchangers, region and all", () => {
+    it("recognizes a company on a hosting provider by its exchangers, region and all", () => {
         // The real records for a domain this was built against: nothing else
         // about it says where its mail is, so this is the only thing that can
         // answer.
@@ -680,6 +832,15 @@ describe("a plain-text message, drawn", () => {
         expect(mailbox.textToHtml("ask ada@example.com")).toContain(
             '<a href="mailto:ada@example.com">ada@example.com</a>'
         );
+    });
+
+    it("keeps an address that carries an email in it as one link", () => {
+        const url = "https://example.dev/results/1e8a#email=ada@example.com&sign_in=8c88";
+        const escaped = url.replace(/&/g, "&amp;");
+        const out = mailbox.textToHtml(`Your results: ${url} - write to bob@example.com`);
+        expect(out).toContain(`<a href="${escaped}">${escaped}</a>`);
+        expect(out).not.toContain("mailto:ada@example.com");
+        expect(out).toContain('<a href="mailto:bob@example.com">bob@example.com</a>');
     });
 
     it("escapes before it links, so a message cannot write its own anchor", () => {

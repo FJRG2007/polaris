@@ -15,7 +15,13 @@ import { requireCalendarUser } from "../lib/access";
 import { outcome, type Outcome } from "../lib/outcome";
 import { refusedInput } from "../lib/scheduling-guard";
 import * as scheduling from "../lib/scheduling-schemas";
-import type { BookingPageView, BookingView } from "../lib/scheduling-wire";
+import type {
+    BookingLinkView,
+    BookingPageView,
+    BookingView,
+    PublicBookingPage,
+    SlotView
+} from "../lib/scheduling-wire";
 
 /** The address every link Polaris hands out is built on - the configured
  *  domain, never the tab's host. */
@@ -105,7 +111,68 @@ export async function cancelBookingAsOwnerAction(bookingId: unknown): Promise<Ou
     });
 }
 
+/** The host approves a booking that waited for them. */
+export async function approveBookingAction(bookingId: unknown): Promise<Outcome<object>> {
+    const parsed = schemas.uuidSchema.safeParse(bookingId);
+    if (!parsed.success) return refusedInput(parsed.error.issues);
+    return outcome(async () => {
+        await booking.approveBooking(await requireCalendarUser(), parsed.data);
+        return {};
+    });
+}
+
+/** The host declines a booking that waited for them. */
+export async function declineBookingAction(bookingId: unknown): Promise<Outcome<object>> {
+    const parsed = schemas.uuidSchema.safeParse(bookingId);
+    if (!parsed.success) return refusedInput(parsed.error.issues);
+    return outcome(async () => {
+        await booking.declineBooking(await requireCalendarUser(), parsed.data);
+        return {};
+    });
+}
+
 // ---------------------------------------------------------------- the visitor
+
+const unlockInput = z.object({
+    slug: scheduling.slugSchema,
+    code: z.string().trim().min(1, "booking.validation.codeNeeded").max(64)
+});
+
+/** Open a page behind an access code. */
+export async function unlockBookingPageAction(
+    input: unknown
+): Promise<Outcome<{ page: PublicBookingPage }>> {
+    const parsed = unlockInput.safeParse(input);
+    if (!parsed.success) return refusedInput(parsed.error.issues);
+    return outcome(async () => ({
+        page: await booking.unlockBookingPage(parsed.data.slug, parsed.data.code)
+    }));
+}
+
+const busyWindow = z
+    .object({
+        from: z.string().datetime({ offset: true }),
+        to: z.string().datetime({ offset: true })
+    })
+    .refine((value) => {
+        const span = new Date(value.to).getTime() - new Date(value.from).getTime();
+        return span > 0 && span <= booking.MAX_SLOT_WINDOW_DAYS * 86_400_000;
+    });
+
+/** A signed-in visitor: who they are, to fill in the form, and when they are
+ *  busy in their own calendars, to warn them off a slot. Nobody signed in
+ *  answers nobody and nothing. */
+export async function visitorContextAction(
+    input: unknown
+): Promise<
+    Outcome<{ person: { name: string; email: string } | null; busy: SlotView[] }>
+> {
+    const parsed = busyWindow.safeParse(input);
+    if (!parsed.success) return refusedInput(parsed.error.issues);
+    return outcome(() =>
+        booking.visitorBusy({ from: new Date(parsed.data.from), to: new Date(parsed.data.to) })
+    );
+}
 
 export async function requestBookingAction(input: unknown): Promise<Outcome<{ email: string }>> {
     const parsed = scheduling.bookingRequestSchema.safeParse(input);
@@ -116,7 +183,10 @@ export async function requestBookingAction(input: unknown): Promise<Outcome<{ em
 export async function confirmBookingAction(
     token: unknown
 ): Promise<
-    Outcome<{ status: "confirmed" | "taken" | "expired" | "cancelled"; manageToken: string | null }>
+    Outcome<{
+        status: "confirmed" | "requested" | "taken" | "expired" | "cancelled";
+        manageToken: string | null;
+    }>
 > {
     const parsed = scheduling.tokenSchema.safeParse(token);
     if (!parsed.success) return refusedInput(parsed.error.issues);
@@ -143,4 +213,49 @@ export async function rescheduleBookingAction(
     const parsed = rescheduleInput.safeParse(input);
     if (!parsed.success) return refusedInput(parsed.error.issues);
     return outcome(() => booking.rescheduleBooking(parsed.data.token, parsed.data.start));
+}
+
+// ---------------------------------------------------------------- single-use links
+
+const linkInput = z.object({
+    pageId: schemas.uuidSchema,
+    label: z
+        .string()
+        .transform(schemas.cleanText)
+        .pipe(z.string().max(120))
+        .default("")
+});
+
+export async function listBookingLinksAction(
+    pageId: unknown
+): Promise<Outcome<{ links: BookingLinkView[] }>> {
+    const parsed = schemas.uuidSchema.safeParse(pageId);
+    if (!parsed.success) return refusedInput(parsed.error.issues);
+    return outcome(async () => ({
+        links: await booking.listBookingLinks(await requireCalendarUser(), parsed.data)
+    }));
+}
+
+/** A link that books the page once, then stops working. */
+export async function createBookingLinkAction(
+    input: unknown
+): Promise<Outcome<{ link: BookingLinkView }>> {
+    const parsed = linkInput.safeParse(input);
+    if (!parsed.success) return refusedInput(parsed.error.issues);
+    return outcome(async () => ({
+        link: await booking.createBookingLink(
+            await requireCalendarUser(),
+            parsed.data.pageId,
+            parsed.data.label
+        )
+    }));
+}
+
+export async function deleteBookingLinkAction(linkId: unknown): Promise<Outcome<object>> {
+    const parsed = schemas.uuidSchema.safeParse(linkId);
+    if (!parsed.success) return refusedInput(parsed.error.issues);
+    return outcome(async () => {
+        await booking.deleteBookingLink(await requireCalendarUser(), parsed.data);
+        return {};
+    });
 }

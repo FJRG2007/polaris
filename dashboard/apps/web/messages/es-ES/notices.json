@@ -39,12 +39,20 @@
         "account_phone_set": "Se ha añadido un teléfono a tu cuenta",
         "account_phone_verified": "Se ha confirmado tu teléfono",
         "account_phone_removed": "Se ha quitado tu teléfono",
+        "account_phone_taken": "Tu número {phone} pasó a otra cuenta",
+        "account_phone_taken_body": "Alguien demostró que recibe mensajes en él, así que ya no inicia sesión ni recibe códigos aquí. Si sigue siendo tuyo, añádelo y confírmalo.",
+        "account_phone_contested": "Otra persona recibe mensajes en {phone}",
+        "account_phone_contested_body": "Es tu única forma de terminar de iniciar sesión, así que se queda en tu cuenta. Añade otra forma de entrar y cambia el número.",
         "account_2fa_methods_updated": "Cambiaron tus métodos de doble factor",
         "account_2fa_backup_codes_issued": "Se ha emitido un juego nuevo de códigos de reserva",
         "account_2fa_trusted_device_revoked": "Se ha quitado un dispositivo recordado",
         "account_2fa_trusted_devices_revoked": "Se han quitado todos los dispositivos recordados",
         "account_passkey_removed": "Se ha quitado una llave de acceso de tu cuenta",
         "account_passkey_added": "Se ha añadido una llave de acceso a tu cuenta",
+        "chat_device_removed": "Se ha quitado un dispositivo de tus chats cifrados",
+        "vault_passkey_added": "Una llave de acceso ya puede abrir tu bóveda",
+        "vault_passkey_removed": "Una llave de acceso ya no puede abrir tu bóveda",
+        "vault_passkeys_reset": "Tus llaves de la bóveda se desactivaron tras un cambio de clave. Actívalas para usarlas",
         "account_login_approval_enabled": "Hay que aprobar los inicios de sesión",
         "account_login_approval_disabled": "Ya no hay que aprobar los inicios de sesión",
         "account_new_device_grace_updated": "Ha cambiado la espera para un dispositivo nuevo",
@@ -74,7 +82,11 @@
         "account_oauth_ip_rule_changed": "Se ha cambiado desde dónde puede conectarse un asistente de IA",
         "account_oauth_network_exception_changed": "Se ha cambiado la excepción a las reglas de red de tu cuenta en un asistente de IA conectado",
         "account_oauth_replay_detected": "Se ha desconectado un asistente porque su token se usó dos veces",
-        "advice": "Si no has sido tú, cambia tu contraseña y cierra la sesión en todos los demás dispositivos."
+        "advice": "Si no has sido tú, cambia tu contraseña y cierra la sesión en todos los demás dispositivos.",
+        "key_device_added": "Nuevo dispositivo añadido a tus chats cifrados",
+        "key_device_added_body": "{origin}, a las {at}. Lee tus chats y archivos cifrados, también los anteriores. ¿No es tuyo? Quítalo en la página de sesiones.",
+        "key_device_waiting": "Un dispositivo nuevo espera tu aprobación",
+        "key_device_waiting_body": "{origin}, a las {at}. Solo recibe tus chats y archivos cifrados cuando lo apruebes en un dispositivo que ya los tenga. ¿No es tuyo? Recházalo y quítalo en sesiones."
     },
     "friends": {
         "somebody": "Alguien",
@@ -114,8 +126,11 @@
         "backTitle": "Tu cuenta ha vuelto",
         "backBody": "Al iniciar sesión se ha recuperado. No se ha perdido nada.",
         "recoveryTitle": "Alguien no puede entrar en su cuenta",
-        "recoveryVerified": "Respondió a sus preguntas de recuperación. Apruébalo en Personas para que pueda poner una contraseña nueva.",
-        "recoveryUnverified": "No pudo responder a ninguna pregunta de recuperación. Comprueba quién es antes de aprobarlo en Personas."
+        "recoveryVerified": "Respondió a sus preguntas de recuperación: es un indicio, no una prueba, porque alguien cercano puede saberlas. Comprueba quién es antes de aprobarlo en Personas.",
+        "recoveryUnverified": "No pudo responder a ninguna pregunta de recuperación. Comprueba quién es antes de aprobarlo en Personas.",
+        "signInRefusedTitle": "Se rechazó un acceso desde tu móvil",
+        "signInRefusedBody": "Dijiste que no eras tú. Si alguien sabe tu contraseña, cámbiala o bloquea la cuenta desde Seguridad.",
+        "signInMismatchBody": "Se eligió un número equivocado y se denegó. Si no eras tú, alguien puede saber tu contraseña: cámbiala o bloquea la cuenta desde Seguridad."
     },
     "safety": {
         "lockedDownTitle": "Se ha bloqueado una cuenta",
@@ -128,6 +143,13 @@
         "subject": "{name} ({email})",
         "anAccount": "Una cuenta",
         "subjectSaid": "{who}: {detail}"
+    },
+    "transfers": {
+        "somebody": "Alguien",
+        "offeredTitle": "{from} quiere pasarte {name}",
+        "offeredBody": "Acepta para hacerte cargo, o recházalo. La oferta termina en un día.",
+        "acceptedTitle": "{who} aceptó {name}",
+        "declinedTitle": "{who} rechazó {name}"
     },
     "orgs": {
         "somebody": "Alguien",
@@ -149,9 +171,14 @@
         "partialTitle": "No se pudo analizar la subida por completo",
         "failedTitle": "No se pudo analizar la subida",
         "notScanned": "No se pudo analizar \"{file}\", subido a \"{dropPoint}\" ({detail}). Se ha conservado.",
-        "unavailable": "analizador no disponible"
+        "unavailable": "analizador no disponible",
+        "waitedTooLong": "VirusTotal no aceptó solicitudes durante una semana"
     },
     "connections": {
+        "stoppedTitle": "{name} ha dejado de funcionar",
+        "stoppedCredits": "{name} se ha quedado sin créditos, así que Polaris ha dejado de preguntarle. Sus comprobaciones están desactivadas hasta que tenga créditos.",
+        "stoppedKey": "{name} ha rechazado la clave, así que Polaris ha dejado de preguntarle. Sus comprobaciones están desactivadas hasta que la clave funcione.",
+        "stoppedBudget": "{name} ha agotado las peticiones de hoy, así que Polaris ha dejado de preguntarle. Sus comprobaciones vuelven a medianoche UTC.",
         "expiredTitle": "Tu cuenta de GitHub {label} ha dejado de funcionar",
         "expiredToken": "El token que pegaste ha caducado o se ha retirado. Hasta que lo sustituyas, se rechazarán los despliegues de tus repositorios privados.",
         "expiredLink": "GitHub ya no acepta ese vínculo. Hasta que vuelvas a conectarla, se rechazarán los despliegues de tus repositorios privados.",
@@ -167,7 +194,9 @@
         "suggestTitle": "Vincula tu cuenta de {name}",
         "suggestBody": "Te registraste con una dirección de {name}. Vincularla confirma la dirección y te permite iniciar sesión sin contraseña.",
         "refusedTitle": "{name} no pudo completar una autorización",
-        "refusedBody": "Alguien intentó conectar su cuenta de {name} y se rechazó. {name} dijo: {reason}"
+        "refusedBody": "Alguien intentó conectar su cuenta de {name} y se rechazó. {name} dijo: {reason}",
+        "driveOffTitle": "Google Drive está desactivado para Polaris",
+        "driveOffBody": "Alguien intentó abrir un archivo de Google Drive, pero la API de Google Drive está desactivada en el proyecto de Google Cloud con el que Polaris inicia sesión. Actívala en la consola de Google Cloud de ese proyecto y podrá volver a intentarlo."
     },
     "modelKeys": {
         "expiringTitle": "{whose, select, mine {Tu clave} other {La clave del despliegue}} de {provider} \"{name}\" caduca pronto",
@@ -176,14 +205,40 @@
         "expiredMine": "Ya no se usa. Las ejecuciones pasan a la siguiente clave de tu lista, o a la del despliegue.",
         "expiredDeployment": "Ya no se usa. Las ejecuciones pasan a la siguiente clave de la lista, o a la que haya traído cada cuenta."
     },
+    "appUpdate": {
+        "readyTitle": "{name} {version} está disponible",
+        "readyBody": "Qué cambia: {notes} {plan}",
+        "readyBodyPlain": "{plan}",
+        "planManual": "Las actualizaciones automáticas están desactivadas para ella. Actualízala desde sus ajustes.",
+        "planPermissions": "Pide acceso que no tenía ({permissions}), así que espera a que lo revises en sus ajustes.",
+        "updatedTitle": "{name} se ha actualizado sola a {version}",
+        "updatedBody": "Qué cambia: {notes}",
+        "updatedBodyPlain": "Ya está usando la versión nueva.",
+        "rolledBackTitle": "{name} ha vuelto a {version}",
+        "rolledBackBody": "La versión {failed} no se mantuvo en marcha, así que vuelve a funcionar la anterior. No se volverá a probar sola; actualízala desde sus ajustes cuando salga un arreglo.",
+        "failedTitle": "{name} no ha podido actualizarse sola",
+        "failedBody": "No se ha podido instalar la versión {version}, y sigue funcionando la actual. Vuelve a intentarlo desde sus ajustes."
+    },
     "update": {
         "readyTitle": "Hay una actualización de Polaris lista para instalar",
         "readyBody": "Build {sha}. {plan}",
         "planDaily": "Se instala sola a las {at}, o instálala ahora desde Ajustes.",
+        "planQuiet": "Se instala sola a las {at}, la hora más tranquila aquí, o instálala ahora desde Ajustes.",
         "planNow": "Se está instalando ahora.",
+        "planSecurityNow": "Corrige una vulnerabilidad {severity}, así que se está instalando ahora.",
+        "planSecurityQuiet": "Corrige una vulnerabilidad {severity}, así que se instala sola a las {at}, la hora más tranquila aquí.",
+        "planSecurityDaily": "Corrige una vulnerabilidad {severity}, así que se instala sola a las {at}.",
+        "severity": {
+            "critical": "crítica",
+            "high": "alta",
+            "medium": "media",
+            "low": "baja"
+        },
         "planManual": "Instálala desde Ajustes, donde también puedes ver qué ha cambiado.",
         "installingTitle": "Polaris instala una actualización",
         "installingBody": "Build {sha}. El panel sigue funcionando mientras arranca la nueva build; Ajustes muestra el registro.",
+        "installedTitle": "Polaris se ha actualizado",
+        "installedBody": "Ahora funciona la build {sha}. Ajustes muestra qué ha cambiado.",
         "notStartedTitle": "Polaris no pudo instalar una actualización",
         "notStartedBody": "{reason} La build {sha} está esperando; Ajustes > Actualizaciones la instala en cuanto pueda.",
         "reasonUnavailable": "Esta instalación no puede actualizarse sola: solo se actualiza instalándola de nuevo.",
@@ -193,6 +248,10 @@
         "failedBody": "Build {sha}. El actualizador se detuvo con el código de salida {code}; Ajustes tiene el registro y puede notificarlo."
     },
     "address": {
+        "downManyTitle": "{count} direcciones no responden",
+        "downManyBody": "Nada respondió en {names}. Polaris accede a internet, así que el problema son esas direcciones.",
+        "backManyTitle": "{count} direcciones responden",
+        "backManyBody": "{names} vuelven a ser accesibles.",
         "backTitle": "{host} vuelve a responder",
         "backBody": "{url} vuelve a ser accesible.",
         "tunnelGoneTitle": "La dirección del túnel ya no está",
@@ -227,9 +286,18 @@
         "pointsTitle": "{domain} ahora apunta a {to}",
         "changedBody": "La dirección pública de este servidor cambió de {from} a {to}, así que se {count, plural, one {redirigió # registro} other {redirigieron # registros}} DNS. No se tocó nada más.",
         "setBody": "La dirección pública de este servidor es {to}, así que se {count, plural, one {redirigió # registro} other {redirigieron # registros}} DNS.",
+        "fixedTitle": "{domain} vuelve a apuntar a este servidor",
+        "fixedBody": "Todos los registros que gestiona Polaris nombran {current}.",
         "staleTitle": "{domain} no apunta a este servidor",
         "notUpdated": "Este servidor responde ahora en {current}, pero no se pudieron actualizar los registros: {detail}",
-        "conflict": "Este servidor responde ahora en {current}, pero {names} apunta a {contents}. Polaris no redirige un registro que no escribió: cámbialo tú si debe apuntar a este servidor."
+        "conflict": "Este servidor responde ahora en {current}, pero {names} apunta a {contents}. Polaris no redirige un registro que no escribió: cámbialo tú si debe apuntar a este servidor.",
+        "movedTitle": "La dirección pública es {to}",
+        "movedBody": "La dirección pública de este servidor cambió de {from} a {to}. Sus registros DNS ya apuntan ahí, así que no hubo que cambiar nada.",
+        "noToken": "Este servidor responde ahora en {current}, pero Polaris no tiene token de Cloudflare para actualizar {domain}. Conecta uno en Integraciones y pulsa Comprobar en Admin -> Dominios.",
+        "unreachedTitle": "{domain} sigue con la dirección antigua",
+        "unreachedBody": "Polaris apuntó los registros a {current}, pero los resolvedores públicos siguen respondiendo {seen} pasado el TTL. Admin -> Dominios muestra lo que tienen ahora los registros.",
+        "cgnatTitle": "{domain} no puede recibir visitas por esta conexión",
+        "cgnatBody": "Esta conexión ({current}) se comparte con otros clientes y no admite visitas, así que Polaris dejó los registros de {domain} como estaban. Elige una forma de entrar en Admin -> Dominios."
     },
     "preview": {
         "noSecretsTitle": "La vista previa de {pull} no tiene secretos",
@@ -249,6 +317,11 @@
     "cron": {
         "failedTitle": "Falló una tarea programada: {job}",
         "didNotFinish": "No terminó."
+    },
+    "automations": {
+        "failedTitle": "Falló la automatización: {name}",
+        "failedBody": "Una acción no funcionó. Abre las automatizaciones del proyecto para ver cuál.",
+        "creatorBody": "No se ejecutó: quien la creó ya no puede desplegar este proyecto. Guárdala de nuevo para que actúe como tú."
     },
     "router": {
         "forward": "Reenvía los puertos 80 y 443 de tu router a este servidor.",
@@ -293,17 +366,293 @@
         "unreachableAnswering": "Polaris no pudo usar el almacenamiento {name}. Responde en {address}, pero no aceptó el archivo: revisa su inicio de sesión y su recurso compartido en los ajustes del almacenamiento. Mientras, las subidas nuevas se guardan en este servidor y pasan a él cuando las acepte.",
         "unreachableImpostor": "Polaris no pudo llegar al almacenamiento {name}. Otro dispositivo responde en {address} ({device}), así que la contraseña de {name} no se envía ahí, y {name} no aparece en ningún otro sitio de la red. Revisa la dirección en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
         "unreachableCandidates": "Polaris no pudo llegar al almacenamiento {name}. {count, plural, one {Un servidor SMB responde} other {# servidores SMB responden}} en la red, el primero en {address} ({device}), pero Polaris no sabe quién es {name}, así que no puede saber si es ese. Si lo es, elígelo en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
+        "signInRefusedTitle": "Polaris no puede entrar en {name}",
+        "signInIdentityBody": "{name} responde en {address}, pero ahora se llama {device}, así que Polaris no le envía la contraseña. Si es tu dispositivo, abre Subidas y pulsa Es mi {device}.",
+        "signInUnverifiedBody": "{device} responde en {address}, pero Polaris no pudo comprobar que es {name}, así que no envía la contraseña. Si es el tuyo, abre Subidas y pulsa Es mi {device}.",
+        "signInAuthBody": "{name} responde, pero rechaza el usuario y la contraseña que Polaris tiene guardados. Escribe la contraseña actual en los ajustes de Drive del almacenamiento.",
+        "signInUnreachableBody": "{name} no responde en {address}, así que Polaris no puede entrar. Comprueba que el dispositivo está encendido y conectado: Polaris vuelve a entrar solo cuando responda.",
         "movedTitle": "{name} cambió de dirección",
         "movedBody": "{name} pasó de {from} a {to} en tu red, y Polaris lo sigue ahí. Para que no vuelva a cambiar, reserva {to} para el dispositivo {mac} en los ajustes DHCP del router.",
         "movedBodyNoMac": "{name} pasó de {from} a {to} en tu red, y Polaris lo sigue ahí. Para que no vuelva a cambiar, reserva {to} para él en los ajustes DHCP del router."
     },
+    "unas": {
+        "poolUnprotectedTitle": "{name}: el grupo {subject} no está protegido",
+        "poolUnprotectedBody": "El grupo de almacenamiento {subject} de {name} ya no tiene redundancia, así que otro disco que falle pierde datos. Revisa sus bahías en Drive.",
+        "poolUsageTitle": "{name}: el grupo {subject} está al {value} %",
+        "poolUsageBody": "El grupo de almacenamiento {subject} de {name} está al {value} %. Libera espacio o añade un disco antes de que se llene.",
+        "diskUnhealthyTitle": "{name}: el disco de la bahía {subject} tiene un problema",
+        "diskUnhealthyBody": "El disco de la bahía {subject} de {name} indica que no está sano. Cámbialo antes de que el grupo pierda su protección.",
+        "diskTemperatureTitle": "{name}: el disco de la bahía {subject} se calienta",
+        "diskTemperatureBody": "El disco de la bahía {subject} de {name} está a {value} °C. Revisa la ventilación del NAS o pon sus ventiladores en Refrigeración desde Drive.",
+        "backupFailedTitle": "{name}: la copia {subject} falló",
+        "backupFailedBody": "La última ejecución de la copia {subject} de {name} terminó con errores. Vuelve a lanzarla desde Drive o revisa su destino en la consola.",
+        "backupOverdueTitle": "{name}: la copia {subject} no se hizo",
+        "backupOverdueBody": "La copia {subject} de {name} está programada pero no se hizo en su última hora. Lánzala ahora desde Drive."
+    },
     "volume": {
         "downTitle": "{service} no puede leer sus volúmenes NAS",
         "unreachableBody": "Polaris no llega a {storage}, donde están los volúmenes de {service} ({volumes}). El servicio sigue en marcha, pero no puede leer ni escribir esos archivos. Comprueba que el dispositivo está encendido y conectado: Polaris lo reconecta solo en cuanto responda.",
+        "unreachableSharingOffBody": "{storage} responde, pero su uso compartido de archivos rechaza la conexión, así que {service} no puede usar sus volúmenes ({volumes}). El uso compartido está apagado en el NAS o se está reiniciando: vuelve a activar SMB en sus ajustes, o espera a que termine. Polaris se reconecta solo.",
+        "unreachableHostDownBody": "Nada responde en la dirección de {storage}, donde están los volúmenes de {service} ({volumes}). El NAS está apagado, desconectado o en otra red. Enciéndelo o vuelve a conectarlo: Polaris se reconecta solo en cuanto responda.",
+        "unreachableNotConfirmedBody": "{storage} responde en su dirección, pero ahora se llama {device}, así que Polaris no le envía la contraseña y {service} no puede usar sus volúmenes ({volumes}). Si es tu dispositivo, un administrador puede confirmarlo en Subidas.",
         "detachedBody": "Los volúmenes de {service} ({volumes}) no responden dentro del servicio, aunque {storage} sí responde, y reiniciarlo no los ha recuperado. Vuelve a desplegar el servicio; si también falla, su registro de despliegue dice por qué.",
         "backTitle": "{service} vuelve a leer sus volúmenes NAS",
         "backBody": "Los volúmenes de {service} ({volumes}) en {storage} vuelven a responder.",
         "reconnectedTitle": "{service} se reconectó a sus volúmenes NAS",
         "reconnectedBody": "La conexión con {storage} se había caído, así que {service} no podía leer sus volúmenes ({volumes}). Polaris la ha restablecido y ha reiniciado el servicio."
+    },
+    "webhooks": {
+        "disabledTitle": "Webhook desactivado: {name}",
+        "disabledBody": "Sus últimas cinco entregas fallaron, así que Polaris dejó de enviarle. Arregla el destino y vuelve a activarlo en Webhooks."
+    },
+    "serverInsights": {
+        "highTitle": "{server}: {metric} inusualmente alto",
+        "lowTitle": "{server}: {metric} inusualmente bajo",
+        "anomalyBody": "Llegó a {value}, cuando lo normal ronda {usual}.",
+        "fillsTitle": "El disco de {server} se llena en unos {days, plural, one {# día} other {# días}}",
+        "fullTitle": "El disco de {server} está lleno",
+        "fillsBody": "Ha crecido {rate} al día y quedan {free}. Abre el servidor para ver qué lo ocupa.",
+        "metrics": {
+            "cpu": "CPU",
+            "memory": "Memoria",
+            "disk": "Disco",
+            "network": "Tráfico de red"
+        }
+    },
+    "ups": {
+        "onBattery": {
+            "title": "{name} funciona con batería",
+            "body": "Se fue la luz. Carga del {charge} %, quedan unos {minutes} min."
+        },
+        "online": {
+            "title": "{name} vuelve a tener red",
+            "body": "Volvió la luz. Carga al {charge} %."
+        },
+        "lowBattery": {
+            "title": "La batería de {name} casi se agota",
+            "body": "Carga del {charge} %, quedan unos {minutes} min. Las máquinas protegidas pueden apagarse."
+        },
+        "test": {
+            "title": "{name} terminó un test de batería",
+            "body": "Resultado: {result}"
+        },
+        "replaceBattery": {
+            "title": "{name} necesita batería nueva",
+            "body": "El SAI indica que la batería está gastada. Cámbiala antes del próximo corte."
+        },
+        "shutdownFailed": {
+            "title": "{machine} no se apagó",
+            "body": "{name} funciona con batería y Polaris no pudo apagarla. Lo seguirá intentando hasta que vuelva la luz."
+        },
+        "kinds": {
+            "FSD": {
+                "title": "{name} se está apagando",
+                "body": "El SAI ordenó un apagado forzoso. Sus equipos se están apagando."
+            },
+            "CAL": {
+                "title": "{name} está calibrando",
+                "body": "El SAI está calibrando la batería."
+            },
+            "TRIM": {
+                "title": "{name} baja la tensión",
+                "body": "La tensión de red es alta y el SAI la está reduciendo."
+            },
+            "BOOST": {
+                "title": "{name} sube la tensión",
+                "body": "La tensión de red es baja y el SAI la está elevando."
+            },
+            "OFF": {
+                "title": "{name} está apagado",
+                "body": "La salida del SAI está apagada. Sus equipos no tienen corriente."
+            },
+            "OVERLOAD": {
+                "title": "{name} está sobrecargado",
+                "body": "Se pide al SAI más potencia de la que puede dar. Desconecta algo."
+            },
+            "BYPASS": {
+                "title": "{name} está en bypass",
+                "body": "La red llega directa a los equipos. No están protegidos."
+            },
+            "COMMOK": {
+                "title": "{name} vuelve a responder",
+                "body": "Polaris puede leer de nuevo el SAI."
+            },
+            "COMMBAD": {
+                "title": "{name} dejó de responder",
+                "body": "Polaris no puede leer el SAI. Revisa su cable o la red."
+            },
+            "NOCOMM": {
+                "title": "{name} lleva 5 min sin responder",
+                "body": "Polaris sigue sin poder leer el SAI. Un corte ahora pasaría inadvertido."
+            },
+            "SHUTDOWN": {
+                "title": "{name} está apagando equipos",
+                "body": "La batería llegó a tu límite. Se están apagando los equipos protegidos."
+            }
+        },
+        "report": {
+            "ready": {
+                "title": "Informe del SAI {name}",
+                "body": "Guardado en tu unidad como {file}."
+            },
+            "title": "Informe del SAI: {name}",
+            "period": "Del {from} al {to} (UTC).",
+            "energy": "Energía",
+            "kwh": "{value} kWh consumidos",
+            "cost": "{value} {currency} gastados",
+            "day": "Día",
+            "load": "Carga y batería",
+            "avgLoad": "Carga media: {value}%",
+            "maxLoad": "Carga máxima: {value}%",
+            "minCharge": "Carga mínima: {value}%",
+            "events": "Eventos",
+            "noEvents": "No pasó nada en este periodo."
+        }
+    },
+    "agents": {
+        "waitingTitle": "{session} te necesita",
+        "waitingBody": "El agente se paró a preguntar algo y espera tu respuesta.",
+        "runSucceededTitle": "Ejecución en {repo} correcta",
+        "runFailedTitle": "Falló la ejecución en {repo}",
+        "runSucceededBody": "Terminó sin errores. Ábrela para ver qué hizo.",
+        "runFailedBody": "No terminó. Ábrela para ver qué salió mal.",
+        "pausedCreditsTitle": "Ejecuciones automáticas en pausa",
+        "pausedCreditsBody": "Tu proveedor de modelos se quedó sin crédito y no queda ningún modelo de respaldo. Añade crédito o cambia de proveedor y reanúdalas desde Ejecuciones.",
+        "endedTitle": "{session} terminó",
+        "failedBody": "La sesión falló. Ábrela para leer lo último que informó.",
+        "silentBody": "La máquina de esta sesión dejó de informar y Polaris la cerró.",
+        "exitedBody": "El agente salió por su cuenta. Abre otra sesión para seguir.",
+        "workKeptTitle": "No se subió el trabajo de {session}",
+        "workKeptBody": "Polaris no pudo subir {branch}, así que guardó la máquina de la sesión y su trabajo. Ábrela para reintentar o descartarlo.",
+        "ciFailedTitle": "Fallaron las pruebas de {session}",
+        "ciFailedBody": "Falló una comprobación del pull request #{number}. Abre la sesión.",
+        "prReadyTitle": "{session} tiene un PR listo",
+        "prReadyBody": "El pull request #{number} está listo para revisar.",
+        "prMergedTitle": "{session}: pull request fusionado",
+        "prMergedBody": "Se fusionó el pull request #{number}.",
+        "permissionTitle": "{session} pide permiso",
+        "permissionAllow": "Permitir",
+        "permissionDeny": "Denegar",
+        "reply": "Responder",
+        "permissionAlways": "Permitir siempre"
+    },
+    "cloudLeft": {
+        "title": "{name} puede seguir funcionando en CloudAMQP",
+        "body": "CloudAMQP rechazó la clave de API guardada, así que la instancia {name} no se pudo quitar allí. Bórrala en la consola de CloudAMQP para que deje de cobrarse."
+    },
+    "connectivity": {
+        "downTitle": "Internet se ha caído",
+        "downBody": "Polaris no llega a internet. Todo en tu red local sigue funcionando; lo que va fuera espera a que vuelva la línea.",
+        "downBodyDns": "La línea responde, pero los nombres no se resuelven: el servidor DNS de este equipo no contesta. Lo que busca un nombre fuera de tu red espera a que vuelva.",
+        "backTitle": "Internet ha vuelto",
+        "backBody": "La conexión vuelve a funcionar tras {duration} sin ella.",
+        "ipTitle": "Tu IP pública ha cambiado",
+        "ipBody": "La dirección pública de tu conexión pasó de {previous} a {current}. Lo que apunte a la anterior deja de llegarte hasta que se actualice.",
+        "unreachableTitle": "Polaris no se ve desde fuera",
+        "unreachableBody": "Internet funciona, pero el nombre público de este panel ya no apunta a la dirección de tu conexión, así que nadie de fuera llega. Revisa el dominio en Ajustes.",
+        "speed": {
+            "slow": {
+                "downTitle": "Descargas lentas",
+                "downBody": "Las últimas pruebas midieron {value} de bajada; lo habitual es {normal}.",
+                "upTitle": "Subidas lentas",
+                "upBody": "Las últimas pruebas midieron {value} de subida; lo habitual es {normal}.",
+                "latencyTitle": "La conexión responde lenta",
+                "latencyBody": "Las últimas pruebas midieron {value} de latencia; lo habitual es {normal}.",
+                "bufferbloatTitle": "La conexión se atasca con carga",
+                "bufferbloatBody": "Con la línea ocupada se suman {value} de latencia; lo habitual es {normal}."
+            },
+            "back": {
+                "downTitle": "Descargas de nuevo normales",
+                "downBody": "La última prueba midió {value} de bajada, cerca de lo habitual ({normal}).",
+                "upTitle": "Subidas de nuevo normales",
+                "upBody": "La última prueba midió {value} de subida, cerca de lo habitual ({normal}).",
+                "latencyTitle": "Latencia de nuevo normal",
+                "latencyBody": "La última prueba midió {value} de latencia, cerca de lo habitual ({normal}).",
+                "bufferbloatTitle": "Ya no se atasca con carga",
+                "bufferbloatBody": "Con la línea ocupada se suman {value}, cerca de lo habitual ({normal})."
+            }
+        }
+    },
+    "backupAccess": {
+        "onTitle": "{domain} está en acceso de respaldo",
+        "onBody": "La ruta directa dejó de responder, así que las visitas llegan a Polaris por la ruta de respaldo. Vuelve sola.",
+        "offTitle": "{domain} vuelve a ser directo",
+        "offBody": "La ruta directa responde de nuevo y los registros DNS originales están de vuelta.",
+        "onAlwaysBody": "El acceso de respaldo está siempre activo, así que las visitas llegan a Polaris por la ruta de respaldo.",
+        "onManualBody": "Se cambió a mano a la ruta de respaldo. Sigue ahí hasta que se vuelva a cambiar.",
+        "offManualBody": "Se volvió a mano a la ruta directa y los registros DNS originales están de vuelta.",
+        "offUnconfiguredBody": "Se apagó la ruta de respaldo, así que los registros DNS originales están de vuelta.",
+        "namesLeftTitle": "Nombres DNS sin mover",
+        "namesLeftBody": "Cloudflare rechazó cambios en {names} durante un día, así que Polaris dejó de moverlos. Apúntalos a {address} en tu proveedor de DNS."
+    },
+    "lanAddress": {
+        "movedTitle": "Polaris está ahora en {to}",
+        "movedBody": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o http://{name}; los enlaces a {from} ya no funcionan. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router.",
+        "movedBodyDns": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o http://{name}; los enlaces a {from} ya no funcionan. El filtro de red también se movió: los dispositivos que usan {from} como servidor DNS necesitan {to} ahora. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router."
+    },
+    "deadContainers": {
+        "title": "{count, plural, one {Polaris quitó un contenedor que no servía} other {Polaris quitó # contenedores que no servían}}",
+        "line": "{name} - {feature}, {reason}",
+        "leftovers": "{count, plural, one {# contenedor de un servicio borrado} other {# contenedores de servicios borrados}}",
+        "reason": {
+            "owner-gone": "su servicio ya no está",
+            "feature-off": "la función está apagada"
+        },
+        "feature": {
+            "tunnel-ngrok": "Túnel de ngrok",
+            "tunnel-cloudflare": "Túnel de Cloudflare",
+            "share-tunnel": "Túnel de enlaces",
+            "backup-tunnel": "Túnel de respaldo",
+            "app-tunnel-named": "Túnel fijo de servicio",
+            "app-tunnel-quick": "Túnel rápido de servicio",
+            "app-tunnel-ngrok": "ngrok de un servicio"
+        }
+    },
+    "accountAdmin": {
+        "resetMail": {
+            "subject": "Cambia tu contraseña de Polaris",
+            "body": "Un administrador te envió este enlace para elegir otra contraseña:\n\n{url}\n\nSirve una vez y caduca en {minutes} minutos. Si no lo pediste, ignora este correo."
+        },
+        "emailChanged": {
+            "title": "Cambió tu correo de acceso",
+            "body": "Un administrador cambió tu correo de acceso de {from} a {to}."
+        }
+    },
+    "vpnNode": {
+        "blockedTitle": "El servidor VPN {name} no es accesible",
+        "blockedBody": "No llega nada a UDP {port} en {address}, así que nadie puede conectarse. Ábrelo en el firewall delante del servidor y en el suyo propio.",
+        "backTitle": "El servidor VPN {name} vuelve a ser accesible",
+        "backBody": "UDP {port} en {address} vuelve a recibir tráfico."
+    },
+    "repeats": {
+        "burstTitle": "Llegaron más alertas como esta, demasiado rápido para listarlas"
+    },
+    "analytics": {
+        "spikeTitle": "Pico de tráfico en {site}",
+        "spikeBody": "{count, plural, one {# visitante está} other {# visitantes están}} en el sitio ahora.",
+        "dropTitle": "Caída de tráfico en {site}",
+        "dropBody": "{count, plural, one {# visitante} other {# visitantes}} en las últimas 24 horas, bajo los {threshold} fijados.",
+        "weeklyTitle": "{site}: tu semana",
+        "monthlyTitle": "{site}: tu mes",
+        "digestBody": "{visitors} visitantes ({visitorsChange}) y {views} vistas ({viewsChange}) frente al periodo anterior.",
+        "noChange": "sin cambios",
+        "noPrevious": "sin datos previos"
+    },
+    "compromised": {
+        "title": "{device} ya no tiene acceso a tu cuenta",
+        "body": "Se cerraron sus sesiones y se olvidaron tus navegadores recordados. Si no fuiste tú, cambia tu contraseña ahora."
+    },
+    "breachNotice": {
+        "title": "Aviso de seguridad de tu administrador",
+        "body": "Es posible que otra persona haya accedido a este servidor. Revisa tus sesiones, cambia tu contraseña y vuelve a entrar donde se cerró tu sesión.",
+        "link": "Revisar tu seguridad"
+    },
+    "sharedDeviceLost": {
+        "title": "Sesión cerrada en un equipo compartido",
+        "body": "Alguien que también inicia sesión en ese dispositivo lo ha dado por perdido. {count, plural, one {Se ha cerrado tu sesión allí} other {Se han cerrado tus # sesiones allí}}. Tus otros dispositivos siguen igual."
+    },
+    "memberDeviceLost": {
+        "title": "Un miembro de {org} perdió un dispositivo",
+        "body": "{member} ha dado un dispositivo por perdido. Revisa las claves y secretos a los que tiene acceso."
     }
 }

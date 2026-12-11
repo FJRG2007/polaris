@@ -37,6 +37,13 @@ export interface RuntimeContext {
      *  root, whatever the service's own root directory says. */
     readonly buildContext?: () => Promise<BuildContext>;
     /**
+     * Asked once the release's image is ready and before its containers start:
+     * a sentence refuses the release (it fails with it), null lets it go on.
+     * `refs` are the image's names - the release tag and, for a pulled image,
+     * the reference it was pulled by. Optional: nothing asks by default.
+     */
+    readonly beforeServe?: (refs: readonly string[]) => Promise<string | null>;
+    /**
      * The machine a source build runs on, when it is not the one that runs the
      * service. The image is built and kept there, then carried here (see `ship`).
      * Absent builds where it runs, as every deploy did before.
@@ -86,9 +93,8 @@ export interface AppDeployPlan {
      *  every service joined before an environment could keep its own. */
     readonly networks?: readonly string[];
     /** External networks this service joins beyond the proxy network. The messaging
-     *  hub uses it to join the control-plane's default network so it can reach the
-     *  web's inbound ingest directly; empty for a normal app. Each must already
-     *  exist on the target (compose declares them external). */
+     *  hub uses it to join the dedicated web<->hub network; empty for a normal app.
+     *  Each must already exist on the target (compose declares them external). */
     readonly extraNetworks?: readonly string[];
     /** Names the service answers to on one network only, keyed by network: on a
      *  network of the operator's own it was asked to join, the names their other
@@ -105,6 +111,8 @@ export interface AppDeployPlan {
         readonly host: number;
         readonly container: number;
         readonly protocol?: "tcp" | "udp";
+        /** The one host address to publish on; absent means every interface. */
+        readonly hostIp?: string;
     };
     /**
      * Keep the service off every interface of the host: its port is not published at
@@ -135,11 +143,13 @@ export interface AppDeployPlan {
     readonly edge?: AppEdgeConfig;
     /** Further ports to publish beside the main one. A Java Minecraft server that
      *  Bedrock clients can also join answers on a second, UDP port - one service,
-     *  two doors, so it cannot be modelled as the single exposed port. */
+     *  two doors, so it cannot be modeled as the single exposed port. */
     readonly extraPorts?: readonly {
         readonly host: number;
         readonly container: number;
         readonly protocol?: "tcp" | "udp";
+        /** The one host address to publish on; absent means every interface. */
+        readonly hostIp?: string;
     }[];
     /** True when `expose.container` is a fallback guess (the user did not pin a
      *  port), so the runtime may refine it from the image's own exposed port. */
@@ -171,15 +181,29 @@ export interface AppDeployPlan {
     /** The most CPU (cores) and memory (MB) the container may use. Absent is no
      *  limit. */
     readonly limits?: ResourceLimits;
+    /** What happens when the container exits. Absent restarts it unless it was
+     *  stopped on purpose. */
+    readonly restart?: RestartPolicy;
     /** Arguments that replace the image's own command, handed over as they are
      *  rather than through a shell. Absent runs what the image says. */
     readonly command?: readonly string[];
+}
+
+/** Railway's restart policy: never start an exited container again, start it
+ *  again only after it fails - at most `maxRetries` times - or always. */
+export interface RestartPolicy {
+    readonly policy: "never" | "on-failure" | "always";
+    readonly maxRetries: number;
 }
 
 /** Resource ceilings for one container. */
 export interface ResourceLimits {
     readonly cpus?: number;
     readonly memoryMb?: number;
+    /** NVIDIA cards handed to the container: every one, or a count. Not a
+     *  ceiling like the two above, but carried with them because it is the
+     *  same part of the container's definition. */
+    readonly gpus?: "all" | number;
 }
 
 export interface HealthcheckSpec {
@@ -216,6 +240,16 @@ export interface DbDeployPlan {
     /** The most CPU (cores) and memory (MB) the container may use. Absent is no
      *  limit. */
     readonly limits?: ResourceLimits;
+    /** The port a published `exposePort` maps to, for an engine whose image the
+     *  port cannot be told from (see `defaultDbPort`). */
+    readonly containerPort?: number;
+    /** A healthcheck for the single container, for the engines that ship one. */
+    readonly healthcheck?: {
+        readonly test: readonly string[];
+        readonly intervalSeconds: number;
+        readonly retries: number;
+        readonly startPeriodSeconds: number;
+    };
     /**
      * A Redis Cluster: one container per node in place of the single one, each
      * with its own command and data volume, on the same networks, and none
@@ -274,7 +308,7 @@ export interface DeployResult {
     /**
      * The container port read from the image, when it differed from the one the plan
      * guessed. Handed back so the caller can store it: a service kept off the host's
-     * interfaces is dialled by the edge on exactly this port, and a guess left in the
+     * interfaces is dialed by the edge on exactly this port, and a guess left in the
      * route is a 502 with a healthy container behind it.
      */
     readonly detectedPort?: { readonly from: number; readonly to: number };

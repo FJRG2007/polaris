@@ -100,7 +100,7 @@ export function connectionSignInPlugin(): BetterAuthPlugin {
                     // password sign-in: the cookie exists, and the two-factor hook
                     // takes it back again when a challenge is due.
                     await setSessionCookie(ctx, { session, user });
-                    return ctx.json({ signedIn: true });
+                    return ctx.json({ signedIn: true, sessionId: session.id });
                 }
             )
         }
@@ -115,7 +115,7 @@ interface ConnectionSignInApi {
         body: { userId: string; provider: string; challenge: boolean };
         headers: Headers;
         returnHeaders: true;
-    }): Promise<{ headers: Headers }>;
+    }): Promise<{ headers: Headers; response?: { sessionId?: string } | null }>;
 }
 
 /** How a provider sign-in ended. `challenged` means no session was issued: the
@@ -124,6 +124,10 @@ interface ConnectionSignInApi {
 export interface ConnectionSignInResult {
     readonly cookies: readonly IssuedCookie[];
     readonly challenged: boolean;
+    /** The session that was created, so a caller can say something about that one
+     *  session rather than about the account (`/api/instance/handoff/redeem`).
+     *  Null when better-auth did not hand it back. */
+    readonly sessionId: string | null;
 }
 
 /** better-auth's own name for the cookie that names a challenge in flight. */
@@ -143,7 +147,7 @@ export async function signInWithConnection(
     input: { userId: string; provider: string; challenge: boolean },
     headers: Headers
 ): Promise<ConnectionSignInResult> {
-    const { headers: issued } = await (auth.api as unknown as ConnectionSignInApi).polarisConnectionSignIn({
+    const { headers: issued, response } = await (auth.api as unknown as ConnectionSignInApi).polarisConnectionSignIn({
         body: { userId: input.userId, provider: input.provider, challenge: input.challenge },
         headers,
         returnHeaders: true
@@ -151,6 +155,7 @@ export async function signInWithConnection(
     const cookies = readIssuedCookies(issued);
     return {
         cookies,
-        challenged: cookies.some((cookie) => cookie.name.endsWith(TWO_FACTOR_COOKIE_SUFFIX) && cookie.value !== "")
+        challenged: cookies.some((cookie) => cookie.name.endsWith(TWO_FACTOR_COOKIE_SUFFIX) && cookie.value !== ""),
+        sessionId: typeof response?.sessionId === "string" ? response.sessionId : null
     };
 }

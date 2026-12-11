@@ -23,14 +23,24 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChat } from "../chat-context";
 import { Avatar } from "@/components/avatar";
-import { Button, ConfirmDeleteDialog, EmptyState, Select, Skeleton } from "@polaris/ui";
+import { Button, ConfirmDeleteDialog, EmptyState, Select, Skeleton, useToast } from "@polaris/ui";
 import { PersonName } from "@/components/person-name";
-import { starAction, starredAction, unstarAllAction } from "../actions";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useDisplayFormat } from "@/components/display-format";
+import type { ChatReminderView } from "@/lib/chat/reminders";
+import {
+    cancelReminderAction,
+    remindersAction,
+    starAction,
+    starredAction,
+    unstarAllAction
+} from "../actions";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageTime } from "@/components/message-time";
 import type { ChatMessageView } from "@/lib/chat/messages";
 import { RichText } from "@/components/rich-text/rich-text";
-import { ArrowLeft, Hash, Star, Users } from "lucide-react";
+import { AlarmClock, ArrowLeft, Hash, Star, Users, X } from "lucide-react";
+import { useChatStream } from "../use-chat-stream";
+import { unlockProofFor } from "../lock-session";
 
 /** The filter's value for "every conversation". Radix refuses an empty item. */
 const EVERYWHERE = "all";
@@ -45,13 +55,75 @@ export function SavedView() {
     const [clearing, setClearing] = useState(false);
     const [busy, setBusy] = useState(false);
     const onlyChannel = only ? channels.find((entry) => entry.id === only) : undefined;
+    const format = useDisplayFormat();
+    /** What this reader asked to be reminded of, soonest first. Shown above the
+     *  saved messages because both are "come back to this". */
+    const [reminders, setReminders] = useState<readonly ChatReminderView[]>([]);
+    const toast = useToast();
+    const toastRef = useRef(toast);
+    toastRef.current = toast;
+    useEffect(() => {
+        let live = true;
+        void remindersAction()
+            .catch(() => ({ reminders: undefined, error: undefined }))
+            .then((result) => {
+                if (!live) return;
+                if (result.reminders) setReminders(result.reminders);
+                else toast.show({ title: t("reminders.couldNotLoad"), body: result.error });
+            });
+        return () => {
+            live = false;
+        };
+    }, []);
+    const shownReminders = only ? reminders.filter((entry) => entry.channelId === only) : reminders;
+
+    /** Optimistic, and put back if the server refuses. */
+    const cancelReminder = async (reminder: ChatReminderView) => {
+        setReminders((current) => current.filter((entry) => entry.id !== reminder.id));
+        const result = await cancelReminderAction(reminder.id).catch(() => ({ error: "" }));
+        if (result.error !== undefined) {
+            setReminders((current) =>
+                [...current, reminder].sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+            );
+            toast.show({ title: t("reminders.cancelFailed"), body: result.error || undefined });
+        }
+    };
+
+    const readStarred = useCallback(
+        () =>
+            starredAction(only ?? undefined, only ? unlockProofFor(only) : null).then((result) => {
+                if (result.error) toastRef.current.show({ title: result.error });
+                setMessages(result.messages ?? []);
+            }),
+        [only]
+    );
 
     const load = useCallback(() => {
         setMessages(null);
-        void starredAction(only ?? undefined).then((result) => setMessages(result.messages));
-    }, [only]);
+        void readStarred();
+    }, [readStarred]);
 
     useEffect(load, [load]);
+
+    // A saved message its author edited or deleted since the list was read.
+    // Read again in the background, without the skeleton: the list is already
+    // on screen and only one line of it moved.
+    useChatStream(
+        useCallback(
+            (frame) => {
+                if (frame.kind !== "posted" || !frame.changed || !messages?.length) return;
+                const stale = messages.some((message) => {
+                    const named = frame.changed?.[message.channelId];
+                    return (
+                        named !== undefined && (named.length === 0 || named.includes(message.id))
+                    );
+                });
+                if (!stale) return;
+                void readStarred();
+            },
+            [messages, readStarred]
+        )
+    );
 
     /** The conversations the list can be narrowed to: every one this reader
      *  has, by name. The one in the address is kept even before the rail has
@@ -84,7 +156,7 @@ export function SavedView() {
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-3">
-                <Link
+                <Link data-swipe-back
                     href="/chat"
                     aria-label={t("saved.backToConversations")}
                     className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
@@ -93,7 +165,7 @@ export function SavedView() {
                 </Link>
                 <Star className="size-4 shrink-0 text-primary" />
                 <span className="min-w-0 truncate text-sm font-semibold">{t("saved.saved")}</span>
-                <span className="ml-auto flex min-w-0 items-center gap-2">
+                <span className="ms-auto flex min-w-0 items-center gap-2">
                     <Select
                         value={only ?? EVERYWHERE}
                         onValueChange={(value) =>
@@ -117,6 +189,68 @@ export function SavedView() {
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
+                {shownReminders.length > 0 && (
+                    <section className="mb-4">
+                        <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                            <AlarmClock className="size-3.5" />
+                            {t("reminders.yourReminders")}
+                        </h2>
+                        <ul className="flex flex-col gap-1">
+                            {shownReminders.map((reminder) => {
+                                const due = new Date(reminder.dueAt);
+                                const channel = channels.find(
+                                    (entry) => entry.id === reminder.channelId
+                                );
+                                return (
+                                    <li
+                                        key={reminder.id}
+                                        className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm"
+                                    >
+                                        <span className="min-w-0 max-w-full shrink-0 truncate whitespace-nowrap text-xs text-muted-foreground" title={t("reminders.due", {
+                                                date: format.date(due),
+                                                time: format.time(due)
+                                            })}>
+                                            {t("reminders.due", {
+                                                date: format.date(due),
+                                                time: format.time(due)
+                                            })}
+                                        </span>
+                                        {reminder.deleted ? (
+                                            <span className="min-w-0 flex-1 truncate italic text-muted-foreground">
+                                                {t("reminders.deleted")}
+                                            </span>
+                                        ) : (
+                                            <Link
+                                                href={`/chat/c/${reminder.channelId}/${reminder.messageId}`}
+                                                title={reminder.excerpt}
+                                                className="min-w-0 flex-1 truncate rounded hover:underline"
+                                            >
+                                                {reminder.excerpt || t("saved.openInConversation")}
+                                            </Link>
+                                        )}
+                                        {channel && (
+                                            <span
+                                                title={channel.name}
+                                                className="hidden max-w-[10rem] shrink-0 truncate text-xs text-muted-foreground sm:inline"
+                                            >
+                                                {channel.name}
+                                            </span>
+                                        )}
+                                        <button
+                                            type="button"
+                                            aria-label={t("reminders.cancelReminder")}
+                                            title={t("reminders.cancelReminder")}
+                                            onClick={() => void cancelReminder(reminder)}
+                                            className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            <X className="size-3.5" />
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </section>
+                )}
                 {messages === null ? (
                     <div className="flex flex-col gap-2" aria-hidden="true">
                         {[0, 1, 2].map((row) => (
@@ -160,7 +294,7 @@ export function SavedView() {
                                             iso={message.createdAt}
                                             className="shrink-0 whitespace-nowrap"
                                         />
-                                        <span className="ml-auto flex items-center gap-1">
+                                        <span className="ms-auto flex items-center gap-1">
                                             {channel && (
                                                 <Link
                                                     href={`/chat/c/${message.channelId}`}
@@ -211,7 +345,10 @@ export function SavedView() {
                                         title={t("saved.openInConversation")}
                                         className="mt-1 block rounded text-sm transition-colors hover:bg-card-hover"
                                     >
-                                        <RichText value={message.body} />
+                                        <RichText
+                                            value={message.body}
+                                            flaggedLinks={message.flaggedLinks}
+                                        />
                                     </Link>
                                 </li>
                             );

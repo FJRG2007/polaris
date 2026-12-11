@@ -8,7 +8,7 @@
  * disagrees with it, and read `0830` as August 2030 because that is how it is
  * printed on the card.
  *
- * Pure and offline. No number is sent anywhere to be recognised - the ranges
+ * Pure and offline. No number is sent anywhere to be recognized - the ranges
  * below are published by the networks themselves and the check digit is
  * arithmetic - which matters rather more here than elsewhere, since this is a
  * vault whose server is not supposed to learn anything.

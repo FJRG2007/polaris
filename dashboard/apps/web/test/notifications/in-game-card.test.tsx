@@ -12,9 +12,11 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("next/navigation", () => ({
-    useRouter: () => ({ refresh: vi.fn(), push: vi.fn() })
+    useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+    usePathname: () => "/account/notifications"
 }));
 
+vi.mock("@/app/(app)/app-launcher-actions", () => ({ setAppMuteMentionsAction: vi.fn(async () => ({})) }));
 vi.mock("@/app/(app)/account/notifications/actions", () => ({
     saveNotificationRuleAction: vi.fn(),
     saveSoundVolumeAction: vi.fn(),
@@ -27,14 +29,16 @@ const { IN_GAME_NOT_READY } = await import("@/lib/chat/in-game-choice");
 
 function card(ready: boolean): string {
     const markup = renderToStaticMarkup(
-        withMessages(<NotificationSettingsView
-            rules={[]}
-            destinations={[]}
-            senders={[]}
-            deliveries={[]}
-            messagesInGame="auto"
-            inGameReady={ready}
-        />)
+        withMessages(
+            <NotificationSettingsView
+                rules={[]}
+                destinations={[]}
+                senders={[]}
+                deliveries={[]}
+                messagesInGame="auto"
+                inGameReady={ready}
+            />
+        )
     );
     const start = markup.indexOf("Messages in Minecraft");
     expect(start).toBeGreaterThan(-1);
@@ -47,13 +51,37 @@ describe("the Messages in Minecraft card", () => {
         const group = markup.slice(markup.indexOf("Which Chat messages to show in Minecraft"));
         expect(group.match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(3);
         expect(markup).toContain(IN_GAME_NOT_READY.slice(0, 40));
-        expect(markup).toContain('href="/account/connections"');
+        expect(markup).toContain('href="/account/connections?return=%2Faccount%2Fnotifications"');
+    });
+
+    it("sits under the apps' own heading, which is absent with nothing an app adds", () => {
+        expect(card(true)).toBeTruthy();
+        const markup = (messagesInGame: "all" | null) =>
+            renderToStaticMarkup(
+                withMessages(
+                    <NotificationSettingsView
+                        rules={[]}
+                        destinations={[]}
+                        senders={[]}
+                        deliveries={[]}
+                        messagesInGame={messagesInGame}
+                        inGameReady
+                    />
+                )
+            );
+        const shown = markup("all");
+        expect(shown.indexOf("From your apps")).toBeGreaterThan(-1);
+        expect(shown.indexOf("From your apps")).toBeLessThan(
+            shown.indexOf("Messages in Minecraft")
+        );
+        expect(markup(null)).not.toContain("From your apps");
+        expect(markup(null)).not.toContain("Messages in Minecraft");
     });
 
     it("offers the three choices once it does", () => {
         const markup = card(true);
         expect(markup).not.toContain(IN_GAME_NOT_READY.slice(0, 40));
-        expect(markup).not.toContain('href="/account/connections"');
+        expect(markup).not.toContain('href="/account/connections');
         expect(markup).toContain("Direct messages and groups of up to");
     });
 });

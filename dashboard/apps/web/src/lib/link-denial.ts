@@ -16,12 +16,14 @@ const DENIALS: Readonly<Record<string, NamespaceKey<"publicPages">>> = {
     expired: "denied.expired",
     exhausted: "denied.exhausted",
     scheduled: "denied.scheduled",
+    outside_hours: "denied.closed",
     ip_not_allowed: "denied.network",
     country_not_allowed: "denied.location",
     ip_flagged: "denied.network",
     sign_in_required: "denied.signIn",
     not_invited: "denied.notInvited",
-    password_required: "denied.protected"
+    password_required: "denied.protected",
+    rate_limited: "denied.rateLimited"
 };
 
 /** The message for a gate's refusal, falling back to the generic one rather

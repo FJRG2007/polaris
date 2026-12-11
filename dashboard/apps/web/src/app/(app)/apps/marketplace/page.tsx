@@ -1,27 +1,27 @@
 /**
- * The Apps marketplace. Browse the catalog of apps Polaris can install and run,
- * and see what is already installed. Browsing needs deploy.read; the install
- * wizard's actions are separately gated on deploy.manage.
+ * The Apps marketplace: other developers' software Polaris can deploy and run
+ * for you, and what of it is already installed. Polaris's own apps are switched
+ * on from Administration (/admin/apps), so they are not listed here. Browsing
+ * needs deploy.read; the install wizard's actions are separately gated on
+ * deploy.manage.
  *
  * What "installed" means here is one row per app somebody chose, not one per
  * thing Polaris happens to be running for them. A game server is created from
  * inside Game servers and is listed there, with its own address and console; a
  * marketplace that also listed every one of them turned into a second, worse copy
- * of that page - five rows called Minecraft, ARK and "tonto" under a heading that
- * is supposed to say what this Polaris has been given.
+ * of that page.
  *
- * An app that is on for the whole Polaris (`instanceWide`) is installed for every
- * reader, whoever installed it. `?app=<id>` opens the page on that app, which is
- * how an app's own screen sends somebody here to install it.
+ * `?app=<id>` opens the page on that app, which is how an app's own screen sends
+ * somebody here to install it; one naming a Polaris app lands on the admin screen.
  */
 
-import { findApp } from "@/lib/apps/catalog";
+import { redirect } from "next/navigation";
+import { openableBuiltIns, storeInstalls } from "./store-installs";
 import { requirePermission } from "@/lib/session";
 import { MarketplaceView } from "./marketplace-view";
-import { gameForCatalogId } from "@/lib/apps/games-catalog";
 import { adoptAppInstalls } from "@/lib/app-extensions/registry";
 import { adoptMailServerApp } from "@/lib/mail-server/app-install";
-import { instanceWideInstallIds, listInstalledApps } from "@/lib/apps/install-service";
+import { polarisAppsHref, storeScope, findStoreApp } from "@/lib/apps/marketplace-store";
 
 export const dynamic = "force-dynamic";
 
@@ -36,13 +36,20 @@ export default async function MarketplacePage({
     // screen where the old rows would still be visible. The same for a mail server
     // that was running before it was an app.
     await Promise.all([adoptAppInstalls(user.id), adoptMailServerApp()]);
-    const installed = await listInstalledApps(user.id, await instanceWideInstallIds());
     const { app } = await searchParams;
-    const focus = typeof app === "string" ? findApp(app) : undefined;
+    const focus = typeof app === "string" ? findStoreApp(app) : undefined;
+    if (focus && storeScope(focus) === "polaris") redirect(polarisAppsHref(focus.id));
+    const [{ installed, canInstall }, openable] = await Promise.all([
+        storeInstalls(user, "deployable"),
+        openableBuiltIns(user)
+    ]);
     return (
         <MarketplaceView
-            installed={installed.filter((item) => gameForCatalogId(item.catalogId) === undefined)}
+            installed={installed}
             initialQuery={focus?.name ?? ""}
+            canInstall={canInstall}
+            canBrowsePolaris={user.isAdmin}
+            openableBuiltIns={openable}
         />
     );
 }

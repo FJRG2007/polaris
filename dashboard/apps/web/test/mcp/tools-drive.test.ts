@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
-// The rest of the catalogue loads with these tools; its operations are not under test here.
+// The rest of the catalog loads with these tools; its operations are not under test here.
 vi.mock("@/lib/deploy/api/surface", () => ({}));
 vi.mock("@/lib/drive-authz", () => ({
     DriveAccessError: mocks.DriveAccessError,
@@ -88,7 +88,7 @@ beforeEach(() => {
 });
 
 describe("the drive tools", () => {
-    it("are all in the catalogue, reads before the link", () => {
+    it("are all in the catalog, reads before the link", () => {
         const names = MCP_TOOLS.map((tool) => tool.name);
         for (const tool of DRIVE_TOOLS) expect(names).toContain(tool.name);
         expect(DRIVE_TOOLS.map((tool) => tool.scope)).toEqual([

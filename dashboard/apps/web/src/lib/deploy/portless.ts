@@ -17,11 +17,11 @@
  * - a pinned host port is a service people reach by typing an address into a
  *   client (every game server is installed that way) - not HTTP;
  * - a main port published as UDP is not HTTP;
- * - a one-click app whose catalogue entry declares its port as TCP or UDP is not
+ * - a one-click app whose catalog entry declares its port as TCP or UDP is not
  *   HTTP.
  *
  * Everything else - a service built from a repository, an image somebody
- * deployed, a catalogue app declaring HTTP - is a web service, as it always was.
+ * deployed, a catalog app declaring HTTP - is a web service, as it always was.
  */
 
 /** The source settings that answer it. */
@@ -32,8 +32,8 @@ export interface PortlessSource {
 
 export function speaksHttp(
     source: PortlessSource,
-    /** The protocol the service's catalogue entry declares for its main port,
-     *  when it was installed from the catalogue. */
+    /** The protocol the service's catalog entry declares for its main port,
+     *  when it was installed from the catalog. */
     declared: "http" | "tcp" | "udp" | undefined
 ): boolean {
     if (typeof source.hostPort === "number") return false;

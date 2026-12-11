@@ -11,7 +11,7 @@
  *
  * The print dialog is asked for once the frames have had a moment to lay out: a
  * frame that has not reported its height yet prints as a short box with its
- * message cut off. The button stays for anybody who cancelled it and wants it
+ * message cut off. The button stays for anybody who canceled it and wants it
  * back.
  */
 

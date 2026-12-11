@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+        />
+        <title>Polaris</title>
+        <link rel="stylesheet" href="styles.css" />
+    </head>
+    <body class="settings-page">
+        <div id="panel" class="panel" data-loading>
+        <header class="topbar">
+            <div class="topbar-brand">
+                <img class="mark" src="mark.svg" alt="" />
+                <h1 id="title">Open your Polaris</h1>
+            </div>
+            <button id="close-sheet" class="icon sheet-close" type="button" aria-label="Close" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                </svg>
+            </button>
+        </header>
+        <main id="pages" class="pages">
+            <div id="reason" class="notice" role="status" hidden>
+                <p id="reason-text"></p>
+                <div id="reason-acts" class="acts"></div>
+            </div>
+            <p id="failure" class="banner bad" role="alert" hidden></p>
+            <section id="servers-page">
+                <div class="section-head">
+                    <p class="section-title">Your hosts</p>
+                </div>
+                <ul id="server-list" class="server-list" aria-label="Your hosts" hidden></ul>
+                <button id="show-add" class="ghost with-icon" type="button" hidden><span data-icon="plus"></span>Add a host</button>
+                <form id="form" novalidate>
+                    <label class="field-label">
+                        <span id="address-label">The address you open Polaris at *</span>
+                        <input
+                            id="address"
+                            name="address"
+                            type="url"
+                            inputmode="url"
+                            autocomplete="url"
+                            spellcheck="false"
+                            placeholder="https://polaris.example.com"
+                            aria-describedby="address-note"
+                            autofocus
+                        />
+                        <span id="address-note" class="hint" aria-live="polite">https://, or http:// for an address on your own network.</span>
+                    </label>
+                    <label class="field-label">
+                        <span>Name</span>
+                        <input id="name" name="name" type="text" spellcheck="false" placeholder="Home, Work..." aria-describedby="name-note" />
+                        <span id="name-note" class="hint">Optional. Shown in the list instead of the address.</span>
+                    </label>
+                    <div class="row end">
+                        <button id="hide-add" class="ghost" type="button" hidden>Cancel</button>
+                        <button id="submit" class="primary" type="submit" aria-disabled="true">Open</button>
+                    </div>
+                </form>
+            </section>
+        </main>
+        </div>
+        <script src="connect.js"></script>
+    </body>
+</html>

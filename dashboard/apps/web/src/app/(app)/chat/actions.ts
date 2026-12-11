@@ -21,25 +21,49 @@ import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import * as invites from "@/lib/chat/invites";
 import * as reports from "@/lib/chat/reports";
+import * as advancedPrivacy from "@/lib/chat/advanced-privacy";
+import * as joinRequests from "@/lib/chat/join-requests";
 import * as saved from "@/lib/chat/saved-media";
 import * as chat from "@/lib/chat/chat-service";
 import * as messages from "@/lib/chat/messages";
+import * as sealedMessages from "@/lib/chat/e2ee/sealed-messages";
 import * as polls from "@/lib/chat/polls";
+import * as pollBallots from "@/lib/chat/poll-ballots";
+import * as sealedReactions from "@/lib/chat/sealed-reactions";
+import * as locations from "@/lib/chat/locations";
 import * as pins from "@/lib/chat/pins";
+import * as reminders from "@/lib/chat/reminders";
 import * as webhooks from "@/lib/chat/webhooks";
+import * as follows from "@/lib/chat/follows";
+import * as polarMember from "@/lib/chat/polar-member";
+import { sealedChatServed } from "@/lib/chat/e2ee/flag";
+import { SEARCH_CANDIDATES } from "@/lib/chat/e2ee/sealed-search-index";
+import { DISCLOSURE_PATTERN } from "@/lib/chat/e2ee/sealed-report";
+import { REPORT_CONTEXT } from "@/lib/chat/report-context";
+import { channelGroupCandidates, grantChannelGroups } from "@/lib/chat/channel-groups";
 import { confirmAge } from "@/lib/chat/age-gate";
+import { rereadSchema } from "@/lib/chat/reread-limit";
 import { allChatRules } from "@/lib/chat/rules";
+import { directThreadsAllowed } from "@/lib/chat/dm-threads";
 import { requirePermission } from "@/lib/session";
-import { getTranslations } from "@/lib/i18n/request";
+import { pressComponent } from "@/lib/chat/component-actions";
+import { dismissEphemeral } from "@/lib/chat/ephemeral";
+import { publishChatChange } from "@/lib/chat/live";
+import { MOST_CHOICES, MOST_COMPONENTS } from "@/lib/chat/message-components";
+import { appCommandsFor, type AppCommandView } from "@/lib/chat/app-commands";
+import { getLocale, getTranslations } from "@/lib/i18n/request";
+import { rateLimit } from "@/lib/rate-limit-service";
 import { storeAttachment } from "@/lib/chat/attachments";
 import type { SavedMediaView } from "@/lib/chat/saved-media";
 import type { LinkPreviewView } from "@/lib/chat/link-preview";
-import { listBlocked } from "@/lib/blocks";
 import { listChannelRoster } from "@/lib/chat/roster";
 import type { ChatRosterMember } from "@/lib/chat/roster-groups";
 import { allowedBy } from "@/lib/privacy-service";
-import { FriendError, friendIds, requestFriend } from "@/lib/friends-service";
-import { groupStandings, mayJoinGroup } from "@/lib/chat/group-reach";
+import { FriendError, requestFriend } from "@/lib/friends-service";
+import { groupAddable, groupStandings, mayJoinGroup } from "@/lib/chat/group-reach";
+import * as groupInvites from "@/lib/chat/group-invites";
+import * as messageRequests from "@/lib/chat/message-requests";
+import type { GroupInviteView } from "@/lib/chat/group-invites";
 import { MAX_NICKNAME, setNickname } from "@/lib/contact-names";
 import { messageToasts, type MessageToast } from "@/lib/chat/toasts";
 import { chatProfile, type ChatProfile } from "@/lib/chat/profiles";
@@ -50,29 +74,23 @@ import {
     sendScheduledNow,
     type ScheduledMessageView
 } from "@/lib/chat/scheduled";
-import { searchMessages, type ChatSearchHit } from "@/lib/chat/search";
-import { callConversationMembers, voicePresence, type VoicePresence } from "@/lib/chat/meetings";
+import { decodeSharedCursor, encodeSharedCursor, searchMessages, searchSealedHits, type ChatSearchHit, type SealedSearchAnswer } from "@/lib/chat/search";
+import { callConversationMembers } from "@/lib/chat/meetings";
 import type { ChatInviteOffer, ChatInviteView } from "@/lib/chat/invites";
 import { fetchRemoteMedia, searchTenor, tenorConfigured, type TenorResult } from "@/lib/chat/tenor";
 import type {
+    ChatAroundPage,
     ChatMessageView,
     ChatNewerPage,
     ChatPage,
     MessageDelivery
 } from "@/lib/chat/messages";
-import type {
-    ChatCategoryView,
-    ChatChannelView,
-    ChatElsewhere,
-    ChatMemberView,
-    ChatSpaceView
-} from "@/lib/chat/chat-service";
-import {
-    ChatAccessError,
-    reachableChannelIds,
-    requirePostable,
-    searchForConversation
-} from "@/lib/chat/access";
+import type { ChatChannelView, ChatElsewhere, ChatMemberView } from "@/lib/chat/chat-service";
+import { ChatRuleError, reachableChannelIds, requirePostable, searchForConversation, selfMatching } from "@/lib/chat/access";
+import { sealedConversations } from "@/lib/chat/e2ee/sealed-conversation";
+import { mayChangeChatPicture } from "@/lib/chat/picture-access";
+import { MAX_AVATAR_BYTES, sniffImageMime, storeAvatar } from "@/lib/avatar-service";
+import { chimingKind, type LiveClientKind } from "@/lib/notifications/live-clients";
 
 const CHAT_PATH = "/chat";
 
@@ -84,6 +102,9 @@ async function actor(): Promise<{ id: string; name: string }> {
 
 /** Run one write and turn a refusal into a sentence - see `guardChat`. */
 const guard = guardChat;
+
+/** An unlock proof as a tab hands it back: anything else reads as none. */
+const proofSchema = z.string().max(200).nullish();
 
 // ---------------------------------------------------------------------------
 // Reading
@@ -102,62 +123,6 @@ export async function conversationsElsewhereAction(): Promise<{ chats: ChatElsew
 }
 
 /**
- * Everything the chat context holds, in one request.
- *
- * Four answers the rail used to ask for as four actions - the conversations,
- * the spaces, their headings and who this reader has blocked. A browser runs
- * server actions one at a time, so four of them on every refresh were four
- * places in the queue a message being sent had to wait behind, each checking
- * the same permission again. One action checks it once and reads the four
- * together.
- *
- * Each part fails on its own, as the four did: one that could not be read comes
- * back null and the screen keeps what it had, rather than losing the other
- * three over it.
- */
-export async function chatListsAction(): Promise<{
-    channels: ChatChannelView[] | null;
-    spaces: ChatSpaceView[] | null;
-    categories: ChatCategoryView[] | null;
-    blocked: string[] | null;
-    friends: string[] | null;
-}> {
-    const me = await actor();
-    const part = <T>(read: Promise<T>): Promise<T | null> =>
-        read.catch((caught: unknown) => {
-            console.error("[chat] a part of the conversation list could not be read", caught);
-            return null;
-        });
-    const [channels, spaces, categories, blocked, friends] = await Promise.all([
-        part(chat.listChannels(me)),
-        part(chat.listSpaces(me)),
-        part(chat.listCategories(me)),
-        part(listBlocked(me.id).then((people) => people.map((person) => person.id))),
-        // Ids only, from one indexed read: what decides whether a person's menu
-        // offers "Remove friend".
-        part(friendIds(me.id).then((ids) => [...ids]))
-    ]);
-    return { channels, spaces, categories, blocked, friends };
-}
-
-/**
- * Who is in each voice room, for the rail.
- *
- * Asked for the channels the rail is already showing, and answered only for the
- * ones this reader can reach - the ids arrive from a browser, so they are
- * intersected with what the reader can see rather than trusted.
- */
-export async function voicePresenceAction(
-    channelIds: string[]
-): Promise<{ inRoom: Record<string, VoicePresence[]> }> {
-    const me = await actor();
-    const reachable = await reachableChannelIds(me);
-    const asked = (Array.isArray(channelIds) ? channelIds : []).filter((id) => reachable.has(id));
-    const found = await voicePresence(asked);
-    return { inRoom: Object.fromEntries(found) };
-}
-
-/**
  * A page of one conversation - and, with the newest page, the conversation
  * itself as the rail describes it.
  *
@@ -169,11 +134,16 @@ export async function voicePresenceAction(
  */
 export async function readChannelAction(
     channelId: string,
-    before?: string
+    before?: string,
+    /** The unlock proof for a conversation behind the reader's chat lock. */
+    proof?: string | null
 ): Promise<{ page?: ChatPage; channel?: ChatChannelView | null; error?: string }> {
     const me = await actor();
+    const unlock = proofSchema.safeParse(proof);
     const [result, described] = await Promise.all([
-        guard(() => messages.readChannel(me, channelId, before)),
+        guard(() =>
+            messages.readChannel(me, channelId, before, unlock.success ? unlock.data : null)
+        ),
         // Only for the newest page: an older one is somebody scrolling a
         // conversation whose header is already drawn.
         before === undefined
@@ -197,18 +167,83 @@ export async function readChannelAction(
 
 export async function readSinceAction(
     channelId: string,
-    afterId: string | null
-): Promise<{ page?: ChatNewerPage; error?: string }> {
+    afterId: string | null,
+    proof?: string | null
+): Promise<{ page?: ChatNewerPage; sealed?: readonly sealedMessages.SealedWireJson[]; error?: string }> {
     const me = await actor();
-    const result = await guard(() => messages.readSince(me, channelId, afterId));
+    const unlock = proofSchema.safeParse(proof);
+    const result = await guard(() =>
+        messages.readSince(me, channelId, afterId, unlock.success ? unlock.data : null)
+    );
+    const page = result.value;
+    if (result.error || !page) return result.error ? { error: result.error } : {};
+    // The sealed content rides with the page: the device opens a new message
+    // without asking for it again (`read-sealed`), which was a second round
+    // trip on every sealed message that arrived. A failure leaves it to ask.
+    const ids = page.messages.filter((message) => message.sealed).map((message) => message.id);
+    const sealed = ids.length
+        ? await sealedMessages
+              .readSealed(me.id, channelId, ids)
+              .then((rows) => rows.map(sealedMessages.sealedWire))
+              .catch(() => [])
+        : [];
+    return sealed.length ? { page, sealed } : { page };
+}
+
+const aroundSchema = z.object({
+    channelId: z.string().trim().min(1).max(64),
+    messageId: z.string().trim().min(1).max(64),
+    proof: proofSchema
+});
+
+/** The window centered on one message, for a link to it - or why there is none. */
+export async function readAroundAction(
+    input: unknown
+): Promise<{ page?: ChatAroundPage; error?: string }> {
+    const me = await actor();
+    const parsed = aroundSchema.safeParse(input);
+    if (!parsed.success) return { page: { found: false, reason: "missing" } };
+    const result = await guard(() =>
+        messages.readAround(
+            me,
+            parsed.data.channelId,
+            parsed.data.messageId,
+            parsed.data.proof ?? null
+        )
+    );
     return result.error ? { error: result.error } : { page: result.value };
 }
 
-export async function readThreadAction(
-    messageId: string
+
+/** Messages already on screen, read again because the live channel said they
+ *  changed in place. An id missing from the answer is a message that is gone. */
+export async function rereadAction(
+    input: unknown
 ): Promise<{ messages?: readonly ChatMessageView[]; error?: string }> {
     const me = await actor();
-    const result = await guard(() => messages.readThread(me, messageId));
+    const parsed = rereadSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notSaved") };
+    const result = await guard(() =>
+        messages.readChanged(
+            me,
+            parsed.data.channelId,
+            parsed.data.messageIds,
+            parsed.data.proof ?? null
+        )
+    );
+    return result.error ? { error: result.error } : { messages: result.value };
+}
+
+export async function readThreadAction(
+    messageId: string,
+    /** The unlock proof for a conversation behind the reader's chat lock. */
+    proof?: string | null
+): Promise<{ messages?: readonly ChatMessageView[]; error?: string }> {
+    const me = await actor();
+    const unlock = proofSchema.safeParse(proof);
+    const result = await guard(() =>
+        messages.readThread(me, messageId, unlock.success ? unlock.data : null)
+    );
     return result.error ? { error: result.error } : { messages: result.value };
 }
 
@@ -234,6 +269,25 @@ export async function searchPeopleAction(
     return { results: found.people, withheld: found.withheld };
 }
 
+/**
+ * The new-conversation picker's search: the same people, and the searcher
+ * themself first when what they typed names them - picking yourself opens the
+ * conversation with yourself, which has no fixed place on the rail.
+ */
+export async function searchDirectPeopleAction(
+    query: string
+): Promise<{ results?: { id: string; name: string }[]; withheld?: number; error?: string }> {
+    const me = await actor();
+    const term = String(query ?? "");
+    const [found, self] = await Promise.all([
+        searchForConversation(me, term),
+        selfMatching(me, term)
+    ]);
+    if (!self) return { results: found.people, withheld: found.withheld };
+    const name = (await getTranslations("chat"))("sidebar.selfName", { name: self.name });
+    return { results: [{ id: self.id, name }, ...found.people], withheld: found.withheld };
+}
+
 /** Somebody the group picker found, and why they cannot be added when they
  *  cannot. `requestable` is whether a friend request to them would be taken -
  *  asked of their own setting, so the button is never offered and then refused. */
@@ -247,7 +301,7 @@ export interface GroupCandidate {
 /**
  * The people a group picker may offer - the same search, with the group rule
  * applied to every result (`group-reach.ts`): friends and colleagues can be
- * picked, anybody else is shown greyed out with the reason, and the server
+ * picked, anybody else is shown grayed out with the reason, and the server
  * refuses them again however the request arrives.
  *
  * Who may be picked first, so the names that can be used are not pushed below
@@ -255,7 +309,10 @@ export interface GroupCandidate {
  */
 export async function searchGroupPeopleAction(
     query: string,
-    meetingId?: string
+    meetingId?: string,
+    // Adding to a group that already exists: anybody whose own setting refuses
+    // the add is asked instead (ledger row 16), so they can be picked.
+    invitesInstead?: boolean
 ): Promise<{ results?: GroupCandidate[]; withheld?: number; error?: string }> {
     const me = await actor();
     const call = z.string().uuid().optional().safeParse(meetingId);
@@ -271,10 +328,14 @@ export async function searchGroupPeopleAction(
         ids.filter((id) => !inside.has(id))
     );
     const strangers = ids.filter((id) => standings.get(id) === "stranger");
-    const askable =
+    // Each person's own "who can add me to groups" decides, the same check the
+    // add itself runs - so the picker never offers somebody the server refuses.
+    const [askable, addable] = await Promise.all([
         strangers.length > 0
-            ? await allowedBy({ id: me.id, isAdmin: false }, "friendRequests", strangers)
-            : new Set<string>();
+            ? allowedBy({ id: me.id, isAdmin: false }, "friendRequests", strangers)
+            : new Set<string>(),
+        groupAddable(me.id, standings)
+    ]);
     const t = await getTranslations("chat");
     const reason = {
         pending: t("groupPicker.pending"),
@@ -284,10 +345,15 @@ export async function searchGroupPeopleAction(
 
     const results: GroupCandidate[] = found.people.map((person) => {
         const standing = standings.get(person.id) ?? "stranger";
-        if (inside.has(person.id) || mayJoinGroup(standing)) return person;
+        if (inside.has(person.id) || addable.has(person.id)) return person;
+        if (invitesInstead === true && standing !== "blocked") return person;
         return {
             ...person,
-            unavailable: reason[standing as keyof typeof reason],
+            // A friend or colleague who shut their group adds reads as
+            // somebody who cannot be added, never as which setting it was.
+            unavailable: mayJoinGroup(standing)
+                ? t("groupPicker.closed")
+                : reason[standing as keyof typeof reason],
             requestable: standing === "stranger" && askable.has(person.id)
         };
     });
@@ -296,7 +362,7 @@ export async function searchGroupPeopleAction(
 }
 
 /**
- * Ask somebody the group picker greyed out to be friends.
+ * Ask somebody the group picker grayed out to be friends.
  *
  * A way in, not a second implementation: every refusal - a block, their own
  * setting - belongs to the friends service and is said by it. Anything else is
@@ -329,12 +395,107 @@ export async function askFriendAction(personId: string): Promise<{ error?: strin
  * is worse than one that finds nothing.
  */
 export async function searchMessagesAction(
-    input: unknown
+    input: unknown,
+    /** The unlock proof for the conversation the search is narrowed to. */
+    proof?: string | null
 ): Promise<{ hits: readonly ChatSearchHit[] }> {
     const me = await actor();
     const parsed = core.chatSearchSchema.safeParse(input);
     if (!parsed.success) return { hits: [] };
-    return { hits: await searchMessages(me, parsed.data) };
+    const unlock = proofSchema.safeParse(proof);
+    return { hits: await searchMessages(me, parsed.data, unlock.success ? unlock.data : null) };
+}
+
+/** As many sealed messages as one search names: what a device's index found, past the filters the server still applies. */
+const sealedSearchIds = z.array(z.string().uuid()).max(SEARCH_CANDIDATES);
+
+/**
+ * The sealed messages this device's own index found for a search's words,
+ * through every rule a search answers to (docs/chat-e2ee-mls.md, Search).
+ * Nothing while sealed chat is off.
+ */
+export async function searchSealedAction(input: unknown, ids: unknown, proof?: string | null): Promise<SealedSearchAnswer> {
+    const me = await actor();
+    if (!(await sealedChatServed())) return { hits: [], gone: [] };
+    const parsed = core.chatSearchSchema.safeParse(input);
+    const named = sealedSearchIds.safeParse(ids);
+    if (!parsed.success || !named.success || !parsed.data.term) return { hits: [], gone: [] };
+    const unlock = proofSchema.safeParse(proof);
+    return searchSealedHits(me, parsed.data, [...new Set(named.data)], unlock.success ? unlock.data : null);
+}
+
+/** One tile of the info page's gallery: a picture or a video someone sent here. */
+export interface SharedMediaItem {
+    readonly id: string;
+    readonly messageId: string;
+    readonly forwardable: boolean;
+    readonly name: string;
+    readonly video: boolean;
+    readonly durationMs: number | null;
+    readonly hasPoster: boolean;
+    readonly thumbhash: string | null;
+    readonly sentAt: string;
+    /** A sealed file: what it is, and the bytes, come from its message in `sealed` once the page opens it. */
+    readonly sealed?: true;
+}
+
+/** Messages per page of the gallery: a few screens of tiles three abreast. */
+const SHARED_MEDIA_PAGE = 60;
+
+const sharedMediaSchema = z.object({
+    channelId: z.string().uuid(),
+    before: z.string().max(80).nullable().default(null)
+});
+
+/**
+ * The pictures and videos sent in one conversation, newest first, a page at a
+ * time. A covered one is left out: a tile would uncover it without anybody
+ * choosing to. `next` is where the following page starts, null at the end.
+ */
+export async function listSharedMediaAction(
+    input: unknown,
+    proof?: string | null
+): Promise<{ items: readonly SharedMediaItem[]; sealed?: readonly ChatMessageView[]; next: string | null }> {
+    const me = await actor();
+    const parsed = sharedMediaSchema.safeParse(input);
+    if (!parsed.success) return { items: [], next: null };
+    const before = decodeSharedCursor(parsed.data.before);
+    // A cursor that is not one would start again from the newest page.
+    if (parsed.data.before && !before) return { items: [], next: null };
+    const unlock = proofSchema.safeParse(proof);
+    const query = core.chatSearchSchema.parse({ channelId: parsed.data.channelId });
+    const hits = await searchMessages(me, query, unlock.success ? unlock.data : null, {
+        media: true,
+        before,
+        take: SHARED_MEDIA_PAGE
+    });
+    const items = hits.flatMap(({ message }) =>
+        message.attachments
+            .filter((file) => file.sealed || (file.inline && !file.spoiler))
+            .filter((file) => file.sealed || /^(image|video)\//.test(file.contentType))
+            .map((file) => ({
+                id: file.id,
+                messageId: message.id,
+                forwardable: message.forwardable,
+                name: file.name,
+                video: file.contentType.startsWith("video/"),
+                durationMs: file.durationMs,
+                hasPoster: file.hasPoster,
+                thumbhash: file.thumbhash,
+                sentAt: message.createdAt,
+                ...(file.sealed ? { sealed: true as const } : {})
+            }))
+    );
+    const sealed = hits.flatMap(({ message }) => (message.attachments.some((file) => file.sealed) ? [message] : []));
+    const last = hits.at(-1);
+    return {
+        items,
+        ...(sealed.length ? { sealed } : {}),
+        next:
+            hits.length === SHARED_MEDIA_PAGE && last
+                ? encodeSharedCursor({ createdAt: last.message.createdAt, id: last.message.id })
+                : null
+    };
 }
 
 export async function listMembersAction(
@@ -347,23 +508,35 @@ export async function listMembersAction(
 
 /** The members list beside a conversation, with who is around - see `roster`. */
 export async function listRosterAction(
-    channelId: unknown
-): Promise<{ members?: ChatRosterMember[]; error?: string }> {
+    channelId: unknown,
+    after?: unknown
+): Promise<{
+    members?: ChatRosterMember[];
+    next?: string | null;
+    total?: number;
+    totalCapped?: boolean;
+    error?: string;
+}> {
     const user = await requirePermission("chat.use");
     const parsed = z.string().uuid().safeParse(channelId);
-    if (!parsed.success)
+    const cursor = z.string().uuid().nullish().safeParse(after);
+    if (!parsed.success || !cursor.success)
         return { error: (await getTranslations("chat"))("errors.notInConversation") };
     const result = await guard(() =>
-        listChannelRoster({ id: user.id, isAdmin: Boolean(user.isAdmin) }, parsed.data)
+        listChannelRoster(
+            { id: user.id, isAdmin: Boolean(user.isAdmin) },
+            parsed.data,
+            cursor.data ?? null
+        )
     );
-    return result.error ? { error: result.error } : { members: result.value };
+    return result.error ? { error: result.error } : { ...result.value };
 }
 
 // ---------------------------------------------------------------------------
 // Talking
 // ---------------------------------------------------------------------------
 
-export async function sendAction(input: unknown): Promise<{ id?: string; error?: string }> {
+export async function sendAction(input: unknown): Promise<{ id?: string; error?: string; sealedOnly?: true }> {
     const me = await actor();
     const parsed = core.chatSendSchema.safeParse(input);
     if (!parsed.success)
@@ -372,15 +545,27 @@ export async function sendAction(input: unknown): Promise<{ id?: string; error?:
                 parsed.error.issues[0]?.message ?? (await getTranslations("chat"))("errors.notSent")
         };
 
+    // A page that seals never sends text through here: it is one that does not.
+    // Said apart (`sealedOnly`) when the conversation was sealed after the page asked:
+    // a page with sealed chat open seals the same message again instead of failing it.
+    let sealedOnly = false;
     const result = await guard(() =>
-        messages.send(
-            me,
-            parsed.data,
-            [],
-            parsed.data.replyToId ? { messageId: parsed.data.replyToId, forwarded: false } : null
-        )
+        messages
+            .refusalForPage(false, () =>
+                messages.send(
+                    me,
+                    parsed.data,
+                    [],
+                    parsed.data.replyToId ? { messageId: parsed.data.replyToId, forwarded: false } : null
+                )
+            )
+            .catch((caught: unknown) => {
+                sealedOnly = messages.isSealedOnlyRefusal(caught);
+                throw caught;
+            })
     );
-    return result.error ? { error: result.error } : { id: result.value };
+    if (result.error) return sealedOnly ? { error: result.error, sealedOnly: true } : { error: result.error };
+    return { id: result.value };
 }
 
 /**
@@ -421,15 +606,23 @@ export async function replyFromNoticeAction(
                 )
             );
     }
-    const sent = await guard(() => messages.send(me, { channelId, body }, [], null));
+    // A page that seals answers a notice sealed (`sendSealedMessage`), never here.
+    const sent = await guard(() =>
+        messages.refusalForPage(false, () => messages.send(me, { channelId, body }, [], null))
+    );
     if (sent.error || !sent.value)
         return { error: sent.error ?? (await getTranslations("chat"))("errors.notSent") };
     return { id: sent.value };
 }
 
 /** Send a message on to another conversation. */
-export async function forwardAction(input: unknown): Promise<{ id?: string; error?: string }> {
+export async function forwardAction(
+    input: unknown,
+    /** The unlock proof for the conversation the original is in. */
+    proof?: string | null
+): Promise<{ id?: string; error?: string }> {
     const me = await actor();
+    const unlock = proofSchema.safeParse(proof);
     const parsed = core.chatForwardSchema.safeParse(input);
     if (!parsed.success)
         return {
@@ -438,12 +631,52 @@ export async function forwardAction(input: unknown): Promise<{ id?: string; erro
                 (await getTranslations("chat"))("errors.notForwarded")
         };
 
-    const result = await guard(() => messages.forward(me, parsed.data));
+    const result = await guard(() =>
+        messages.forward(me, parsed.data, unlock.success ? unlock.data : null)
+    );
     if (!result.error) revalidatePath(CHAT_PATH);
     return result.error ? { error: result.error } : { id: result.value };
 }
 
-export async function editAction(input: unknown): Promise<{ error?: string }> {
+const sealedForwardSchema = z.object({ messageId: z.string().trim().min(1).max(64), channelId: z.string().trim().min(1).max(64) });
+
+/**
+ * Whether the page may seal this message's content into a new message in
+ * `channelId` (`messages.requireSealedForward`): asked right before a sealed
+ * forward, since the server never sees what that new message carries.
+ */
+export async function sealedForwardCheckAction(input: unknown, proof?: string | null): Promise<{ error?: string }> {
+    const me = await actor();
+    const unlock = proofSchema.safeParse(proof);
+    const parsed = sealedForwardSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notForwarded") };
+    return guard(() => messages.requireSealedForward(me, parsed.data, unlock.success ? unlock.data : null));
+}
+
+/** The most conversations one ask about sealing covers; the forward dialog asks for what it lists. */
+const MAX_SEALED_TARGETS = 500;
+const sealedTargetsSchema = z.array(z.string().trim().min(1).max(64)).max(MAX_SEALED_TARGETS);
+
+/**
+ * Which of these conversations take only sealed writes, among the ones this
+ * account reaches: the forward dialog's question, so a destination a page
+ * cannot seal into is shown disabled with its reason rather than offered and
+ * then refused. Two queries for the lot (`sealedConversations`).
+ */
+export async function sealedTargetsAction(channelIds: unknown): Promise<{ sealed?: string[]; error?: string }> {
+    const me = await actor();
+    const parsed = sealedTargetsSchema.safeParse(channelIds);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notForwarded") };
+    const reachable = await reachableChannelIds(me);
+    const asked = parsed.data.filter((id) => reachable.has(id));
+    return { sealed: [...(await sealedConversations(asked))] };
+}
+
+export async function editAction(
+    input: unknown,
+    /** Whether the page has sealed chat open; a build from before this sends nothing. */
+    pageSeals?: unknown
+): Promise<{ error?: string }> {
     const me = await actor();
     const parsed = core.chatEditSchema.safeParse(input);
     if (!parsed.success)
@@ -452,7 +685,7 @@ export async function editAction(input: unknown): Promise<{ error?: string }> {
                 parsed.error.issues[0]?.message ??
                 (await getTranslations("chat"))("errors.notSaved")
         };
-    return guard(() => messages.edit(me, parsed.data));
+    return guard(() => messages.refusalForPage(pageSeals === true, () => messages.edit(me, parsed.data)));
 }
 
 export async function deleteMessageAction(messageId: string): Promise<{ error?: string }> {
@@ -469,18 +702,35 @@ export async function deleteMessageAction(messageId: string): Promise<{ error?: 
  * one has never loaded.
  */
 export async function carriedMessageAction(
-    messageId: string
+    messageId: string,
+    /** The unlock proof for the conversation the message is in. */
+    proof?: string | null
 ): Promise<{ carried?: messages.CarriedMessage; error?: string }> {
     const me = await actor();
-    const result = await guard(() => messages.readMessage(me, messageId));
+    const unlock = proofSchema.safeParse(proof);
+    const result = await guard(() =>
+        messages.readMessage(me, messageId, unlock.success ? unlock.data : null)
+    );
     return result.error ? { error: result.error } : { carried: result.value };
 }
 
 export async function editHistoryAction(
-    messageId: string
+    messageId: string,
+    /** The unlock proof for the conversation the message is in. */
+    proof?: string | null,
+    /** Where the previous page ended (`nextCursor`); none for the newest page.
+     *  An older screen never sends one and gets that first page. */
+    cursor?: string | null
 ): Promise<{ history?: messages.ChatEditHistory; error?: string }> {
     const me = await actor();
-    const result = await guard(() => messages.editHistory(me, messageId));
+    const unlock = proofSchema.safeParse(proof);
+    const after = cursor ? messages.editHistoryCursorSchema.safeParse(cursor) : null;
+    const result = await guard(async () => {
+        // A cursor that is not one is refused rather than read as "from the
+        // top", which would hand a scrolling list the first page again.
+        if (after && !after.success) throw new ChatRuleError({ key: "errors.historyPageInvalid" });
+        return messages.editHistory(me, messageId, unlock.success ? unlock.data : null, after?.data ?? null);
+    });
     return result.error ? { error: result.error } : { history: result.value };
 }
 
@@ -494,9 +744,11 @@ export async function editHistoryAction(
  */
 export async function chatRulesAction(): Promise<{
     rules: Record<core.ChatRuleScope, core.ChatRules>;
+    directThreads: boolean;
 }> {
     await actor();
-    return { rules: await allChatRules() };
+    const [rules, directThreads] = await Promise.all([allChatRules(), directThreadsAllowed()]);
+    return { rules, directThreads };
 }
 
 export async function reactAction(input: unknown): Promise<{ on?: boolean; error?: string }> {
@@ -531,14 +783,14 @@ export async function createPollAction(input: unknown): Promise<{ id?: string; e
                 (await getTranslations("chat"))("errors.pollNotSent")
         };
 
-    const { channelId, question, options, multiple, hideResults, hours } = parsed.data;
+    const { channelId, question, options, multiple, hideResults, anonymous, hours } = parsed.data;
     const result = await guard(() =>
         messages.send(
             me,
             { channelId, body: question, parentId: parsed.data.parentId ?? null },
             [],
             parsed.data.replyToId ? { messageId: parsed.data.replyToId, forwarded: false } : null,
-            { options, multiple, hideResults, closesAt: core.pollClosesAt(hours) }
+            { options, multiple, hideResults, anonymous, closesAt: core.pollClosesAt(hours) }
         )
     );
     return result.error ? { error: result.error } : { id: result.value };
@@ -573,6 +825,61 @@ export async function pollAction(
     return result.error ? { error: result.error } : { poll: result.value ?? null };
 }
 
+/** Who picked each answer of a public poll. Refused for an anonymous one. */
+export async function pollVotersAction(
+    messageId: unknown
+): Promise<{ answers?: readonly polls.ChatPollVotersView[]; error?: string }> {
+    const me = await actor();
+    const parsed = z.string().uuid().safeParse(messageId);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.pollGone") };
+    const result = await guard(() => polls.readPollVoters(me, parsed.data));
+    return result.error ? { error: result.error } : { answers: result.value };
+}
+
+/**
+ * Cast, replace or take back a sealed ballot on a poll in a sealed
+ * conversation; the server stores it without being able to read it.
+ */
+export async function castBallotAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = pollBallots.castBallotSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.voteNotCounted") };
+    return guard(() => pollBallots.castBallot(me, parsed.data));
+}
+
+/** One page of a sealed poll's ballots, which this browser opens and counts. */
+export async function pollBallotsAction(
+    input: unknown
+): Promise<{ page?: pollBallots.BallotsPage; error?: string }> {
+    const me = await actor();
+    const parsed = pollBallots.readBallotsSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.pollGone") };
+    const result = await guard(() => pollBallots.readBallots(me, parsed.data));
+    return result.error ? { error: result.error } : { page: result.value };
+}
+
+/**
+ * Replace, or take back, this person's sealed set of reactions on a message
+ * of a sealed conversation; the server stores it without being able to read it.
+ */
+export async function putSealedReactionsAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = sealedReactions.putReactionsSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.sealedOnlyReload") };
+    return guard(() => sealedReactions.putReactions(me, parsed.data));
+}
+
+/** One page of the sealed reaction sets on a page of messages, which this browser opens and counts. */
+export async function sealedReactionsAction(
+    input: unknown
+): Promise<{ page?: sealedReactions.SealedReactionsPage; error?: string }> {
+    const me = await actor();
+    const parsed = sealedReactions.readReactionsSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.messageGone") };
+    const result = await guard(() => sealedReactions.readReactions(me, parsed.data));
+    return result.error ? { error: result.error } : { page: result.value };
+}
+
 /** Close a poll early. Whoever asked it, and whoever moderates the room. */
 export async function endPollAction(messageId: string): Promise<{ error?: string }> {
     const me = await actor();
@@ -588,10 +895,33 @@ export async function endPollAction(messageId: string): Promise<{ error?: string
  * described is worse than no card.
  */
 export async function linkPreviewAction(
-    messageId: string
+    messageId: string,
+    /** The unlock proof for the conversation the message is in. */
+    proof?: string | null
 ): Promise<{ preview: LinkPreviewView | null }> {
     const me = await actor();
-    const result = await guard(() => messages.linkPreviewFor(me, messageId));
+    const unlock = proofSchema.safeParse(proof);
+    const result = await guard(() =>
+        messages.linkPreviewFor(me, messageId, unlock.success ? unlock.data : null)
+    );
+    return { preview: result.value ?? null };
+}
+
+/**
+ * The card for a link about to be sent sealed into a conversation; the page
+ * seals it inside the message (`messages.sealedLinkCard`). Null when there is
+ * none or none may be made.
+ */
+const sealedCardInput = z.object({ channelId: z.string().uuid(), url: z.string().trim().min(1).max(2048) });
+
+export async function sealedLinkCardAction(
+    channelId: string,
+    url: string
+): Promise<{ preview: LinkPreviewView | null }> {
+    const me = await actor();
+    const input = sealedCardInput.safeParse({ channelId, url });
+    if (!input.success) return { preview: null };
+    const result = await guard(() => messages.sealedLinkCard(me, input.data.channelId, input.data.url));
     return { preview: result.value ?? null };
 }
 
@@ -604,11 +934,19 @@ export async function linkPreviewAction(
  * would bury the four things in it that mattered.
  */
 export async function messageToastsAction(
-    channelIds: string[]
-): Promise<{ toasts: MessageToast[] }> {
+    channelIds: string[],
+    lookup?: boolean
+): Promise<{ toasts: MessageToast[]; sounder: LiveClientKind | null }> {
     const me = await actor();
     const asked = Array.isArray(channelIds) ? channelIds.map(String) : [];
-    return { toasts: await messageToasts(me, asked) };
+    // A lookup is for a notice already drawn (answering it, marking it read),
+    // and finds its message even in a conversation open somewhere right now.
+    if (lookup === true)
+        return { toasts: await messageToasts(me, asked, { includeViewed: true }), sounder: null };
+    // Which kind of client makes the sound, as of now rather than as of the
+    // stream's last frame: the person may have switched windows in between, and
+    // the answer rides a request the client was making anyway.
+    return { toasts: await messageToasts(me, asked), sounder: chimingKind(me.id) };
 }
 
 /** Whether the GIF and sticker tabs have anything behind them. */
@@ -709,24 +1047,40 @@ export async function unpinAction(messageId: unknown): Promise<{ error?: string 
 
 /** Every pin in a conversation, newest first, for the bar and the list. */
 export async function pinsAction(
-    channelId: unknown
+    channelId: unknown,
+    /** The unlock proof for a conversation behind the reader's chat lock. */
+    proof?: string | null
 ): Promise<{ pins?: readonly pins.ChatPinView[]; error?: string }> {
     const me = await actor();
     const parsed = z.string().uuid().safeParse(channelId);
     if (!parsed.success)
         return { error: (await getTranslations("chat"))("errors.notInConversation") };
-    const result = await guard(() => pins.pinsIn(me, parsed.data));
+    const unlock = proofSchema.safeParse(proof);
+    const result = await guard(() =>
+        pins.pinsIn(me, parsed.data, unlock.success ? unlock.data : null)
+    );
     return result.error ? { error: result.error } : { pins: result.value };
 }
 
 /** Everything this reader kept, for the Starred screen - all of it, or one
  *  conversation's. */
 export async function starredAction(
-    channelId?: unknown
-): Promise<{ messages: readonly ChatMessageView[] }> {
+    channelId?: unknown,
+    /** The unlock proof for that conversation, when it is behind the chat lock. */
+    proof?: string | null
+): Promise<{ messages?: readonly ChatMessageView[]; error?: string }> {
     const me = await actor();
     const only = z.string().uuid().safeParse(channelId);
-    return { messages: await messages.starred(me, 100, only.success ? only.data : null) };
+    const unlock = proofSchema.safeParse(proof);
+    const result = await guard(() =>
+        messages.starred(
+            me,
+            100,
+            only.success ? only.data : null,
+            unlock.success ? unlock.data : null
+        )
+    );
+    return result.error ? { error: result.error } : { messages: result.value };
 }
 
 /** Take every star off, or every one in one conversation. */
@@ -797,8 +1151,9 @@ export async function receiptsAction(
 /**
  * When one of the reader's own messages arrived and was read.
  *
- * Only ever answered for a one-to-one conversation where the ticks are already
- * shown - the panel is the same fact, spelled out.
+ * Only ever answered where the ticks are already shown - a one-to-one, or a
+ * group, where it also says who has read it. The panel is the same fact, spelled
+ * out.
  */
 export async function messageDeliveryAction(
     messageId: string
@@ -810,6 +1165,9 @@ export async function messageDeliveryAction(
     if (result.error) return { error: result.error };
     return result.value ? { delivery: result.value } : {};
 }
+
+/** A report, and for a sealed message the reader's disclosure of it (lib/chat/e2ee/sealed-report). */
+const sealedReportSchema = core.chatReportSchema.extend({ disclosure: z.string().regex(DISCLOSURE_PATTERN).optional() });
 
 /**
  * Report a message.
@@ -823,7 +1181,7 @@ export async function reportMessageAction(
     input: unknown
 ): Promise<{ already?: boolean; error?: string }> {
     const me = await actor();
-    const parsed = core.chatReportSchema.safeParse(input);
+    const parsed = sealedReportSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.sayWhatIsWrong") };
     const result = await guard(() => reports.reportMessage(me, parsed.data));
     return result.error ? { error: result.error } : { already: result.value?.already };
@@ -839,9 +1197,51 @@ const groupOptionsSchema = z
     .object({
         membersMayEdit: z.boolean().optional(),
         membersMayInvite: z.boolean().optional(),
-        membersMayMention: z.boolean().optional()
+        membersMayMention: z.boolean().optional(),
+        membersMaySend: z.boolean().optional(),
+        membersMayKeep: z.boolean().optional(),
+        newcomersReadHistory: z.boolean().optional()
     })
     .strict();
+
+/** Whether people who join later read earlier history, for a space or a channel. */
+const newcomerHistorySchema = z.discriminatedUnion("scope", [
+    z
+        .object({ scope: z.literal("space"), spaceId: z.string().uuid(), value: z.boolean() })
+        .strict(),
+    z
+        .object({
+            scope: z.literal("channel"),
+            channelId: z.string().uuid(),
+            value: z.enum(["inherit", "on", "off"])
+        })
+        .strict()
+]);
+
+export async function setNewcomerHistoryAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = newcomerHistorySchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notSaved") };
+    const result = await guard(() => chat.setNewcomerHistory(me, parsed.data));
+    if (!result.error) revalidatePath(CHAT_PATH);
+    return result.error ? { error: result.error } : {};
+}
+
+const spaceRoomMentionsSchema = z
+    .object({ spaceId: z.string().uuid(), value: z.boolean() })
+    .strict();
+
+/** Whether members who do not run a space may use @everyone and @here in it. */
+export async function setSpaceRoomMentionsAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = spaceRoomMentionsSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notSaved") };
+    const result = await guard(() =>
+        chat.setSpaceRoomMentions(me, parsed.data.spaceId, parsed.data.value)
+    );
+    if (!result.error) revalidatePath(CHAT_PATH);
+    return result.error ? { error: result.error } : {};
+}
 
 export async function setGroupOptionsAction(
     channelId: string,
@@ -852,6 +1252,50 @@ export async function setGroupOptionsAction(
     if (!parsed.success)
         return { error: (await getTranslations("chat"))("errors.notAGroupSetting") };
     const result = await guard(() => chat.setGroupOptions(me, channelId, parsed.data));
+    return result.error ? { error: result.error } : {};
+}
+
+/**
+ * A whole-conversation report with the keys of the sealed messages it carries,
+ * by message id: as many as `REPORT_CONTEXT`, each a `messageDisclosure`.
+ */
+const sealedConversationReportSchema = core.chatConversationReportSchema.extend({
+    disclosures: z
+        .record(z.string().uuid(), z.string().regex(DISCLOSURE_PATTERN))
+        .refine((value) => Object.keys(value).length <= REPORT_CONTEXT)
+        .optional()
+});
+
+/** The sealed messages a report of this conversation would carry, so the browser can hand over their keys. */
+export async function conversationReportSealedAction(channelId: unknown): Promise<{ ids?: string[]; error?: string }> {
+    const me = await actor();
+    const parsed = z.string().uuid().safeParse(channelId);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notAllowedHere") };
+    const result = await guard(() => reports.conversationReportSealed(me, parsed.data));
+    return result.error ? { error: result.error } : { ids: result.value ?? [] };
+}
+
+/** Report a whole conversation. The service decides what travels with it. */
+export async function reportConversationAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = sealedConversationReportSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notAllowedHere") };
+    const result = await guard(() => reports.reportConversation(me, parsed.data));
+    return result.error ? { error: result.error } : {};
+}
+
+/** Advanced chat privacy, on or off. The service decides who may. */
+const advancedPrivacySchema = z
+    .object({ channelId: z.string().uuid(), on: z.boolean() })
+    .strict();
+
+export async function setAdvancedPrivacyAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = advancedPrivacySchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notAllowedHere") };
+    const result = await guard(() =>
+        advancedPrivacy.setAdvancedPrivacy(me, parsed.data.channelId, parsed.data.on)
+    );
     return result.error ? { error: result.error } : {};
 }
 
@@ -903,16 +1347,31 @@ export async function setNicknameAction(
  */
 export async function profileAction(
     channelId: string,
-    userId: string
+    userId: string,
+    recent = false,
+    /** A meeting with no conversation of its own, asked through in place of
+     *  one: `channelId` is then empty. */
+    meetingId?: string
 ): Promise<{ profile?: ChatProfile }> {
     const me = await actor();
-    const parsed = z.object({ channelId: z.string().uuid(), userId: z.string().uuid() }).safeParse({
-        channelId,
-        userId
-    });
+    const parsed = z
+        .object({
+            channelId: z.string().uuid().or(z.literal("")),
+            meetingId: z.string().uuid().optional(),
+            userId: z.string().uuid(),
+            recent: z.boolean()
+        })
+        // Exactly one place: a conversation, or a meeting without one.
+        .refine((input) => (input.channelId === "") === (input.meetingId !== undefined))
+        .safeParse({ channelId, meetingId, userId, recent });
     if (!parsed.success) return {};
 
-    const profile = await chatProfile(me, parsed.data.channelId, parsed.data.userId);
+    const place = parsed.data.meetingId
+        ? { meetingId: parsed.data.meetingId }
+        : parsed.data.channelId;
+    const profile = await chatProfile(me, place, parsed.data.userId, {
+        recent: parsed.data.recent
+    });
     return profile ? { profile } : {};
 }
 
@@ -961,6 +1420,41 @@ export async function cancelScheduledAction(id: string): Promise<{ error?: strin
     if (!parsed.success) return {};
     const result = await guard(() => cancelScheduled(me, parsed.data));
     return result.error ? { error: result.error } : {};
+}
+
+// ---------------------------------------------------------------------------
+// Reminders
+// ---------------------------------------------------------------------------
+
+/** Bring a message back to this reader at a time they chose. Returns the moment
+ *  it is set for. */
+export async function setReminderAction(
+    input: unknown
+): Promise<{ dueAt?: string; error?: string }> {
+    const me = await actor();
+    const parsed = core.chatReminderSchema.safeParse(input);
+    if (!parsed.success) {
+        return { error: (await getTranslations("chat"))("errors.schedule.noDate") };
+    }
+    const result = await guard(() => reminders.setReminder(me, parsed.data));
+    return result.error ? { error: result.error } : { dueAt: result.value };
+}
+
+/** What this reader has waiting. Theirs only. */
+export async function remindersAction(): Promise<{
+    reminders?: reminders.ChatReminderView[];
+    error?: string;
+}> {
+    const me = await actor();
+    const result = await guard(() => reminders.listReminders(me));
+    return result.error ? { error: result.error } : { reminders: result.value };
+}
+
+export async function cancelReminderAction(id: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = z.string().uuid().safeParse(id);
+    if (!parsed.success) return {};
+    return guard(() => reminders.cancelReminder(me, parsed.data));
 }
 
 export async function sendScheduledNowAction(id: string): Promise<{ error?: string }> {
@@ -1028,7 +1522,7 @@ export async function deleteSpaceAction(spaceId: string): Promise<{ error?: stri
 
 export async function createChannelAction(
     input: unknown
-): Promise<{ id?: string; error?: string }> {
+): Promise<{ id?: string; error?: string; membersError?: string }> {
     const me = await actor();
     const parsed = core.chatChannelCreateSchema.safeParse(input);
     if (!parsed.success)
@@ -1039,8 +1533,44 @@ export async function createChannelAction(
         };
 
     const result = await guard(() => chat.createChannel(me, parsed.data));
-    if (!result.error) revalidatePath(CHAT_PATH);
-    return result.error ? { error: result.error } : { id: result.value };
+    if (result.error || !result.value) return { error: result.error };
+    const id = result.value;
+    // The channel stands either way: a refusal here is said on the screen,
+    // never a reason to undo what was made.
+    const memberIds = parsed.data.private ? parsed.data.memberIds : [];
+    const added = memberIds.length ? await guard(() => chat.addChannelMembers(me, id, memberIds)) : null;
+    const groups = parsed.data.private ? parsed.data.groups : [];
+    const opened = groups.length ? await guard(() => grantChannelGroups(me, id, groups)) : null;
+    revalidatePath(CHAT_PATH);
+    const membersError = added?.error || opened?.error;
+    return membersError ? { id, membersError } : { id };
+}
+
+/** A team or role the Create dialog offers for a private channel. */
+export interface ChannelGroupCandidate {
+    readonly type: "team" | "role";
+    readonly id: string;
+    readonly name: string;
+    readonly orgName: string;
+}
+
+/** The teams and roles a private channel in this space can be opened to. */
+export async function channelGroupCandidatesAction(
+    spaceId: string
+): Promise<{ groups?: ChannelGroupCandidate[]; error?: string }> {
+    const me = await actor();
+    const parsed = z.string().uuid().safeParse(spaceId);
+    if (!parsed.success) return { groups: [] };
+    const result = await guard(() => channelGroupCandidates(me, parsed.data));
+    if (result.error) return { error: result.error };
+    return {
+        groups: (result.value ?? []).map((group) => ({
+            type: group.type as ChannelGroupCandidate["type"],
+            id: group.id,
+            name: group.name,
+            orgName: group.orgName
+        }))
+    };
 }
 
 /** A copy of a channel under a new name - see `duplicateChannel` for what comes along. */
@@ -1122,6 +1652,15 @@ export async function deleteChannelAction(channelId: string): Promise<{ error?: 
     return result;
 }
 
+/** The conversation with yourself, made the first time it is asked for. */
+export async function openSelfAction(): Promise<{ id?: string; error?: string }> {
+    const me = await actor();
+    const result = await guard(() => chat.openDirect(me, [me.id]));
+    if (result.error) return { error: result.error };
+    revalidatePath(CHAT_PATH);
+    return { id: result.value };
+}
+
 export async function openDirectAction(input: unknown): Promise<{ id?: string; error?: string }> {
     const me = await actor();
     const parsed = core.chatDirectOpenSchema.safeParse(input);
@@ -1134,6 +1673,35 @@ export async function openDirectAction(input: unknown): Promise<{ id?: string; e
 
     const result = await guard(() =>
         chat.openDirect(me, parsed.data.userIds, parsed.data.name ?? "")
+    );
+    if (!result.error) revalidatePath(CHAT_PATH);
+    return result.error ? { error: result.error } : { id: result.value };
+}
+
+/**
+ * Add people to a one-to-one conversation: a new group of the two of you and
+ * them, or the one that already holds exactly those people. The conversation it
+ * was asked from is left as it was. Answers the group to open.
+ */
+export async function groupFromDirectAction(
+    input: unknown
+): Promise<{ id?: string; error?: string }> {
+    const me = await actor();
+    const parsed = core.chatGroupFromDirectSchema.safeParse(input);
+    if (!parsed.success) {
+        const t = await getTranslations("chat");
+        const tooMany = parsed.error.issues.some(
+            (issue) => issue.code === "too_big" && issue.path[0] === "userIds"
+        );
+        return {
+            error: tooMany
+                ? t("errors.groupFull", { count: core.MAX_GROUP_MEMBERS })
+                : t("errors.pickSomebodyToMessage")
+        };
+    }
+
+    const result = await guard(() =>
+        chat.groupFromDirect(me, parsed.data.channelId, parsed.data.userIds)
     );
     if (!result.error) revalidatePath(CHAT_PATH);
     return result.error ? { error: result.error } : { id: result.value };
@@ -1234,7 +1802,9 @@ export async function leaveSpaceAction(
     return result;
 }
 
-export async function addChannelMembersAction(input: unknown): Promise<{ error?: string }> {
+export async function addChannelMembersAction(
+    input: unknown
+): Promise<{ error?: string; invited?: number }> {
     const me = await actor();
     const parsed = core.chatMembersSchema.safeParse(input);
     if (!parsed.success)
@@ -1247,8 +1817,87 @@ export async function addChannelMembersAction(input: unknown): Promise<{ error?:
     const result = await guard(() =>
         chat.addChannelMembers(me, parsed.data.id, parsed.data.userIds)
     );
-    if (!result.error) revalidatePath(CHAT_PATH);
-    return result;
+    if (result.error) return { error: result.error };
+    revalidatePath(CHAT_PATH);
+    // How many were asked rather than added, so the screen can say so.
+    return { invited: result.value?.invited.length ?? 0 };
+}
+
+/** The group invitations waiting on the caller (/chat/invites). */
+export async function listGroupInvitesAction(): Promise<{ invites: GroupInviteView[] }> {
+    const me = await actor();
+    return { invites: await groupInvites.pendingGroupInvites(me) };
+}
+
+/** Accept a group invitation; answers with the conversation to open. */
+export async function acceptGroupInviteAction(
+    inviteId: unknown
+): Promise<{ error?: string; channelId?: string }> {
+    const me = await actor();
+    const parsed = z.string().uuid().safeParse(inviteId);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.groupInviteGone") };
+    const result = await guard(() => groupInvites.acceptGroupInvite(me, parsed.data));
+    if (result.error) return { error: result.error };
+    revalidatePath(CHAT_PATH);
+    return { channelId: result.value };
+}
+
+/** Decline a group invitation. */
+export async function declineGroupInviteAction(inviteId: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = z.string().uuid().safeParse(inviteId);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.groupInviteGone") };
+    const result = await guard(() => groupInvites.declineGroupInvite(me, parsed.data));
+    return result.error ? { error: result.error } : {};
+}
+
+/** The message requests waiting on the caller (/chat/requests). */
+export async function listMessageRequestsAction(): Promise<{
+    requests: messageRequests.MessageRequestView[];
+}> {
+    const me = await actor();
+    return { requests: await messageRequests.pendingMessageRequests(me) };
+}
+
+/**
+ * How many message requests wait, for the link on the rail - read whenever the
+ * rail is up. Also where a group invitation from before invitations arrived as
+ * a direct message gets its card, once: before counting, since a card from
+ * somebody outside "who can message me" is itself a new request.
+ */
+export async function messageRequestCountAction(): Promise<{ count: number }> {
+    const me = await actor();
+    await groupInvites.postWaitingInviteCards(me).catch((caught: unknown) => {
+        console.error("[chat] could not post waiting group invitation cards", caught);
+    });
+    return { count: await messageRequests.messageRequestCount(me) };
+}
+
+const messageRequestAnswerSchema = z.object({
+    channelId: z.string().uuid(),
+    answer: z.enum(["accept", "delete", "block"])
+});
+
+/** Accept, delete or block a message request; accepting answers with the
+ *  conversation to open. */
+export async function answerMessageRequestAction(
+    input: unknown
+): Promise<{ error?: string; channelId?: string }> {
+    const me = await actor();
+    const parsed = messageRequestAnswerSchema.safeParse(input);
+    if (!parsed.success)
+        return { error: (await getTranslations("chat"))("errors.messageRequestGone") };
+    const { channelId, answer } = parsed.data;
+    const result = await guard(() =>
+        answer === "accept"
+            ? messageRequests.acceptMessageRequest(me, channelId)
+            : messageRequests
+                  .declineMessageRequest(me, channelId, answer === "block")
+                  .then(() => undefined)
+    );
+    if (result.error) return { error: result.error };
+    revalidatePath(CHAT_PATH);
+    return result.value ? { channelId: result.value } : {};
 }
 
 /** Name a group, or take the name off again. Anybody in it may. */
@@ -1265,6 +1914,46 @@ export async function renameGroupAction(input: unknown): Promise<{ error?: strin
     const result = await guard(() => chat.renameGroup(me, parsed.data.channelId, parsed.data.name));
     if (!result.error) revalidatePath(CHAT_PATH);
     return result;
+}
+
+/** A GIF from the picker as a group's picture. */
+const groupGifSchema = z.object({
+    channelId: z.string().trim().min(1).max(64),
+    address: z.string().trim().url().max(2048)
+});
+
+/**
+ * Put a GIF from the picker on a group.
+ *
+ * The file is pulled down and stored like an uploaded picture rather than
+ * linked, for the reason `sendMediaAction` gives, and through the same
+ * permission the upload route checks.
+ */
+export async function setGroupGifAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const t = await getTranslations("chat");
+    const parsed = groupGifSchema.safeParse(input);
+    if (!parsed.success) return { error: t("errors.notSaved") };
+
+    const { channelId, address } = parsed.data;
+    if (!(await mayChangeChatPicture(me.id, "channel", channelId))) {
+        return { error: t("editGroup.notYours") };
+    }
+
+    const media = await fetchRemoteMedia(address);
+    if (!media) return { error: t("errors.notFetched") };
+    if (media.bytes.length > MAX_AVATAR_BYTES) return { error: t("editGroup.tooBig") };
+    const mime = sniffImageMime(media.bytes);
+    if (!mime) return { error: t("editGroup.notAnImage") };
+
+    try {
+        await storeAvatar({ kind: "channel", id: channelId }, media.bytes, mime);
+    } catch (error) {
+        console.error("chat: could not store the group GIF:", error);
+        return { error: t("errors.notSaved") };
+    }
+    revalidatePath(CHAT_PATH);
+    return {};
 }
 
 /**
@@ -1306,6 +1995,17 @@ export async function setMutedAction(
     return result;
 }
 
+/** @param on - Whether the mute holds back a mention of the reader too. */
+export async function setMuteMentionsAction(
+    channelId: string,
+    on: boolean
+): Promise<{ error?: string }> {
+    const me = await actor();
+    const result = await guard(() => chat.setMuteMentions(me, channelId, on));
+    if (!result.error) revalidatePath(CHAT_PATH);
+    return result;
+}
+
 /**
  * What one conversation is allowed to interrupt with: every message, only the
  * ones that name you or the room, or nothing. Separate from the mute above it,
@@ -1319,6 +2019,15 @@ export async function setChannelNotifyAction(
 ): Promise<{ error?: string }> {
     const me = await actor();
     const result = await guard(() => chat.setChannelNotify(me, channelId, level));
+    if (!result.error) revalidatePath(CHAT_PATH);
+    return result;
+}
+
+/** This reader's live translation of one conversation - see
+ *  `chat.setChannelTranslation`. */
+export async function setChannelTranslationAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const result = await guard(() => chat.setChannelTranslation(me, input));
     if (!result.error) revalidatePath(CHAT_PATH);
     return result;
 }
@@ -1408,6 +2117,14 @@ export async function revokeInviteAction(inviteId: string): Promise<{ error?: st
     return guard(() => invites.revokeInvite(me, String(inviteId)));
 }
 
+/** Withdraw the invitation an invite card shows, from the card its sender sees. */
+export async function revokeInviteCardAction(code: string): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = core.inviteCodeSchema.safeParse(code);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.invitationGone") };
+    return guard(() => invites.revokeInviteByCode(me, parsed.data));
+}
+
 /** What a link says it leads to, for the screen that asks somebody to accept. */
 export async function readInviteAction(
     code: string
@@ -1421,7 +2138,7 @@ export async function readInviteAction(
 
 export async function acceptInviteAction(
     code: string
-): Promise<{ spaceId?: string; channelId?: string | null; error?: string }> {
+): Promise<{ spaceId?: string; channelId?: string | null; pending?: boolean; error?: string }> {
     const me = await actor();
     const parsed = core.inviteCodeSchema.safeParse(code);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notAnInvite") };
@@ -1429,7 +2146,58 @@ export async function acceptInviteAction(
     if (!result.error) revalidatePath(CHAT_PATH);
     return result.error
         ? { error: result.error }
-        : { spaceId: result.value!.spaceId, channelId: result.value!.channelId };
+        : {
+              spaceId: result.value!.spaceId,
+              channelId: result.value!.channelId,
+              ...(result.value!.pending ? { pending: true } : {})
+          };
+}
+
+// ---------------------------------------------------------------------------
+// Requests to join a space that asks first
+// ---------------------------------------------------------------------------
+
+/** The queue and the switch, for whoever runs the space. */
+export async function joinRequestsAction(
+    spaceId: unknown
+): Promise<{
+    queue?: { requireApproval: boolean; requests: joinRequests.JoinRequestView[] };
+    error?: string;
+}> {
+    const me = await actor();
+    const parsed = z.string().uuid().safeParse(spaceId);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notAllowedHere") };
+    const result = await guard(() => joinRequests.joinRequestsFor(me, parsed.data));
+    return result.error ? { error: result.error } : { queue: result.value };
+}
+
+const requireApprovalSchema = z
+    .object({ spaceId: z.string().uuid(), on: z.boolean() })
+    .strict();
+
+export async function setRequireApprovalAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = requireApprovalSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notAllowedHere") };
+    const result = await guard(() =>
+        joinRequests.setRequireApproval(me, parsed.data.spaceId, parsed.data.on)
+    );
+    return result.error ? { error: result.error } : {};
+}
+
+const answerJoinRequestSchema = z
+    .object({ requestId: z.string().uuid(), accept: z.boolean() })
+    .strict();
+
+export async function answerJoinRequestAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = answerJoinRequestSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notAllowedHere") };
+    const result = await guard(() =>
+        joinRequests.answerJoinRequest(me, parsed.data.requestId, parsed.data.accept)
+    );
+    if (!result.error) revalidatePath(CHAT_PATH);
+    return result.error ? { error: result.error } : {};
 }
 
 // ---------------------------------------------------------------------------
@@ -1501,37 +2269,39 @@ export async function deleteWebhookAction(webhookId: unknown): Promise<{ error?:
  * makes a direct message possible still applies, so this can never open a
  * conversation with somebody who does not accept them.
  */
-export async function inviteToDirectAction(input: {
-    code: string;
-    userId: string;
-    baseUrl: string;
-}): Promise<{ channelId?: string; error?: string }> {
+export async function inviteToDirectAction(
+    input: unknown
+): Promise<{ channelId?: string; error?: string }> {
     const me = await actor();
-    const code = core.inviteCodeSchema.safeParse(input?.code);
-    const userId = z.string().uuid().safeParse(input?.userId);
-    if (!code.success || !userId.success)
-        return { error: (await getTranslations("chat"))("errors.inviteNotSent") };
+    const parsed = core.chatInviteSendSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.inviteNotSent") };
+    const result = await guard(() => invites.sendInvite(me, parsed.data));
+    return result.error ? { error: result.error } : { channelId: result.value!.channelId };
+}
 
-    const result = await guard(async () => {
-        const offer = await invites.readInvite(me, code.data);
-        if (!offer) throw new ChatAccessError({ key: "errors.invitationGone" });
-        const channelId = await chat.openDirect(me, [userId.data]);
-        // Built on the address Polaris hands out rather than on the sender's
-        // tab, which may be a name that resolves on their network alone.
-        const base = String(input?.baseUrl ?? "").replace(/\/+$/, "");
-        await messages.send(
-            me,
-            {
-                channelId,
-                body: `[Join ${offer.spaceName}](${base}/chat/i/${offer.code})`,
-                replyToId: null
-            },
-            [],
-            null
-        );
-        return channelId;
-    });
-    return result.error ? { error: result.error } : { channelId: result.value };
+/** The link the invite dialog opens on: an existing one reused, or a new one
+ *  with the defaults. There is no step before it. */
+export async function inviteLinkAction(
+    input: unknown
+): Promise<{ invite?: ChatInviteView; error?: string }> {
+    const me = await actor();
+    const parsed = core.chatInviteLinkSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.inviteNotMade") };
+    const result = await guard(() => invites.inviteLink(me, parsed.data));
+    return result.error ? { error: result.error } : { invite: result.value };
+}
+
+/** Who the invite dialog lists: friends, or whoever the search reaches. */
+export async function inviteCandidatesAction(
+    input: unknown
+): Promise<{ people?: readonly invites.ChatInviteCandidate[]; error?: string }> {
+    const me = await actor();
+    const parsed = core.chatInviteCandidatesSchema.safeParse(input);
+    if (!parsed.success) return { people: [] };
+    const result = await guard(() =>
+        invites.inviteCandidates(me, parsed.data.spaceId, parsed.data.query)
+    );
+    return result.error ? { error: result.error } : { people: result.value };
 }
 
 // ---------------------------------------------------------------------------
@@ -1589,4 +2359,205 @@ export async function sendSavedMediaAction(
         return { error: result.error ?? (await getTranslations("chat"))("errors.notSent") };
     if ("messageId" in result.value) return { id: result.value.messageId };
     return sendMediaAction(channelId, result.value.remote, null, quoted);
+}
+
+// ---------------------------------------------------------------------------
+// Apps: their slash commands, and the buttons and forms under their messages
+// ---------------------------------------------------------------------------
+
+/** The app commands this person may run, for the composer's "/" list. */
+export async function appCommandsAction(): Promise<AppCommandView[]> {
+    const me = await actor();
+    return appCommandsFor(me.id);
+}
+
+const componentPressSchema = z.object({
+    messageId: z.string().uuid(),
+    index: z.number().int().min(0).max(MOST_COMPONENTS - 1),
+    fields: z.record(z.string().max(32), z.string().max(4000)).optional(),
+    values: z.array(z.string().max(100)).max(MOST_CHOICES).optional()
+});
+
+/** A button or a form under a message, pressed. */
+export async function pressComponentAction(input: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("chat.use");
+    const parsed = componentPressSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.componentGone") };
+    const result = await guard(() => pressComponent({ id: user.id, isAdmin: user.isAdmin }, parsed.data));
+    return result.error ? { error: result.error } : {};
+}
+
+/** "Only you can see this", dismissed: gone from this reader's screens, nobody else's. */
+export async function dismissEphemeralAction(messageId: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("chat.use");
+    const parsed = z.string().uuid().safeParse(messageId);
+    if (!parsed.success) return {};
+    const dismissed = await dismissEphemeral(user.id, parsed.data);
+    if (dismissed) {
+        publishChatChange({
+            channelId: dismissed.channelId,
+            kind: "posted",
+            actorId: user.id,
+            messageIds: [parsed.data],
+            audience: dismissed.audience
+        });
+    }
+    return {};
+}
+
+// ---------------------------------------------------------------------------
+// Location
+// ---------------------------------------------------------------------------
+
+/**
+ * Send where you are, a place nearby, a live share, or a request for somebody
+ * else's. Like a poll, this is `messages.send` with the place handed to it, so
+ * every rule a message obeys holds here too.
+ */
+export async function sendLocationAction(input: unknown): Promise<{ id?: string; error?: string }> {
+    const me = await actor();
+    const t = await getTranslations("chat");
+    const parsed = core.chatLocationSendSchema.safeParse(input);
+    if (!parsed.success) return { error: t("errors.locationNotSent") };
+    const data = parsed.data;
+    if (data.mode === "live" && !(await locations.mayStartLive(me))) {
+        return { error: t("errors.liveLocationLimit") };
+    }
+    const point = data.mode === "request" ? null : data.point;
+    const result = await guard(() =>
+        messages.send(
+            me,
+            { channelId: data.channelId, body: data.mode === "live" ? data.comment : "", parentId: data.parentId ?? null },
+            [],
+            data.replyToId ? { messageId: data.replyToId, forwarded: false } : null,
+            null,
+            {
+                mode: data.mode,
+                latitude: point?.latitude ?? null,
+                longitude: point?.longitude ?? null,
+                accuracy: point?.accuracy ?? null,
+                placeName: data.mode === "place" ? data.name : null,
+                address: data.mode === "place" ? (data.address ?? null) : null,
+                liveUntil: data.mode === "live" ? new Date(Date.now() + data.minutes * 60_000) : null
+            }
+        )
+    );
+    return result.error ? { error: result.error } : { id: result.value };
+}
+
+/** One location read again, for a card the live frame says has moved. */
+export async function locationAction(
+    messageId: string
+): Promise<{ location?: locations.ChatLocationView | null; error?: string }> {
+    const me = await actor();
+    if (!z.string().uuid().safeParse(messageId).success) return { location: null };
+    const result = await guard(() => locations.readLocation(me, messageId));
+    return result.error ? { error: result.error } : { location: result.value ?? null };
+}
+
+/**
+ * The street address of a location message, for its full map. Named by the
+ * message only - never by a point or a URL - so the server reads the spot after
+ * the conversation check. Null when it cannot be said; the map shows the
+ * coordinates instead.
+ */
+export async function locationAddressAction(messageId: string): Promise<{ address: locations.PlaceAddress | null }> {
+    const me = await actor();
+    if (!z.string().uuid().safeParse(messageId).success) return { address: null };
+    if (!(await rateLimit(`chat-address:${me.id}`, 30, 60_000)).ok) return { address: null };
+    const language = (await getLocale()).slice(0, 2);
+    const result = await guard(() => locations.addressOf(me, messageId, language));
+    return { address: result.error ? null : (result.value ?? null) };
+}
+
+/** Stop one live share early, or every one of them when no message is named. */
+export async function stopLiveLocationAction(messageId: string | null): Promise<{ error?: string }> {
+    const me = await actor();
+    if (messageId !== null && !z.string().uuid().safeParse(messageId).success) return {};
+    return guard(() => locations.stopLive(me, messageId));
+}
+
+/** What the reader is sharing live right now. */
+export async function liveSharesAction(): Promise<{ shares: locations.LiveShareView[] }> {
+    const me = await actor();
+    return { shares: await locations.liveShares(me) };
+}
+
+/** Places near a point matching what was typed. */
+export async function nearbyPlacesAction(
+    input: unknown
+): Promise<{ places?: locations.NearbyPlace[]; error?: string }> {
+    const me = await actor();
+    const t = await getTranslations("chat");
+    const parsed = core.nearbyPlacesSchema.safeParse(input);
+    if (!parsed.success) return { places: [] };
+    if (!(await rateLimit(`chat-places:${me.id}`, 20, 60_000)).ok) return { error: t("errors.placesBusy") };
+    const found = await locations.nearbyPlaces(parsed.data, (await getLocale()).slice(0, 2));
+    return found ? { places: found } : { error: t("errors.placesUnavailable") };
+}
+
+/** Copy one announcement to every channel that follows its own. */
+export async function publishMessageAction(
+    input: unknown
+): Promise<{ result?: follows.ChatPublishResult; error?: string }> {
+    const me = await actor();
+    const parsed = core.chatPublishSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.follow.notPublishable") };
+    const result = await guardChat(() => follows.publish(me, parsed.data));
+    return result.error ? { error: result.error } : { result: result.value };
+}
+
+/** The channels this announcement channel may be followed into, and following or unfollowing one. */
+async function followRefused(): Promise<{ error: string }> {
+    return { error: (await getTranslations("chat"))("errors.follow.badTarget") };
+}
+
+export async function followTargetsAction(
+    sourceChannelId: unknown
+): Promise<{ targets?: follows.ChatFollowTarget[]; error?: string }> {
+    const me = await actor();
+    const id = z.string().uuid().safeParse(sourceChannelId);
+    if (!id.success) return followRefused();
+    const result = await guardChat(() => follows.followTargets(me, id.data));
+    return result.error ? { error: result.error } : { targets: result.value };
+}
+
+export async function followChannelAction(input: unknown): Promise<{ followId?: string; error?: string }> {
+    const me = await actor();
+    const parsed = core.chatChannelFollowSchema.safeParse(input);
+    if (!parsed.success) return followRefused();
+    const result = await guardChat(() => follows.follow(me, parsed.data));
+    return result.error ? { error: result.error } : { followId: result.value };
+}
+
+export async function unfollowChannelAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = core.chatChannelFollowSchema.safeParse(input);
+    if (!parsed.success) return followRefused();
+    const result = await guardChat(() => follows.unfollow(me, parsed.data));
+    return result.error ? { error: result.error } : {};
+}
+
+// ---------------------------------------------------------------------------
+// Polar as a member of a sealed conversation
+// ---------------------------------------------------------------------------
+
+const polarMemberSchema = z.object({ channelId: z.string().uuid(), on: z.boolean() });
+
+/** Whether Polar is in a conversation and whether this reader may change that; null while sealed chat is off. */
+export async function polarMembershipAction(channelId: unknown): Promise<{ membership: polarMember.PolarMembership | null; error?: string }> {
+    const me = await actor();
+    const parsed = z.string().uuid().safeParse(channelId);
+    if (!parsed.success || !(await sealedChatServed())) return { membership: null };
+    const result = await guard(() => polarMember.polarMembership(me, parsed.data));
+    return result.error ? { membership: null, error: result.error } : { membership: result.value ?? null };
+}
+
+/** Add Polar to a sealed conversation, or take it out. */
+export async function setPolarMemberAction(input: unknown): Promise<{ error?: string }> {
+    const me = await actor();
+    const parsed = polarMemberSchema.safeParse(input);
+    if (!parsed.success || !(await sealedChatServed())) return { error: (await getTranslations("chat"))("info.notSaved") };
+    const result = await guard(() => polarMember.setPolarMember(me, parsed.data.channelId, parsed.data.on));
+    return result.error ? { error: result.error } : {};
 }

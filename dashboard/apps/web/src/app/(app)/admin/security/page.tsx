@@ -14,34 +14,29 @@
 
 import { PageHeader } from "@polaris/ui";
 import { requireAdmin } from "@/lib/session";
-import { SecurityAdmin } from "./security-admin";
+import { ResponsibilityNote } from "../responsibility-note";
+import { SecurityAdminLoader } from "./loader";
+import { CodeIntegrityCard } from "./code-integrity-card";
+import { BreachResponseCard } from "./breach-response-card";
 import { getTranslations } from "@/lib/i18n/request";
-import { getAuthMailStatus } from "@/lib/auth-mail";
-import { getInstanceSecurity } from "@/lib/instance-security";
-import { PlayerAddressesCard } from "./player-addresses-card";
-import { playerAddressesShared } from "@/lib/player-address-policy";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminSecurityPage() {
     await requireAdmin();
-    const [policy, mail, addressesShared, t] = await Promise.all([
-        getInstanceSecurity(),
-        getAuthMailStatus(),
-        playerAddressesShared(),
-        getTranslations("admin")
-    ]);
+    const t = await getTranslations("admin");
 
     return (
-        <>
-            <PageHeader
-                title={t("security.title")}
-                description={t("security.description")}
-            />
-            <SecurityAdmin policy={policy} mailReady={mail.channelId !== null} />
-            <div className="mt-3 max-w-2xl">
-                <PlayerAddressesCard shared={addressesShared} />
+        // Narrow page, as Uploads: the column is centered in the content area,
+        // header included, rather than left against the rail.
+        <div className="mx-auto flex w-full max-w-2xl flex-col">
+            <PageHeader title={t("security.title")} description={t("security.description")} />
+            <ResponsibilityNote className="mb-4" />
+            <div className="flex flex-col gap-4">
+                <SecurityAdminLoader revision={Date.now()} />
+                <CodeIntegrityCard />
+                <BreachResponseCard />
             </div>
-        </>
+        </div>
     );
 }

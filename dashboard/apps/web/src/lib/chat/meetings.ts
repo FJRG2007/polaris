@@ -19,9 +19,9 @@
  */
 
 import * as core from "@polaris/core";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { blockersOf } from "@/lib/blocks";
-import { whoMissedTheCall } from "./missed-call";
+import { MOST_SEATED_NAMED, callersMet, missedCallerOf, whoMissedTheCall } from "./missed-call";
 import { prisma, type Prisma } from "@polaris/db";
 import { discardMeetingChat } from "./meeting-files";
 import { notify } from "@/lib/notifications/dispatch";
@@ -31,6 +31,18 @@ import { publishChatChange, type CallState, type CallGroup } from "./live";
 import { announcesCalls, callEndedBody } from "./notice-text";
 import { UNRESTRICTED, type SeatRestriction } from "./voice-moderation";
 import { MAX_MEETING_TITLE, MAX_SCHEDULE_AHEAD_MS } from "./meeting-limits";
+import {
+    mayManageMeeting,
+    meetingListOrder,
+    meetingListWhere,
+    type MeetingListQuery
+} from "./meeting-list";
+import {
+    JOIN_CODE_ALPHABET,
+    JOIN_CODE_LENGTH,
+    MOST_EMAILS,
+    inviteRefusal
+} from "./meeting-invites";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
 import { chatAlertShelf } from "./isolation";
 import { chatWordsFor } from "./text";
@@ -84,6 +96,8 @@ export interface MeetingParticipantView {
     readonly serverMuted: boolean;
     /** Whether a moderator deafened them. */
     readonly serverDeafened: boolean;
+    /** In a stage's audience: listening, and speaking only once invited. */
+    readonly audience?: boolean;
 }
 
 export interface MeetingView {
@@ -106,6 +120,8 @@ export interface MeetingView {
      *  What can be done to it differs - a conversation's call has no host to
      *  hand over and no door to lock. */
     readonly standalone: boolean;
+    /** A stage's call: speakers and an audience, moved between by a moderator. */
+    readonly stage?: boolean;
     /** Whether the reader may mute, deafen and disconnect the people in it:
      *  whoever may moderate the conversation the call belongs to. Never true of
      *  a meeting of its own, whose host has their own ways to show somebody
@@ -136,6 +152,10 @@ export interface MeetingSummary {
     readonly mine: boolean;
     /** Who has been convened, so the host can see who they asked. */
     readonly invited: readonly { readonly id: string; readonly name: string }[];
+    /** The addresses the host asked, and only ever to the host, like the link. */
+    readonly invitedEmails: readonly string[];
+    /** The code typed at /m, to the host alone for the same reason as the link. */
+    readonly joinCode: string | null;
 }
 
 /** Who this browser is in a call: its own participant row. */
@@ -145,6 +165,9 @@ export interface MeetingSeat {
     /** Set only for a guest, and only on the join that minted it. */
     readonly guestKey?: string;
     readonly admission: "admitted" | "waiting" | "denied";
+    /** Whether taking this seat rang somebody: a one-to-one or a group whose
+     *  call it started. Drives the tone the caller hears while it rings. */
+    readonly rang?: boolean;
 }
 
 /**
@@ -219,7 +242,7 @@ export async function startOrJoin(
     if (created && announcesCalls(access.kind)) {
         await postNotice(channelId, "callStarted", { subjectId: actor.id });
     }
-    return seat;
+    return { ...seat, rang: wasEmpty && announcesCalls(access.kind) };
 }
 
 /**
@@ -268,7 +291,7 @@ export async function inviteToCall(
     userIds: readonly string[],
     /** Adding people to a conversation, which this needs and which lives next
      *  door. Passed in rather than imported: `chat-service` already imports this
-     *  module's neighbours, and a cycle between the two is the one thing that
+     *  module's neighbors, and a cycle between the two is the one thing that
      *  would make either untestable. */
     addMembers: (channelId: string, userIds: readonly string[]) => Promise<void>,
     /** Opening the group the call moves into. Same reason. `kept` is who was
@@ -370,6 +393,11 @@ async function ring(
             ...(group ? { group } : {})
         }
     });
+    // An iPhone with the app closed hears it only through Apple; fired and
+    // left, so a slow push never holds up the ring everybody else sees.
+    void import("@/lib/mobile/voip-push").then((push) =>
+        push.ringIphones(heard, { channelId, meetingId, caller: actor.name })
+    );
 }
 
 /**
@@ -416,6 +444,63 @@ export async function join(
     return seat;
 }
 
+/**
+ * Take back the seat a browser still in the call had closed under it - a
+ * reload whose departure landed after the new page joined, a sweep while the
+ * machine slept - or null when it may not.
+ *
+ * The same row is reopened rather than a new one added: the browser is still on
+ * the media server under that row's id, and a second id would leave a
+ * moderator's mute or disconnect aimed at nobody. Never a seat a moderator
+ * showed out, or one a host removed, and every rule a join asks about who may be
+ * in the room is asked again.
+ */
+export async function retakeSeat(
+    actor: ChatActor & { name: string },
+    meetingId: string
+): Promise<MeetingSeat | null> {
+    const open = await seatForUser(actor.id, meetingId);
+    if (open) return open;
+    const meeting = await prisma.meeting.findUnique({
+        where: { id: meetingId },
+        select: { channelId: true, endedAt: true }
+    });
+    if (!meeting || meeting.endedAt) return null;
+    const last = await prisma.meetingParticipant.findFirst({
+        where: { meetingId, userId: actor.id },
+        orderBy: { joinedAt: "desc" },
+        select: { id: true, admission: true, shownOut: true }
+    });
+    if (!last || last.admission !== "admitted" || last.shownOut) return null;
+
+    let pastLimit = false;
+    if (meeting.channelId) {
+        pastLimit = (await requireChannel(actor, meeting.channelId)).mayModerate;
+    } else {
+        const removed = await prisma.meetingParticipant.findFirst({
+            where: { meetingId, userId: actor.id, admission: "denied" },
+            select: { id: true }
+        });
+        if (removed) return null;
+    }
+    await requireRoom(meetingId, pastLimit);
+
+    const reopened = await prisma.meetingParticipant.updateMany({
+        where: {
+            id: last.id,
+            leftAt: { not: null },
+            admission: "admitted",
+            shownOut: false,
+            meeting: { endedAt: null }
+        },
+        data: { leftAt: null, lastSeenAt: new Date() }
+    });
+    if (!reopened.count) return seatForUser(actor.id, meetingId);
+    publishMeetingEvent({ meetingId, kind: "roster" });
+    if (meeting.channelId) await announceCall(meetingId, "moved", actor.id, actor.name);
+    return { meetingId, participantId: last.id, admission: "admitted" };
+}
+
 /** Where a missed-call alert about a conversation leads. */
 export function missedCallHref(channelId: string): string {
     return `/chat/c/${channelId}`;
@@ -444,12 +529,66 @@ export async function answerMissedCalls(userId: string, channelId: string): Prom
     }
 }
 
+/** The most unread missed-call alerts one seating reads. A handful is the real
+ *  case; the bound is what keeps a strange account from making it a scan. */
+const MOST_MISSED_READ = 200;
+
+/**
+ * Take missed-call alerts off the bell for everybody seated in a call whose
+ * caller is seated with them: two people talking have answered each other's
+ * missed calls, in whichever conversation the call happens to be.
+ *
+ * Rows written before the caller was recorded carry nothing to match and are
+ * left to the conversation rule above. Never fails the join it rides on.
+ */
+async function answerMissedCallsAmong(seated: readonly string[]): Promise<void> {
+    if (seated.length < 2) return;
+    try {
+        const rows = await prisma.notification.findMany({
+            where: {
+                userId: { in: [...seated] },
+                type: "chat.callMissed",
+                readAt: null,
+                metadata: { not: null }
+            },
+            select: { id: true, userId: true, metadata: true },
+            take: MOST_MISSED_READ
+        });
+        const answered = rows
+            .filter((row) => {
+                const callerId = missedCallerOf(row.metadata);
+                return callerId !== null && callersMet(seated, row.userId).includes(callerId);
+            })
+            .map((row) => row.id);
+        if (answered.length === 0) return;
+        await prisma.notification.updateMany({
+            where: { id: { in: answered }, readAt: null },
+            data: { readAt: new Date() }
+        });
+    } catch (error) {
+        console.error("polaris: could not clear missed calls between callers:", error);
+    }
+}
+
+/** The accounts seated in a call, or null once there are too many to name. */
+async function seatedAccounts(meetingId: string): Promise<string[] | null> {
+    const rows = await prisma.meetingParticipant.findMany({
+        where: { meetingId, leftAt: null, admission: "admitted", userId: { not: null } },
+        select: { userId: true },
+        take: MOST_SEATED_NAMED + 1
+    });
+    const ids = [
+        ...new Set(rows.map((row) => row.userId).filter((id): id is string => Boolean(id)))
+    ];
+    return ids.length > MOST_SEATED_NAMED ? null : ids;
+}
+
 /**
  * Join on a guest link.
  *
  * The token is the whole credential, so what it grants is deliberately small:
  * one room, while it runs, under a name the guest typed. With approval on - the
- * default - the seat starts in the lobby and no signalling reaches it until
+ * default - the seat starts in the lobby and no signaling reaches it until
  * somebody inside admits them.
  */
 /** Said to somebody on a link into a meeting whose host asked for accounts. It
@@ -663,7 +802,7 @@ const MAX_TITLE_NAMES = 4;
  * A claim is about one seat, and it carries which one. That was the missing
  * half: it used to say only "this device has it", which every browser in the
  * room read as being addressed to them, and a device id nobody else could
- * recognise means everybody else concluded they had been replaced. The result
+ * recognize means everybody else concluded they had been replaced. The result
  * was that two people could not hold a call - the second to arrive ended the
  * first, whose rejoin then ended the second - and nothing on either screen
  * explained why the call kept dropping.
@@ -808,6 +947,7 @@ export async function readMeeting(seat: {
             approveGuests: true,
             requireAccount: true,
             scheduledAt: true,
+            channel: { select: { kind: true, stage: true } },
             participants: {
                 where: { leftAt: null, admission: { not: "denied" } },
                 orderBy: { joinedAt: "asc" },
@@ -818,7 +958,8 @@ export async function readMeeting(seat: {
                     admission: true,
                     joinedAt: true,
                     serverMuted: true,
-                    serverDeafened: true
+                    serverDeafened: true,
+                    audience: true
                 }
             }
         }
@@ -844,6 +985,7 @@ export async function readMeeting(seat: {
         requireAccount: meeting.requireAccount,
         scheduledAt: meeting.scheduledAt?.toISOString() ?? null,
         standalone: meeting.channelId === null,
+        stage: meeting.channel?.kind === "voice" && meeting.channel.stage,
         mayModerate,
         participants: meeting.participants.map((row) => ({
             id: row.id,
@@ -853,7 +995,8 @@ export async function readMeeting(seat: {
             guest: row.userId === null,
             joinedAt: row.joinedAt.toISOString(),
             serverMuted: row.serverMuted,
-            serverDeafened: row.serverDeafened
+            serverDeafened: row.serverDeafened,
+            audience: row.audience
         }))
     };
 }
@@ -896,6 +1039,8 @@ export interface VoicePresence {
     /** What a moderator put on them, which their own controls cannot lift. */
     readonly serverMuted: boolean;
     readonly serverDeafened: boolean;
+    /** In a stage's audience rather than among its speakers. */
+    readonly audience?: boolean;
 }
 
 const PRESENCE_FIELDS = {
@@ -906,7 +1051,8 @@ const PRESENCE_FIELDS = {
     deafened: true,
     streaming: true,
     serverMuted: true,
-    serverDeafened: true
+    serverDeafened: true,
+    audience: true
 } as const;
 
 /**
@@ -972,7 +1118,7 @@ export async function seatForGuestKey(guestKey: string): Promise<MeetingSeat | n
  * about the people sitting in it with them - a guest's browser fetching a face,
  * first among them. Being in the room together is the whole of the permission:
  * their name is already on the tile, somebody in the call let this person in, and
- * a call whose faces are grey rectangles for one participant and photographs for
+ * a call whose faces are gray rectangles for one participant and photographs for
  * the rest is not the same room.
  */
 export async function inCallTogether(meetingId: string, userId: string): Promise<boolean> {
@@ -982,14 +1128,50 @@ export async function inCallTogether(meetingId: string, userId: string): Promise
     return seated > 0;
 }
 
-/** Resolve an account's seat in a meeting they say they are in. */
+/**
+ * What this seat last said about its own voice, apart from a moderator's.
+ *
+ * The seat outlives the browser holding it: a discarded tab, a reload slower
+ * than the tab's own note, or the call picked up on another device all take the
+ * same row back. Without this, whoever was deafened came back hearing everybody
+ * and with a live microphone. `serverDeafened` is returned beside it because a
+ * moderator's deafen is written into `deafened` too, and must not be mistaken
+ * for the person's own choice.
+ */
+export async function ownVoice(
+    seat: MeetingSeat
+): Promise<{ deafened: boolean; serverDeafened: boolean } | null> {
+    return prisma.meetingParticipant.findFirst({
+        where: { id: seat.participantId, meetingId: seat.meetingId, leftAt: null },
+        select: { deafened: true, serverDeafened: true }
+    });
+}
+
+/**
+ * Resolve an account's seat in a meeting they say they are in.
+ *
+ * A call in a conversation is only for whoever can still read it. The seat was
+ * taken when they could, and a seat is what a media ticket and a heartbeat are
+ * proved by - so one somebody kept after leaving the conversation (removed,
+ * left the space, lost the role) would go on minting tickets for its call
+ * (VULN-0040). Asked here, on every request that resolves the seat, so it holds
+ * for whichever way the access was taken away: the seat is closed and the media
+ * server told to drop the connection it still holds.
+ */
 export async function seatForUser(userId: string, meetingId: string): Promise<MeetingSeat | null> {
     const participant = await prisma.meetingParticipant.findFirst({
         where: { meetingId, userId, leftAt: null },
         orderBy: { joinedAt: "desc" },
-        select: { id: true, admission: true }
+        select: { id: true, admission: true, meeting: { select: { channelId: true } } }
     });
     if (!participant) return null;
+    const channelId = participant.meeting.channelId;
+    if (channelId && !(await channelAccess({ id: userId }, channelId))) {
+        await leave({ meetingId, participantId: participant.id });
+        const { applyToSeat } = await import("./call-server");
+        await applyToSeat(meetingId, participant.id, { kind: "remove" }).catch(() => false);
+        return null;
+    }
     return {
         meetingId,
         participantId: participant.id,
@@ -1041,8 +1223,9 @@ async function seatFor(
     if (admission === "admitted") await requireRoom(meetingId, options?.pastLimit ?? false);
     // A mute or a deafen a moderator put on this account in this space or group
     // is carried into the new seat, so leaving and walking back in is not how
-    // one is lifted.
-    const held = await carriedRestriction(meetingId, userId);
+    // one is lifted. On a stage a new seat starts in the audience, unless it
+    // is somebody who may moderate the room.
+    const held = await carriedRestriction(meetingId, userId, options?.pastLimit ?? false);
     const participant = await prisma.meetingParticipant.create({
         data: { meetingId, userId, name, admission, ...held },
         select: { id: true }
@@ -1060,12 +1243,19 @@ async function seatFor(
  * happened is exactly the record of it. A space is one standing across all of its
  * voice channels, so a seat in any of them counts; a group is its own.
  */
-async function carriedRestriction(meetingId: string, userId: string): Promise<SeatRestriction> {
+async function carriedRestriction(
+    meetingId: string,
+    userId: string,
+    /** Whether this person may moderate the room, who walks onto a stage as a
+     *  speaker rather than into its audience. */
+    mayModerate: boolean
+): Promise<SeatRestriction> {
     const meeting = await prisma.meeting.findUnique({
         where: { id: meetingId },
-        select: { channelId: true, channel: { select: { spaceId: true } } }
+        select: { channelId: true, channel: { select: { spaceId: true, kind: true, stage: true } } }
     });
     if (!meeting?.channelId) return UNRESTRICTED;
+    const audience = seatStartsInAudience(meeting.channel, mayModerate);
     const spaceId = meeting.channel?.spaceId ?? null;
     const last = await prisma.meetingParticipant.findFirst({
         where: {
@@ -1077,8 +1267,34 @@ async function carriedRestriction(meetingId: string, userId: string): Promise<Se
     });
     return {
         serverMuted: last?.serverMuted === true,
-        serverDeafened: last?.serverDeafened === true
+        serverDeafened: last?.serverDeafened === true,
+        audience
     };
+}
+
+/**
+ * What a call's encryption is decided from: whether it is a stage's (the one
+ * kind not end-to-end encrypted, see `call-e2ee`) and the conversation it is in,
+ * whose MLS group the call key is bound to where there is one.
+ */
+export async function callEncryptionFacts(meetingId: string): Promise<{ stage: boolean; channelId: string | null }> {
+    const meeting = await prisma.meeting.findUnique({
+        where: { id: meetingId },
+        select: { channelId: true, channel: { select: { kind: true, stage: true } } }
+    });
+    return {
+        stage: meeting?.channel?.kind === "voice" && meeting.channel.stage === true,
+        channelId: meeting?.channelId ?? null
+    };
+}
+
+/** Whether a new seat in this conversation's call starts in the audience: only
+ *  on a stage, and never for somebody who may moderate it. */
+export function seatStartsInAudience(
+    channel: { readonly kind: string; readonly stage: boolean } | null,
+    mayModerate: boolean
+): boolean {
+    return channel?.kind === "voice" && channel.stage && !mayModerate;
 }
 
 /**
@@ -1191,6 +1407,12 @@ async function announceCall(
     if (!meeting?.channelId) return;
     // Only a ring is drawn as a card, so only a ring needs to say where.
     const group = state === "ringing" ? await callGroupOf(meeting.channelId) : null;
+    // Who is sitting together, so their missed calls to each other are answered
+    // on the bell here and on every screen that draws a card. A mute changes
+    // nobody's seat, and an ended call seats nobody.
+    const seated =
+        state === "ended" || voice ? null : await seatedAccounts(meetingId).catch(() => null);
+    if (seated) await answerMissedCallsAmong(seated);
     publishChatChange({
         channelId: meeting.channelId,
         kind: "call",
@@ -1201,7 +1423,8 @@ async function announceCall(
             state,
             count: state === "ended" ? 0 : await admittedCount(meetingId),
             ...(voice ? { voice } : {}),
-            ...(group ? { group } : {})
+            ...(group ? { group } : {}),
+            ...(seated ? { seated } : {})
         }
     });
 }
@@ -1299,7 +1522,7 @@ const SERVING_SINCE = Date.now();
  */
 async function sweep(meetingId: string): Promise<void> {
     if (Date.now() - SERVING_SINCE < PARTICIPANT_TTL_MS) return;
-    await prisma.meetingParticipant.updateMany({
+    const swept = await prisma.meetingParticipant.updateMany({
         where: {
             meetingId,
             leftAt: null,
@@ -1307,6 +1530,14 @@ async function sweep(meetingId: string): Promise<void> {
         },
         data: { leftAt: new Date() }
     });
+    // Said the way hanging up says it. A browser that went away without a word
+    // is only ever noticed here, and every screen that drew it - the call's own
+    // roster, the faces outside it, the rail - is corrected by a frame and by
+    // nothing else, so without one they drew the person until a reload. Whether
+    // the room closes is not decided here: that stays with the callers.
+    if (!swept?.count) return;
+    publishMeetingEvent({ meetingId, kind: "roster" });
+    await announceCall(meetingId, "moved", "");
 }
 
 /**
@@ -1376,7 +1607,7 @@ async function closeMeeting(meetingId: string): Promise<void> {
     const [closed] = await prisma.$transaction([
         prisma.meeting.updateMany({
             where: { id: meetingId, endedAt: null },
-            data: { endedAt: new Date(), guestToken: null, liveKey: null }
+            data: { endedAt: new Date(), guestToken: null, joinCode: null, liveKey: null }
         }),
         prisma.meetingParticipant.updateMany({
             where: { meetingId, leftAt: null },
@@ -1543,6 +1774,8 @@ async function noteCallOutcome(meetingId: string): Promise<void> {
                     }),
                     body: missedCallBody(meeting.channel, words),
                     href: missedCallHref(channelId),
+                    // Who rang, so talking to them anywhere answers it.
+                    metadata: { callerId: meeting.hostId },
                     shelf
                 }).catch(() => undefined);
             })
@@ -1592,6 +1825,47 @@ export interface NewMeeting {
     readonly approveGuests: boolean;
     /** Whether the link only opens for somebody signed in to Polaris. */
     readonly requireAccount: boolean;
+    /** People with accounts convened by name, who walk past the lobby. */
+    readonly userIds?: readonly string[];
+    /** Addresses asked, already normalized (meeting-invites). Recorded only. */
+    readonly emails?: readonly string[];
+    /** Whether to mint a join code beside the link. */
+    readonly joinCode?: boolean;
+}
+
+/** How many times a fresh join code is drawn before giving up. A collision in
+ *  2.6e13 codes is already unlikely; three in a row means something else. */
+const JOIN_CODE_ATTEMPTS = 3;
+
+/** A fresh code, uniformly drawn from the alphabet. */
+export function generateJoinCode(): string {
+    let code = "";
+    for (let i = 0; i < JOIN_CODE_LENGTH; i++) {
+        code += JOIN_CODE_ALPHABET[randomInt(JOIN_CODE_ALPHABET.length)];
+    }
+    return code;
+}
+
+/**
+ * Run a write that stores a freshly drawn join code, drawing again when the code
+ * is already another meeting's. The write is the only thing that can collide on
+ * the unique index, so a unique violation from it is a taken code; after
+ * JOIN_CODE_ATTEMPTS of those in a row the error is something else and is
+ * thrown. With `draw` false the write runs once with no code.
+ */
+async function withFreshJoinCode<T>(
+    draw: boolean,
+    write: (joinCode: string | null) => Promise<T>
+): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+        const joinCode = draw ? generateJoinCode() : null;
+        try {
+            return await write(joinCode);
+        } catch (caught) {
+            if (!joinCode || !isUniqueViolation(caught) || attempt + 1 >= JOIN_CODE_ATTEMPTS)
+                throw caught;
+        }
+    }
 }
 
 /**
@@ -1604,29 +1878,74 @@ export interface NewMeeting {
 export async function createMeeting(
     actor: ChatActor,
     input: NewMeeting
-): Promise<{ meetingId: string; guestToken: string }> {
+): Promise<{
+    meetingId: string;
+    guestToken: string;
+    joinCode: string | null;
+    title: string;
+    invited: readonly string[];
+}> {
     const title = input.title.trim().slice(0, MAX_MEETING_TITLE);
     if (!title) throw new ChatAccessError({ key: "errors.meetingNameRequired" });
+    const emails = [...new Set(input.emails ?? [])];
+    const refusal = inviteRefusal({ requireAccount: input.requireAccount, emails });
+    if (refusal) throw new ChatAccessError({ key: refusal });
     if (input.scheduledAt) {
         const ahead = input.scheduledAt.getTime() - Date.now();
         if (ahead > MAX_SCHEDULE_AHEAD_MS)
             throw new ChatAccessError({ key: "errors.scheduleTooFar" });
     }
 
+    // Only people who exist, and never the host, so a bad id is a name that is
+    // not added rather than an invitation to nobody sitting here forever.
+    const wanted = [...new Set(input.userIds ?? [])].filter((id) => id !== actor.id);
+    const real =
+        wanted.length === 0
+            ? []
+            : await prisma.user.findMany({ where: { id: { in: wanted } }, select: { id: true } });
+    const invited = real.map((person) => person.id);
+
     const guestToken = randomBytes(24).toString("base64url");
-    const meeting = await prisma.meeting.create({
-        data: {
-            channelId: null,
-            hostId: actor.id,
-            title,
-            guestToken,
-            approveGuests: input.approveGuests,
-            requireAccount: input.requireAccount,
-            scheduledAt: input.scheduledAt
-        },
-        select: { id: true }
+    return withFreshJoinCode(input.joinCode === true, async (joinCode) => {
+        const meeting = await prisma.meeting.create({
+            data: {
+                channelId: null,
+                hostId: actor.id,
+                title,
+                guestToken,
+                joinCode,
+                approveGuests: input.approveGuests,
+                requireAccount: input.requireAccount,
+                scheduledAt: input.scheduledAt,
+                invites: {
+                    create: invited.map((userId) => ({ userId, invitedById: actor.id }))
+                },
+                emailInvites: {
+                    create: emails.map((email) => ({ email, invitedById: actor.id }))
+                }
+            },
+            select: { id: true }
+        });
+        return { meetingId: meeting.id, guestToken, joinCode, title, invited };
     });
-    return { meetingId: meeting.id, guestToken };
+}
+
+/**
+ * The guest link a typed join code leads to, or null when it names nothing that
+ * is open - ended, link shut, or never a code - which the caller answers the
+ * same way for each, so the form cannot tell somebody which codes are real.
+ *
+ * It leads to the link rather than to a seat on purpose: the link already holds
+ * every rule about who gets in (its password and address limits, accounts only,
+ * the lobby), and a second door with its own copy of them is a door that drifts.
+ */
+export async function guestTokenForJoinCode(code: string): Promise<string | null> {
+    const meeting = await prisma.meeting.findUnique({
+        where: { joinCode: code },
+        select: { endedAt: true, guestToken: true }
+    });
+    if (!meeting || meeting.endedAt) return null;
+    return meeting.guestToken;
 }
 
 /**
@@ -1640,10 +1959,17 @@ export async function createMeeting(
  *
  * Somebody the host removed stays removed. It is the one thing a rejoin must not
  * undo, or being shown out of a meeting would mean nothing at all.
+ *
+ * By id alone - the meeting's own page, the bell alert - only the host, somebody
+ * invited, or somebody already holding a seat gets anywhere. An id is not a
+ * credential: it outlives an invitation in an old alert, and taking the
+ * invitation back has to take that door with it. Everybody else comes through
+ * the link (`onLink`), which is the credential and holds its own rules.
  */
 export async function joinMeeting(
     actor: ChatActor & { name: string },
-    meetingId: string
+    meetingId: string,
+    onLink = false
 ): Promise<MeetingSeat> {
     const meeting = await prisma.meeting.findUnique({
         where: { id: meetingId },
@@ -1668,6 +1994,9 @@ export async function joinMeeting(
     if (shown) throw new ChatAccessError({ key: "errors.removedFromMeeting" });
 
     const known = meeting.hostId === actor.id || meeting.invites.length > 0;
+    if (!known && !onLink && !(await seatForUser(actor.id, meetingId))) {
+        throw new ChatAccessError({ key: "errors.meetingNotInvited" });
+    }
     return seatFor(meetingId, actor.id, actor.name, {
         admission: known || !meeting.approveGuests ? "admitted" : "waiting"
     });
@@ -1696,7 +2025,7 @@ export async function joinOnLink(
         select: { id: true, endedAt: true }
     });
     if (!meeting || meeting.endedAt) throw new ChatAccessError({ key: "errors.meetingEnded" });
-    return joinMeeting(actor, meeting.id);
+    return joinMeeting(actor, meeting.id, true);
 }
 
 /**
@@ -1706,14 +2035,19 @@ export async function joinOnLink(
  * would be a list of who is talking to whom - a meeting is a room, not a
  * directory.
  */
-export async function listMeetings(actor: ChatActor): Promise<MeetingSummary[]> {
+export async function listMeetings(
+    actor: ChatActor,
+    query: MeetingListQuery = {}
+): Promise<MeetingSummary[]> {
+    const now = new Date();
+    const live = {
+        leftAt: null,
+        admission: "admitted",
+        lastSeenAt: { gte: new Date(now.getTime() - PARTICIPANT_TTL_MS) }
+    } satisfies Prisma.MeetingParticipantWhereInput;
     const rows = await prisma.meeting.findMany({
-        where: {
-            channelId: null,
-            endedAt: null,
-            OR: [{ hostId: actor.id }, { invites: { some: { userId: actor.id } } }]
-        },
-        orderBy: [{ scheduledAt: "asc" }, { createdAt: "desc" }],
+        where: meetingListWhere(actor.id, query, now, live),
+        orderBy: meetingListOrder(query),
         take: MOST_MEETINGS,
         select: {
             id: true,
@@ -1724,13 +2058,11 @@ export async function listMeetings(actor: ChatActor): Promise<MeetingSummary[]> 
             approveGuests: true,
             scheduledAt: true,
             startedAt: true,
+            joinCode: true,
             invites: { select: { userId: true } },
+            emailInvites: { orderBy: { createdAt: "asc" }, select: { email: true } },
             participants: {
-                where: {
-                    leftAt: null,
-                    admission: "admitted",
-                    lastSeenAt: { gte: new Date(Date.now() - PARTICIPANT_TTL_MS) }
-                },
+                where: live,
                 orderBy: { joinedAt: "asc" },
                 select: PRESENCE_FIELDS
             }
@@ -1768,7 +2100,10 @@ export async function listMeetings(actor: ChatActor): Promise<MeetingSummary[]> 
         invited: row.invites.map((invite) => ({
             id: invite.userId,
             name: named.get(invite.userId) ?? GONE_NAME
-        }))
+        })),
+        invitedEmails:
+            row.hostId === actor.id ? row.emailInvites.map((invite) => invite.email) : [],
+        joinCode: row.hostId === actor.id ? row.joinCode : null
     }));
 }
 
@@ -1797,15 +2132,30 @@ export async function inviteToMeeting(
     });
     if (real.length === 0) throw new ChatAccessError({ key: "errors.pickSomebodyToInvite" });
 
-    await prisma.meetingInvite.createMany({
-        data: real.map((person) => ({ meetingId, userId: person.id, invitedById: actor.id })),
-        skipDuplicates: true
+    // Somebody already asked is not asked again, and not alerted again either:
+    // only the people this call added are handed back to be told.
+    const already = await prisma.meetingInvite.findMany({
+        where: { meetingId, userId: { in: real.map((person) => person.id) } },
+        select: { userId: true }
     });
-    return { title: meeting.title, invited: real.map((person) => person.id) };
+    const held = new Set(already.map((invite) => invite.userId));
+    const fresh = real.map((person) => person.id).filter((id) => !held.has(id));
+    if (fresh.length > 0) {
+        await prisma.meetingInvite.createMany({
+            data: fresh.map((userId) => ({ meetingId, userId, invitedById: actor.id })),
+            skipDuplicates: true
+        });
+    }
+    return { title: meeting.title, invited: fresh };
 }
 
-/** Take back an invitation. Somebody already in the room stays in it - being
- *  asked and being here are different facts, and this is only the first. */
+/**
+ * Take back an invitation. The meeting leaves their list and its page stops
+ * letting them in (joinMeeting), so what is left to them is the link, like
+ * anybody else. Somebody already in the room stays in it - being asked and being
+ * here are different facts, and this is only the first; removing them is what
+ * shows them out.
+ */
 export async function uninviteFromMeeting(
     actor: ChatActor,
     meetingId: string,
@@ -1813,6 +2163,76 @@ export async function uninviteFromMeeting(
 ): Promise<void> {
     await requireHost(actor, meetingId);
     await prisma.meetingInvite.deleteMany({ where: { meetingId, userId } });
+}
+
+/**
+ * Record more addresses as asked. Nothing is sent - Polaris has no mail of its
+ * own - and a meeting only open to accounts takes none, for the reason it takes
+ * none when it is made (inviteRefusal). Already-recorded ones are left as they
+ * are. Returns how many were new.
+ */
+export async function inviteEmailsToMeeting(
+    actor: ChatActor,
+    meetingId: string,
+    emails: readonly string[]
+): Promise<number> {
+    const meeting = await requireHost(actor, meetingId);
+    const wanted = [...new Set(emails)];
+    const refusal = inviteRefusal({ requireAccount: meeting.requireAccount, emails: wanted });
+    if (refusal) throw new ChatAccessError({ key: refusal });
+    if (wanted.length === 0) return 0;
+
+    return prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Meeting" WHERE "id" = ${meetingId}::uuid FOR UPDATE`;
+        const held = await tx.meetingEmailInvite.count({ where: { meetingId } });
+        const known = await tx.meetingEmailInvite.findMany({
+            where: { meetingId, email: { in: wanted } },
+            select: { email: true }
+        });
+        const fresh = wanted.filter((email) => !known.some((row) => row.email === email));
+        if (held + fresh.length > MOST_EMAILS) {
+            throw new ChatAccessError({
+                key: "errors.meetingTooManyEmails",
+                params: { count: MOST_EMAILS }
+            });
+        }
+        if (fresh.length === 0) return 0;
+        await tx.meetingEmailInvite.createMany({
+            data: fresh.map((email) => ({ meetingId, email, invitedById: actor.id })),
+            skipDuplicates: true
+        });
+        return fresh.length;
+    });
+}
+
+/** Take an address off the list. It never opened anything, so this is the
+ *  record and nothing else. */
+export async function uninviteEmailFromMeeting(
+    actor: ChatActor,
+    meetingId: string,
+    email: string
+): Promise<void> {
+    await requireHost(actor, meetingId);
+    await prisma.meetingEmailInvite.deleteMany({ where: { meetingId, email } });
+}
+
+/**
+ * Give the meeting a new join code, or take its code away.
+ *
+ * A new code replaces the old one in the same write, so the old one names
+ * nothing from that moment: it is looked up by value (guestTokenForJoinCode),
+ * and that value is no longer stored anywhere. Returns the code now in force.
+ */
+export async function setJoinCode(
+    actor: ChatActor,
+    meetingId: string,
+    on: boolean
+): Promise<string | null> {
+    await requireHost(actor, meetingId);
+    return withFreshJoinCode(on, async (joinCode) => {
+        await prisma.meeting.update({ where: { id: meetingId }, data: { joinCode } });
+        return joinCode;
+    });
 }
 
 /**
@@ -1838,7 +2258,13 @@ export async function transferHost(
         throw new ChatAccessError({ key: "errors.meetingHostNeedsAccount" });
     }
 
-    await prisma.meeting.update({ where: { id: meetingId }, data: { hostId: target.userId } });
+    await prisma.$transaction([
+        prisma.meeting.update({ where: { id: meetingId }, data: { hostId: target.userId } }),
+        prisma.meetingInvite.createMany({
+            data: [{ meetingId, userId: actor.id, invitedById: target.userId }],
+            skipDuplicates: true
+        })
+    ]);
     publishMeetingEvent({ meetingId, kind: "roster" });
 }
 
@@ -1922,16 +2348,16 @@ export async function endMeeting(actor: ChatActor, meetingId: string): Promise<v
 async function requireHost(
     actor: ChatActor,
     meetingId: string
-): Promise<{ title: string; hostId: string }> {
+): Promise<{ title: string; hostId: string; requireAccount: boolean }> {
     const meeting = await prisma.meeting.findUnique({
         where: { id: meetingId },
-        select: { hostId: true, title: true, endedAt: true }
+        select: { hostId: true, title: true, endedAt: true, requireAccount: true }
     });
     if (!meeting || meeting.endedAt) throw new ChatAccessError({ key: "errors.meetingEnded" });
-    if (meeting.hostId !== actor.id) {
+    if (!mayManageMeeting(meeting.hostId, actor.id)) {
         throw new ChatAccessError({ key: "errors.meetingHostOnly" });
     }
-    return { title: meeting.title, hostId: meeting.hostId };
+    return { title: meeting.title, hostId: meeting.hostId, requireAccount: meeting.requireAccount };
 }
 
 /** What the missed-call alert says under its title: which group, for a group,

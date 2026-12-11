@@ -2,7 +2,7 @@
  * Reading the command line.
  *
  * Node's own `parseArgs`, strict: an option nobody defined is an error naming
- * it, not something silently ignored - `plr deploy web --folow` should not
+ * it, not something silently ignored - `plr service deploy web --folow` should not
  * deploy without following. Every option is global; a command reads the ones
  * that mean something to it.
  */
@@ -16,7 +16,7 @@ export interface Flags {
     readonly browserless: boolean;
     readonly help: boolean;
     readonly version: boolean;
-    /** Answers yes to the one question the CLI asks (`plr uninstall`). */
+    /** Answers yes to the one question the CLI asks (`plr cli uninstall`). */
     readonly yes: boolean;
     /** `plr env set|rm`: redeploy the service so it picks the change up. */
     readonly restart: boolean;
@@ -27,7 +27,58 @@ export interface Flags {
     readonly url?: string;
     readonly profile?: string;
     readonly tail?: number;
+    /** `plr run`: the repository, as owner/name. */
+    readonly repo?: string;
+    /** `plr run`: which coding agent runs it. */
+    readonly agent?: string;
+    /** `plr run`: the session's title. */
+    readonly title?: string;
+    /** `plr run`: the model, as provider/model. */
+    readonly model?: string;
+    /** `plr run`: prompt this session instead of starting one. */
+    readonly continue?: string;
+    /** `plr run`: "json" prints every frame as a line of JSON. */
+    readonly format?: "default" | "json";
+    /** `plr run`: Claude Code's headless output - the answer as text, one
+     *  result object (json), or a message per line (stream-json). */
+    readonly outputFormat?: OutputFormat;
+    /** `plr run`: the same as --continue, under Claude Code's name for it. */
+    readonly resume?: string;
+    /** `plr run`: end the session once the run is over. */
+    readonly stop: boolean;
+    /** `plr terminal`: which terminal - a local instance id or a Polaris one. */
+    readonly instance?: string;
+    /** `plr terminal run`: the window, tab and pane acted on - `active`, an
+     *  index, or an id. */
+    readonly window?: string;
+    readonly tab?: string;
+    readonly pane?: string;
+    /** `plr terminal run`: the action's parameters, as a JSON object. */
+    readonly params?: string;
+    /** `plr share`: carry raw TCP or UDP instead of HTTP. */
+    readonly tcp: boolean;
+    readonly udp: boolean;
+    /** `plr share`: the share's name (the first label of its address). */
+    readonly name?: string;
+    /** `plr share`: ask for a password visitors must type (never on the command line). */
+    readonly password: boolean;
+    /** `plr share`: only members of an organization, signed in to Polaris. */
+    readonly orgOnly: boolean;
+    /** `plr share`: which organization, when you are in more than one. */
+    readonly org?: string;
+    /** `plr share`: anybody with the address, on purpose. */
+    readonly public: boolean;
+    /** `plr share`: how long it lasts, e.g. 30m, 2h, 7d. */
+    readonly expires?: string;
+    /** `plr share`: keep it after this command ends, until stopped or expired. */
+    readonly keep: boolean;
+    /** `plr share`: the public server, by id; this Polaris's own machine otherwise. */
+    readonly server?: string;
 }
+
+/** `--output-format`, as `claude -p` takes it (https://code.claude.com/docs/en/headless). */
+export const OUTPUT_FORMATS = ["text", "json", "stream-json"] as const;
+export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 
 export interface Parsed {
     /** The command and its arguments, e.g. ["logs", "shop/web"]. */
@@ -47,7 +98,31 @@ const OPTIONS = {
     "from-file": { type: "string" },
     url: { type: "string" },
     profile: { type: "string", short: "p" },
-    tail: { type: "string", short: "n" }
+    tail: { type: "string", short: "n" },
+    repo: { type: "string" },
+    agent: { type: "string" },
+    title: { type: "string" },
+    model: { type: "string", short: "m" },
+    continue: { type: "string", short: "c" },
+    format: { type: "string" },
+    "output-format": { type: "string" },
+    resume: { type: "string", short: "r" },
+    stop: { type: "boolean" },
+    instance: { type: "string" },
+    window: { type: "string" },
+    tab: { type: "string" },
+    pane: { type: "string" },
+    params: { type: "string" },
+    tcp: { type: "boolean" },
+    udp: { type: "boolean" },
+    name: { type: "string" },
+    password: { type: "boolean" },
+    "org-only": { type: "boolean" },
+    org: { type: "string" },
+    public: { type: "boolean" },
+    expires: { type: "string" },
+    keep: { type: "boolean" },
+    server: { type: "string" }
 } as const;
 
 /** The largest tail the server accepts. */
@@ -76,7 +151,16 @@ export function parse(argv: readonly string[]): Parsed {
             throw usage(`--tail takes a whole number from 1 to ${MAX_TAIL}.`);
         }
     }
-    for (const name of ["url", "profile", "from-file"] as const) {
+    if (values.format !== undefined && values.format !== "default" && values.format !== "json")
+        throw usage("--format takes default or json.");
+    const outputFormat = values["output-format"];
+    if (outputFormat !== undefined && !(OUTPUT_FORMATS as readonly unknown[]).includes(outputFormat))
+        throw usage(`--output-format takes ${OUTPUT_FORMATS.join(", ")}.`);
+    if (outputFormat !== undefined && values.format !== undefined)
+        throw usage("Use --output-format or --format, not both.");
+    if (values.resume !== undefined && values.continue !== undefined)
+        throw usage("--resume and --continue are the same option: give one.");
+    for (const name of ["url", "profile", "from-file", "repo", "agent", "title", "model", "continue", "resume", "instance", "window", "tab", "pane", "params"] as const) {
         if (values[name] === "") throw usage(`--${name} needs a value.`);
     }
 
@@ -94,7 +178,31 @@ export function parse(argv: readonly string[]): Parsed {
             fromFile: typeof values["from-file"] === "string" ? values["from-file"] : undefined,
             url: typeof values.url === "string" ? values.url : undefined,
             profile: typeof values.profile === "string" ? values.profile : undefined,
-            tail
+            tail,
+            repo: typeof values.repo === "string" ? values.repo : undefined,
+            agent: typeof values.agent === "string" ? values.agent : undefined,
+            title: typeof values.title === "string" ? values.title : undefined,
+            model: typeof values.model === "string" ? values.model : undefined,
+            continue: typeof values.continue === "string" ? values.continue : undefined,
+            format: values.format === "json" || values.format === "default" ? values.format : undefined,
+            outputFormat: typeof outputFormat === "string" ? (outputFormat as OutputFormat) : undefined,
+            resume: typeof values.resume === "string" ? values.resume : undefined,
+            stop: values.stop === true,
+            instance: typeof values.instance === "string" ? values.instance : undefined,
+            window: typeof values.window === "string" ? values.window : undefined,
+            tab: typeof values.tab === "string" ? values.tab : undefined,
+            pane: typeof values.pane === "string" ? values.pane : undefined,
+            params: typeof values.params === "string" ? values.params : undefined,
+            tcp: values.tcp === true,
+            udp: values.udp === true,
+            name: typeof values.name === "string" ? values.name : undefined,
+            password: values.password === true,
+            orgOnly: values["org-only"] === true,
+            org: typeof values.org === "string" ? values.org : undefined,
+            public: values.public === true,
+            expires: typeof values.expires === "string" ? values.expires : undefined,
+            keep: values.keep === true,
+            server: typeof values.server === "string" ? values.server : undefined
         }
     };
 }

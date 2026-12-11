@@ -16,6 +16,14 @@ function prismaBin() {
 }
 
 describe("toSqliteSchema", () => {
+    it("drops a GIN index, which SQLite has no form of, and keeps every other", () => {
+        const out = toSqliteSchema(
+            ["model Session {", "    tags  String[]", "", "    @@index([tags], type: Gin)", "    @@index([id])", "}"].join("\n")
+        );
+        expect(out).not.toContain("Gin");
+        expect(out).toContain("    @@index([id])");
+    });
+
     it("stores a list of scalars as Json and leaves relation lists alone", () => {
         const out = toSqliteSchema(
             [
@@ -29,6 +37,14 @@ describe("toSqliteSchema", () => {
         expect(out).toContain("    reasons  Json\n");
         expect(out).toContain(`    tags     Json @default(dbgenerated("'[]'"))\n`);
         expect(out).toContain("    replies  Reply[]\n");
+    });
+
+    it("keeps a non-empty list default as the JSON array it is stored as", () => {
+        const out = toSqliteSchema(
+            ['    kinds  String[] @default(["ONBATT", "LOWBATT"])', "    roles  Role[] @default([ADMIN])"].join("\n")
+        );
+        expect(out).toContain(`    kinds  Json @default(dbgenerated("'[\\"ONBATT\\",\\"LOWBATT\\"]'"))`);
+        expect(out).toContain("    roles  Role[] @default([ADMIN])");
     });
 
     it("gives a Json default as a quoted SQL literal", () => {

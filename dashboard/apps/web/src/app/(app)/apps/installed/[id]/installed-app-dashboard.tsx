@@ -10,35 +10,44 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useState } from "react";
 import type { Permission } from "@polaris/core";
 import type { AppSlot } from "@/lib/app-extensions/types";
 import { useRuntimeLog } from "./use-runtime-log";
 import { RedeployNote } from "./redeploy-note";
 import { AppSlotView } from "@/components/app-extensions/installed-client";
 import { LogViewer } from "@/components/log-viewer";
-import { MessagingBridgePanel } from "./messaging-bridge-panel";
 import { appName } from "@/lib/apps/app-words";
 import { useNavLabel } from "@/components/i18n/use-nav-label";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { gameForCatalogId, isGameServersApp } from "@/lib/apps/games-catalog";
+import { findApp } from "@/lib/apps/catalog";
+import { DEPLOYABLE_APPS_PATH, POLARIS_APPS_PATH, storeScope } from "@/lib/apps/marketplace-store";
 import type { InstalledAppDetail, InstalledAppSetting } from "@/lib/apps/install-service";
-import { Badge, Button, Card, CardBody, ConfirmDeleteDialog, PageHeader, cn } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    PageHeader,
+    cn,
+    useOptimisticValue,
+    useToast
+} from "@polaris/ui";
 import {
     ArrowLeft,
     ChevronDown,
     ChevronRight,
     CopyPlus,
+    Loader2,
     Play,
     RefreshCw,
     Square,
     Trash2
 } from "lucide-react";
-import {
-    redeployInstalledAppAction,
-    setInstalledAppRunningAction,
-    uninstallInstalledAppAction
-} from "./actions";
+import { redeployInstalledAppAction, setInstalledAppRunningAction } from "./actions";
+import { TransferButton } from "@/components/transfer/transfer-button";
+import { UninstallDialog } from "@/app/(app)/apps/marketplace/uninstall-dialog";
 
 /** The statuses the shell has words for; anything else is shown as it came. */
 const STATUSES = new Set(["installing", "running", "stopped", "failed"]);
@@ -61,14 +70,9 @@ function adaptedPanelFor(
     /** Handed to a panel that polls, so what it learns reaches the header. */
     onStatus: (label: string | null, tone?: "danger") => void
 ) {
-    switch (app.catalogId) {
-        case "messaging-bridge":
-            return <MessagingBridgePanel />;
-        default:
-            return slot ? (
-                <AppSlotView slot={slot} host={{ app, settings, running, held, onStatus }} />
-            ) : null;
-    }
+    return slot ? (
+        <AppSlotView slot={slot} host={{ app, settings, running, held, onStatus }} />
+    ) : null;
 }
 
 export function InstalledAppDashboard({
@@ -78,6 +82,7 @@ export function InstalledAppDashboard({
     held = [],
     canManage = true,
     canRemove = true,
+    canTransfer = false,
     duplicate = null
 }: {
     app: InstalledAppDetail;
@@ -93,6 +98,8 @@ export function InstalledAppDashboard({
     canManage?: boolean;
     /** Whether they may remove it. The owner's, and an administrator's. */
     canRemove?: boolean;
+    /** Whether they may hand it to another shelf; the server's own answer. */
+    canTransfer?: boolean;
     /** Whether they may duplicate it - a game server only - and why not. Null
      *  hides the action. */
     duplicate?:
@@ -104,18 +111,14 @@ export function InstalledAppDashboard({
     const words = useTranslations("catalog");
     const navLabel = useNavLabel();
     const router = useRouter();
-    const [pending, startTransition] = useTransition();
+    const toast = useToast();
     const [confirmingUninstall, setConfirmingUninstall] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    // Kept apart from the page's error: a refusal to uninstall belongs in the
-    // dialog that asked, not behind it on a page the reader has stopped looking at.
-    const [uninstallError, setUninstallError] = useState<string | null>(null);
     // What the app's own panel has found out, when it has one that polls. The
     // header knows only what Polaris intends, which is not the same thing and
     // read as a contradiction when the container had gone down underneath it.
     const [liveStatus, setLiveStatus] = useState<string | null>(null);
     // Said by the panel rather than read off the word, which is in the reader's
-    // language. "Not running" is still recognised from a panel built before the
+    // language. "Not running" is still recognized from a panel built before the
     // tone was passed.
     const [liveDanger, setLiveDanger] = useState(false);
     const reportStatus = useCallback((label: string | null, tone?: "danger") => {
@@ -133,25 +136,54 @@ export function InstalledAppDashboard({
     // a server or the manager that creates them - is the Game servers page rather
     // than the marketplace it was installed from.
     const isGame = gameForCatalogId(app.catalogId) !== undefined || isGameServersApp(app.catalogId);
-    const backHref = isGame ? "/apps/games" : "/apps/marketplace";
+    const manifest = findApp(app.catalogId);
+    const polarisApp = manifest !== undefined && storeScope(manifest) === "polaris";
+    const backHref = isGame
+        ? "/game-servers"
+        : polarisApp
+          ? POLARIS_APPS_PATH
+          : DEPLOYABLE_APPS_PATH;
     // i18n-ignore: the rail's own labels, translated by navLabel where drawn
-    const backLabel = navLabel(isGame ? "Game servers" : "Marketplace");
+    const backLabel = navLabel(
+        isGame ? "Game servers" : polarisApp ? "Polaris apps" : "Marketplace"
+    );
 
-    function run(action: () => Promise<{ error?: string }>) {
-        setError(null);
-        startTransition(async () => {
-            const result = await action();
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            router.refresh();
-        });
+    // Start and Stop show at once: the button flips and the badge says Starting
+    // or Stopping while the request runs, and a refusal puts both back and says
+    // why. Nothing else on the page is held for it - a stop can take seconds, and
+    // a header that sat disabled for them read as a page that stopped responding.
+    const [wantRunning, setRunning, powering] = useOptimisticValue(
+        running,
+        (next: boolean) => setInstalledAppRunningAction(app.id, next),
+        { failure: t("errors.update"), onSaved: () => router.refresh() }
+    );
+    const [redeploying, setRedeploying] = useState(false);
+    const busy = powering || redeploying;
+    // What the header says while one of its own actions is on its way, before
+    // anything the panel or the record has to say.
+    const transition = redeploying
+        ? t("status.redeploying")
+        : powering
+          ? t(wantRunning ? "status.starting" : "status.stopping")
+          : null;
+
+    function redeploy(): void {
+        setRedeploying(true);
+        void redeployInstalledAppAction(app.id)
+            .catch(() => ({ error: t("errors.redeploy") }))
+            .then((result) => {
+                setRedeploying(false);
+                if (result.error) {
+                    toast.show({ title: app.name, body: result.error });
+                    return;
+                }
+                router.refresh();
+            });
     }
 
     return (
         <div className="flex flex-col gap-4">
-            <Link
+            <Link data-swipe-back
                 href={backHref}
                 className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
@@ -170,12 +202,17 @@ export function InstalledAppDashboard({
                     <div className="flex items-center gap-2">
                         <Badge
                             className={cn(
-                                (app.applicationStatus === "failed" || liveDanger) &&
+                                transition === null &&
+                                    (app.applicationStatus === "failed" || liveDanger) &&
                                     "border-danger-edge text-danger",
-                                running && !liveDanger && "border-success-edge text-success"
+                                transition === null &&
+                                    running &&
+                                    !liveDanger &&
+                                    "border-success-edge text-success"
                             )}
                         >
-                            {liveStatus ??
+                            {transition ??
+                                liveStatus ??
                                 (app.applicationStatus
                                     ? STATUSES.has(app.applicationStatus)
                                         ? t(
@@ -189,25 +226,30 @@ export function InstalledAppDashboard({
                                 <Button
                                     size="sm"
                                     variant="secondary"
-                                    onClick={() =>
-                                        run(() => setInstalledAppRunningAction(app.id, !running))
-                                    }
-                                    disabled={pending || !applicationId}
+                                    onClick={() => setRunning(!wantRunning)}
+                                    disabled={busy || !applicationId}
                                 >
-                                    {running ? (
+                                    {powering ? (
+                                        <Loader2 className="size-4 animate-spin" />
+                                    ) : wantRunning ? (
                                         <Square className="size-4" />
                                     ) : (
                                         <Play className="size-4" />
                                     )}
-                                    {running ? t("stop") : t("start")}
+                                    {wantRunning ? t("stop") : t("start")}
                                 </Button>
                                 <Button
                                     size="sm"
                                     variant="secondary"
-                                    onClick={() => run(() => redeployInstalledAppAction(app.id))}
-                                    disabled={pending || !applicationId}
+                                    onClick={redeploy}
+                                    disabled={busy || !applicationId}
                                 >
-                                    <RefreshCw className="size-4" /> {t("redeploy")}
+                                    {redeploying ? (
+                                        <Loader2 className="size-4 animate-spin" />
+                                    ) : (
+                                        <RefreshCw className="size-4" />
+                                    )}{" "}
+                                    {t("redeploy")}
                                 </Button>
                             </>
                         )}
@@ -215,7 +257,7 @@ export function InstalledAppDashboard({
                             (duplicate.allowed ? (
                                 <Button asChild size="sm" variant="secondary">
                                     <Link
-                                        href={`/apps/games?duplicate=${encodeURIComponent(app.id)}`}
+                                        href={`/game-servers?duplicate=${encodeURIComponent(app.id)}`}
                                     >
                                         <CopyPlus className="size-4" /> {t("duplicate")}
                                     </Link>
@@ -239,12 +281,13 @@ export function InstalledAppDashboard({
                                     <CopyPlus className="size-4" /> {t("duplicate")}
                                 </Button>
                             ))}
+                        {canTransfer && <TransferButton kind="app" id={app.id} name={app.name} size="sm" />}
                         {canRemove && (
                             <Button
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => setConfirmingUninstall(true)}
-                                disabled={pending}
+                                disabled={busy}
                             >
                                 <Trash2 className="size-4" /> {t("uninstall")}
                             </Button>
@@ -254,8 +297,6 @@ export function InstalledAppDashboard({
             />
 
             {canManage && <RedeployNote installId={app.id} applicationId={applicationId} />}
-
-            {error && <p className="text-sm text-danger">{error}</p>}
 
             {adaptedPanel}
 
@@ -297,26 +338,13 @@ export function InstalledAppDashboard({
                 </CardBody>
             </Card>
 
-            <ConfirmDeleteDialog
-                open={confirmingUninstall}
-                onOpenChange={(open) => !pending && setConfirmingUninstall(open)}
-                name={app.name}
-                kind={t("kind")}
-                confirmLabel={t("uninstall")}
-                description={t("uninstallDescription")}
-                error={uninstallError}
-                pending={pending}
-                onConfirm={() =>
-                    startTransition(async () => {
-                        const result = await uninstallInstalledAppAction(app.id);
-                        if (result.error) {
-                            setUninstallError(result.error);
-                            return;
-                        }
-                        router.push(backHref);
-                    })
-                }
-            />
+            {confirmingUninstall && (
+                <UninstallDialog
+                    install={app}
+                    onClose={() => setConfirmingUninstall(false)}
+                    onDone={() => router.push(backHref)}
+                />
+            )}
         </div>
     );
 }

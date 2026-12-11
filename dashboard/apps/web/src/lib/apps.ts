@@ -7,46 +7,48 @@
  * join the switcher once somebody installs them (`requiresApp`).
  */
 
-import type { OrgPermission, Permission } from "@polaris/core";
+import type { GrantSubject, NotificationGroup, OrgPermission, Permission } from "@polaris/core";
 import {
     Activity,
     Archive,
     Bell,
     Bot,
+    BotMessageSquare,
     Blocks,
     BookOpen,
     Bug,
     Building2,
-    CalendarDays,
     CalendarRange,
-    Camera,
-    Cctv,
     ChartColumn,
     CalendarClock,
+    ChartLine,
     ChartPie,
     ClipboardCheck,
     Clock,
     Code2,
-    Contact,
     Container,
     Database,
     Download,
+    Puzzle,
     EyeOff,
+    Earth,
     FileText,
+    Filter,
     Columns3,
     Presentation,
     Table2,
     FileStack,
     FolderGit2,
+    FolderKanban,
     FolderOpen,
     Gamepad2,
     Gauge,
-    Handshake,
+    Cloud,
+    GitCompareArrows,
     GitPullRequest,
     Globe,
     HardDrive,
     History,
-    House,
     IdCard,
     Inbox,
     KeyRound,
@@ -61,24 +63,38 @@ import {
     MessageCircle,
     MessageSquare,
     MessageSquareWarning,
+    Crown,
     MessagesSquare,
     MonitorSmartphone,
     Network,
     NotebookPen,
     PartyPopper,
+    RefreshCw,
+    AppWindow,
+    ClipboardList,
+    Cpu,
+    Power,
+    AudioLines,
+    Search,
+    MousePointerClick,
     Radio,
     Rocket,
     ScanFace,
     ScanLine,
+    ScanSearch,
     Scale,
     ScrollText,
     SendHorizontal,
     Server,
     Settings,
+    Send,
     Share2,
+    ShieldBan,
     ShieldCheck,
+    Fingerprint,
+    LifeBuoy,
+    Smartphone,
     SlidersHorizontal,
-    ToggleRight,
     Sparkles,
     SquareCheckBig,
     Star,
@@ -103,9 +119,20 @@ import {
     PanelRight,
     Keyboard,
     Music,
+    Stethoscope,
+    Router,
+    Waypoints,
+    Plus,
+    EthernetPort,
+    FileBadge,
+    Award,
+    Disc3,
+    Grid2x2,
+    Layers,
+    Zap,
     type LucideIcon
 } from "lucide-react";
-import { GAME_SERVERS_APP_ID } from "@/lib/apps/games-catalog";
+import { bundledNavEntries, bundledSections, bundledSubapps, placeNavEntries } from "@/lib/apps/bundled-apps";
 
 /**
  * What each app is for. The app menu draws one grid with no headings, so these
@@ -145,14 +172,23 @@ export interface AppEntry {
      * A subject an admin-only app carries that is not administration, for the
      * people whose work it is.
      *
-     * Management owns Inbox: the channels conversations arrive on are instance
-     * configuration, but the conversations themselves are a member's daily work,
-     * and `member` and `viewer` both hold `inbox.read`. Without this they would
-     * lose the door to it the moment Inbox stopped being an app of its own. So an
-     * account holding the permission sees the app under this name and lands here;
-     * every administration screen behind it stays shut by its own guard.
+     * Management owns Email & SMS: a member's own senders and channels are
+     * their work, not administration, and `member` and `viewer` both hold
+     * `inbox.read`. So an account holding the permission sees the app under this
+     * name and lands here; every administration screen behind it stays shut by
+     * its own guard.
+     *
+     * A subject that only exists once a marketplace app is installed names it in
+     * `requiresApp`, and the subject to open instead without it in `otherwise`.
      */
-    guest?: { permission: Permission; href: string; label: string; description: string };
+    guest?: {
+        permission: Permission;
+        href: string;
+        label: string;
+        description: string;
+        requiresApp?: string;
+        otherwise?: { href: string; label: string; description: string };
+    };
     /** Kept out of the switcher list: a personal section reached from the account
      *  menu, which still owns its paths so the rail and the header follow it. */
     hidden?: boolean;
@@ -166,19 +202,26 @@ export interface AppEntry {
      * (see reachableApps) - an entry with none is always offered.
      */
     requiresApp?: string;
+    /** Whether the app keeps favorites of its own, listed under its rail
+     *  (see the `favorites` extension hook). */
+    favorites?: boolean;
     /** Extra path prefixes this app owns beyond `href`. Only for an app that
      *  lands on one of its own sections rather than on its root - Apps opens on
      *  Deploy and still owns the whole `/apps` subtree. A screen of an app
      *  belongs under that app's path and needs nothing here; see
      *  `test/navigation/app-paths.test.ts`. */
     match?: string[];
+    /** The notification groups whose alerts are this app's, which its "Mute
+     *  notifications" holds back. A group belongs to one app at most, so muting
+     *  one app never silences another. See `lib/app-mutes`. */
+    notificationGroups?: readonly NotificationGroup[];
 }
 
 /** The landing screen's own app id. It is the one app whose rail is the others. */
 export const OVERVIEW_APP_ID = "overview";
 
 // i18n-ignore (marked per line below): labels, descriptions and keywords are data read by search and the rail; screens translate them where drawn (nav.labels, nav.apps).
-export const POLARIS_APPS: AppEntry[] = [
+const CORE_APPS: AppEntry[] = [
     {
         id: OVERVIEW_APP_ID,
         category: "work",
@@ -195,6 +238,7 @@ export const POLARIS_APPS: AppEntry[] = [
     },
     {
         id: "drive",
+        notificationGroups: ["drive"],
         category: "work",
         label: "Drive", // i18n-ignore
         description: "Files across every NAS", // i18n-ignore
@@ -213,6 +257,7 @@ export const POLARIS_APPS: AppEntry[] = [
     },
     {
         id: "apps",
+        notificationGroups: ["deploy"],
         category: "infrastructure",
         label: "Apps", // i18n-ignore
         description: "Install & run apps: deploys, servers, assistants", // i18n-ignore
@@ -224,31 +269,6 @@ export const POLARIS_APPS: AppEntry[] = [
         // and the built-in Deploy / Servers / Containers / Backups rails.
         match: ["/apps"],
         permission: "deploy.read"
-    },
-    {
-        /**
-         * The places you own and what watches them.
-         *
-         * Its own app rather than a screen inside Apps, because the people who
-         * watch a camera are rarely the people who deploy anything - and it is
-         * only here at all once somebody installs it.
-         *
-         * The id stays `home` however it is labelled: it is the catalog app
-         * people have already installed, and renaming it would orphan every one
-         * of those installs to rename a word on screen.
-         */
-        id: "home",
-        category: "home",
-        label: "Places", // i18n-ignore
-        description:
-            "Your places, the cameras in them and the doors of them - what they saw, and what to do about it", // i18n-ignore
-        icon: House,
-        // Never "/home": that path belongs to Overview and spent a release
-        // redirecting permanently to Drive, so browsers that followed it once
-        // still do.
-        href: "/places",
-        permission: "home.read",
-        requiresApp: "home"
     },
     {
         /**
@@ -272,25 +292,77 @@ export const POLARIS_APPS: AppEntry[] = [
     },
     {
         /**
-         * Minecraft, ARK and FiveM servers on your own machines.
-         *
-         * An app of its own, beside Places and Tools, rather than a screen in
-         * Apps: somebody who runs a server for their friends is not deploying
-         * anything, and it only exists once somebody installs it. Its path stays
-         * under /apps because every server's own screens already live there, with
-         * the installed apps, and links to them are in people's bookmarks.
+         * The network's own services: apps of their own, beside Game servers,
+         * rather than screens in Apps. The old /apps addresses redirect, which is
+         * what a device already signed in to the VPN still follows.
          */
-        id: "games",
-        category: "games",
-        label: "Game servers", // i18n-ignore
-        description: "Minecraft, ARK and FiveM servers on your own machines", // i18n-ignore
-        icon: Gamepad2,
-        href: "/apps/games",
-        permission: "games.read",
-        requiresApp: GAME_SERVERS_APP_ID
+        id: "vpn",
+        category: "infrastructure",
+        label: "VPN", // i18n-ignore
+        description: "Reach your own devices from anywhere", // i18n-ignore
+        icon: Waypoints,
+        href: "/vpn",
+        requiresApp: "vpn"
+    },
+    {
+        id: "mail-server",
+        category: "infrastructure",
+        label: "Mail server", // i18n-ignore
+        description: "Host your own email on your machines", // i18n-ignore
+        icon: Mails,
+        href: "/mail-server",
+        permission: "mailserver.manage",
+        requiresApp: "mail-server"
+    },
+    {
+        id: "router",
+        notificationGroups: ["network"],
+        category: "infrastructure",
+        label: "Router", // i18n-ignore
+        description: "Run a Linux machine as your network's router", // i18n-ignore
+        icon: Router,
+        href: "/router",
+        adminOnly: true
+    },
+    {
+        /**
+         * Who visits the sites run here, and what broke in them: apps of their
+         * own once installed, rather than screens in Apps. Somebody a single
+         * site or project was shared with opens them too (`alsoReaches` in
+         * `lib/session.ts`); the old /apps addresses redirect.
+         */
+        id: "analytics",
+        category: "tools",
+        label: "Analytics", // i18n-ignore
+        description: "Who visits the sites you run here", // i18n-ignore
+        icon: ChartColumn,
+        href: "/analytics",
+        permission: "deploy.manage",
+        requiresApp: "analytics"
+    },
+    {
+        id: "telemetry",
+        category: "tools",
+        label: "Telemetry", // i18n-ignore
+        description: "What broke in your apps, with the stack trace", // i18n-ignore
+        icon: Bug,
+        href: "/telemetry",
+        permission: "deploy.manage",
+        requiresApp: "telemetry"
+    },
+    {
+        id: "dns-blocker",
+        category: "infrastructure",
+        label: "Network filter", // i18n-ignore
+        description: "Block ads, trackers and unwanted sites across your network", // i18n-ignore
+        icon: ShieldBan,
+        href: "/network-filter",
+        adminOnly: true,
+        requiresApp: "dns-blocker"
     },
     {
         id: "tasks",
+        notificationGroups: ["tasks"],
         category: "work",
         label: "Tasks", // i18n-ignore
         description: "Plan and track work: spaces, lists, boards & goals", // i18n-ignore
@@ -319,44 +391,13 @@ export const POLARIS_APPS: AppEntry[] = [
          * second-class version of the other.
          */
         id: "mail",
+        notificationGroups: ["mail"],
         category: "communication",
         label: "Mail", // i18n-ignore
         description: "Your mailboxes, read and answered here", // i18n-ignore
         icon: Mail,
         href: "/mail",
         permission: "mail.use"
-    },
-    {
-        /**
-         * Somebody's own calendars and the ones they link from outside.
-         *
-         * Installable, like Places and Tools: a Polaris nobody schedules
-         * anything in carries no menu entry for it.
-         */
-        id: "calendar",
-        category: "work",
-        label: "Calendar", // i18n-ignore
-        description: "Your calendars and the ones you link, in one place", // i18n-ignore
-        icon: CalendarDays,
-        href: "/calendar",
-        permission: "calendar.use",
-        requiresApp: "calendar"
-    },
-    {
-        /**
-         * Companies, people and the opportunities worked with them - for one
-         * person, or shared by an organization under its own roles.
-         *
-         * Installable: a Polaris that sells nothing carries no menu entry for it.
-         */
-        id: "crm",
-        category: "work",
-        label: "CRM", // i18n-ignore
-        description: "Companies, people and the deals you are working", // i18n-ignore
-        icon: Handshake,
-        href: "/crm",
-        permission: "crm.use",
-        requiresApp: "crm"
     },
     {
         id: "notes",
@@ -366,6 +407,39 @@ export const POLARIS_APPS: AppEntry[] = [
         icon: NotebookPen,
         href: "/notes",
         permission: "notes.use"
+    },
+    {
+        /**
+         * Polar, the assistant. It lives in a panel on every page (the header
+         * button, Ctrl/Cmd+J); this is the same chat as a page, with the
+         * conversation list beside it. It acts with exactly what the person can
+         * already do, and asks before any change. Who may open it is
+         * `polarAccessFor` (closed per person in `accessFor`): the `polar.use`
+         * permission where a role, a group or the account says so, else the
+         * deployment's default for it under Management > Roles.
+         */
+        id: "polar",
+        // Agent sessions run in Polar Code and their notices open there.
+        notificationGroups: ["polar", "agents"],
+        category: "work",
+        label: "Polar", // i18n-ignore
+        description: "Ask about any page, and have things done with your access", // i18n-ignore
+        icon: BotMessageSquare,
+        href: "/polar"
+    },
+    {
+        /**
+         * When something happens, do something: one engine every app plugs its
+         * triggers and actions into. Core, not installable - the engine is what
+         * the apps' own automation screens become windows onto.
+         */
+        id: "automations",
+        category: "work",
+        label: "Automations", // i18n-ignore
+        description: "When something happens, do something, across your apps", // i18n-ignore
+        icon: Workflow,
+        href: "/automations",
+        permission: "automations.use"
     },
     {
         /**
@@ -390,6 +464,7 @@ export const POLARIS_APPS: AppEntry[] = [
     },
     {
         id: "watch",
+        notificationGroups: ["watch"],
         category: "infrastructure",
         label: "Watch", // i18n-ignore
         description: "Alarms on app health, spikes and outages", // i18n-ignore
@@ -407,9 +482,9 @@ export const POLARIS_APPS: AppEntry[] = [
         adminOnly: true,
         guest: {
             permission: "inbox.read",
-            href: "/admin/inbox",
-            label: "Inbox", // i18n-ignore
-            description: "Customer conversations across every channel" // i18n-ignore
+            href: "/admin/integrations/email",
+            label: "Email & SMS", // i18n-ignore
+            description: "The senders your mail and texts go out through" // i18n-ignore
         }
     },
     {
@@ -423,6 +498,13 @@ export const POLARIS_APPS: AppEntry[] = [
         hidden: true
     }
 ];
+
+/**
+ * Every app in the switcher: Polaris's own, and each bundled app where its
+ * manifest's `nav.after` puts it (`bundled-apps.ts`). Mutable: the published
+ * catalog's apps join it at runtime (`runtime-apps.ts`).
+ */
+export const POLARIS_APPS: AppEntry[] = placeNavEntries(CORE_APPS, bundledNavEntries(new Set(APP_CATEGORIES.map((category) => category.id))));
 
 export interface AppSection {
     label: string;
@@ -447,14 +529,14 @@ export interface AppSection {
      * itself costs.
      *
      * Most sections need nothing: reaching Drive is what reaches its files, its
-     * favourites and its bin. A few are a different subject that happens to live
+     * favorites and its bin. A few are a different subject that happens to live
      * in the same rail - Snippets under Drive, half of Apps - and those were
      * drawn for everybody and then turned people away on the click, which is the
-     * worst of the three possible behaviours: it advertises something, wastes a
+     * worst of the three possible behaviors: it advertises something, wastes a
      * navigation, and says "not for you" in a place nobody can act on.
      *
      * A section that names one is left out of the rail entirely rather than
-     * drawn greyed. A permanent row saying there is something here you cannot
+     * drawn grayed. A permanent row saying there is something here you cannot
      * have is noise on every render for the many accounts that will never have
      * it, and it is not how the app switcher behaves either - an app nobody can
      * open is simply not in it.
@@ -464,6 +546,13 @@ export interface AppSection {
      *  is not itself admin-only - or inside one reached through its guest
      *  subject, where the whole rail would otherwise be offered. */
     adminOnly?: boolean;
+    /**
+     * A grant subject that opens this screen to somebody who holds a live grant
+     * over it, past `adminOnly` and `needs` - Watch's connectivity record, shared
+     * by an administrator with somebody who runs nothing else here. Resolved on
+     * the server into `SectionGate.held`, beside the permissions.
+     */
+    reachedBy?: GrantSubject;
     /** Shown as well to somebody who may end the organization without running it -
      *  the successor its owner named. Deleting is deliberately not a permission,
      *  so it cannot be expressed as one above. */
@@ -478,6 +567,12 @@ export interface AppSection {
      * the server (see `installedSectionApps`) because the answer is a query.
      */
     requiresApp?: string;
+    /** A setting of the desktop app, kept on the computer: offered only inside
+     *  the app, whose bridge is what reads and writes it. */
+    desktopOnly?: boolean;
+    /** With `desktopOnly`: offered inside the phone app too, which keeps this
+     *  category of its own settings on the phone. */
+    phoneApp?: boolean;
 }
 
 /**
@@ -486,10 +581,16 @@ export interface AppSection {
  */
 export interface SectionGate {
     readonly isAdmin: boolean;
-    /** The instance permissions held, of the ones any section names. */
+    /** The instance permissions held, of the ones any section names, and the
+     *  grant subjects (`reachedBy`) this viewer holds a live grant over. */
     readonly held: readonly string[];
     /** The marketplace apps installed, of the ones any section requires. */
     readonly installed: readonly string[];
+    /** Whether this page runs inside the desktop app that draws its own settings
+     *  here; absent counts as not. */
+    readonly desktop?: boolean;
+    /** The same for the phone app; absent counts as not. */
+    readonly phone?: boolean;
 }
 
 /**
@@ -501,9 +602,47 @@ export interface SectionGate {
  * screen for something this Polaris does not have.
  */
 export function sectionOffered(section: AppSection, gate: SectionGate): boolean {
+    if (section.desktopOnly && !gate.desktop && !(section.phoneApp && gate.phone)) return false;
     if (section.requiresApp && !gate.installed.includes(section.requiresApp)) return false;
+    if (section.reachedBy && gate.held.includes(section.reachedBy)) return true;
     if (section.adminOnly && !gate.isAdmin) return false;
     return !section.needs || gate.isAdmin || gate.held.includes(section.needs);
+}
+
+/**
+ * A list of sections as the rail draws it: the ungrouped ones under `heading`,
+ * then each named group in the order it first appears, so the list reads in the
+ * order it is declared. `label` is the reader's language for a group's name.
+ * One answer for the rail and the phone's account screen.
+ */
+export function sectionGroups(
+    items: readonly AppSection[],
+    heading: string,
+    label: (group: string) => string
+): { label: string; items: AppSection[] }[] {
+    const groups: { label: string; items: AppSection[] }[] = [];
+    for (const item of items) {
+        const title = item.group ? label(item.group) : heading;
+        const existing = groups.find((group) => group.label === title);
+        if (existing) existing.items.push(item);
+        else groups.push({ label: title, items: [item] });
+    }
+    return groups;
+}
+
+/**
+ * The face an app is listed under for this viewer: its guest one when they
+ * reach it only through a subject (`asGuest`), the subject to open instead when
+ * that subject needs an app this Polaris does not have (`asOtherwise`), or null
+ * for the app's own.
+ */
+export function guestFace(
+    app: AppEntry,
+    asGuest: boolean,
+    asOtherwise: boolean
+): { href: string; label: string; description: string } | null {
+    const otherwise = asOtherwise ? (app.guest?.otherwise ?? null) : null;
+    return otherwise ?? (asGuest && app.guest ? app.guest : null);
 }
 
 /**
@@ -512,26 +651,48 @@ export function sectionOffered(section: AppSection, gate: SectionGate): boolean 
  * Apps with no entry render no rail.
  */
 /**
- * The two headings the Apps rail is read under.
+ * The headings the Apps rail is read under.
  *
- * Ten entries in one flat list is ten things to read every time you are looking
- * for one, and they are not ten of a kind: four are things you run, three are the
- * machines they run on, three are how you watch and protect them. The rail groups
- * them so the eye lands on the third of the list it wants.
+ * Twenty entries under three headings left nine under Machines and seven under
+ * Operations - each a list to read through, not a place the eye lands. Grouped
+ * the way infrastructure consoles split theirs: what you build with, the machines,
+ * the network in front of them, the data and services on them, and how they are
+ * watched. Deploy and the Marketplace stay ungrouped at the top, because they are
+ * where most visits start. No heading holds more than seven entries
+ * (`test/navigation/rail-group-sizes.test.ts`).
  */
-/**
- * The heading the camera screens sit under in the Home rail.
- *
- * Home is the house, and cameras are the first thing in it rather than the whole
- * of it - so they are named as a subject from the start. A flat rail of six
- * camera screens would have to be rearranged the day anything else arrives, and
- * rearranging a rail people have learned is a worse cost than one heading now.
- */
-const CAMERAS_GROUP = "Cameras";
-const DEVICES_GROUP = "Devices";
-
+const DEVELOPMENT_GROUP = "Development";
+const CODE_REVIEW_GROUP = "Code review";
 const MACHINES_GROUP = "Machines";
-const OPERATIONS_GROUP = "Operations";
+const NETWORK_GROUP = "Network";
+const DATA_GROUP = "Data & services";
+
+/** What people call the Network filter when they search for it: the rail and the
+ *  store both find it by these. */
+/** What somebody looking for the VPN types: the product they know it as, and
+ *  what it lets them do. */
+export const VPN_KEYWORDS: readonly string[] = [
+    "vpn",
+    "tailscale",
+    "headscale",
+    "wireguard",
+    "remote access",
+    "exit node",
+    "tailnet"
+];
+
+export const DNS_BLOCKER_KEYWORDS: readonly string[] = [
+    "dns",
+    "dns filter",
+    "ad blocker",
+    "adblock",
+    "pi-hole",
+    "adguard",
+    "blocklist",
+    "trackers",
+    "malware",
+    "port 53"
+];
 
 /**
  * The heading the account's privacy screens are read under.
@@ -548,28 +709,586 @@ const PRIVACY_GROUP = "Privacy";
  *  model keys and the domains their deploys answer on. */
 const DEVELOPERS_GROUP = "Developers";
 
+/** The heading the desktop app's own settings are listed under in My account. */
+const THIS_APP_GROUP = "This app";
+
+/** The heading the Management areas are listed under, below the screens that
+ *  answer before you know which area your question is in. */
+const ADMIN_AREAS_GROUP = "Areas";
+
 /**
- * The headings the Management rail is read under.
- *
- * Fifteen entries in one list is a wall, and an operator arrives at it with one
- * of four questions: who is here, what they may do, how Polaris reaches people,
- * and how the deployment itself is set up. Overview and Activity stay ungrouped
- * at the top, because they are where you look before you know which of the four
- * you want.
+ * Platform's Domains heading. Domains grew past one page - the tunnels, the ports
+ * and the certificates each answer a different question, and on one page they
+ * were a long scroll - so its screens sit under a heading of their own in the
+ * Platform rail, at the addresses below /admin/domains.
  */
-const ADMIN_PEOPLE_GROUP = "People";
-const ADMIN_ACCESS_GROUP = "Access";
-const ADMIN_COMMUNICATION_GROUP = "Communication";
-const ADMIN_PLATFORM_GROUP = "Platform";
+const DOMAINS_GROUP = "Domains";
+
+/**
+ * The Management areas, each a rail of its own.
+ *
+ * Twenty-odd screens under seven headings was still a list to read through, so
+ * the Management rail now holds only Overview, Activity, Evidence and one entry
+ * per area - the way Agents sits inside Apps. Opening an area swaps the rail to
+ * its screens with a way back, and the screens keep the addresses they had,
+ * which is why most areas claim theirs through `match` rather than `base`.
+ */
+const ADMIN_AREAS: AppSubapp[] = [
+    {
+        id: "admin-people",
+        label: "People & access", // i18n-ignore
+        icon: Users,
+        base: "/admin/users",
+        match: [
+            "/admin/privacy",
+            "/admin/groups",
+            "/admin/organizations",
+            "/admin/badges",
+            "/admin/roles",
+            "/admin/policies",
+            "/admin/security",
+            "/admin/sso"
+        ],
+        parent: { label: "Management", href: "/admin" }, // i18n-ignore
+        parentAppId: "admin",
+        sections: [
+            {
+                label: "Users", // i18n-ignore
+                href: "/admin/users",
+                adminOnly: true,
+                icon: Users,
+                keywords: ["accounts", "invites"]
+            },
+            {
+                label: "Privacy", // i18n-ignore
+                href: "/admin/privacy",
+                adminOnly: true,
+                icon: EyeOff,
+                keywords: [
+                    "finding people",
+                    "discovery",
+                    "search people",
+                    "public profiles",
+                    "profile visibility",
+                    "followers",
+                    "directory"
+                ]
+            },
+            {
+                label: "Groups", // i18n-ignore
+                href: "/admin/groups",
+                adminOnly: true,
+                icon: UsersRound,
+                keywords: ["teams"]
+            },
+            {
+                label: "Organizations", // i18n-ignore
+                href: "/admin/organizations",
+                adminOnly: true,
+                icon: Building2,
+                keywords: ["org", "orgs", "teams", "company", "limits", "turn off"]
+            },
+            {
+                label: "Badges", // i18n-ignore
+                href: "/admin/badges",
+                adminOnly: true,
+                icon: Award,
+                keywords: ["badges", "awards", "staff", "custom badge", "give badge"]
+            },
+            {
+                label: "Roles", // i18n-ignore
+                href: "/admin/roles",
+                adminOnly: true,
+                icon: IdCard,
+                keywords: [
+                    "permissions",
+                    "member",
+                    "viewer",
+                    "guest",
+                    "what they can do",
+                    "capabilities",
+                    "view as"
+                ]
+            },
+            {
+                label: "Policies", // i18n-ignore
+                href: "/admin/policies",
+                adminOnly: true,
+                icon: Scale,
+                keywords: ["permissions", "access"]
+            },
+            {
+                label: "Security", // i18n-ignore
+                href: "/admin/security",
+                adminOnly: true,
+                icon: ShieldCheck,
+                keywords: [
+                    "2fa",
+                    "two-factor",
+                    "two-step",
+                    "authenticator",
+                    "require",
+                    "mandatory",
+                    "sign-in",
+                    "enrolment",
+                    "enrollment"
+                ]
+            },
+            {
+                label: "Security scans", // i18n-ignore
+                href: "/admin/security/scans",
+                adminOnly: true,
+                icon: ScanSearch,
+                keywords: [
+                    "vulnerabilities",
+                    "cve",
+                    "image scans",
+                    "polaris images",
+                    "own images",
+                    "containers"
+                ]
+            },
+            {
+                label: "Single sign-on", // i18n-ignore
+                href: "/admin/sso",
+                adminOnly: true,
+                icon: ShieldCheck,
+                keywords: ["sso", "saml", "identity provider", "idp", "okta", "entra", "domain"]
+            }
+        ]
+    },
+    {
+        id: "admin-communication",
+        label: "Communication", // i18n-ignore
+        icon: MessageSquare,
+        base: "/admin/announcements",
+        match: ["/admin/safety"],
+        parent: { label: "Management", href: "/admin" }, // i18n-ignore
+        parentAppId: "admin",
+        sections: [
+            {
+                label: "Announcements", // i18n-ignore
+                href: "/admin/announcements",
+                adminOnly: true,
+                icon: Megaphone,
+                keywords: [
+                    "maintenance",
+                    "banner",
+                    "broadcast",
+                    "notify everyone",
+                    "outage",
+                    "notice"
+                ]
+            },
+            {
+                label: "Safety", // i18n-ignore
+                href: "/admin/safety",
+                adminOnly: true,
+                icon: Flag,
+                keywords: [
+                    "reports",
+                    "moderation",
+                    "abuse",
+                    "spam",
+                    "flagged",
+                    "chat",
+                    "lockdown",
+                    "locked down",
+                    "quarantine",
+                    "reported user",
+                    "reported account"
+                ]
+            }
+        ]
+    },
+    {
+        id: "admin-platform",
+        label: "Platform", // i18n-ignore
+        icon: Settings,
+        base: "/admin/updates",
+        match: [
+            "/admin/settings",
+            "/admin/seasonal-themes",
+            "/admin/apps",
+            "/admin/setup",
+            "/admin/display",
+            "/admin/domains"
+        ],
+        parent: { label: "Management", href: "/admin" }, // i18n-ignore
+        parentAppId: "admin",
+        sections: [
+            {
+                label: "Updates", // i18n-ignore
+                href: "/admin/updates",
+                adminOnly: true,
+                icon: RefreshCw,
+                keywords: ["version", "upgrade", "update schedule", "app updates"]
+            },
+            {
+                label: "General settings", // i18n-ignore
+                href: "/admin/settings",
+                adminOnly: true,
+                icon: Settings,
+                keywords: ["public pages", "contact", "terminal", "export", "import", "addresses"]
+            },
+            {
+                label: "Seasonal themes", // i18n-ignore
+                href: "/admin/seasonal-themes",
+                adminOnly: true,
+                icon: PartyPopper,
+                keywords: ["halloween", "christmas", "holidays", "decorations"]
+            },
+            {
+                label: "Polaris apps", // i18n-ignore
+                href: "/admin/apps",
+                adminOnly: true,
+                icon: Store,
+                keywords: ["marketplace", "install", "catalog", "built in"]
+            },
+            {
+                // Opened from Polar's card under Polaris apps; kept for search only.
+                label: "Polar", // i18n-ignore
+                href: "/admin/apps/polar/settings",
+                adminOnly: true,
+                icon: Bot,
+                hidden: true,
+                keywords: [
+                    "agents",
+                    "quality gate",
+                    "enigma",
+                    "public",
+                    "private",
+                    "pull requests",
+                    "issues",
+                    "usage limits",
+                    "spend",
+                    "routing",
+                    "code sessions",
+                    "agent defaults"
+                ]
+            },
+            {
+                // The deployment's provider keys, a screen of Polar's settings.
+                label: "AI providers", // i18n-ignore
+                href: "/admin/apps/polar/settings/providers",
+                adminOnly: true,
+                icon: Sparkles,
+                hidden: true,
+                keywords: [
+                    "models",
+                    "providers",
+                    "anthropic",
+                    "claude",
+                    "openai",
+                    "gemini",
+                    "grok",
+                    "deepseek",
+                    "kimi",
+                    "groq",
+                    "cerebras",
+                    "openrouter",
+                    "api key",
+                    "agents",
+                    "model catalog",
+                    "key sharing"
+                ]
+            },
+            {
+                // Opened from Chat's card under Polaris apps, like every other
+                // app's settings; kept for search only.
+                label: "Chat", // i18n-ignore
+                href: "/admin/apps/chat/settings",
+                adminOnly: true,
+                icon: MessageSquare,
+                hidden: true,
+                keywords: [
+                    "messages",
+                    "limits",
+                    "edit history",
+                    "delete",
+                    "attachments",
+                    "rate limit",
+                    "direct messages",
+                    "group chats",
+                    "calls",
+                    "call server",
+                    "video calls",
+                    "meetings",
+                    "encryption",
+                    "end-to-end"
+                ]
+            },
+            {
+                // The first-run wizard: it opens itself on a new install, so the
+                // rail has no door to it; search still finds it.
+                label: "Get started", // i18n-ignore
+                href: "/admin/setup",
+                adminOnly: true,
+                icon: Rocket,
+                hidden: true,
+                keywords: ["setup", "first run", "wizard", "install apps", "onboarding"]
+            },
+            {
+                label: "Display defaults", // i18n-ignore
+                href: "/admin/display",
+                adminOnly: true,
+                icon: SlidersHorizontal,
+                keywords: ["units", "formats"]
+            },
+            {
+                label: "Domains", // i18n-ignore
+                href: "/admin/domains",
+                adminOnly: true,
+                group: DOMAINS_GROUP,
+                icon: Globe,
+                keywords: ["dns", "dns records", "setup", "app domain", "sharing domain", "duckdns"]
+            },
+            {
+                label: "Remote access", // i18n-ignore
+                href: "/admin/domains/remote-access",
+                adminOnly: true,
+                group: DOMAINS_GROUP,
+                icon: Waypoints,
+                keywords: [
+                    "tunnels",
+                    "cloudflare tunnel",
+                    "tailscale",
+                    "relay",
+                    "cgnat",
+                    "backup access",
+                    "polaris cloud",
+                    "onpolaris",
+                    "free domain"
+                ]
+            },
+            {
+                label: "Ports", // i18n-ignore
+                href: "/admin/domains/ports",
+                adminOnly: true,
+                group: DOMAINS_GROUP,
+                icon: EthernetPort,
+                keywords: ["port forwarding", "router", "call ports", "nat"]
+            },
+            {
+                label: "Certificates", // i18n-ignore
+                href: "/admin/domains/certificates",
+                adminOnly: true,
+                group: DOMAINS_GROUP,
+                icon: FileBadge,
+                keywords: ["https", "tls", "ssl", "root certificate", "polaris.local", "acme"]
+            },
+            {
+                label: "Domain security", // i18n-ignore
+                href: "/admin/domains/security",
+                adminOnly: true,
+                group: DOMAINS_GROUP,
+                icon: ShieldCheck,
+                keywords: ["spoofing", "dmarc", "spf", "dkim", "registration", "expiry"]
+            }
+        ]
+    },
+    {
+        id: "admin-integrations",
+        label: "Integrations", // i18n-ignore
+        icon: Blocks,
+        base: "/admin/integrations",
+        parent: { label: "Management", href: "/admin" }, // i18n-ignore
+        parentAppId: "admin",
+        sections: [
+            {
+                label: "Integrations", // i18n-ignore
+                href: "/admin/integrations",
+                adminOnly: true,
+                icon: Blocks,
+                keywords: ["github", "cloudflare", "connect"]
+            },
+            {
+                // Senders belong to whoever added them, so anybody holding
+                // `inbox.read` can add their own; only the account-mail choice is an admin's.
+                label: "Email & SMS", // i18n-ignore
+                href: "/admin/integrations/email",
+                needs: "inbox.read",
+                icon: Mail,
+                keywords: [
+                    "smtp",
+                    "sender",
+                    "sms",
+                    "texts",
+                    "twilio",
+                    "resend",
+                    "brevo",
+                    "mailjet",
+                    "ses",
+                    "outgoing",
+                    "account mail"
+                ]
+            },
+            {
+                label: "Messaging", // i18n-ignore
+                href: "/admin/integrations/messaging",
+                adminOnly: true,
+                icon: MessageCircle,
+                keywords: [
+                    "whatsapp",
+                    "telegram",
+                    "discord",
+                    "slack",
+                    "channels",
+                    "verification codes",
+                    "twilio",
+                    "360dialog"
+                ]
+            }
+        ]
+    },
+    {
+        id: "admin-storage",
+        label: "Storage & data", // i18n-ignore
+        icon: HardDrive,
+        base: "/admin/storage",
+        match: ["/admin/uploads", "/admin/retention"],
+        parent: { label: "Management", href: "/admin" }, // i18n-ignore
+        parentAppId: "admin",
+        sections: [
+            {
+                label: "Storage locations", // i18n-ignore
+                href: "/admin/storage",
+                adminOnly: true,
+                icon: HardDrive,
+                keywords: [
+                    "storage",
+                    "nas",
+                    "smb",
+                    "nfs",
+                    "cifs",
+                    "share",
+                    "disk",
+                    "volumes",
+                    "move",
+                    "space",
+                    "full"
+                ]
+            },
+            {
+                label: "Uploads", // i18n-ignore
+                href: "/admin/uploads",
+                adminOnly: true,
+                icon: HardDrive,
+                keywords: [
+                    "attachments",
+                    "files",
+                    "storage",
+                    "nas",
+                    "size limit",
+                    "avatars",
+                    "profile photos",
+                    "gravatar"
+                ]
+            },
+            {
+                label: "Keeping records", // i18n-ignore
+                href: "/admin/retention",
+                adminOnly: true,
+                icon: Trash2,
+                keywords: [
+                    "retention",
+                    "logs",
+                    "notifications",
+                    "activity",
+                    "audit",
+                    "history",
+                    "delete old",
+                    "purge",
+                    "prune",
+                    "how long",
+                    "days",
+                    "gdpr",
+                    "cleanup",
+                    "disk",
+                    "mail",
+                    "bodies",
+                    "cache"
+                ]
+            }
+        ]
+    },
+    {
+        id: "admin-usage",
+        label: "Usage & health", // i18n-ignore
+        icon: Gauge,
+        base: "/admin/consumption",
+        match: ["/admin/billing", "/admin/diagnostics"],
+        parent: { label: "Management", href: "/admin" }, // i18n-ignore
+        parentAppId: "admin",
+        sections: [
+            {
+                label: "Consumption", // i18n-ignore
+                href: "/admin/consumption",
+                adminOnly: true,
+                icon: Gauge,
+                keywords: [
+                    "usage",
+                    "resources",
+                    "memory",
+                    "ram",
+                    "cpu",
+                    "disk",
+                    "footprint",
+                    "what is using",
+                    "containers",
+                    "apps",
+                    "marketplace"
+                ]
+            },
+            {
+                label: "Billing", // i18n-ignore
+                href: "/admin/billing",
+                adminOnly: true,
+                icon: Wallet,
+                keywords: [
+                    "cost",
+                    "costs",
+                    "prices",
+                    "rates",
+                    "charge back",
+                    "chargeback",
+                    "invoice",
+                    "statement",
+                    "budget",
+                    "spend",
+                    "usage",
+                    "vcpu",
+                    "per project"
+                ]
+            },
+            {
+                label: "Diagnostics", // i18n-ignore
+                href: "/admin/diagnostics",
+                adminOnly: true,
+                icon: Stethoscope,
+                keywords: ["health", "doctor", "speed test", "support bundle", "troubleshoot"]
+            }
+        ]
+    }
+];
+
+/** An area's entry in the Management rail: it opens on the area's first screen,
+ *  and search finds it by any of its screens' names. Administrators only unless
+ *  one of its screens is open to somebody else. */
+function areaEntry(area: AppSubapp): AppSection {
+    const open = area.sections.find((section) => !section.adminOnly);
+    return {
+        label: area.label,
+        href: area.base,
+        icon: area.icon,
+        ...(open ? { needs: open.needs } : { adminOnly: true }),
+        keywords: area.sections.flatMap((section) => [section.label, ...(section.keywords ?? [])]),
+        group: ADMIN_AREAS_GROUP
+    };
+}
 
 export const APP_SECTIONS: Record<string, AppSection[]> = {
     drive: [
-        {
-            label: "Overview", // i18n-ignore
-            href: "/drive/overview",
-            icon: LayoutDashboard,
-            keywords: ["usage", "storage"]
-        },
         { label: "Files", href: "/drive", icon: FolderOpen, keywords: ["browse", "folders"] }, // i18n-ignore
         {
             label: "Shared", // i18n-ignore
@@ -584,6 +1303,13 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/drive/shared-links",
             icon: Link2,
             keywords: ["shares", "public"]
+        },
+        {
+            label: "Quick send", // i18n-ignore
+            href: "/drive/quick-send",
+            needs: "drive.write",
+            icon: Send,
+            keywords: ["send", "transfer", "temporary", "expiring", "file.io", "wetransfer", "disposable"]
         },
         {
             label: "Snippets", // i18n-ignore
@@ -616,7 +1342,13 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "analyzer"
             ]
         },
-        { label: "Trash", href: "/drive/trash", icon: Trash2, keywords: ["deleted", "bin"] } // i18n-ignore
+        { label: "Trash", href: "/drive/trash", icon: Trash2, keywords: ["deleted", "bin"] }, // i18n-ignore
+        {
+            label: "Settings", // i18n-ignore
+            href: "/drive/settings",
+            icon: SlidersHorizontal,
+            keywords: ["confirm", "ask before", "trash", "preferences"]
+        }
     ],
     vault: [
         {
@@ -668,32 +1400,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["master password", "kdf", "argon2", "export", "delete vault"]
         }
     ],
-    games: [
-        {
-            // Out of the rail: the app is this one screen, and a rail listing it
-            // alone beside itself would be a column of nothing. Kept so search
-            // still finds it by the games it runs.
-            label: "Servers", // i18n-ignore
-            href: "/apps/games",
-            needs: "games.read",
-            requiresApp: "game-servers",
-            icon: Gamepad2,
-            hidden: true,
-            keywords: [
-                "minecraft",
-                "java",
-                "bedrock",
-                "ark",
-                "survival evolved",
-                "fivem",
-                "players",
-                "console",
-                "rcon",
-                "mods",
-                "plugins"
-            ]
-        }
-    ],
     apps: [
         {
             label: "Deploy", // i18n-ignore
@@ -706,29 +1412,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/apps/marketplace",
             icon: Store,
             keywords: ["install", "catalog"]
-        },
-        {
-            label: "Servers", // i18n-ignore
-            href: "/apps/servers",
-            needs: "system.manage",
-            icon: Server,
-            group: MACHINES_GROUP,
-            keywords: ["hosts", "machines", "ssh"]
-        },
-        {
-            label: "Runners", // i18n-ignore
-            href: "/apps/runners",
-            needs: "system.manage",
-            icon: Workflow,
-            group: MACHINES_GROUP,
-            keywords: ["github actions", "ci"]
-        },
-        {
-            label: "Agents", // i18n-ignore
-            href: "/apps/agents",
-            needs: "agents.read",
-            icon: Bot,
-            keywords: ["coding agent", "ai", "review", "pull requests", "issues", "github"]
         },
         {
             label: "Code", // i18n-ignore
@@ -744,45 +1427,116 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "github",
                 "waiting on me",
                 "assigned to me"
-            ]
+            ],
+            group: DEVELOPMENT_GROUP
+        },
+        {
+            label: "Runners", // i18n-ignore
+            href: "/apps/runners",
+            needs: "system.manage",
+            icon: Workflow,
+            keywords: ["github actions", "ci"],
+            group: DEVELOPMENT_GROUP
+        },
+        {
+            label: "Servers", // i18n-ignore
+            href: "/apps/servers",
+            needs: "system.manage",
+            icon: Server,
+            keywords: ["hosts", "machines", "ssh"],
+            group: MACHINES_GROUP
+        },
+        {
+            label: "Compare", // i18n-ignore
+            href: "/apps/servers/compare",
+            needs: "system.manage",
+            icon: GitCompareArrows,
+            keywords: ["side by side", "cpu", "memory", "disk", "network", "load"],
+            group: MACHINES_GROUP
+        },
+        {
+            label: "Insights", // i18n-ignore
+            href: "/apps/servers/insights",
+            needs: "system.manage",
+            icon: ChartLine,
+            keywords: ["anomalies", "unusual", "forecast", "disk full", "capacity", "trend"],
+            group: MACHINES_GROUP
+        },
+        {
+            label: "Rollouts", // i18n-ignore
+            href: "/apps/servers/rollouts",
+            needs: "system.manage",
+            icon: Rocket,
+            keywords: ["agent", "update", "waves", "canary", "pin", "queue", "offline commands"],
+            group: MACHINES_GROUP
+        },
+        {
+            // Part of Servers on every Polaris (see `native-apps`); the same
+            // permission its screen and every one of its actions asks.
+            label: "Security scans", // i18n-ignore
+            href: "/apps/servers/security",
+            needs: "system.manage",
+            icon: ScanSearch,
+            keywords: [
+                "security",
+                "malware",
+                "antivirus",
+                "quarantine",
+                "file integrity",
+                "hardening",
+                "vulnerabilities",
+                "cve",
+                "sbom"
+            ],
+            group: MACHINES_GROUP
+        },
+        {
+            label: "Cloud servers", // i18n-ignore
+            href: "/apps/servers/cloud",
+            needs: "system.manage",
+            icon: Cloud,
+            keywords: [
+                "cloud",
+                "digitalocean",
+                "hetzner",
+                "vultr",
+                "linode",
+                "aws",
+                "azure",
+                "google cloud",
+                "ionos",
+                "vps",
+                "cost"
+            ],
+            group: MACHINES_GROUP
+        },
+        {
+            label: "Containers", // i18n-ignore
+            href: "/apps/containers",
+            icon: Container,
+            keywords: ["docker"],
+            group: MACHINES_GROUP
+        },
+        {
+            label: "Tunnels", // i18n-ignore
+            href: "/apps/tunnels",
+            needs: "deploy.manage",
+            icon: Network,
+            keywords: ["wireguard", "nat", "cgnat", "expose", "public address", "vpn"],
+            group: NETWORK_GROUP
         },
         {
             label: "Firewall", // i18n-ignore
             href: "/apps/firewall",
             needs: "deploy.manage",
             icon: ShieldCheck,
-            group: OPERATIONS_GROUP,
-            keywords: ["waf", "ip", "allowlist", "denylist", "block", "access"]
-        },
-        {
-            label: "Analytics", // i18n-ignore
-            href: "/apps/analytics",
-            needs: "deploy.manage",
-            icon: ChartColumn,
-            group: OPERATIONS_GROUP,
-            keywords: ["visitors", "traffic", "pageviews", "referrers", "metrics", "umami"]
-        },
-        {
-            label: "Telemetry", // i18n-ignore
-            href: "/apps/telemetry",
-            needs: "deploy.manage",
-            icon: Bug,
-            group: OPERATIONS_GROUP,
-            keywords: [
-                "errors",
-                "exceptions",
-                "crashes",
-                "stack trace",
-                "sentry",
-                "issues",
-                "logging"
-            ]
+            keywords: ["waf", "ip", "allowlist", "denylist", "block", "access"],
+            group: NETWORK_GROUP
         },
         {
             label: "Databases", // i18n-ignore
             href: "/apps/databases",
             icon: Database,
-            group: OPERATIONS_GROUP,
             keywords: [
                 "sql",
                 "query",
@@ -797,79 +1551,54 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "rows",
                 "browse",
                 "client"
-            ]
-        },
-        {
-            label: "Containers", // i18n-ignore
-            href: "/apps/containers",
-            icon: Container,
-            group: MACHINES_GROUP,
-            keywords: ["docker"]
+            ],
+            group: DATA_GROUP
         },
         {
             label: "Backups", // i18n-ignore
             href: "/apps/backups",
             adminOnly: true,
             icon: Archive,
-            group: OPERATIONS_GROUP,
-            keywords: ["restore", "snapshots"]
-        },
-        {
-            // Here rather than under Management: a mail server is a service the
-            // operator runs on their machines, deployed through Deploy and backed
-            // up by Backups, beside which it sits. Management configures Polaris
-            // itself; reading mail stays in Mail. Only here once somebody installs
-            // it from the marketplace: a Polaris that runs no mail server should
-            // not carry a door onto one.
-            label: "Mail server", // i18n-ignore
-            href: "/apps/mail-server",
-            needs: "mailserver.manage",
-            requiresApp: "mail-server",
-            icon: Mails,
-            group: OPERATIONS_GROUP,
-            keywords: [
-                "smtp",
-                "imap",
-                "email server",
-                "mailboxes",
-                "domains",
-                "dkim",
-                "spf",
-                "dmarc",
-                "mx",
-                "relay",
-                "smarthost",
-                "aliases",
-                "forwards",
-                "catch-all"
-            ]
+            keywords: ["restore", "snapshots"],
+            group: DATA_GROUP
         }
     ],
     watch: [
         {
             label: "Overview", // i18n-ignore
             href: "/watch",
+            needs: "deploy.read",
             icon: LayoutDashboard,
             keywords: ["monitoring", "health"]
         },
         {
             label: "Servers", // i18n-ignore
             href: "/watch/servers",
+            needs: "deploy.read",
+            reachedBy: "place.server",
             icon: Server,
             keywords: ["hosts", "machines", "load"]
         },
         {
             label: "Services", // i18n-ignore
             href: "/watch/services",
+            needs: "deploy.read",
             icon: Rocket,
             keywords: ["apps", "deploys", "cpu", "memory"]
         },
-        { label: "Containers", href: "/watch/containers", icon: Container, keywords: ["docker"] }, // i18n-ignore
+        {
+            label: "Containers", // i18n-ignore
+            href: "/watch/containers",
+            icon: Container,
+            needs: "deploy.read",
+            keywords: ["docker"]
+        },
         {
             label: "Connectivity", // i18n-ignore
             href: "/watch/connectivity",
             icon: Wifi,
             adminOnly: true,
+            reachedBy: "watch.connectivity",
             keywords: [
                 "internet",
                 "outages",
@@ -885,137 +1614,16 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
         {
             label: "Alarms", // i18n-ignore
             href: "/watch/alarms",
+            needs: "deploy.read",
             icon: Bell,
             keywords: ["thresholds", "alerts", "events"]
         },
         {
             label: "Webhooks", // i18n-ignore
             href: "/watch/webhooks",
+            needs: "deploy.read",
             icon: Webhook,
             keywords: ["discord", "slack", "endpoints"]
-        }
-    ],
-    home: [
-        {
-            // The landing page: the place at a glance, rooms and cameras together.
-            label: "Overview", // i18n-ignore
-            href: "/places",
-            icon: LayoutDashboard,
-            keywords: [
-                "home",
-                "summary",
-                "rooms",
-                "areas",
-                "dashboard",
-                "lights on",
-                "climate",
-                "what needs attention"
-            ]
-        },
-        {
-            label: "Live", // i18n-ignore
-            href: "/places/live",
-            icon: Cctv,
-            group: CAMERAS_GROUP,
-            keywords: ["cameras", "wall", "watch", "stream", "view", "rtsp"]
-        },
-        {
-            label: "Events", // i18n-ignore
-            group: CAMERAS_GROUP,
-            href: "/places/events",
-            icon: Bell,
-            keywords: [
-                "detections",
-                "motion",
-                "person",
-                "faces",
-                "alerts",
-                "what happened",
-                "history"
-            ]
-        },
-        {
-            label: "Alerts", // i18n-ignore
-            group: CAMERAS_GROUP,
-            href: "/places/alerts",
-            icon: Bell,
-            keywords: ["notify", "tell me", "warn", "rules", "who gets told", "message"]
-        },
-        {
-            label: "Clips", // i18n-ignore
-            group: CAMERAS_GROUP,
-            href: "/places/clips",
-            icon: Video,
-            keywords: ["recordings", "footage", "playback", "saved", "download"]
-        },
-        {
-            label: "Cameras", // i18n-ignore
-            group: CAMERAS_GROUP,
-            href: "/places/cameras",
-            icon: Camera,
-            keywords: [
-                "add camera",
-                "tapo",
-                "tp-link",
-                "onvif",
-                "discover",
-                "credentials",
-                "detection",
-                "recording"
-            ]
-        },
-        {
-            label: "People", // i18n-ignore
-            group: CAMERAS_GROUP,
-            href: "/places/people",
-            icon: ScanFace,
-            keywords: ["faces", "known", "recognition", "family", "strangers"]
-        },
-        {
-            label: "Devices", // i18n-ignore
-            group: DEVICES_GROUP,
-            href: "/places/devices",
-            icon: ToggleRight,
-            keywords: [
-                "locks",
-                "lock",
-                "unlock",
-                "nuki",
-                "smart lock",
-                "door",
-                "open the door",
-                "who opened",
-                "access",
-                "switch",
-                "socket",
-                "plug",
-                "light",
-                "tuya",
-                "smart home"
-            ]
-        },
-        {
-            label: "Automations", // i18n-ignore
-            group: DEVICES_GROUP,
-            href: "/places/devices/automations",
-            icon: Workflow,
-            keywords: [
-                "routines",
-                "schedule",
-                "timer",
-                "turn off after",
-                "switch off automatically",
-                "if this then that",
-                "rules",
-                "triggers",
-                "scenes"
-            ]
-        },
-        {
-            label: "Settings", // i18n-ignore
-            href: "/places/settings",
-            icon: SlidersHorizontal,
-            keywords: ["relay", "storage", "retention", "where it runs", "uninstall"]
         }
     ],
     tasks: [
@@ -1060,13 +1668,37 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/tasks/reports",
             icon: ChartColumn,
             keywords: ["dashboard", "workload", "metrics"]
-        },
+        }
+    ],
+    /**
+     * Chat draws its own conversation list, so nothing here is a rail entry:
+     * this is hidden and exists so the global search finds Chat's settings by
+     * what is on them. Somebody after "spoilers" or "auto-download" types that,
+     * and it has to land on Chat, not on Account.
+     */
+    chat: [
         {
-            label: "Connected trackers", // i18n-ignore
-            href: "/tasks/trackers",
-            needs: "tasks.manage",
-            icon: Link2,
-            keywords: ["linear", "jira", "import", "sync", "issues", "two-way"]
+            label: "Chat settings", // i18n-ignore
+            href: "/chat/settings",
+            icon: MessageCircle,
+            hidden: true,
+            keywords: [
+                "chat",
+                "spoilers",
+                "media",
+                "auto-download",
+                "photos",
+                "videos",
+                "documents",
+                "storage",
+                "offline",
+                "wi-fi",
+                "disappearing messages",
+                "view once",
+                "watermark",
+                "link previews",
+                "captions"
+            ]
         }
     ],
     /**
@@ -1194,24 +1826,158 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["out of office", "vacation", "holiday", "auto reply", "autoresponder"]
         }
     ],
-    crm: [
+    automations: [
         {
-            label: "Companies", // i18n-ignore
-            href: "/crm/companies",
-            icon: Building2,
-            keywords: ["accounts", "organizations", "customers", "clients", "domains"]
+            label: "Automations", // i18n-ignore
+            href: "/automations",
+            icon: Workflow,
+            keywords: ["workflows", "rules", "triggers", "webhooks", "schedules", "flows", "alerts", "ntfy", "gotify"]
         },
         {
-            label: "People", // i18n-ignore
-            href: "/crm/people",
-            icon: Contact,
-            keywords: ["contacts", "leads", "email", "phone", "job title"]
+            label: "Runs", // i18n-ignore
+            href: "/automations/runs",
+            icon: History,
+            keywords: ["executions", "history", "log", "failed runs"]
         },
         {
-            label: "Opportunities", // i18n-ignore
-            href: "/crm/opportunities",
-            icon: Target,
-            keywords: ["deals", "pipeline", "stages", "sales", "amount", "close date"]
+            label: "Webhooks", // i18n-ignore
+            href: "/automations/webhooks",
+            icon: Webhook,
+            keywords: [
+                "webhook",
+                "signed",
+                "endpoint",
+                "events",
+                "integration",
+                "headers",
+                "bearer",
+                "basic auth"
+            ]
+        },
+        {
+            label: "Secrets", // i18n-ignore
+            href: "/automations/secrets",
+            icon: KeyRound,
+            keywords: ["tokens", "webhook urls", "credentials", "passwords"]
+        },
+        // The repository bot: an agent that reviews pull requests and works
+        // issues when GitHub says something happened. Its rules are ordinary
+        // automations; these are the repositories it is on and how it runs.
+        {
+            label: "Repositories", // i18n-ignore
+            href: "/automations/code-review",
+            needs: "agents.read",
+            icon: FolderGit2,
+            group: CODE_REVIEW_GROUP,
+            keywords: [
+                "code review",
+                "coding agent",
+                "repos",
+                "pull requests",
+                "issues",
+                "github",
+                "where it runs",
+                "runners"
+            ]
+        },
+        {
+            label: "Agent runs", // i18n-ignore
+            href: "/automations/code-review/runs",
+            needs: "agents.read",
+            icon: History,
+            group: CODE_REVIEW_GROUP,
+            keywords: ["code review", "history", "logs", "failed", "what happened"]
+        },
+        {
+            label: "Orchestration", // i18n-ignore
+            href: "/automations/code-review/orchestration",
+            needs: "agents.read",
+            icon: Network,
+            group: CODE_REVIEW_GROUP,
+            keywords: ["tasks", "coordinator", "approve", "compare", "fan out", "needs you"]
+        },
+        {
+            label: "Review settings", // i18n-ignore
+            href: "/automations/code-review/settings",
+            needs: "agents.read",
+            icon: SlidersHorizontal,
+            group: CODE_REVIEW_GROUP,
+            keywords: [
+                "code review",
+                "defaults",
+                "organization",
+                "public",
+                "private",
+                "quality gate",
+                "enigma"
+            ]
+        },
+        {
+            label: "Set up", // i18n-ignore
+            href: "/automations/code-review/setup",
+            needs: "agents.read",
+            icon: BookOpen,
+            group: CODE_REVIEW_GROUP,
+            hidden: true,
+            keywords: ["code review", "wizard", "getting started", "connect", "install"]
+        }
+    ],
+    /**
+     * Polar draws no rail from here either: its page carries its own list of
+     * chats, projects and recents, exactly as Chat and Mail do, and a rail with
+     * one entry beside it was two sidebars for one screen. The entry is hidden
+     * and stays so the global search still finds the page by name.
+     */
+    polar: [
+        {
+            label: "Conversations", // i18n-ignore
+            href: "/polar",
+            icon: MessagesSquare,
+            hidden: true,
+            keywords: ["assistant", "ai", "ask", "chat", "history", "polar"]
+        },
+        {
+            label: "Polar settings", // i18n-ignore
+            href: "/polar/settings/memory",
+            icon: Settings,
+            hidden: true,
+            keywords: ["memory", "tools", "mcp", "connectors", "web search", "polar"]
+        },
+        // What Polar may do without asking first: the "Always allow" answers
+        // from its approval card, each with Revoke.
+        // The keys, subscriptions and clouds Polar's work runs on: Polar's own
+        // settings, where every other choice about its models is made.
+        {
+            label: "AI providers", // i18n-ignore
+            href: "/polar/settings/providers",
+            icon: Sparkles,
+            keywords: [
+                "byok",
+                "bring your own key",
+                "models",
+                "anthropic",
+                "claude",
+                "openai",
+                "gemini",
+                "grok",
+                "deepseek",
+                "kimi",
+                "groq",
+                "cerebras",
+                "openrouter",
+                "provider",
+                "billing",
+                "agents",
+                "api key"
+            ],
+            hidden: true
+        },
+        {
+            label: "Polar permissions", // i18n-ignore
+            href: "/polar/settings/permissions",
+            icon: ShieldCheck,
+            hidden: true,
+            keywords: ["polar", "always allow", "approvals", "permissions", "assistant"]
         }
     ],
     notes: [
@@ -1304,6 +2070,10 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/account/downloads",
             icon: Download,
             keywords: [
+                "updates",
+                "check for updates",
+                "version",
+                "restart to update",
                 "app",
                 "apps",
                 "desktop",
@@ -1373,6 +2143,35 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             group: PRIVACY_GROUP
         },
         {
+            label: "Activity sharing", // i18n-ignore
+            href: "/account/privacy/activity",
+            icon: Gamepad2,
+            keywords: [
+                "activity",
+                "activity status",
+                "activity privacy",
+                "privacy",
+                "playing",
+                "now playing",
+                "listening",
+                "spotify",
+                "music",
+                "games",
+                "registered games",
+                "detected games",
+                "minecraft",
+                "rich presence"
+            ],
+            group: PRIVACY_GROUP
+        },
+        {
+            label: "Badges", // i18n-ignore
+            href: "/account/badges",
+            icon: Award,
+            keywords: ["badges", "awards", "achievements", "levels", "profile", "rarity"],
+            group: PRIVACY_GROUP
+        },
+        {
             label: "Status schedule", // i18n-ignore
             href: "/account/privacy/schedule",
             icon: CalendarClock,
@@ -1409,7 +2208,17 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Connected accounts", // i18n-ignore
             href: "/account/connections",
             icon: Link2,
-            keywords: ["github", "google", "link", "oauth", "repositories", "calendar"]
+            keywords: [
+                "github",
+                "google",
+                "link",
+                "oauth",
+                "repositories",
+                "calendar",
+                "linear",
+                "jira",
+                "trackers"
+            ]
         },
         {
             label: "Organizations", // i18n-ignore
@@ -1418,16 +2227,38 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["org", "orgs", "teams", "company", "members", "roster", "group"]
         },
         // Everything that decides who reaches this account is one subject, and it
-        // is half the rail: five screens people go looking for together.
+        // is half the rail: how you sign in, the second step, passkeys, the ways
+        // back in, then what is signed in now and who may sign in from where.
         {
-            label: "Password & 2FA", // i18n-ignore
+            label: "Password & sign-in", // i18n-ignore
             href: "/account/security",
             icon: ShieldCheck,
-            keywords: ["password", "2fa", "two-factor", "passkey", "security"],
+            keywords: ["password", "pin", "security", "session limits", "lockdown", "sign in"],
             group: "Security"
         },
         {
-            label: "Sessions", // i18n-ignore
+            label: "Two-factor", // i18n-ignore
+            href: "/account/security/two-factor",
+            icon: Smartphone,
+            keywords: ["2fa", "two-factor", "authenticator", "totp", "codes", "telegram", "approval"],
+            group: "Security"
+        },
+        {
+            label: "Passkeys & keys", // i18n-ignore
+            href: "/account/security/passkeys",
+            icon: Fingerprint,
+            keywords: ["passkey", "security key", "yubikey", "webauthn", "fingerprint"],
+            group: "Security"
+        },
+        {
+            label: "Recovery", // i18n-ignore
+            href: "/account/security/recovery",
+            icon: LifeBuoy,
+            keywords: ["backup codes", "recovery questions", "successor", "lost password"],
+            group: "Security"
+        },
+        {
+            label: "Sessions & devices", // i18n-ignore
             href: "/account/sessions",
             icon: MonitorSmartphone,
             keywords: ["devices", "sign out", "remembered devices", "trusted devices"],
@@ -1487,29 +2318,15 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             ],
             group: DEVELOPERS_GROUP
         },
+        // Every Polaris Terminal the account signed in or was shared, opened
+        // through the relay.
         {
-            label: "AI provider keys", // i18n-ignore
-            href: "/account/ai-keys",
-            icon: Sparkles,
-            keywords: [
-                "byok",
-                "bring your own key",
-                "models",
-                "anthropic",
-                "claude",
-                "openai",
-                "gemini",
-                "grok",
-                "deepseek",
-                "kimi",
-                "groq",
-                "cerebras",
-                "openrouter",
-                "provider",
-                "billing",
-                "agents"
-            ],
-            group: DEVELOPERS_GROUP
+            label: "Your terminals", // i18n-ignore
+            href: "/account/terminals",
+            icon: Terminal,
+            keywords: ["terminal", "polaris terminal", "remote", "shell", "share terminal"],
+            group: DEVELOPERS_GROUP,
+            needs: "terminal.control"
         },
         {
             label: "Domains", // i18n-ignore
@@ -1517,6 +2334,78 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             icon: Globe,
             keywords: ["dns", "custom domain", "deploys", "hostnames", "wildcard", "own domain"],
             group: DEVELOPERS_GROUP
+        },
+        // The desktop app's own settings, one screen per category of
+        // `APP_SETTING_CATEGORIES`: kept on the computer and offered only inside
+        // the app, the way Discord lists its app settings beside the account's.
+        // The phone app lists General and Hosts (`APP_PHONE_CATEGORIES`); the app's
+        // version and its updates are on Downloads.
+        {
+            label: "General", // i18n-ignore
+            href: "/account/app/general",
+            icon: Power,
+            keywords: ["desktop", "startup", "open at login", "start with the computer", "open with the computer", "start in the tray", "tray", "update automatically", "updates", "auto update"],
+            group: THIS_APP_GROUP,
+            desktopOnly: true,
+            phoneApp: true
+        },
+        {
+            label: "Window and tray", // i18n-ignore
+            href: "/account/app/window",
+            icon: AppWindow,
+            keywords: ["desktop", "minimize", "minimize to tray", "tray", "close button", "window"],
+            group: THIS_APP_GROUP,
+            desktopOnly: true
+        },
+        {
+            label: "Search and shortcuts", // i18n-ignore
+            href: "/account/app/search",
+            icon: Search,
+            keywords: ["launcher", "spotlight", "alt space", "alt+space", "hotkey", "search shortcut", "game mode", "search engine", "web search"],
+            group: THIS_APP_GROUP,
+            desktopOnly: true
+        },
+        {
+            label: "Clipboard", // i18n-ignore
+            href: "/account/app/clipboard",
+            icon: ClipboardList,
+            keywords: ["clipboard history", "keep history for", "clear clipboard", "copied", "paste", "copy"],
+            group: THIS_APP_GROUP,
+            desktopOnly: true
+        },
+        {
+            label: "Voice widget and games", // i18n-ignore
+            href: "/account/app/voice",
+            icon: AudioLines,
+            keywords: ["overlay", "voice widget", "call widget", "games", "in game", "show voice widget during calls", "only while a game is running", "avatar size", "show names", "show people", "opacity", "position", "quick actions", "clickable while locked", "clickable regions", "max users displayed", "reset default layout", "pin", "pin widget", "overlay lock key", "lock key", "overlay hotkey", "overlay in games", "per game overlay"],
+            group: THIS_APP_GROUP,
+            desktopOnly: true
+        },
+        {
+            label: "Hosts", // i18n-ignore
+            href: "/account/app/hosts",
+            icon: Server,
+            keywords: ["servers", "switch server", "polaris address", "connect"],
+            group: THIS_APP_GROUP,
+            desktopOnly: true,
+            phoneApp: true
+        },
+        {
+            label: "Advanced", // i18n-ignore
+            href: "/account/app/advanced",
+            icon: Cpu,
+            keywords: ["hardware acceleration", "gpu", "graphics"],
+            group: THIS_APP_GROUP,
+            desktopOnly: true
+        },
+        // Hardware support the desktop app installs on this computer only.
+        {
+            label: "Device plugins", // i18n-ignore
+            href: "/account/plugins",
+            icon: Puzzle,
+            keywords: ["add-on", "addon", "plugin", "extension", "device", "usb", "controller", "mixer"],
+            group: THIS_APP_GROUP,
+            desktopOnly: true
         }
     ],
     office: [
@@ -1608,321 +2497,269 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "certification"
             ]
         },
+        ...ADMIN_AREAS.map(areaEntry)
+    ],
+    "dns-blocker": [
         {
-            label: "Users", // i18n-ignore
-            href: "/admin/users",
+            label: "Overview", // i18n-ignore
+            href: "/network-filter",
             adminOnly: true,
-            icon: Users,
-            keywords: ["accounts", "invites"],
-            group: ADMIN_PEOPLE_GROUP
+            requiresApp: "dns-blocker",
+            icon: LayoutDashboard,
+            keywords: [...DNS_BLOCKER_KEYWORDS, "dashboard", "pause", "status", "router"]
         },
         {
-            label: "Groups", // i18n-ignore
-            href: "/admin/groups",
+            label: "Query log", // i18n-ignore
+            href: "/network-filter/log",
             adminOnly: true,
-            icon: UsersRound,
-            keywords: ["teams"],
-            group: ADMIN_PEOPLE_GROUP
+            requiresApp: "dns-blocker",
+            icon: ScrollText,
+            keywords: ["queries", "lookups", "live", "tail", "blocked domains"]
         },
         {
-            label: "Organizations", // i18n-ignore
-            href: "/admin/organizations",
+            label: "Lists", // i18n-ignore
+            href: "/network-filter/lists",
             adminOnly: true,
-            icon: Building2,
-            keywords: ["org", "orgs", "teams", "company", "limits", "turn off"],
-            group: ADMIN_PEOPLE_GROUP
+            requiresApp: "dns-blocker",
+            icon: ShieldBan,
+            keywords: ["blocklists", "adlists", "allowlist", "denylist", "services", "schedules"]
         },
         {
-            label: "Roles", // i18n-ignore
-            href: "/admin/roles",
+            label: "Devices", // i18n-ignore
+            href: "/network-filter/devices",
             adminOnly: true,
-            icon: IdCard,
-            keywords: [
-                "permissions",
-                "member",
-                "viewer",
-                "guest",
-                "what they can do",
-                "capabilities",
-                "view as"
-            ],
-            group: ADMIN_ACCESS_GROUP
+            requiresApp: "dns-blocker",
+            icon: MonitorSmartphone,
+            keywords: ["clients", "network", "groups", "names"]
         },
         {
-            label: "Policies", // i18n-ignore
-            href: "/admin/policies",
+            label: "Local DNS", // i18n-ignore
+            href: "/network-filter/local-dns",
             adminOnly: true,
-            icon: Scale,
-            keywords: ["permissions", "access"],
-            group: ADMIN_ACCESS_GROUP
+            requiresApp: "dns-blocker",
+            icon: Network,
+            keywords: ["records", "cname", "aliases", "conditional forwarding"]
         },
         {
-            label: "Security", // i18n-ignore
-            href: "/admin/security",
+            label: "Settings", // i18n-ignore
+            href: "/network-filter/settings",
             adminOnly: true,
-            icon: ShieldCheck,
-            keywords: [
-                "2fa",
-                "two-factor",
-                "two-step",
-                "authenticator",
-                "require",
-                "mandatory",
-                "sign-in",
-                "enrolment",
-                "enrollment"
-            ],
-            group: ADMIN_ACCESS_GROUP
-        },
+            requiresApp: "dns-blocker",
+            icon: SlidersHorizontal,
+            keywords: ["upstream", "safe search", "cache", "export", "import", "backup"]
+        }
+    ],
+    "mail-server": [
         {
-            label: "Inbox", // i18n-ignore
-            href: "/admin/inbox",
-            icon: MessagesSquare,
-            keywords: [
-                "conversations",
-                "chats",
-                "messages",
-                "whatsapp",
-                "telegram",
-                "slack",
-                "contacts"
-            ],
-            group: ADMIN_COMMUNICATION_GROUP
-        },
-        {
-            label: "Email", // i18n-ignore
-            href: "/admin/email",
-            adminOnly: true,
-            icon: Mail,
+            // Out of the rail: the app is this one screen. Kept so search finds
+            // it. Only here once somebody installs it from the marketplace: a
+            // Polaris that runs no mail server should not carry a door onto one.
+            label: "Mail server", // i18n-ignore
+            href: "/mail-server",
+            needs: "mailserver.manage",
+            requiresApp: "mail-server",
+            icon: Mails,
+            hidden: true,
             keywords: [
                 "smtp",
-                "sender",
-                "resend",
-                "brevo",
-                "mailjet",
-                "ses",
-                "outgoing",
-                "account mail"
-            ],
-            group: ADMIN_COMMUNICATION_GROUP
-        },
-        {
-            label: "Chat", // i18n-ignore
-            href: "/admin/chat",
-            adminOnly: true,
-            icon: MessageSquare,
-            keywords: [
-                "messages",
-                "limits",
-                "edit history",
-                "delete",
-                "attachments",
-                "rate limit",
-                "direct messages",
-                "group chats",
-                "calls",
-                "call server",
-                "video calls",
-                "meetings"
-            ],
-            group: ADMIN_COMMUNICATION_GROUP
-        },
-        {
-            label: "Safety", // i18n-ignore
-            href: "/admin/safety",
-            adminOnly: true,
-            icon: Flag,
-            keywords: [
-                "reports",
-                "moderation",
-                "abuse",
-                "spam",
-                "flagged",
-                "chat",
-                "lockdown",
-                "locked down",
-                "quarantine",
-                "reported user",
-                "reported account"
-            ],
-            group: ADMIN_COMMUNICATION_GROUP
-        },
-        {
-            label: "Consumption", // i18n-ignore
-            href: "/admin/consumption",
-            adminOnly: true,
-            icon: Gauge,
-            keywords: [
-                "usage",
-                "resources",
-                "memory",
-                "ram",
-                "cpu",
-                "disk",
-                "footprint",
-                "what is using",
-                "containers",
-                "apps",
-                "marketplace"
-            ],
-            group: ADMIN_PLATFORM_GROUP
-        },
-        {
-            label: "Billing", // i18n-ignore
-            href: "/admin/billing",
-            adminOnly: true,
-            icon: Wallet,
-            keywords: [
-                "cost",
-                "costs",
-                "prices",
-                "rates",
-                "charge back",
-                "chargeback",
-                "invoice",
-                "statement",
-                "budget",
-                "spend",
-                "usage",
-                "vcpu",
-                "per project"
-            ],
-            group: ADMIN_PLATFORM_GROUP
-        },
-        {
-            label: "Domains", // i18n-ignore
-            href: "/admin/domains",
-            adminOnly: true,
-            icon: Globe,
-            keywords: ["dns", "tunnels", "certificates"],
-            group: ADMIN_PLATFORM_GROUP
-        },
-        {
-            label: "Display defaults", // i18n-ignore
-            href: "/admin/display",
-            adminOnly: true,
-            icon: SlidersHorizontal,
-            keywords: ["units", "formats"],
-            group: ADMIN_PLATFORM_GROUP
-        },
-        {
-            label: "Agent defaults", // i18n-ignore
-            href: "/admin/agents",
-            adminOnly: true,
-            icon: Bot,
-            keywords: [
-                "agents",
-                "quality gate",
-                "enigma",
-                "public",
-                "private",
-                "pull requests",
-                "issues"
-            ],
-            group: ADMIN_PLATFORM_GROUP
-        },
-        {
-            label: "Storage locations", // i18n-ignore
-            href: "/admin/storage",
-            adminOnly: true,
-            icon: HardDrive,
-            keywords: [
-                "storage",
-                "nas",
-                "smb",
-                "nfs",
-                "cifs",
-                "share",
-                "disk",
-                "volumes",
-                "move",
-                "space",
-                "full"
-            ],
-            group: ADMIN_PLATFORM_GROUP
-        },
-        {
-            label: "Keeping records", // i18n-ignore
-            href: "/admin/retention",
-            adminOnly: true,
-            icon: Trash2,
-            keywords: [
-                "retention",
-                "logs",
-                "notifications",
-                "activity",
-                "audit",
-                "history",
-                "delete old",
-                "purge",
-                "prune",
-                "how long",
-                "days",
-                "gdpr",
-                "cleanup",
-                "disk",
-                "mail",
-                "bodies",
-                "cache"
-            ],
-            group: ADMIN_PLATFORM_GROUP
-        },
-        {
-            label: "Uploads", // i18n-ignore
-            href: "/admin/uploads",
-            adminOnly: true,
-            icon: HardDrive,
-            keywords: [
-                "attachments",
-                "files",
-                "storage",
-                "nas",
-                "size limit",
-                "avatars",
-                "profile photos",
-                "gravatar"
-            ],
-            group: ADMIN_PLATFORM_GROUP
-        },
-        {
-            label: "Integrations", // i18n-ignore
-            href: "/admin/integrations",
-            adminOnly: true,
-            icon: Blocks,
-            keywords: ["github", "cloudflare", "connect"],
-            group: ADMIN_PLATFORM_GROUP
-        },
-        {
-            label: "AI providers", // i18n-ignore
-            href: "/admin/integrations/models",
-            adminOnly: true,
-            icon: Sparkles,
-            keywords: [
-                "models",
-                "anthropic",
-                "claude",
-                "openai",
-                "gemini",
-                "grok",
-                "deepseek",
-                "kimi",
-                "groq",
-                "cerebras",
-                "openrouter",
-                "api key",
-                "agents"
-            ],
-            group: ADMIN_PLATFORM_GROUP
-        },
-        {
-            label: "Updates & settings", // i18n-ignore
-            href: "/admin/settings",
-            adminOnly: true,
-            icon: Settings,
-            keywords: ["version", "upgrade"],
-            group: ADMIN_PLATFORM_GROUP
+                "imap",
+                "email server",
+                "mailboxes",
+                "domains",
+                "dkim",
+                "spf",
+                "dmarc",
+                "mx",
+                "relay",
+                "smarthost",
+                "aliases",
+                "forwards",
+                "catch-all"
+            ]
         }
-    ]
+    ],
+    // Umami's layout: the site's sections down the rail, the site itself picked in
+    // the header. Each is a route of its own under /analytics.
+    analytics: [
+        {
+            label: "Overview", // i18n-ignore
+            href: "/analytics",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: ChartColumn,
+            keywords: ["visitors", "traffic", "pageviews", "metrics", "umami"]
+        },
+        {
+            label: "Realtime", // i18n-ignore
+            href: "/analytics/realtime",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: Radio,
+            keywords: ["live", "online", "now"]
+        },
+        {
+            label: "Pages", // i18n-ignore
+            href: "/analytics/pages",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: FileText,
+            keywords: ["paths", "entry", "exit", "browsers", "devices"]
+        },
+        {
+            label: "Sources", // i18n-ignore
+            href: "/analytics/sources",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: Link2,
+            keywords: ["referrers", "channels", "campaigns", "utm"]
+        },
+        {
+            label: "Geography", // i18n-ignore
+            href: "/analytics/geography",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: Earth,
+            keywords: ["map", "countries", "languages"]
+        },
+        {
+            label: "Sessions", // i18n-ignore
+            href: "/analytics/sessions",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: UsersRound,
+            keywords: ["visits", "visitors"]
+        },
+        {
+            label: "Events", // i18n-ignore
+            href: "/analytics/events",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: MousePointerClick,
+            keywords: ["custom events", "properties"]
+        },
+        {
+            label: "Reports", // i18n-ignore
+            href: "/analytics/reports",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: Filter,
+            keywords: ["funnels", "journeys", "goals", "retention", "revenue"]
+        },
+        {
+            label: "Settings", // i18n-ignore
+            href: "/analytics/settings",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: SlidersHorizontal,
+            keywords: ["tracker", "script", "ignore"]
+        }
+        // The list of every website is a level above any one site: it is reached
+        // from the site picker, not listed among a site's own sections.
+    ],
+    telemetry: [
+        {
+            // The projects; each one's own sections are its rail inside the page.
+            label: "Projects", // i18n-ignore
+            href: "/telemetry",
+            needs: "deploy.manage",
+            requiresApp: "telemetry",
+            // A project shared with somebody who runs nothing else here.
+            reachedBy: "telemetry.project",
+            icon: FolderKanban,
+            keywords: ["dsn", "sentry", "projects", "setup", "alerts"]
+        },
+        {
+            label: "All issues", // i18n-ignore
+            href: "/telemetry/issues",
+            needs: "deploy.manage",
+            requiresApp: "telemetry",
+            reachedBy: "telemetry.project",
+            icon: Bug,
+            keywords: [
+                "errors",
+                "exceptions",
+                "crashes",
+                "stack trace",
+                "sentry",
+                "issues",
+                "logging"
+            ]
+        }
+    ],
+    router: [
+        {
+            // Out of the rail: the app is this one screen. Kept so search finds it.
+            label: "Router setup", // i18n-ignore
+            href: "/router",
+            adminOnly: true,
+            icon: Router,
+            hidden: true,
+            keywords: [
+                "router",
+                "wan",
+                "lan",
+                "vlan",
+                "dhcp",
+                "firewall",
+                "failover",
+                "raspberry pi",
+                "starlink",
+                "port forward"
+            ]
+        }
+    ],
+    vpn: [
+        {
+            label: "Connect", // i18n-ignore
+            href: "/vpn",
+            requiresApp: "vpn",
+            icon: LayoutDashboard,
+            keywords: [...VPN_KEYWORDS, "wireguard", "qr", "location", "tor"]
+        },
+        {
+            label: "Network devices", // i18n-ignore
+            href: "/vpn/devices",
+            requiresApp: "vpn",
+            icon: MonitorSmartphone,
+            keywords: ["machines", "computer", "extension", "connected", "remove"]
+        },
+        {
+            label: "Private networks", // i18n-ignore
+            href: "/vpn/networks",
+            // Rides on the device mesh, an integration switched on in the
+            // VPN's settings (`VPN_MESH` in `lib/vpn/settings.ts`).
+            requiresApp: "vpn-mesh",
+            icon: Network,
+            keywords: ["subnet", "home automation", "iot", "router", "wifi", "openwrt"]
+        },
+        {
+            label: "Join a network", // i18n-ignore
+            href: "/vpn/add",
+            requiresApp: "vpn-mesh",
+            icon: Plus,
+            keywords: ["install", "login server", "key", "phone", "tv", "router"]
+        }
+    ],
+    // Each bundled app's screens, from its manifest.
+    ...bundledSections()
 };
 
 /**
@@ -1947,136 +2784,20 @@ export interface AppSubapp {
     icon: LucideIcon;
     /** The path it owns, and where "back" comes back to. */
     base: string;
+    /** Further paths it owns, for a subject whose screens share no prefix -
+     *  a Management area keeps the addresses its screens had before it. */
+    match?: string[];
     parent: { label: string; href: string };
     /** The app "back" returns to, when not everybody who reaches this subject can
-     *  open it. Inbox is Management's, and a member holds `inbox.read` without
-     *  holding anything else in Management - so for them the way back is a door
-     *  that refuses them, and the rail leaves it out rather than drawing it. */
+     *  open it. Email & SMS is Management's, and a member holds `inbox.read`
+     *  without holding anything else in Management - so for them the way back is
+     *  a door that refuses them, and the rail leaves it out rather than drawing it. */
     parentAppId?: string;
     sections: AppSection[];
 }
 
 export const APP_SUBAPPS: AppSubapp[] = [
-    {
-        id: "inbox",
-        label: "Inbox", // i18n-ignore
-        icon: MessagesSquare,
-        base: "/admin/inbox",
-        parent: { label: "Management", href: "/admin" }, // i18n-ignore
-        parentAppId: "admin",
-        sections: [
-            {
-                label: "Conversations", // i18n-ignore
-                href: "/admin/inbox",
-                icon: MessagesSquare,
-                keywords: ["chats", "messages"]
-            },
-            {
-                label: "Contacts", // i18n-ignore
-                href: "/admin/inbox/contacts",
-                icon: Contact,
-                keywords: ["people"]
-            },
-            {
-                label: "Channels", // i18n-ignore
-                href: "/admin/inbox/channels",
-                icon: Radio,
-                keywords: ["whatsapp", "telegram", "slack", "discord"]
-            },
-            { label: "Logs", href: "/admin/inbox/logs", icon: ScrollText } // i18n-ignore
-        ]
-    },
-    {
-        id: "agents",
-        label: "Agents", // i18n-ignore
-        icon: Bot,
-        base: "/apps/agents",
-        parent: { label: "Apps", href: "/apps/deploy" }, // i18n-ignore
-        sections: [
-            {
-                label: "Overview", // i18n-ignore
-                href: "/apps/agents",
-                icon: LayoutDashboard,
-                keywords: ["agents", "coding agent", "ai", "summary"]
-            },
-            {
-                label: "Repositories", // i18n-ignore
-                href: "/apps/agents/repos",
-                needs: "agents.read",
-                icon: FolderGit2,
-                keywords: [
-                    "repos",
-                    "enable",
-                    "where it runs",
-                    "model",
-                    "actions",
-                    "runners",
-                    "server"
-                ]
-            },
-            {
-                label: "Automations", // i18n-ignore
-                href: "/apps/agents/automations",
-                needs: "agents.read",
-                icon: Workflow,
-                keywords: [
-                    "triggers",
-                    "rules",
-                    "issue opened",
-                    "pull request",
-                    "review",
-                    "ci failed"
-                ]
-            },
-            {
-                label: "Sessions", // i18n-ignore
-                href: "/apps/agents/sessions",
-                needs: "agents.read",
-                icon: MessagesSquare,
-                keywords: [
-                    "live",
-                    "claude code",
-                    "codex",
-                    "terminal",
-                    "worktree",
-                    "steer",
-                    "interactive",
-                    "talk to"
-                ]
-            },
-            {
-                label: "Runs", // i18n-ignore
-                href: "/apps/agents/runs",
-                needs: "agents.read",
-                icon: History,
-                keywords: ["history", "logs", "failed", "what happened"]
-            },
-            {
-                label: "Settings", // i18n-ignore
-                href: "/apps/agents/settings",
-                needs: "agents.read",
-                icon: SlidersHorizontal,
-                keywords: [
-                    "defaults",
-                    "organization",
-                    "public",
-                    "private",
-                    "pull requests",
-                    "issues",
-                    "quality gate",
-                    "enigma"
-                ]
-            },
-            {
-                label: "Set up", // i18n-ignore
-                href: "/apps/agents/setup",
-                needs: "agents.read",
-                icon: BookOpen,
-                hidden: true,
-                keywords: ["wizard", "getting started", "connect", "install"]
-            }
-        ]
-    },
+    ...ADMIN_AREAS,
     {
         id: "runners",
         label: "Runners", // i18n-ignore
@@ -2127,11 +2848,15 @@ export const APP_SUBAPPS: AppSubapp[] = [
                 keywords: ["help", "setup", "runs-on", "getting started", "guide", "docs"]
             }
         ]
-    }
+    },
+    // Each bundled app's own (its settings), from its manifest.
+    ...bundledSubapps()
 ];
 
 /** Where an installed app's own screens live. */
 export const INSTALLED_BASE = "/apps/installed";
+/** Where a game server's own screens live. */
+export const GAME_SERVERS_BASE = "/game-servers";
 
 const RUNNING_GROUP = "Running it";
 const TALKING_GROUP = "Talking to players";
@@ -2329,6 +3054,22 @@ const GAME_RAIL: Readonly<Record<string, Omit<AppSection, "href">>> = {
             "diamonds"
         ]
     },
+    ranks: {
+        label: "Ranks", // i18n-ignore
+        icon: Crown,
+        group: TALKING_GROUP,
+        keywords: [
+            "rank",
+            "rangos",
+            "prefix",
+            "tag",
+            "team",
+            "tab list",
+            "chat colour",
+            "admin",
+            "vip"
+        ]
+    },
     moderation: {
         label: "Moderation", // i18n-ignore
         icon: MessageSquareWarning,
@@ -2377,7 +3118,7 @@ export interface InstalledAppNav {
  * this install has no screens of its own to show.
  */
 export function installedAppSubapp(id: string, nav: InstalledAppNav): AppSubapp | null {
-    const base = `${INSTALLED_BASE}/${id}`;
+    const base = `${GAME_SERVERS_BASE}/${id}`;
     const sections = nav.tabs.flatMap((slug) => {
         const entry = GAME_RAIL[slug];
         if (!entry) return [];
@@ -2390,16 +3131,122 @@ export function installedAppSubapp(id: string, nav: InstalledAppNav): AppSubapp 
         label: nav.name,
         icon: Gamepad2,
         base,
-        parent: { label: "Game servers", href: "/apps/games" }, // i18n-ignore
+        parent: { label: "Game servers", href: "/game-servers" }, // i18n-ignore
         sections
     };
 }
 
 /** The installed app id in a path, or null when the path is not inside one. */
 export function installedAppIdForPath(pathname: string): string | null {
-    if (!pathname.startsWith(`${INSTALLED_BASE}/`)) return null;
-    const id = pathname.slice(INSTALLED_BASE.length + 1).split("/")[0] ?? "";
+    const base = [INSTALLED_BASE, GAME_SERVERS_BASE].find((path) =>
+        pathname.startsWith(`${path}/`)
+    );
+    if (!base) return null;
+    const id = pathname.slice(base.length + 1).split("/")[0] ?? "";
     return id ? decodeURIComponent(id) : null;
+}
+
+/** Where an app's administrator screens live: Polaris apps > the app. */
+export const ADMIN_APPS_BASE = "/admin/apps";
+
+/** Apps every Polaris comes with: their settings are Polaris's own pages and
+ *  they have no store listing, so no Details screen. */
+const ADMIN_BUILT_IN_APPS: ReadonlySet<string> = new Set(["chat", "polar"]);
+
+/** The screens of a built-in app's administrator settings beyond the first.
+ *  `href` is the screen's segment under the app's settings, "" for the first. */
+const ADMIN_APP_SCREENS: Readonly<Record<string, readonly AppSection[]>> = {
+    chat: [
+        {
+            label: "Rules", // i18n-ignore
+            href: "",
+            adminOnly: true,
+            icon: Scale,
+            keywords: ["messages", "limits", "edit history", "delete", "attachments", "rate limit", "encryption", "end-to-end"]
+        },
+        {
+            label: "Files from Drive", // i18n-ignore
+            href: "files",
+            adminOnly: true,
+            icon: FolderOpen,
+            keywords: ["drive", "attachments", "share", "storage"]
+        },
+        {
+            label: "Organizations", // i18n-ignore
+            href: "organizations",
+            adminOnly: true,
+            icon: Building2,
+            keywords: ["org chat", "teams", "isolation"]
+        },
+        {
+            label: "Links", // i18n-ignore
+            href: "links",
+            adminOnly: true,
+            icon: ShieldCheck,
+            keywords: ["links", "phishing", "malware", "previews"]
+        },
+        {
+            label: "Calls", // i18n-ignore
+            href: "calls",
+            adminOnly: true,
+            icon: Video,
+            keywords: ["call server", "video calls", "meetings"]
+        }
+    ]
+};
+
+/** The app id in a path under Polaris apps (`/admin/apps/<id>/...`), or null. */
+export function adminAppIdForPath(pathname: string): string | null {
+    if (!pathname.startsWith(`${ADMIN_APPS_BASE}/`)) return null;
+    const id = pathname.slice(ADMIN_APPS_BASE.length + 1).split("/")[0] ?? "";
+    return id ? decodeURIComponent(id) : null;
+}
+
+/**
+ * One app's administrator screens as a rail of their own: its details and its
+ * settings, and for a built-in app with several settings screens, each of
+ * them. Back goes to Polaris apps. Named by the catalog's label where the app
+ * is one of Polaris's own, and by its id otherwise - the rail is drawn from the
+ * path alone, and the app's own name is on the page it opens.
+ */
+export function adminAppSubapp(id: string): AppSubapp {
+    const base = `${ADMIN_APPS_BASE}/${encodeURIComponent(id)}`;
+    const settings = `${base}/settings`;
+    const entry = POLARIS_APPS.find((app) => app.id === id);
+    const screens = ADMIN_APP_SCREENS[id];
+    const sections: AppSection[] = [
+        ...(ADMIN_BUILT_IN_APPS.has(id)
+            ? []
+            : [
+                  {
+                      label: "Details", // i18n-ignore
+                      href: base,
+                      adminOnly: true,
+                      icon: Store,
+                      keywords: ["version", "uninstall", "about"]
+                  }
+              ]),
+        ...(screens
+            ? screens.map((screen) => ({ ...screen, href: screen.href ? `${settings}/${screen.href}` : settings }))
+            : [
+                  {
+                      label: "Settings", // i18n-ignore
+                      href: settings,
+                      adminOnly: true,
+                      icon: Settings,
+                      keywords: ["defaults", "configuration"]
+                  }
+              ])
+    ];
+    return {
+        id: `admin-app:${id}`,
+        label: entry?.label ?? id,
+        icon: entry?.icon ?? Store,
+        base,
+        parent: { label: "Polaris apps", href: ADMIN_APPS_BASE }, // i18n-ignore
+        parentAppId: "admin",
+        sections
+    };
 }
 
 /** Where an organization's own screens live. */
@@ -2474,6 +3321,14 @@ export function orgSubapp(slug: string): AppSubapp {
                 keywords: ["dns", "deploys", "hostnames", "custom domain", "wildcard"]
             },
             {
+                // Everybody on the roster sees what the organization has
+                // connected; only its managers are offered Connect and Remove.
+                label: "Connected accounts", // i18n-ignore
+                href: `${base}/connections`,
+                icon: Link2,
+                keywords: ["connections", "cloud", "accounts", "providers", "api token"]
+            },
+            {
                 label: "Billing", // i18n-ignore
                 href: `${base}/billing`,
                 icon: Wallet,
@@ -2488,6 +3343,14 @@ export function orgSubapp(slug: string): AppSubapp {
                     "usage",
                     "charge back"
                 ]
+            },
+            {
+                // Everybody on the roster can see what the organization may hold;
+                // only a platform administrator can change it, on the screen itself.
+                label: "Limits", // i18n-ignore
+                href: `${base}/limits`,
+                icon: Gauge,
+                keywords: ["quota", "quotas", "caps", "how many", "allowance", "usage"]
             },
             {
                 label: "Activity", // i18n-ignore
@@ -2517,13 +3380,91 @@ export function orgSlugForPath(pathname: string): string | null {
     return slug ? decodeURIComponent(slug) : null;
 }
 
+/** Where the device plugins live; the list itself keeps the account rail. */
+export const PLUGINS_BASE = "/account/plugins";
+
+/** A device plugin's own screens, by what the plugin is: from its manifest
+ *  and what the desktop app offers for it. Group labels are the plugin's own
+ *  words, already in the reader's language. */
+export interface PluginNav {
+    readonly name: string;
+    readonly groups: readonly { readonly key: string; readonly label: string; readonly look: "rows" | "dials" | "buttons" }[];
+    readonly profiles: boolean;
+    readonly actions: boolean;
+    readonly transfer: boolean;
+    readonly official: boolean;
+}
+
+/** One plugin's page, and each of its screens under it. */
+export function pluginHref(id: string, screen?: "profiles" | "actions" | "transfer" | "official" | "details"): string {
+    const base = `${PLUGINS_BASE}/${encodeURIComponent(id)}`;
+    return screen ? `${base}/${screen}` : base;
+}
+
+/** The screen of one of a plugin's groups of settings. */
+export function pluginGroupHref(id: string, group: string): string {
+    return `${pluginHref(id)}/settings/${encodeURIComponent(group)}`;
+}
+
+/** The plugin id in a path, or null when the path is not inside one. */
+export function pluginIdForPath(pathname: string): string | null {
+    if (!pathname.startsWith(`${PLUGINS_BASE}/`)) return null;
+    const id = pathname.slice(PLUGINS_BASE.length + 1).split("/")[0] ?? "";
+    return id ? decodeURIComponent(id) : null;
+}
+
+const PLUGIN_GROUP_ICONS: Record<PluginNav["groups"][number]["look"], LucideIcon> = {
+    dials: Disc3,
+    buttons: Grid2x2,
+    rows: SlidersHorizontal
+};
+
+/**
+ * A device plugin's rail: General, one screen per group of settings its
+ * manifest declares, and the screens every plugin has where they apply.
+ *
+ * Not in APP_SUBAPPS for the same reason an organization is not: there is no
+ * fixed list of plugins, and what one declares is only known on the desktop
+ * that installed it. Until the page has read it (`nav` null) the rail holds the
+ * screens every plugin has, so a plugin's page never draws the account's rail.
+ * Desktop only, like the list it is opened from.
+ */
+export function pluginSubapp(id: string, nav: PluginNav | null): AppSubapp {
+    const screen = (label: string, href: string, icon: LucideIcon, keywords: string[]): AppSection => ({ label, href, icon, keywords, desktopOnly: true });
+    const sections: AppSection[] = [
+        screen("General", pluginHref(id), LayoutDashboard, ["overview", "status", "enable", "update"]),
+        ...(nav?.profiles ? [screen("Profiles", pluginHref(id, "profiles"), Layers, ["profile", "switch", "game", "meeting"])] : []),
+        ...(nav?.actions ? [screen("Custom actions", pluginHref(id, "actions"), Zap, ["hotkey", "website", "open", "multi action"])] : []),
+        ...(nav?.official ? [screen("Official software", pluginHref(id, "official"), AppWindow, ["vendor", "restore", "driver"])] : []),
+        // Import & export is done once in a while, so it is a button on Details, not a screen of the rail.
+        screen("Details", pluginHref(id, "details"), Store, ["version", "uninstall", "about", "changelog", "import", "export", "backup"]),
+        ...(nav?.groups ?? []).map((group) => ({ ...screen(group.label, pluginGroupHref(id, group.key), PLUGIN_GROUP_ICONS[group.look], []), group: "Settings" }))
+    ];
+    return {
+        id: `plugin:${id}`,
+        // The plugin's name once its page has read it; the rail is drawn from the path, which carries only the id.
+        label: nav?.name ?? id,
+        icon: Puzzle,
+        base: pluginHref(id),
+        parent: { label: "Device plugins", href: PLUGINS_BASE }, // i18n-ignore
+        sections
+    };
+}
+
 /** The subject a path is inside, or null when it is not inside one. */
 export function resolveSubapp(pathname: string): AppSubapp | null {
     const slug = orgSlugForPath(pathname);
     if (slug) return orgSubapp(slug);
+    const adminApp = adminAppIdForPath(pathname);
+    if (adminApp) return adminAppSubapp(adminApp);
+    const plugin = pluginIdForPath(pathname);
+    if (plugin) return pluginSubapp(plugin, null);
     return (
-        APP_SUBAPPS.find((sub) => pathname === sub.base || pathname.startsWith(`${sub.base}/`)) ??
-        null
+        APP_SUBAPPS.find((sub) =>
+            [sub.base, ...(sub.match ?? [])].some(
+                (root) => pathname === root || pathname.startsWith(`${root}/`)
+            )
+        ) ?? null
     );
 }
 
@@ -2541,8 +3482,15 @@ function claimOn(app: AppEntry, pathname: string): number {
  *  which is the one screen that belongs to no app in particular.
  *
  *  The most specific claim wins: Apps owns `/apps`, and Game servers answers
- *  inside it at `/apps/games`. */
+ *  inside it at `/game-servers`. */
 export function resolveActiveApp(pathname: string): AppEntry {
+    // POLARIS_APPS is a non-empty literal, so [0] is always present.
+    return appOwningPath(pathname) ?? POLARIS_APPS[0]!;
+}
+
+/** The app whose screens a path is one of, by the same most-specific claim;
+ *  null for a path no app owns (the account's pages). */
+export function appOwningPath(pathname: string): AppEntry | null {
     let best: AppEntry | null = null;
     let bestClaim = -1;
     for (const app of POLARIS_APPS) {
@@ -2552,8 +3500,7 @@ export function resolveActiveApp(pathname: string): AppEntry {
             bestClaim = claim;
         }
     }
-    // POLARIS_APPS is a non-empty literal, so [0] is always present.
-    return best ?? POLARIS_APPS[0]!;
+    return best;
 }
 
 /**

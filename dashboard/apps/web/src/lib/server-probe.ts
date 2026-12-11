@@ -12,9 +12,19 @@
  * says "unknown" for one value beats one that says nothing for all of them.
  */
 
+import { GPU_SCRIPT, parseGpuReport, type GpuReport } from "./gpu/nvidia";
+import { DRM_SCRIPT, parseDrmReport, type DrmReport } from "./gpu/drm";
+
 /** Consumers are ranked and cut here rather than in the UI, so the session carries
  *  a screenful instead of every process on a busy machine. */
 const CONSUMER_LIMIT = 8;
+
+/** One counted network interface's counters since it came up. */
+export interface NetInterfaceReading {
+    readonly name: string;
+    readonly rx: number;
+    readonly tx: number;
+}
 
 /** One thing running on the server, and what it is costing. */
 export interface ServerConsumer {
@@ -49,9 +59,18 @@ export interface ServerMetrics {
      */
     readonly netRxBytes: number | null;
     readonly netTxBytes: number | null;
+    /** The same counters per interface, for a reader that follows each one on its
+     *  own. Absent from a reading taken before interfaces were listed. */
+    readonly netInterfaces?: readonly NetInterfaceReading[];
     /** Heaviest first. Containers and processes ranked together, because the
      *  question is what is eating the machine, not what kind of thing it is. */
     readonly consumers: readonly ServerConsumer[];
+    /** The machine's NVIDIA cards and the processes on them. Absent from a
+     *  reading taken before cards were read, empty on a machine without one. */
+    readonly gpu?: GpuReport;
+    /** The machine's AMD and Intel cards, and whether a container can be handed
+     *  them. Absent from a reading taken before they were read. */
+    readonly drm?: DrmReport;
     readonly probedAt: string;
 }
 
@@ -106,14 +125,23 @@ DISK=$(df -k / 2>/dev/null | awk 'NR == 2 { print \$2 " " \$3 }')
 emit disk_total "$(echo "\$DISK" | awk '{ print \$1 * 1024 }')"
 emit disk_used "$(echo "\$DISK" | awk '{ print \$2 * 1024 }')"
 
-# Columns are: <name>: rx_bytes ...7 more... tx_bytes. Printed as an integer
+# Columns are: <name>: rx_bytes ...7 more... tx_bytes. Printed as integers
 # because awk writes a large sum in scientific notation, which parses to a
 # number nobody can difference against the next reading.
+#
+# Only interfaces that carry the machine's own traffic are counted. A container's
+# veth pair and the bridge it hangs off repeat bytes that also cross the uplink,
+# and a tunnel (WireGuard, tun) repeats them once more inside the uplink's
+# packets. Worse, a veth vanishes with its container, so a total that includes
+# them falls on every deploy - and a fall in a counter reads as a restart. Each
+# counted interface is also printed on its own line, so the reader can follow
+# each one and a disappearing interface takes nothing with it.
 if [ -r /proc/net/dev ]; then
-    NET=$(awk 'NR > 2 { sub(":", " "); if (\$1 != "lo") { rx += \$2; tx += \$10 } }
-        END { printf "%.0f %.0f", rx, tx }' /proc/net/dev)
-    emit net_rx "$(echo "\$NET" | awk '{ print \$1 }')"
-    emit net_tx "$(echo "\$NET" | awk '{ print \$2 }')"
+    awk 'NR > 2 { sub(":", " "); name = \$1
+            if (name == "lo" || name ~ /^(veth|docker|br-|virbr|cni|flannel|cali|vxlan|kube-|tunl|weave|podman|lxc|wg|tailscale|tun|tap|zt)/) next
+            rx += \$2; tx += \$10; counted = 1
+            printf "netif=%s\\t%.0f\\t%.0f\\n", name, \$2, \$10 }
+        END { if (counted) printf "net_rx=%.0f\\nnet_tx=%.0f\\n", rx, tx }' /proc/net/dev
 fi
 
 if command -v docker >/dev/null 2>&1; then
@@ -125,12 +153,18 @@ fi
 # Two spellings: GNU ps takes --sort, BSD ps (macOS) takes -r for the same thing.
 { ps -eo pcpu,rss,comm --sort=-pcpu 2>/dev/null || ps -A -o pcpu,rss,comm -r 2>/dev/null; } \\
     | awk 'NR > 1 && NR <= ${CONSUMER_LIMIT} + 1 { printf "process=%s\\t%s\\t%s\\n", \$1, \$2, \$3 }'
-`;
+
+${GPU_SCRIPT}
+${DRM_SCRIPT}`;
+
+/** The lines `DRM_SCRIPT` prints, read by `parseDrmReport` rather than as fields. */
+const DRM_KEYS = new Set(["drm", "kfd", "kfd_dev", "pcigpu", "drm_arch"]);
 
 /** Turn the probe's lines into the report, ignoring anything it did not recognize. */
 export function parseProbe(output: string): ServerMetrics {
     const fields = new Map<string, string>();
     const consumers: ServerConsumer[] = [];
+    const netInterfaces: NetInterfaceReading[] = [];
 
     for (const line of output.split("\n")) {
         const separator = line.indexOf("=");
@@ -138,8 +172,16 @@ export function parseProbe(output: string): ServerMetrics {
         const key = line.slice(0, separator).trim();
         const value = line.slice(separator + 1).trim();
         if (!value) continue;
+        if (key === "gpu" || key === "gpuproc") continue;
+        if (DRM_KEYS.has(key)) continue;
+        if (key === "netif") {
+            const reading = netInterface(value);
+            if (reading) netInterfaces.push(reading);
+            continue;
+        }
         if (key === "container" || key === "process") {
-            const consumer = key === "container" ? containerConsumer(value) : processConsumer(value);
+            const consumer =
+                key === "container" ? containerConsumer(value) : processConsumer(value);
             if (consumer) consumers.push(consumer);
             continue;
         }
@@ -154,14 +196,27 @@ export function parseProbe(output: string): ServerMetrics {
         cpuCount: numberOf(fields.get("cpus")),
         loadAverage: numberOf(fields.get("load")),
         memoryTotalBytes: memoryTotal,
-        memoryUsedBytes: memoryTotal !== null && memoryAvailable !== null ? memoryTotal - memoryAvailable : null,
+        memoryUsedBytes:
+            memoryTotal !== null && memoryAvailable !== null ? memoryTotal - memoryAvailable : null,
         diskTotalBytes: numberOf(fields.get("disk_total")),
         diskUsedBytes: numberOf(fields.get("disk_used")),
         netRxBytes: numberOf(fields.get("net_rx")),
         netTxBytes: numberOf(fields.get("net_tx")),
+        netInterfaces,
         consumers: rank(consumers),
+        gpu: parseGpuReport(output),
+        drm: parseDrmReport(output),
         probedAt: new Date().toISOString()
     };
+}
+
+/** `eth0<TAB>rx<TAB>tx`, as the probe prints each counted interface. */
+function netInterface(value: string): NetInterfaceReading | null {
+    const [name, rx, tx] = value.split("\t");
+    const received = numberOf(rx);
+    const sent = numberOf(tx);
+    if (!name || received === null || sent === null) return null;
+    return { name, rx: received, tx: sent };
 }
 
 /** `name<TAB>12.34%<TAB>128MiB / 1.94GiB`, as `docker stats` formats it. */
@@ -192,7 +247,11 @@ function processConsumer(value: string): ServerConsumer | null {
 /** Heaviest first, by CPU and then by memory, cut to what a panel can show. */
 function rank(consumers: ServerConsumer[]): ServerConsumer[] {
     return consumers
-        .sort((a, b) => (b.cpuPercent ?? 0) - (a.cpuPercent ?? 0) || (b.memoryBytes ?? 0) - (a.memoryBytes ?? 0))
+        .sort(
+            (a, b) =>
+                (b.cpuPercent ?? 0) - (a.cpuPercent ?? 0) ||
+                (b.memoryBytes ?? 0) - (a.memoryBytes ?? 0)
+        )
         .slice(0, CONSUMER_LIMIT);
 }
 

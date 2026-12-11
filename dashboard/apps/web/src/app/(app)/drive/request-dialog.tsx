@@ -14,7 +14,13 @@
 import { tokenList } from "@/lib/token-field";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Check, Copy, Inbox } from "lucide-react";
-import { GeoPicker } from "@/components/geo-picker";
+import {
+    LinkAdvancedFields,
+    EMPTY_LINK_ADVANCED,
+    linkHoursIncomplete,
+    linkSchedule,
+    type LinkAdvancedValue
+} from "@/components/link-advanced-fields";
 import { AccountInput } from "@/components/account-input";
 import { ExpirySelect } from "@/components/expiry-select";
 import { createFileRequestAction } from "./request-actions";
@@ -30,8 +36,11 @@ import {
     DialogTitle,
     DialogHeader,
     DialogContent,
-    DialogDescription
+    DialogDescription,
+    Checkbox,
+    DateInput
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface RequestTarget {
     connectionId: string;
@@ -156,8 +165,7 @@ export function RequestDialog({
     const [url, setUrl] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
     const [pickConnection, setPickConnection] = useState("");
-    const [geoCountries, setGeoCountries] = useState<string[]>([]);
-    const [geoContinents, setGeoContinents] = useState<string[]>([]);
+    const [advanced, setAdvanced] = useState<LinkAdvancedValue>(EMPTY_LINK_ADVANCED);
     const [expiry, setExpiry] = useState("");
 
     // Picker mode: opened from the Drop points page with no fixed folder, so the
@@ -177,8 +185,12 @@ export function RequestDialog({
         setUrl(null);
         setCopied(false);
         setPickConnection(connections?.[0]?.id ?? "");
-        setGeoCountries(initial?.geoCountries ?? []);
-        setGeoContinents(initial?.geoContinents ?? []);
+        setAdvanced({
+            ...EMPTY_LINK_ADVANCED,
+            allowedCidrs: tokenList(initial?.allowedCidrs ?? "", /^$/),
+            allowedCountries: initial?.geoCountries ?? [],
+            allowedContinents: initial?.geoContinents ?? []
+        });
         setExpiry("");
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [target]);
@@ -206,7 +218,6 @@ export function RequestDialog({
             ])
         );
 
-        const allowedCidrs = tokenList(String(form.get("allowedCidrs") ?? ""), /^$/);
         const allowedUsers = tokenList(String(form.get("allowedUsers") ?? ""), /^@+/);
         const maxFiles = form.get("maxFiles");
         const maxMb = Number(form.get("maxMb") ?? 0);
@@ -232,18 +243,19 @@ export function RequestDialog({
             destinationConnectionId,
             destinationPath,
             requireLogin: form.get("requireLogin") === "on",
-            password: String(form.get("password") ?? "").trim() || undefined,
+            password: advanced.password.trim() || undefined,
             maxSizeBytes: maxMb > 0 ? Math.floor(maxMb * 1024 * 1024) : 1024 * 1024 * 1024,
             minSizeBytes: minMb > 0 ? Math.floor(minMb * 1024 * 1024) : undefined,
             maxFiles: maxFiles ? Number(maxFiles) : undefined,
             allowedExtensions,
             deniedExtensions,
             allowedMimeTypes: [],
-            allowedCidrs,
-            allowedCountries: geoCountries,
-            allowedContinents: geoContinents,
+            allowedCidrs: advanced.allowedCidrs,
+            allowedCountries: advanced.allowedCountries,
+            allowedContinents: advanced.allowedContinents,
             allowedUsers,
             startsAt: startsRaw ? new Date(startsRaw).toISOString() : undefined,
+            schedule: linkSchedule(advanced),
             allowUploaderDelete: form.get("allowUploaderDelete") === "on",
             allowOverwrite: form.get("allowOverwrite") === "on",
             uploaderDeleteWindowSeconds:
@@ -261,7 +273,7 @@ export function RequestDialog({
 
     async function onCopy() {
         if (!url) return;
-        await navigator.clipboard.writeText(url);
+        await writeClipboardText(url);
         setCopied(true);
     }
 
@@ -281,9 +293,7 @@ export function RequestDialog({
 
                 {url ? (
                     <div className="flex flex-col gap-3">
-                        <p className="text-sm text-muted-foreground">
-                            {t("create.shareOnce")}
-                        </p>
+                        <p className="text-sm text-muted-foreground">{t("create.shareOnce")}</p>
                         <div className="flex items-center gap-2">
                             <Input readOnly value={url} className="font-mono text-xs" />
                             <Button type="button" size="icon" variant="secondary" onClick={onCopy}>
@@ -344,8 +354,8 @@ export function RequestDialog({
                         <Section title={t("create.schedule")} defaultOpen={scheduleFocus}>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("create.starts")}
-                                <Input
-                                    type="datetime-local"
+                                <DateInput
+                                    mode="datetime"
                                     name="startsAt"
                                     defaultValue={initial?.startsAt}
                                 />
@@ -438,40 +448,25 @@ export function RequestDialog({
                         </Section>
 
                         <Section title={t("create.security")}>
-                            <label className="flex flex-col gap-1 text-sm">
-                                {t("create.pin")}
-                                <Input
-                                    name="password"
-                                    type="password"
-                                    placeholder={t("form.noPin")}
-                                    autoComplete="off"
-                                />
-                            </label>
                             <label className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
+                                <Checkbox
                                     name="requireLogin"
                                     defaultChecked={initial?.requireLogin}
-                                    className="size-4"
                                 />
                                 {t("form.requireLogin")}
                             </label>
                             <label className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
+                                <Checkbox
                                     name="allowOverwrite"
                                     defaultChecked={initial?.allowOverwrite}
-                                    className="size-4"
                                 />
                                 {t("form.overwrite")}
                             </label>
                             <div className="flex flex-col gap-1.5 text-sm">
                                 <label className="flex items-center gap-2">
-                                    <input
-                                        type="checkbox"
+                                    <Checkbox
                                         name="allowUploaderDelete"
                                         defaultChecked={initial?.allowUploaderDelete}
-                                        className="size-4"
                                     />
                                     {t("form.uploaderDelete")}
                                 </label>
@@ -504,29 +499,23 @@ export function RequestDialog({
                                     {t("form.usersHint")}
                                 </span>
                             </label>
-                            <label className="flex flex-col gap-1 text-sm">
-                                {t("form.cidrs")}
-                                <Input
-                                    name="allowedCidrs"
-                                    defaultValue={initial?.allowedCidrs}
-                                    placeholder={t("form.cidrsPlaceholder")}
-                                    autoComplete="off"
-                                />
-                            </label>
-                            <div className="flex flex-col gap-1 text-sm">
-                                {t("form.location")}
-                                <GeoPicker
-                                    countries={geoCountries}
-                                    continents={geoContinents}
-                                    onCountries={setGeoCountries}
-                                    onContinents={setGeoContinents}
-                                />
-                            </div>
+                            {/* Expiry, start, sign-in and people have their own fields
+                                in this dialog, and the file cap is the drop point's own
+                                limit on uses, so the shared section leaves them out. */}
+                            <LinkAdvancedFields
+                                value={advanced}
+                                onChange={setAdvanced}
+                                omit={["expiry", "uses", "starts", "signin", "people"]}
+                                idPrefix="drop-point"
+                            />
                         </Section>
 
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         <div className="mt-1 flex justify-end gap-2">
-                            <Button type="submit" disabled={pending}>
+                            <Button
+                                type="submit"
+                                disabled={pending || linkHoursIncomplete(advanced)}
+                            >
                                 <Inbox className="size-4" />
                                 {pending ? t("create.creating") : t("create.submit")}
                             </Button>

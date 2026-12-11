@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("@polaris/app-host/client", () => ({
-    hostUi: { i18nProvider: { useLocale: () => "en-US" } }
+    hostUi: { i18nProvider: { useClient: () => "browser", useLocale: () => "en-US" } }
 }));
 import {
     DRAG_EFFECT_ALLOWED,
@@ -53,7 +53,7 @@ describe("InventoryGrid", () => {
         expect(markup).toContain(">64</span>");
     });
 
-    it("names the armour by what it is worn as", () => {
+    it("names the armor by what it is worn as", () => {
         const markup = renderToStaticMarkup(
             <InventoryGrid items={[{ slot: 103, id: "minecraft:diamond_helmet", count: 1 }]} />
         );
@@ -111,6 +111,18 @@ describe("InventoryGrid", () => {
         expect(markup).toContain("/mcicons/minecraft_stone.png");
         expect(markup).not.toContain("minecraft_lantern");
         expect(markup).not.toContain("waiting for them to join");
+    });
+
+    it("lets the nine-wide rows shrink to a phone while the small sections keep their floor", () => {
+        // A floor on a nine-column row pushed the ninth slot out of a 390px dialog.
+        // The worn and offhand sections are narrow enough to keep theirs.
+        const markup = renderToStaticMarkup(<InventoryGrid items={[]} />);
+        const templates = [...markup.matchAll(/grid-template-columns:([^;"]+)/g)].map((m) => m[1]);
+        const nine = templates.filter((value) => value.startsWith("repeat(9,"));
+        expect(nine.length).toBeGreaterThan(0);
+        for (const value of nine) expect(value.startsWith("repeat(9, minmax(0, 1fr))")).toBe(true);
+        expect(templates).toContain("repeat(4, minmax(2.25rem, 1fr))");
+        expect(templates).toContain("repeat(1, minmax(2.25rem, 1fr))");
     });
 
     it("says so when the bag is empty, instead of showing a wall of nothing", () => {

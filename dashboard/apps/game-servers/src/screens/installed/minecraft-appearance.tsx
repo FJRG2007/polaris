@@ -5,8 +5,8 @@
  * the two lines under it.
  *
  * The MOTD is the reason this is a screen rather than a text field. It carries
- * formatting codes whose effects are not visible in the source - a colour silently
- * clears bold, formatting runs across the line break, and centring depends on the
+ * formatting codes whose effects are not visible in the source - a color silently
+ * clears bold, formatting runs across the line break, and centering depends on the
  * pixel width of a font nobody has in their head. Without a preview the only way to
  * see what you wrote is to save, restart the server and go and look at it, so the
  * preview is the point and it renders on every keystroke.
@@ -21,10 +21,14 @@ import { useGameText } from "../game-text";
 import * as mc from "../../lib/minecraft/motd";
 import { Button, Card, CardBody, Input } from "@polaris/ui";
 import { AlignCenter, AlignLeft, Check, ImageUp, Loader2, RotateCw, Save } from "lucide-react";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { FormattedTextField } from "../../components/formatted-text-field";
 import { McLine } from "../../components/mc-text";
-import { renameGameServerAction, setServerIconAction, updateServerSettingsAction } from "./minecraft-actions";
+import {
+    renameGameServerAction,
+    setServerIconAction,
+    updateServerSettingsAction
+} from "./minecraft-actions";
 import { hostUi } from "@polaris/app-host/client";
 
 const { useConfirm } = hostUi.confirmDialog;
@@ -103,7 +107,10 @@ function NameCard({
                         onClick={() => {
                             setError(null);
                             startTransition(async () => {
-                                const result = await renameGameServerAction(installedAppId, trimmed);
+                                const result = await renameGameServerAction(
+                                    installedAppId,
+                                    trimmed
+                                );
                                 if (result.error) {
                                     setError(result.error);
                                     return;
@@ -112,7 +119,11 @@ function NameCard({
                             });
                         }}
                     >
-                        {pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}{" "}
+                        {pending ? (
+                            <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                            <Check className="size-4" />
+                        )}{" "}
                         {t("appearance.rename")}
                     </Button>
                 </div>
@@ -236,8 +247,16 @@ function MotdCard({
                         {/* The image writes server.properties at boot, so saving
                             alone is a real choice and not half an action: it keeps
                             the text and leaves whoever is playing alone. */}
-                        <Button variant="secondary" onClick={() => void save(false)} disabled={pending || !changed}>
-                            {pending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                        <Button
+                            variant="secondary"
+                            onClick={() => void save(false)}
+                            disabled={pending || !changed}
+                        >
+                            {pending ? (
+                                <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                                <Save className="size-4" />
+                            )}
                             {t("appearance.save")}
                         </Button>
                         <Button onClick={() => void save(true)} disabled={pending || !changed}>
@@ -258,7 +277,7 @@ function MotdCard({
  *
  * Deliberately styled like the game rather than like the dashboard: the whole
  * question being answered is "what will this look like there", and a preview in the
- * dashboard's own type and colours would answer a different one.
+ * dashboard's own type and colors would answer a different one.
  */
 function MotdPreview({ name, lines }: { name: string; lines: mc.MotdSpan[][] }) {
     const t = useGameText("minecraft");
@@ -312,7 +331,7 @@ function IconCard({
     // is worth saying rather than showing an empty square that reads as "gone".
     const [unreadable, setUnreadable] = useState(false);
     const [pending, startTransition] = useTransition();
-    const picker = useRef<HTMLInputElement>(null);
+    const [picking, setPicking] = useState(false);
 
     // The one the server is carrying, busted by when it was set so a new upload
     // shows at once and an unchanged one is not fetched again.
@@ -375,10 +394,14 @@ function IconCard({
                         <Button
                             size="sm"
                             variant="secondary"
-                            onClick={() => picker.current?.click()}
+                            onClick={() => setPicking(true)}
                             disabled={pending}
                         >
-                            {pending ? <Loader2 className="size-4 animate-spin" /> : <ImageUp className="size-4" />}
+                            {pending ? (
+                                <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                                <ImageUp className="size-4" />
+                            )}
                             {t("appearance.chooseAnImage")}
                         </Button>
                         <span className="text-xs text-muted-foreground">
@@ -393,17 +416,15 @@ function IconCard({
                     </div>
                 </div>
 
-                <input
-                    ref={picker}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(event) => {
-                        choose(event.target.files?.[0]);
-                        // So picking the same file twice still fires a change.
-                        event.target.value = "";
-                    }}
-                />
+                {picking ? (
+                    <hostUi.filePicker.ChooseFilesDialog
+                        accept="image/*"
+                        title={t("appearance.chooseAnImage")}
+                        onClose={() => setPicking(false)}
+                        onFailed={setError}
+                        onFiles={(files: File[]) => choose(files[0])}
+                    />
+                ) : null}
 
                 {error && <p className="text-xs text-danger">{error}</p>}
             </CardBody>
@@ -428,7 +449,7 @@ function scaleToIcon(file: File): Promise<string> {
                 return;
             }
             // Cover rather than stretch: a wide banner squashed into a square reads
-            // as a broken upload, where a centre crop reads as the icon they picked.
+            // as a broken upload, where a center crop reads as the icon they picked.
             const side = Math.min(image.width, image.height);
             context.drawImage(
                 image,

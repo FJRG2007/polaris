@@ -1,5 +1,6 @@
 /** Calendar: a working week, the app's own screen. */
 
+import { tourScene } from "../runtime/tour";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Button, PAGE_BLEED, PageHeader } from "@polaris/ui";
@@ -11,8 +12,9 @@ import { TimeView } from "../../../apps/calendar/src/screens/clock/time-view";
 import { CalendarScreen } from "../../../apps/calendar/src/screens/calendar-screen";
 import { SignedInContactLinks } from "../../../apps/calendar/src/screens/contact-links";
 
-export const calendar = defineScene({
+const calendarStill = defineScene({
     id: "calendar",
+    app: "calendar",
     path: "/calendar",
     actions: (ctx) => ({
         listBookingPagesAction: () => ({ ok: true, pages: [] }),
@@ -66,6 +68,7 @@ function TimePage() {
 /** Calendar's Time area, on the world clock: where the rest of the team is. */
 export const calendarTime = defineScene({
     id: "calendar-time",
+    app: "calendar",
     path: "/calendar/time?tab=world",
     actions: () => ({
         loadPreferencesAction: () => ({ ok: true, preferences: calendarPreferences() })
@@ -77,3 +80,9 @@ export const calendarTime = defineScene({
         </Chrome>
     )
 });
+
+/** The week, then the time where everybody is. */
+export const calendar = tourScene(
+    [calendarStill, calendarTime],
+    [{ hold: 2000 }, { view: 1, hold: 3000 }]
+);

@@ -78,7 +78,7 @@ function textOf(failure: MailFailureShape): string {
 /**
  * Whether a failure is the server refusing this mailbox's credential.
  *
- * Anything unrecognised is not, which is the safer of the two mistakes for the
+ * Anything unrecognized is not, which is the safer of the two mistakes for the
  * person reading the screen - but the markers are read first, because the
  * sentence alone missed every IMAP refusal: imapflow reports one as "Command
  * failed", and that was being filed as an unreachable server and retried on
@@ -90,7 +90,9 @@ export function isCredentialRefusal(caught: unknown): boolean {
     const failure = caught as MailFailureShape;
 
     const imapCode =
-        typeof failure.serverResponseCode === "string" ? failure.serverResponseCode.toUpperCase() : "";
+        typeof failure.serverResponseCode === "string"
+            ? failure.serverResponseCode.toUpperCase()
+            : "";
     if (TEMPORARY_CODES.has(imapCode)) return false;
     if (REFUSAL_CODES.has(imapCode)) return true;
 
@@ -122,6 +124,84 @@ export function refusedMailboxHref(accountId: string): string {
     return `/mail/settings/accounts?edit=${encodeURIComponent(accountId)}`;
 }
 
+/** Mailboxes on one server refused this close together were refused by the server. */
+export const REFUSED_TOGETHER_MS = 15 * 60 * 1000;
+/** How far apart the first and the latest refusal of a mailbox that was working have to
+ *  be before it stops being a question. Long enough for the backoff below to have
+ *  tried it again. */
+export const REFUSAL_CONFIRMED_MS = 60 * 60 * 1000;
+/** A password can be shared, so mailboxes refused together are not a server's fault
+ *  for ever: past this they are read one by one again. */
+export const SERVER_FAULT_MAX_MS = 24 * 60 * 60 * 1000;
+
+/** What deciding why a mailbox was refused needs off its row. */
+export interface RefusalState {
+    readonly id: string;
+    readonly auth: string;
+    readonly state: string;
+    readonly imapHost: string;
+    readonly lastOkAt: Date | string | null;
+    /** The first refusal of the one running now. */
+    readonly refusedSince: Date | string | null;
+    /** The server's latest refusal: a failed connection does not move it. */
+    readonly lastRefusedAt: Date | string | null;
+    /** For an authorized mailbox: the provider itself refused the grant. Absent
+     *  reads as no, which is the quiet answer. */
+    readonly grantRefused?: boolean;
+}
+
+/** What a mailbox that works again stops carrying, so its next refusal is news. */
+export const REFUSAL_ENDED = {
+    refusalAnnouncedAt: null,
+    refusedSince: null,
+    lastRefusedAt: null,
+    grantRefused: false
+} as const;
+
+/**
+ * Why a mailbox is refused, as far as anybody can tell.
+ *
+ * A server says the same "authentication failed" for a changed password and for its
+ * own login service misbehaving, so the words cannot decide. What can: several
+ * mailboxes on one server that all worked and were all refused within minutes did
+ * not all have their passwords changed, and a first refusal may recover on the next
+ * try. Only what is left is called a password: the server has gone on refusing it, or
+ * it has never been accepted at all.
+ */
+export type RefusalCause = "authorization" | "server" | "recent" | "password";
+
+function time(value: Date | string | null): number | null {
+    return value === null ? null : new Date(value).getTime();
+}
+
+export function refusalCause(
+    account: RefusalState,
+    others: readonly RefusalState[],
+    now = Date.now()
+): RefusalCause {
+    // An authorized mailbox needs its owner only when the provider refused the
+    // grant. A mail server turning away a token the provider had just minted
+    // (see `withMailCredential`) is the server's, and Polaris keeps trying.
+    if (account.auth === "oauth") return account.grantRefused ? "authorization" : "recent";
+    const began = time(account.refusedSince) ?? time(account.lastOkAt);
+    if (began === null || account.lastOkAt === null) return "password";
+    const together = others.some((other) => {
+        const when = time(other.refusedSince) ?? time(other.lastOkAt);
+        return (
+            other.id !== account.id &&
+            other.auth !== "oauth" &&
+            other.state === "auth" &&
+            other.imapHost === account.imapHost &&
+            other.lastOkAt !== null &&
+            when !== null &&
+            Math.abs(when - began) <= REFUSED_TOGETHER_MS
+        );
+    });
+    if (together && now - began < SERVER_FAULT_MAX_MS) return "server";
+    const latest = time(account.lastRefusedAt) ?? began;
+    return latest - began < REFUSAL_CONFIRMED_MS ? "recent" : "password";
+}
+
 /** The shortest wait before a refused mailbox is tried again. */
 export const REFUSED_RETRY_MIN_MS = 30 * 60 * 1000;
 /** The longest. Once a day is quiet enough that no provider locks an account
@@ -135,7 +215,11 @@ export interface MailPassState {
     readonly lastSyncAt: Date | null;
     /** The last time the server accepted it. */
     readonly lastOkAt: Date | null;
+    /** When this refusal began. */
+    readonly refusedSince?: Date | null;
     readonly createdAt: Date;
+    /** "oauth" for an authorized mailbox. */
+    readonly auth?: string;
 }
 
 /**
@@ -151,10 +235,35 @@ export interface MailPassState {
  * that never noticed would be the same silence this exists to end.
  */
 export function refusedRetryDelayMs(account: MailPassState): number {
-    const since = (account.lastOkAt ?? account.createdAt).getTime();
+    // An authorized mailbox is retried on the shortest wait, always. A try is a
+    // token request, answered without a login when the grant is gone, and one
+    // more login with a fresh token when it is not - nothing a provider locks
+    // an account over, and a refusal that ended by itself is noticed within the
+    // half hour rather than the next day.
+    if (account.auth === "oauth") return REFUSED_RETRY_MIN_MS;
+    const since = (account.refusedSince ?? account.lastOkAt ?? account.createdAt).getTime();
     const tried = (account.lastSyncAt ?? account.createdAt).getTime();
     const refusedFor = Math.max(0, tried - since);
     return Math.min(REFUSED_RETRY_MAX_MS, Math.max(REFUSED_RETRY_MIN_MS, refusedFor / 2));
+}
+
+/** How long a working mailbox may keep failing before the screen says so. Three
+ *  passes or so: one timeout from a provider that answered a minute ago is
+ *  weather, not an outage. */
+export const UNREACHABLE_GRACE_MS = 15 * 60 * 1000;
+
+/**
+ * Whether a failed pass is worth putting on the screen as "cannot reach".
+ *
+ * Not on the first stumble of a mailbox that was working: Gmail drops the odd
+ * connection half way through a sync, and saying "Polaris cannot reach this mail
+ * server" over it reads as Gmail being down when the next pass, a minute later,
+ * goes through. Once it has failed for longer than the grace, or for a mailbox
+ * that never worked, it is news.
+ */
+export function failureIsNews(account: MailPassState, now = Date.now()): boolean {
+    if (account.state !== "ok" || !account.lastOkAt) return true;
+    return now - account.lastOkAt.getTime() >= UNREACHABLE_GRACE_MS;
 }
 
 /**

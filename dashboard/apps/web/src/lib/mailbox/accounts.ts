@@ -21,6 +21,7 @@ import { prisma } from "@polaris/db";
 import { syncAccount } from "./sync";
 import * as core from "@polaris/core";
 import { MailAuthError } from "./credentials";
+import { REFUSAL_ENDED } from "./refusals";
 import { settleRefusalNotices } from "./refused";
 import { removeAccountUploads } from "./uploads";
 import { recordAudit } from "@/lib/audit-service";
@@ -52,6 +53,13 @@ export interface MailAccountView {
     readonly state: string;
     readonly stateDetail: string;
     readonly lastSyncAt: string | null;
+    /** The last time the server accepted it, which says why it may be refused now. */
+    readonly lastOkAt: string | null;
+    readonly refusedSince: string | null;
+    readonly lastRefusedAt: string | null;
+    /** An authorized mailbox whose provider refused the grant: the one refusal
+     *  reconnecting fixes. */
+    readonly grantRefused: boolean;
     readonly notify: boolean;
     readonly unified: boolean;
     readonly appendToSent: boolean;
@@ -68,9 +76,14 @@ export interface MailAccountView {
     /** How long the trash keeps what was thrown away, in days. Zero is until
      *  somebody empties it. */
     readonly trashKeepDays: number;
+    /** Whether a delegate who may reply sends as this address rather than on
+     *  its behalf - see `MailAccount.delegateSendAs`. */
+    readonly delegateSendAs: boolean;
     readonly vacationEnabled: boolean;
     readonly pollSeconds: number;
     readonly position: number;
+    /** The organization whose work this mailbox is part of, or null. */
+    readonly orgId: string | null;
 }
 
 type AccountRow = Awaited<ReturnType<typeof ownedAccount>>;
@@ -96,6 +109,10 @@ export function accountView(row: AccountRow): MailAccountView {
         state: row.state,
         stateDetail: row.stateDetail,
         lastSyncAt: row.lastSyncAt?.toISOString() ?? null,
+        lastOkAt: row.lastOkAt?.toISOString() ?? null,
+        refusedSince: row.refusedSince?.toISOString() ?? null,
+        lastRefusedAt: row.lastRefusedAt?.toISOString() ?? null,
+        grantRefused: row.grantRefused,
         notify: row.notify,
         unified: row.unified,
         appendToSent: row.appendToSent,
@@ -109,9 +126,11 @@ export function accountView(row: AccountRow): MailAccountView {
         securityKeepMinutes: row.securityKeepMinutes,
         spamFilter: row.spamFilter,
         trashKeepDays: row.trashKeepDays,
+        delegateSendAs: row.delegateSendAs,
         vacationEnabled: row.vacationEnabled,
         pollSeconds: row.pollSeconds,
-        position: row.position
+        position: row.position,
+        orgId: row.orgId ?? null
     };
 }
 
@@ -303,7 +322,7 @@ async function tryServer(check: () => Promise<void>, field: string): Promise<voi
  * A blank password keeps the stored one, and it is that stored one that is
  * tried - but only against the servers and login it was entered for. A change to
  * any of them needs the password typed again: a stored secret is never sent to a
- * server nobody entered it for. When only the name, the label or the colour
+ * server nobody entered it for. When only the name, the label or the color
  * changed, nothing is tried at all: renaming a mailbox must not fail because its
  * server is having a bad minute. A refused mailbox is always tried, because
  * pressing save on it is somebody asking whether it works now.
@@ -395,7 +414,8 @@ export async function updateAccount(
             // refusal. The next refusal after this is news again.
             state: "ok",
             stateDetail: "",
-            lastOkAt: new Date()
+            lastOkAt: new Date(),
+            ...REFUSAL_ENDED
         }
     });
     await settleRefusalNotices(account.userId, accountId);
@@ -529,6 +549,9 @@ export async function removeAccount(userId: string, accountId: string): Promise<
     await removeAccountUploads(accountId).catch(() => undefined);
     await prisma.mailAccount.delete({ where: { id: accountId } });
     await settleRefusalNotices(account.userId, accountId);
+    // Whoever it was lent to stops reading it with it.
+    const { dropGrantsFor } = await import("@/lib/access/grants");
+    await dropGrantsFor("mail.mailbox", accountId);
     await recordAudit({
         actorId: userId,
         action: "mail.account.remove",
@@ -556,6 +579,16 @@ export async function reorderAccounts(
     );
 }
 
+/** Write down that a pass was tried, without saying how it went. A failure
+ *  still inside the grace leaves the rail as it was, and this is what keeps the
+ *  next try on the mailbox's own interval instead of the next tick. */
+export async function recordAccountAttempt(accountId: string): Promise<void> {
+    await prisma.mailAccount.updateMany({
+        where: { id: accountId },
+        data: { lastSyncAt: new Date() }
+    });
+}
+
 /** Write down what the last conversation with the server came to, so the rail
  *  can say so without asking again. A mailbox that was not working and now is
  *  has its refusal notices answered, so the bell stops asking for a fix. */
@@ -569,7 +602,7 @@ export async function recordAccountState(
         state,
         stateDetail: detail,
         lastSyncAt: now,
-        ...(state === "ok" ? { lastOkAt: now } : {})
+        ...(state === "ok" ? { lastOkAt: now, ...REFUSAL_ENDED } : {})
     };
     if (state === "ok") {
         const steady = await prisma.mailAccount.updateMany({

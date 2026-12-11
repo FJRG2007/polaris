@@ -10,6 +10,7 @@
 import { withMessages } from "../../setup/i18n";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { PERMISSIONS } from "@polaris/core";
 
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, refresh: () => undefined })
@@ -92,6 +93,7 @@ describe("the roles editor in Spanish", () => {
                         memberCount: 1
                     }
                 ]}
+                listed={PERMISSIONS}
             />,
             "es-ES"
         )
@@ -101,6 +103,14 @@ describe("the roles editor in Spanish", () => {
         expect(markup).toContain("Juegos");
         expect(markup).toContain("Ver archivos y descargarlos");
         expect(markup).not.toContain("See files and download them");
+    });
+
+    it("folds the areas, opening only the one the role holds part of", () => {
+        expect(markup).toContain("Buscar permisos");
+        expect(markup).toContain("Todos los permisos de Drive");
+        expect(markup).toMatch(/aria-expanded="true"/);
+        expect(markup.match(/aria-expanded="true"/g)).toHaveLength(1);
+        expect(markup).not.toContain("Search permissions");
     });
 
     it("keeps the role's own name and counts its holders", () => {
@@ -133,7 +143,9 @@ describe("the organizations directory in Spanish", () => {
     it("asks the policy questions in Spanish", () => {
         expect(markup).toContain("Quién puede crear una organización");
         expect(markup).toContain("Solo los administradores pueden, y ellos añaden a las personas.");
-        expect(markup).toContain("Las organizaciones solo invitan a personas que ya tienen cuenta.");
+        expect(markup).toContain(
+            "Las organizaciones solo invitan a personas que ya tienen cuenta."
+        );
         expect(markup).toContain("Sin límite.");
         expect(markup).toContain("Incluye al propietario.");
         expect(markup).not.toContain("Who can create an organization");

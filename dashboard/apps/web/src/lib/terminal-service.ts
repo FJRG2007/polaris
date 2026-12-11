@@ -17,11 +17,17 @@
  */
 
 import { prisma } from "@polaris/db";
-import { getHostConnection } from "@/lib/host-service";
+import { getHostConnection, getHostConnectionUnscoped } from "@/lib/host-service";
+import { terminalSessionCap } from "@/lib/terminal-session-cap";
 import { generateToken, hashToken } from "@polaris/core/tokens";
 import { resolveDockerTransport, type DockerTransportTarget } from "@/lib/docker-service";
 
 const TICKET_TTL_MS = 60_000;
+
+/** The `containerRef` of an `agent` ticket for a session on somebody's own
+ *  computer: the runner it is on, after this prefix. Written only by the
+ *  ticket route, from the session row. */
+export const RUNNER_REF = "runner:";
 
 /** What a ticket authorizes. `ssh` is a shell on a registered server as the Polaris
  *  login; `ssh-root` is one as root, which only a server whose enrollment granted
@@ -30,7 +36,15 @@ const TICKET_TTL_MS = 60_000;
  *  command. Kept as separate modes rather than a flag on the ticket because the
  *  mode is what the sidecar turns into a command, and the client never gets to
  *  name that command. */
-export type TerminalMode = "terminal" | "logs" | "ssh" | "ssh-root" | "docker" | "agent";
+export type TerminalMode =
+    | "terminal"
+    | "logs"
+    | "ssh"
+    | "ssh-root"
+    | "docker"
+    | "agent"
+    | "agent-shell"
+    | "console";
 
 export interface MintTicketInput {
     targetId: string;
@@ -67,13 +81,22 @@ export interface SshTarget {
 }
 
 export interface RedeemedTicket {
+    /** Who minted it. The sidecar scopes a long-lived server shell to this user,
+     *  so one user can never attach to another's. */
+    userId: string;
     targetId: string;
+    /** For `ssh`/`ssh-root`: the session to return to, or empty for a new one. */
     containerRef: string;
     mode: TerminalMode;
     /** Present only for `ssh`, and only when the host still resolves. */
     ssh?: SshTarget;
+    /** For `ssh`/`ssh-root`: how many long-lived shells this user may hold. */
+    sessionCap?: number;
     /** Present only for `docker`, and only when the connection still resolves. */
     docker?: DockerTransportTarget;
+    /** For an `agent` ticket on a computer session: the runner and session the
+     *  sidecar attaches through (`runner-sidecar.mjs`). */
+    runner?: { runnerId: string; sessionId: string };
 }
 
 /**
@@ -88,12 +111,15 @@ export interface RedeemedTicket {
 export async function redeemTerminalTicket(token: string): Promise<RedeemedTicket | null> {
     const ticket = await prisma.deployTicket.findUnique({ where: { tokenHash: hashToken(token) } });
     if (!ticket || ticket.usedAt || ticket.expiresAt < new Date()) return null;
+    // A Polaris Terminal viewer's ticket (lib/terminal/relay.ts) opens nothing here.
+    if (ticket.mode === "relay") return null;
     await prisma.deployTicket.update({ where: { id: ticket.id }, data: { usedAt: new Date() } });
 
     const mode = resolveMode(ticket.mode);
     if (mode === "docker") {
         try {
             return {
+                userId: ticket.userId,
                 targetId: ticket.targetId,
                 containerRef: ticket.containerRef,
                 mode,
@@ -105,16 +131,51 @@ export async function redeemTerminalTicket(token: string): Promise<RedeemedTicke
             return null;
         }
     }
+    if (mode === "agent" && ticket.containerRef.startsWith(RUNNER_REF)) {
+        const runnerId = ticket.containerRef.slice(RUNNER_REF.length);
+        // Still on that runner, and that runner still the minter's.
+        const [row, runner] = await Promise.all([
+            prisma.agentSession.findFirst({
+                where: { id: ticket.targetId, place: "computer", runnerId, startedById: ticket.userId },
+                select: { id: true }
+            }),
+            prisma.agentRunner.findFirst({ where: { id: runnerId, userId: ticket.userId }, select: { id: true } })
+        ]);
+        if (!row || !runner) return null;
+        return {
+            userId: ticket.userId,
+            targetId: ticket.targetId,
+            containerRef: ticket.containerRef,
+            mode,
+            runner: { runnerId, sessionId: row.id }
+        };
+    }
+    if (mode === "agent" || mode === "agent-shell") {
+        return {
+            userId: ticket.userId,
+            targetId: ticket.targetId,
+            containerRef: ticket.containerRef,
+            mode,
+            docker: await agentContainerTransport(ticket.targetId)
+        };
+    }
     if (mode !== "ssh" && mode !== "ssh-root") {
-        return { targetId: ticket.targetId, containerRef: ticket.containerRef, mode };
+        return {
+            userId: ticket.userId,
+            targetId: ticket.targetId,
+            containerRef: ticket.containerRef,
+            mode
+        };
     }
 
     try {
         const connection = await getHostConnection(ticket.targetId, ticket.userId);
         return {
+            userId: ticket.userId,
             targetId: ticket.targetId,
             containerRef: ticket.containerRef,
             mode,
+            sessionCap: await terminalSessionCap(),
             ssh: {
                 host: connection.address,
                 port: connection.port,
@@ -135,12 +196,62 @@ export async function redeemTerminalTicket(token: string): Promise<RedeemedTicke
     }
 }
 
+/**
+ * How to reach an agent session's container when it was placed on a pool
+ * server rather than this box (`session-placement`): that server's engine over
+ * SSH. Undefined for one on this box, which the daemon reaches. Unscoped for
+ * the reason the session runtime gives - minting the ticket already checked
+ * the reader may open this session, and where it runs is the pool's.
+ */
+async function agentContainerTransport(
+    sessionId: string
+): Promise<DockerTransportTarget | undefined> {
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { place: true, hostId: true }
+    });
+    if (!row || row.place !== "local" || !row.hostId) return undefined;
+    const host = await getHostConnectionUnscoped(row.hostId).catch(() => null);
+    if (!host) return undefined;
+    return {
+        transport: "ssh",
+        host: host.address,
+        port: host.port,
+        username: host.username,
+        auth: host.auth,
+        pinnedHostKey: host.hostKey ? [host.hostKey] : []
+    };
+}
+
 function resolveMode(value: string): TerminalMode {
     if (value === "logs") return "logs";
     if (value === "ssh") return "ssh";
     if (value === "ssh-root") return "ssh-root";
     if (value === "docker") return "docker";
+    if (value === "agent") return "agent";
+    if (value === "agent-shell") return "agent-shell";
+    if (value === "console") return "console";
     return "terminal";
+}
+
+/**
+ * A ticket for a game server's live console: its container's output, the
+ * recent part first and then as it is printed. Output only - the sidecar opens
+ * no exec for it, and a command still goes through the console's own action,
+ * where it is checked and audited. The caller has checked `games.console`.
+ *
+ * Null when the server runs somewhere the sidecar cannot follow (a registered
+ * server rather than this box); the console then reads its log as before.
+ */
+export async function mintConsoleTicket(
+    userId: string,
+    ownerId: string,
+    applicationId: string
+): Promise<string | null> {
+    const { localRuntimeContainer } = await import("@/lib/deploy-service");
+    const container = await localRuntimeContainer(applicationId, ownerId);
+    if (!container) return null;
+    return mintTerminalTicket(userId, { targetId: applicationId, containerRef: container, mode: "console" });
 }
 
 /**

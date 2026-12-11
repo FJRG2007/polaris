@@ -5,7 +5,7 @@
  * address and the page is told nothing at all. The only signal is the cookie the
  * response sets for the ticket in the request - so a route that forgets it leaves
  * the bar in the corner saying "waiting for the server" for two minutes and then
- * apologising, for a file that arrived immediately.
+ * apologizing, for a file that arrived immediately.
  *
  * That is worse than the silence it replaced, which is why this is a rule over the
  * whole directory rather than a note in a review: the next route that serves a file
@@ -45,9 +45,11 @@ function routes(directory: string): { path: string; source: string }[] {
  *
  * Found by the header that says so, because that is the thing that makes a browser
  * save rather than draw: a route with `attachment` in its disposition is a download
- * whatever it is called.
+ * whatever it is called. A route that answers through `servedFile`
+ * (`lib/tv/served-file.ts`) sets that header there instead, so it counts too.
  */
 function handsBackAFile(source: string): boolean {
+    if (/\bservedFile\(/.test(source)) return true;
     return /["'][Cc]ontent-[Dd]isposition["']\s*:/.test(source) && /attachment/.test(source);
 }
 
@@ -67,8 +69,20 @@ function saysSo(source: string): boolean {
  */
 const NOT_DOWNLOADS = new Map<string, string>([
     [
+        "chat/attachments/[attachmentId]/once/route.ts",
+        "a photo or video meant to be seen once, fetched by the phone app's own viewer and never saved, rather than downloaded by a reader at a screen"
+    ],
+    [
         "system/local-ca/route.ts",
         "this instance's certificate, fetched by a machine being set up rather than by a reader waiting at a screen"
+    ],
+    [
+        "tv/catalog/route.ts",
+        "the TV's themes and add-ons, fetched by the TV itself with its API key rather than by a reader waiting at a screen"
+    ],
+    [
+        "tv/update/apk/route.ts",
+        "the TV app's update, fetched by the TV itself with its API key rather than by a reader waiting at a screen"
     ]
 ]);
 

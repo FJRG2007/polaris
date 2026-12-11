@@ -4,16 +4,60 @@
         "saving": "Guardando...",
         "cancel": "Cancelar"
     },
+    "optimistic": {
+        "failed": "Ese cambio no se ha guardado. Vuelve a estar como antes."
+    },
     "meta": {
         "description": "Panel de control para tu home lab: archivos, conexiones y más."
     },
+    "linkPreview": {
+        "files": "{count} archivos",
+        "kinds": {
+            "share": "Compartido de Drive",
+            "transfer": "Envío de archivos",
+            "snippet": "Fragmento",
+            "fileRequest": "Pedir archivos",
+            "textRequest": "Pedir texto",
+            "note": "Nota",
+            "task": "Tarea",
+            "document": "Documento",
+            "form": "Formulario",
+            "meeting": "Invitación a llamar",
+            "chat": "Conversación",
+            "analytics": "Analíticas",
+            "send": "Envío seguro",
+            "access": "Acceso compartido",
+            "profile": "Perfil",
+            "org": "Organización"
+        },
+        "descriptions": {
+            "share": "Abre el enlace para ver lo compartido.",
+            "transfer": "Archivos enviados para descargar.",
+            "snippet": "Texto compartido contigo.",
+            "fileRequest": "Sube tus archivos con este enlace.",
+            "textRequest": "Envía tu texto con este enlace.",
+            "note": "Una nota compartida contigo.",
+            "task": "Una tarea compartida contigo.",
+            "document": "Un documento compartido contigo.",
+            "form": "Rellena el formulario con este enlace.",
+            "meeting": "Únete a la llamada con este enlace.",
+            "chat": "Una conversación compartida contigo.",
+            "analytics": "Estadísticas del sitio compartidas.",
+            "send": "Cifrado - solo el enlace puede abrirlo.",
+            "access": "Acceso compartido contigo.",
+            "profile": "Un perfil en Polaris.",
+            "org": "Una organización en Polaris."
+        }
+    },
     "pages": {
         "error": {
+            "offlineTitle": "No se puede conectar con Polaris",
+            "offlineBody": "Volverá a intentarlo en cuanto vuelva la conexión.",
             "updatedTitle": "Polaris se ha actualizado mientras esta página estaba abierta",
             "brokeTitle": "Esta página ha fallado",
-            "updatedBody": "Esta pestaña sigue con la versión antigua y el servidor ya no le responde. Al recargar se carga la nueva; se perderá lo que hayas escrito en la página.",
+            "updatedBody": "{surface, select, app {Esta ventana sigue con la versión antigua y el servidor ya no le responde. Al recargar se carga la nueva; se conserva lo que hayas escrito en la página.} other {Esta pestaña sigue con la versión antigua y el servidor ya no le responde. Al recargar se carga la nueva; se conserva lo que hayas escrito en la página.}}",
             "againBody": "Ha vuelto a fallar igual, así que intentarlo otra vez no lo arreglará. Recarga para cargar una versión nueva, o envía lo de abajo a quien lo esté revisando.",
-            "brokeBody": "El resto de Polaris sigue funcionando. Vuelve a intentarlo; y si ha llegado una actualización bajo esta pestaña, Polaris lo indica en la esquina de la pantalla.",
+            "brokeBody": "{surface, select, app {El resto de Polaris sigue funcionando. Vuelve a intentarlo; y si ha llegado una actualización bajo esta ventana, Polaris lo indica en la esquina de la pantalla.} other {El resto de Polaris sigue funcionando. Vuelve a intentarlo; y si ha llegado una actualización bajo esta pestaña, Polaris lo indica en la esquina de la pantalla.}}",
             "reference": "Referencia: {digest}",
             "reload": "Recargar",
             "trying": "Probando",
@@ -29,9 +73,11 @@
             "toOverview": "Ir al resumen"
         },
         "globalError": {
+            "offlineTitle": "No se puede conectar con Polaris",
+            "offlineBody": "Volverá a intentarlo en cuanto vuelva la conexión.",
             "updatedTitle": "Polaris se actualizó con esta página abierta",
             "brokeTitle": "Polaris no ha podido iniciar esta página",
-            "updatedBody": "Esta pestaña sigue con la versión anterior. Recarga para cargar la nueva.",
+            "updatedBody": "{surface, select, app {Esta ventana sigue con la versión anterior. Recarga para cargar la nueva.} other {Esta pestaña sigue con la versión anterior. Recarga para cargar la nueva.}}",
             "brokeBody": "Recarga para volver a intentarlo. Si sigue pasando, este es el error con el que falló.",
             "reference": "Referencia: {digest}",
             "reload": "Recargar",
@@ -41,8 +87,42 @@
     "share": {
         "unreadable": "No se ha podido leer",
         "notWritten": "No se pudo guardar esa compartición",
+        "tooMany": "Comparte con {count} como máximo a la vez",
         "nobodyFound": "No se ha podido buscar a nadie",
-        "notTakenBack": "No se ha podido retirar esa compartición"
+        "notTakenBack": "No se ha podido retirar esa compartición",
+        "notice": "{name} ha compartido {what} contigo",
+        "somebody": "Alguien",
+        "subjects": {
+            "chat.space": "un espacio de chat",
+            "chat.channel": "una conversación",
+            "task.space": "un espacio de tareas",
+            "task.folder": "una lista de tareas",
+            "note.space": "un espacio de notas",
+            "office.document": "un documento",
+            "place.device": "un aparato",
+            "place.camera": "una cámara",
+            "place.ups": "un SAI",
+            "place.nas": "un NAS",
+            "place.server": "un servidor",
+            "place.domain": "una web",
+            "place.room": "una sala",
+            "place.panel": "un panel",
+            "watch.connectivity": "el registro de conexión",
+            "watch.alarm": "una alarma",
+            "automation.automation": "una automatización",
+            "analytics.site": "las visitas de un sitio",
+            "telemetry.project": "los fallos de un proyecto",
+            "backup.plan": "un plan de copias",
+            "note.note": "una nota",
+            "dns.filter": "las estadísticas del filtro de red",
+            "agents.session": "una sesión de agente",
+            "terminal.instance": "un terminal",
+            "agents.artifact": "un entregable",
+            "polar.project": "proyecto de Polar",
+            "task.task": "una tarea",
+            "place.place": "un lugar",
+            "mail.mailbox": "un buzón"
+        }
     },
     "mentions": {
         "unreadable": "No se ha podido leer esa búsqueda",
@@ -54,11 +134,108 @@
             "connected": "conectado",
             "disconnected": "desconectado",
             "couldNotConnect": "no se pudo conectar",
-            "couldNotAuthorize": "no se pudo autorizar el terminal"
+            "couldNotAuthorize": "no se pudo autorizar el terminal",
+            "looking": "buscándolo...",
+            "connectingTo": "encontrado en {address}, conectando..."
         },
         "refused": "El servidor rechazó la sesión: {reason}.",
-        "untrusted": "El navegador no quiso abrir la conexión. Un terminal necesita que el certificado de esta dirección sea de confianza, y aceptar el aviso en la página no basta. <download>Descarga el certificado de Polaris</download> y añádelo a las raíces de confianza de este dispositivo; después recarga.",
-        "retry": "Reintentar"
+        "untrusted": "{surface, select, app {La app no quiso abrir la conexión. Un terminal necesita que el certificado de esta dirección sea de confianza, y aceptar el aviso en la página no basta. <download>Descarga el certificado de Polaris</download> y añádelo a las raíces de confianza de este dispositivo; después recarga.} other {El navegador no quiso abrir la conexión. Un terminal necesita que el certificado de esta dirección sea de confianza, y aceptar el aviso en la página no basta. <download>Descarga el certificado de Polaris</download> y añádelo a las raíces de confianza de este dispositivo; después recarga.}}",
+        "retry": "Reintentar",
+        "reasons": {
+            "expired": "Este terminal ya no era válido al conectarse. Vuelve a intentarlo.",
+            "noTerminal": "El contenedor no quiso abrir una shell. Puede que se haya detenido.",
+            "gone": "Este servidor o conexión ya no está disponible para ti.",
+            "unreachable": "Nada respondió en la dirección de este servidor. Está apagado, o se movió a otra dirección.",
+            "identity": "Algo respondió en la dirección de este servidor con otra clave, así que Polaris no inició sesión. Si el servidor se reinstaló, quítalo y vuelve a añadirlo en Servidores.",
+            "login": "El servidor rechazó el inicio de sesión: la cuenta o la clave de Polaris en él cambió o se eliminó. Vuelve a añadir el servidor en Servidores.",
+            "shell": "El servidor aceptó el inicio de sesión pero no quiso abrir una shell.",
+            "limit": "Has llegado al máximo de terminales que puedes tener abiertas. Cierra una para abrir otra.",
+            "ended": "Esta terminal ha terminado. Su shell salió, se cerró o estuvo sin uso demasiado tiempo.",
+            "elsewhere": "Esta terminal se abrió en otra ventana o pestaña, así que ahora está allí."
+        },
+        "looking": "Buscándolo en esta red...",
+        "notFound": "Tampoco está en esta red.",
+        "cannotLook": "Polaris no conoce su propia dirección en esta red, así que no pudo buscarlo.",
+        "lookForIt": "Buscarlo en esta red",
+        "sessions": {
+            "defaultName": "Shell {n}",
+            "root": "root",
+            "opening": "Abriendo...",
+            "newTab": "Nueva terminal",
+            "rename": "Renombrar",
+            "renameLabel": "Nombre",
+            "close": "Cerrar terminal",
+            "closeAsk": "¿Cerrar {name}? Lo que siga en marcha en ella se detiene.",
+            "closeConfirm": "Cerrar terminal",
+            "cancel": "Cancelar",
+            "limit": "Tienes {cap} terminales abiertas, el máximo permitido. Cierra una para abrir otra.",
+            "empty": "No hay terminales abiertas en este servidor.",
+            "loadFailed": "No se pudieron cargar tus terminales en este servidor.",
+            "changeFailed": "Ese cambio en la terminal no se guardó.",
+            "keepsRunning": "Las terminales siguen en marcha al cerrar esto y terminan tras {minutes} min sin nadie."
+        },
+        "keys": {
+            "bar": "Teclas extra",
+            "esc": "Esc",
+            "escName": "Escape",
+            "tab": "Tab",
+            "tabName": "Tab",
+            "ctrl": "Ctrl",
+            "ctrlName": "Control, para la siguiente",
+            "up": "Arriba",
+            "down": "Abajo",
+            "left": "Izquierda",
+            "right": "Derecha",
+            "alt": "Alt",
+            "altName": "Alt, para la siguiente",
+            "pipe": "Pleca",
+            "tilde": "Tilde",
+            "slash": "Barra",
+            "dash": "Guion",
+            "ctrlC": "Interrumpir (Ctrl+C)",
+            "ctrlD": "Fin de entrada (Ctrl+D)",
+            "ctrlL": "Limpiar pantalla (Ctrl+L)"
+        },
+        "searching": "{label} no respondió. Buscándolo en esta red...",
+        "toolbar": {
+            "askPolar": "Preguntar a Polar por este terminal",
+            "typeHere": "Abrir el teclado",
+            "showKeys": "Ver teclas extra",
+            "hideKeys": "Quitar teclas extra",
+            "maximize": "Llenar la ventana",
+            "restore": "Volver al tamaño normal",
+            "fullscreen": "Pantalla total",
+            "exitFullscreen": "Dejar pantalla total",
+            "find": "Buscar en salida"
+        },
+        "menu": {
+            "copy": "Copiar",
+            "paste": "Pegar",
+            "selectAll": "Elegir todo",
+            "clear": "Limpiar",
+            "askPolar": "Preguntar a Polar por la salida",
+            "askPolarSelection": "Pregunta a Polar por esto",
+            "copied": "Copiado",
+            "copyFailed": "No se pudo copiar",
+            "pasteBlocked": "El navegador no dejó leer el portapapeles. Pulsa Ctrl+V en el terminal.",
+            "find": "Buscar"
+        },
+        "polar": {
+            "aboutSelection": "Esto es de mi terminal en {place}. ¿Qué significa y qué debo hacer?",
+            "aboutOutput": "Esta es la última salida de mi terminal en {place}. ¿Qué significa y qué debo hacer?",
+            "aboutNothing": "Estoy en un terminal en {place}. Ayúdame con él."
+        },
+        "find": {
+            "label": "Buscar en terminal",
+            "placeholder": "Buscar",
+            "matchCase": "Mayúsculas",
+            "previous": "Anterior",
+            "next": "Siguiente",
+            "close": "Cerrar",
+            "count": "{current} de {total}",
+            "none": "Sin resultado",
+            "tooMany": "Más de {limit}"
+        }
     },
     "storage": {
         "unreachable": "Ahora no se pueden guardar archivos: el almacenamiento {name} no responde.",
@@ -67,5 +244,97 @@
         "refusedHere": "Ningún almacenamiento aceptó ese archivo.",
         "failed": "No se pudo guardar ese archivo. Inténtalo de nuevo.",
         "withDetail": "{sentence} ({detail})"
+    },
+    "selectionMenu": {
+        "cut": "Cortar",
+        "copy": "Copiar",
+        "paste": "Pegar",
+        "selectAll": "Marcar todo",
+        "search": "Buscar",
+        "askPolar": "Preguntar a Polar",
+        "copySelection": "Copiar texto marcado",
+        "askPolarSelection": "Preguntar a Polar por lo marcado",
+        "copied": "Copiado al portapapeles",
+        "copyFailed": "Se bloqueó la copia. Usa el atajo de copiar del teclado.",
+        "openLink": "Abrir",
+        "openNewTab": "{surface, select, app {Abrir en el navegador} other {Abrir en otra pestaña}}",
+        "openNewWindow": "Abrir en otra ventana",
+        "copyLink": "Copiar enlace",
+        "copyAddress": "Copiar dirección",
+        "askPolarLink": "Preguntar a Polar"
+    },
+    "contextMenu": {
+        "undo": "Deshacer",
+        "redo": "Rehacer",
+        "pastePlain": "Pegar sin formato",
+        "pasteRefused": "{surface, select, app {La app no compartió el portapapeles. Pulsa {keys} para pegar.} other {El navegador no compartió el portapapeles. Pulsa {keys} para pegar.}}",
+        "pasteEmpty": "Nada que pegar",
+        "pasteNoText": "Aquí solo se puede pegar texto",
+        "pasteNoPicture": "No hay ninguna imagen en el portapapeles para subir",
+        "pasteBlocked": "Portapapeles bloqueado. Pulsa {keys}.",
+        "noSuggestions": "Sin sugerencias",
+        "addToDictionary": "Aprender palabra",
+        "openImage": "Abrir imagen",
+        "copyImage": "Copiar imagen",
+        "saveImage": "Descargar",
+        "copyImageAddress": "Copiar URL",
+        "imageCopied": "Imagen copiada",
+        "imageCopyFailed": "No se copió la imagen. Guárdala.",
+        "imageSaveFailed": "No se guardó la imagen. Ábrela y guárdala ahí."
+    },
+    "permissionSections": {
+        "search": "Buscar permisos",
+        "expandAll": "Abrir todo",
+        "collapseAll": "Cerrar todo",
+        "noMatch": "Nada coincide con \"{query}\".",
+        "empty": "Nada que mostrar.",
+        "areaCount": "{count} de {total}",
+        "areaAll": "Todos los permisos de {area}"
+    },
+    "languagePicker": {
+        "search": "Buscar idiomas",
+        "empty": "Ningún idioma coincide",
+        "partial": "Traducido en parte"
+    },
+    "textTranslation": {
+        "translate": "Traducir",
+        "translateSelection": "Traducir lo marcado",
+        "title": "Traducción",
+        "language": "Traducir al",
+        "working": "Traduciendo",
+        "failed": "No se pudo traducir",
+        "alreadyIn": "Ya está en este idioma",
+        "copy": "Copiar traducción",
+        "open": "Abrir en Traducir"
+    },
+    "nameTag": {
+        "open": "Etiqueta {tag}",
+        "loading": "Cargando...",
+        "members": "{count, plural, one {# miembro} other {# miembros}}",
+        "orgHint": "Los miembros de esta organización llevan su etiqueta.",
+        "instanceHint": "La etiqueta de este mismo Polaris.",
+        "view": "Ver organización"
+    },
+    "afterPaint": {
+        "loadFailed": "No se ha podido cargar.",
+        "retry": "Reintentar",
+        "notFound": "Ya no está aquí."
+    },
+    "slowSubmit": {
+        "securing": "Protegiendo este equipo",
+        "protecting": "Protegiendo tu cuenta con cifrado",
+        "working": "Ya casi está..."
+    },
+    "copyFallback": {
+        "title": "Cópialo a mano",
+        "description": "Se bloqueó la copia. El texto está seleccionado: mantenlo pulsado y elige Copiar, o usa el atajo de copiar del teclado.",
+        "valueLabel": "Texto a copiar",
+        "copy": "Copiar",
+        "close": "Cerrar",
+        "stillBlocked": "Sigue bloqueado. Mantén pulsado el texto y elige Copiar."
+    },
+    "listFilter": {
+        "search": "Buscar en la lista",
+        "noMatch": "Nada coincide con \"{query}\"."
     }
 }

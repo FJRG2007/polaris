@@ -67,7 +67,7 @@ const offered = (() => {
 const EAGER = [
     "appsCatalog.catalogApps",
     "appsCatalog.findApp",
-    // The rest of the catalogue's own vocabulary - what a setting accepts, how it
+    // The rest of the catalog's own vocabulary - what a setting accepts, how it
     // is spelled back, which ones are asked at install - read while a form is
     // being checked, synchronously, from the same list.
     "appsCatalog.envFormatHint",
@@ -97,6 +97,10 @@ const EAGER = [
     // The staging helpers a backup source is written against, and the error it
     // throws to say it cannot be reached: a class, which a stand-in could not be.
     "backupsSourcesTypes.SourceUnavailableError",
+    // The errors an app's automation node throws to fail or refuse a step: classes
+    // the engine tells apart with instanceof, which a stand-in could not be.
+    "automations.StepError",
+    "automations.StepRefusal",
     "backupsSourcesTypes.shellQuote",
     "backupsSourcesTypes.stageDir",
     "backupsSourcesTypes.stagedFrom",
@@ -114,11 +118,14 @@ const EAGER = [
 const CLIENT = readFileSync(join(SRC, "components/app-host/client.tsx"), "utf8");
 
 /** Each piece loaded when it is first drawn rather than imported at the top -
- *  the formatter may break the line after the arrow. */
+ *  the formatter may break the line after the arrow, and a piece that brings
+ *  its catalog along loads both with `Promise.all`. */
 const drawnLater = new Set(
-    [...CLIENT.matchAll(/^const (\w+) = dynamic\(\s*\(\) =>\s*import\("[^"]+"/gm)].map(
-        (match) => match[1] ?? ""
-    )
+    [
+        ...CLIENT.matchAll(
+            /^const (\w+) = dynamic\(\s*\(\) =>\s*(?:Promise\.all\(\[\s*)?import\("[^"]+"/gm
+        )
+    ].map((match) => match[1] ?? "")
 );
 
 /** What the client host is given, one area to a line. */
@@ -171,17 +178,43 @@ const EAGER_UI = [
     "appAppsInstalledIdUseRuntimeLog.useRuntimeLog",
     "confirmDialog.useConfirm",
     "copyButton.CopyButton",
+    // The picker asked for like a file input: a hook, so it cannot be drawn
+    // later, and the dialog it renders is itself loaded with `dynamic`.
+    "filePicker.useChooseFiles",
     "gameLogo.GameLogo",
+    // Host API 1.6: the app bar's slot for a screen's chooser - a portal into a
+    // div the shell already draws, with nothing behind it to load.
+    "headerPortal.HeaderPortal",
     // The language a page is drawn in: a hook over a context the root layout
     // already provides.
     "i18nProvider.useLocale",
+    // Which Polaris the page is drawn in, from the same context.
+    "i18nProvider.useClient",
+    // The address Polaris hands out: a hook over a context the app layout
+    // already provides.
+    "appUrl.useAppUrl",
     // How loud Polaris' sounds are: a number the frame's own chime and toasts
     // already read, so its module is in the shell's chunk anyway.
     "notificationSound.soundGain",
+    // Whether the desktop app sounds for the account instead of this page: a
+    // read of what the notification stream said, in a module the shell's own
+    // message chime (`device-once`) already loads.
+    "soundingClient.anotherClientSounds",
+    "soundingClient.thisClientRings",
+    // Telling the rail an app's favorites changed: a function in the module
+    // the rail itself (in the shell) already loads.
+    "appFavorites.refreshAppFavorites",
     // The kept-reading hooks and the merge under them: hooks cannot be drawn
     // later, and the shell's own screens load the module anyway.
     "liveRead.useKeptSnapshot",
     "liveRead.useLiveRead",
+    // An app's action kept while Polaris cannot be reached: functions and a
+    // hook over the device's own queue, no UI to draw later.
+    "offline.attempt",
+    "offline.discard",
+    "offline.keep",
+    "offline.retry",
+    "offline.useKept",
     "metricsHistory.CONSUMPTION_METRICS",
     "metricsHistory.PLAYER_METRICS",
     "relativeTime.RelativeTime",
@@ -197,7 +230,10 @@ const EAGER_UI = [
     // the first time it is made - which is the point the dynamic pieces make.
     "appAppsInstalledIdAccessActions.installAccessAction",
     "appAppsInstalledIdAccessActions.revokeInstallAccessAction",
-    "appAppsInstalledIdAccessActions.shareInstallAction"
+    "appAppsInstalledIdAccessActions.shareInstallAction",
+    "arcadeInvite.gameInviteAccess",
+    "arcadeRooms.publicRoomCounts",
+    "serverPicker.dropServerOptions"
 ];
 
 function sourceOf(module: string): string {
@@ -273,7 +309,10 @@ describe("the services the dashboard offers apps", () => {
         const careless: string[] = [];
         for (const file of appFiles()) {
             const text = readFileSync(file, "utf8");
-            for (const match of text.matchAll(new RegExp(`(\\w*\\s*)\\b${name}\\(`, "g"))) {
+            // A call through its namespace (`await host.safeFetch.safeUrl(`) is
+            // awaited as much as a destructured one, so the receiver is skipped.
+            const call = new RegExp(`(\\w*\\s*)\\b(?:\\w+\\.)*${name}\\(`, "g");
+            for (const match of text.matchAll(call)) {
                 if (!/^(await|void)\s+$/.test(match[1] ?? ""))
                     careless.push(`${file}: ${match[0]}`);
                 // What it used to be could not fail, so a call nobody waits for
@@ -372,11 +411,14 @@ describe("an app's browser code", () => {
 
 /** Synchronous in the dashboard, so asynchronous for an app: every call awaits it. */
 const AWAITED = [
+    "holdStorage",
     "installRef",
     "peekServerMetrics",
     "publishChatChange",
+    "releaseStorage",
     "requestOrigin",
     "safeName",
+    "safeUrl",
     "serviceRef",
     "subscribeMeetingEvents"
 ];

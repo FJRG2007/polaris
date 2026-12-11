@@ -6,7 +6,7 @@
  * Both are recorded on the administrator's OWN session rather than by signing in
  * as anybody. That is the whole design: the account being looked at gets no
  * session, so nothing appears on its devices list, nothing is there to be
- * revoked, and the pretence dies with the administrator's own sign-out. It also
+ * revoked, and the pretense dies with the administrator's own sign-out. It also
  * means a single request never has two identities to reconcile - the session is
  * the administrator's, and what it resolves to is decided in one place.
  *
@@ -22,7 +22,7 @@
 
 import { prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
-import { ALL_PERMISSIONS, expandPermissions, PERMISSIONS, type Permission } from "@polaris/core";
+import { ALL_PERMISSIONS, expandPermissions, knownPermissions, type Permission } from "@polaris/core";
 import { readerWords } from "@/lib/i18n/reader-words";
 
 /**
@@ -119,6 +119,16 @@ export async function resolveViewAs(
     return { mode: "role", ...common, label: role.name, grants: roleGrants(role.permissions) };
 }
 
+/** The account this session is looking at Polaris as, or null. One read, no clearing:
+ *  for a caller that only needs to know whom to follow, not to act as them. */
+export async function viewedUserId(sessionId: string): Promise<string | null> {
+    const row = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: { viewAsUserId: true, viewAsRoleId: true, viewAsAt: true }
+    });
+    return row && isLive(row) ? row.viewAsUserId : null;
+}
+
 /** A role's grants as a plain list. The wildcard is written out in full, so a
  *  preview of the administrator role behaves like one rather than like an empty
  *  role - what it does NOT carry across is the admin flag, which is the part a
@@ -132,7 +142,7 @@ function roleGrants(raw: string): Permission[] {
     }
     if (!Array.isArray(parsed)) return [];
     const keys = parsed.filter((value): value is string => typeof value === "string");
-    if (keys.includes(ALL_PERMISSIONS)) return [...PERMISSIONS];
+    if (keys.includes(ALL_PERMISSIONS)) return knownPermissions();
     return expandPermissions(keys as Permission[]);
 }
 

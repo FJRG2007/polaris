@@ -1,0 +1,177 @@
+/**
+ * Seeds the database the sealed chat browser test runs against: the accounts,
+ * the conversations, and the end-to-end encryption pilot turned on for the
+ * conversations that are meant to be sealed.
+ *
+ * Accounts are made the way the setup and invite flows make them
+ * (`provisionUser`), so the password the browser types is checked by the same
+ * hasher a real sign-in uses. Conversations are written the way
+ * `chat-service.ts` writes a direct message and a group.
+ *
+ *   javier  admin, the sender in every scenario
+ *   demo    has keys: signs in before the timing and reload scenarios
+ *   nova    never opens chat until Javier has already written to them
+ *   iris    the same, for the read receipt scenario
+ *   ada/ben   late-device.e2e.ts: Ada seals before her account has a key; their
+ *             phones, signed in before either key existed, open it later
+ *   cleo/dax  late-device.e2e.ts: Dax's phone session predates his key
+ *   eli/fay   late-device.e2e.ts: two of Fay's devices open the chat at once
+ *   gus/hana  device-trust.e2e.ts: Gus's phone gets his key from his computer (convenient)
+ *   ivo/june  device-trust.e2e.ts: Ivo approves his phone from his computer (strict)
+ *   kim/leo   device-trust.e2e.ts: Kim's phone waits for her closed computer (convenient)
+ *   kai/lea   receipts.e2e.ts: Kai watches the ticks while Lea reads on her phone
+ *
+ * Fixture data only. Reads POLARIS_* from the environment and E2E_PASSWORD for
+ * every account; writes the ids to E2E_SEED_FILE.
+ *
+ *   node apps/web/test/e2e/chat-e2ee/seed.mjs
+ */
+
+import { prisma } from "@polaris/db";
+import { writeFileSync } from "node:fs";
+import { dmKeyFor } from "@polaris/core";
+import { assignRole, createAuth, provisionUser, seedDefaultRoles, setUserAdmin } from "@polaris/auth";
+
+const password = process.env.E2E_PASSWORD ?? "";
+const seedFile = process.env.E2E_SEED_FILE ?? "";
+if (password.length < 10) throw new Error("E2E_PASSWORD must be set to at least 10 characters");
+if (!seedFile) throw new Error("E2E_SEED_FILE must be set");
+
+const PEOPLE = [
+    { key: "javier", name: "Javier", admin: true },
+    { key: "demo", name: "Demo", admin: false },
+    { key: "nova", name: "Nova", admin: false },
+    { key: "iris", name: "Iris", admin: false },
+    { key: "ada", name: "Ada", admin: false },
+    { key: "ben", name: "Ben", admin: false },
+    { key: "cleo", name: "Cleo", admin: false },
+    { key: "dax", name: "Dax", admin: false },
+    { key: "eli", name: "Eli", admin: false },
+    { key: "fay", name: "Fay", admin: false },
+    { key: "gus", name: "Gus", admin: false },
+    { key: "hana", name: "Hana", admin: false },
+    { key: "ivo", name: "Ivo", admin: false },
+    { key: "june", name: "June", admin: false },
+    { key: "kim", name: "Kim", admin: false },
+    { key: "leo", name: "Leo", admin: false },
+    { key: "kai", name: "Kai", admin: false },
+    { key: "lea", name: "Lea", admin: false }
+];
+
+const auth = createAuth();
+await seedDefaultRoles();
+
+/** @type {Record<string, string>} */
+const ids = {};
+for (const person of PEOPLE) {
+    const { id } = await provisionUser(auth, {
+        email: `${person.key}@example.com`,
+        name: person.name,
+        username: person.key,
+        password
+    });
+    if (person.admin) {
+        await setUserAdmin(id);
+        await assignRole(id, "admin");
+    } else {
+        await assignRole(id, "member");
+    }
+    ids[person.key] = id;
+}
+
+/** A one-to-one, as `chat-service.ts` opens one. */
+async function directMessage(a, b) {
+    const channel = await prisma.chatChannel.create({
+        data: {
+            kind: "dm",
+            name: "",
+            private: true,
+            dmKey: dmKeyFor([a, b]),
+            lastMessageAt: new Date(),
+            createdById: a,
+            members: { createMany: { data: [{ userId: a }, { userId: b }] } }
+        },
+        select: { id: true }
+    });
+    return channel.id;
+}
+
+/** A private group, as `createGroup` makes one. */
+async function group(name, owner, others) {
+    const channel = await prisma.chatChannel.create({
+        data: {
+            kind: "group",
+            name,
+            private: true,
+            lastMessageAt: new Date(),
+            createdById: owner,
+            ownerId: owner,
+            members: { createMany: { data: [owner, ...others].map((userId) => ({ userId })) } }
+        },
+        select: { id: true }
+    });
+    return channel.id;
+}
+
+const channels = {
+    // Sealed from the start: in the pilot list below.
+    sealed: await directMessage(ids.javier, ids.demo),
+    late: await directMessage(ids.javier, ids.nova),
+    receipts: await directMessage(ids.javier, ids.iris),
+    // Never in the pilot: the plain baseline the sealed timing is measured against.
+    plain: await group("Plain baseline", ids.javier, [ids.demo]),
+    // Put into the pilot by the test itself, through the switch on its details.
+    switched: await group("Switch test", ids.javier, [ids.demo]),
+    // Sealed from the start, with a third member: what a sealed group carries.
+    sealedGroup: await group("Sealed group", ids.javier, [ids.demo, ids.iris]),
+    // Sealed from the start, each with accounts of its own (late-device.e2e.ts, BUG-0232).
+    keyLater: await directMessage(ids.ada, ids.ben),
+    oldSession: await directMessage(ids.cleo, ids.dax),
+    together: await directMessage(ids.eli, ids.fay),
+    // device-trust.e2e.ts: a new device of an account reaching its key.
+    convenient: await directMessage(ids.gus, ids.hana),
+    strict: await directMessage(ids.ivo, ids.june),
+    offline: await directMessage(ids.kim, ids.leo),
+    // receipts.e2e.ts: the ticks of a sealed one-to-one, against a plain conversation of the same two.
+    receiptsSealed: await directMessage(ids.kai, ids.lea),
+    receiptsPlain: await group("Receipts baseline", ids.kai, [ids.lea])
+};
+
+// The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
+const settings = {
+    "chat.e2ee.rollout": "pilot",
+    "chat.e2ee.pilotChannels": JSON.stringify([
+        channels.sealed,
+        channels.late,
+        channels.receipts,
+        channels.sealedGroup,
+        channels.keyLater,
+        channels.oldSession,
+        channels.together,
+        channels.convenient,
+        channels.strict,
+        channels.offline,
+        channels.receiptsSealed
+    ]),
+    // A fresh instance asks every account to arm a second factor before it can
+    // use Polaris (INSTANCE_SECURITY_DEFAULTS), so a seeded account would stop at
+    // that enrollment screen and never reach Chat. The second step is not what
+    // these scenarios measure; switch the requirement off, recorded the way the
+    // admin screen records it (packages/core/src/schemas/instance-security.ts).
+    "security.second-factor": JSON.stringify({
+        requireSecondFactor: false,
+        acceptedFactors: ["totp", "email"],
+        challengeConnectionSignIn: false,
+        requireLoginApproval: false,
+        requirePhishingResistant: "off",
+        requirePhone: false,
+        secondFactorRiskAccepted: { by: "chat-e2ee seed", at: new Date().toISOString() }
+    })
+};
+for (const [key, value] of Object.entries(settings)) {
+    await prisma.setting.upsert({ where: { key }, create: { key, value, scope: "global" }, update: { value } });
+}
+
+writeFileSync(seedFile, `${JSON.stringify({ users: ids, channels }, null, 4)}\n`);
+await prisma.$disconnect();
+console.log(`Seeded ${PEOPLE.length} accounts and ${Object.keys(channels).length} conversations.`);

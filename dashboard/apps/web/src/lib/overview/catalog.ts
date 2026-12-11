@@ -12,19 +12,23 @@
  * on and cannot read is worse than not being offered it.
  */
 
+import { appOwningPath } from "@/lib/apps";
 import type { Permission } from "@polaris/core";
 import type { OverviewWidgetId, OverviewWidgetSize } from "@polaris/core";
 import {
     Activity,
     Bell,
+    BotMessageSquare,
     CalendarDays,
     Clock,
     Gamepad2,
     HardDrive,
     LayoutGrid,
     ListTodo,
+    Mail,
     Rocket,
     ScrollText,
+    ShieldBan,
     Star,
     ChartColumn,
     MonitorSmartphone,
@@ -39,6 +43,9 @@ export interface OverviewWidgetEntry {
     icon: LucideIcon;
     /** The capability that opens it. Cards with none are for everybody signed in. */
     permission?: Permission;
+    /** Only administrators may open it, whatever they were granted: the card of
+     *  a screen that checks for an administrator rather than a permission. */
+    adminOnly?: boolean;
     /** Where the card's own screen is, for its "open" link. Null for the cards
      *  that are not a shortcut to anywhere - the pinned links are the whole of
      *  themselves, and so is the launcher. */
@@ -62,7 +69,7 @@ export interface OverviewWidgetEntry {
 }
 
 /** The things a card can depend on being present, answered once on the server. */
-export type OverviewFeature = "games" | "calendar";
+export type OverviewFeature = "games" | "calendar" | "dnsBlocker" | "polar";
 
 /** Which of those this account actually has. A feature absent from the record is
  *  treated as absent, so a new one is off until something answers for it. */
@@ -94,6 +101,16 @@ export const OVERVIEW_WIDGETS: readonly OverviewWidgetEntry[] = [
         local: true
     },
     {
+        id: "polar",
+        label: "Polar", // i18n-ignore
+        description: "Ask a question from here without leaving the Overview.", // i18n-ignore
+        icon: BotMessageSquare,
+        href: "/polar",
+        sizes: ["md", "lg", "xl"],
+        local: true,
+        requires: "polar"
+    },
+    {
         id: "services",
         label: "Services", // i18n-ignore
         description: "What is deployed and running, and what stopped.", // i18n-ignore
@@ -108,7 +125,9 @@ export const OVERVIEW_WIDGETS: readonly OverviewWidgetEntry[] = [
         description: "CPU and memory on the machines you run things on.", // i18n-ignore
         icon: ChartColumn,
         permission: "deploy.read",
-        href: "/watch/servers",
+        // Its machines are devices in Places now; the card keeps its id, so every
+        // saved layout keeps it where it was.
+        href: "/places/machines",
         sizes: ALL_SIZES
     },
     {
@@ -119,6 +138,15 @@ export const OVERVIEW_WIDGETS: readonly OverviewWidgetEntry[] = [
         href: "/account/notifications",
         sizes: ALL_SIZES,
         local: true
+    },
+    {
+        id: "mail",
+        label: "Mail", // i18n-ignore
+        description: "What is unread in your inboxes, newest first.", // i18n-ignore
+        icon: Mail,
+        permission: "mail.use",
+        href: "/mail",
+        sizes: ALL_SIZES
     },
     {
         id: "recent",
@@ -153,7 +181,7 @@ export const OVERVIEW_WIDGETS: readonly OverviewWidgetEntry[] = [
         description: "How full each connected device is.", // i18n-ignore
         icon: HardDrive,
         permission: "drive.read",
-        href: "/drive/overview",
+        href: "/drive",
         // Somebody who lives in their files is in Drive, not on its usage screen.
         paths: ["/drive"],
         sizes: ALL_SIZES
@@ -173,10 +201,9 @@ export const OVERVIEW_WIDGETS: readonly OverviewWidgetEntry[] = [
         description: "Which of your servers are up, and how full they are.", // i18n-ignore
         icon: Gamepad2,
         permission: "games.read",
-        href: "/apps/games",
-        // Each server's own page lives with the installed apps, and that is where
-        // somebody who runs one actually spends their time.
-        paths: ["/apps/installed"],
+        href: "/game-servers",
+        // Each server's own page is where somebody who runs one spends their time.
+        paths: ["/game-servers"],
         sizes: ALL_SIZES,
         // Nobody who has never installed one wants a card about them, and being
         // offered it in the customize panel is being told to go and find out what
@@ -193,6 +220,16 @@ export const OVERVIEW_WIDGETS: readonly OverviewWidgetEntry[] = [
         sizes: ALL_SIZES,
         // Drawn by the Calendar app, so only where it is installed.
         requires: "calendar"
+    },
+    {
+        id: "dnsBlocker",
+        label: "Network filter", // i18n-ignore
+        description: "The last 24 hours' lookups on your network, and how many were blocked.", // i18n-ignore
+        icon: ShieldBan,
+        adminOnly: true,
+        href: "/network-filter",
+        sizes: ["sm", "md", "lg"],
+        requires: "dnsBlocker"
     },
     {
         id: "sessions",
@@ -221,6 +258,13 @@ export function overviewWidget(id: OverviewWidgetId): OverviewWidgetEntry {
     return BY_ID.get(id)!;
 }
 
+/** The app a card is a window onto, by its own screen; null for a card of
+ *  no app (the pinned links, the launcher, the account's pages). */
+export function overviewWidgetApp(id: OverviewWidgetId): string | null {
+    const href = overviewWidget(id).href;
+    return href ? (appOwningPath(href)?.id ?? null) : null;
+}
+
 /** Whether a stored size is one this card is legible at, for a layout written
  *  before the card's sizes were narrowed (or written by hand). */
 export function overviewSize(id: OverviewWidgetId, size: OverviewWidgetSize): OverviewWidgetSize {
@@ -237,7 +281,7 @@ export interface OverviewAccessInput {
 }
 
 /**
- * The cards this account may see, in catalogue order.
+ * The cards this account may see, in catalog order.
  *
  * Both tests have to pass and they answer different questions: the permission is
  * whether this account is allowed to know, the feature is whether there is
@@ -247,12 +291,14 @@ export interface OverviewAccessInput {
  * somebody had arranged theirs.
  */
 export async function availableOverviewWidgets({
+    isAdmin,
     can,
     features
 }: OverviewAccessInput): Promise<OverviewWidgetId[]> {
     const decided = await Promise.all(
         OVERVIEW_WIDGETS.map(async (widget) => {
             if (widget.requires && features?.[widget.requires] !== true) return null;
+            if (widget.adminOnly && !isAdmin) return null;
             return !widget.permission || (await can(widget.permission)) ? widget.id : null;
         })
     );

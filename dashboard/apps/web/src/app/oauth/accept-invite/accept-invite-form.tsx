@@ -11,9 +11,9 @@
  * never navigates.
  */
 
-import { signIn } from "@/lib/auth-client";
-import { useRouter } from "next/navigation";
+import { captchaProof } from "@/lib/captcha/client";
 import { acceptInviteAction } from "./actions";
+import { enterDashboard, signInNewAccount } from "@/app/oauth/new-account-sign-in";
 import { useZodForm } from "@/lib/use-zod-form";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
@@ -50,7 +50,6 @@ export function AcceptInviteForm({
     /** The organization accepting it also joins, when it was sent from one. */
     orgName?: string | null;
 }) {
-    const router = useRouter();
     const t = useTranslations("auth");
     const tv = useTranslations("validation");
     const form = useZodForm(acceptInviteSchema);
@@ -60,6 +59,8 @@ export function AcceptInviteForm({
     const [pending, setPending] = useState(false);
     /** The second factor this instance still wants, once the account exists. */
     const [enrollment, setEnrollment] = useState<PendingEnrollment | null>(null);
+    /** The address of the account the invite already made, once signing it in was refused: the next submit only signs in. */
+    const [created, setCreated] = useState<string | null>(null);
     // Refused before the submit rather than after it: the address is the invite's,
     // and the name and username are being chosen in the fields above. The hook runs
     // passwordMatchesIdentity over these and asks the breach corpus; claimInviteSchema
@@ -85,20 +86,28 @@ export function AcceptInviteForm({
         }
         setPending(true);
         setError(null);
-        const result = await acceptInviteAction({
+        const result: { email?: string; error?: string } = created ? { email: created } : await acceptInviteAction({
             token: token ?? "",
             code: code ?? "",
             oneTimePassword,
             name: parsed.name,
             username: parsed.username,
             password: parsed.password
-        });
+        }, await captchaProof());
         if (result.error || !result.email) {
             setPending(false);
             setError(result.error ?? t("invite.errors.failed"));
             return;
         }
-        await signIn.email({ email: result.email, password: parsed.password });
+        // The account exists now, so a refusal is said here and the next submit
+        // only signs in (BUG-0317).
+        const refused = await signInNewAccount(result.email, parsed.password, t);
+        if (refused) {
+            setPending(false);
+            setError(`${t("invite.signInRefused")} ${refused}`);
+            setCreated(result.email);
+            return;
+        }
         // Asked now rather than letting the session guard bounce them into the
         // enrollment screen, which is a navigation this password does not survive.
         const owed = await pendingEnrollmentAction().catch(() => null);
@@ -107,8 +116,7 @@ export function AcceptInviteForm({
             setEnrollment(owed);
             return;
         }
-        router.push("/");
-        router.refresh();
+        enterDashboard();
     }
 
     if (enrollment) {
@@ -118,16 +126,13 @@ export function AcceptInviteForm({
                 name={enrollment.name}
                 options={enrollment.options}
                 password={values.password}
-                onDone={() => {
-                    router.push("/");
-                    router.refresh();
-                }}
+                onDone={enterDashboard}
             />
         );
     }
 
     return (
-        <main className="grid min-h-dvh place-items-center p-4">
+        <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />
@@ -236,7 +241,7 @@ export function AcceptInviteForm({
                                 (needsPassword && oneTimePassword === "")
                             }
                         >
-                            {pending ? t("invite.joining") : t("invite.join")}
+                            {pending ? t("invite.joining") : created ? t("setup.signIn") : t("invite.join")}
                         </Button>
                     </form>
                 </CardBody>

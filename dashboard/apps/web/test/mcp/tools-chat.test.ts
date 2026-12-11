@@ -12,13 +12,29 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
     class ChatAccessError extends Error {}
-    return { ChatAccessError, listChannels: vi.fn(), readChannel: vi.fn(), send: vi.fn() };
+    return {
+        ChatAccessError,
+        listChannels: vi.fn(),
+        readChannel: vi.fn(),
+        send: vi.fn(),
+        reachable: new Set<string>(),
+        appsOff: new Map<string, string>()
+    };
 });
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
-// The rest of the catalogue loads with these tools; its operations are not under test here.
+// The rest of the catalog loads with these tools; its operations are not under test here.
 vi.mock("@/lib/deploy/api/surface", () => ({}));
-vi.mock("@/lib/chat/access", () => ({ ChatAccessError: mocks.ChatAccessError }));
+vi.mock("@/lib/chat/access", () => ({
+    ChatAccessError: mocks.ChatAccessError,
+    channelAccess: async (_actor: unknown, id: string) => (mocks.reachable.has(id) ? { channelId: id } : null)
+}));
+vi.mock("@/lib/chat/apps-off", () => ({
+    requireAppsOn: async (id: string) => {
+        const off = mocks.appsOff.get(id);
+        if (off) throw new mocks.ChatAccessError(off === "sealed" ? "This chat is end-to-end encrypted, so Polar and app commands are off" : "Advanced chat privacy is on here, so Polar and app commands are off");
+    }
+}));
 vi.mock("@/lib/chat/chat-service", () => ({ listChannels: mocks.listChannels }));
 vi.mock("@/lib/chat/messages", () => ({ readChannel: mocks.readChannel, send: mocks.send }));
 
@@ -88,10 +104,13 @@ function channel(index: number, unread: number) {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.reachable.clear();
+    mocks.reachable.add(CHANNEL);
+    mocks.appsOff.clear();
 });
 
 describe("the chat tools", () => {
-    it("are all in the catalogue, reads before writes, each asking for chat.use", () => {
+    it("are all in the catalog, reads before writes, each asking for chat.use", () => {
         const names = MCP_TOOLS.map((tool) => tool.name);
         for (const tool of CHAT_TOOLS) {
             expect(names).toContain(tool.name);
@@ -149,6 +168,28 @@ describe("the chat tools", () => {
             ?.result as ToolResult;
         expect(result.isError).toBe(true);
         expect(result.content[0]?.text).toBe("You are not in that conversation.");
+    });
+
+    it("refuse a conversation where Polar and apps are off, reading and sending nothing (BUG-0079)", async () => {
+        for (const reason of ["shielded", "sealed"]) {
+            mocks.appsOff.set(CHANNEL, reason);
+            const read = (await call("chat_messages", { conversationId: CHANNEL, limit: 5 }))?.result as ToolResult;
+            const sent = (await call("chat_send", { conversationId: CHANNEL, body: "hi" }))?.result as ToolResult;
+            expect(read.isError).toBe(true);
+            expect(sent.isError).toBe(true);
+            expect(sent.content[0]?.text).toContain("Polar and app commands are off");
+        }
+        expect(mocks.readChannel).not.toHaveBeenCalled();
+        expect(mocks.send).not.toHaveBeenCalled();
+    });
+
+    it("refuse a conversation the account is not in without saying whether apps are off there", async () => {
+        mocks.reachable.clear();
+        mocks.appsOff.set(CHANNEL, "sealed");
+        const sent = (await call("chat_send", { conversationId: CHANNEL, body: "hi" }))?.result as ToolResult;
+        expect(sent.isError).toBe(true);
+        expect(sent.content[0]?.text).not.toContain("encrypted");
+        expect(mocks.send).not.toHaveBeenCalled();
     });
 
     it("read the newest messages with a cursor to the ones before", async () => {

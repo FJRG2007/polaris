@@ -4,7 +4,7 @@
  * Three rules are worth protecting here, because each of them is a way somebody
  * loses their screen without touching it: a card whose permission the account no
  * longer holds must never be drawn from a saved layout, a card added to Polaris
- * after somebody arranged theirs must arrive where the catalogue puts it rather
+ * after somebody arranged theirs must arrive where the catalog puts it rather
  * than at the bottom, and an unreadable blob must cost the arrangement rather
  * than the page.
  */
@@ -18,15 +18,19 @@ const {
     MAX_RECENT_PLACES,
     OVERVIEW_WIDGET_IDS,
     mergeRecentPlaces,
+    moveOverviewCard,
+    orderOverviewCards,
+    overviewArranged,
     overviewPreferencesSchema,
     parseOverviewPreferences,
+    rankOverviewLayout,
     resolveOverviewLayout,
     stringifyOverviewPreferences
 } = overview;
 
 const ALL = [...OVERVIEW_WIDGET_IDS];
 
-describe("the catalogue the layout is written in", () => {
+describe("the catalog the layout is written in", () => {
     it("ships a default position for every card, exactly once", () => {
         const ids = DEFAULT_OVERVIEW_LAYOUT.map((widget) => widget.id);
         expect(new Set(ids).size).toBe(ids.length);
@@ -51,7 +55,8 @@ describe("parseOverviewPreferences", () => {
         });
         expect(parseOverviewPreferences(stored)).toEqual({
             widgets: [{ id: "usage", size: "lg", hidden: true }],
-            appWidgets: [appWidget],
+            // Cards saved before they could be hidden read as shown.
+            appWidgets: [{ ...appWidget, hidden: false }],
             shortcuts: [{ label: "Deploy", href: "/apps/deploy", context: "Apps" }],
             greeting: false
         });
@@ -125,7 +130,7 @@ describe("resolveOverviewLayout", () => {
         expect(resolved.map((widget) => widget.id)).toEqual(["shortcuts"]);
     });
 
-    it("puts a card nobody has arranged where the catalogue has it, not at the end", () => {
+    it("puts a card nobody has arranged where the catalog has it, not at the end", () => {
         // Somebody who only ever hid Services, with Usage (which ships before it)
         // and Tasks (after) never touched. Read from the shipped order rather than
         // hard-coded, so this keeps testing the rule when the order changes.
@@ -191,5 +196,152 @@ describe("mergeRecentPlaces", () => {
         const merged = mergeRecentPlaces(many);
         expect(merged).toHaveLength(MAX_RECENT_PLACES);
         expect(merged[0]?.href).toBe(`/page-${many.length - 1}`);
+    });
+});
+
+describe("cards with nothing to show", () => {
+    const layout = resolveOverviewLayout(EMPTY_OVERVIEW_PREFERENCES, ALL);
+    const ids = (list: readonly { id: string }[]) => list.map((widget) => widget.id);
+
+    it("sink below the ones that do, each group keeping its order", () => {
+        const ranked = rankOverviewLayout(layout, {
+            arranged: false,
+            placed: new Set(),
+            empty: new Set(["shortcuts", "alarms"])
+        });
+        expect(ids(ranked).slice(-2)).toEqual(["shortcuts", "alarms"]);
+        expect(ids(ranked).slice(0, -2)).toEqual(
+            ids(layout).filter((id) => id !== "shortcuts" && id !== "alarms")
+        );
+    });
+
+    it("keep their place while nothing is known", () => {
+        const ranked = rankOverviewLayout(layout, {
+            arranged: false,
+            placed: new Set(),
+            empty: new Set()
+        });
+        expect(ids(ranked)).toEqual(ids(layout));
+    });
+
+    it("never move a card the reader placed in an order of their own", () => {
+        const preferences = {
+            ...EMPTY_OVERVIEW_PREFERENCES,
+            widgets: [
+                { id: "alarms" as const, size: "sm" as const, hidden: false },
+                { id: "shortcuts" as const, size: "lg" as const, hidden: false }
+            ],
+            arranged: true
+        };
+        const resolved = resolveOverviewLayout(preferences, ALL);
+        const ranked = rankOverviewLayout(resolved, {
+            arranged: overviewArranged(preferences),
+            placed: new Set(["alarms", "shortcuts"]),
+            empty: new Set(["alarms", "shortcuts", "games"])
+        });
+        // Both are empty, yet both stay where the reader put them.
+        expect(ids(ranked).filter((id) => id === "alarms" || id === "shortcuts")).toEqual([
+            "alarms",
+            "shortcuts"
+        ]);
+        // A card they never placed still sinks when it is empty.
+        expect(ids(ranked).at(-1)).toBe("games");
+    });
+
+    it("read an old layout that breaks the catalog order as arranged by hand", () => {
+        const widget = (id: (typeof ALL)[number]) => ({ id, size: "md" as const, hidden: false });
+        expect(
+            overviewArranged({
+                ...EMPTY_OVERVIEW_PREFERENCES,
+                widgets: [widget("apps"), widget("shortcuts")]
+            })
+        ).toBe(true);
+        expect(
+            overviewArranged({
+                ...EMPTY_OVERVIEW_PREFERENCES,
+                widgets: [widget("shortcuts"), widget("usage"), widget("apps")]
+            })
+        ).toBe(false);
+        expect(overviewArranged(EMPTY_OVERVIEW_PREFERENCES)).toBe(false);
+    });
+
+    it("let a recorded answer win over the order it was saved in", () => {
+        const widget = (id: (typeof ALL)[number]) => ({ id, size: "md" as const, hidden: false });
+        expect(
+            overviewArranged({
+                ...EMPTY_OVERVIEW_PREFERENCES,
+                widgets: [widget("apps"), widget("shortcuts")],
+                arranged: false
+            })
+        ).toBe(false);
+        expect(parseOverviewPreferences(JSON.stringify({ arranged: true })).arranged).toBe(true);
+    });
+});
+
+describe("the one order both kinds of card share", () => {
+    const builtIns = ["shortcuts", "usage", "services"] as const;
+    const apps = ["app:card0001", "app:card0002"] as const;
+
+    it("puts the apps' cards after the Overview's own until somebody arranges them", () => {
+        expect(orderOverviewCards(builtIns, apps, undefined)).toEqual([
+            "shortcuts",
+            "usage",
+            "services",
+            "app:card0001",
+            "app:card0002"
+        ]);
+    });
+
+    it("keeps the order the reader arranged, across kinds", () => {
+        const order = ["app:card0002", "usage", "shortcuts", "app:card0001", "services"] as const;
+        expect(orderOverviewCards(builtIns, apps, order)).toEqual(order);
+    });
+
+    it("loses no card and draws none twice", () => {
+        const order = ["usage", "app:card0001", "usage", "app:gone0000", "app:card0001"] as const;
+        const drawn = orderOverviewCards(builtIns, apps, order);
+        expect([...drawn].sort()).toEqual([...builtIns, ...apps].sort());
+        // A new Overview card follows its neighbor; a new app card goes last.
+        expect(drawn).toEqual(["shortcuts", "usage", "services", "app:card0001", "app:card0002"]);
+        expect(orderOverviewCards(builtIns, apps, ["app:card0001", "services"])).toEqual([
+            "shortcuts",
+            "usage",
+            "app:card0001",
+            "services",
+            "app:card0002"
+        ]);
+    });
+
+    it("drops one card where another is, whichever kind either is", () => {
+        const keys = orderOverviewCards(builtIns, apps, undefined);
+        expect(moveOverviewCard(keys, "app:card0002", "shortcuts")).toEqual([
+            "app:card0002",
+            "shortcuts",
+            "usage",
+            "services",
+            "app:card0001"
+        ]);
+        expect(moveOverviewCard(keys, "usage", "app:card0002")).toEqual([
+            "shortcuts",
+            "services",
+            "app:card0001",
+            "app:card0002",
+            "usage"
+        ]);
+        expect(moveOverviewCard(keys, "usage", "usage")).toEqual(keys);
+        expect(moveOverviewCard(keys, "app:nope0000", "usage")).toEqual(keys);
+    });
+
+    it("stores app cards and the order, and refuses keys that name nothing", () => {
+        const parsed = overviewPreferencesSchema.parse({
+            order: ["usage", "app:card0001"],
+            appWidgets: [{ id: "card0001", app: "places", kind: "devices", hidden: true }]
+        });
+        expect(parsed.order).toEqual(["usage", "app:card0001"]);
+        expect(parsed.appWidgets[0]?.hidden).toBe(true);
+        expect(overviewPreferencesSchema.parse({}).order).toBeUndefined();
+        for (const bad of [["nope"], ["app:../x"], ["app:"], [42]]) {
+            expect(overviewPreferencesSchema.safeParse({ order: bad }).success).toBe(false);
+        }
     });
 });

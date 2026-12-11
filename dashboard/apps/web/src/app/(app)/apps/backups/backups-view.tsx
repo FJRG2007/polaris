@@ -56,8 +56,11 @@ import {
     ContextMenuSeparator,
     ContextMenuTrigger,
     Input,
+    MenuShortcut,
     Select,
-    Skeleton
+    ShortcutHint,
+    Skeleton,
+    shortcutPressed
 } from "@polaris/ui";
 
 /** How many rows a page holds. Enough to fill a screen twice over. */
@@ -72,7 +75,7 @@ type Tab = "protected" | "plans" | "destinations" | "keys" | "activity";
 /** The tabs, in order; each one's name is `tabs.<id>` in the catalog. */
 const TABS: readonly Tab[] = ["protected", "plans", "destinations", "keys", "activity"];
 
-export function BackupsView() {
+export function BackupsView({ appKinds = [] }: { appKinds?: readonly { value: string; label: string }[] }) {
     const t = useTranslations("backups");
     const tc = useTranslations("components");
     const [tab, setTab] = useState<Tab>("protected");
@@ -129,8 +132,9 @@ export function BackupsView() {
 
             {tab === "protected" ? (
                 <ProtectedTable
-                    plans={overview?.plans ?? []}
+                    plans={(overview?.plans ?? []).filter((plan) => !plan.shared)}
                     destinations={overview?.destinations ?? []}
+                    appKinds={appKinds}
                     onChanged={loadOverview}
                 />
             ) : null}
@@ -168,10 +172,19 @@ function SummaryStrip({ overview, failed }: { overview: BackupOverview | null; f
     // is on its way, and it is not.
     const missing = failed ? "-" : null;
     return (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label={t("summary.protected")} value={summary ? String(summary.protectedCount) : missing} />
-            <Stat label={t("summary.copies")} value={summary ? String(summary.copyCount) : missing} />
-            <Stat label={t("summary.stored")} value={summary ? formatBytes(BigInt(summary.storedBytes)) : missing} />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat
+                label={t("summary.protected")}
+                value={summary ? String(summary.protectedCount) : missing}
+            />
+            <Stat
+                label={t("summary.copies")}
+                value={summary ? String(summary.copyCount) : missing}
+            />
+            <Stat
+                label={t("summary.stored")}
+                value={summary ? formatBytes(BigInt(summary.storedBytes)) : missing}
+            />
             <Stat
                 label={t("summary.failed")}
                 value={summary ? String(summary.failedRecently) : missing}
@@ -215,10 +228,13 @@ interface Page {
 function ProtectedTable({
     plans,
     destinations,
+    appKinds,
     onChanged
 }: {
     plans: PlanSummary[];
     destinations: DestinationSummary[];
+    /** The kinds the installed apps bring, already worded by each app. */
+    appKinds: readonly { value: string; label: string }[];
     onChanged: () => Promise<void>;
 }) {
     const t = useTranslations("backups");
@@ -327,12 +343,12 @@ function ProtectedTable({
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-48 flex-1">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder={t("table.search")}
-                        className="pl-8"
+                        className="ps-8"
                         aria-label={t("table.search")}
                     />
                 </div>
@@ -347,7 +363,8 @@ function ProtectedTable({
                         ...RESOURCE_KINDS.map((entry) => ({
                             value: entry,
                             label: kindLabel(t, entry)
-                        }))
+                        })),
+                        ...appKinds
                     ]}
                 />
                 <Button onClick={() => setProtecting(true)}>
@@ -361,15 +378,21 @@ function ProtectedTable({
             <Card>
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                        <thead className="border-b border-border text-left text-xs text-muted-foreground">
+                        <thead className="border-b border-border text-start text-xs text-muted-foreground">
                             <tr>
                                 <th className="px-3 py-2 font-medium">{t("table.columns.name")}</th>
                                 <th className="px-3 py-2 font-medium">{t("table.columns.type")}</th>
                                 <th className="px-3 py-2 font-medium">{t("table.columns.plan")}</th>
-                                <th className="px-3 py-2 font-medium">{t("table.columns.lastCopy")}</th>
+                                <th className="px-3 py-2 font-medium">
+                                    {t("table.columns.lastCopy")}
+                                </th>
                                 <th className="px-3 py-2 font-medium">{t("table.columns.next")}</th>
-                                <th className="px-3 py-2 text-right font-medium">{t("summary.copies")}</th>
-                                <th className="px-3 py-2 text-right font-medium">{t("table.columns.size")}</th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                    {t("summary.copies")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                    {t("table.columns.size")}
+                                </th>
                                 <th className="px-3 py-2 font-medium">{t("tabs.destinations")}</th>
                                 <th className="px-3 py-2" />
                             </tr>
@@ -377,7 +400,10 @@ function ProtectedTable({
                         <tbody>
                             {rows === null ? (
                                 Array.from({ length: 5 }, (_, index) => (
-                                    <tr key={index} className="border-b border-border last:border-0">
+                                    <tr
+                                        key={index}
+                                        className="border-b border-border last:border-0"
+                                    >
                                         <td colSpan={9} className="px-3 py-2.5">
                                             <Skeleton className="h-5 w-full" />
                                         </td>
@@ -385,7 +411,10 @@ function ProtectedTable({
                                 ))
                             ) : rows.length === 0 ? (
                                 <tr>
-                                    <td colSpan={9} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                                    <td
+                                        colSpan={9}
+                                        className="px-3 py-10 text-center text-sm text-muted-foreground"
+                                    >
                                         {query || kind ? t("table.noMatch") : t("table.empty")}
                                     </td>
                                 </tr>
@@ -480,23 +509,42 @@ function ResourceLine({
     return (
         <ContextMenu>
             <ContextMenuTrigger asChild>
-                <tr className="border-b border-border last:border-0 hover:bg-muted/40">
+                <tr
+                    className="border-b border-border last:border-0 hover:bg-muted/40"
+                    // Delete on the row's name asks to stop, as the menu's item
+                    // does; Enter on the name is the link opening.
+                    onKeyDown={(event) => {
+                        if (!shortcutPressed(event.nativeEvent, "general.delete")) return;
+                        event.preventDefault();
+                        onRemove();
+                    }}
+                >
                     <td className="px-3 py-2.5">
-                        <Link href={`/apps/backups/${row.id}`} className="font-medium hover:underline">
+                        <Link
+                            href={`/apps/backups/${row.id}`}
+                            className="font-medium hover:underline"
+                        >
                             {row.name}
                         </Link>
                         {row.lastStatus === "failed" || row.lastStatus === "partial" ? (
-                            <p className="truncate text-xs text-danger" title={row.lastError ?? undefined}>
+                            <p
+                                className="truncate text-xs text-danger"
+                                title={row.lastError ?? undefined}
+                            >
                                 {row.lastError ?? t("table.lastFailed")}
                             </p>
                         ) : null}
                     </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{kindLabel(t, row.kind, row.kindLabel)}</td>
+                    <td className="px-3 py-2.5 text-muted-foreground">
+                        {kindLabel(t, row.kind, row.kindLabel)}
+                    </td>
                     <td className="px-3 py-2.5">
                         {row.planName ? (
                             <span className="text-muted-foreground">{row.planName}</span>
                         ) : (
-                            <span className="text-xs text-muted-foreground">{t("table.onDemand")}</span>
+                            <span className="text-xs text-muted-foreground">
+                                {t("table.onDemand")}
+                            </span>
                         )}
                     </td>
                     <td className="px-3 py-2.5 text-muted-foreground">
@@ -514,12 +562,14 @@ function ResourceLine({
                             <span className="text-xs">-</span>
                         )}
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{row.copyCount}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">
+                    <td className="px-3 py-2.5 text-end tabular-nums">{row.copyCount}</td>
+                    <td className="px-3 py-2.5 text-end tabular-nums text-muted-foreground">
                         {formatBytes(BigInt(row.sizeBytes))}
                     </td>
                     <td className="px-3 py-2.5 text-xs text-muted-foreground">
-                        {row.destinations.length > 0 ? row.destinations.join(", ") : t("table.default")}
+                        {row.destinations.length > 0
+                            ? row.destinations.join(", ")
+                            : t("table.default")}
                     </td>
                     <td className="px-3 py-2.5">
                         <div className="flex items-center justify-end gap-1">
@@ -549,7 +599,11 @@ function ResourceLine({
                                 disabled={busy}
                                 onClick={onTogglePause}
                             >
-                                {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+                                {paused ? (
+                                    <Play className="size-4" />
+                                ) : (
+                                    <Pause className="size-4" />
+                                )}
                             </Button>
                         </div>
                     </td>
@@ -558,7 +612,10 @@ function ResourceLine({
             <ContextMenuContent>
                 <ContextMenuLabel>{row.name}</ContextMenuLabel>
                 <ContextMenuItem asChild>
-                    <Link href={`/apps/backups/${row.id}`}>{t("table.open")}</Link>
+                    <Link href={`/apps/backups/${row.id}`}>
+                        {t("table.open")}
+                        <MenuShortcut keys="Enter" />
+                    </Link>
                 </ContextMenuItem>
                 <ContextMenuItem onSelect={onBackUp}>{t("table.backUp")}</ContextMenuItem>
                 <ContextMenuSeparator />
@@ -567,6 +624,7 @@ function ResourceLine({
                 <ContextMenuSeparator />
                 <ContextMenuItem variant="danger" onSelect={onRemove}>
                     {t("table.stop")}
+                    <ShortcutHint id="general.delete" />
                 </ContextMenuItem>
             </ContextMenuContent>
         </ContextMenu>

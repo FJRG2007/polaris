@@ -74,7 +74,11 @@ export const LEVEL_ASIDE_DIR = `${DATA_DIR}/.polaris-worlds`;
  */
 export function isPluginOf(file: string, project: string): boolean {
     const bare = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-    return file.toLowerCase().endsWith(".jar") && bare(file).startsWith(bare(project)) && bare(project).length > 0;
+    return (
+        file.toLowerCase().endsWith(".jar") &&
+        bare(file).startsWith(bare(project)) &&
+        bare(project).length > 0
+    );
 }
 
 /**
@@ -107,7 +111,10 @@ export const VERSIONED_CONFIG = [
 ] as const;
 
 /** The level each image generates into when it is told nothing else. */
-const DEFAULT_LEVEL: Record<MinecraftEdition, string> = { java: "world", bedrock: "Bedrock level" /* i18n-ignore: a folder name the game writes */ };
+const DEFAULT_LEVEL: Record<MinecraftEdition, string> = {
+    java: "world",
+    bedrock: "Bedrock level" /* i18n-ignore: a folder name the game writes */
+};
 
 /** The variable that names the level folder, per edition. */
 const LEVEL_KEY: Record<MinecraftEdition, string> = { java: "LEVEL", bedrock: "LEVEL_NAME" };
@@ -206,6 +213,47 @@ export function backupName(at: Date): string {
     return `${at.toISOString().replace(/[:.]/g, "-").replace("Z", "")}.tar.gz`;
 }
 
+/**
+ * Whether `tar` wrote a whole archive and only noticed files moving under it.
+ *
+ * GNU tar exits 1, not 0, when a file changes or disappears while it reads, and
+ * still writes every member. With saving held the chunks stand still, but the
+ * server goes on replacing `level.dat` - a fresh copy renamed over it, which also
+ * changes the world folder itself - and a player leaving writes their own files
+ * the same way. A rename never tears what tar already opened, so those copies are
+ * sound: `tar: world: file changed as we read it` failed sound backups. A file
+ * gone before tar opened it is only sound when it was the save's scratch copy -
+ * a `level.dat` caught mid-rename is missing from the archive altogether.
+ *
+ * A region file moving is different: it means saving did not hold, and that
+ * chunk may be half old and half new. So is anything on Bedrock, whose world is
+ * a LevelDB that a fixed wait after `save hold` does not prove has stopped. Pure.
+ */
+export function onlyMovedUnderTar(
+    edition: MinecraftEdition,
+    code: number,
+    output: string
+): boolean {
+    if (edition !== "java" || code !== 1) return false;
+    const lines = output
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+    if (lines.length === 0) return false;
+    return lines.every((line) => {
+        const moved =
+            /^tar: (.+): (file changed as we read it|File removed before we read it)$/.exec(line);
+        if (moved === null || moved[1]!.endsWith(".mca")) return false;
+        return moved[2] === "file changed as we read it" || isScratchSave(moved[1]!);
+    });
+}
+
+/** A copy the game writes only to rename over, or keeps as the previous one: never the file itself. */
+function isScratchSave(path: string): boolean {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    return /^(?:level|[0-9a-f-]{36}-)-?\d+\.dat$|\.dat_(?:old|new)$|\.dat\.tmp$/.test(name);
+}
+
 /** When a backup was taken, from its name. Null for anything else in the folder. */
 export function backupTakenAt(name: string): Date | null {
     if (!isBackupName(name)) return null;
@@ -224,7 +272,11 @@ export function backupTakenAt(name: string): Date | null {
  * sorts by name.
  */
 export function folderStamp(at: Date): string {
-    return at.toISOString().slice(0, 19).replace(/[:T-]/g, "").replace(/(\d{8})(\d{6})/, "$1-$2");
+    return at
+        .toISOString()
+        .slice(0, 19)
+        .replace(/[:T-]/g, "")
+        .replace(/(\d{8})(\d{6})/, "$1-$2");
 }
 
 /**
@@ -289,11 +341,31 @@ export interface LevelTypeOption {
 export const FLAT_LEVEL_TYPE = "minecraft:flat";
 
 export const LEVEL_TYPES: readonly LevelTypeOption[] = [
-    { value: "minecraft:normal", label: "blueprint.levelTypes.normal", detail: "blueprint.levelTypes.normalDetail" },
-    { value: "minecraft:large_biomes", label: "blueprint.levelTypes.largeBiomes", detail: "blueprint.levelTypes.largeBiomesDetail" },
-    { value: "minecraft:amplified", label: "blueprint.levelTypes.amplified", detail: "blueprint.levelTypes.amplifiedDetail" },
-    { value: "minecraft:single_biome_surface", label: "blueprint.levelTypes.singleBiome", detail: "blueprint.levelTypes.singleBiomeDetail" },
-    { value: FLAT_LEVEL_TYPE, label: "blueprint.levelTypes.flat", detail: "blueprint.levelTypes.flatDetail" }
+    {
+        value: "minecraft:normal",
+        label: "blueprint.levelTypes.normal",
+        detail: "blueprint.levelTypes.normalDetail"
+    },
+    {
+        value: "minecraft:large_biomes",
+        label: "blueprint.levelTypes.largeBiomes",
+        detail: "blueprint.levelTypes.largeBiomesDetail"
+    },
+    {
+        value: "minecraft:amplified",
+        label: "blueprint.levelTypes.amplified",
+        detail: "blueprint.levelTypes.amplifiedDetail"
+    },
+    {
+        value: "minecraft:single_biome_surface",
+        label: "blueprint.levelTypes.singleBiome",
+        detail: "blueprint.levelTypes.singleBiomeDetail"
+    },
+    {
+        value: FLAT_LEVEL_TYPE,
+        label: "blueprint.levelTypes.flat",
+        detail: "blueprint.levelTypes.flatDetail"
+    }
 ];
 
 export const DEFAULT_LEVEL_TYPE = "minecraft:normal";
@@ -374,7 +446,16 @@ export const LEVEL_MARKER = "level.dat";
  * The marker is the game's own answer to the question.
  */
 export function levelMarkerArgv(edition: MinecraftEdition): string[] {
-    return ["find", levelParent(edition), "-mindepth", "2", "-maxdepth", "2", "-name", LEVEL_MARKER];
+    return [
+        "find",
+        levelParent(edition),
+        "-mindepth",
+        "2",
+        "-maxdepth",
+        "2",
+        "-name",
+        LEVEL_MARKER
+    ];
 }
 
 /**
@@ -416,7 +497,9 @@ export function restorePlan(
         const source = named[0];
         return source ? [{ from: source, to: level }] : [];
     }
-    const primary = named.find((entry) => !named.some((other) => other !== entry && isDimensionOf(entry, other)));
+    const primary = named.find(
+        (entry) => !named.some((other) => other !== entry && isDimensionOf(entry, other))
+    );
     if (!primary) return [];
     return named.flatMap((entry) => {
         if (entry === primary) return [{ from: entry, to: level }];
@@ -513,4 +596,68 @@ export function parseListing(output: string): string[] {
         .split("\n")
         .map((line) => line.trim())
         .filter((line) => line.length > 0);
+}
+
+/**
+ * The script that puts back what Paper 26's world import needs and did not get.
+ *
+ * Minecraft 26.1 moved every dimension into `<level>/dimensions/<ns>/<name>`, and
+ * Paper insists that each of them carries its own copy of the world generation
+ * settings (`data/minecraft/world_gen_settings.dat`) or it refuses to boot:
+ * `Unable to read or access the world gen settings file for dimension
+ * minecraft:the_nether` (`PaperWorldLoader.loadWorldGenSettings`). Paper writes
+ * that copy itself when it imports a vanilla world, from the overworld's
+ * (`VanillaWorldMigration`), and when it imports a CraftBukkit `<level>_nether`,
+ * from the level data inside that folder (`LegacyCraftBukkitWorldMigration`).
+ *
+ * The second import has nothing to read when the folder is not one CraftBukkit
+ * wrote. The image makes exactly such a folder: extracting a map onto Paper or
+ * Spigot, it moves the map's `DIM-1` into `<level>_nether` and its `DIM1` into
+ * `<level>_the_end` and nothing else (itzg `start-setupWorld`, "Moving Nether to
+ * Spigot location"). Paper 26 then imports the region files, deletes the folder,
+ * finds no settings, and stops - on that boot and every one after.
+ *
+ * So two repairs, both idempotent and both no-ops on a healthy world:
+ *
+ * - A dimension folder beside the level that has no `level.dat` is put back
+ *   inside it, where vanilla keeps it and where Paper's vanilla import reads it.
+ * - Every dimension inside the level that has no settings is given the
+ *   overworld's, which is the same file Paper's own vanilla import copies in.
+ *
+ * The level arrives as `$1`, never inside the script text. Prints `repaired`
+ * when it changed anything.
+ */
+const DIMENSION_REPAIR_SCRIPT = [
+    'L="$1"; changed=0',
+    "for pair in _nether:DIM-1 _the_end:DIM1; do",
+    '  side="$L${pair%%:*}"; dim="${pair#*:}"',
+    '  if [ -d "$side/$dim" ] && [ ! -e "$side/level.dat" ] && [ ! -e "$L/$dim" ] && [ -f "$L/level.dat" ]; then',
+    '    mv -- "$side/$dim" "$L/$dim" && changed=1',
+    '    rmdir -- "$side" 2>/dev/null',
+    "  fi",
+    "done",
+    'src=""',
+    'for c in "$L/dimensions/minecraft/overworld/data/minecraft/world_gen_settings.dat" "$L/data/minecraft/world_gen_settings.dat"; do',
+    '  if [ -z "$src" ] && [ -f "$c" ]; then src="$c"; fi',
+    "done",
+    'if [ -n "$src" ]; then',
+    '  for d in "$L"/dimensions/*/*; do',
+    '    [ -d "$d" ] || continue',
+    '    [ "$d" = "$L/dimensions/minecraft/overworld" ] && continue',
+    '    t="$d/data/minecraft/world_gen_settings.dat"',
+    '    if [ ! -e "$t" ]; then mkdir -p -- "$d/data/minecraft" && cp -- "$src" "$t" && changed=1; fi',
+    "  done",
+    "fi",
+    '[ "$changed" = 1 ] && echo repaired',
+    "exit 0"
+].join("\n");
+
+/** That script as one argv, for a Java level. No shell ever sees the name. */
+export function dimensionRepairArgv(level: string): string[] {
+    return ["sh", "-c", DIMENSION_REPAIR_SCRIPT, "polaris-dimensions", `${DATA_DIR}/${level}`];
+}
+
+/** Whether the repair said it changed anything. */
+export function dimensionsRepaired(output: string): boolean {
+    return parseListing(output).includes("repaired");
 }

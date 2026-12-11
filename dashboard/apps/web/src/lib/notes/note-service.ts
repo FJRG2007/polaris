@@ -24,6 +24,7 @@
 
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
+import { syncNoteLinks } from "@/lib/notes/link-service";
 
 /** A note as the list draws it: enough to choose one, not the whole text. */
 export interface NoteSummary {
@@ -200,10 +201,15 @@ export async function createNote(
     userId: string,
     input: core.NoteCreateInput & { spaceId?: string | null; folderId?: string | null }
 ): Promise<string> {
+    // A write replayed from a device that kept it offline: already made, so
+    // answered with what it is rather than made again.
+    const made = input.id ? await madeWithId(userId, input.id) : null;
+    if (made) return made;
     const shelf: Shelf = { userId, spaceId: input.spaceId ?? null };
     const parent = input.parentId ? await placeableUnder(shelf, input.parentId) : null;
-    const note = await prisma.note.create({
+    const create = prisma.note.create({
         data: {
+            ...(input.id ? { id: input.id } : {}),
             userId,
             title: input.title,
             body: input.body,
@@ -213,7 +219,28 @@ export async function createNote(
         },
         select: { id: true }
     });
+    let note: { id: string };
+    try {
+        note = await create;
+    } catch (caught) {
+        // The same replay arrived twice at once and the other one made it.
+        const raced = input.id && isUniqueViolation(caught) ? await madeWithId(userId, input.id) : null;
+        if (!raced) throw caught;
+        return raced;
+    }
+    if (input.body) await syncNoteLinks(note.id, input.body);
     return note.id;
+}
+
+/** A note this account already made with that id. Somebody else's id is not
+ *  answered with: their create fails as a clash instead. */
+async function madeWithId(userId: string, id: string): Promise<string | null> {
+    const found = await prisma.note.findFirst({ where: { id, userId }, select: { id: true } });
+    return found?.id ?? null;
+}
+
+function isUniqueViolation(caught: unknown): boolean {
+    return typeof caught === "object" && caught !== null && (caught as { code?: unknown }).code === "P2002";
 }
 
 /** Writes only what was sent. The caller has already been allowed to write it. */
@@ -227,7 +254,67 @@ export async function updateNote(input: core.NoteUpdateInput): Promise<boolean> 
             ...(input.archived !== undefined ? { archived: input.archived } : {})
         }
     });
+    if (changed.count > 0 && input.body !== undefined) await syncNoteLinks(input.noteId, input.body);
     return changed.count > 0;
+}
+
+export type NoteTextSaved =
+    | { readonly updatedAt: Date }
+    | { readonly stale: { spaceId: string | null; folderId: string | null; parentId: string | null } }
+    | null;
+
+/**
+ * Write a note's title and text as written on a device that last saw the note
+ * at `base` - the autosave, which may be replayed from an offline queue long
+ * after it was typed.
+ *
+ * The check and the write are one statement: the row is written only while its
+ * version is still `base` or older, so an edit made elsewhere since is never
+ * overwritten by a device that never saw it. That case answers `stale`, with
+ * where the note lives, for the caller to keep both. No `base` overwrites
+ * (the reader chose their version). Null when the note no longer exists.
+ */
+export async function saveNoteText(
+    input: { noteId: string; title: string; body: string },
+    base: Date | null
+): Promise<NoteTextSaved> {
+    const changed = await prisma.note.updateMany({
+        where: { id: input.noteId, ...(base ? { updatedAt: { lte: base } } : {}) },
+        data: { title: input.title, body: input.body }
+    });
+    const note = await prisma.note.findUnique({
+        where: { id: input.noteId },
+        select: { updatedAt: true, spaceId: true, folderId: true, parentId: true }
+    });
+    if (!note) return null;
+    if (changed.count === 0)
+        return { stale: { spaceId: note.spaceId, folderId: note.folderId, parentId: note.parentId } };
+    await syncNoteLinks(input.noteId, input.body);
+    return { updatedAt: note.updatedAt };
+}
+
+/**
+ * The device's version of a note that changed elsewhere, kept beside it as its
+ * own note. Its id is the device's write key, so a replay after a lost answer
+ * finds the copy already made instead of making a second.
+ */
+export async function keepConflictCopy(
+    userId: string,
+    copyId: string,
+    placement: { spaceId: string | null; folderId: string | null; parentId: string | null },
+    text: { title: string; body: string }
+): Promise<string> {
+    try {
+        await prisma.note.create({
+            data: { id: copyId, userId, ...placement, ...text },
+            select: { id: true }
+        });
+    } catch (caught) {
+        if ((caught as { code?: string } | null)?.code !== "P2002") throw caught;
+        return copyId;
+    }
+    if (text.body) await syncNoteLinks(copyId, text.body);
+    return copyId;
 }
 
 /**
@@ -312,6 +399,11 @@ export async function moveNote(
         })
     ]);
     return null;
+}
+
+/** Whether a note is still there at all, archived or not. */
+export async function noteExists(noteId: string): Promise<boolean> {
+    return (await prisma.note.count({ where: { id: noteId } })) > 0;
 }
 
 export async function deleteNote(noteId: string): Promise<boolean> {

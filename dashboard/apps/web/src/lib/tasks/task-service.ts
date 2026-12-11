@@ -1,13 +1,13 @@
 /**
  * Reading and writing the tasks themselves.
  *
- * Three things are deliberately centralised here rather than left to call sites.
+ * Three things are deliberately centralized here rather than left to call sites.
  * A task's reference number is allocated by incrementing the space counter
  * inside the same transaction that inserts the row, so two people typing at once
  * cannot be handed the same "ENG-42". Every field change writes an activity line
  * with the values already resolved to names, so the history panel never has to
  * look up a status that has since been deleted. And completing a recurring task
- * reschedules it instead of closing it, which is the behaviour people expect and
+ * reschedules it instead of closing it, which is the behavior people expect and
  * the one that is easy to get subtly wrong.
  *
  * Authorization happened in the action layer (see access.ts); everything here
@@ -20,6 +20,8 @@ import { prisma, type Prisma } from "@polaris/db";
 import * as activity from "@/lib/activity/activity";
 import * as follow from "@/lib/follow/follow";
 import * as comments from "@/lib/comments/comments";
+import { commentButtons } from "@/lib/comments/comments";
+import { dropGrantsFor } from "@/lib/access/grants";
 import { notify } from "@/lib/notifications/dispatch";
 import type { PersonRef, TagRef, TaskRow } from "./facts";
 import { notifyMentions } from "@/lib/rich-text/mention-notify";
@@ -361,15 +363,19 @@ export async function getTaskDetail(taskId: string): Promise<TaskDetail | null> 
                 assignedToId: true,
                 resolvedAt: true,
                 createdAt: true,
+                agent: true,
+                components: true,
                 user: { select: { id: true, name: true } }
             }
         }),
         prisma.taskDependency.findMany({
             where: { blockerId: taskId },
+            orderBy: [{ blockingOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
             select: { id: true, type: true, blocked: { select: DEPENDENCY_SELECT } }
         }),
         prisma.taskDependency.findMany({
             where: { blockedId: taskId },
+            orderBy: [{ waitingOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
             select: { id: true, type: true, blocker: { select: DEPENDENCY_SELECT } }
         }),
         prisma.activity.findMany({
@@ -426,7 +432,10 @@ export async function getTaskDetail(taskId: string): Promise<TaskDetail | null> 
                   select: { id: true, name: true, mime: true, size: true, commentId: true }
               })
             : [];
-    const filesByComment = new Map<string, { id: string; name: string; mime: string; size: number }[]>();
+    const filesByComment = new Map<
+        string,
+        { id: string; name: string; mime: string; size: number }[]
+    >();
     for (const file of commentFiles) {
         if (!file.commentId) continue;
         const bucket = filesByComment.get(file.commentId) ?? [];
@@ -455,10 +464,12 @@ export async function getTaskDetail(taskId: string): Promise<TaskDetail | null> 
             body: comment.body,
             parentId: comment.parentId,
             author: comment.user,
+            agent: comment.agent,
             assignedToId: comment.assignedToId,
             resolvedAt: comment.resolvedAt?.toISOString() ?? null,
             createdAt: comment.createdAt.toISOString(),
-            files: filesByComment.get(comment.id) ?? []
+            files: filesByComment.get(comment.id) ?? [],
+            components: comment.agent ? commentButtons(comment.components) : []
         })),
         dependencies: [
             ...blocking.map((edge) => toDependency(edge.id, edge.type, "blocking", edge.blocked)),
@@ -632,6 +643,23 @@ async function nextOrderInList(listId: string): Promise<number> {
     return first.order - core.ORDER_STEP;
 }
 
+/** The task a device already made under this id in the space, if any. */
+async function madeWithId(spaceId: string, id: string): Promise<{ id: string; reference: string } | null> {
+    const made = await prisma.task.findFirst({
+        where: { id, spaceId },
+        select: { id: true, number: true, space: { select: { prefix: true } } }
+    });
+    return made ? { id: made.id, reference: core.taskReference(made.space.prefix, made.number) } : null;
+}
+
+function isUniqueViolation(caught: unknown): boolean {
+    return (
+        typeof caught === "object" &&
+        caught !== null &&
+        (caught as Prisma.PrismaClientKnownRequestError).code === "P2002"
+    );
+}
+
 /**
  * Create a task. The reference number and the row are written in one
  * transaction, so a race hands out two numbers rather than one number twice.
@@ -641,15 +669,20 @@ export async function createTask(
     spaceId: string,
     input: core.TaskCreateInput
 ): Promise<{ id: string; reference: string }> {
+    // A write replayed from a device that kept it offline: already made, so
+    // answered with what it is rather than made again.
+    const made = input.id ? await madeWithId(spaceId, input.id) : null;
+    if (made) return made;
     const statusId = input.statusId
         ? (await statusInSpace(spaceId, input.statusId)).id
         : await defaultStatusId(spaceId);
     const order = await nextOrderInList(input.listId);
 
-    const created = await prisma.$transaction(async (tx) => {
+    const create = prisma.$transaction(async (tx) => {
         const { number, prefix } = await nextTaskNumber(tx, spaceId);
         const task = await tx.task.create({
             data: {
+                ...(input.id ? { id: input.id } : {}),
                 spaceId,
                 listId: input.listId,
                 parentId: input.parentId,
@@ -677,6 +710,16 @@ export async function createTask(
         });
         return { id: task.id, reference: core.taskReference(prefix, number) };
     });
+    let created: { id: string; reference: string };
+    try {
+        created = await create;
+    } catch (caught) {
+        // The same replay arrived twice at once and the other one made it:
+        // answered with that task, and its activity is already written.
+        const raced = input.id && isUniqueViolation(caught) ? await madeWithId(spaceId, input.id) : null;
+        if (!raced) throw caught;
+        return raced;
+    }
 
     await logActivity(created.id, actorId, "created");
     await announceAssignment(created.id, input.name, input.assigneeIds, actorId);
@@ -913,7 +956,14 @@ async function rescheduleIfRecurring(taskId: string, actorId: string): Promise<v
     const occurrences = await prisma.activity.count({
         where: { subjectType: "task", subjectId: taskId, action: "recurred" }
     });
-    const nextDue = core.nextOccurrence(rule, anchor, occurrences);
+    // "Every Monday" and "the 26th" are days on the calendar of whoever closed it,
+    // not of this server: an all-day due date is that person's local midnight,
+    // which in UTC is often the day before.
+    // Loaded here rather than at the top: it pulls the session module in, which
+    // nothing else on this path needs.
+    const { resolveDisplayPreferencesFor } = await import("@/lib/display-prefs-service");
+    const zone = (await resolveDisplayPreferencesFor(actorId)).timeZone;
+    const nextDue = core.nextOccurrence(rule, anchor, occurrences, zone);
     if (!nextDue) return;
 
     // Keep the gap between start and due, so a three-day job stays three days.
@@ -970,7 +1020,7 @@ export async function setAssignees(
 }
 
 /**
- * Put a task where it was dropped. The client sends the two neighbours rather
+ * Put a task where it was dropped. The client sends the two neighbors rather
  * than a position, so the order key is computed from what is actually on screen
  * and two people dragging at once cannot swap each other's rows.
  */
@@ -1409,7 +1459,8 @@ async function announceHandover(
     for (const [userId, taskIds] of perPerson) {
         const first = taskIds[0] as string;
         if (taskIds.length === 1) {
-            const name = names.get(first) ?? translate(await getUserLocale(userId), "tasks.notify.aTask");
+            const name =
+                names.get(first) ?? translate(await getUserLocale(userId), "tasks.notify.aTask");
             await announceAssignment(first, name, [userId], actorId);
             continue;
         }
@@ -1439,9 +1490,9 @@ export async function deleteTask(taskId: string): Promise<void> {
  *  may write, so this is one statement rather than a loop of them; tracked time,
  *  checklists and the subtasks themselves follow through the schema's cascades.
  *
- *  The history, the discussion and the followers do not: all three live in a
- *  table shared by every app and none has a foreign key to cascade along, so
- *  they are dropped here - for the subtasks as well as for what was asked for,
+ *  The history, the discussion, the followers and the grants do not: all four
+ *  live in a table shared by every app and none has a foreign key to cascade
+ *  along, so they are dropped here - for the subtasks as well as for what was asked for,
  *  since those are going too. */
 export async function deleteTasks(taskIds: readonly string[]): Promise<number> {
     if (taskIds.length === 0) return 0;
@@ -1451,6 +1502,7 @@ export async function deleteTasks(taskIds: readonly string[]): Promise<number> {
         await activity.forget("task", going, tx);
         await comments.forget("task", going, tx);
         await follow.forget("task", going, tx);
+        await dropGrantsFor("task.task", going, tx);
         return count;
     });
 }
@@ -1618,11 +1670,18 @@ export async function copyTasks(
     // A subtask whose parent is being pasted travels with the parent; pasting it
     // again at the top level would put the same work on the board twice.
     const roots = sources.filter((task) => !task.parentId || !given.has(task.parentId));
-    if (roots.length === 0) return { created: 0, droppedTags: 0, droppedAssignees: 0, droppedStatuses: 0 };
+    if (roots.length === 0)
+        return { created: 0, droppedTags: 0, droppedAssignees: 0, droppedStatuses: 0 };
 
     const [statuses, tags, people] = await Promise.all([
-        prisma.taskStatus.findMany({ where: { spaceId: list.spaceId }, select: { id: true, name: true } }),
-        prisma.taskTag.findMany({ where: { spaceId: list.spaceId }, select: { id: true, name: true } }),
+        prisma.taskStatus.findMany({
+            where: { spaceId: list.spaceId },
+            select: { id: true, name: true }
+        }),
+        prisma.taskTag.findMany({
+            where: { spaceId: list.spaceId },
+            select: { id: true, name: true }
+        }),
         spacePeople(list.spaceId)
     ]);
     const statusByName = new Map(statuses.map((status) => [nameKey(status.name), status.id]));
@@ -1654,14 +1713,20 @@ export async function copyTasks(
                 assignees: { select: { userId: true } },
                 tags: { select: { tag: { select: { name: true } } } },
                 checklists: {
-                    select: { name: true, order: true, items: { select: { name: true, order: true } } }
+                    select: {
+                        name: true,
+                        order: true,
+                        items: { select: { name: true, order: true } }
+                    }
                 },
                 subtasks: { select: { id: true } }
             }
         });
         if (!source) return null;
 
-        const statusId = source.status ? statusByName.get(nameKey(source.status.name)) ?? null : null;
+        const statusId = source.status
+            ? (statusByName.get(nameKey(source.status.name)) ?? null)
+            : null;
         if (source.status && !statusId) report.droppedStatuses += 1;
 
         const tagIds: string[] = [];
@@ -1709,7 +1774,10 @@ export async function copyTasks(
                     name: checklist.name,
                     order: checklist.order,
                     items: {
-                        create: checklist.items.map((item) => ({ name: item.name, order: item.order }))
+                        create: checklist.items.map((item) => ({
+                            name: item.name,
+                            order: item.order
+                        }))
                     }
                 }
             });

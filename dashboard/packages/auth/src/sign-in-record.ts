@@ -40,11 +40,26 @@ import {
 const NOTE_TTL_MS = 15 * 60 * 1000;
 
 /** The factors that mean "a code Polaris sent", whichever channel carried it. */
-const SENT_CODES: ReadonlySet<SecondFactor> = new Set(["email-code", "whatsapp-code", "code"]);
+// A phone approval is answered through the same endpoint: the waiting browser is
+// handed a one-time code the moment the phone approves, so it is kept as noted.
+const SENT_CODES: ReadonlySet<SecondFactor> = new Set([
+    "email-code",
+    "whatsapp-code",
+    "telegram-code",
+    "code",
+    "phone-approval"
+]);
 
 /** The one way in that somebody else has to answer for before the session
- *  exists, and so the only one an authorizer can belong to. */
+ *  exists. */
 const SCANNED_CODE: SignInMethod = "qr-code";
+
+/** A session carried over from another address of this Polaris. */
+const MOVED: SignInMethod = "address-handoff";
+
+/** The ways in that name another session as the one they came from, and so the
+ *  only ones an authorizer can belong to. */
+const AUTHORIZED_METHODS: ReadonlySet<SignInMethod> = new Set([SCANNED_CODE, MOVED]);
 
 /** Whatever went wrong, the sign-in itself stands. */
 function swallow(what: string): (error: unknown) => void {
@@ -134,8 +149,8 @@ const NOTHING_COLLECTED: CollectedSignIn = { method: null, secondFactor: null, a
  *
  * Cleared whether or not anything was collectable, so one note is spent by one
  * session: two browsers signing the same account in at the same moment is the
- * way this loses, and the cost of losing it is one session labelled the way the
- * other one signed in - never a session labelled as somebody else's.
+ * way this loses, and the cost of losing it is one session labeled the way the
+ * other one signed in - never a session labeled as somebody else's.
  *
  * The two halves of a note are written by different requests, so the authorizer
  * is only handed over when the method says a scanned code is what it belongs to.
@@ -176,7 +191,7 @@ export async function takeSignInRecord(userId: string): Promise<CollectedSignIn>
 
     if (Date.now() - row.pendingSignInAt.getTime() > NOTE_TTL_MS) return NOTHING_COLLECTED;
     const method = parseSignInMethod(row.pendingSignInMethod);
-    const authorizerId = method === SCANNED_CODE ? row.pendingAuthorizerId : null;
+    const authorizerId = method && AUTHORIZED_METHODS.has(method) ? row.pendingAuthorizerId : null;
     return {
         method,
         secondFactor: parseSecondFactor(row.pendingSignInFactor),
@@ -210,4 +225,27 @@ export async function carrySignInRecord(userId: string, record: SignInRecord): P
         pendingAuthorizerId: null,
         pendingAuthorizerDevice: null
     }).catch(swallow("carried sign-in not recorded"));
+}
+
+/**
+ * Note a session that was carried to this address from another one of this
+ * Polaris (`/api/instance/handoff/redeem`).
+ *
+ * The move is answered by the ticket the signed-in session asked for, so the new
+ * session is that same person on that same device, and it says so: the method is
+ * the move, the second factor is the one the session it came from answered, and
+ * the authorizer is that session - so the sessions list reads "moved from
+ * <device>" instead of a sign-in nobody recorded. Written in one step, after the
+ * session exists, so a move that failed leaves nothing for another sign-in to
+ * collect.
+ */
+export async function noteMovedSignIn(
+    userId: string,
+    moved: { from: { sessionId: string; device: string }; secondFactor: SecondFactor | null }
+): Promise<void> {
+    await upsertSecurity(userId, {
+        ...proved({ method: MOVED, secondFactor: moved.secondFactor }),
+        pendingAuthorizerId: moved.from.sessionId,
+        pendingAuthorizerDevice: moved.from.device
+    }).catch(swallow("moved sign-in not recorded"));
 }

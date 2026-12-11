@@ -19,6 +19,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { firstName, initials, initialsInk, tintFor } from "@polaris/core/faces";
 import { describeServer, type ServerRef } from "@/lib/servers";
 import { ENGLISH, type Words } from "@/lib/words";
+import { VpnRow } from "./vpn-row";
+import { PolarBrowserRow, PolarRow } from "./polar-row";
 import { askBackground, type Request, type VaultStatus } from "@/lib/messages";
 
 /**
@@ -27,7 +29,7 @@ import { askBackground, type Request, type VaultStatus } from "@/lib/messages";
  * extension points, not something it does. The value keeps its old spelling so
  * a popup that was closed on that screen opens on it again.
  */
-export type Section = "home" | "vault" | "servers";
+export type Section = "home" | "vault" | "servers" | "settings" | "vpn";
 
 const SECTION_KEY = "polaris.section";
 
@@ -42,7 +44,7 @@ export function useSection(): [Section, (next: Section) => void] {
     const [section, setSection] = useState<Section>(() => {
         try {
             const held = window.localStorage.getItem(SECTION_KEY);
-            return held === "vault" || held === "servers" ? held : "home";
+            return held === "vault" || held === "servers" || held === "vpn" ? held : "home";
         } catch {
             return "home";
         }
@@ -58,8 +60,8 @@ export function useSection(): [Section, (next: Section) => void] {
     return [section, choose];
 }
 
-/** A face: the picture when there is one, the initials in the person's colour
- *  when there is not - the same colour the dashboard draws them in. */
+/** A face: the picture when there is one, the initials in the person's color
+ *  when there is not - the same color the dashboard draws them in. */
 export function Face({
     image,
     name,
@@ -102,7 +104,7 @@ export function Face({
  * A menu that opens under its button and closes on a press outside it or Escape.
  *
  * Its own small thing rather than a library: the popup is 360 pixels and draws a
- * handful of controls, and this is the one behaviour it needs.
+ * handful of controls, and this is the one behavior it needs.
  */
 function Menu({
     open,
@@ -360,6 +362,16 @@ function AccountMenu({
                     </button>
                 ) : null}
                 <hr />
+                <button
+                    className="menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                        setOpen(false);
+                        onOpen("settings");
+                    }}
+                >
+                    <span className="menu-text">{t("shell.settings")}</span>
+                </button>
                 <HostEntries
                     hosts={status.servers}
                     onSwitch={(server) => void switchHost(server)}
@@ -459,23 +471,31 @@ export function Home({
         <main>
             <h2>{t("shell.apps")}</h2>
             <ul>
-                <li className="section-row">
-                    <button className="section" onClick={() => onOpen("vault")}>
-                        <span className="section-mark" aria-hidden="true">
-                            <svg viewBox="0 0 24 24">
-                                <rect x="3" y="11" width="18" height="11" rx="2" />
-                                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                {/* Only for an account that may use a vault, as Polar's rows are
+                    only for one that may use Polar: a row that opens on "not
+                    for you" is a row nobody needed. */}
+                {status.canVault === false ? null : (
+                    <li className="section-row">
+                        <button className="section" onClick={() => onOpen("vault")}>
+                            <span className="section-mark" aria-hidden="true">
+                                <svg viewBox="0 0 24 24">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" />
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                </svg>
+                            </span>
+                            <span className="section-text">
+                                <span className="strong">{t("shell.vault")}</span>
+                                <span className="muted small">{vaultState(status, t)}</span>
+                            </span>
+                            <svg className="chevron-right" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="m9 18 6-6-6-6" />
                             </svg>
-                        </span>
-                        <span className="section-text">
-                            <span className="strong">{t("shell.vault")}</span>
-                            <span className="muted small">{vaultState(status, t)}</span>
-                        </span>
-                        <svg className="chevron-right" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="m9 18 6-6-6-6" />
-                        </svg>
-                    </button>
-                </li>
+                        </button>
+                    </li>
+                )}
+                {status.canPolar === false ? null : <PolarRow status={status} />}
+                {status.canPolar === false ? null : <PolarBrowserRow />}
+                <VpnRow onOpen={() => onOpen("vpn")} />
             </ul>
         </main>
     );

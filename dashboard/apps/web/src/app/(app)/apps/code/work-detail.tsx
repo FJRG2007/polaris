@@ -36,10 +36,11 @@ import {
     DialogTitle,
     SegmentedControl,
     Skeleton,
-    Textarea,
-    cn
+    cn,
+    useResetOnOpen
 } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 
 export function WorkDetail({
     owner,
@@ -59,9 +60,14 @@ export function WorkDetail({
     const [item, setItem] = useState<CodeDetail | null>(null);
     const [comments, setComments] = useState<readonly CodeComment[] | null>(null);
     const [body, setBody] = useState("");
+    // Bumped on every comment sent, so the box starts over empty.
+    const [sent, setSent] = useState(0);
     const [busy, setBusy] = useState(false);
     const [merging, setMerging] = useState(false);
     const [method, setMethod] = useState("squash");
+    useResetOnOpen(merging, () => {
+        setMethod("squash");
+    });
     const [error, setError] = useState("");
 
     const target = { owner, repo, number };
@@ -69,7 +75,7 @@ export function WorkDetail({
     const load = useCallback(async () => {
         const result = await actions.readWorkAction(target);
         if (result.error || !result.item) {
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- target is three primitives, listed individually
+            // eslint-disable-next-line react-hooks/exhaustive-deps -- target is three primitives, listed individually
             setError(result.error ?? t("detail.openFailed"));
             return;
         }
@@ -115,7 +121,7 @@ export function WorkDetail({
 
             <div className="flex flex-wrap items-start gap-3">
                 <StateIcon state={item.state} kind={item.kind} />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-64">
                     <h1 className="text-[1.0625rem] font-semibold leading-tight tracking-tight">
                         {item.title} <span className="text-muted-foreground">#{item.number}</span>
                     </h1>
@@ -205,12 +211,14 @@ export function WorkDetail({
 
             {canWrite && (
                 <div className="flex flex-col gap-2">
-                    <Textarea
+                    <RichTextEditor
+                        key={sent}
                         value={body}
-                        rows={4}
-                        aria-label={t("detail.say")}
+                        bordered
+                        ariaLabel={t("detail.say")}
                         placeholder={t("detail.sayPlaceholder")}
-                        onChange={(event) => setBody(event.target.value)}
+                        className="min-h-[6rem]"
+                        onChange={setBody}
                     />
                     <div className="flex flex-wrap gap-2">
                         <Button
@@ -225,6 +233,7 @@ export function WorkDetail({
                                 setBusy(false);
                                 if (result?.error) return;
                                 setBody("");
+                                setSent((count) => count + 1);
                                 await load();
                             }}
                         >
@@ -321,7 +330,7 @@ export function WorkDetail({
 function BackLink() {
     const t = useTranslations("code");
     return (
-        <Link
+        <Link data-swipe-back
             href="/apps/code"
             className="flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
         >

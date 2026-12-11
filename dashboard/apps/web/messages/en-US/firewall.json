@@ -116,6 +116,8 @@
         "editTitle": "Edit custom rule",
         "name": "Rule name",
         "nameHint": "Names the rule in the list and in the reason a blocked request is refused with.",
+        "message": "Message to visitors",
+        "messageHint": "Shown on the block page in place of the generic sentence. Leave it empty to say nothing about this rule.",
         "when": "When incoming requests match...",
         "whenHint": "Every condition must hold. Within one condition, any of its values is enough. Join a row with Or to ask for either instead.",
         "then": "Then take action...",
@@ -313,7 +315,9 @@
         "setByOperator": "Set by whoever runs this instance.",
         "loginAboveWhy": "A scope above this one requires a login, and a narrower scope cannot waive it.",
         "polarisNote": "Applies to the public domains Polaris answers on. The local network name is served separately and stays reachable.",
-        "remoteNote": "The local edge applies changes instantly; a service on a remote server picks them up on its next deploy."
+        "remoteNote": "The local edge applies changes instantly; a service on a remote server picks them up on its next deploy.",
+        "loginBelow": "On for {count, plural, one {# service} other {# services}}",
+        "loginBelowMore": "{names} and {count} more"
     },
     "access": {
         "addressesTitle": "IP access rules",
@@ -322,7 +326,7 @@
         "unsaved": "Unsaved changes",
         "noAddresses": "No addresses",
         "counts": "{allowed} allowed, {blocked} blocked",
-        "loginTitle": "Require a Polaris login",
+        "loginTitle": "Require Polaris login",
         "loginDescription": "Visitors sign in to Polaris first, and the rule can name which accounts it admits.",
         "loginBadge": "Login",
         "title": "Access rules",
@@ -351,9 +355,37 @@
         "allowed": "Sites allowed to embed",
         "allowedHint": "Each one may show these pages in a frame. Empty means only this site.",
         "allowedAbove": "Also allowed by a scope above: {sites}",
-        "placeholder": "https://example.com",
-        "invalid": "Use a site address like https://example.com or https://*.example.com",
-        "polaris": "Always on for Polaris. Published calendars stay embeddable on any site."
+        "placeholder": "example.com or https://*.example.com",
+        "invalid": "Use a site address like example.com, https://example.com or *.example.com",
+        "polaris": "Always on for Polaris. Published calendars stay embeddable on any site.",
+        "rules": {
+            "title": "Conditional rules",
+            "hint": "Browsers only accept a list of sites, so these conditions are checked on each request for this page. A site is known by its address, never by who views the page around it.",
+            "count": "{count} of {max}",
+            "create": "Add rule",
+            "atMost": "At most {max} rules",
+            "empty": "No conditional rules. The list above applies to every request.",
+            "allows": "allows {sites}",
+            "refuses": "refuses every frame",
+            "edit": "Edit {name}",
+            "remove": "Delete {name}",
+            "kind": "embed rule",
+            "deleteBody": "Requests it matched go back to the list above.",
+            "newName": "Embed rule {number}",
+            "createTitle": "Create embed rule",
+            "editTitle": "Edit embed rule",
+            "whenHint": "Every condition must hold. Address, hostname, path and user agent are those of the request for this page.",
+            "actions": {
+                "allow": "Allow these sites",
+                "refuse": "Refuse every frame"
+            },
+            "effects": {
+                "allow": "The sites below may embed the page, on top of the list above.",
+                "refuse": "No site may embed the page, whatever else allows it. Wins over every allow rule."
+            },
+            "sites": "Sites",
+            "noSites": "Add at least one site."
+        }
     },
     "missing": {
         "text": "This rule is not part of this version of Polaris.",
@@ -407,13 +439,24 @@
         "what": "Visitors must sign in to Polaris to reach anything in this scope. Existing sessions keep working if the control plane is down; new sign-ins need it reachable.",
         "across": "a scope that requires a login cannot be overruled by a narrower one, and every scope that names who it admits gets a say.",
         "statusHint": "Whether this scope demands a login at all.",
-        "stopRequiring": "Stop requiring a Polaris login",
-        "require": "Require a Polaris login",
+        "stopRequiring": "Stop requiring Polaris login",
+        "require": "Require Polaris login",
         "required": "A login is required",
         "notRequired": "No login is required",
         "aboveNote": "A scope above this one requires a login, and a narrower scope cannot waive it. The lists below still apply: every scope that names who it admits gets a say.",
         "admits": "Who it admits",
-        "admitsHint": "Named nobody means anyone with a Polaris account."
+        "admitsHint": "Named nobody means anyone with a Polaris account.",
+        "belowTitle": "Services that already require it",
+        "belowHint": "This scope does not require a login, but these services already do. Open one to see where it is set.",
+        "belowMore": "And {count} more",
+        "via": {
+            "application": "Its own rule",
+            "environment": "Its environment",
+            "project": "Its project",
+            "server": "Its server",
+            "server-group": "Its server group",
+            "private": "A private address"
+        }
     },
     "page": {
         "backToList": "Back to the rule list",
@@ -490,7 +533,9 @@
     "picker": {
         "scope": "Scope",
         "target": "Scope target",
-        "none": "Nothing of that kind yet."
+        "none": "Nothing of that kind yet.",
+        "search": "Search",
+        "empty": "No match."
     },
     "describe": {
         "marketplace": "Applies to {label} alone. It is an installed app, and these are the rules on the service it runs.",
@@ -563,6 +608,35 @@
         "assetMax": "Asset fetches",
         "variantMax": "Query variants"
     },
+    "lookup": {
+        "title": "Look up a block",
+        "intro": "Paste the reference from a block page to see what refused it.",
+        "placeholder": "Reference ID",
+        "submit": "Look up",
+        "invalid": "A reference looks like 3418858b-784f-463f-84ef-8b9013fbd592.",
+        "unknown": "The edge does not hold this reference. It keeps the latest 5,000 blocks since it last started.",
+        "outdated": "The edge is older than this lookup. Update Polaris from Settings to use it.",
+        "unreachable": "The edge did not answer. Try again in a moment.",
+        "reason": "Refused by",
+        "told": "Visitor was told",
+        "causes": {
+            "firewall": "Generic firewall notice",
+            "tor": "Tor is blocked",
+            "anonymizer": "VPN or proxy is blocked",
+            "hosting": "Datacenter network is blocked",
+            "rate_limited": "Rate limited, until a time",
+            "temporary_ban": "Timed automatic ban",
+            "ip_banned": "Address blocked by you",
+            "custom": "The rule's own message",
+            "account_refused": "Account blocked",
+            "account_not_admitted": "Account has no access"
+        },
+        "address": "Address",
+        "site": "Site",
+        "request": "Request",
+        "when": "When",
+        "browser": "Browser"
+    },
     "bans": {
         "title": "Blocked right now",
         "none": "Nobody is banned. Addresses appear here when they trip a jail below, or when a reputation provider flags them.",
@@ -572,9 +646,13 @@
             "until": "Until"
         },
         "offences": "{count}x",
+        "challenge": "Browser check",
+        "challengeHint": "Not refused: a browser passes the check by itself, a script does not.",
         "untilLifted": "Until you lift it",
         "liftNamed": "Lift the ban on {ip}",
-        "lift": "Lift this ban"
+        "lift": "Lift this ban",
+        "search": "Search address or reason",
+        "noMatch": "No ban matches \"{query}\"."
     },
     "trusted": {
         "title": "Trusted addresses",
@@ -609,5 +687,34 @@
             "path": "Path"
         },
         "truncated": "Showing the {shown} most recent of {total}. The counts above cover all of them."
+    },
+    "direct": {
+        "title": "Reachable around the firewall",
+        "description": "These services also answer on the machine's address and a port. Anybody who reaches that address skips the login, the address lists and the rules here.",
+        "service": "{name} on {address}",
+        "keptRelease": "Earlier deployments are kept running on their own ports. Turn off Keep previous deployments on the service to close them.",
+        "installed": "An installed app. Polaris reaches it on this port, so it stays open.",
+        "closingBadge": "Closing",
+        "close": "Close port",
+        "closeNamed": "Close the port of {name}",
+        "closeAll": "Close all",
+        "confirmTitle": "Close {count, plural, one {this port} other {these # ports}}?",
+        "confirmBody": "Each service starts again without the port and keeps serving on its domains while it changes over. One that cannot run two copies at once restarts and is offline for a few seconds. Whatever reached it on the address and port stops reaching it.",
+        "confirm": "Close port",
+        "closing": "Closing. Each service changes over in the background.",
+        "closeFailed": "Could not close the port. The service keeps running as it was.",
+        "noPermission": "Only whoever runs this instance can close these."
+    },
+    "decide": {
+        "title": "Decide for this address",
+        "scope": "Applies to",
+        "allow": "Allow",
+        "deny": "Block",
+        "lift": "Lift ban",
+        "copy": "Copy IP",
+        "allowed": "Allowed on {scope}, and any ban on it lifted.",
+        "denied": "On the denylist for {scope}.",
+        "lifted": "Ban lifted.",
+        "denySelf": "This is the address you are reading this over. Blocking it would shut you out."
     }
 }

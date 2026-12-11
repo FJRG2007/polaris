@@ -10,14 +10,22 @@
  * the devices are.
  */
 
+import { cn, settingType } from "@polaris/ui";
+import { getUserSecurity } from "@polaris/auth";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { SessionsView } from "./sessions-view";
 import { DeviceAccountsCard } from "@/components/device-accounts";
 import { listVaultClients } from "@/lib/vault/devices";
-import { listCliSessions } from "@/lib/cli/sessions";
+import { listDeviceSessions } from "@/lib/device-sessions/sessions";
+import { listBlockedDevices } from "@/lib/device-sessions/device-block";
 import { listExtensionSessions } from "@/lib/extension/sessions";
 import { listTrustedDeviceRows, listUserSessions } from "@/lib/session-directory";
+import { prisma } from "@polaris/db";
+import { SealedDevicesCard } from "./sealed-devices-card";
+import { CompromisedDeviceCard, type CompromiseCandidate } from "./compromised-device-card";
+import { deviceMembers, groupByDevice } from "@/lib/device-sessions/device-groups";
+import { identifySealedDevices } from "@/lib/chat/e2ee/sealed-device-names";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +35,8 @@ export default async function SessionsPage() {
     // The apps as well as the browsers. A client is a different credential from a
     // session and was listed only under the vault, so somebody who connected the
     // extension and came here to check found no trace of it.
-    const [sessions, trusted, extensions, clients, terminals] = await Promise.all([
+    const [sessions, trusted, extensions, clients, terminals, pinLength, blockedDevices, sealedDevices] =
+        await Promise.all([
         listUserSessions(user.id, user.sessionId),
         listTrustedDeviceRows(user.id),
         // The browser extensions, which are connections rather than vault
@@ -35,7 +44,30 @@ export default async function SessionsPage() {
         listExtensionSessions(user.id),
         listVaultClients(user.id).catch(() => []),
         // The command-line sign-ins, each an API key listed here as a session.
-        listCliSessions(user.id)
+        listDeviceSessions(user.id),
+        // So approving a sign-in checks the PIN on its last digit.
+        getUserSecurity(user.id).then((security) => security.pinLength),
+        // The devices this account refused, each with its Unblock.
+        listBlockedDevices(user.id),
+        // The devices in its encrypted chats, each with its Remove. Bounded: an
+        // account with more than this has a problem the first page already shows.
+        prisma.mlsDevice
+            .findMany({
+                where: { userId: user.id },
+                select: {
+                    device: true,
+                    createdAt: true,
+                    lastSeenAt: true,
+                    // What names the row: the session it came with, or what it said it was.
+                    sessionId: true,
+                    userAgent: true,
+                    userAgentBrands: true,
+                    userAgentPlatform: true
+                },
+                orderBy: { lastSeenAt: "desc" },
+                take: 100
+            })
+            .catch(() => [])
     ]);
 
     // One browser, one row. A vault client let in under a connection is that
@@ -43,6 +75,34 @@ export default async function SessionsPage() {
     // it - so listing it again would have somebody counting two devices where
     // they have one, and reaching for the wrong one to cut off.
     const apps = clients.filter((client) => client.connection === null);
+
+    // What "Lost or compromised device" can name: every device group but the one
+    // in hand, then every other browser session no group holds.
+    const groups = groupByDevice(deviceMembers({ sessions, deviceSessions: terminals, extensions }));
+    const grouped = new Set(groups.flatMap((group) => group.memberIds));
+    const candidates: CompromiseCandidate[] = [
+        ...groups
+            .filter((group) => !group.here)
+            .map((group) => ({
+                id: `group:${group.key}`,
+                target: { key: group.key },
+                label: group.name ?? t("sessions.compromised.unnamed"),
+                os: group.os,
+                lastSeenAt: group.lastSeenAt
+            })),
+        ...sessions
+            .filter((session) => !session.current && session.approval !== "pending" && !grouped.has(session.id))
+            .map((session) => ({
+                id: `session:${session.id}`,
+                target: { sessionId: session.id },
+                label: [session.browser, session.os].filter(Boolean).join(" - ") || t("sessions.compromised.unnamed"),
+                os: null,
+                lastSeenAt: session.lastSeenAt
+            }))
+    ];
+
+    // Each encrypted-chat device named by the sign-in it came with, as the list above names it.
+    const sealedNames = identifySealedDevices(sealedDevices, sessions);
 
     // Wider than the rest of the account pages: this one is a table, and the
     // address and domain columns are the point of it. Held to the same width as
@@ -53,7 +113,7 @@ export default async function SessionsPage() {
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("sessions.page.title")}
                 </h1>
-                <p className="text-sm text-muted-foreground">{t("sessions.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{t("sessions.page.intro")}</p>
             </div>
             {/* First, because it answers the question somebody with two accounts
                 comes here with: which of them is this browser signed in to. */}
@@ -63,8 +123,22 @@ export default async function SessionsPage() {
                 trusted={trusted}
                 extensions={extensions}
                 clients={apps}
-                cliSessions={terminals}
+                deviceSessions={terminals}
+                pinLength={pinLength}
+                blockedDevices={blockedDevices}
             />
+            <CompromisedDeviceCard userId={user.id} candidates={candidates} />
+            {sealedDevices.length > 0 ? (
+                <SealedDevicesCard
+                    userId={user.id}
+                    devices={sealedDevices.map((row) => ({
+                        device: row.device,
+                        createdAt: row.createdAt.toISOString(),
+                        lastSeenAt: row.lastSeenAt.toISOString(),
+                        identity: sealedNames.get(row.device) ?? null
+                    }))}
+                />
+            ) : null}
         </div>
     );
 }

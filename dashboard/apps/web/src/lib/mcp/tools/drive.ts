@@ -33,7 +33,7 @@ import { McpRefusal, type McpCaller, type McpTool } from "../protocol";
 import { isReservedPath, isReservedRootPath } from "@/lib/system-paths";
 
 /**
- * The Drive services, loaded when a tool runs rather than when the catalogue
+ * The Drive services, loaded when a tool runs rather than when the catalog
  * does: listing the tools should not start the storage drivers, the session
  * layer and the audit trail these reach.
  */
@@ -77,7 +77,7 @@ const pathField = z
  * storage and the screens never show it; a path into it is refused here the same
  * way a path that climbs out with ".." is.
  */
-function cleanPath(raw: string): string {
+export function cleanPath(raw: string): string {
     let path: string;
     try {
         path = core.normalizeRelPath(raw);
@@ -97,7 +97,7 @@ function cleanPath(raw: string): string {
  * task tools give: a key must not be able to map what it may not open by
  * watching which refusal it gets.
  */
-async function openFor(
+export async function openFor(
     caller: McpCaller,
     connectionId: string,
     path: string,

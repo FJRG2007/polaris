@@ -12,7 +12,14 @@
  * Polling pauses while the tab is hidden and catches up on return, so a
  * dashboard left open overnight is not still asking every few seconds.
  *
- * `useLiveRead` is the same behaviour over any promise - a server action, a
+ * Tabs showing the same subject share their answers (lib/tab-answers): an
+ * answer one tab is given - read, or put on screen by `replace` - reaches the
+ * others over the browser, and they put their next request back, so two windows
+ * on one screen cost the server one poll and a change made in one shows in the
+ * other at once. `cacheKey` is what they agree on, which is why it has to name
+ * everything the read depends on.
+ *
+ * `useLiveRead` is the same behavior over any promise - a server action, a
  * measurement, anything that is not a GET - so a panel of tracked figures gets
  * the instant paint whether the numbers arrive over an endpoint or an action.
  */
@@ -20,6 +27,8 @@
 import { mergeUnchanged } from "@/lib/structural-merge";
 import { noteRequestFailure, noteResponseStatus } from "@/lib/reachability";
 import { useShelfScope } from "@/components/shelf-scope";
+import { useSessionScope } from "@/components/session-scope";
+import { heardRecently, openTabAnswers, spreadDelay, type TabAnswers } from "@/lib/tab-answers";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readSnapshot, writeSnapshot, type Snapshot } from "@/lib/snapshot-cache";
 
@@ -67,6 +76,9 @@ export interface LiveResource<T> {
      * error, and renders what it rendered then.
      */
     kept: boolean;
+    /** `kept && stale !== null`: this visit's first read failed, and `data` is
+     *  only the kept snapshot. See `kept`. */
+    firstFailed: boolean;
     refresh: () => void;
     /**
      * Put a value on screen and in the kept copy without asking anything - an
@@ -89,7 +101,8 @@ export function useLiveRead<T>({
     intervalMs,
     initial,
     enabled = true,
-    paused = false
+    paused = false,
+    persist = true
 }: {
     load: (signal: AbortSignal) => Promise<T>;
     cacheKey: string;
@@ -103,6 +116,13 @@ export function useLiveRead<T>({
     initial?: Snapshot<T>;
     enabled?: boolean;
     paused?: boolean;
+    /**
+     * False keeps the answer out of the tab's storage: an auth or security read,
+     * or one whose values do not survive JSON (a Date comes back a string). The
+     * screen still paints at once and fetches after; it only does not repaint the
+     * last answer on a revisit.
+     */
+    persist?: boolean;
 }): LiveResource<T> {
     /**
      * The shelf, in front of the key the caller gave.
@@ -129,6 +149,15 @@ export function useLiveRead<T>({
     // Held in a ref so the fetch callback does not have to change identity every
     // time the data does, which would restart the interval on every tick.
     const latest = useRef<T | null>(data);
+    /** When the reading on screen was taken, to tell a newer answer from a
+     *  stale one another tab is still handing round. */
+    const shownAt = useRef<number>(initial?.at ?? 0);
+    /** When another tab last handed over an answer, which stands in for asking. */
+    const heardAt = useRef(0);
+    const answers = useRef<TabAnswers<T> | null>(null);
+    const accepting = useRef(enabled && !paused);
+    accepting.current = enabled && !paused;
+    const scope = useSessionScope();
 
     // Which subject the seed above belongs to. A key change means a different
     // subject entirely, so the previous device's readings must not be folded into
@@ -137,32 +166,53 @@ export function useLiveRead<T>({
     const seededFor = useRef(cacheKey);
     const started = useRef(0);
     const shown = useRef(0);
+    /**
+     * The reads still in the air, so they can be called off when the subject
+     * changes - and only then.
+     *
+     * A new `load` for the same subject is a newer question about the same thing,
+     * not a different thing: the mail list gets one every time the live channel
+     * says a mailbox moved. Calling the read already out off on each of those
+     * meant a list whose request took longer than the gap between two frames -
+     * a first sync storing mail every few hundred milliseconds - never landed an
+     * answer at all, and sat on its skeleton until the reload. The ordering in
+     * `refresh` already keeps an older answer from replacing a newer one.
+     */
+    const inFlight = useRef(new Set<AbortController>());
 
     // The kept snapshot wins over `initial` when there is one, being the newer.
     useLayoutEffect(() => {
-        const kept = read<T>(seededFor.current);
+        const kept = persist ? read<T>(seededFor.current) : null;
         if (!kept || shown.current > 0) return;
         latest.current = kept.value;
+        shownAt.current = kept.at;
         setData(kept.value);
         setUpdatedAt(kept.at);
         setKept(true);
     }, []);
 
-    useEffect(() => {
+    // Before the browser paints, like the mount's seed above: in an effect, the
+    // frame after a key change drew the previous subject's reading under the
+    // new one - another shelf's mail for a frame, then its own kept copy.
+    useLayoutEffect(() => {
         if (seededFor.current === cacheKey) return;
         seededFor.current = cacheKey;
         shown.current = started.current + 1;
-        const kept = read<T>(cacheKey);
+        const kept = persist ? read<T>(cacheKey) : null;
         latest.current = kept?.value ?? null;
+        shownAt.current = kept?.at ?? 0;
+        heardAt.current = 0;
         setData(kept?.value ?? null);
         setUpdatedAt(kept?.at ?? null);
         setKept(kept !== null);
         setError(null);
-    }, [cacheKey]);
+    }, [cacheKey, persist]);
 
     const refresh = useCallback(() => {
         const controller = new AbortController();
+        inFlight.current.add(controller);
         const turn = (started.current += 1);
+        const askedAt = Date.now();
         const current = (): boolean => {
             if (controller.signal.aborted || turn < shown.current) return false;
             shown.current = turn;
@@ -176,12 +226,15 @@ export function useLiveRead<T>({
                 // panel does not re-render and nothing flickers.
                 const merged =
                     latest.current === null ? value : mergeUnchanged(latest.current, value);
+                const at = Date.now();
                 latest.current = merged;
+                shownAt.current = askedAt;
                 setData(merged);
-                setUpdatedAt(Date.now());
+                setUpdatedAt(at);
                 setKept(false);
                 setError(null);
-                writeSnapshot(cacheKey, merged);
+                if (persist) writeSnapshot(cacheKey, merged);
+                answers.current?.post(value, askedAt);
             })
             .catch((caught: unknown) => {
                 noteRequestFailure(caught);
@@ -191,47 +244,95 @@ export function useLiveRead<T>({
                 setError(caught instanceof Error ? caught.message : "Unable to reach the device");
             })
             .finally(() => {
+                inFlight.current.delete(controller);
                 if (!controller.signal.aborted && turn === started.current) setRefreshing(false);
             });
         return () => controller.abort();
-    }, [load, cacheKey]);
+    }, [load, cacheKey, persist]);
 
     const replace = useCallback(
         (value: T) => {
+            const at = Date.now();
             shown.current = started.current + 1;
             latest.current = value;
+            shownAt.current = at;
             setData(value);
-            setUpdatedAt(Date.now());
+            setUpdatedAt(at);
             setKept(false);
             setError(null);
-            writeSnapshot(cacheKey, value);
+            if (persist) writeSnapshot(cacheKey, value);
+            answers.current?.post(value, at);
         },
-        [cacheKey]
+        [cacheKey, persist]
     );
+
+    // What the other tabs on this subject were given. Taken like an answer of
+    // this tab's own - it is one, asked a moment ago by the same account - unless
+    // it is older than what is on screen, or this screen was told to hold still.
+    useEffect(() => {
+        const channel = openTabAnswers<T>(cacheKey, scope, (value, at) => {
+            if (!accepting.current || at <= shownAt.current) return;
+            heardAt.current = Date.now();
+            // Newer than any read of this tab's still in the air, which must not
+            // land over it.
+            shown.current = started.current + 1;
+            const merged = latest.current === null ? value : mergeUnchanged(latest.current, value);
+            latest.current = merged;
+            shownAt.current = at;
+            setData(merged);
+            setUpdatedAt(at);
+            setKept(false);
+            setError(null);
+            if (persist) writeSnapshot(cacheKey, merged);
+        });
+        answers.current = channel;
+        return () => {
+            channel?.close();
+            if (answers.current === channel) answers.current = null;
+        };
+    }, [cacheKey, scope, persist]);
 
     // The read a subject needs to be on screen at all: once, and again whenever
     // the subject changes. Kept apart from the poll so pausing stops the refresh
     // without leaving a newly selected subject with nothing to show.
     useEffect(() => {
-        if (!enabled) return;
-        return refresh();
+        if (enabled) refresh();
     }, [refresh, enabled]);
+
+    // What calls the reads off: another subject, the read switched off, or the
+    // screen going away. Not a new `load` for the same subject - see `inFlight`.
+    useEffect(() => {
+        const reads = inFlight.current;
+        return () => {
+            for (const controller of reads) controller.abort();
+            reads.clear();
+        };
+    }, [cacheKey, enabled]);
 
     useEffect(() => {
         if (!enabled || paused || !intervalMs) return;
-        let timer: ReturnType<typeof setInterval> | null = null;
-        const start = (): void => {
-            if (timer === null) timer = setInterval(refresh, intervalMs);
-        };
+        const every = intervalMs;
+        let timer: ReturnType<typeof setTimeout> | null = null;
         const stop = (): void => {
             if (timer !== null) {
-                clearInterval(timer);
+                clearTimeout(timer);
                 timer = null;
             }
         };
+        const start = (): void => {
+            stop();
+            timer = setTimeout(tick, spreadDelay(every));
+        };
+        // Asked only when no other tab has asked lately; either way the next
+        // turn is booked.
+        function tick(): void {
+            timer = null;
+            if (!heardRecently(heardAt.current, every)) refresh();
+            start();
+        }
         const onVisibility = (): void => {
             if (document.visibilityState === "visible") {
-                refresh();
+                if (!heardRecently(heardAt.current, every)) refresh();
                 start();
             } else {
                 stop();
@@ -254,6 +355,7 @@ export function useLiveRead<T>({
         refreshing,
         updatedAt,
         kept,
+        firstFailed: kept && data !== null && error !== null,
         refresh,
         replace
     };

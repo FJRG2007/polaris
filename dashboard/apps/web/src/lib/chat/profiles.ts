@@ -30,10 +30,13 @@
  * Server-only.
  */
 
+import * as core from "@polaris/core";
 import { prisma, VISIBLE_USER } from "@polaris/db";
 import { maySee } from "@/lib/privacy-service";
 import { blockedBetween } from "@/lib/blocks";
 import { mutualsBetween } from "@/lib/mutuals";
+import type { BadgeView } from "@/lib/badges/badge-service";
+import { recentActivityFor, type RecentActivityView } from "@/lib/presence-activity/recent";
 import { channelAccess, type ChatActor } from "./access";
 
 /** Somebody, as a profile panel draws them. */
@@ -62,7 +65,10 @@ export interface ChatProfile {
      * friends with, and a space in common is a room both are standing in.
      */
     readonly mutual: {
-        readonly friends: { people: { id: string; name: string; username: string }[]; total: number };
+        readonly friends: {
+            people: { id: string; name: string; username: string }[];
+            total: number;
+        };
         readonly spaces: { spaces: { id: string; name: string; color: string }[]; total: number };
     };
     /**
@@ -73,6 +79,36 @@ export interface ChatProfile {
      * disclosure: the roster beside the same conversation already draws it.
      */
     readonly role: ChatRole | null;
+    /**
+     * True when the reader is outside this person's profile audience: the panel
+     * gets the name, the handle and the role the roster already draws, and
+     * nothing they wrote or share with anybody.
+     */
+    readonly restricted: boolean;
+    /**
+     * The badges this reader may see, in their owner's order - the same answer
+     * the profile page draws, so a badge is beside the name everywhere or
+     * nowhere. Empty outside the profile audience and for a hidden badge, which
+     * is hidden from its owner's own preview too.
+     */
+    readonly badges: BadgeView[];
+    /**
+     * What they did lately, as their activity settings let this reader see it
+     * (`recentActivityFor`). Only read for the larger view, which has a place
+     * for it - null everywhere else, which is "not asked", not "nothing".
+     */
+    readonly recent: RecentActivityView[] | null;
+    /** When the account was made, ISO. Empty outside the profile audience. */
+    readonly memberSince: string;
+    /**
+     * Where the reader stands with them, which decides whether the panel offers
+     * a friend request: `self` and `friends` offer none, `pending` says one is
+     * already waiting (in either direction), `none` offers one.
+     */
+    readonly friendship: "self" | "friends" | "pending" | "none";
+    /** When the two of them became friends, ISO - the request being accepted.
+     *  Empty unless they are friends. */
+    readonly friendsSince?: string;
 }
 
 /** What somebody can be in a place, beyond being in it. */
@@ -99,18 +135,24 @@ const NOTHING_SHARED: ChatProfile["mutual"] = {
  */
 export async function chatProfile(
     actor: ChatActor,
-    channelId: string,
-    userId: string
+    /** The conversation it is asked through, or a meeting with no conversation
+     *  of its own - where the two of them being in that call is the permission. */
+    place: string | ProfileMeeting,
+    userId: string,
+    options: { recent?: boolean } = {}
 ): Promise<ChatProfile | null> {
     const self = userId === actor.id;
+    const channelId = typeof place === "string" ? place : null;
 
     // The reader's own reach first: everything below describes somebody in a
     // conversation, and whether this is a conversation of theirs is the question
     // that has to be settled before any of it is read.
-    const access = await channelAccess(actor, channelId);
-    if (!access) return null;
+    if (channelId === null) {
+        if (!(await meetingReach(actor.id, (place as ProfileMeeting).meetingId))) return null;
+    } else if (!(await channelAccess(actor, channelId))) return null;
 
-    const [person, together, blocked, mayReadName] = await Promise.all([
+    const reader = { id: actor.id, isAdmin: false };
+    const [person, together, blocked, mayReadName, mayReadProfile] = await Promise.all([
         prisma.user.findFirst({
             where: { id: userId, ...VISIBLE_USER },
             select: {
@@ -118,46 +160,115 @@ export async function chatProfile(
                 name: true,
                 firstName: true,
                 lastName: true,
+                secondLastName: true,
                 username: true,
                 description: true,
                 headline: true,
-                pronouns: true
+                pronouns: true,
+                createdAt: true
             }
         }),
         // Asked the same way about them, rather than by looking for a membership
         // row: a public channel in an "everybody here" space is reached without
         // one, and a rule that only counted rows would refuse the profile of
         // somebody who is plainly in the room.
-        channelAccess({ id: userId }, channelId),
+        channelId === null
+            ? metInMeeting(userId, (place as ProfileMeeting).meetingId)
+            : channelAccess({ id: userId }, channelId),
         blockedBetween(actor.id, [userId]),
         // Never as an administrator, like everything else in chat: whoever runs
         // the instance can read the database, and that is a different and
         // visible act from a screen Polaris drew for them. Your own name is
         // yours to read.
-        self || maySee(userId, "fullName", { id: actor.id, isAdmin: false })
+        self || maySee(userId, "fullName", reader),
+        self || maySee(userId, "profile", reader)
     ]);
     if (!person || !together || blocked.has(person.id)) return null;
 
     // Asked after the reach above rather than beside it: there is no point
     // working out what two people have in common before it is settled that this
     // one may be shown the other at all.
-    const [mutual, role] = await Promise.all([
-        self ? NOTHING_SHARED : mutualsBetween(actor.id, person.id),
-        roleIn(together, person.id)
+    const [mutual, role, between, badges, recent] = await Promise.all([
+        self || !mayReadProfile ? NOTHING_SHARED : mutualsBetween(actor.id, person.id),
+        // A meeting with no conversation belongs to no space: nobody is anything there.
+        together === true ? null : roleIn(together, person.id),
+        self ? { standing: "self" as const, since: null } : standing(actor.id, person.id),
+        // Loaded on use: the badge service records audits, which reads the
+        // server's auth setup - nothing a profile read needs on import.
+        mayReadProfile
+            ? import("@/lib/badges/badge-service").then((badges) =>
+                  badges.badgesBesideName(person.id, reader)
+              )
+            : [],
+        // Outside the profile audience a reader is told nothing somebody shares.
+        options.recent && mayReadProfile
+            ? recentActivityFor(reader, person.id).catch((caught: unknown) => {
+                  console.error("polaris: could not read what somebody did lately:", caught);
+                  return [];
+              })
+            : null
     ]);
+    const friendship = between.standing;
+
+    // Outside the profile audience: what the roster beside this conversation
+    // already draws, and nothing else.
+    if (!mayReadProfile) {
+        return {
+            name: person.name,
+            fullName: "",
+            username: person.username ?? "",
+            description: "",
+            headline: "",
+            pronouns: "",
+            mutual,
+            role,
+            restricted: true,
+            badges: [],
+            recent: options.recent ? [] : null,
+            memberSince: "",
+            friendship
+        };
+    }
 
     return {
         name: person.name,
         fullName: mayReadName
-            ? [person.firstName, person.lastName].filter(Boolean).join(" ").trim()
+            ? core.composePersonName(person.firstName, person.lastName, person.secondLastName)
             : "",
         username: person.username ?? "",
         description: person.description.trim(),
         headline: person.headline?.trim() ?? "",
         pronouns: person.pronouns?.trim() ?? "",
         mutual,
-        role
+        role,
+        restricted: false,
+        badges,
+        recent,
+        memberSince: person.createdAt.toISOString(),
+        friendship,
+        friendsSince: between.since?.toISOString() ?? ""
     };
+}
+
+/** A meeting with no conversation of its own, as the place a profile is read. */
+export interface ProfileMeeting {
+    readonly meetingId: string;
+}
+
+/** Whether the reader is in this call right now - the only way they see its
+ *  chat, and so the only way they see the names in it. */
+function meetingReach(userId: string, meetingId: string): Promise<boolean> {
+    return prisma.meetingParticipant
+        .count({ where: { meetingId, userId, admission: "admitted", leftAt: null } })
+        .then((seated) => seated > 0);
+}
+
+/** Whether somebody was let into this call at any point. Not only now: what they
+ *  said in its chat stays on screen after they leave, and so does their name. */
+function metInMeeting(userId: string, meetingId: string): Promise<boolean> {
+    return prisma.meetingParticipant
+        .count({ where: { meetingId, userId, admission: "admitted" } })
+        .then((seated) => seated > 0);
 }
 
 /**
@@ -181,4 +292,31 @@ async function roleIn(
     ]);
     if (space?.ownerId === userId) return "owner";
     return membership?.role === "admin" ? "admin" : null;
+}
+
+/**
+ * Whether two people are friends, have a request waiting between them in either
+ * direction, or neither, and since when they have been friends. One row at most
+ * answers it - a friendship is one row naming both people.
+ */
+async function standing(
+    viewerId: string,
+    personId: string
+): Promise<{ standing: "friends" | "pending" | "none"; since: Date | null }> {
+    const row = await prisma.friendship.findFirst({
+        where: {
+            status: { in: ["accepted", "pending"] },
+            OR: [
+                { requesterId: viewerId, addresseeId: personId },
+                { requesterId: personId, addresseeId: viewerId }
+            ]
+        },
+        select: { status: true, createdAt: true, respondedAt: true }
+    });
+    if (!row) return { standing: "none", since: null };
+    // Accepted is when they became friends; a row from before that was
+    // recorded has only the request's own date.
+    return row.status === "accepted"
+        ? { standing: "friends", since: row.respondedAt ?? row.createdAt }
+        : { standing: "pending", since: null };
 }

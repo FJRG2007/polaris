@@ -12,10 +12,14 @@ import { AddressRefused } from "@/lib/storage-whereabouts/follow";
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "@/lib/i18n/request";
 import { recordAudit } from "@/lib/audit-service";
+import { TRASH_BATCH_MAX } from "./trash/trash-listing";
+import { z } from "zod";
 import { fetchUnasMetrics } from "@/lib/unifi-unas";
+import { runBackupTask, writeFanProfile } from "@/lib/unifi-unas-control";
 import { listLocks } from "@/lib/access-lock-service";
 import { listConnections } from "@/lib/connections/store";
 import { requirePermission, requireUser } from "@/lib/session";
+import { managesServers } from "@/lib/drive-root";
 import { invalidateFolderSizes } from "@/lib/drive-folder-size";
 import { detectHost, type NasDetection } from "@/lib/nas-detect";
 import { deletableChildren, deleteDriveEntry } from "@/lib/drive-delete";
@@ -35,11 +39,14 @@ import {
 } from "@/lib/drive/name-conflicts";
 import {
     deleteTrashForever,
+    deleteTrashItemsForever,
     emptyTrash,
     hasTrash,
     moveToTrash,
     restoreTrash,
-    trashWithDriver
+    restoreTrashItems,
+    trashWithDriver,
+    type TrashBatchOutcome
 } from "@/lib/trash-service";
 import {
     AlreadyGoingError,
@@ -66,7 +73,8 @@ import {
 import {
     createConnection,
     discoverUnasShares,
-    getDriver,
+    getDriverForConnection,
+    getUnasTarget,
     setUnasSmbShare,
     updateConnection
 } from "@/lib/storage-service";
@@ -194,6 +202,11 @@ export async function createConnectionAction(input: unknown): Promise<{ error?: 
                 parsed.error.issues[0]?.message ??
                 (await getTranslations("drive"))("errors.invalidConnection")
         };
+    // A folder of the server's own disk is the server's, not a storage of the
+    // caller's: only somebody who manages servers connects one (VULN-0037).
+    if (parsed.data.config.kind === "local" && !(await managesServers(user.id))) {
+        return { error: (await getTranslations("drive"))("errors.serverFolderAdmin") };
+    }
     const created = await createConnection(
         user.id,
         parsed.data.name,
@@ -233,6 +246,10 @@ export async function updateConnectionAction(
                 config.error.issues[0]?.message ??
                 (await getTranslations("drive"))("errors.invalidSettings")
         };
+    // Repointing one at another folder of the server is the same decision.
+    if (config.data.kind === "local" && !(await managesServers(user.id))) {
+        return { error: (await getTranslations("drive"))("errors.serverFolderAdmin") };
+    }
 
     // Only validate/replace credentials when the form actually supplied some; a
     // payload of just { kind } means "keep the existing secret".
@@ -320,6 +337,70 @@ export async function setUnasShareAction(
         };
     }
     revalidatePath("/drive");
+    return {};
+}
+
+const unasFanSchema = z.object({
+    connectionId: z.string().trim().min(1),
+    profile: z.enum(["quiet", "balanced", "cooling"])
+});
+
+/** Set a UNAS console's native fan profile. */
+export async function setUnasFanProfileAction(
+    connectionId: string,
+    profile: string
+): Promise<{ error?: string }> {
+    const user = await requirePermission("connections.manage");
+    const t = await getTranslations("drive");
+    const input = unasFanSchema.safeParse({ connectionId, profile });
+    if (!input.success) return { error: t("unasControl.fanFailed") };
+    try {
+        await writeFanProfile(
+            await getUnasTarget(input.data.connectionId, user.id),
+            input.data.profile
+        );
+    } catch (caught) {
+        return { error: caught instanceof Error ? caught.message : t("unasControl.fanFailed") };
+    }
+    await recordAudit({
+        actorId: user.id,
+        action: "connection.unas.fan",
+        targetType: "connection",
+        targetId: input.data.connectionId,
+        metadata: { profile: input.data.profile }
+    });
+    return {};
+}
+
+const unasBackupSchema = z.object({
+    connectionId: z.string().trim().min(1),
+    taskId: z.string().trim().min(1).max(200)
+});
+
+/** Start one of a UNAS console's backup tasks now. */
+export async function runUnasBackupAction(
+    connectionId: string,
+    taskId: string
+): Promise<{ error?: string }> {
+    const user = await requirePermission("connections.manage");
+    const t = await getTranslations("drive");
+    const input = unasBackupSchema.safeParse({ connectionId, taskId });
+    if (!input.success) return { error: t("unasControl.runFailed") };
+    try {
+        await runBackupTask(
+            await getUnasTarget(input.data.connectionId, user.id),
+            input.data.taskId
+        );
+    } catch (caught) {
+        return { error: caught instanceof Error ? caught.message : t("unasControl.runFailed") };
+    }
+    await recordAudit({
+        actorId: user.id,
+        action: "connection.unas.backup",
+        targetType: "connection",
+        targetId: input.data.connectionId,
+        metadata: { taskId: input.data.taskId }
+    });
     return {};
 }
 
@@ -540,7 +621,7 @@ export async function generateZipAction(
     const fileName = safeName.toLowerCase().endsWith(".zip") ? safeName : `${safeName}.zip`;
     const destPath = normalizeRelPath(destFolder ? `${destFolder}/${fileName}` : fileName);
 
-    const driver = await getDriver(connectionId, user.id);
+    const driver = await getDriverForConnection(connectionId, { userId: user.id });
     let claimed = false;
     try {
         const parent = destPath.split("/").slice(0, -1).join("/");
@@ -613,7 +694,7 @@ export async function previewArchiveAction(
             return { error: (await getTranslations("drive"))("errors.notAllowed") };
         throw caught;
     }
-    const driver = await getDriver(connectionId, user.id);
+    const driver = await getDriverForConnection(connectionId, { userId: user.id });
     try {
         return { entries: await listArchiveEntries(driver, src, format, password || undefined) };
     } catch (caught) {
@@ -654,7 +735,7 @@ export async function extractArchiveAction(
             return { error: (await getTranslations("drive"))("errors.cannotWrite") };
         throw caught;
     }
-    const driver = await getDriver(connectionId, user.id);
+    const driver = await getDriverForConnection(connectionId, { userId: user.id });
     let count = 0;
     try {
         count = await extractArchiveTo(driver, src, format, dest, password || undefined);
@@ -932,10 +1013,12 @@ export async function moveToTrashAction(
 }
 
 /** Restore a trashed item to its original location. */
-export async function restoreTrashAction(id: string): Promise<{ error?: string }> {
+export async function restoreTrashAction(id: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("drive.write");
+    const parsed = trashIdSchema.safeParse(id);
+    if (!parsed.success) return { error: (await getTranslations("drive"))("errors.restoreFailed") };
     try {
-        await restoreTrash(user.id, id);
+        await restoreTrash(user.id, parsed.data);
     } catch (caught) {
         return {
             error: await driveErrorMessage(
@@ -950,10 +1033,12 @@ export async function restoreTrashAction(id: string): Promise<{ error?: string }
 }
 
 /** Permanently delete a single trashed item. */
-export async function deleteTrashForeverAction(id: string): Promise<{ error?: string }> {
+export async function deleteTrashForeverAction(id: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("drive.delete");
+    const parsed = trashIdSchema.safeParse(id);
+    if (!parsed.success) return { error: (await getTranslations("drive"))("errors.deleteFailed") };
     try {
-        await deleteTrashForever(user.id, id);
+        await deleteTrashForever(user.id, parsed.data);
     } catch (caught) {
         return {
             error: await driveErrorMessage(
@@ -981,6 +1066,83 @@ export async function emptyTrashAction(): Promise<{ error?: string }> {
     }
     revalidatePath("/drive/trash");
     return {};
+}
+
+/**
+ * Bin rows picked in the Trash listing. Bounded so one request cannot ask for an
+ * unbounded amount of storage work; a selection past it is sent in pieces.
+ */
+const trashIdSchema = z.string().uuid();
+const trashIdsSchema = z.array(trashIdSchema).min(1).max(TRASH_BATCH_MAX);
+
+/** What a batched bin action did, worded for the screen. */
+export interface TrashBatchResult {
+    /** Rows that left the bin. */
+    done: string[];
+    /** Rows that stayed, each with why. */
+    failures: { id: string; reason: string }[];
+    error?: string;
+}
+
+/** The outcome with every refusal worded for the reader, never a raw cause. */
+async function trashBatchResult(
+    outcome: TrashBatchOutcome,
+    fallback: string
+): Promise<TrashBatchResult> {
+    const failures = await Promise.all(
+        outcome.failures.map(async (failure) => ({
+            id: failure.id,
+            reason: await driveErrorMessage(failure.cause ?? new Error(failure.reason), fallback)
+        }))
+    );
+    return { done: outcome.done, failures, error: failures[0]?.reason };
+}
+
+/** Restore several bin rows in one round trip. */
+export async function restoreTrashItemsAction(ids: unknown): Promise<TrashBatchResult> {
+    const user = await requirePermission("drive.write");
+    const t = await getTranslations("drive");
+    const parsed = trashIdsSchema.safeParse(ids);
+    if (!parsed.success) return { done: [], failures: [], error: t("errors.restoreFailed") };
+    let result: TrashBatchResult;
+    try {
+        result = await trashBatchResult(
+            await restoreTrashItems(user.id, parsed.data),
+            t("errors.restoreFailed")
+        );
+    } catch (caught) {
+        return {
+            done: [],
+            failures: [],
+            error: await driveErrorMessage(caught, t("errors.restoreFailed"))
+        };
+    }
+    revalidatePath("/drive");
+    revalidatePath("/drive/trash");
+    return result;
+}
+
+/** Permanently delete several bin rows in one round trip. */
+export async function deleteTrashItemsForeverAction(ids: unknown): Promise<TrashBatchResult> {
+    const user = await requirePermission("drive.delete");
+    const t = await getTranslations("drive");
+    const parsed = trashIdsSchema.safeParse(ids);
+    if (!parsed.success) return { done: [], failures: [], error: t("errors.deleteFailed") };
+    let result: TrashBatchResult;
+    try {
+        result = await trashBatchResult(
+            await deleteTrashItemsForever(user.id, parsed.data),
+            t("errors.deleteFailed")
+        );
+    } catch (caught) {
+        return {
+            done: [],
+            failures: [],
+            error: await driveErrorMessage(caught, t("errors.deleteFailed"))
+        };
+    }
+    revalidatePath("/drive/trash");
+    return result;
 }
 
 /** Human message for a Drive authorization/lock failure, else a fallback. */
@@ -1118,7 +1280,7 @@ export async function setItemNoteAction(
     revalidatePath("/drive");
 }
 
-type Driver = Awaited<ReturnType<typeof getDriver>>;
+type Driver = Awaited<ReturnType<typeof getDriverForConnection>>;
 
 /** Whether a path exists (stat succeeds) on a driver. */
 async function pathExists(driver: Driver, path: string): Promise<boolean> {

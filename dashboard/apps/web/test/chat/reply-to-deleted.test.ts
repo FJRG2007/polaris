@@ -64,7 +64,13 @@ vi.mock("@/lib/privacy-service", () => ({
 vi.mock("@/lib/contact-names", () => ({ nicknamesFor: async () => new Map() }));
 vi.mock("@polaris/db", () => ({
     prisma: {
+        // The disappearing-messages mode, read on every send: never set here.
+        setting: { findUnique: async () => null },
         chatMessage: {
+            // The readable check looks the message up by id.
+            findFirst(args: { where: { id: string } }) {
+                return this.findUnique(args);
+            },
             findUnique: async ({ where }: { where: { id: string } }) =>
                 messages.find((row) => row.id === where.id) ?? null,
             findMany: async () => [],
@@ -78,7 +84,9 @@ vi.mock("@polaris/db", () => ({
         chatChannel: {
             update: async () => undefined,
             // Read by the send path for the room's own wait between messages.
-            findUnique: async () => ({ slowmode: 0 })
+            findUnique: async () => ({ slowmode: 0 }),
+            // Nobody here joined too late to read: the history-visibility lookup finds no closed room.
+            findMany: async () => []
         },
         chatChannelMember: { updateMany: async () => undefined, findMany: async () => [] },
         $transaction: async (run: (tx: unknown) => Promise<unknown>) =>

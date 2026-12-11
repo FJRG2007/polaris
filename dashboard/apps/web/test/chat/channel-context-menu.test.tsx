@@ -29,7 +29,12 @@ vi.mock("@/app/(app)/account/privacy/actions", () => ({
     blockPersonAction: async () => ({}),
     unblockPersonAction: async () => ({})
 }));
+vi.mock("@/app/(app)/chat/lock-actions", () => ({
+    lockStateAction: async () => ({ hasCode: false, hideLocked: false })
+}));
+vi.mock("@/components/step-up-dialog", () => ({ StepUpDialog: () => null }));
 vi.mock("@/app/(app)/chat/actions", () => ({
+    messageRequestCountAction: async () => ({ count: 0 }),
     voicePresenceAction: async () => ({ inRoom: {} }),
     markChannelsReadAction: async (input: { channelIds: string[] }) => {
         called.push(`read:${input.channelIds.join(",")}`);
@@ -66,6 +71,9 @@ const channel = (id: string, name: string, unread: number) => ({
     membersMayInvite: true,
     mayInvite: true,
     membersMayMention: true,
+    membersMaySend: true,
+    maySend: true,
+    advancedPrivacy: false,
     mayMentionRoom: true,
     slowmode: 0,
     userLimit: 0,
@@ -101,6 +109,11 @@ function buildChat(): Record<string, unknown> {
         activeSpaceId: "space-1",
         setActiveSpaceId: () => undefined,
         refresh: () => undefined,
+        // The optimistic write: nothing to draw here, only the call to make.
+        change: async (_patches: unknown, call: () => Promise<unknown>) => {
+            await call();
+            return null;
+        },
         loaded: true,
         blocked: new Set<string>(),
         friends: new Set<string>()
@@ -191,6 +204,65 @@ describe("right-clicking a channel", () => {
         expect(items()).toEqual(
             expect.arrayContaining(["Marcar leído", "Duplicar canal", "Eliminar canal"])
         );
+    });
+});
+
+/** The open menu top to bottom: each item's text, and "|" for a separator. */
+function layout(): string[] {
+    const menu = screen.getAllByRole("menu")[0]!;
+    return Array.from(menu.children).map((node) =>
+        node.getAttribute("role") === "separator" ? "|" : (node.textContent?.trim() ?? "")
+    );
+}
+
+describe("the groups on a channel's menu", () => {
+    it("come in order for an administrator, a line between each", () => {
+        render(<ChatSidebar />, { wrapper: MessagesWrapper });
+        fireEvent.contextMenu(screen.getByText("general"));
+        expect(layout()).toEqual([
+            "Mark as read",
+            "|",
+            "Invite people",
+            "Pin to the top",
+            "Lock chat",
+            "Hide chat",
+            "Copy link",
+            "Copy ID",
+            "|",
+            "Mute",
+            "Notifications",
+            "|",
+            "Move to",
+            "|",
+            "Edit channel",
+            "Duplicate channel",
+            "Create channel",
+            "|",
+            "Delete channel"
+        ]);
+    });
+
+    it("leave no line at an edge or two together for a member who manages nothing", () => {
+        access = "member";
+        chatState = buildChat();
+        render(<ChatSidebar />, { wrapper: MessagesWrapper });
+        fireEvent.contextMenu(screen.getByText("random"));
+        const drawn = layout();
+        expect(drawn[0]).not.toBe("|");
+        expect(drawn.at(-1)).not.toBe("|");
+        expect(drawn.join(",")).not.toContain("|,|");
+        expect(drawn).toEqual([
+            "Mark as unread",
+            "|",
+            "Pin to the top",
+            "Lock chat",
+            "Hide chat",
+            "Copy link",
+            "Copy ID",
+            "|",
+            "Mute",
+            "Notifications"
+        ]);
     });
 });
 

@@ -16,10 +16,24 @@
         "networkFailed": "No se pudo cambiar cómo se conectan los servicios",
         "checkName": "Revisa el nombre",
         "networkCannotDeploy": "Puedes cambiar este ajuste, pero no desplegar los servicios de este entorno.",
-        "elsewhere": "Ese entorno no pertenece a este proyecto"
+        "elsewhere": "Ese entorno no pertenece a este proyecto",
+        "stageFailed": "No se pudo indicar para qué es el entorno",
+        "promoteFailed": "No se pudo promover el entorno",
+        "promoteCannotDeploy": "No puedes desplegar en ese entorno, así que no puedes promover a él.",
+        "promoteCannotCopyData": "No puedes gestionar las bases de datos de ese entorno, así que sus datos no se pueden reemplazar. Deja fuera los datos e inténtalo de nuevo.",
+        "promoteBusy": "Ya se está promoviendo a {target}. Espera a que termine.",
+        "promoteNothingInCommon": "{target} no tiene nada en común con {source} que promover.",
+        "syncFailed": "No se pudo sincronizar el entorno",
+        "syncNotAllowed": "No tienes permiso para aplicar ninguno de los cambios elegidos.",
+        "syncNothing": "No queda nada que sincronizar. Los entornos ya coinciden.",
+        "syncCannotDeploy": "No puedes desplegar en ese entorno, así que no puedes sincronizarlo."
     },
     "service": {
         "templateUnknown": "Esa plantilla no está en la lista",
+        "loginInvalid": "No se pudieron leer los ajustes de sesión. Vuelve a elegir a quién admite.",
+        "loginNotOwner": "Solo el propietario del proyecto puede exigir sesión en Polaris en un servicio.",
+        "loginOutOfReach": "Una de las cuentas que admite no es una que puedas elegir.",
+        "loginNotSaved": "El servicio se creó, pero no se guardó su inicio de sesión en Polaris. Actívalo en Seguridad y borde del servicio y despliega.",
         "nameRequired": "La aplicación necesita un nombre",
         "repoRequired": "Falta la URL del repositorio git",
         "imageRequired": "Falta la referencia de la imagen (p. ej. nginx:latest)",
@@ -48,7 +62,10 @@
         "alreadyShared": "{key} ya es una variable compartida aquí",
         "notPromotable": "Solo se comparte una variable con valor propio",
         "promoteFailed": "No se pudo compartir la variable",
-        "revealAllFailed": "No se mostraron los valores"
+        "revealAllFailed": "No se mostraron los valores",
+        "sealFailed": "No se pudo sellar la variable",
+        "generatorInvalid": "Ese generador no es válido",
+        "generatorFailed": "No se guardó el generador"
     },
     "notes": {
         "invalid": "No se puede publicar esa nota",
@@ -64,7 +81,8 @@
         "trafficFailed": "No se pudo cambiar adónde va el tráfico",
         "restartFailed": "No se pudo reiniciar el despliegue",
         "updateFailed": "No se pudo actualizar el despliegue",
-        "removeFailed": "No se pudo quitar el despliegue"
+        "removeFailed": "No se pudo quitar el despliegue",
+        "overrideFailed": "No se pudo desplegar esa versión igualmente"
     },
     "domains": {
         "portRequired": "Falta un puerto de destino válido",
@@ -116,7 +134,63 @@
         "limitsFailed": "No se pudieron cambiar los límites",
         "pitrFailed": "No se pudo cambiar la recuperación a un momento dado",
         "recoveryFailed": "No se pudo iniciar la recuperación",
-        "copyFailed": "No se pudo iniciar la copia"
+        "copyFailed": "No se pudo iniciar la copia",
+        "accountsFailed": "No se leyeron las cuentas",
+        "accountFailed": "No se cambió la cuenta",
+        "processesFailed": "No se leyeron las conexiones",
+        "killFailed": "No se cerró la conexión",
+        "tuningFailed": "No se aplicaron los ajustes",
+        "accountsEngine": "Los usuarios y las conexiones se gestionan en PostgreSQL, MySQL y MariaDB.",
+        "accountsHosted": "Esta base de datos vive dentro de otra instancia. Gestiona sus usuarios desde esa instancia.",
+        "accountsCluster": "Los usuarios y las conexiones se gestionan en una sola instancia, no en un clúster.",
+        "accountProtected": "Polaris y tus servicios entran con esta cuenta, así que no se puede cambiar aquí.",
+        "statementFailed": "La base de datos lo rechazó: {said}",
+        "statementFailedQuiet": "La base de datos lo rechazó.",
+        "memoryUnknown": "El contenedor no indicó cuánta memoria tiene.",
+        "tuningRefused": {
+            "mariadb": "MariaDB no puede guardar un ajuste desde una conexión, así que aquí solo se pueden leer.",
+            "mysqlOld": "Guardar un ajuste desde una conexión requiere MySQL 8 o posterior.",
+            "noLimit": "Pon primero un límite de memoria a esta base de datos, para que los ajustes se ciñan a lo que puede usar."
+        },
+        "issues": {
+            "accountName": "Usa minúsculas, dígitos y guiones bajos, empezando por una letra, hasta 32 caracteres.",
+            "accountReserved": "Ese nombre pertenece al motor. Elige otro.",
+            "notManagedAccount": "Ese no es un nombre de cuenta que gestione Polaris.",
+            "notManagedDatabase": "Ese no es un nombre de base de datos que gestione Polaris.",
+            "engineAccount": "Esa cuenta pertenece al motor.",
+            "generatedPassword": "La contraseña tiene que ser una que haya generado Polaris.",
+            "connectionId": "Ese no es un id de conexión."
+        },
+        "cloud": {
+            "nothingAnswered": "Nada respondió en esa dirección",
+            "httpStatus": "El servidor respondió HTTP {status}",
+            "noResolve": "Ese nombre de host no se resuelve",
+            "privateAddress": "Esa dirección no se puede alcanzar desde aquí.",
+            "keysRefused": "Las claves se rechazaron o no llegan a ese bucket",
+            "keyRefused": "Se rechazó la clave de API",
+            "userRefused": "Se rechazó el usuario o la contraseña",
+            "tokenRefused": "Se rechazó el token",
+            "noBucket": "Esa organización no tiene un bucket con ese nombre",
+            "environmentNotFound": "No se encontró el entorno",
+            "nameEmpty": "El nombre de la base de datos debe tener letras o números",
+            "nameTaken": "Este entorno ya tiene una base de datos llamada {name}",
+            "notReady": "Esta instancia aún no tiene dirección. Abre Gestionar para ver cómo va su creación.",
+            "amqpKeyRefused": "CloudAMQP rechazó la clave de API",
+            "amqpListFailed": "CloudAMQP no pudo listar tus instancias (HTTP {status})",
+            "amqpCreateFailed": "CloudAMQP no pudo crear la instancia (HTTP {status})",
+            "amqpReadFailed": "CloudAMQP no pudo leer la instancia (HTTP {status})",
+            "amqpDeleteFailed": "CloudAMQP no pudo borrar la instancia (HTTP {status})",
+            "failed": {
+                "lost": "Polaris perdió lo que necesitaba para crear esta instancia. Créala de nuevo.",
+                "timeout": "{provider} no terminó de crear esta instancia en 30 minutos.",
+                "keyRefused": "{provider} rechazó la clave. Revísala y envía de nuevo.",
+                "createRefused": "{provider} rechazó crearla así. Revisa el formulario y envíalo de nuevo."
+            },
+            "providerKeyRefused": "{provider} rechazó la clave. Revísala y envía de nuevo.",
+            "providerRefused": "{provider} dijo: {message}",
+            "providerStatus": "{provider} respondió HTTP {status}",
+            "providerUnreadable": "{provider} respondió algo que Polaris no pudo leer"
+        }
     },
     "registry": {
         "saveFailed": "No se pudo guardar el acceso al registro"
@@ -189,7 +263,10 @@
         "machineLoadFailed": "No se pudo leer dónde se compila este servicio",
         "machineSaveFailed": "No se pudo cambiar dónde se compila este servicio",
         "loadFailed": "No se pudo leer el código de este servicio",
-        "machineUnknown": "Elige una máquina de la lista"
+        "machineUnknown": "Elige una máquina de la lista",
+        "disconnectFailed": "No se pudo desconectar el repositorio",
+        "changeFailed": "No se pudo cambiar el repositorio",
+        "repositoryInvalid": "Elige un repositorio y un nombre de rama válido"
     },
     "scaling": {
         "loadFailed": "No se pudo leer cómo escala este servicio",
@@ -217,6 +294,7 @@
         "purgeFailed": "No se pudo vaciar la caché"
     },
     "issues": {
+        "privateAudience": "Elige quién puede abrir esta dirección.",
         "notAPrefix": "Eso no es un prefijo",
         "nameRequired": "Ponle un nombre",
         "repoRequired": "Polaris necesita el repositorio",
@@ -247,5 +325,69 @@
         "rangeFull": "Todos los puertos públicos del rango de proxies TCP están ocupados en este servidor.",
         "portFixed": "Este dominio llega por el puerto propio del servicio. Cambia el puerto del servicio.",
         "failed": "No se pudo completar. Inténtalo de nuevo en un momento."
+    },
+    "automations": {
+        "loadFailed": "Error al leer las automatizaciones",
+        "saveFailed": "No se pudo guardar la automatización",
+        "removeFailed": "No se pudo quitar la automatización",
+        "runFailed": "No se pudo iniciar la automatización",
+        "runsFailed": "No se pudieron leer las ejecuciones",
+        "rotateFailed": "No se pudo cambiar la dirección del webhook",
+        "checkDetails": "Revisa los datos de la automatización",
+        "notFound": "Esa automatización no está en este proyecto.",
+        "foreignService": "Uno de los servicios que nombra no está en este proyecto o en un entorno donde puedas desplegar.",
+        "limit": "Un proyecto puede tener como mucho {limit} automatizaciones.",
+        "reach": "No puedes hacer todo lo que hace esta automatización: necesita poder desplegar cada servicio que nombra y abrir una consola para un comando."
+    },
+    "fileAccess": {
+        "loadFailed": "No se pudieron leer las cuentas SFTP",
+        "saveFailed": "No se pudo añadir la cuenta SFTP",
+        "removeFailed": "No se pudo quitar la cuenta SFTP",
+        "serviceGone": "Ese servicio ya no existe.",
+        "noVolumes": "Este servicio no tiene volúmenes, así que no hay archivos a los que acceder. Añade un volumen primero.",
+        "reservedFolder": "Un volumen de este servicio apunta a una carpeta del servidor que pertenece a Polaris. Elige otra ruta para él.",
+        "portsFull": "Todos los puertos SFTP de este servidor están en uso.",
+        "startFailed": "El servidor SFTP no se inició. Comprueba que nada más en este servidor use el puerto {port}.",
+        "nameTaken": "Este servicio ya tiene una cuenta con ese nombre.",
+        "breached": "Esa contraseña aparece en filtraciones de datos conocidas. Elige otra.",
+        "accountGone": "Esa cuenta ya no existe."
+    },
+    "variableGroups": {
+        "notFound": "Ese grupo de variables ya no existe.",
+        "readOnly": "Puedes usar este grupo, pero no cambiarlo.",
+        "secretLink": "Este grupo guarda secretos: solo lo enlaza quien puede cambiarlo.",
+        "otherShelf": "Solo se enlazan grupos del espacio del proyecto.",
+        "tooMany": "Un servicio enlaza como mucho 10 grupos.",
+        "taken": "Ya hay un grupo con ese nombre aquí.",
+        "failed": "No ha funcionado. Inténtalo otra vez.",
+        "nameRequired": "Pon al grupo un nombre de hasta 60 caracteres.",
+        "tagsInvalid": "Usa hasta 12 etiquetas de hasta 32 caracteres.",
+        "tagsFailed": "No se guardaron las etiquetas. Reinténtalo."
+    },
+    "cutover": {
+        "notAllowed": "No puedes cambiar los dominios de este proyecto.",
+        "failed": "No se pudo hacer el cambio. Vuelve a intentarlo en un momento.",
+        "chooseTarget": "Elige el servicio al que mover el dominio.",
+        "refused": {
+            "not-found": "Ese dominio o servicio ya no existe.",
+            "same-service": "Ese servicio ya es el que lo sirve. Elige otro.",
+            "not-allowed": "No puedes mover este dominio a ese servicio.",
+            "closed": "Este cambio ya terminó."
+        }
+    },
+    "gpu": {
+        "loadFailed": "Polaris no ha podido leer el ajuste de GPU de este servicio.",
+        "saveFailed": "Polaris no ha podido guardar el ajuste de GPU.",
+        "restartFailed": "El ajuste de GPU está guardado, pero el servicio no se ha podido reiniciar con él. Se aplicará en su próximo despliegue o reinicio.",
+        "noGpu": "Su servidor no tiene ninguna tarjeta NVIDIA que Polaris pueda ver, así que no puede recibir una.",
+        "swarm": "Un servicio en un clúster swarm no puede recibir una tarjeta."
+    },
+    "dependencies": {
+        "loadFailed": "No se cargaron las dependencias"
+    },
+    "isolation": {
+        "nothingChosen": "Elige al menos un entorno",
+        "failed": "No se pudieron cerrar esos entornos. Inténtalo de nuevo en un momento.",
+        "alreadyDone": "Esto ya tenía respuesta, así que nada cambió. Recarga la página para ver cómo está."
     }
 }

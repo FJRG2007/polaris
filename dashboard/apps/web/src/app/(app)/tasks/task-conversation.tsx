@@ -32,9 +32,11 @@ import { useFollowBottom } from "@/lib/use-follow-bottom";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { RichText } from "@/components/rich-text/rich-text";
-import { cn, Input, Button, SegmentedControl } from "@polaris/ui";
+import { cn, Input, Button, SegmentedControl, Checkbox } from "@polaris/ui";
 import { Composer } from "@/app/(app)/chat/composer";
+import { PolarBadge, PolarBotCard, PolarFace, POLAR_NAME } from "@/components/polar/polar-bot";
 import { CheckCircle2, Paperclip, Play, Square, Trash2 } from "lucide-react";
+import Link from "next/link";
 import type { ActivityView, CommentView, TimeEntryView } from "@/lib/tasks/task-service";
 import { describeActivity, mergeConversation, type ConversationFilter } from "./conversation";
 
@@ -62,6 +64,77 @@ const COMMENT_RULES: core.ChatRules = {
     // composer. It was zero, which is why the buttons were not drawn at all.
     maxAttachments: core.DEFAULT_CHAT_RULES.maxAttachments
 };
+
+/** Chat's button styles, as the shared Button draws them. */
+const BUTTON_VARIANT = { primary: "primary", success: "primary", danger: "danger" } as const;
+
+/**
+ * The buttons under Polar's comment: Approve and Cancel for a change it waits
+ * to make, Try again after a failure, the link that fixes a missing provider.
+ * A button meant for one person is drawn only for them, and the server checks
+ * it again. Pressing one waits for Polar; the new answer arrives live.
+ */
+function PolarButtons({
+    taskId,
+    comment,
+    currentUserId,
+    onChanged,
+    onError
+}: {
+    taskId: string;
+    comment: CommentView;
+    currentUserId: string;
+    onChanged: () => void;
+    onError: (message: string) => void;
+}) {
+    const [pressing, setPressing] = useState<string | null>(null);
+    const shown = comment.components.filter(
+        (item) => item.type === "link" || !item.for || item.for === currentUserId
+    );
+    if (shown.length === 0) return null;
+    return (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            {shown.map((item, index) =>
+                item.type === "link" ? (
+                    <Button key={index} asChild size="sm" variant="secondary">
+                        <Link href={item.href} prefetch={false}>
+                            {item.label}
+                        </Link>
+                    </Button>
+                ) : (
+                    <Button
+                        key={index}
+                        size="sm"
+                        variant={
+                            BUTTON_VARIANT[item.style as keyof typeof BUTTON_VARIANT] ?? "secondary"
+                        }
+                        disabled={pressing !== null}
+                        aria-busy={pressing === `${item.action}:${item.value}`}
+                        onClick={async () => {
+                            setPressing(`${item.action}:${item.value}`);
+                            onError("");
+                            const result = await runAction(
+                                () =>
+                                    actions.pressPolarCommentAction({
+                                        taskId,
+                                        commentId: comment.id,
+                                        action: item.action,
+                                        value: item.value
+                                    }),
+                                onError
+                            );
+                            if (result?.error) onError(result.error);
+                            setPressing(null);
+                            onChanged();
+                        }}
+                    >
+                        <span className="min-w-0 truncate">{item.label}</span>
+                    </Button>
+                )
+            )}
+        </div>
+    );
+}
 
 export function ActivityStream({
     taskId,
@@ -151,9 +224,19 @@ export function ActivityStream({
     const repliesOf = (id: string) => comments.filter((comment) => comment.parentId === id);
 
     const bubble = (comment: CommentView, nested: boolean) => (
-        <div key={comment.id} className={cn("flex gap-2", nested && "ml-8")}>
+        <div key={comment.id} className={cn("flex gap-2", nested && "ms-8")}>
             {comment.author ? (
                 <Avatar person={comment.author} size={28} />
+            ) : comment.agent === "polar" ? (
+                <PolarBotCard>
+                    <button
+                        type="button"
+                        aria-label={POLAR_NAME}
+                        className="shrink-0 self-start rounded-full focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                        <PolarFace size={28} />
+                    </button>
+                </PolarBotCard>
             ) : (
                 <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[0.625rem] text-muted-foreground ring-1 ring-border">
                     {AUTOMATION_INITIALS}
@@ -162,8 +245,11 @@ export function ActivityStream({
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">
-                        {comment.author?.name ?? t("conversation.automation")}
+                        {comment.author?.name ??
+                            (comment.agent === "polar" ? POLAR_NAME : t("conversation.automation"))}
                     </span>
+                    {/* Not a person: Polar, answering a mention, tagged as a bot is. */}
+                    {!comment.author && comment.agent === "polar" && <PolarBadge />}
                     <span className="text-xs text-muted-foreground">
                         <RelativeTime iso={comment.createdAt} />
                     </span>
@@ -215,12 +301,21 @@ export function ActivityStream({
                         )}
                     </div>
                 )}
+                {comment.components.length > 0 && (
+                    <PolarButtons
+                        taskId={taskId}
+                        comment={comment}
+                        currentUserId={currentUserId}
+                        onChanged={onChanged}
+                        onError={onError}
+                    />
+                )}
                 <div className="mt-1 flex items-center gap-3 text-[0.6875rem] text-muted-foreground">
                     {!nested && (
                         <button
                             type="button"
                             onClick={() => setReplyTo(comment.id)}
-                            className="hover:text-foreground"
+                            className="tap-target hover:text-foreground"
                         >
                             {t("conversation.reply")}
                         </button>
@@ -239,7 +334,7 @@ export function ActivityStream({
                             );
                             onChanged();
                         }}
-                        className="hover:text-foreground"
+                        className="tap-target hover:text-foreground"
                     >
                         {comment.resolvedAt ? t("conversation.reopen") : t("conversation.resolve")}
                     </button>
@@ -253,7 +348,7 @@ export function ActivityStream({
                                 );
                                 onChanged();
                             }}
-                            className="hover:text-danger"
+                            className="tap-target hover:text-danger"
                         >
                             {t("conversation.delete")}
                         </button>
@@ -264,8 +359,10 @@ export function ActivityStream({
                     <div className="mt-2 flex flex-col gap-1">
                         <Composer
                             channelId={null}
+                            polarMentions
                             divided={false}
                             rules={COMMENT_RULES}
+                            fixedLimits
                             disabled={busy}
                             placeholder={t("conversation.replyPlaceholder")}
                             onSend={(body, files) => post(body, comment.id, files)}
@@ -273,7 +370,7 @@ export function ActivityStream({
                         <button
                             type="button"
                             onClick={() => setReplyTo(null)}
-                            className="self-start text-[0.6875rem] text-muted-foreground hover:text-foreground"
+                            className="tap-target self-start text-[0.6875rem] text-muted-foreground hover:text-foreground"
                         >
                             {tc("actions.cancel")}
                         </button>
@@ -343,7 +440,9 @@ export function ActivityStream({
                     were describing. */}
                 <Composer
                     channelId={null}
+                    polarMentions
                     rules={COMMENT_RULES}
+                    fixedLimits
                     disabled={busy}
                     placeholder={t("conversation.commentPlaceholder")}
                     onSend={(body, files) => post(body, null, files)}
@@ -459,8 +558,7 @@ export function TimeSection({
                     className="h-8 w-44 text-xs"
                 />
                 <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <input
-                        type="checkbox"
+                    <Checkbox
                         checked={billable}
                         onChange={(event) => setBillable(event.target.checked)}
                     />
@@ -518,7 +616,7 @@ export function TimeSection({
                                         );
                                         onChanged();
                                     }}
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-3.5" />
                                 </button>

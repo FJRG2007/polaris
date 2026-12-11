@@ -233,7 +233,7 @@ export function CalendarView(props: ViewProps) {
                         aria-label={previousLabel}
                         title={previousKey ? `${previousLabel} (${previousKey})` : previousLabel}
                         onClick={() => setOffset(offset - 1)}
-                        className="rounded-md border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="tap-target rounded-md border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         <ChevronLeft className="size-4" />
                     </button>
@@ -242,12 +242,12 @@ export function CalendarView(props: ViewProps) {
                         aria-label={nextLabel}
                         title={nextKey ? `${nextLabel} (${nextKey})` : nextLabel}
                         onClick={() => setOffset(offset + 1)}
-                        className="rounded-md border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="tap-target rounded-md border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         <ChevronRight className="size-4" />
                     </button>
                 </div>
-                <h3 className="min-w-0 flex-1 truncate text-sm font-medium sm:text-base">
+                <h3 className="min-w-0 flex-1 basis-64 truncate text-sm font-medium sm:text-base">
                     {label}
                 </h3>
 
@@ -255,7 +255,9 @@ export function CalendarView(props: ViewProps) {
                     <Button
                         size="sm"
                         variant="ghost"
-                        title={todayKey ? `${t("calendar.today")} (${todayKey})` : t("calendar.today")}
+                        title={
+                            todayKey ? `${t("calendar.today")} (${todayKey})` : t("calendar.today")
+                        }
                         onClick={() => setOffset(0)}
                     >
                         {t("calendar.today")}
@@ -376,7 +378,9 @@ function ScopeMenu({
                         className={cn(entry === scope && "font-medium text-primary")}
                     >
                         {t(`calendar.scope.${entry}`)}
-                        <MenuShortcut keys={core.keysOf(bindings, layout.SCOPE_SHORTCUTS[entry])[0]} />
+                        <MenuShortcut
+                            keys={core.keysOf(bindings, layout.SCOPE_SHORTCUTS[entry])[0]}
+                        />
                     </DropdownMenuItem>
                 ))}
                 <DropdownMenuSeparator />
@@ -454,7 +458,7 @@ function MonthGrid({
         // rows share the height, so a month is a month-sized thing on a laptop
         // and on a 32-inch screen. The floor keeps it usable when the window is
         // short instead of squeezing six rows into nothing.
-        <div className="flex h-[calc(100dvh-19rem)] min-h-[26rem] flex-col overflow-hidden rounded-lg border border-border">
+        <div className="flex h-[calc(100dvh-19rem-var(--notice-height))] min-h-[26rem] flex-col overflow-hidden rounded-lg border border-border">
             <div
                 className="grid border-b border-border bg-muted/40"
                 style={{ gridTemplateColumns: `repeat(${headings.length}, minmax(0, 1fr))` }}
@@ -586,14 +590,14 @@ function MoreEntries({
                     type="button"
                     onClick={(event) => event.stopPropagation()}
                     onDoubleClick={(event) => event.stopPropagation()}
-                    className="flex h-5 w-full items-center rounded px-1 text-left text-[0.6875rem] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="tap-target flex h-5 w-full items-center rounded px-1 text-start text-[0.6875rem] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                     {t("calendar.more", { count: hidden })}
                 </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
                 align="start"
-                className="max-h-80 w-64 overflow-y-auto overscroll-contain"
+                className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto overscroll-contain"
             >
                 <DropdownMenuLabel>
                     {core.weekdayNames(locale, "long")[day.getDay()]} {format.date(day)}
@@ -675,7 +679,7 @@ function YearGrid({
     );
 
     return (
-        <div className="h-[calc(100dvh-19rem)] min-h-[26rem] overflow-y-auto overscroll-contain rounded-lg border border-border p-3">
+        <div className="h-[calc(100dvh-19rem-var(--notice-height))] min-h-[26rem] overflow-y-auto overscroll-contain rounded-lg border border-border p-3">
             <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                 {Array.from({ length: 12 }, (_, month) => (
                     <section key={month} className="min-w-0">
@@ -757,7 +761,7 @@ function ScheduleList({
         .filter((entry) => entry.entries.length > 0);
 
     return (
-        <div className="h-[calc(100dvh-19rem)] min-h-[26rem] overflow-y-auto overscroll-contain rounded-lg border border-border">
+        <div className="h-[calc(100dvh-19rem-var(--notice-height))] min-h-[26rem] overflow-y-auto overscroll-contain rounded-lg border border-border">
             {filled.length === 0 ? (
                 <p className="px-4 py-8 text-center text-sm text-muted-foreground">
                     {t("calendar.scheduleEmpty")}
@@ -836,13 +840,13 @@ function ScheduleRow({
         </>
     );
     const rowClass =
-        "flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-1.5 text-left text-sm transition-colors hover:bg-muted";
+        "flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-1.5 text-start text-sm transition-colors hover:bg-muted";
 
     if (!entry.task) {
         return (
             <li className={cn("flex items-center gap-1.5", entry.settled && "opacity-60")}>
                 <span
-                    className="ml-0.5 size-2.5 shrink-0 rounded-[2px]"
+                    className="ms-0.5 size-2.5 shrink-0 rounded-[2px]"
                     style={{ backgroundColor: entry.color }}
                 />
                 <a
@@ -919,7 +923,7 @@ function TimeGrid({
     });
 
     return (
-        <div className="flex h-[calc(100dvh-19rem)] min-h-[26rem] flex-col overflow-hidden rounded-lg border border-border">
+        <div className="flex h-[calc(100dvh-19rem-var(--notice-height))] min-h-[26rem] flex-col overflow-hidden rounded-lg border border-border">
             <div className={cn("min-w-0", wide && "overflow-x-auto")}>
                 <div className={cn("flex flex-col", wide && "min-w-[42rem]")}>
                     {/* Column headings and the all-day strip scroll horizontally
@@ -950,13 +954,13 @@ function TimeGrid({
 
                     {columns.some((column) => column.allDay.length > 0) && (
                         <div className="flex border-b border-border">
-                            <div className="w-12 shrink-0 px-1 py-1 text-right text-[0.625rem] text-muted-foreground sm:w-14">
+                            <div className="w-12 shrink-0 hyphens-auto break-words px-1 py-1 text-end text-[0.625rem] text-muted-foreground sm:w-14">
                                 {t("calendar.allDay")}
                             </div>
                             {columns.map((column) => (
                                 <ul
                                     key={column.day.toISOString()}
-                                    className="flex min-w-0 flex-1 flex-col gap-0.5 border-l border-border p-1"
+                                    className="flex min-w-0 flex-1 flex-col gap-0.5 border-s border-border p-1"
                                 >
                                     {column.allDay.map((entry) => (
                                         <EntryChip key={entry.key} entry={entry} props={props} />
@@ -981,9 +985,9 @@ function TimeGrid({
                             <div
                                 key={hour}
                                 style={{ height: HOUR_HEIGHT }}
-                                className="relative pr-1 text-right text-[0.625rem] text-muted-foreground"
+                                className="relative pe-1 text-end text-[0.625rem] text-muted-foreground"
                             >
-                                <span className="absolute -top-1.5 right-1">
+                                <span className="absolute -top-1.5 end-1">
                                     {hourLabel(hour, format)}
                                 </span>
                             </div>
@@ -992,7 +996,7 @@ function TimeGrid({
                     {columns.map((column) => (
                         <div
                             key={column.day.toISOString()}
-                            className="relative min-w-0 flex-1 border-l border-border"
+                            className="relative min-w-0 flex-1 border-s border-border"
                         >
                             {HOURS.map((hour) => (
                                 <div
@@ -1071,12 +1075,12 @@ function TimedEntry({
         borderLeftColor: entry.color
     };
     const box = cn(
-        "absolute z-[5] overflow-hidden rounded border border-l-2 border-border bg-card/95 px-1 py-0.5",
+        "absolute z-[5] overflow-hidden rounded border border-s-2 border-border bg-card/95 px-1 py-0.5",
         entry.settled && "opacity-60"
     );
 
     const body = (
-        <span className="flex min-w-0 flex-col overflow-hidden text-left">
+        <span className="flex min-w-0 flex-col overflow-hidden text-start">
             <span
                 className={cn(
                     "shrink-0 truncate text-[0.6875rem] font-medium leading-tight",
@@ -1116,7 +1120,7 @@ function TimedEntry({
                     type="button"
                     onClick={() => props.onOpen(task.id)}
                     title={entry.title}
-                    className="flex min-w-0 flex-1 self-stretch rounded-sm text-left transition-colors hover:bg-muted"
+                    className="flex min-w-0 flex-1 self-stretch rounded-sm text-start transition-colors hover:bg-muted"
                 >
                     {body}
                 </button>
@@ -1132,8 +1136,8 @@ function TimedEntry({
 /**
  * A task's mark: a check once it is done, a cross once it was closed, and the
  * status's own shape before that. The finished ones are drawn in the faded
- * foreground rather than the status colour, so a done task reads as a tick at
- * any size instead of as a coloured dot.
+ * foreground rather than the status color, so a done task reads as a tick at
+ * any size instead of as a colored dot.
  */
 function TaskMark({ task }: { task: TaskRow }) {
     if (task.statusType === "done")
@@ -1219,7 +1223,7 @@ function EntryChip({ entry, props }: { entry: CalendarEntry; props: ViewProps })
                         props.onOpen(task.id);
                     }}
                     title={task.name}
-                    className="flex h-full min-w-0 flex-1 items-center text-left text-[0.6875rem]"
+                    className="flex h-full min-w-0 flex-1 items-center text-start text-[0.6875rem]"
                 >
                     {title}
                 </button>
@@ -1258,7 +1262,7 @@ function DayList({
                             <button
                                 type="button"
                                 onClick={() => (entry.task ? onOpen(entry.task.id) : undefined)}
-                                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
+                                className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm transition-colors hover:bg-muted"
                             >
                                 {entry.task ? (
                                     <TaskMark task={entry.task} />

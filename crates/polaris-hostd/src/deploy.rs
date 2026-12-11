@@ -115,6 +115,62 @@ pub struct ServiceSpec {
     /// The most memory, in MB, the container may use. Absent is no limit.
     #[serde(default)]
     pub memory_mb: Option<u32>,
+    /// NVIDIA cards handed to the container: `"all"` or a count. Rendered as a
+    /// device reservation, which the engine turns into a device request for the
+    /// `nvidia` driver. Absent is no card.
+    #[serde(default)]
+    pub gpus: Option<GpuCount>,
+    /// AMD and Intel cards handed to the container, as the host's device nodes:
+    /// `/dev/dri` (or one of its render nodes) for Vulkan, plus `/dev/kfd` for
+    /// ROCm. Nothing else - see `valid_device` - so a spec can never reach a
+    /// disk, the host's memory, or any other node under `/dev`.
+    #[serde(default)]
+    pub devices: Vec<String>,
+    /// Supplementary groups the container's process joins, by number: the
+    /// host's `render`/`video` group that owns the nodes above, which a non-root
+    /// process inside needs to open them. A name would be looked up in the
+    /// image's own `/etc/group`, where `render` usually does not exist. Only
+    /// beside `devices`, never group 0.
+    #[serde(default)]
+    pub group_add: Vec<u32>,
+}
+
+/// How many NVIDIA cards a container asks for.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum GpuCount {
+    All(GpuAll),
+    Count(u32),
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum GpuAll {
+    All,
+}
+
+/// The most cards one container may ask for by count.
+const MAX_GPU_COUNT: u32 = 64;
+
+/// The most device nodes, and supplementary groups, one container may be given.
+const MAX_DEVICES: usize = 16;
+const MAX_GROUPS: usize = 8;
+
+/// Whether `path` is a device node a container may be handed: the DRM directory
+/// as a whole, one of its render nodes (`renderD128`-`renderD255`, which carry
+/// compute and nothing that drives a display), or the ROCm compute node. An
+/// exact match on fixed shapes, so no `..`, no symlinked name and no other node
+/// under `/dev` gets through.
+pub fn valid_device(path: &str) -> bool {
+    if path == "/dev/dri" || path == "/dev/kfd" {
+        return true;
+    }
+    let Some(number) = path.strip_prefix("/dev/dri/renderD") else {
+        return false;
+    };
+    number.len() == 3
+        && number.bytes().all(|b| b.is_ascii_digit())
+        && matches!(number.parse::<u16>(), Ok(128..=255))
 }
 
 /// The range a CPU limit may take, in cores.
@@ -132,6 +188,11 @@ pub struct PortSpec {
     /// published as TCP it answers nothing at all.
     #[serde(default)]
     pub protocol: Option<String>,
+    /// The host address to bind, when not every interface. Absent means all of
+    /// them, as before. A DNS server binds the LAN address only, so it does not
+    /// collide with the machine's own resolver on a loopback address of :53.
+    #[serde(default, rename = "hostIp")]
+    pub host_ip: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -157,6 +218,22 @@ pub struct HealthSpec {
 }
 
 const ALLOWED_RESTART: &[&str] = &["no", "always", "unless-stopped", "on-failure"];
+
+/// Whether `restart` is a policy compose takes: a plain name, or `on-failure:N`
+/// with a retry count of 1 to 100. The count is digits only, so nothing but a
+/// number reaches the rendered file.
+pub fn valid_restart(restart: &str) -> bool {
+    if ALLOWED_RESTART.contains(&restart) {
+        return true;
+    }
+    let Some(count) = restart.strip_prefix("on-failure:") else {
+        return false;
+    };
+    if count.is_empty() || count.len() > 3 || !count.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    matches!(count.parse::<u32>(), Ok(1..=100))
+}
 const ALLOWED_PULL_POLICY: &[&str] = &["always", "never", "missing", "build"];
 
 /// Validate a deploy spec against the host's roots. Returns a client-safe error
@@ -203,13 +280,20 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
             }
         }
         if let Some(restart) = &service.restart {
-            if !ALLOWED_RESTART.contains(&restart.as_str()) {
+            if !valid_restart(restart) {
                 return Err(format!("invalid restart policy: {restart}"));
             }
         }
         if let Some(policy) = &service.pull_policy {
             if !ALLOWED_PULL_POLICY.contains(&policy.as_str()) {
                 return Err(format!("invalid pull policy: {policy}"));
+            }
+        }
+        for port in &service.ports {
+            if let Some(ip) = &port.host_ip {
+                if ip.parse::<std::net::IpAddr>().is_err() {
+                    return Err(format!("invalid host address for {}: {ip}", service.name));
+                }
             }
         }
         for net in &service.networks {
@@ -309,6 +393,15 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
                 ));
             }
         }
+        if let Some(GpuCount::Count(count)) = service.gpus {
+            if count == 0 || count > MAX_GPU_COUNT {
+                return Err(format!(
+                    "gpu count for {} must be between 1 and {MAX_GPU_COUNT}",
+                    service.name
+                ));
+            }
+        }
+        validate_devices(service)?;
         if let Some(memory) = service.memory_mb {
             if !MEMORY_LIMIT_RANGE.contains(&memory) {
                 return Err(format!(
@@ -334,6 +427,44 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
         .any(|vol| spec.volumes.contains(vol))
     {
         return Err("a volume cannot be both owned and external".into());
+    }
+    Ok(())
+}
+
+/// The device nodes and groups of one service: only the allow-listed nodes, each
+/// once, and groups only beside them.
+fn validate_devices(service: &ServiceSpec) -> Result<(), String> {
+    if service.devices.len() > MAX_DEVICES {
+        return Err(format!("too many devices for {}", service.name));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for device in &service.devices {
+        if !valid_device(device) {
+            return Err(format!(
+                "device for {} must be /dev/dri, a render node under it, or /dev/kfd",
+                service.name
+            ));
+        }
+        if !seen.insert(device.as_str()) {
+            return Err(format!("duplicate device for {}: {device}", service.name));
+        }
+    }
+    if !service.group_add.is_empty() && service.devices.is_empty() {
+        return Err(format!(
+            "groups for {} are only given beside a device",
+            service.name
+        ));
+    }
+    if service.group_add.len() > MAX_GROUPS {
+        return Err(format!("too many groups for {}", service.name));
+    }
+    for group in &service.group_add {
+        if *group == 0 || *group > 65_535 {
+            return Err(format!(
+                "group for {} must be between 1 and 65535",
+                service.name
+            ));
+        }
     }
     Ok(())
 }
@@ -383,7 +514,7 @@ fn deploy_block(service: &ServiceSpec) -> String {
     let rolling_update = service.rolling_update;
     let replicated = replicas.is_some_and(|count| count > 1);
     let limited = service.cpus.is_some() || service.memory_mb.is_some();
-    if !replicated && !rolling_update && !limited {
+    if !replicated && !rolling_update && !limited && service.gpus.is_none() {
         return String::new();
     }
     let mut out = String::from("    deploy:\n");
@@ -406,12 +537,32 @@ fn deploy_block(service: &ServiceSpec) -> String {
             out.push_str(&format!("          memory: {memory}M\n"));
         }
     }
+    if let Some(gpus) = service.gpus {
+        if !limited {
+            out.push_str("      resources:\n");
+        }
+        out.push_str(&gpu_reservation(gpus));
+    }
     if rolling_update {
         out.push_str(
             "      update_config:\n        order: start-first\n        failure_action: rollback\n        monitor: 30s\n      rollback_config:\n        order: start-first\n",
         );
     }
     out
+}
+
+/// The device reservation for NVIDIA cards, under `deploy:`. Compose reads it
+/// from here on plain compose (a swarm stack has no device requests) and hands the engine a device
+/// request for the `nvidia` driver. Joins a `resources:` key already written for
+/// the limits, so the block stays one mapping.
+fn gpu_reservation(gpus: GpuCount) -> String {
+    let count = match gpus {
+        GpuCount::All(_) => "all".to_string(),
+        GpuCount::Count(count) => count.to_string(),
+    };
+    format!(
+        "        reservations:\n          devices:\n            - driver: nvidia\n              count: {count}\n              capabilities: [\"gpu\"]\n"
+    )
 }
 
 /// Render a validated spec into a compose file. Every string is emitted as a
@@ -454,9 +605,16 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                     Some("udp") => "/udp",
                     _ => "",
                 };
+                // An IPv6 address is bracketed, or compose reads its colons as the
+                // separators between the host and container ports.
+                let bind = match port.host_ip.as_deref().map(str::parse::<std::net::IpAddr>) {
+                    Some(Ok(std::net::IpAddr::V4(ip))) => format!("{ip}:"),
+                    Some(Ok(std::net::IpAddr::V6(ip))) => format!("[{ip}]:"),
+                    _ => String::new(),
+                };
                 out.push_str(&format!(
                     "      - {}\n",
-                    yaml_quote(&format!("{}:{}{}", port.host, port.container, suffix))
+                    yaml_quote(&format!("{bind}{}:{}{}", port.host, port.container, suffix))
                 ));
             }
         }
@@ -523,6 +681,24 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
             out.push_str("    extra_hosts:\n");
             for entry in &service.extra_hosts {
                 out.push_str(&format!("      - {}\n", yaml_quote(entry)));
+            }
+        }
+        // The node keeps its own path inside the container, where the Vulkan
+        // and ROCm loaders look for it. The same lines as the dashboard's
+        // renderer for remote servers (`packages/deploy/src/compose-spec.ts`).
+        if !service.devices.is_empty() {
+            out.push_str("    devices:\n");
+            for device in &service.devices {
+                out.push_str(&format!(
+                    "      - {}\n",
+                    yaml_quote(&format!("{device}:{device}"))
+                ));
+            }
+        }
+        if !service.group_add.is_empty() {
+            out.push_str("    group_add:\n");
+            for group in &service.group_add {
+                out.push_str(&format!("      - \"{group}\"\n"));
             }
         }
         if !service.depends_on.is_empty() {
@@ -1003,19 +1179,93 @@ pub fn stack_down(project: &str) -> io::Result<Box<dyn Read + Send>> {
     stream_command(cmd)
 }
 
+/// What a Dockerfile build is given beyond its context: the stage to stop at and
+/// the `ARG` values. Both arrive validated (see `parse_build_options`).
+#[derive(Debug, Default, PartialEq)]
+pub struct BuildOptions {
+    pub target: Option<String>,
+    pub args: Vec<(String, String)>,
+}
+
+/// The most build arguments one build takes, and the longest value.
+const MAX_BUILD_ARGS: usize = 64;
+const MAX_BUILD_ARG_VALUE: usize = 4096;
+
+/// Whether `stage` can name a Dockerfile stage (`FROM ... AS <stage>`).
+pub fn valid_build_target(stage: &str) -> bool {
+    !stage.is_empty()
+        && stage.len() <= 64
+        && stage
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphanumeric())
+        && stage
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
+}
+
+/// The build options from their two headers: the target stage as it is, and the
+/// arguments as a JSON object of strings. Empty or absent headers are no option.
+/// Every argument is a separate argv entry, so nothing here reaches a shell; the
+/// checks keep a value from carrying a control character into the build log.
+pub fn parse_build_options(target: &str, args: &str) -> Result<BuildOptions, String> {
+    let target = target.trim();
+    if !target.is_empty() && !valid_build_target(target) {
+        return Err("invalid X-Polaris-Target".into());
+    }
+    let mut parsed = Vec::new();
+    if !args.trim().is_empty() {
+        let map: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(args).map_err(|_| "invalid X-Polaris-Build-Args".to_string())?;
+        if map.len() > MAX_BUILD_ARGS {
+            return Err("too many build arguments".into());
+        }
+        for (key, value) in map {
+            if !valid_env_key(&key) || key.len() > 128 {
+                return Err(format!("invalid build argument name: {key}"));
+            }
+            if value.len() > MAX_BUILD_ARG_VALUE || has_control(&value) {
+                return Err(format!("invalid value for build argument {key}"));
+            }
+            parsed.push((key, value));
+        }
+    }
+    Ok(BuildOptions {
+        target: (!target.is_empty()).then(|| target.to_string()),
+        args: parsed,
+    })
+}
+
+/// The argv after `docker` for a Dockerfile build read from stdin.
+pub fn build_args(tag: &str, dockerfile: &str, options: &BuildOptions) -> Vec<String> {
+    let mut argv = vec![
+        "build".to_string(),
+        "-t".into(),
+        tag.into(),
+        "-f".into(),
+        dockerfile.into(),
+    ];
+    if let Some(target) = &options.target {
+        argv.push("--target".into());
+        argv.push(target.clone());
+    }
+    for (key, value) in &options.args {
+        argv.push("--build-arg".into());
+        argv.push(format!("{key}={value}"));
+    }
+    argv.push("-".into());
+    argv
+}
+
 /// `docker build` from a tar context on stdin, streaming build output.
 pub fn build(
     tag: &str,
     dockerfile: &str,
+    options: &BuildOptions,
     context_tar: std::fs::File,
 ) -> io::Result<Box<dyn Read + Send>> {
     let mut cmd = Command::new("docker");
-    cmd.arg("build")
-        .arg("-t")
-        .arg(tag)
-        .arg("-f")
-        .arg(dockerfile)
-        .arg("-")
+    cmd.args(build_args(tag, dockerfile, options))
         .stdin(Stdio::from(context_tar));
     stream_command(cmd)
 }
@@ -1398,6 +1648,90 @@ mod tests {
     }
 
     #[test]
+    fn build_options_are_validated_and_become_argv() {
+        let options = parse_build_options(
+            "runtime",
+            r#"{"NODE_ENV":"production","VERSION":"1.2 beta"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            build_args("app:1", "Dockerfile", &options),
+            vec![
+                "build",
+                "-t",
+                "app:1",
+                "-f",
+                "Dockerfile",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "NODE_ENV=production",
+                "--build-arg",
+                "VERSION=1.2 beta",
+                "-"
+            ]
+        );
+        assert_eq!(
+            parse_build_options("", "").unwrap(),
+            BuildOptions::default()
+        );
+        assert_eq!(
+            build_args("app:1", "Dockerfile", &BuildOptions::default()),
+            vec!["build", "-t", "app:1", "-f", "Dockerfile", "-"]
+        );
+        for bad in ["-x", "a b", "a;b", "--target"] {
+            assert!(parse_build_options(bad, "").is_err(), "{bad}");
+        }
+        for bad in [
+            r#"{"1A":"x"}"#,
+            r#"{"A-B":"x"}"#,
+            r#"{"A":"x\ny"}"#,
+            r#"{"A":1}"#,
+            "not json",
+            r#"["A"]"#,
+        ] {
+            assert!(parse_build_options("", bad).is_err(), "{bad}");
+        }
+        let many: String = format!(
+            "{{{}}}",
+            (0..65)
+                .map(|i| format!(r#""A{i}":"x""#))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        assert!(parse_build_options("", &many).is_err());
+    }
+
+    #[test]
+    fn restart_takes_a_counted_on_failure() {
+        for ok in [
+            "no",
+            "always",
+            "unless-stopped",
+            "on-failure",
+            "on-failure:1",
+            "on-failure:10",
+            "on-failure:100",
+        ] {
+            assert!(valid_restart(ok), "{ok}");
+        }
+        for bad in [
+            "on-failure:0",
+            "on-failure:101",
+            "on-failure:",
+            "on-failure:-1",
+            "on-failure:+5",
+            "on-failure:5 ",
+            "on-failure:05x",
+            "on-failure:1000",
+            "sometimes",
+            "on-failure:5\n",
+        ] {
+            assert!(!valid_restart(bad), "{bad}");
+        }
+    }
+
+    #[test]
     fn rejects_unknown_fields() {
         // A `privileged` field simply does not exist on the struct, so it is
         // refused at parse time - it can never reach validation or rendering.
@@ -1439,6 +1773,28 @@ mod tests {
         let rendered = render_compose(&s, &config);
         assert!(rendered.contains("\"19132:19132/udp\""));
         assert!(rendered.contains("\"25565:25565\""));
+    }
+
+    #[test]
+    fn binds_a_port_to_one_host_address_and_refuses_an_invented_one() {
+        // A DNS server on 0.0.0.0:53 collides with the machine's own resolver on
+        // 127.0.0.53:53; bound to the LAN address it does not. An older dashboard
+        // sends no address, and that still parses and binds every interface.
+        let config = test_config();
+        let s = spec(
+            r#"{"project":"p","services":[{"name":"dns","image":"spx01/blocky","ports":[{"host":53,"container":53,"protocol":"udp","hostIp":"192.168.1.20"},{"host":53,"container":53,"hostIp":"192.168.1.20"},{"host":8080,"container":80},{"host":5353,"container":53,"hostIp":"fd00::2"}]}]}"#,
+        );
+        assert!(validate_spec(&s, &config).is_ok());
+        let rendered = render_compose(&s, &config);
+        assert!(rendered.contains("\"192.168.1.20:53:53/udp\""));
+        assert!(rendered.contains("\"192.168.1.20:53:53\""));
+        assert!(rendered.contains("\"8080:80\""));
+        assert!(rendered.contains("\"[fd00::2]:5353:53\""));
+
+        let bad = spec(
+            r#"{"project":"p","services":[{"name":"dns","image":"spx01/blocky","ports":[{"host":53,"container":53,"hostIp":"0.0.0.0:53:53"}]}]}"#,
+        );
+        assert!(validate_spec(&bad, &config).is_err());
     }
 
     #[test]
@@ -1542,6 +1898,121 @@ mod tests {
     }
 
     #[test]
+    fn a_gpu_request_renders_as_an_nvidia_device_reservation() {
+        let config = test_config();
+        let all =
+            spec(r#"{"project":"p","services":[{"name":"web","image":"nginx","gpus":"all"}]}"#);
+        assert!(validate_spec(&all, &config).is_ok());
+        let rendered = render_compose(&all, &config);
+        assert!(rendered.contains("    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: all\n              capabilities: [\"gpu\"]\n"));
+
+        // Beside limits, under the same `resources:` mapping.
+        let both = spec(
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","memoryMb":512,"gpus":2}]}"#,
+        );
+        assert!(validate_spec(&both, &config).is_ok());
+        let rendered = render_compose(&both, &config);
+        assert!(rendered.contains("      resources:\n        limits:\n          memory: 512M\n        reservations:\n          devices:\n            - driver: nvidia\n              count: 2\n"));
+        assert_eq!(rendered.matches("resources:").count(), 1);
+
+        let none = spec(r#"{"project":"p","services":[{"name":"web","image":"nginx"}]}"#);
+        assert!(!render_compose(&none, &config).contains("nvidia"));
+
+        let zero = spec(r#"{"project":"p","services":[{"name":"web","image":"nginx","gpus":0}]}"#);
+        assert!(validate_spec(&zero, &config).is_err());
+        let bad: Result<DeploySpec, _> = serde_json::from_str(
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","gpus":"some"}]}"#,
+        );
+        assert!(bad.is_err());
+    }
+
+    #[test]
+    fn only_the_gpu_device_nodes_are_accepted() {
+        for good in [
+            "/dev/dri",
+            "/dev/kfd",
+            "/dev/dri/renderD128",
+            "/dev/dri/renderD129",
+            "/dev/dri/renderD255",
+        ] {
+            assert!(valid_device(good), "{good}");
+        }
+        for bad in [
+            "",
+            "/dev",
+            "/dev/",
+            "/dev/dri/",
+            "/dev/dri/card0",
+            "/dev/dri/by-path",
+            "/dev/dri/renderD127",
+            "/dev/dri/renderD256",
+            "/dev/dri/renderD0128",
+            "/dev/dri/renderD12",
+            "/dev/dri/renderD+28",
+            "/dev/dri/../sda",
+            "/dev/dri/renderD128/..",
+            "/dev/dri/../../etc/passwd",
+            "/dev/kfd/",
+            "/dev/kfd/../mem",
+            "/dev/sda",
+            "/dev/mem",
+            "/dev/nvidiactl",
+            "/dev/fuse",
+            "/var/run/docker.sock",
+            "dev/dri",
+            "/dev/dri:/dev/sda",
+            "/dev/dri\n",
+            "/DEV/DRI",
+            " /dev/dri",
+        ] {
+            assert!(!valid_device(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_device_request_is_validated_and_rendered_with_its_groups() {
+        let config = test_config();
+        let ok = spec(
+            r#"{"project":"p","services":[{"name":"llama","image":"ghcr.io/ggml-org/llama.cpp:server-rocm-b12352","devices":["/dev/kfd","/dev/dri"],"groupAdd":[44,992]}]}"#,
+        );
+        assert!(validate_spec(&ok, &config).is_ok());
+        let rendered = render_compose(&ok, &config);
+        assert!(rendered.contains(
+            "    devices:\n      - \"/dev/kfd:/dev/kfd\"\n      - \"/dev/dri:/dev/dri\"\n    group_add:\n      - \"44\"\n      - \"992\"\n"
+        ));
+        // Not a device request in any other sense: no reservation is written.
+        assert!(!rendered.contains("deploy:"));
+
+        let none = spec(r#"{"project":"p","services":[{"name":"web","image":"nginx"}]}"#);
+        let rendered = render_compose(&none, &config);
+        assert!(!rendered.contains("devices:"));
+        assert!(!rendered.contains("group_add:"));
+
+        for bad in [
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/sda"]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri/../mem"]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri","/dev/dri"]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","groupAdd":[44]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri"],"groupAdd":[0]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri"],"groupAdd":[70000]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri","/dev/kfd","/dev/dri/renderD128","/dev/dri/renderD129","/dev/dri/renderD130","/dev/dri/renderD131","/dev/dri/renderD132","/dev/dri/renderD133","/dev/dri/renderD134","/dev/dri/renderD135","/dev/dri/renderD136","/dev/dri/renderD137","/dev/dri/renderD138","/dev/dri/renderD139","/dev/dri/renderD140","/dev/dri/renderD141","/dev/dri/renderD142"]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri"],"groupAdd":[1,2,3,4,5,6,7,8,9]}]}"#,
+        ] {
+            assert!(validate_spec(&spec(bad), &config).is_err(), "{bad}");
+        }
+        // A group is a number: a name would be looked up in the image, and a
+        // negative or a string does not parse at all.
+        for bad in [
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri"],"groupAdd":["render"]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri"],"groupAdd":[-1]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":"/dev/dri"}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","device":["/dev/dri"]}]}"#,
+        ] {
+            assert!(serde_json::from_str::<DeploySpec>(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn an_alias_rides_on_every_network() {
         // A release standing beside the one it replaces answers to the service's
         // own name too, on every network it joins - the edge reaches it on one, the
@@ -1554,6 +2025,17 @@ mod tests {
         let rendered = render_compose(&aliased, &config);
         assert!(rendered.contains("      polaris-proxy:\n        aliases:\n          - \"web\"\n"));
         assert!(rendered.contains("      hub:\n        aliases:\n          - \"web\"\n"));
+
+        // The project's own default network, beside an external one: declared by
+        // compose itself, so it stays out of the external list.
+        let both = spec(
+            r#"{"project":"p","services":[{"name":"wg","image":"busybox","networks":["default","polaris-relay-edge"]}],"networks":["polaris-relay-edge"]}"#,
+        );
+        assert!(validate_spec(&both, &config).is_ok());
+        let rendered = render_compose(&both, &config);
+        assert!(rendered.contains("      - default\n      - polaris-relay-edge\n"));
+        assert!(rendered.contains("  polaris-relay-edge:\n    external: true\n"));
+        assert!(!rendered.contains("  default:\n"));
 
         let bad = spec(
             r#"{"project":"p","services":[{"name":"web","image":"nginx","networks":["polaris-proxy"],"aliases":["Not Valid"]}]}"#,

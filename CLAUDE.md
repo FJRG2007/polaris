@@ -26,6 +26,32 @@ So:
   precisely, with the values to type, and checked from here so the screen can say
   when they start working.
 
+## Who configures what
+
+**Setting up how Polaris talks to an outside service is the administrator's job,
+never a user's.** A provider app (client id and secret), an API key, a redirect
+address, a developer-dashboard step - all of it lives in the admin screens
+(Integrations), and nothing on a personal screen (account, connections,
+profile) asks a user for it, offers it, or explains it. A user only connects
+or disconnects their own account through what the administrator set up.
+
+- When the administrator's setup is missing or refused, a user is told the
+  administrators know; only an administrator is shown the provider's reason.
+- A provider limit (Spotify's five accounts in development mode, say) is
+  explained on the admin screen with what the administrator can do about it,
+  never answered by handing users a way to bring their own credentials.
+
+## One way to build a rule
+
+**Every "when this happens, do that" screen is the same screen.** Places
+automations are the reference, and Mail filters follow them; CRM workflows and
+any rule builder added later (chat, drive, deploy, tasks) use the same
+pieces - the list of rules with their on/off switch and last run, the editor
+that reads as a sentence (when -> if -> then), the condition and action rows,
+the test/preview and the run history - from shared components, never a
+lookalike drawn again inside one app. Someone who has written one rule in
+Polaris has learnt to write all of them.
+
 ## How a deployment actually gets your change
 
 **An installed Polaris is only ever updated from the Update button in Settings.**
@@ -56,14 +82,31 @@ It follows that:
   command that fixes it. It never tells the operator to go and configure
   something Polaris was supposed to set up for them.
 
+## The browser extension ships only as a release
+
+**An extension change is not delivered until a new `extension-v*` release
+exists**, because installed copies update from releases and nothing else. So
+every PR that changes what `dashboard/apps/extension` ships bumps `version` in its
+`package.json` (and the lockfile entry); the `Extension version check` workflow
+(`extension-version-check.yml`, job `bumped`) fails a PR that does not. Once the
+bump reaches main, `extension-auto-release.yml` tags it and starts the release by
+itself. **Never ask the operator before a release** - the merged version is the
+decision.
+
 ## The edge
 
 Traefik ranks routers by **the length of the rule** unless a priority says
 otherwise, and the dashboard's own host rule is long enough to outrank every path
 router in the deployment. **Give every router an explicit `priority`.** The
-ordering in use: 110 guarded call path, 100 path prefixes with no host of their
-own (`/api/deploy/ws`, `/livekit`), 50 the dashboard's public hostnames, 10 the
-compose-label catch-all.
+ordering in use: 200 the backup relay's hostnames on a server's edge, 150 that
+edge's route to its certificate challenges, 110 guarded call path, 105 the
+developer API's own hostname (`api-host-edge.ts`: above the host-less prefixes so
+they do not answer on it, which its one-host rule keeps from reaching any other
+name), 102 the desktop-gateway service's `/api/deploy/ws/desktop` (present only
+while that container is healthy, so desktop sessions fall back to the 100 below
+when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`), 60 the tailnet app paths
+(`/.polaris-ts/<port>/` on the machine's ts.net name), 50 the dashboard's public hostnames and an
+installed app's own custom-domain routes, 10 the compose-label catch-all.
 
 One malformed file in Traefik's dynamic directory freezes the whole edge on its
 last good configuration, silently. Generated route files are rendered by a pure
@@ -76,10 +119,29 @@ empty, and an empty `polaris-apps.yml` is every deployed domain answering
 Traefik's own `404 page not found` while the containers behind them are up.
 `writeDynamicFile` writes to a unique temp name in the same directory and renames
 it over the target, which Traefik's file provider never observes and a failed
-write never truncates. The health probe (`lib/watch/health-probe.ts`) also treats
+write never truncates. The health probe (`lib/domain-health-probe.ts`) also treats
 that edge 404 - and the vacant page - as down rather than up, and republishes the
 app routes itself the first time it finds an address unrouted, since that is the
 one outage here Polaris can end without a terminal.
+
+**An installed app can own edge routes too**, through
+`apps/web/src/lib/app-edge.ts`: one dynamic file of its own,
+`polaris-app-<id>.yml`, written and cleared with `writeAppEdge`/`clearAppEdge` -
+both going through `writeDynamicFile` like every other edge file, never a direct
+write. The app renders its own routes as a pure function (asserted in its own
+test, e.g. Status pages' `renderStatusEdge`) and calls only `writeAppEdge` on
+every change and `clearAppEdge` on uninstall; emptied to `http: {}` rather than
+deleted, since an absent file is a case `writeDynamicFile`'s rename does not need
+to handle. `edgeHostnameTaken` is how an app checks a hostname before accepting
+it: taken by the dashboard's own public names or by a deployed domain.
+
+**A PROXY header is believed from one place: the relay's end of
+`polaris-relay-edge`.** That network is internal, with a fixed subnet, and only
+the edge and the relay's house end join it (`docker-compose.yml` and
+`RELAY_EDGE_ADDRESS` in `backup-access/relay.ts` hold the same address). Never
+trust a shared bridge's range: a public IPv6 visitor reaches a published port
+from that bridge's gateway and could forge any address, and so could every
+deployed app on `polaris-proxy`.
 
 ## The browser bundle never carries this machine's paths
 
@@ -102,6 +164,14 @@ builder's disk layout - account name included.
   bakes a source path into an error string is caught here even if nothing
   above knew to handle it - never silence or narrow this check to make a build
   pass.
+
+## Lists grow
+
+Anything drawn from data - servers, repositories, accounts, members - can be
+thousands. Never lay such a list out as buttons, chips or tabs: use `Select` from
+`@polaris/ui`, which turns into a search from 12 options and draws at most 200
+rows. Query it with a `take`. A set with no sane upper bound needs a search on the
+server, because a picker only searches what it was sent.
 
 ## Agent session environment
 
@@ -153,6 +223,130 @@ change:
   a game - is translated in that person's language (`getUserLocale`), not the
   sender's.
 
+## Full-height screens leave room for the shell's own notices
+
+The shell can show a notice above the page - a disk warning, a denied-access
+line - through `PageNotices` (`apps/web/src/components/page-notices.tsx`),
+which measures what it rendered and publishes it as `--page-notice-height` on
+the document root. `--notice-height` (`packages/ui/src/styles/tokens.css`) is
+that plus `--connection-banner-height`, the offline strip above the whole
+shell, and is `0px` when nothing is up. A screen that fills the window has to subtract that variable or a
+notice pushes its bottom off a window that does not scroll.
+
+- **`PAGE_FILL` and `PAGE_BLEED`** (`packages/ui/src/shell/app-shell.tsx`)
+  already do - built on those and nothing else needed.
+- **A screen that computes its own `calc(100dvh-...)` instead** does not get
+  it for free: the calendar's month/year/day grids, the vault item list, the
+  deploy canvas, the log viewer, and the inbox and its contacts list all keep
+  their own formula and each needed `-var(--notice-height)` added to it by
+  hand when this variable was introduced. A new screen built the same way
+  needs the same edit, or it only overflows the day a notice happens to be on
+  screen - `test/mail/page-height.test.ts` only holds `PAGE_BLEED`'s own
+  string, not a screen's private formula.
+
+## The shell scrolls its content, never the window
+
+`AppShell` (`packages/ui/src/shell/app-shell.tsx`) is exactly the viewport
+(`h-dvh overflow-hidden`); the window never scrolls. The one box that does is
+`ShellMain` (`packages/ui/src/shell/shell-main.tsx`), the content area under
+the header, marked with `data-shell-scroll`. It also keeps a screen's scroll
+position per address across back/forward (the browser's own restore only
+targets the window) and sends a scrolling key to itself when nothing has
+focus (the browser only sends those to the window too).
+
+- **Nothing may measure or scroll `window`** - no `window.scrollY`,
+  `window.pageYOffset`, `useWindowVirtualizer`, `h-below-header`, or a
+  `top-[calc(var(--header-height)...]` sticky offset. Ask
+  `shellScroller(element)` (`@polaris/ui`) for the ancestor to measure or
+  scroll against instead - it returns the closest `[data-shell-scroll]`, or
+  `null` outside the shell. `test/ui/shell-scrolls-its-content.test.tsx` greps
+  every app's `src` (the extension excluded - it renders outside the shell)
+  for these and fails on the first hit.
+- **A list virtualized against the shell** uses `useVirtualizer` with
+  `getScrollElement: () => shellScroller(element)`, never
+  `useWindowVirtualizer` (see `components/paged-list/virtual-table-body.tsx`).
+- **A screen that owns every scrollbar in it** (`PAGE_BLEED`) stops the
+  content area from scrolling too, via `[data-shell-scroll]:has(.page-bleed)`
+  in `tokens.css`, kept inside `@media screen` - not `html:has(...)` alone,
+  since the window was never the scroller to stop, and not applied when
+  printing, which wants the content area's real height instead.
+
+## A menu's own height still respects the screen
+
+`DropdownMenuContent`/`DropdownMenuSubContent`
+(`packages/ui/src/components/dropdown-menu.tsx`) already caps itself at
+`var(--radix-dropdown-menu-content-available-height)`, the room Radix measured
+beside its trigger. A caller that sets its own `max-h-72`/`max-h-80`/... on
+the menu replaces that cap instead of narrowing it - Tailwind's class merge
+keeps only the last `max-h-*` - so a menu opened low on the screen (Polar's
+model list from its composer, say) ran past the bottom edge with no way to
+scroll to its last options.
+
+- **A caller that wants a shorter menu takes the smaller of its height and
+  the measured one**, never a bare `max-h-*`:
+  `max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))]`.
+- `test/ui/menu-height-cap.test.ts` scans every `DropdownMenuContent`,
+  `DropdownMenuSubContent` and `ContextMenuContent` under `apps/` and
+  `packages/` for a `max-h-*` class that does not mention
+  `available-height`, and fails on the first one it finds - a new menu with
+  its own cap needs the `min(...)` form from the start.
+
+## A title shows Polaris's own tooltip, not the browser's
+
+A `title` attribute still carries the text, but nothing draws it on hover or
+focus by itself: `listenForTitles`/`TitleTooltips`
+(`packages/ui/src/lib/title-tooltips.ts`,
+`packages/ui/src/components/title-tooltips.tsx`) moves it to
+`data-polaris-title` the first time the pointer rests or the keyboard focuses
+the element, and draws Polaris's own box instead - the browser's grey one is
+unstyled in Electron and does not match the theme anywhere.
+
+- **A moved title only shows when it adds something.** `needsTooltip` (same
+  file) compares it against the element's own rendered text and, when they
+  match, shows the box only once that text is actually cut off - in the
+  element, in one of its boxes, or in a wrapper that holds nothing else -
+  measured fresh on every hover or focus so a resize is taken into account.
+  A title that says more than the visible text, or names an icon with no
+  visible text of its own, always shows.
+- **Nothing shares this across apps**, because the apps that need it do not
+  share a root layout: the web app's `app/layout.tsx`, the public site's
+  `SiteShell`, each of the extension's four entrypoints (styled from
+  `popup/style.css`'s `.polaris-tooltip`, since those pages have no Tailwind)
+  and the desktop launcher (`clients/desktop/src/renderer/launcher.tsx`) each
+  mount it on their own. An installable app under `dashboard/apps/*` (Arcade,
+  Calendar, CRM, ...) inherits it for free through the web app's layout; a new
+  standalone surface - another desktop window
+  (`clients/desktop/src/renderer/*.html`), a kiosk, a future mobile web view -
+  does not, and needs its own call to `listenForTitles` (or `<TitleTooltips
+  />` where Tailwind is loaded) before a `title` on it shows anything on
+  hover.
+- No test greps for a missing one, the way `shell-scrolls-its-content.test.ts`
+  does for the window-scroll rule: a surface that forgets this still works,
+  it just falls back to the browser's (or, in Electron, the system's) own
+  unstyled box.
+
+## A loading region draws its shape, not a spinner
+
+A loading branch that is only a centered `Loader2` says nothing about what is
+coming and makes the region jump once it does. `RowSkeletons`
+(`apps/web/src/components/row-skeletons.tsx`) is the shared placeholder for a
+list of rows waiting on data; reach for it, or compose `Skeleton` from
+`@polaris/ui` directly, instead of a bare spinner - the chrome around the
+region still renders at once, only the data-shaped area gets the placeholder.
+
+- A spinner next to a label (a button, a status line) is unaffected - this
+  only refuses a loading branch that is a box holding a spinner and nothing
+  else. A spinner with its own `aria-label`, or one laid `absolute` over
+  content already on screen, is exempt too: the first is a status icon, the
+  second keeps that content's shape already.
+- Every skeleton placeholder region is marked `aria-busy="true"` (`RowSkeletons`
+  does this itself) so the loading state is announced, not silently swapped in.
+- `test/design/no-spinner-regions.test.ts` scans every app's `src` under
+  `dashboard/apps/*` for this pattern (the browser extension excluded, since it
+  renders outside the shell) and fails on the first lone spinner it finds - a
+  new app added under `dashboard/apps/` is covered the moment it exists, no
+  separate opt-in needed.
+
 ## Minecraft events
 
 Before adding or changing a Game servers event
@@ -172,6 +366,161 @@ the `minecraft-servers` skill (`.claude/skills/minecraft-servers/`). Servers
 here are vanilla, plugin and modded, with mods that conflict and blocks nothing
 in our tables knows: an unknown id is skipped, never fatal, and a guess about
 modded content never sets back, kicks or freezes a player.
+
+## Calls
+
+- **A closed room is not a lost server.** The call lets its own room go on
+  purpose (resting while alone, after 45 s), and the media server logs that as
+  `CLIENT_REQUEST_LEAVE`. Map the client's `DisconnectReason` through
+  `roomClosed()` (`chat/call-diagnosis.ts`); only a real loss may say "lost the
+  call server". A notice that blames the server for something this page did is
+  the bug, however the timing looks next to an update.
+- **Anything a long-lived tab calls on a timer is a route, never a server
+  action** - an update renames every action under an open tab. The seat
+  heartbeat (`chat/call-seat.ts`) is the model, and a 410 from it re-seats the
+  tab instead of giving up.
+
+## A service billed per request
+
+Dymo, VirusTotal, Criminal IP and whatever joins them are paid for per call, and
+a timer in this process never stops on its own. A loop that retried a failed
+lookup every thirty seconds emptied a paid plan in days
+(`dashboard/docs/bugs/a-failed-lookup-was-bought-again-every-thirty-seconds.md`).
+
+- **Every request to one goes through `whileServing`**
+  (`apps/web/src/lib/integrations/provider-pause.ts`): one failure pauses the
+  provider everywhere, and it holds the daily ceiling that survives a restart.
+  The one exception is a key test an operator pressed.
+- **A new provider** is added to `BUDGETED_PROVIDERS`, and its module to
+  `apps/web/test/access/metered-gate.test.ts`, which calls every function it
+  exports against a refusing service and allows one request.
+- **Remember the answer, and remember the failure.** Anything that runs on a
+  timer asks about what it has not asked yet, never about what failed last time.
+- **Turn off an SDK's retries.** Each one is billed.
+- **Read a third party's flag by comparing it**, never by typing it strictly: a
+  paid answer rejected by a schema is paid for and then bought again.
+
+## One address for this server
+
+A server can hold two addresses on the same LAN at once - cable and Wi-Fi is
+the ordinary case, and the production one does. Both are valid, one is worse,
+and anything that offers every address will wander onto the worse one: a call
+whose media server offered both flapped its path every two seconds, and each
+switch reset the picture to its lowest quality.
+
+- **Whatever hands out "this server's address"** - the media server's
+  candidates, mDNS, a DNS bind, a link, a device callback, a port forward -
+  offers only the address of the default-route interface (the lowest-metric
+  default route), and follows it when it changes (`lan-address-follow`).
+- Test the two-interfaces-on-one-subnet case. A degraded call is checked for
+  "switched pair" in the media server's log before anything else.
+
+## Is it an app at all
+
+**Default: no new app.** Before proposing one, or merging, splitting or removing
+one, check `docs/app-boundaries.md`: a new app needs its own primary object, its
+own daily screen, its own access decision and real weight. Settings only, a
+capability that produces another app's object, or something Polar answers is not
+an app - the doc's table says where each goes.
+
+## Every app is a permission
+
+Who may open an app is managed in one place: roles, group policies and one
+person's Capabilities under Management > Users. **An app or a section that
+people can be given must have a permission in `PERMISSIONS`
+(`packages/core/src/permissions.ts`), and its access check must read it.**
+Polar shipped with an audience of its own on the Agents screen and no
+permission, so it could not be given to anybody from where every other app is
+given; the VPN listed `vpn.use` in Capabilities and never read it, so switching
+it off did nothing.
+
+- **An app has no audience card of its own.** No "who may use this" picker on
+  the app's screen or beside the roles: roles, group policies and Capabilities
+  are the only place access is decided, and an administrator always has it.
+  When an app that had one moves over, what each install had saved is carried
+  into roles, group policies and per-person overrides once, at startup
+  (`lib/polar/access-carry.ts` for Polar, `lib/vpn/access-carry.ts` for the
+  VPN), so nobody gains or loses access on the update. There is no exception
+  left.
+- **Limits are not access.** An app may keep per-person settings of its own
+  (the VPN's servers, devices, data and expiry per person), but a row there
+  grants nothing: whoever holds the permission and has no row gets the app's
+  defaults, and its screen offers the row only for people who hold it.
+- A new permission is also listed in every table typed over `Permission` (API
+  key scopes, MCP categories, the minors presets) and labelled in both locales.
+- `apps/web/test/access/app-route-guards.test.ts` fails for an app closed per
+  person whose permission is missing or never read.
+- A surface outside the dashboard (the browser extension, desktop, TV) offers
+  an app only when the same check says yes.
+
+## The desktop app
+
+Each of these cost a release to find, and none shows up in the browser, where
+the same dashboard runs fine.
+
+- **Nothing on a timer may start a process.** The game check ran `tasklist`
+  every 15 s: 1.2-1.5 s of processor and ~3 s of wall time a run, for as long as
+  the app was open, and the window stuttered with it. Windows now asks one
+  PowerShell that stays open (`WindowsLister` in `clients/desktop/src/main/game-detect.ts`).
+- **No `ipcRenderer.sendSync`, and preloads stay small.** A preload runs before
+  every load of the dashboard; the full zod build made it ~1 MB. Preloads and the
+  schemas they import use `zod/mini`. `clients/desktop/test/build/page-weight.test.ts`
+  fails on a preload over its ceiling or any `sendSync` in `src`.
+- **Never listen on a network address.** Binding `0.0.0.0` or joining a
+  multicast group is what raises Windows' "allow on private/public networks"
+  prompt, again for every binary and install path. TV discovery asks with mDNS
+  QU queries from a port the system picks (`clients/desktop/src/main/tv-mdns.ts`); the
+  only listener left is the VPN helper on loopback.
+- **A release is the pushed `desktop-v<version>` tag**, after the version bump
+  is on main. Without the tag nobody gets the change.
+
+## Code sessions
+
+A state that holds a slot needs a way out. Idle sessions (the agent finished its
+turn) counted against the per-account ceiling and nothing ever ended them, and
+the queue only moves when a session ends, so a new session sat on "Queued"
+forever behind yesterday's conversations, its container waiting for a
+`claim.env` nobody would write. Admission now stops the account's own oldest
+idle sessions first (`makeRoom` in `apps/web/src/lib/agents/session-queue.ts`),
+and a session that still has to wait says why, where it stands, and offers
+Cancel.
+
+## Polar's two account-level locks
+
+Account > Security carries two switches an owner turns on for themselves, and
+every door onto Polar or a passkey has to honor both - the first commit missed
+a couple of those doors, and review had to close them after.
+
+- **Lockdown mode** (`polarLockdown` on `UserSecurity`) means nothing that
+  reaches outside the account runs: no web search, no reading a page, no
+  connector, no command on a server, nothing sent (mail, chat, a share link),
+  no steering or starting an agent session, none of an installed app's own
+  tools. A tool stays in only when `withheldUnderLockdown`
+  (`apps/web/src/lib/polar/lockdown.ts`) says so - a short allowlist of writes
+  that stay inside the account (notes, tasks, alarms, session labels).
+  **`polarLockdownOn` has to be checked at every entry into Polar's tools, not
+  only the chat route**: the chat route itself
+  (`app/api/polar/chat/route.ts`), a room's `@mention` and its approved call
+  (`lib/chat/polar-calls.ts`, through `lockdownSwitches`), and an agent
+  session's own web calls (`app/api/agents/sessions/[id]/web/route.ts`, keyed
+  off the session's starter, not the caller) each ask on their own, because
+  each is its own path into the account.
+- **Advanced protection** (`advancedProtectionAt` on `UserSecurity`) means
+  every session has to have opened with a passkey or a security key once it is
+  on: `advancedProtectionOwesKey` folds into `owesKeySignIn`
+  (`packages/auth/src/auth.ts`) ahead of the instance-wide policy, and an
+  emailed sign-in link is refused outright (`emailLinkSignInAllowed`). It also
+  keeps a floor of `ADVANCED_PROTECTION_MIN_PASSKEYS` (2) passkeys, and
+  **leaving it needs a session already opened with a passkey**, not just the
+  dialog's own proof - proof only shows who is at the keyboard, not what
+  unlocked this session.
+- **Removing a passkey under that floor is one atomic step**,
+  `removePasskeyAboveFloor` (`packages/auth/src/security.ts`, a `Serializable`
+  transaction), never a count-then-delete: two removals racing over the last
+  spare would otherwise both see one and both succeed. Both doors that can
+  delete a passkey - the account page's own action and better-auth's
+  `/passkey/delete-passkey` (`refuseProtectedEndpoint` in `auth.ts`) - call it,
+  so neither can be used to go around the other's floor.
 
 ## This machine
 

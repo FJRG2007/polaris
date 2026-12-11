@@ -59,7 +59,8 @@ describe("posting", () => {
                 parentId: null,
                 userId: "u1",
                 body: "Disk was full",
-                assignedToId: null
+                assignedToId: null,
+                agent: null
             },
             select: { id: true }
         });
@@ -102,7 +103,8 @@ describe("reading", () => {
                 resolvedAt: null,
                 createdAt: AT.toISOString(),
                 author: { id: "u1", name: "Ana", image: null },
-                files: []
+                files: [],
+                components: []
             }
         ]);
         // An app's thread carries no files, so it does not pay for the query.
@@ -160,7 +162,7 @@ describe("changing what was said", () => {
     });
 
     it("keeps a moderator's delete to the thread they were cleared for", async () => {
-        // Moderating one task's thread is not a licence over every comment on
+        // Moderating one task's thread is not a license over every comment on
         // the instance: the subject is always part of the match.
         await comments.remove("u1", { subjectType: "host", subjectId: "h1" }, "c9", true);
         const where = (commentDeleteMany.mock.calls[0]?.[0] as { where: Record<string, unknown> })

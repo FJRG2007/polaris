@@ -17,14 +17,32 @@
  */
 
 import { MessagesWrapper } from "../setup/i18n";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { ChannelView } from "@/app/(app)/chat/channel-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let session: { channelId: string; meetingId: string } | null = null;
 let started: string[] = [];
+/** The next start fails the way a request that never got an answer does. */
+let failStart = false;
 let params = new URLSearchParams();
 let replaced: string[] = [];
+
+// The pages are read through a route now; here they answer from the actions' mock.
+vi.mock("@/app/(app)/chat/message-reads", async () => {
+    const actions = await import("@/app/(app)/chat/actions");
+    const read = actions as unknown as {
+        readChannelAction: (channelId: string, before?: string, proof?: string | null) => Promise<unknown>;
+        readSinceAction: (channelId: string, after: string | null, proof?: string | null) => Promise<unknown>;
+    };
+    return {
+        readNewestPage: (channelId: string, proof?: string | null) => read.readChannelAction(channelId, undefined, proof),
+        readOlderPage: (channelId: string, before: string, proof?: string | null) =>
+            read.readChannelAction(channelId, before, proof),
+        readSincePage: (channelId: string, after: string, proof?: string | null) =>
+            read.readSinceAction(channelId, after, proof)
+    };
+});
 
 vi.mock("next/navigation", () => ({
     useRouter: () => ({
@@ -38,7 +56,14 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/(app)/chat/emoji-actions", () => ({
     spaceEmojiAction: async () => ({ list: { emoji: [], manages: false } })
 }));
+// The chat lock reaches the server; nothing here is locked.
+vi.mock("@/app/(app)/chat/lock-actions", () => ({
+    lockStateAction: async () => ({ hasCode: false, hideLocked: false })
+}));
+vi.mock("@/components/step-up-dialog", () => ({ StepUpDialog: () => null }));
 vi.mock("@/app/(app)/chat/actions", () => ({
+    // Jumping to a message out of the window asks for the page around it.
+    readAroundAction: async () => ({ error: "" }),
     // The conversation asks what this reader has waiting the moment it
     // opens. Nothing, here - but the module is mocked, so it has to be
     // said rather than assumed.
@@ -46,6 +71,7 @@ vi.mock("@/app/(app)/chat/actions", () => ({
     readChannelAction: async () => ({ page: { messages: [], olderThan: null, newerThan: null } }),
     readSinceAction: async () => ({ page: { messages: [] } }),
     markReadAction: async () => ({}),
+    markChannelsReadAction: async () => ({}),
     receiptsAction: async () => ({ receipts: {} }),
     readThreadAction: async () => ({ messages: [] })
 }));
@@ -54,6 +80,7 @@ vi.mock("@/app/(app)/chat/meeting-actions", () => ({
     liveCallAction: async () => null,
     startCallAction: async (channelId: string) => {
         started.push(channelId);
+        if (failStart) throw new Error("no answer");
         return { meetingId: `meeting-${channelId}` };
     }
 }));
@@ -137,6 +164,7 @@ vi.mock("@/app/(app)/chat/members-panel", () => ({
 beforeEach(() => {
     session = null;
     started = [];
+    failStart = false;
     replaced = [];
     params = new URLSearchParams("join=1");
     entered.length = 0;
@@ -166,6 +194,26 @@ describe("pressing a voice channel", () => {
         render(<ChannelView channelId="c1" />, { wrapper: MessagesWrapper });
 
         await vi.waitFor(() => expect(replaced).toEqual(["/chat/c/c1"]));
+    });
+
+    it("gives the Join button back when the way in fails, instead of Going in for good", async () => {
+        failStart = true;
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        render(<ChannelView channelId="c1" />, { wrapper: MessagesWrapper });
+
+        await vi.waitFor(() => expect(started).toEqual(["c1"]));
+        await vi.waitFor(() => expect(screen.queryByText("Going in")).toBeNull());
+        expect(screen.getAllByRole("button", { name: /^Join$/ }).length).toBeGreaterThan(0);
+        expect(entered).toEqual([]);
+
+        // And the button works: pressed, it is said while it happens and then walks in.
+        failStart = false;
+        fireEvent.click(screen.getAllByRole("button", { name: /^Join$/ })[0]!);
+        await vi.waitFor(() =>
+            expect(entered).toEqual([
+                [{ meetingId: "meeting-c1", channelId: "c1", title: "General voice" }, false]
+            ])
+        );
     });
 
     it("does not touch a call already held somewhere else", async () => {

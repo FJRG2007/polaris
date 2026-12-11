@@ -40,9 +40,19 @@ import { prisma, type Prisma } from "@polaris/db";
 import { localDisk } from "@/lib/deploy/local-disk";
 import { hostSpace } from "@/lib/deploy/host-space";
 import { cachedSamples } from "@/lib/container-stats-cache";
-import { describePart, isPolarisPart } from "@/lib/polaris-parts";
-import { baseProject, hostVolumes } from "@/lib/deploy/host-volumes";
-import { LOCAL_SERVER_ID, serverIdSchema, type Permission } from "@polaris/core";
+import { containerParts, type CodeSession, type DeployedApp } from "./container-rows";
+import { codeSessionId } from "@/lib/polaris-parts";
+import { officialAppProjectsOrNone } from "@/lib/official-app-projects";
+import {
+    accessCan,
+    accessInEnvironment,
+    projectAccess,
+    type ProjectAccess
+} from "@/lib/deploy-project-access";
+import { getLocalHostId } from "@/lib/local-server";
+import { machineProcesses } from "./machine-processes";
+import { hostVolumes } from "@/lib/deploy/host-volumes";
+import { atLeast, LOCAL_SERVER_ID, serverIdSchema, type Permission } from "@polaris/core";
 import { counterAdvance, hostSubject, RAW_MAX_SPAN_MS } from "@/lib/metrics-shared";
 import type { ContainerStats, ContainerSummary, DockerDriver } from "@polaris/docker";
 import {
@@ -59,6 +69,7 @@ import {
     remainder,
     wholeOf,
     type Breakdown,
+    type BreakdownGroup,
     type BreakdownMetric,
     type BreakdownPart
 } from "./breakdown-shape";
@@ -149,7 +160,10 @@ export async function offeredBreakdowns(
     }
     const deployed = await prisma.application
         .count({
-            where: { environment: { project: { ownerId: viewer.id } }, target: targetOn(subject.id) }
+            where: {
+                environment: { project: { ownerId: viewer.id } },
+                target: targetOn(subject.id)
+            }
         })
         .catch(() => 0);
     // Upload is broken down per service. With no service on this machine there is
@@ -223,36 +237,50 @@ async function machineLoad(
         }
 
         const { samples, at } = await sampleContainers(driver, connectionId, running);
-        const owners = await deployedOn(serverId);
-        const parts = running.flatMap<BreakdownPart>((container) => {
-            const stats = samples.get(container.id);
-            if (!stats) return [];
-            return [
-                {
-                    ...describeContainer(container, connectionId, owners),
-                    kind: "container",
-                    value: metric === "cpu" ? stats.cpuPercent : stats.memUsage
-                }
-            ];
-        });
-        if (parts.length === 0) {
-            return nothingToShow("This server would not say what its containers are using.");
-        }
-
+        const [owners, official, sessions] = await Promise.all([
+            deployedOn(serverId, viewerId),
+            officialAppProjectsOrNone(),
+            codeSessionsOf(running, viewerId)
+        ]);
         // CPU is already a share of the whole machine, so the machine is 100 of
         // it. Memory is against what the machine actually has, which is the
         // figure the chart puts a percentage beside.
         const machine =
             metric === "cpu" ? 100 : ((await driver.info().catch(() => null))?.memTotal ?? null);
+        const parts = containerParts(
+            running,
+            samples,
+            metric,
+            connectionId,
+            owners,
+            metric === "mem" ? machine : null,
+            { official, sessions }
+        );
+        if (parts.length === 0) {
+            return nothingToShow("This server would not say what its containers are using.");
+        }
+
         const total = wholeOf(machine, parts);
+        if (metric === "mem") {
+            const split = await memoryOutside(serverId, total, parts);
+            if (split) {
+                return {
+                    rows: ranked([...parts, ...split], total),
+                    total,
+                    note: "Containers and programs as they use memory now. Programs share some of it, so their figures can overlap.",
+                    unavailable: null,
+                    at
+                };
+            }
+        }
         const rest = remainder(total, parts, {
             key: "rest",
             label:
                 metric === "cpu"
-                    // i18n-ignore said in the reader's words by lib/watch/words.ts
-                    ? "Idle, and anything outside a container"
-                    // i18n-ignore said in the reader's words by lib/watch/words.ts
-                    : "Free, and anything outside a container",
+                    ? // i18n-ignore said in the reader's words by lib/watch/words.ts
+                      "Idle, and anything outside a container"
+                    : // i18n-ignore said in the reader's words by lib/watch/words.ts
+                      "Free, and anything outside a container",
             detail: "The machine itself, and whatever is installed on it directly."
         });
         return {
@@ -269,6 +297,73 @@ async function machineLoad(
     } finally {
         if (driver) await driver.dispose().catch(() => undefined);
     }
+}
+
+const FRESH_SAMPLE_MS = 5 * 60_000;
+
+/**
+ * Memory outside the containers: the programs on the machine, what else it is
+ * holding, and what is free. Worked out from the machine's own reading, so free
+ * memory stops being mixed into what the system uses. Null without a recent reading.
+ */
+async function memoryOutside(
+    serverId: string,
+    total: number | null,
+    parts: readonly BreakdownPart[]
+): Promise<BreakdownPart[] | null> {
+    const sample = await prisma.metricSample.findFirst({
+        where: {
+            subjectType: "host",
+            subjectId: hostSubject(serverId),
+            ts: { gte: new Date(Date.now() - FRESH_SAMPLE_MS) },
+            memUsedBytes: { not: null }
+        },
+        orderBy: { ts: "desc" },
+        select: { memUsedBytes: true }
+    });
+    if (total === null || sample?.memUsedBytes == null) return null;
+    const used = Number(sample.memUsedBytes);
+    const inContainers = parts.reduce((sum, part) => sum + part.value, 0);
+    const outside = Math.max(0, used - inContainers);
+    const href = `/apps/servers/${serverId}`;
+    const hostId = serverId === LOCAL_SERVER_ID ? await getLocalHostId() : serverId;
+    const programs: BreakdownPart[] = [];
+    let named = 0;
+    for (const { name, bytes } of hostId ? await machineProcesses(hostId) : []) {
+        if (named + bytes > outside) break;
+        named += bytes;
+        programs.push({
+            key: `process:${name}`,
+            label: name,
+            kind: "process",
+            detail: "Running directly on the machine.",
+            value: bytes,
+            href,
+            group: "machine"
+        });
+    }
+    const fixed = (
+        key: string,
+        label: string,
+        value: number,
+        group: BreakdownGroup,
+        link: string | null
+    ) => ({
+        key,
+        label,
+        kind: "rest" as const,
+        detail: null,
+        value,
+        href: link,
+        group
+    });
+    return [
+        ...programs,
+        // i18n-ignore said in the reader's words by lib/watch/words.ts
+        fixed("system", "Everything else on the machine", outside - named, "machine", href),
+        // i18n-ignore said in the reader's words by lib/watch/words.ts
+        fixed("free", "Free", total - Math.max(used, inContainers), "free", null)
+    ];
 }
 
 /**
@@ -314,45 +409,7 @@ async function sampleContainers(
     return { samples, at: oldest };
 }
 
-/** What to call a container, and where its page is. Three answers in order of how
- *  much is known: part of Polaris itself, a service Polaris deployed, or
- *  something started on the machine that only the Containers screen knows. */
-function describeContainer(
-    container: ContainerSummary,
-    connectionId: string,
-    owners: Map<string, DeployedApp>
-): { key: string; label: string; detail: string | null; href: string | null } {
-    const containerHref = `/apps/containers/${encodeURIComponent(container.name)}?c=${encodeURIComponent(connectionId)}`;
-    if (isPolarisPart(container)) {
-        const part = describePart(container);
-        return {
-            key: container.id,
-            // i18n-ignore said in the reader's words by lib/watch/words.ts
-            label: `Polaris - ${part.label}`,
-            detail: part.summary || null,
-            href: containerHref
-        };
-    }
-    const app = owners.get(baseProject(container.composeProject) ?? "");
-    if (app) {
-        return {
-            key: container.id,
-            label: app.name,
-            detail: app.where,
-            href: `/apps/deploy/${app.projectId}?service=${app.id}`
-        };
-    }
-    return { key: container.id, label: container.name, detail: null, href: containerHref };
-}
-
-/** A service Polaris deployed, in the terms a row needs it. */
-interface DeployedApp {
-    readonly id: string;
-    readonly name: string;
-    readonly projectId: string;
-    /** "Project / Environment", which is how a service is placed everywhere else. */
-    readonly where: string;
-}
+const ACCESS_LOOKUPS_AT_ONCE = 8;
 
 /**
  * The services Polaris deployed to one machine, keyed by the compose project each
@@ -365,30 +422,123 @@ interface DeployedApp {
  * else's service. Only the name and where it lives are taken, and the caller has
  * already been gated on reading this machine.
  */
-async function deployedOn(serverId: string): Promise<Map<string, DeployedApp>> {
+async function deployedOn(serverId: string, viewerId: string): Promise<Map<string, DeployedApp>> {
     const apps = await prisma.application
         .findMany({
             where: { target: targetOn(serverId) },
             select: {
                 id: true,
                 name: true,
+                sourceType: true,
+                environmentId: true,
                 environment: {
                     select: { name: true, projectId: true, project: { select: { name: true } } }
                 }
             }
         })
         .catch(() => []);
+    // Whether a row links to its service is Deploy's own question, asked once per
+    // project: a service the reader cannot open there is named, never linked.
+    const projectIds = [...new Set(apps.map((app) => app.environment.projectId))];
+    const access = new Map<string, ProjectAccess | null>();
+    for (let start = 0; start < projectIds.length; start += ACCESS_LOOKUPS_AT_ONCE) {
+        const batch = projectIds.slice(start, start + ACCESS_LOOKUPS_AT_ONCE);
+        const granted = await Promise.all(
+            batch.map((projectId) => projectAccess(projectId, viewerId).catch(() => null))
+        );
+        batch.forEach((projectId, index) => access.set(projectId, granted[index] ?? null));
+    }
     return new Map(
-        apps.map((app) => [
-            `polaris-${shortHash(app.id, 8)}`,
-            {
-                id: app.id,
-                name: app.name,
-                projectId: app.environment.projectId,
-                where: `${app.environment.project.name} / ${app.environment.name}`
-            }
-        ])
+        apps.map((app) => {
+            const granted = access.get(app.environment.projectId) ?? null;
+            const canOpen = granted !== null && accessInEnvironment(granted, app.environmentId);
+            return [
+                `polaris-${shortHash(app.id, 8)}`,
+                {
+                    id: app.id,
+                    name: app.name,
+                    projectId: app.environment.projectId,
+                    where: `${app.environment.project.name} / ${app.environment.name}`,
+                    source: app.sourceType === "image" ? "image" : "github",
+                    canOpen,
+                    canRestart: granted !== null && canOpen && accessCan(granted, "deploy.run")
+                }
+            ];
+        })
     );
+}
+
+/** The most session rows read for one breakdown: a machine runs a handful. */
+const SESSIONS_AT_MOST = 200;
+
+/**
+ * The Code sessions behind the running session containers: what each is called,
+ * on which repository, who started it, and whether the reader may open it - the
+ * same rule Polar opens one by (their repository, their own scratch session, or
+ * a grant on it). The reader has already been gated on reading this machine.
+ */
+async function codeSessionsOf(
+    running: readonly ContainerSummary[],
+    viewerId: string
+): Promise<Map<string, CodeSession>> {
+    const ids = [
+        ...new Set(running.map(codeSessionId).filter((id): id is string => id !== null))
+    ].filter((id) => z.string().uuid().safeParse(id).success);
+    if (ids.length === 0) return new Map();
+    try {
+        const rows = await prisma.agentSession.findMany({
+            where: { id: { in: ids.slice(0, SESSIONS_AT_MOST) } },
+            select: {
+                id: true,
+                title: true,
+                startedById: true,
+                repoId: true,
+                repo: { select: { repoFullName: true, ownerId: true } }
+            }
+        });
+        const people = await prisma.user.findMany({
+            where: {
+                id: {
+                    in: [
+                        ...new Set(
+                            rows.map((row) => row.startedById).filter((id): id is string => !!id)
+                        )
+                    ]
+                }
+            },
+            select: { id: true, name: true }
+        });
+        const names = new Map(people.map((person) => [person.id, person.name]));
+        const { grantedCapability } = await import("@/lib/access/grants");
+        const answers = await Promise.all(
+            rows.map(async (row): Promise<[string, CodeSession]> => {
+                const own = row.repo
+                    ? row.repo.ownerId === viewerId
+                    : row.repoId === null && row.startedById === viewerId;
+                const canOpen =
+                    own ||
+                    atLeast(
+                        "agents.session",
+                        await grantedCapability(viewerId, "agents.session", row.id).catch(
+                            () => ""
+                        ),
+                        "view"
+                    );
+                return [
+                    row.id,
+                    {
+                        title: row.title,
+                        repository: row.repo?.repoFullName ?? null,
+                        owner: row.startedById ? (names.get(row.startedById) ?? null) : null,
+                        canOpen
+                    }
+                ];
+            })
+        );
+        return new Map(answers);
+    } catch {
+        return new Map();
+    }
 }
 
 /** Which deploy targets are the machine in question. The local target is the one
@@ -407,14 +557,19 @@ function targetOn(serverId: string): Prisma.DeployTargetWhereInput {
  *  back. Every storage row leads here when it leads nowhere better. */
 const STORAGE_SCREEN = `/apps/servers/${LOCAL_SERVER_ID}?tab=storage`;
 
-const STORE_ROWS: { key: "images" | "buildCache" | "containers"; label: string; detail: string }[] = [
-    // i18n-ignore said in the reader's words by lib/watch/words.ts
-    { key: "images", label: "Images", detail: "What every deployed service runs from." },
-    // i18n-ignore said in the reader's words by lib/watch/words.ts
-    { key: "buildCache", label: "Build cache", detail: "Comes back on the next build." },
-    // i18n-ignore said in the reader's words by lib/watch/words.ts
-    { key: "containers", label: "Containers", detail: "What running services wrote outside a volume." }
-];
+const STORE_ROWS: { key: "images" | "buildCache" | "containers"; label: string; detail: string }[] =
+    [
+        // i18n-ignore said in the reader's words by lib/watch/words.ts
+        { key: "images", label: "Images", detail: "What every deployed service runs from." },
+        // i18n-ignore said in the reader's words by lib/watch/words.ts
+        { key: "buildCache", label: "Build cache", detail: "Comes back on the next build." },
+        // i18n-ignore said in the reader's words by lib/watch/words.ts
+        {
+            key: "containers",
+            label: "Containers",
+            detail: "What running services wrote outside a volume."
+        }
+    ];
 
 /**
  * Where the disk of the machine Polaris runs on went.
@@ -503,7 +658,11 @@ async function machineStorage(): Promise<Breakdown> {
  * than now, so a chart of last week is broken down by what was on the volumes last
  * week.
  */
-async function serviceStorage(viewerId: string, applicationId: string, to: Date): Promise<Breakdown> {
+async function serviceStorage(
+    viewerId: string,
+    applicationId: string,
+    to: Date
+): Promise<Breakdown> {
     const app = await prisma.application.findFirst({
         where: { id: applicationId, environment: { project: { ownerId: viewerId } } },
         select: { id: true, volumes: { select: { id: true, name: true, mountPath: true } } }
@@ -560,7 +719,11 @@ async function serviceStorage(viewerId: string, applicationId: string, to: Date)
 async function volumeSizesAt(subjectIds: string[], to: Date): Promise<Map<string, number>> {
     const since = new Date(to.getTime() - 24 * 3_600_000);
     const rows = await prisma.metricSample.findMany({
-        where: { subjectType: "volume", subjectId: { in: subjectIds }, ts: { gte: since, lte: to } },
+        where: {
+            subjectType: "volume",
+            subjectId: { in: subjectIds },
+            ts: { gte: since, lte: to }
+        },
         orderBy: { ts: "asc" },
         select: { subjectId: true, diskUsedBytes: true }
     });
@@ -621,7 +784,9 @@ async function machineTraffic(viewerId: string, request: BreakdownRequest): Prom
         select: {
             id: true,
             name: true,
-            environment: { select: { name: true, projectId: true, project: { select: { name: true } } } }
+            environment: {
+                select: { name: true, projectId: true, project: { select: { name: true } } }
+            }
         }
     });
     // Nothing of the reader's runs here, so there is nothing to attribute the
@@ -633,7 +798,13 @@ async function machineTraffic(viewerId: string, request: BreakdownRequest): Prom
     const from = new Date(request.from);
     const to = new Date(request.to);
     const [moved, machine] = await Promise.all([
-        sentBySubject("app", apps.map((app) => app.id), from, to, spanMs),
+        sentBySubject(
+            "app",
+            apps.map((app) => app.id),
+            from,
+            to,
+            spanMs
+        ),
         sentBySubject("host", [hostSubject(request.id)], from, to, spanMs)
     ]);
 

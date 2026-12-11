@@ -40,22 +40,34 @@ vi.mock("@/lib/request-context", () => ({
 }));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify: async () => undefined }));
 vi.mock("@/lib/session-directory", () => ({ describeOrigin: () => "" }));
+vi.mock("@/lib/ended-sessions", () => ({ recordEndedSession: async () => undefined }));
 vi.mock("@/lib/audit-service", () => ({
     recordAudit: async (input: Record<string, unknown>) => {
         audit = input;
     }
 }));
-vi.mock("@/lib/network-rules", () => ({
-    evaluateAccountAccess: async (_userId: string, ip: string | undefined) => {
+vi.mock("@/lib/network-rules", () => {
+    const judge = (ip: string | undefined) => {
         verdicts += 1;
         return { allowed: ip !== undefined && permitted.includes(ip), reason: null, country: null };
-    }
+    };
+    return {
+        evaluateAccountAccess: async (_userId: string, ip: string | undefined) => judge(ip),
+        // The limit an administrator imposed is judged here before the account's own rules.
+        evaluateNetworkRules: async (_rules: unknown, ip: string | undefined) => judge(ip)
+    };
+});
+// The account has no rules of its own: only the imposed limit decides.
+vi.mock("@/lib/account-rules", async (original) => ({
+    ...(await original<typeof import("../../src/lib/account-rules")>()),
+    listAccountRules: async () => []
 }));
 vi.mock("@polaris/auth", () => ({
     consumeSessionRotation: async () => false,
     markPrincipalsMoved: async (userIds: string[]) => principalsMoved(userIds as never),
     rememberAccountDevice: async () => undefined,
     resolveSignInRules: async () => ({ allowedCidrs: [], allowedCountries: [], allowedContinents: [] }),
+    resolveEnforcedRules: async () => ({ allowedCidrs: [OFFICE], allowedCountries: [], allowedContinents: [] }),
     takeSignInRecord: async () => ({ method: null, secondFactor: null }),
     updateEnforcedRules: async () => undefined
 }));
@@ -63,6 +75,8 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         sessionState: { findMany: async () => states },
         session: {
+            findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
+                where.id.in.map((id) => ({ id, token: `token-${id}` })),
             deleteMany: async ({ where }: { where: { id: { in: string[] } } }) => {
                 deleted = where.id.in;
                 return { count: deleted.length };

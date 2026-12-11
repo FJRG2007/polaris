@@ -33,7 +33,8 @@ const CAPABILITIES = [
     "season",
     "season-mobs",
     "season-halloween",
-    "season-winter"
+    "season-winter",
+    "skin"
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -329,7 +330,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * the mod's paced batch where it can, waited for until every line has run;
  * through `plain` - the paced console trips every server has - otherwise.
  * Either way the lines have all been run when this answers. A batch that will
- * not finish in time is cancelled and answered as false, and the caller treats
+ * not finish in time is canceled and answered as false, and the caller treats
  * it as a build that did not go in.
  */
 export async function build(

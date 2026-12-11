@@ -11,11 +11,13 @@
  * navigation, and the person reading it cannot even tell whether the fault is
  * theirs.
  *
- * The failure worth recognising by name is the one that is not a fault at all. A
+ * The failure worth recognizing by name is the one that is not a fault at all. A
  * tab open across an update is holding chunks and action ids from a build that
  * has been replaced; nothing can be retried away, and fetching the new build
- * cures it. So it is reloaded from once, before anybody is shown anything - and
- * only once, because a reload that does not fix it would loop.
+ * cures it. So it is confirmed against the build the server answers with and
+ * reloaded from by itself, before anybody is shown anything, as soon as nothing
+ * typed would be lost (`useStaleRecovery`) - within a small budget, because a
+ * reload that does not fix it would loop.
  *
  * Everything else is shown rather than swallowed. A sign-in screen that says
  * only "something went wrong" is a screen nobody can report: the message and the
@@ -24,24 +26,26 @@
 
 import { useEffect } from "react";
 import { RotateCcw } from "lucide-react";
-import { isStaleBuildError, reloadForNewBuild } from "@/lib/stale-build";
+import { reloadNow } from "@/lib/reload-safety";
+import { useStaleRecovery } from "@/lib/use-stale-recovery";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, Card, CardBody, CardHeader, CardTitle, PolarisMark } from "@polaris/ui";
 
 export default function OauthError({ error }: { error: Error & { digest?: string } }) {
     const t = useTranslations("auth");
-    const staleBuild = isStaleBuildError(error);
+    const recovery = useStaleRecovery(error);
+    // A new build is live and the reload is waiting for a moment that loses nothing.
+    const staleBuild = recovery === "held";
 
     useEffect(() => {
         console.error(error);
     }, [error]);
 
-    useEffect(() => {
-        if (staleBuild) reloadForNewBuild();
-    }, [staleBuild]);
+    // Still finding out, or already reloading: nothing to say yet.
+    if (recovery === "checking" || recovery === "reloading") return <main className="min-h-dvh" />;
 
     return (
-        <main className="grid min-h-dvh place-items-center p-4">
+        <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />
@@ -66,7 +70,7 @@ export default function OauthError({ error }: { error: Error & { digest?: string
                             {t("error.reference", { digest: error.digest })}
                         </p>
                     ) : null}
-                    <Button className="self-end" onClick={() => window.location.reload()}>
+                    <Button className="self-end" onClick={reloadNow}>
                         <RotateCcw className="size-4" /> {t("error.reload")}
                     </Button>
                 </CardBody>

@@ -14,6 +14,8 @@ import * as core from "@polaris/core";
 import * as crypto from "@/lib/vault/crypto";
 import { VaultImport } from "./vault-import";
 import { VaultExport } from "./vault-export";
+import { VaultPasskeys } from "./vault-passkeys";
+import { LOGOS_KEY, readLogosChoice } from "../item-icon";
 import { type FormEvent, useEffect, useState } from "react";
 import { useVaultSession } from "../vault-session";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -28,8 +30,10 @@ import {
     CardBody,
     CardHeader,
     CardTitle,
+    cn,
     Input,
     Select,
+    settingType,
     Switch
 } from "@polaris/ui";
 import {
@@ -38,13 +42,10 @@ import {
     deleteAccountVaultAction,
     setUnlockTimeoutAction
 } from "../vault-actions";
+import { loadPage } from "@/lib/keep-call";
+import { passwordToSend } from "@/lib/password-proof-client";
 
 const MIN_LENGTH = 12;
-
-
-/** Where this browser's choice about site icons is kept. The same key the list
- *  reads - see `vault-app`. */
-const FAVICON_KEY = "polaris.vault.favicons";
 
 export function VaultSettings() {
     const { state, name, key: vaultKey, lock, unlockTimeout } = useVaultSession();
@@ -58,16 +59,12 @@ export function VaultSettings() {
     const { email, kdf } = state;
     const protectedKey = state.protectedKey ?? "";
     const [lockAfter, setLockAfter] = useState(String(unlockTimeout));
-    /** Whether the list may fetch a site's own icon. Read after mount, like every
-     *  other browser-kept preference: what is in this browser's storage is not
-     *  what the server built the markup from. */
+    /** Whether the list draws site logos. Read after mount, like every other
+     *  browser-kept preference: what is in this browser's storage is not what the
+     *  server built the markup from. */
     const [favicons, setFavicons] = useState(false);
     useEffect(() => {
-        try {
-            setFavicons(window.localStorage.getItem(FAVICON_KEY) === "on");
-        } catch {
-            // Storage off, or a private window. Off is the right default anyway.
-        }
+        setFavicons(readLogosChoice());
     }, []);
     const [current, setCurrent] = useState("");
     const [next, setNext] = useState("");
@@ -140,8 +137,8 @@ export function VaultSettings() {
                 ),
                 newMasterPasswordHash: await crypto.masterPasswordHash(masterKey, next),
                 // Verified on the server as well: a rule enforced only in a
-                // browser is not enforced.
-                accountPassword,
+                // browser is not enforced. As an OPAQUE proof when the account has one.
+                accountPassword: await passwordToSend(accountPassword),
                 key: await crypto.encryptBytes(crypto.symmetricKeyBytes(currentKey), stretched),
                 kdf: settings.kdf,
                 kdfIterations: settings.kdfIterations,
@@ -181,7 +178,8 @@ export function VaultSettings() {
                 setError(result.error);
                 return;
             }
-            window.location.href = "/vault";
+            // A full load: the unlocked vault this tab holds in memory is gone.
+            loadPage("/vault");
         } finally {
             setPending(null);
         }
@@ -190,10 +188,10 @@ export function VaultSettings() {
     return (
         <div className="mx-auto flex max-w-2xl flex-col gap-4">
             <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("settings.title")}</h1>
-                <p className="text-sm text-muted-foreground">
-                    {t("settings.intro")}
-                </p>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t("settings.title")}
+                </h1>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.intro")}</p>
             </div>
 
             <Card>
@@ -202,7 +200,7 @@ export function VaultSettings() {
                 </CardHeader>
                 <CardBody>
                     <form onSubmit={onChangePassword} className="flex flex-col gap-3">
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("settings.currentMaster")}
                             <Input
                                 type="password"
@@ -211,7 +209,7 @@ export function VaultSettings() {
                                 onChange={(event) => setCurrent(event.target.value)}
                             />
                         </label>
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("settings.newMaster")}
                             {/* enigma:allow-no-breach-check enigma:allow-identity-password
                                 Both run here, in usePasswordSafety. Neither can run
@@ -224,8 +222,8 @@ export function VaultSettings() {
                                 onChange={(event) => setNext(event.target.value)}
                             />
                         </label>
-                        {unsafe ? <p className="text-sm text-danger">{unsafe}</p> : null}
-                        <label className="flex flex-col gap-1 text-sm">
+                        {unsafe ? <p className={settingType.error}>{unsafe}</p> : null}
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("settings.again")}
                             {/* enigma:allow-no-breach-check enigma:allow-identity-password
                                 A confirmation of the field above, not a second secret. */}
@@ -236,7 +234,7 @@ export function VaultSettings() {
                                 onChange={(event) => setConfirmValue(event.target.value)}
                             />
                         </label>
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("settings.polarisPassword")}
                             {/* enigma:allow-no-breach-check enigma:allow-identity-password
                                 The existing account password, typed to prove who this
@@ -249,11 +247,11 @@ export function VaultSettings() {
                                 value={accountPassword}
                                 onChange={(event) => setAccountPassword(event.target.value)}
                             />
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {t("settings.polarisPasswordHint")}
                             </span>
                         </label>
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("settings.kdf")}
                             <Select
                                 value={nextKdf}
@@ -261,12 +259,12 @@ export function VaultSettings() {
                                 options={kdfOptions}
                                 aria-label={t("settings.kdfLabel")}
                             />
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {t("settings.kdfHint")}
                             </span>
                         </label>
-                        {done ? <p className="text-sm text-success">{done}</p> : null}
-                        {error ? <p className="text-sm text-danger">{error}</p> : null}
+                        {done ? <p className={cn(settingType.body, "text-success")}>{done}</p> : null}
+                        {error ? <p className={settingType.error}>{error}</p> : null}
                         <div className="flex justify-end">
                             <Button
                                 type="submit"
@@ -282,21 +280,21 @@ export function VaultSettings() {
                 </CardBody>
             </Card>
 
+            <VaultPasskeys />
+
             <Card>
                 <CardHeader>
                     <CardTitle>{t("settings.icons")}</CardTitle>
                 </CardHeader>
                 <CardBody className="flex flex-col gap-3">
-                    <p className="text-sm text-muted-foreground">
-                        {t("settings.iconsBody")}
-                    </p>
-                    <label className="flex items-center gap-3 text-sm">
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.iconsBody")}</p>
+                    <label className={cn(settingType.body, "flex items-center gap-3")}>
                         <Switch
                             checked={favicons}
                             onChange={(next) => {
                                 setFavicons(next);
                                 try {
-                                    window.localStorage.setItem(FAVICON_KEY, next ? "on" : "off");
+                                    window.localStorage.setItem(LOGOS_KEY, next ? "on" : "off");
                                 } catch {
                                     // The list is still drawn; it simply will not
                                     // remember, which is the right thing to lose.
@@ -314,9 +312,7 @@ export function VaultSettings() {
                     <CardTitle>{t("settings.apps")}</CardTitle>
                 </CardHeader>
                 <CardBody className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-sm text-muted-foreground">
-                        {t("settings.appsBody")}
-                    </p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.appsBody")}</p>
                     <Button
                         variant="secondary"
                         onClick={async () => {
@@ -337,9 +333,7 @@ export function VaultSettings() {
                     </CardTitle>
                 </CardHeader>
                 <CardBody className="flex flex-col gap-3">
-                    <p className="text-sm text-muted-foreground">
-                        {t("settings.timeoutBody")}
-                    </p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.timeoutBody")}</p>
                     <Select
                         value={lockAfter}
                         onValueChange={async (value) => {
@@ -364,9 +358,7 @@ export function VaultSettings() {
                             label: unlockTimeoutLabel(t, minutes)
                         }))}
                     />
-                    <p className="text-xs text-muted-foreground">
-                        {t("settings.timeoutNote")}
-                    </p>
+                    <p className={settingType.hint}>{t("settings.timeoutNote")}</p>
                 </CardBody>
             </Card>
 
@@ -381,7 +373,7 @@ export function VaultSettings() {
                     </CardTitle>
                 </CardHeader>
                 <CardBody className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="max-w-md text-sm text-muted-foreground">
+                    <p className={cn(settingType.body, "max-w-md text-muted-foreground")}>
                         {t("settings.deleteHint")}
                     </p>
                     <Button variant="secondary" onClick={onDelete} disabled={pending !== null}>

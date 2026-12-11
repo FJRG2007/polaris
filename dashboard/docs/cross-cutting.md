@@ -12,10 +12,10 @@ about _any_ object answers it about exactly one kind:
 | History of a change                        | `Activity`                                            | **Anything** - done, see below |
 | Discussion                                 | `Comment`                                             | **Anything** - done, see below |
 | Following something                        | `Follow`                                              | **Anything** - done, see below |
-| Labelling                                  | `TaskTag`, `TaskTagLink`                              | Tasks                          |
+| Labeling                                  | `TaskTag`, `TaskTagLink`                              | Tasks                          |
 | A saved way of looking                     | `TaskView`                                            | Tasks                          |
 | Starting from a shape                      | `TaskTemplate`, `ServerTemplate`, `DropPointTemplate` | Tasks, Servers, Drop points    |
-| Marking a favourite                        | `VaultFavorite`                                       | Vault                          |
+| Marking a favorite                        | `VaultFavorite`, `CrmFavorite`                        | Vault, CRM                     |
 | Handing a thing to somebody off its roster | `AccessGrant`                                         | Chat, Tasks, Notes, Places     |
 
 Meanwhile `Notification`, `NotificationDestination` and `NotificationDelivery`

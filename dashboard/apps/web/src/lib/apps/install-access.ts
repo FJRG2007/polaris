@@ -42,7 +42,7 @@ export async function gameServerAccess(
     const install = await getInstalledApp(access.ownerId, installedAppId);
     // The games grants are about game servers, so they may not be spent on an
     // arbitrary install: without this a games.manage holder could stop or delete
-    // the messaging bridge by passing its id to a game action.
+    // any other app by passing its id to a game action.
     if (!install || !isGameServerApp(install.catalogId)) return null;
     return { ...access, install };
 }
@@ -134,4 +134,20 @@ export async function sharingRightsFor(
         null
     );
     return { mayPassOn: true, until: furthest };
+}
+
+/**
+ * Whether this user may uninstall this install, and on whose behalf.
+ *
+ * `deploy.manage` on the install and being its owner (or an admin): taking an app
+ * away is not something "manage this app" ever handed out. The action and the
+ * detail page both ask here, so the button is shown exactly when it would work.
+ */
+export async function uninstallAccess(
+    user: SessionUser,
+    installedAppId: string
+): Promise<ResourceAccess | null> {
+    const access = await resourceAccess(user, installRef(installedAppId), "deploy.manage");
+    if (!access) return null;
+    return access.isOwner || user.isAdmin ? access : null;
 }

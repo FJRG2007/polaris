@@ -16,12 +16,16 @@ import {
     TOKEN_KEY,
     carriesFile,
     componentFileFor,
+    keyedMods,
     loginOn,
     modUrl,
     withMod
 } from "./polaris-login";
-import { SOFTWARE_KEY } from "./join-guard";
-import { anticheatBundled } from "./polaris-mod-files";
+import { PROJECTS_KEY, SOFTWARE_KEY, unfitGuardRemoved } from "./join-guard";
+import { PUBLIC_MOD_FILES, anticheatBundled } from "./polaris-mod-files";
+import { modToken } from "./mod-token";
+import { mapUrlRewrites } from "./maps";
+import { mapAddresses } from "./world-address";
 import { EVIDENCE_WINDOW_MS, readXray } from "./xray";
 import { engineScore, reasonLine } from "./suspicion";
 import * as anticheat from "./polaris-anticheat";
@@ -39,7 +43,7 @@ export interface AnticheatState {
     readonly supported: boolean;
     /** What carries it here: the plugin, or the Polaris mod, with the engine nested
      *  in it and its own anti-xray. */
-    readonly kind: "plugin" | "mod" | null;
+    readonly kind: "plugin" | "engine" | "mod" | null;
     /** Whether this Polaris has an address the server can download it from. */
     readonly reachable: boolean;
 }
@@ -91,7 +95,7 @@ export async function setAnticheat(
         }
         if (!(await anticheatBundled(build.file))) {
             throw new Error(
-                build.kind === "plugin"
+                build.kind !== "mod"
                     ? gameMessage("games", "lib.noAnticheatPlugin")
                     : gameMessage("games", "lib.noModBuild")
             );
@@ -101,11 +105,72 @@ export async function setAnticheat(
         const token =
             (await readInstallEnvSecret(applicationId, ownerId, TOKEN_KEY)) ??
             randomBytes(32).toString("hex");
-        writes = anticheat.anticheatEnableEnv(current, { baseUrl, installedAppId, token });
+        writes = anticheat.anticheatEnableEnv(current, {
+            baseUrl,
+            modKey: modToken(),
+            installedAppId,
+            token
+        });
     } else {
         writes = anticheat.anticheatDisableEnv(current);
     }
     await setEnvVars("application", applicationId, ownerId, anticheat.anticheatEnvWrites(writes));
+}
+
+/**
+ * The game's flight check handed to the engine on every server where it already
+ * runs (`flightHandover`) - the servers protected before Polaris did this when
+ * switching it on. Written for the next start, never forced into a running one;
+ * an owner's own value is left alone, and once written this does nothing more
+ * there.
+ */
+export async function adoptFlightHandover(): Promise<{ handed: number }> {
+    const installs = await prisma.installedApp.findMany({
+        where: { catalogId: "minecraft", status: { not: "removed" }, applicationId: { not: null } },
+        select: { id: true, ownerId: true, applicationId: true }
+    });
+    // The keys the decision rests on, for every server in one read.
+    const rows = await prisma.envVar.findMany({
+        where: {
+            scopeType: "application",
+            scopeId: { in: installs.map((install) => install.applicationId!) },
+            key: {
+                in: [
+                    anticheat.ANTICHEAT_KEY,
+                    anticheat.ANTIXRAY_KEY,
+                    anticheat.FLIGHT_KEY,
+                    anticheat.FLIGHT_BY_KEY,
+                    "MODS",
+                    SOFTWARE_KEY,
+                    "VERSION"
+                ]
+            }
+        },
+        select: { scopeId: true, key: true, value: true }
+    });
+    const envs = new Map<string, Map<string, string>>();
+    for (const row of rows) {
+        const env = envs.get(row.scopeId) ?? new Map<string, string>();
+        env.set(row.key, row.value ?? "");
+        envs.set(row.scopeId, env);
+    }
+    let handed = 0;
+    for (const install of installs) {
+        const writes = anticheat.flightHandover(envs.get(install.applicationId!) ?? new Map());
+        if (!writes) continue;
+        try {
+            await setEnvVars(
+                "application",
+                install.applicationId!,
+                install.ownerId,
+                anticheat.anticheatEnvWrites(writes)
+            );
+            handed += 1;
+        } catch (caught) {
+            console.error(`[minecraft-anticheat] could not hand flight over for ${install.id}:`, caught);
+        }
+    }
+    return { handed };
 }
 
 /**
@@ -162,6 +227,7 @@ export async function adoptAnticheatDefaults(): Promise<{ adopted: number }> {
                 randomBytes(32).toString("hex");
             const writes = anticheat.anticheatEnableEnv(current, {
                 baseUrl,
+                modKey: modToken(),
                 installedAppId: install.id,
                 token
             });
@@ -189,11 +255,25 @@ export async function adoptAnticheatDefaults(): Promise<{ adopted: number }> {
  * made before it was always there, a server whose owner switched the login and
  * the anti-cheat off, and a server that just moved to a release with a build.
  * Written for the next start, never forced into a running one. Only `MODS`
- * changes: an anti-xray switched off stays off, and the login stays as it was.
+ * changes for the mod: an anti-xray switched off stays off, and the login stays
+ * as it was.
+ *
+ * The same pass moves every jar this dashboard serves to its keyed address
+ * (`keyedMods`), on every server and whatever its software: a server written
+ * before the address carried a key would otherwise boot from the old one, which
+ * only lets a handful of downloads through. And it moves a map's `WORLD` and
+ * `RESOURCE_PACK` to where this dashboard serves them (`mapUrlRewrites`), when
+ * Polaris wrote them and they name anywhere else. And it takes the join password
+ * plugin off a server on a release that plugin stops at boot
+ * (`unfitGuardRemoved`) - the one password project Polaris removes on its own.
  */
 export async function adoptPolarisComponent(): Promise<{ adopted: number }> {
     const baseUrl = await publicAppUrl().catch(() => null);
-    if (baseUrl === null) return { adopted: 0 };
+    // Also where a map's world and pack are served from now. A server created
+    // when they came from somewhere else, or before the key or the address
+    // changed, is moved to here by the same pass - on its next start it fetches
+    // a world only if it never got one, and a pack on every join.
+    const addresses = await mapAddresses();
     const installs = await prisma.installedApp.findMany({
         where: { catalogId: "minecraft", status: { not: "removed" }, applicationId: { not: null } },
         select: { id: true, ownerId: true, applicationId: true }
@@ -202,7 +282,9 @@ export async function adoptPolarisComponent(): Promise<{ adopted: number }> {
         where: {
             scopeType: "application",
             scopeId: { in: installs.map((install) => install.applicationId!) },
-            key: { in: [MODS_KEY, SOFTWARE_KEY, "VERSION"] }
+            key: {
+                in: [MODS_KEY, PROJECTS_KEY, SOFTWARE_KEY, "VERSION", "WORLD", "RESOURCE_PACK"]
+            }
         },
         select: { scopeId: true, key: true, value: true }
     });
@@ -218,12 +300,37 @@ export async function adoptPolarisComponent(): Promise<{ adopted: number }> {
         const env = envs.get(install.applicationId!) ?? new Map<string, string>();
         const file = componentFileFor(env.get(SOFTWARE_KEY) ?? "", env.get("VERSION") ?? "");
         const mods = env.get(MODS_KEY) ?? "";
-        if (file === null || carriesFile(mods, file)) continue;
-        if (!bundled.has(file)) bundled.set(file, await anticheatBundled(file).catch(() => false));
-        if (!bundled.get(file)) continue;
+        const keyed = keyedMods(mods, PUBLIC_MOD_FILES, modToken());
+        // The engine plugin off a release whose Java cannot load it.
+        const unfit = anticheat.unfitAnticheatRemoved(
+            keyed,
+            env.get(SOFTWARE_KEY) ?? "",
+            env.get("VERSION") ?? ""
+        );
+        let wanted = unfit ?? keyed;
+        if (baseUrl !== null && file !== null && !carriesFile(wanted, file)) {
+            if (!bundled.has(file))
+                bundled.set(file, await anticheatBundled(file).catch(() => false));
+            if (bundled.get(file)) wanted = withMod(wanted, modUrl(baseUrl, file, modToken()));
+        }
+        const rewrites = Object.entries(mapUrlRewrites(env, addresses)).map(([key, value]) => ({
+            key,
+            value,
+            isSecret: false
+        }));
+        const projects = unfitGuardRemoved(
+            env.get(PROJECTS_KEY) ?? "",
+            env.get(SOFTWARE_KEY) ?? "",
+            env.get("VERSION") ?? ""
+        );
+        if (projects !== null)
+            rewrites.push({ key: PROJECTS_KEY, value: projects, isSecret: false });
+        if (unfit !== null) rewrites.push({ key: anticheat.ANTICHEAT_KEY, value: "", isSecret: false });
+        if (wanted === mods && rewrites.length === 0) continue;
         try {
             await setEnvVars("application", install.applicationId!, install.ownerId, [
-                { key: MODS_KEY, value: withMod(mods, modUrl(baseUrl, file)), isSecret: false }
+                ...(wanted === mods ? [] : [{ key: MODS_KEY, value: wanted, isSecret: false }]),
+                ...rewrites
             ]);
             adopted += 1;
         } catch (caught) {
@@ -528,7 +635,7 @@ async function tellOwner(
             body: t("notify.likelyCheatingBody", {
                 reasons: score.why.map((reason) => reasonLine(reason, said)).join(". ")
             }),
-            href: `/apps/installed/${server.installedAppId}/security`,
+            href: `/game-servers/${server.installedAppId}/security`,
             level: "warning",
             actionRequired: true
         });

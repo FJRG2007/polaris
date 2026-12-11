@@ -27,7 +27,7 @@ const SHELL = fileURLToPath(new URL("../../src/app/(app)/mail/mail-shell.tsx", i
 describe("what the shell's class list actually resolves to", () => {
     it("keeps the height PAGE_BLEED sets", () => {
         const merged = cn(PAGE_BLEED, "flex min-h-0 overflow-hidden");
-        expect(merged).toContain("h-[calc(100dvh-var(--header-height))]");
+        expect(merged).toContain("h-[calc(100dvh-var(--header-height)-var(--notice-height))]");
     });
 
     it("loses it to anything that also sets a height", () => {
@@ -44,7 +44,8 @@ describe("the window under a screen like this", () => {
         // Measured in Chrome with the real chrome and CSS: anything that adds
         // height outside the screen (a banner, a notice) let one wheel move the
         // window and every pane on it together. The marker survives the merge,
-        // and the root rule stops the window scrolling while it is on the page.
+        // and the rule stops the shell's content area scrolling while it is on
+        // the page.
         expect(cn(PAGE_BLEED, "flex min-h-0 overflow-hidden").split(" ")).toContain("page-bleed");
         const tokens = await readFile(
             fileURLToPath(
@@ -53,6 +54,9 @@ describe("the window under a screen like this", () => {
             "utf8"
         );
         expect(tokens).toMatch(/html:has\(\.page-bleed\) \{\s*overflow: hidden;/);
+        expect(tokens).toMatch(
+            /@media screen \{\s*\[data-shell-scroll\]:has\(\.page-bleed\) \{\s*overflow: hidden;/
+        );
     });
 });
 

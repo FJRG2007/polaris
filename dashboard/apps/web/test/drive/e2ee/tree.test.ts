@@ -1,0 +1,276 @@
+/**
+ * The encrypted Drive tree end to end: the browser half (`tree-client.ts`)
+ * talking to the real route handler and blob route over a fake database and
+ * an in-memory drive.
+ *
+ * Pinned: names and bytes round-trip and never reach the server in clear; a
+ * name taken in a folder is refused; a blob flipped, swapped or cut by the
+ * server is refused rather than handed over; a folder injected by the server
+ * does not open; a blob longer than declared leaves nothing behind; a folder
+ * cannot move into its own subtree; and deleting a folder takes its subtree
+ * and blobs with it.
+ */
+
+import * as driveKeys from "@polaris/chat-crypto/drive-keys";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+type Row = Record<string, unknown> & { id: string; userId: string; parentId: string; kind: string; createdAt: Date; updatedAt: Date };
+
+const fake = vi.hoisted(() => ({
+    nodes: new Map<string, Record<string, unknown>>(),
+    blobs: new Map<string, Uint8Array>(),
+    account: { state: "on" } as null | { state: string },
+    sent: [] as string[]
+}));
+
+/** The where clauses `nodes.ts` uses, and nothing more. */
+function matches(row: Record<string, unknown>, where: Record<string, unknown>): boolean {
+    return Object.entries(where).every(([field, rule]) => {
+        if (rule && typeof rule === "object" && !(rule instanceof Uint8Array)) {
+            const value = row[field] as string;
+            if ("in" in rule) return (rule as { in: unknown[] }).in.includes(value);
+            if ("gt" in rule) return value > (rule as { gt: string }).gt;
+            return false;
+        }
+        return row[field] === rule;
+    });
+}
+
+const sameBytes = (a: unknown, b: unknown) => a instanceof Uint8Array && b instanceof Uint8Array && Buffer.from(a).equals(Buffer.from(b));
+
+vi.mock("@polaris/db", () => ({
+    prisma: {
+        driveE2eeAccount: { findUnique: async () => fake.account },
+        driveE2eeNode: {
+            findMany: async ({ where, take }: { where: Record<string, unknown>; take?: number }) =>
+                [...fake.nodes.values()]
+                    .filter((row) => matches(row, where))
+                    .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+                    .slice(0, take ?? Infinity),
+            findFirst: async ({ where }: { where: Record<string, unknown> }) => [...fake.nodes.values()].find((row) => matches(row, where)) ?? null,
+            count: async ({ where }: { where: Record<string, unknown> }) => [...fake.nodes.values()].filter((row) => matches(row, where)).length,
+            create: async ({ data }: { data: Row }) => {
+                const clash = [...fake.nodes.values()].some(
+                    (row) => row.id === data.id || (row.userId === data.userId && row.parentId === data.parentId && sameBytes(row.nameTag, data.nameTag))
+                );
+                if (clash) throw Object.assign(new Error("unique"), { code: "P2002" });
+                fake.nodes.set(data.id, { ...data, sealedSize: data.sealedSize ?? null, versionId: data.versionId ?? null, blobId: data.blobId ?? null, updatedAt: new Date() });
+                return data;
+            },
+            updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+                const row = [...fake.nodes.values()].find((item) => matches(item, where));
+                if (!row) return { count: 0 };
+                const clash = [...fake.nodes.values()].some((item) => item.id !== row.id && item.parentId === data.parentId && sameBytes(item.nameTag, data.nameTag));
+                if (clash) throw Object.assign(new Error("unique"), { code: "P2002" });
+                Object.assign(row, data);
+                return { count: 1 };
+            },
+            deleteMany: async ({ where }: { where: Record<string, unknown> }) => {
+                let count = 0;
+                for (const row of [...fake.nodes.values()])
+                    if (matches(row, where)) {
+                        fake.nodes.delete(row.id as string);
+                        count++;
+                    }
+                return { count };
+            }
+        }
+    }
+}));
+
+const USER = "0193b1d2-0000-7000-8000-0000000000aa";
+const user = { id: USER, sessionId: "session-1", viewingAs: null };
+vi.mock("@/lib/session", () => ({ backgroundUser: async () => user, sessionCan: async () => true }));
+vi.mock("@/lib/api-session", () => ({ apiUser: async () => user }));
+const audit = vi.hoisted(() => ({ actions: [] as string[] }));
+vi.mock("@/lib/audit-service", () => ({ recordAudit: async (event: { action: string }) => void audit.actions.push(event.action) }));
+vi.mock("@/lib/drive/e2ee/service", async (importOriginal) => ({ ...(await importOriginal<object>()), driveE2eeServed: async () => "on" }));
+
+async function collect(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+    return new Uint8Array(await new Response(body).arrayBuffer());
+}
+
+vi.mock("@/lib/personal-drive", () => ({
+    personalDriveDriver: async () => ({
+        capabilities: { randomRead: true },
+        dispose: async () => undefined,
+        mkdir: async () => undefined,
+        stat: async (path: string) => {
+            const blob = fake.blobs.get(path);
+            if (!blob) throw new Error("missing");
+            return { kind: "file", size: BigInt(blob.length) };
+        },
+        writeStream: async (path: string, body: ReadableStream<Uint8Array>) => {
+            fake.blobs.set(path, await collect(body));
+            return { kind: "file" };
+        },
+        readStream: async (path: string, range?: { start: number; end: number }) => {
+            const blob = fake.blobs.get(path);
+            if (!blob) throw new Error("missing");
+            return new Response(range ? blob.slice(range.start, range.end + 1) : blob).body!;
+        },
+        delete: async (path: string) => void fake.blobs.delete(path)
+    })
+}));
+
+const routes = vi.hoisted(() => ({ handler: null as null | ((request: Request) => Promise<Response>), put: null as null | ((request: Request) => Promise<Response>), get: null as null | ((request: Request) => Promise<Response>) }));
+
+vi.mock("@/components/transfers/move-file", () => ({
+    sendFile: async (url: string, payload: Blob) => {
+        const response = await routes.put!(new Request(`http://polaris.test${url}`, { method: "PUT", body: payload, duplex: "half" } as RequestInit));
+        return { ok: response.ok, status: response.status, body: await response.text() };
+    }
+}));
+
+import * as nodes from "@/lib/drive/e2ee/nodes";
+import * as tree from "@/lib/drive/e2ee/tree-client";
+import { handleDriveE2ee } from "@/lib/drive/e2ee/handler";
+import { GET, PUT } from "@/app/api/drive/e2ee/blob/route";
+
+routes.handler = handleDriveE2ee;
+routes.put = PUT;
+routes.get = GET;
+
+vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    const request = new Request(`http://polaris.test${input}`, init);
+    if (request.method === "POST") fake.sent.push(await request.clone().text());
+    return input.startsWith("/api/drive/e2ee/blob") ? GET(request) : handleDriveE2ee(request);
+});
+
+async function newSession(): Promise<tree.DriveSession> {
+    const driveKey = driveKeys.generateDriveKey();
+    const { privateKey, publicKey } = await driveKeys.driveSigningKeyPair(driveKey);
+    return { userId: USER, padding: true, signPublicKey: publicKey, signingKey: privateKey, folderKeys: new Map([["root", driveKeys.generateFolderKey()]]) };
+}
+
+const fileOf = (name: string, size: number, seed = 3) => new File([Uint8Array.from({ length: size }, (_, index) => (index * 13 + seed) & 0xff)], name, { type: "application/octet-stream" });
+
+async function listed(session: tree.DriveSession, parentId: string): Promise<tree.SealedEntry[]> {
+    const result = await tree.listFolder(session, parentId);
+    if ("error" in result) throw new Error(result.error);
+    return result.entries;
+}
+
+describe("encrypted Drive tree", () => {
+    beforeEach(() => {
+        fake.nodes.clear();
+        fake.blobs.clear();
+        fake.account = { state: "on" };
+        fake.sent = [];
+    });
+
+    it("round-trips folders, names and bytes, and never sends a name in clear", async () => {
+        const session = await newSession();
+        const folder = await tree.createFolder(session, "root", "Taxes 2026");
+        if ("error" in folder) throw new Error(folder.error);
+        const file = fileOf("receipt-secret.pdf", 200_000);
+        const uploaded = await tree.uploadFile(session, folder.id, file);
+        expect(uploaded).toHaveProperty("id");
+
+        const top = await listed(session, "root");
+        expect(top.map((entry) => entry.name)).toEqual(["Taxes 2026"]);
+        expect(await tree.openFolder(session, top[0]!)).not.toBeNull();
+        const inside = await listed(session, folder.id);
+        expect(inside).toHaveLength(1);
+        expect(inside[0]).toMatchObject({ name: "receipt-secret.pdf", size: 200_000, kind: "file" });
+
+        const opened = await tree.openFile(session, inside[0]!);
+        if ("error" in opened) throw new Error(opened.error);
+        expect(Buffer.from(await opened.arrayBuffer()).equals(Buffer.from(await file.arrayBuffer()))).toBe(true);
+
+        const everything = fake.sent.join("\n") + [...fake.nodes.values()].map((row) => Buffer.from(row.metadata as Uint8Array).toString("latin1")).join("");
+        expect(everything).not.toContain("Taxes");
+        expect(everything).not.toContain("receipt");
+        const blob = [...fake.blobs.values()][0]!;
+        expect(Buffer.from(blob).includes(Buffer.from(await file.slice(0, 64).arrayBuffer()))).toBe(false);
+    });
+
+    it("refuses a name already taken in the folder, whatever its case", async () => {
+        const session = await newSession();
+        expect(await tree.createFolder(session, "root", "Photos")).toHaveProperty("id");
+        expect(await tree.createFolder(session, "root", "photos")).toEqual({ error: "name-taken" });
+    });
+
+    it("refuses a blob the server flipped, swapped or cut", async () => {
+        const session = await newSession();
+        await tree.uploadFile(session, "root", fileOf("a.bin", 100_000, 1));
+        await tree.uploadFile(session, "root", fileOf("b.bin", 100_000, 2));
+        const [a, b] = await listed(session, "root");
+        const pathOf = (entry: tree.SealedEntry) => nodes.blobPath(fake.nodes.get(entry.id)!.blobId as string);
+
+        const original = fake.blobs.get(pathOf(a!))!;
+        const flipped = original.slice();
+        flipped[5000]! ^= 1;
+        fake.blobs.set(pathOf(a!), flipped);
+        expect(await tree.openFile(session, a!)).toEqual({ error: "tampered" });
+
+        fake.blobs.set(pathOf(a!), fake.blobs.get(pathOf(b!))!);
+        expect(await tree.openFile(session, a!)).toEqual({ error: "tampered" });
+
+        fake.blobs.set(pathOf(a!), original.slice(0, original.length - 100));
+        expect(await tree.openFile(session, a!)).toEqual({ error: "tampered" });
+
+        fake.blobs.set(pathOf(a!), original);
+        expect(await tree.openFile(session, a!)).toBeInstanceOf(Blob);
+    });
+
+    it("does not open a folder the server injected under another key", async () => {
+        const session = await newSession();
+        const intruder = await newSession();
+        intruder.folderKeys.set("root", session.folderKeys.get("root")!);
+        await tree.createFolder(intruder, "root", "Planted");
+        const [planted] = await listed(session, "root");
+        expect(planted!.name).toBe("Planted");
+        expect(await tree.openFolder(session, planted!)).toBeNull();
+    });
+
+    it("leaves nothing behind for a blob longer than declared, and commits only a blob of the declared size", async () => {
+        const id = "0193b1d2-0000-7000-8000-0000000000b1";
+        const over = await PUT(new Request(`http://polaris.test/api/drive/e2ee/blob?id=${id}&size=100`, { method: "PUT", body: new Uint8Array(200), duplex: "half" } as RequestInit));
+        expect(over.status).toBe(413);
+        expect(fake.blobs.size).toBe(0);
+        const input = { id: "0193b1d2-0000-7000-8000-0000000000c1", parentId: "root", keyVersion: 1, wrappedKey: new Uint8Array(61), metadata: new Uint8Array(93), nameTag: new Uint8Array(32), signature: new Uint8Array(64) };
+        expect(await nodes.createFile(USER, { ...input, versionId: id, blobId: id, sealedSize: 49 })).toBe("no-blob");
+    });
+
+    it("refuses a move into the folder's own subtree, and deletes a subtree with its blobs", async () => {
+        const session = await newSession();
+        const outer = await tree.createFolder(session, "root", "Outer");
+        if ("error" in outer) throw new Error(outer.error);
+        const inner = await tree.createFolder(session, outer.id, "Inner");
+        if ("error" in inner) throw new Error(inner.error);
+        await tree.uploadFile(session, inner.id, fileOf("deep.txt", 10));
+        const row = fake.nodes.get(outer.id)!;
+        const move = { id: outer.id, parentId: inner.id, keyVersion: 1, wrappedKey: row.wrappedKey as Uint8Array, metadata: row.metadata as Uint8Array, nameTag: row.nameTag as Uint8Array, signature: row.signature as Uint8Array };
+        expect(await nodes.updateNode(USER, move)).toBe("cycle");
+
+        const [entry] = await listed(session, "root");
+        expect(await tree.renameNode(session, entry!, "Renamed")).toEqual({ id: outer.id });
+        const [renamed] = await listed(session, "root");
+        expect(renamed!.name).toBe("Renamed");
+
+        expect(fake.blobs.size).toBe(1);
+        expect(await tree.deleteNode(session, renamed!)).toBe(true);
+        expect(fake.nodes.size).toBe(0);
+        expect(fake.blobs.size).toBe(0);
+        expect(audit.actions).toContain("drive.e2ee.delete");
+    });
+
+    it("drops the blob of a commit refused for its name, and answers a repeated commit as done", async () => {
+        const session = await newSession();
+        await tree.uploadFile(session, "root", fileOf("same.txt", 10));
+        expect(await tree.uploadFile(session, "root", fileOf("SAME.txt", 10))).toEqual({ error: "name-taken" });
+        expect(fake.blobs.size).toBe(1);
+        const row = fake.nodes.values().next().value!;
+        const again = { id: row.id as string, parentId: "root", keyVersion: 1, wrappedKey: row.wrappedKey as Uint8Array, metadata: row.metadata as Uint8Array, nameTag: row.nameTag as Uint8Array, signature: row.signature as Uint8Array };
+        expect(await nodes.createFile(USER, { ...again, versionId: row.versionId as string, blobId: row.blobId as string, sealedSize: Number(row.sealedSize) })).toBe("exists");
+        expect(tree.freeName("same.txt", new Set(["same.txt", "same (2).txt"]))).toBe("same (3).txt");
+        expect(tree.freeName("README", new Set(["readme"]))).toBe("README (2)");
+    });
+
+    it("refuses new files while the account's encryption is off", async () => {
+        fake.account = { state: "off" };
+        const session = await newSession();
+        expect(await tree.createFolder(session, "root", "Nope")).toEqual({ error: "not-on" });
+    });
+});

@@ -58,6 +58,9 @@ vi.mock("@/lib/privacy-service", () => ({
         new Set(userIds)
 }));
 vi.mock("@/lib/chat/access", () => ({ reachableChannelIds: async () => new Set<string>() }));
+// What people are doing is its own test. Mocked here because the real module
+// reaches the sign-in package on import, which has nothing to do with a window.
+vi.mock("@/lib/presence-activity/service", () => ({ activitiesFor: async () => new Map() }));
 vi.mock("@/lib/chat/meetings", () => ({ PARTICIPANT_TTL_MS: 60_000 }));
 // Nobody here has written a schedule. That they beat a choice, and when, is
 // asserted next door in status-schedule.test.ts.
@@ -67,6 +70,10 @@ vi.mock("@/lib/presence-schedule-service", () => ({
     scheduleZoneOf: async () => "auto"
 }));
 vi.mock("@/lib/display-prefs-service", () => ({ getPlatformDisplayPreferences: async () => ({}) }));
+const published = vi.hoisted(() => [] as unknown[]);
+vi.mock("@/lib/access-live", () => ({
+    publishAccessChange: (change: unknown) => published.push(change)
+}));
 
 const viewer = { id: "grace", isAdmin: false };
 
@@ -152,6 +159,13 @@ describe("choosing one", () => {
         const { setPresenceChoice } = await import("@/lib/presence-service");
         await setPresenceChoice("ada", "invisible", { minutes: null });
         expect(written).toEqual({ presence: "invisible", presenceUntil: null, presenceSetAt: NOW });
+    });
+
+    it("redraws that account's open tabs, so a choice made on a Stream Deck shows in the menu", async () => {
+        published.length = 0;
+        const { setPresenceChoice } = await import("@/lib/presence-service");
+        await setPresenceChoice("ada", "busy");
+        expect(published).toEqual([{ userIds: ["ada"] }]);
     });
 
     it("clears the window when the answer is to work it out again", async () => {

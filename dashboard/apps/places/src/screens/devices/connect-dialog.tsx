@@ -45,18 +45,13 @@ import type { DeviceView } from "../../lib/device-kinds";
 import * as registry from "../../lib/device-connections";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DeviceAccountView } from "../../lib/device-accounts";
-import {
-    Check,
-    ChevronRight,
-    ExternalLink,
-    Loader2,
-    RefreshCw,
-    Search,
-    Upload
-} from "lucide-react";
+import { ExternalLink, Loader2, RefreshCw, Upload } from "lucide-react";
 import {
     Badge,
     Button,
+    CatalogList,
+    CatalogPicked,
+    ChoiceCard,
     cn,
     Dialog,
     DialogContent,
@@ -64,8 +59,11 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    foldSearch,
     Input,
-    Select
+    SearchField,
+    Select,
+    type CatalogEntry
 } from "@polaris/ui";
 import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
@@ -76,6 +74,8 @@ import type { DiscoveredUnit } from "../../lib/drivers/contract";
 import type { PlacesTranslator } from "../../lib/i18n";
 import { philipsCountryGuess } from "../../lib/integrations/philips-regions";
 import type { PairingAsked, PairingFoundIn, PairingLookup } from "../../lib/drivers/contract";
+
+const { useChooseFiles } = hostUi.filePicker;
 
 const { runAction } = hostUi.runAction;
 const { IntegrationLogo } = hostUi.logos;
@@ -175,10 +175,18 @@ function kindsOf(entry: registry.DeviceBrand, t: PlacesTranslator): string {
     return entry.kinds.map((kind) => kinds.kindText(kind, t).toLowerCase()).join(", ");
 }
 
-/** Case and accents folded away, so "cancion" finds "Canción". */
-function folded(text: string): string {
-    return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** The names a make is also sold under and the apps people set it up with, as
+ *  one line - "Comfee - MSmartHome app" - or nothing where it has neither. */
+function knownAs(entry: registry.DeviceBrand, t: PlacesTranslator): string {
+    const apps =
+        entry.apps.length > 0
+            ? t("connect.apps", { apps: entry.apps.join(", "), count: entry.apps.length })
+            : "";
+    return [entry.soldAs.join(", "), apps].filter(Boolean).join(" - ");
 }
+
+/** Case and accents folded away, so "cancion" finds "Canción". */
+const folded = foldSearch;
 
 /**
  * The makes that answer what was typed, the way Home Assistant's "add
@@ -204,6 +212,8 @@ function matchingBrands(
                 kindsOf(entry, t),
                 ...ways.flatMap((way) => [
                     way.label,
+                    ...(way.soldAs ?? []),
+                    ...(way.apps ?? []),
                     registry.connectionWords(t, way).label,
                     ...(way.search ?? [])
                 ])
@@ -326,6 +336,16 @@ export function ConnectDialog({
     const [chosen, setChosen] = useState("");
     const [query, setQuery] = useState("");
     const shown = useMemo(() => matchingBrands(brands, query, t), [brands, query, t]);
+    const shownEntries = useMemo<CatalogEntry[]>(
+        () =>
+            shown.map((entry) => ({
+                key: entry.brand,
+                logo: <IntegrationLogo slug={entry.logo} className="size-6 w-8 shrink-0 object-contain" />,
+                title: brandWords(entry.brand, t),
+                lines: [kindsOf(entry, t), knownAs(entry, t)].filter(Boolean)
+            })),
+        [shown, t]
+    );
     const picked = brands.find((entry) => entry.brand === brand) ?? null;
     /** The first step: the list of makes, before one is picked. */
     const choosing = !reconnect && !picked;
@@ -346,6 +366,7 @@ export function ConnectDialog({
     /** The file the attempt asked for after its code, and the one chosen. */
     const [fileStep, setFileStep] = useState<FileStep | null>(null);
     const [chosenFile, setChosenFile] = useState<File | null>(null);
+    const [chooseFiles, chooser] = useChooseFiles();
     /** A connection made with models it cannot fully operate yet: said once,
      *  before the dialog closes, rather than left to be found row by row. */
     const [finished, setFinished] = useState<{
@@ -785,92 +806,44 @@ export function ConnectDialog({
                         <div className="flex flex-col gap-4">
                             {choosing && (
                                 <div className="flex flex-col gap-2">
-                                    <div className="relative">
-                                        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                                        <Input
-                                            autoFocus
-                                            type="search"
-                                            value={query}
-                                            className="pl-9"
-                                            spellCheck={false}
-                                            autoComplete="off"
-                                            placeholder={t("connect.search")}
-                                            aria-label={t("connect.search")}
-                                            onChange={(event) => setQuery(event.target.value)}
-                                            onKeyDown={(event) => {
-                                                if (event.key !== "Enter" || !shown[0]) return;
-                                                event.preventDefault();
-                                                pickBrand(shown[0].brand);
-                                            }}
-                                        />
-                                    </div>
-                                    {shown.length === 0 ? (
-                                        <p className="px-1 py-6 text-center text-sm text-muted-foreground">
-                                            {t("connect.noMatch", { query: query.trim() })}
-                                        </p>
-                                    ) : (
-                                        <ul
-                                            aria-label={t("connect.make")}
-                                            className="-mx-1 flex max-h-[min(24rem,55vh)] flex-col overflow-y-auto"
-                                        >
-                                            {shown.map((entry) => (
-                                                <li key={entry.brand}>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => pickBrand(entry.brand)}
-                                                        className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors duration-fast hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-                                                    >
-                                                        <IntegrationLogo
-                                                            slug={entry.logo}
-                                                            className="size-6 w-8 shrink-0 object-contain"
-                                                        />
-                                                        <span className="flex min-w-0 flex-1 flex-col">
-                                                            <span
-                                                                className="truncate text-sm font-medium"
-                                                                title={brandWords(entry.brand, t)}
-                                                            >
-                                                                {brandWords(entry.brand, t)}
-                                                            </span>
-                                                            <span
-                                                                className="truncate text-[0.6875rem] text-foreground-subtle"
-                                                                title={kindsOf(entry, t)}
-                                                            >
-                                                                {kindsOf(entry, t)}
-                                                            </span>
-                                                        </span>
-                                                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                                                    </button>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    )}
+                                    <SearchField
+                                        autoFocus
+                                        value={query}
+                                        placeholder={t("connect.search")}
+                                        aria-label={t("connect.search")}
+                                        onChange={(event) => setQuery(event.target.value)}
+                                        onKeyDown={(event) => {
+                                            if (event.key !== "Enter" || !shown[0]) return;
+                                            event.preventDefault();
+                                            pickBrand(shown[0].brand);
+                                        }}
+                                    />
+                                    <CatalogList
+                                        label={t("connect.make")}
+                                        className="max-h-[min(24rem,55vh)]"
+                                        entries={shownEntries}
+                                        onPick={pickBrand}
+                                        empty={t("connect.noMatch", { query: query.trim() })}
+                                    />
                                 </div>
                             )}
 
                             {!reconnect && !pairing && picked && (
-                                <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2">
-                                    <IntegrationLogo
-                                        slug={picked.logo}
-                                        className="size-6 w-8 shrink-0 object-contain"
-                                    />
-                                    <span className="flex min-w-0 flex-1 flex-col">
-                                        <span
-                                            className="truncate text-sm font-medium"
-                                            title={brandWords(picked.brand, t)}
-                                        >
-                                            {brandWords(picked.brand, t)}
-                                        </span>
-                                        <span
-                                            className="truncate text-[0.6875rem] text-foreground-subtle"
-                                            title={kindsOf(picked, t)}
-                                        >
-                                            {kindsOf(picked, t)}
-                                        </span>
-                                    </span>
-                                    <Button variant="ghost" size="sm" onClick={() => pickBrand("")}>
-                                        {t("connect.change")}
-                                    </Button>
-                                </div>
+                                <CatalogPicked
+                                    logo={
+                                        <IntegrationLogo
+                                            slug={picked.logo}
+                                            className="size-6 w-8 shrink-0 object-contain"
+                                        />
+                                    }
+                                    title={brandWords(picked.brand, t)}
+                                    lines={[kindsOf(picked, t), knownAs(picked, t)].filter(Boolean)}
+                                    action={
+                                        <Button variant="ghost" size="sm" onClick={() => pickBrand("")}>
+                                            {t("connect.change")}
+                                        </Button>
+                                    }
+                                />
                             )}
                             {!reconnect && !pairing && ofBrand.length > 1 && (
                                 <div className="flex flex-col gap-1.5">
@@ -879,33 +852,19 @@ export function ConnectDialog({
                                     </span>
                                     <div className="flex flex-col gap-2">
                                         {ofBrand.map((entry) => (
-                                            <button
+                                            <ChoiceCard
                                                 key={entry.id}
-                                                type="button"
-                                                onClick={() => pickConnection(entry.id)}
-                                                aria-pressed={entry.id === chosen}
-                                                className={cn(
-                                                    "flex items-start gap-2 rounded-lg border px-3 py-2 text-left transition-colors duration-fast",
-                                                    entry.id === chosen
-                                                        ? "border-accent bg-accent/10"
-                                                        : "border-border bg-card hover:border-border-strong"
-                                                )}
-                                            >
-                                                <Check
-                                                    className={cn(
-                                                        "mt-0.5 size-4 shrink-0",
-                                                        entry.id === chosen
-                                                            ? "text-accent"
-                                                            : "text-transparent"
-                                                    )}
-                                                />
-                                                <IntegrationLogo
-                                                    slug={entry.logo}
-                                                    className="mt-0.5 size-4 w-6 shrink-0 object-contain"
-                                                />
-                                                <span className="flex min-w-0 flex-col gap-0.5">
-                                                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-                                                        {registry.connectionWords(t, entry).label}
+                                                onSelect={() => pickConnection(entry.id)}
+                                                selected={entry.id === chosen}
+                                                logo={
+                                                    <IntegrationLogo
+                                                        slug={entry.logo}
+                                                        className="size-4 w-6 shrink-0 object-contain"
+                                                    />
+                                                }
+                                                title={registry.connectionWords(t, entry).label}
+                                                badges={
+                                                    <>
                                                         {entry.unavailable && (
                                                             <Badge className="border-border bg-muted text-muted-foreground">
                                                                 {t("connect.unavailable")}
@@ -916,13 +875,10 @@ export function ConnectDialog({
                                                                 {t("connect.recommended")}
                                                             </Badge>
                                                         )}
-                                                    </span>
-                                                    <span className="text-[0.6875rem] text-muted-foreground">
-                                                        {registry.connectionWords(t, entry).reach} -{" "}
-                                                        {registry.connectionWords(t, entry).summary}
-                                                    </span>
-                                                </span>
-                                            </button>
+                                                    </>
+                                                }
+                                                summary={`${registry.connectionWords(t, entry).reach} - ${registry.connectionWords(t, entry).summary}`}
+                                            />
                                         ))}
                                     </div>
                                 </div>
@@ -954,7 +910,7 @@ export function ConnectDialog({
                             )}
 
                             {!pairing && said && said.steps.length > 0 && (
-                                <ol className="flex list-decimal flex-col gap-1 pl-4 text-xs text-muted-foreground">
+                                <ol className="flex list-decimal flex-col gap-1 ps-4 text-xs text-muted-foreground">
                                     {said.steps.map((step, index) => (
                                         <li key={step}>
                                             {index === 0 &&
@@ -1142,23 +1098,42 @@ export function ConnectDialog({
                                             {fileWords.homeid}
                                         </p>
                                     )}
-                                    <label className="flex flex-col gap-1.5">
+                                    <div className="flex flex-col gap-1.5">
                                         <span className="text-xs text-muted-foreground">
                                             {fileWords.field}
                                             <span className="text-danger"> *</span>
                                         </span>
-                                        <input
-                                            type="file"
-                                            accept={fileSpec.accept}
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
                                             disabled={saving}
-                                            onChange={(event) => {
-                                                setError("");
-                                                setChosenFile(event.target.files?.[0] ?? null);
-                                            }}
-                                            aria-label={fileWords.field}
-                                            className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-xs file:mr-3 file:rounded file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs file:text-foreground"
-                                        />
-                                    </label>
+                                            aria-label={
+                                                chosenFile
+                                                    ? `${fileWords.field}: ${chosenFile.name}`
+                                                    : fileWords.field
+                                            }
+                                            title={chosenFile?.name}
+                                            className="min-w-0 max-w-full self-start"
+                                            onClick={() =>
+                                                void chooseFiles({
+                                                    accept: fileSpec.accept,
+                                                    onFailed: setError
+                                                }).then(([file]) => {
+                                                    if (!file) return;
+                                                    setError("");
+                                                    setChosenFile(file);
+                                                })
+                                            }
+                                        >
+                                            <span className="min-w-0 truncate">
+                                                {chosenFile
+                                                    ? chosenFile.name
+                                                    : t("connections.chooseFile")}
+                                            </span>
+                                        </Button>
+                                        {chooser}
+                                    </div>
                                     {fileIssue && (
                                         <span className="text-xs text-danger">{fileIssue}</span>
                                     )}

@@ -14,7 +14,7 @@
  * says otherwise**. It opens every call at the best rung there is and only comes
  * down on evidence - see `driftAuto`. Somebody who would rather decide for
  * themselves picks a rung and it stays there, which is the point of the setting:
- * a laptop on tethered data and a desk on fibre want opposite things and neither
+ * a laptop on tethered data and a desk on fiber want opposite things and neither
  * is a bug.
  *
  * Auto used to stop one rung short, on the reasoning that the top is a decision
@@ -29,6 +29,8 @@
  */
 
 import { withCameraDevice } from "./camera-device";
+import { streamRung, streamShape } from "./stream-shape";
+import { hostDataSaver } from "@/lib/host-internet";
 import { useCallback, useEffect, useState } from "react";
 import type { NamespaceKey } from "@/lib/i18n/types";
 
@@ -64,6 +66,14 @@ export interface QualityLadder {
     readonly ceiling: CallLevel;
     /** The lowest rung auto will drop to. Below this is not a call. */
     readonly floor: CallLevel;
+    /**
+     * The lowest rung auto will drop to for the processor alone, when it is
+     * above `floor`. Only the line takes the picture lower: a rung that saves
+     * processor by giving up frames is the wrong trade for a picture that may
+     * be moving, and the encoder already sheds load by itself under its
+     * degradation preference.
+     */
+    readonly encoderFloor?: CallLevel;
 }
 
 /**
@@ -125,10 +135,23 @@ export const CAMERA_LADDER: QualityLadder = {
  * one. So the rungs climb in framerate first and the encoder is told which of
  * the two it is looking at - see `screenIsMotion`.
  *
- * The top rung sends the display at its own resolution, uncapped, with an
- * allowance to match - a 4K monitor full of small text is the one thing in a
- * call that can genuinely use ten megabits, and giving it less is how a shared
- * terminal comes out unreadable.
+ * The top rung is the source: the display at its own resolution and up to
+ * sixty frames a second, uncapped, with an allowance to match - a 4K monitor
+ * full of small text, or a game, is the one thing in a call that can genuinely
+ * use that much, and giving it less is how a shared terminal comes out
+ * unreadable and a game comes out choppy. It stays on the menu for whoever picks
+ * it.
+ *
+ * Auto opens at the source at 30 fps. It used to open at 1080p30, and on any
+ * monitor larger than that it meant every share started out scaled down: a
+ * 1440p or 4K screen of small text arrived soft for no reason anybody chose
+ * (BUG-0332). 1080p was chosen for the sharer's processor (BUG-0161): three
+ * software VP8 copies of the source at 1440p60 cost 1.12 cores, hardware H.264
+ * at 1080p30 with one extra copy 0.35. The frame rate and the encoders changed
+ * between those two as well as the size, and a share now goes out as hardware
+ * H.264 with one extra copy whatever its rung. Sixty frames stays a choice
+ * (`max`), and a machine that cannot keep up with its own size is walked down
+ * to 1080p by the same evidence as ever.
  */
 export const SCREEN_LADDER: QualityLadder = {
     rungs: {
@@ -148,25 +171,72 @@ export const SCREEN_LADDER: QualityLadder = {
             label: "callQuality.medium",
             detail: "1080p, 15 fps"
         },
+        // No size: the display's own, kept within `SCREEN_MAX_PIXELS`.
         high: {
-            width: 1920,
-            height: 1080,
             frameRate: 30,
-            maxBitrate: 6_000_000,
+            maxBitrate: 8_000_000,
             label: "callQuality.high",
-            detail: "1080p, 30 fps"
+            detail: "Source, 30 fps",
+            detailKey: "callQuality.fullSize30"
         },
         max: {
-            frameRate: 30,
-            maxBitrate: 10_000_000,
+            frameRate: 60,
+            maxBitrate: 12_000_000,
             label: "callQuality.highest",
-            detail: "Full size, 30 fps",
+            detail: "Source, 60 fps",
             detailKey: "callQuality.fullSize"
         }
     },
-    ceiling: "max",
+    ceiling: "high",
+    floor: "low",
+    // The processor alone stops at 15 fps. Under it the frames-encoded watch
+    // (`screenStarved`) no longer runs, so a game walked there by a busy
+    // machine was never recognized as one and sat at 5 fps for the rest of the
+    // call (BUG-0264).
+    encoderFloor: "medium"
+};
+
+/**
+ * A shared screen that has been seen moving - a game or a film.
+ *
+ * Every rung keeps the frame rate and steps the size and the allowance down
+ * instead, which is what `maintain-framerate` and the "motion" hint ask of the
+ * encoder (W3C mst-content-hint 4.3): a game gets smaller before it gets
+ * choppy. The two lower rungs are
+ * the media client's own `ScreenSharePresets` h720fps30 and h1080fps30; the top
+ * two are the screen ladder's, so a share recognized as moving at the ceiling
+ * keeps exactly what it was sent with.
+ */
+export const SCREEN_MOTION_LADDER: QualityLadder = {
+    rungs: {
+        low: {
+            width: 1280,
+            height: 720,
+            frameRate: 30,
+            maxBitrate: 2_000_000,
+            label: "callQuality.low",
+            detail: "720p, 30 fps"
+        },
+        medium: {
+            width: 1920,
+            height: 1080,
+            frameRate: 30,
+            maxBitrate: 5_000_000,
+            label: "callQuality.medium",
+            detail: "1080p, 30 fps"
+        },
+        high: SCREEN_LADDER.rungs.high,
+        max: SCREEN_LADDER.rungs.max
+    },
+    ceiling: "high",
     floor: "low"
 };
+
+/** The ladder auto walks a shared screen on: the moving one once the share has
+ *  been seen moving. */
+export function screenLadder(moving = false): QualityLadder {
+    return moving ? SCREEN_MOTION_LADDER : SCREEN_LADDER;
+}
 
 /** At or above this many frames a second, a screen is being watched rather than
  *  read. */
@@ -181,8 +251,26 @@ const MOTION_FROM_FPS = 30;
  * choosing between when they moved the bar - nobody asks for 5 fps to watch a
  * video on.
  */
-export function screenIsMotion(level: CallLevel): boolean {
-    return SCREEN_LADDER.rungs[level].frameRate >= MOTION_FROM_FPS;
+export function screenIsMotion(level: CallLevel, moving = false): boolean {
+    return screenRung(level, moving).frameRate >= MOTION_FROM_FPS;
+}
+
+/**
+ * The rung a shared screen is actually sent at: the frame rate and resolution
+ * somebody chose for their stream (`stream-shape`), or else the ladder's rung.
+ */
+export function screenRung(level: CallLevel, moving = false): QualityRung {
+    const shape = streamShape();
+    return shape ? streamRung(shape) : screenLadder(moving).rungs[level];
+}
+
+/** What the encoder may spend on a shared screen at this rung. */
+export function screenEncoding(
+    level: CallLevel,
+    moving = false
+): { maxBitrate: number; maxFramerate: number } {
+    const rung = screenRung(level, moving);
+    return { maxBitrate: rung.maxBitrate, maxFramerate: rung.frameRate };
 }
 
 function index(level: CallLevel): number {
@@ -220,7 +308,30 @@ export interface AutoState {
      * rung down, which is where it was actually found.
      */
     readonly blocked?: CallLevel;
+    /** How much trouble has piled up at this rung - see `TROUBLE_TO_DROP`. */
+    readonly troubled?: number;
+    /** What brought it down to `blocked` - see `Trouble`. Absent reads as the
+     *  encoder, the slower of the two retries. */
+    readonly blockedBy?: Trouble;
 }
+
+/**
+ * Why the picture is in trouble, because the two causes heal differently.
+ *
+ * "line": packets going missing, or a backup line queueing. A line recovers -
+ * a wifi wobble or a busy minute passes - so the rung it failed at is worth
+ * trying again soon.
+ *
+ * "encoder": the browser naming the processor (`qualityLimitationReason`
+ * "cpu"), the whole machine short of it, or frames that stop. A machine that
+ * could not encode a rung cannot encode it a minute later either, so its retry
+ * waits far longer, and the processor alone never takes a ladder below its
+ * `encoderFloor`.
+ *
+ * The encoder naming the bandwidth is neither: that is the estimate still
+ * climbing, already answered by fewer bits on the same rung.
+ */
+export type Trouble = "line" | "encoder";
 
 /**
  * What the encoder and the connection are saying about the picture going out.
@@ -230,7 +341,7 @@ export interface AutoState {
  * thing that knows it is being held back, and by which of the two things that
  * hold it back. `qualityLimitationReason` is the whole reason auto can afford to
  * be greedy: "none" is the encoder saying it produced everything it was asked
- * for, which is a far better licence to ask for more than a guess from RTT.
+ * for, which is a far better license to ask for more than a guess from RTT.
  */
 export interface CallHealth {
     /** "excellent", "good", "poor", "lost" or "unknown". */
@@ -248,6 +359,60 @@ export interface CallHealth {
      * reason. A camera always has noise in it and always has frames.
      */
     readonly fps?: number;
+    /** Round trip to the media server, in seconds, off the selected candidate
+     *  pair. Absent where the browser has not measured one yet. */
+    readonly rtt?: number;
+    /** The browser's estimate of what the uplink can carry, in bits a second.
+     *  Absent where it has not formed one. */
+    readonly available?: number;
+}
+
+/** What the transport says about the uplink, read off one sender's report. */
+export interface Uplink {
+    readonly rtt?: number;
+    readonly available?: number;
+}
+
+/** One entry of an RTC stats report, narrowed to what `uplinkFrom` reads. */
+export interface UplinkStatEntry {
+    readonly id?: string;
+    readonly type?: string;
+    readonly state?: string;
+    readonly nominated?: boolean;
+    readonly selected?: boolean;
+    readonly selectedCandidatePairId?: string;
+    readonly currentRoundTripTime?: number;
+    readonly availableOutgoingBitrate?: number;
+}
+
+/**
+ * The round trip and the send estimate of the connection a sender is on.
+ *
+ * The pair the transport names as selected, when it names one; otherwise the
+ * one flagged selected (Firefox), then a nominated pair that succeeded. A
+ * report with none of those says nothing about the line, which is not the
+ * same as saying it is bad.
+ */
+export function uplinkFrom(entries: Iterable<UplinkStatEntry> | undefined): Uplink {
+    if (!entries) return {};
+    const all = [...entries];
+    const pairs = all.filter((entry) => entry.type === "candidate-pair");
+    const named = all.find((entry) => entry.type === "transport")?.selectedCandidatePairId;
+    const pair =
+        (named ? pairs.find((entry) => entry.id === named) : undefined) ??
+        pairs.find((entry) => entry.selected) ??
+        pairs.find((entry) => entry.nominated && entry.state === "succeeded");
+    if (!pair) return {};
+    const rtt = finite(pair.currentRoundTripTime);
+    const available = finite(pair.availableOutgoingBitrate);
+    return {
+        ...(rtt !== undefined ? { rtt } : {}),
+        ...(available !== undefined ? { available } : {})
+    };
+}
+
+function finite(value: number | undefined): number | undefined {
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 /** One report from a sender's own stats, narrowed to what the walk reads. */
@@ -266,13 +431,21 @@ export interface SenderStatEntry {
  * because reducing an empty array with no initial value throws - inside a
  * floating promise, which would take the screen's reading down with the
  * camera's.
+ *
+ * `strained` is the system saying the whole machine is short of processor
+ * (`call-pressure`). It is read as the encoder's own "cpu", because that is
+ * what it means for the call: the rung costs more than this computer has, and
+ * a shared game was slowing down everything on it, the mouse included, long
+ * before the encoder itself started dropping frames (BUG-0161).
  */
 export function senderHealthFrom(
     stats: readonly SenderStatEntry[] | undefined,
     connection: string,
-    countFrames: boolean
+    countFrames: boolean,
+    uplink: Uplink = {},
+    strained = false
 ): CallHealth {
-    if (!stats || stats.length === 0) return { connection };
+    if (!stats || stats.length === 0) return { connection, ...uplink };
     const top = stats.reduce((best, entry) =>
         (entry.frameHeight ?? 0) > (best.frameHeight ?? 0) ? entry : best
     );
@@ -284,19 +457,52 @@ export function senderHealthFrom(
     );
     return {
         connection,
-        limitation: limited?.qualityLimitationReason ?? top.qualityLimitationReason,
-        fps: countFrames ? top.framesPerSecond : undefined
+        limitation: strained ? "cpu" : (limited?.qualityLimitationReason ?? top.qualityLimitationReason),
+        fps: countFrames ? top.framesPerSecond : undefined,
+        ...uplink
     };
 }
 
-/** Readings in a row before auto tries a bigger picture. Four of them at a
- *  quarter minute each is a minute of calm, which is long enough that a lull
- *  between two bad patches does not count as a recovery. */
-export const HEALTHY_TO_CLIMB = 4;
+/** Readings in a row before auto tries a bigger picture. Half a minute of calm:
+ *  a rung is only ever left on sustained, severe trouble (see
+ *  `TROUBLE_TO_DROP`), so coming back has to be quick (BUG-0264). */
+export const HEALTHY_TO_CLIMB = 2;
 
-/** The same, for climbing back into the rung that already failed once. Three
- *  times as long: it has been wrong there before. */
-export const HEALTHY_TO_RETRY = 12;
+/** The same, for climbing back into the rung the processor already failed at.
+ *  Four times as long: a machine that could not encode it has been wrong there
+ *  before, and a picture that changes size every minute is worse than either. */
+export const HEALTHY_TO_RETRY = 8;
+
+/** The same, for a rung the line failed at: a minute. A line that has been
+ *  clean that long has usually recovered. */
+export const HEALTHY_TO_RETRY_LINE = 4;
+
+/**
+ * How much trouble it takes to bring the picture down a rung.
+ *
+ * Almost never, on purpose. What the encoder sends is already decided per
+ * packet by the browser's bandwidth estimate - an encoding's `maxBitrate` is a
+ * ceiling the transport further constrains, not a target - and what each viewer
+ * receives is chosen per viewer by the media server among the layers
+ * (simulcast/SVC, `call-layer`, dynacast). Moving the publisher's own rung
+ * changes the picture for everybody, so it is kept for what those cannot
+ * absorb: a processor that cannot encode the rung, or a line that has been
+ * badly lossy for well over a minute.
+ *
+ * A reading adds its weight (`troubleWeight`) and a clean one takes one away.
+ * The processor weighs two, so three readings in a row drop a rung; a "poor"
+ * line weighs one, so it takes six in a row - a minute and a half - and a line
+ * that is poor about half the time never drops at all; a lost one weighs three.
+ * One bad reading used to be enough, and one poor reading on a shared game was
+ * what took it down to five frames a second (BUG-0264).
+ */
+export const TROUBLE_TO_DROP = 6;
+
+/** What one struggling reading adds - see `TROUBLE_TO_DROP`. */
+export function troubleWeight(health: CallHealth, trouble: Trouble): number {
+    if (trouble === "encoder") return 2;
+    return health.connection === "lost" ? 3 : 1;
+}
 
 /** Below this share of the frames a rung asked for, the picture is stuttering
  *  whatever anything else claims. Half is deliberately far down - a camera in a
@@ -327,22 +533,60 @@ export const DRIFT_SETTLING_MS = 5_000;
  *  the window rather than on its edge. */
 export const DRIFT_SETTLING_READS = LEVELS.length;
 
+/**
+ * A round trip, in seconds, that says the line is queueing rather than merely
+ * far away. Satellite and mobile backup lines sit well under it when they are
+ * idle; past it, packets are waiting behind each other, which is a line full.
+ * Only read while the data saver is on.
+ */
+export const SAVER_QUEUED_RTT_S = 0.4;
+
+/**
+ * The share of a rung's allowance the uplink estimate has to cover before auto
+ * climbs into it while the data saver is on. Not all of it: the allowance is a
+ * ceiling the encoder rarely reaches, and the estimate only grows with traffic.
+ */
+export const SAVER_CLIMB_SHARE = 0.6;
+
 /** Whether something is actually going wrong, as opposed to merely not being
- *  perfect. Only these three things bring the picture down. */
-function struggling(health: CallHealth, ladder: QualityLadder, level: CallLevel): boolean {
-    if (health.connection === "poor" || health.connection === "lost") return true;
-    // The encoder naming what is holding it back. Both answers mean the rung is
-    // beyond this machine or this line right now, which is exactly the question.
-    if (health.limitation === "bandwidth" || health.limitation === "cpu") return true;
-    if (health.fps === undefined) return false;
-    return health.fps < ladder.rungs[level].frameRate * STALLING_BELOW;
+ *  perfect. Only these bring the picture down; the data saver adds one more,
+ *  a line that has started to queue.
+ *
+ *  The encoder saying it is short of bandwidth is not one of them. It says so
+ *  for the first seconds of every call, while the estimate is still climbing
+ *  to what the line can really carry, and on a full line it is already
+ *  answering it itself by spending fewer bits on the same rung - which is what
+ *  every other call app relies on. Read as trouble, it walked every shared
+ *  screen to the bottom of the ladder before the line had been measured. What
+ *  the call actually suffers from - lost packets, a machine that cannot keep up,
+ *  frames that stop - still counts. */
+export function troubleOf(
+    health: CallHealth,
+    ladder: QualityLadder,
+    level: CallLevel,
+    saver: boolean
+): Trouble | undefined {
+    if (health.connection === "poor" || health.connection === "lost") return "line";
+    if (saver && health.rtt !== undefined && health.rtt >= SAVER_QUEUED_RTT_S) return "line";
+    // The machine cannot encode this rung: no amount of bandwidth fixes that.
+    if (health.limitation === "cpu") return "encoder";
+    if (health.fps === undefined) return undefined;
+    return health.fps < ladder.rungs[level].frameRate * STALLING_BELOW ? "encoder" : undefined;
 }
 
 /** Whether there is room to ask for more. Stricter than "not struggling": an
  *  encoder already trimming something is not evidence that a bigger picture
  *  would arrive intact. */
-function comfortable(health: CallHealth): boolean {
+function comfortable(health: CallHealth, next: QualityRung, saver: boolean): boolean {
     if (health.limitation !== undefined && health.limitation !== "none") return false;
+    // On a backup line the climb also wants the estimate to say the bigger rung
+    // fits. Without an estimate it is not held back: no evidence is not a cap.
+    if (
+        saver &&
+        health.available !== undefined &&
+        health.available < next.maxBitrate * SAVER_CLIMB_SHARE
+    )
+        return false;
     return health.connection === "excellent" || health.connection === "good";
 }
 
@@ -355,10 +599,11 @@ function lower(one: CallLevel | undefined, two: CallLevel): CallLevel {
 /**
  * What auto should do next, given how the picture is doing right now.
  *
- * Down immediately, up slowly, and that asymmetry is the whole design. Dropping
- * a rung costs a slightly softer picture and buys back the call; climbing one
- * costs the call again if the guess was wrong, so it waits until things have
- * been convincingly fine.
+ * Down once the trouble is real, up slowly, and that asymmetry is the whole
+ * design. Dropping a rung costs a softer picture and buys back the call, so it
+ * waits only for the trouble to be sustained - see `TROUBLE_TO_DROP`; climbing
+ * one costs the call again if the guess was wrong, so it waits until things
+ * have been convincingly fine.
  *
  * The point of reading the encoder rather than only the connection is that it
  * lets the default be greedy. Asking for the top rung and watching for a
@@ -366,29 +611,49 @@ function lower(one: CallLevel | undefined, two: CallLevel): CallLevel {
  * complaint, when it comes, is specific: this machine cannot encode that, or
  * this line cannot carry it.
  */
-export function driftAuto(state: AutoState, health: CallHealth, ladder: QualityLadder): AutoState {
-    if (struggling(health, ladder, state.level)) {
-        const down = shift(ladder, state.level, -1);
+export function driftAuto(
+    state: AutoState,
+    health: CallHealth,
+    ladder: QualityLadder,
+    saver = hostDataSaver()
+): AutoState {
+    const trouble = troubleOf(health, ladder, state.level, saver);
+    if (trouble) {
+        const troubled = (state.troubled ?? 0) + troubleWeight(health, trouble);
+        if (troubled < TROUBLE_TO_DROP) return { ...state, healthy: 0, troubled };
+        // The processor alone stops at the ladder's encoder floor; only the
+        // line takes the picture below it.
+        const floor = trouble === "encoder" ? ladder.encoderFloor : undefined;
+        const held = floor !== undefined && index(state.level) <= index(floor);
+        const down = held ? state.level : shift(ladder, state.level, -1);
+        // Remembered only where there was somewhere to fall from. At the
+        // floor the rung is not what is wrong, and blaming it would make
+        // every climb out of a bad patch take three minutes.
+        if (down === state.level) return { ...state, healthy: 0, troubled: 0 };
+        const blocked = lower(state.blocked, state.level);
         return {
             level: down,
             healthy: 0,
-            // Remembered only where there was somewhere to fall from. At the
-            // floor the rung is not what is wrong, and blaming it would make
-            // every climb out of a bad patch take three minutes.
-            blocked: down === state.level ? state.blocked : lower(state.blocked, state.level)
+            troubled: 0,
+            blocked,
+            // Whatever failed the lowest rung is what its retry waits on.
+            blockedBy: blocked === state.blocked ? state.blockedBy : trouble
         };
     }
-    if (!comfortable(health)) return { ...state, healthy: 0 };
-    const healthy = state.healthy + 1;
+    const troubled = Math.max(0, (state.troubled ?? 0) - 1);
     const next = shift(ladder, state.level, 1);
+    if (!comfortable(health, ladder.rungs[next], saver))
+        return { ...state, healthy: 0, troubled };
+    const healthy = state.healthy + 1;
     // At or above the rung that failed, not merely equal to it. Equality alone
     // damped exactly one rung, and the one under it went back to the ordinary
     // pace - so a call that had already given up on two of them climbed into the
     // second every minute, failed, and came back down.
     const slow = state.blocked !== undefined && index(next) >= index(state.blocked);
-    const needed = slow ? HEALTHY_TO_RETRY : HEALTHY_TO_CLIMB;
-    if (healthy < needed) return { ...state, healthy };
-    return { level: next, healthy: 0, blocked: state.blocked };
+    const retry = state.blockedBy === "line" ? HEALTHY_TO_RETRY_LINE : HEALTHY_TO_RETRY;
+    const needed = slow ? retry : HEALTHY_TO_CLIMB;
+    if (healthy < needed) return { ...state, healthy, troubled };
+    return { ...state, level: next, healthy: 0, troubled: 0 };
 }
 
 /** Where auto begins a call: the best rung there is. A line is presumed fine
@@ -398,9 +663,179 @@ export function startAuto(ladder: QualityLadder): AutoState {
     return { level: ladder.ceiling, healthy: 0 };
 }
 
-/** The rung actually in force: the one somebody picked, or the one auto is on. */
+/**
+ * The rung actually in force: the one somebody picked, or the one auto is on.
+ *
+ * The data saver is not a ceiling here any more. It used to hold every call to
+ * the middle rung while the server was on its backup line, which meant a sharer
+ * on a line with room to spare could not make a page of text readable however
+ * far they moved the bar. A rung somebody picks is now what they get; what the
+ * saver changes is how auto walks - see `driftAuto` - so a backup line comes
+ * down only when it is actually full.
+ */
 export function levelOf(setting: CallQuality, auto: CallLevel): CallLevel {
     return setting === "auto" ? auto : setting;
+}
+
+/**
+ * How a shared screen should be encoded at this rung.
+ *
+ * The content hint is read off the framerate, as `screenIsMotion` is, and a
+ * screen auto has had to bring down is hinted as detail. Until the share is
+ * seen to be moving, what it gives up under pressure is frames, never size.
+ *
+ * `moving` is what the encoder showed rather than what the rung guessed - see
+ * `screenStarved`. A screen found starving is a game or a film, and from then
+ * on it is hinted motion and keeps its frames, giving up size instead: the
+ * W3C default for a "motion" track (mst-content-hint, section 4.3).
+ */
+export function screenTuning(
+    level: CallLevel,
+    degraded: boolean,
+    moving = false
+): { hint: "motion" | "detail"; preference: RTCDegradationPreference } {
+    // Under processor or line pressure the encoder itself sheds resolution and
+    // keeps the frames under this preference (Chromium's resource adaptation),
+    // so a moving share is walked on a ladder that never gives up frames.
+    if (moving) return { hint: "motion", preference: "maintain-framerate" };
+    const motion = !degraded && screenIsMotion(level);
+    // Whatever the content, a shared screen keeps its size and gives up frames
+    // when the line narrows - what nobody notices on a page of text. Giving up
+    // size instead is how a 1080p share reached a viewer with a fast
+    // connection at 540p (BUG-0036). A game is the exception, and it is caught
+    // by what the encoder does with it rather than guessed (BUG-0161).
+    return { hint: motion ? "motion" : "detail", preference: "maintain-resolution" };
+}
+
+/** One entry of a shared screen's stats report, narrowed to what
+ *  `screenFramesFrom` reads. */
+export interface FrameStatEntry {
+    readonly id?: string;
+    readonly type?: string;
+    readonly kind?: string;
+    readonly frames?: number;
+    readonly framesEncoded?: number;
+    readonly frameWidth?: number;
+    readonly active?: boolean;
+}
+
+/** Frames counted on a shared screen at one moment: captured from the screen,
+ *  and encoded on its largest copy that is being sent. */
+export interface ScreenFrames {
+    readonly at: number;
+    readonly captured: number;
+    /** Encoded frames per copy, by stats id, with the copy's width. */
+    readonly encoded: ReadonlyMap<string, { readonly frames: number; readonly width: number }>;
+}
+
+/** Below this many captured frames a second the screen is not moving enough to
+ *  judge: a still page captures next to nothing, and encodes all of it. */
+const STARVED_FROM_FPS = 10;
+/** A copy encoding under this share of what is captured is being starved. A
+ *  still page measured 0.69 under load, a game 0.03. */
+const STARVED_SHARE = 0.25;
+
+/** The frames a shared screen's report counts, or null when it has none. */
+export function screenFramesFrom(
+    entries: Iterable<FrameStatEntry> | undefined,
+    at: number
+): ScreenFrames | null {
+    if (!entries) return null;
+    let captured: number | undefined;
+    const encoded = new Map<string, { frames: number; width: number }>();
+    for (const entry of entries) {
+        if (entry.kind !== undefined && entry.kind !== "video") continue;
+        if (entry.type === "media-source" && typeof entry.frames === "number") captured = entry.frames;
+        if (
+            entry.type === "outbound-rtp" &&
+            entry.id &&
+            entry.active !== false &&
+            typeof entry.framesEncoded === "number"
+        ) {
+            encoded.set(entry.id, { frames: entry.framesEncoded, width: entry.frameWidth ?? 0 });
+        }
+    }
+    if (captured === undefined || encoded.size === 0) return null;
+    return { at, captured, encoded };
+}
+
+/**
+ * Whether a shared screen is moving faster than its encoder is allowed to keep
+ * up with, between two readings.
+ *
+ * Held to its full size (`maintain-resolution`), a high-motion picture - a
+ * game - overshoots its allowance on every frame and the encoder drops nearly
+ * all of them: 1.9 encoded frames a second from a 60 fps source, measured,
+ * which is the share that freezes while the pointer still moves. The browser
+ * reports no limitation while it does this, so the walk down never sees it.
+ * The largest copy is the one judged, since it is the one watched.
+ */
+export function screenStarved(before: ScreenFrames | null, after: ScreenFrames | null): boolean {
+    if (!before || !after) return false;
+    const seconds = (after.at - before.at) / 1000;
+    if (seconds < 1) return false;
+    const captured = (after.captured - before.captured) / seconds;
+    if (captured < STARVED_FROM_FPS) return false;
+    let top: { frames: number; width: number; id: string } | undefined;
+    for (const [id, copy] of after.encoded) {
+        if (!before.encoded.has(id)) continue;
+        if (!top || copy.width > top.width) top = { ...copy, id };
+    }
+    if (!top) return false;
+    const encoded = (top.frames - (before.encoded.get(top.id)?.frames ?? 0)) / seconds;
+    return encoded < captured * STARVED_SHARE;
+}
+
+/** One extra, smaller copy of a shared screen, in the shape the media client's
+ *  `VideoPreset` takes. */
+export interface ScreenLayer {
+    readonly width: number;
+    readonly height: number;
+    readonly maxBitrate: number;
+    readonly maxFramerate: number;
+}
+
+/** The copy every share falls back to first: 720p at 15 fps, LiveKit's own
+ *  `ScreenSharePresets.h720fps15` (1.5 Mbps). Sharp enough to read code on. */
+const SCREEN_FALLBACK = { edge: 720, frameRate: 15, maxBitrate: 1_500_000 } as const;
+
+/**
+ * The smaller copies a shared screen is sent with beside its own size.
+ *
+ * Left to the media client, a screen gets one copy at half its size and a
+ * quarter of its allowance: 960x540 under a 1080p share, the only thing the
+ * server could forward whenever the full copy was not getting through
+ * (BUG-0036). Here the fallback is 720p, so a share that has to come down
+ * lands on something still readable. It is the only extra copy: every copy is
+ * one more encoder on the sharer's machine, and a 1080p copy between a source
+ * and 720p made three of them (BUG-0161). No copy is ever the source's own size: a second
+ * full-size encode is the sharer's machine doing the hardest work twice.
+ *
+ * Sizes are cut on the short edge, in the screen's own shape, and each copy's
+ * allowance is scaled by its pixels against the preset it came from.
+ */
+export function screenLayers(
+    source: { readonly width?: number; readonly height?: number } | null | undefined
+): ScreenLayer[] {
+    const width = source?.width ?? 0;
+    const height = source?.height ?? 0;
+    if (width <= 0 || height <= 0) return [];
+    const edge = Math.min(width, height);
+    const layer = (preset: { edge: number; frameRate: number; maxBitrate: number }): ScreenLayer => {
+        const scale = preset.edge / edge;
+        const w = Math.round((width * scale) / 2) * 2;
+        const h = Math.round((height * scale) / 2) * 2;
+        const pixels = (w * h) / ((preset.edge * 16 * preset.edge) / 9);
+        return {
+            width: w,
+            height: h,
+            maxBitrate: Math.round(preset.maxBitrate * Math.max(pixels, 0.5)),
+            maxFramerate: preset.frameRate
+        };
+    };
+    const layers: ScreenLayer[] = [];
+    if (edge > SCREEN_FALLBACK.edge) layers.push(layer(SCREEN_FALLBACK));
+    return layers;
 }
 
 /**
@@ -439,6 +874,32 @@ export function cameraConstraints(
 }
 
 /**
+ * The most pixels a shared screen is sent with: a 4K display's worth.
+ *
+ * A 4K monitor goes out at its full size; a larger capture - a 7680x2160
+ * super-ultrawide, two screens side by side, an 8K panel - is scaled down to this
+ * many pixels in its own shape. Sent at full size, a 7680x2160 screen at 60 fps
+ * was more than the sharer's machine could encode (the whole computer stuttered
+ * while sharing) and more than a viewer's could decode (BUG-0026).
+ */
+export const SCREEN_MAX_PIXELS = 3840 * 2160;
+
+/** The bound that brings a screen of this size within `SCREEN_MAX_PIXELS`,
+ *  keeping its shape, or nothing when it already fits. */
+export function screenFit(
+    source: { readonly width?: number; readonly height?: number } | null | undefined
+): MediaTrackConstraints {
+    const width = source?.width ?? 0;
+    const height = source?.height ?? 0;
+    if (width <= 0 || height <= 0 || width * height <= SCREEN_MAX_PIXELS) return {};
+    const scale = Math.sqrt(SCREEN_MAX_PIXELS / (width * height));
+    return {
+        width: { max: Math.floor(width * scale) },
+        height: { max: Math.floor(height * scale) }
+    };
+}
+
+/**
  * What to ask the browser for when sharing a screen.
  *
  * The top rung names no size at all, which is what "the display's own
@@ -448,9 +909,14 @@ export function cameraConstraints(
 export function screenConstraints(
     level: CallLevel,
     /** The size the screen is being captured at now, when it already is. */
-    shape?: { readonly width?: number; readonly height?: number } | null
+    shape?: { readonly width?: number; readonly height?: number } | null,
+    /** The screen's own size, when it is open: the top rung keeps it within
+     *  `SCREEN_MAX_PIXELS` rather than handing it back at full size. */
+    source?: { readonly width?: number; readonly height?: number } | null,
+    /** Seen moving - see `SCREEN_MOTION_LADDER`. */
+    moving = false
 ): MediaTrackConstraints {
-    const rung = SCREEN_LADDER.rungs[level];
+    const rung = screenRung(level, moving);
     // One edge, for the reason the camera gets one: a 16:10 laptop, an
     // ultrawide or a monitor turned upright keeps its own shape rather than
     // being cut to the rung's.
@@ -460,7 +926,7 @@ export function screenConstraints(
             ? upright
                 ? { height: { ideal: rung.width } }
                 : { width: { ideal: rung.width } }
-            : {}),
+            : screenFit(source)),
         frameRate: { ideal: rung.frameRate }
     };
 }

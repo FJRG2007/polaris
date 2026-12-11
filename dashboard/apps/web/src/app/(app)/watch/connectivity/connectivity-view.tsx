@@ -14,12 +14,16 @@
  * now", which runs the watcher's own pass early.
  */
 
-import { RefreshCw } from "lucide-react";
+import * as core from "@polaris/core";
+import { RefreshCw, Share2 } from "lucide-react";
+import { ShareDialog } from "@/components/access/share-dialog";
 import { OutageTable } from "./outage-table";
 import { MergeGapForm } from "./merge-gap-form";
+import { LineCharts } from "./line-charts";
+import { SpeedTests } from "./speed-tests";
 import * as rules from "@/lib/connectivity/outages";
 import { checkConnectivityAction } from "./actions";
-import { DowntimeHeatmap } from "./downtime-heatmap";
+import { DowntimeHeatmap, spanWith } from "@/components/metrics/downtime-heatmap";
 import * as list from "@/lib/connectivity/outage-list";
 import { RelativeTime } from "@/components/relative-time";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -48,11 +52,6 @@ const HEATMAP_DAYS = 90;
 
 type Words = NamespaceTranslator<"watch">;
 
-/** A length of time in this screen's words. */
-export function spanWith(t: Words): (ms: number) => string {
-    return (ms) => rules.formatSpan(ms, (form, values) => t(`span.${form}`, values));
-}
-
 export function kindLabel(t: Words, kind: rules.OutageKind): string {
     return t(`connectivity.kinds.${kind}`);
 }
@@ -67,8 +66,9 @@ function uptimeText(
     return `${format.number(floored, { minimumFractionDigits: floored === 100 ? 0 : 2, maximumFractionDigits: 2 })}%`;
 }
 
-export function ConnectivityView() {
+export function ConnectivityView({ admin }: { admin: boolean }) {
     const t = useTranslations("watch");
+    const [sharing, setSharing] = useState(false);
     const format = useDisplayFormat();
     const span = useMemo(() => spanWith(t), [t]);
     const { data, loading, error, refresh, replace } = useLiveResource<ConnectivityReport>({
@@ -133,109 +133,151 @@ export function ConnectivityView() {
                 title={t("connectivity.title")}
                 description={t("connectivity.description")}
                 actions={
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={checkNow}
-                        aria-disabled={checking}
-                        title={t("connectivity.checkNow")}
-                        aria-label={t("connectivity.checkNow")}
-                    >
-                        <RefreshCw
-                            className={checking ? "animate-spin" : undefined}
-                            aria-hidden="true"
-                        />
-                        <span className="hidden sm:inline">
-                            {checking ? t("connectivity.checking") : t("connectivity.checkNow")}
-                        </span>
-                    </Button>
+                    admin ? (
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setSharing(true)}
+                                title={t("connectivity.share")}
+                                aria-label={t("connectivity.share")}
+                            >
+                                <Share2 aria-hidden="true" />
+                                <span className="hidden sm:inline">{t("connectivity.share")}</span>
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={checkNow}
+                                aria-disabled={checking}
+                                title={t("connectivity.checkNow")}
+                                aria-label={t("connectivity.checkNow")}
+                            >
+                                <RefreshCw
+                                    className={checking ? "animate-spin" : undefined}
+                                    aria-hidden="true"
+                                />
+                                <span className="hidden sm:inline">
+                                    {checking
+                                        ? t("connectivity.checking")
+                                        : t("connectivity.checkNow")}
+                                </span>
+                            </Button>
+                        </div>
+                    ) : (
+                        <Badge variant="neutral">{t("connectivity.sharedWithYou")}</Badge>
+                    )
                 }
             />
-            {checkError ? <p className="mb-3 text-sm text-danger">{checkError}</p> : null}
-
-            {error && !data ? (
-                <EmptyState
-                    title={t("connectivity.errors.load")}
-                    description={t("connectivity.errors.loadHint")}
+            {admin ? (
+                <ShareDialog
+                    open={sharing}
+                    onOpenChange={setSharing}
+                    subject="watch.connectivity"
+                    subjectId={core.WATCH_CONNECTIVITY_ID}
+                    name={t("connectivity.title")}
+                    bounded
                 />
-            ) : (
-                <div className="flex flex-col gap-5">
-                    <CurrentState report={data} now={now} span={span} />
+            ) : null}
+            <div className="flex flex-col gap-4">
+                {checkError ? <p className="text-sm text-danger">{checkError}</p> : null}
 
-                    <section className="flex flex-col gap-3" aria-labelledby="connectivity-periods">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <h2 id="connectivity-periods" className="text-sm font-medium">
-                                {t("connectivity.periods.title")}
-                            </h2>
-                            {since !== null ? (
-                                <span className="text-xs text-muted-foreground">
-                                    {t("connectivity.periods.since", { date: format.date(since) })}
-                                </span>
-                            ) : null}
-                        </div>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                            {(["24h", "7d", "30d", "90d"] as const).map((key) => (
-                                <PeriodTile
-                                    key={key}
-                                    title={t(`connectivity.periods.${key}`)}
-                                    summary={
-                                        data?.periods.find((period) => period.key === key) ?? null
+                {error && !data ? (
+                    <EmptyState
+                        title={t("connectivity.errors.load")}
+                        description={t("connectivity.errors.loadHint")}
+                    />
+                ) : (
+                    <div className="flex flex-col gap-5">
+                        <CurrentState report={data} now={now} span={span} />
+
+                        <section
+                            className="flex flex-col gap-3"
+                            aria-labelledby="connectivity-periods"
+                        >
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <h2 id="connectivity-periods" className="text-sm font-medium">
+                                    {t("connectivity.periods.title")}
+                                </h2>
+                                {since !== null ? (
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("connectivity.periods.since", {
+                                            date: format.date(since)
+                                        })}
+                                    </span>
+                                ) : null}
+                            </div>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                {(["24h", "7d", "30d", "90d"] as const).map((key) => (
+                                    <PeriodTile
+                                        key={key}
+                                        title={t(`connectivity.periods.${key}`)}
+                                        summary={
+                                            data?.periods.find((period) => period.key === key) ??
+                                            null
+                                        }
+                                        loading={loading && !data}
+                                        span={span}
+                                        uptime={(value) => uptimeText(value, format)}
+                                    />
+                                ))}
+                            </div>
+                        </section>
+
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>{t("connectivity.days.title")}</CardTitle>
+                                <p className="text-xs text-muted-foreground">
+                                    {t("connectivity.days.description")}
+                                </p>
+                            </CardHeader>
+                            <CardBody className="overflow-x-auto">
+                                <DowntimeHeatmap
+                                    days={days}
+                                    since={since}
+                                    selected={filters.value.day?.label ?? null}
+                                    onSelect={(day) =>
+                                        filters.set({
+                                            ...filters.value,
+                                            day: day
+                                                ? { label: day.day, start: day.start, end: day.end }
+                                                : null
+                                        })
                                     }
-                                    loading={loading && !data}
                                     span={span}
-                                    uptime={(value) => uptimeText(value, format)}
                                 />
-                            ))}
-                        </div>
-                    </section>
+                            </CardBody>
+                        </Card>
 
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t("connectivity.days.title")}</CardTitle>
-                            <p className="text-xs text-muted-foreground">
-                                {t("connectivity.days.description")}
-                            </p>
-                        </CardHeader>
-                        <CardBody className="overflow-x-auto">
-                            <DowntimeHeatmap
-                                days={days}
-                                since={since}
-                                selected={filters.value.day?.label ?? null}
-                                onSelect={(day) =>
-                                    filters.set({
-                                        ...filters.value,
-                                        day: day
-                                            ? { label: day.day, start: day.start, end: day.end }
-                                            : null
-                                    })
-                                }
-                                span={span}
+                        <LineCharts admin />
+
+                        {admin ? <SpeedTests /> : null}
+
+                        <OutageTable
+                            outages={data?.outages ?? null}
+                            truncated={data?.truncated ?? false}
+                            filters={filters.value}
+                            onFilters={filters.set}
+                            now={now}
+                            staleMs={staleMs}
+                            span={span}
+                        />
+
+                        {data && data.months.length > 0 ? (
+                            <OlderMonths report={data} span={span} />
+                        ) : null}
+
+                        {admin ? (
+                            <MergeGapForm
+                                seconds={data?.mergeGapSeconds ?? null}
+                                onSaved={(seconds) => {
+                                    if (data) replace({ ...data, mergeGapSeconds: seconds });
+                                }}
                             />
-                        </CardBody>
-                    </Card>
-
-                    <OutageTable
-                        outages={data?.outages ?? null}
-                        truncated={data?.truncated ?? false}
-                        filters={filters.value}
-                        onFilters={filters.set}
-                        now={now}
-                        staleMs={staleMs}
-                        span={span}
-                    />
-
-                    {data && data.months.length > 0 ? (
-                        <OlderMonths report={data} span={span} />
-                    ) : null}
-
-                    <MergeGapForm
-                        seconds={data?.mergeGapSeconds ?? null}
-                        onSaved={(seconds) => {
-                            if (data) replace({ ...data, mergeGapSeconds: seconds });
-                        }}
-                    />
-                </div>
-            )}
+                        ) : null}
+                    </div>
+                )}
+            </div>
         </>
     );
 }
@@ -491,16 +533,16 @@ function OlderMonths({
             <div className="overflow-x-auto">
                 <table className="w-full min-w-[28rem] text-[0.8125rem]">
                     <thead>
-                        <tr className="border-b border-border text-left">
+                        <tr className="border-b border-border text-start">
                             <th className="px-4 py-2">{t("connectivity.older.month")}</th>
                             <th className="px-4 py-2">{t("connectivity.list.kind")}</th>
-                            <th className="px-4 py-2 text-right">
+                            <th className="px-4 py-2 text-end">
                                 {t("connectivity.periods.outages")}
                             </th>
-                            <th className="px-4 py-2 text-right">
+                            <th className="px-4 py-2 text-end">
                                 {t("connectivity.periods.down")}
                             </th>
-                            <th className="px-4 py-2 text-right">
+                            <th className="px-4 py-2 text-end">
                                 {t("connectivity.periods.longest")}
                             </th>
                         </tr>
@@ -513,11 +555,11 @@ function OlderMonths({
                             >
                                 <td className="px-4 py-2 tabular">{month.month}</td>
                                 <td className="px-4 py-2">{kindLabel(t, month.kind)}</td>
-                                <td className="px-4 py-2 text-right tabular">{month.count}</td>
-                                <td className="px-4 py-2 text-right tabular">
+                                <td className="px-4 py-2 text-end tabular">{month.count}</td>
+                                <td className="px-4 py-2 text-end tabular">
                                     {span(month.downtimeSeconds * 1000)}
                                 </td>
-                                <td className="px-4 py-2 text-right tabular">
+                                <td className="px-4 py-2 text-end tabular">
                                     {span(month.longestSeconds * 1000)}
                                 </td>
                             </tr>

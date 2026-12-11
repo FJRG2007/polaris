@@ -7,7 +7,7 @@
 
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const SOURCE_KEY = Buffer.alloc(32, 1).toString("base64");
@@ -54,6 +54,8 @@ vi.mock("@polaris/db", async () => {
         {
             get(_target, key: string) {
                 if (key === "$transaction") return async (run: (tx: unknown) => Promise<unknown>) => run(client);
+                // The password repair that follows every import.
+                if (key === "$executeRaw") return async () => 0;
                 if (key === "$executeRawUnsafe")
                     return async (sql: string) => {
                         raw.push(sql);
@@ -139,6 +141,116 @@ describe("moving an instance", () => {
         const audit = tables.get("AuditLog")![0]!;
         expect(audit.seq).toBeNull();
         expect(audit.hash).toBeNull();
+    });
+
+    it("carries sealed reactions and ballots, the sweep's keys, and the rollback copies with their age, byte for byte", async () => {
+        const { LEFT_BEHIND } = transfer;
+        const tablesOfChat = ["ChatReaction", "ChatSealedReaction", "ChatPollBallot", "ChatMigration", "ChatMigrationRollback", "ChatHistoryKey"];
+        for (const name of tablesOfChat) expect(LEFT_BEHIND.has(name)).toBe(false);
+        const CHANNEL = "0192f000-0000-7000-8000-000000000001";
+        const MESSAGE = "0192f000-0000-7000-8000-0000000000a1";
+        const sweep = 9223372036854775806n;
+        const copiedAt = new Date("2026-11-20T08:00:00Z");
+        const rows: Record<string, Record<string, unknown>[]> = {
+            ChatReaction: [{ id: "0192f000-0000-7000-8000-0000000000d1", messageId: MESSAGE, userId: USER, emoji: "<:party:0192f000-0000-7000-8000-0000000000f1>", createdAt: copiedAt }],
+            ChatSealedReaction: [{ messageId: MESSAGE, userId: USER, setId: "0192f000-0000-7000-8000-0000000000f2", epoch: sweep, sealed: Buffer.alloc(2077, 7), updatedAt: copiedAt }],
+            ChatPollBallot: [{ pollId: MESSAGE, userId: USER, ballotId: "0192f000-0000-7000-8000-0000000000f3", epoch: sweep, sealed: Buffer.alloc(61, 9), updatedAt: copiedAt }],
+            ChatMigration: [{ channelId: CHANNEL, state: "cut", cutAt: copiedAt, reason: null }],
+            ChatMigrationRollback: [
+                { kind: "reaction", id: "0192f000-0000-7000-8000-0000000000d2", messageId: MESSAGE, channelId: CHANNEL, body: JSON.stringify({ userId: USER, emoji: "🎉" }), translation: null, createdAt: copiedAt },
+                { kind: "vote", id: "0192f000-0000-7000-8000-0000000000e1", messageId: MESSAGE, channelId: CHANNEL, body: JSON.stringify({ userId: USER, optionId: "0192f000-0000-7000-8000-0000000000c1", superseded: true }), translation: null, createdAt: copiedAt }
+            ],
+            ChatHistoryKey: [{ channelId: CHANNEL, epoch: sweep, recipient: USER, envelope: Buffer.alloc(120, 3), createdAt: copiedAt }]
+        };
+        for (const [name, list] of Object.entries(rows)) tables.set(name, list.map((row) => ({ ...row })));
+        const { path, summary } = await exported();
+        for (const name of tablesOfChat) expect(summary.tables).toContainEqual({ name, rows: rows[name]!.length });
+        tables.clear();
+        tables.set("User", [{ id: "fresh-admin" }]);
+        useKey(TARGET_KEY);
+        await transfer.applyTransfer(path, "correct horse battery staple");
+        const { Prisma } = await import("@polaris/db");
+        // An empty JSON column is written the database's way (`Prisma.DbNull`), which reads back as null.
+        const same = (value: unknown) =>
+            value === Prisma.DbNull ? null : Buffer.isBuffer(value) || value instanceof Uint8Array ? Buffer.from(value).toString("hex") : value instanceof Date ? value.toISOString() : value;
+        for (const [name, list] of Object.entries(rows)) {
+            const landed = tables.get(name) ?? [];
+            expect(landed).toHaveLength(list.length);
+            list.forEach((row, at) => {
+                for (const [column, value] of Object.entries(row)) expect(same(landed[at]![column])).toEqual(same(value));
+            });
+        }
+    });
+
+    it("carries a sealed variable only inside the sealed file, and it arrives still sealed", async () => {
+        const secret = encryptSecret("sealed-value-never-in-clear", SOURCE_KEY);
+        tables.set("EnvVar", [
+            {
+                id: "e2",
+                key: "SIGNING_KEY",
+                isSecret: true,
+                sealed: true,
+                value: null,
+                encryptedValue: secret.ciphertext,
+                valueNonce: secret.nonce,
+                valueKeyId: secret.keyId
+            }
+        ]);
+        const { path } = await exported();
+        const file = await readFile(path);
+        expect(file.includes(Buffer.from("sealed-value-never-in-clear"))).toBe(false);
+        expect(file.includes(Buffer.from("SIGNING_KEY"))).toBe(false);
+        tables.clear();
+        tables.set("User", [{ id: "fresh-admin" }]);
+        useKey(TARGET_KEY);
+        await transfer.applyTransfer(path, "correct horse battery staple");
+        const envVar = tables.get("EnvVar")![0]!;
+        expect(envVar.sealed).toBe(true);
+        expect(envVar.value).toBeNull();
+        const opened = decryptSecret(
+            {
+                ciphertext: envVar.encryptedValue as Buffer,
+                nonce: envVar.valueNonce as Buffer,
+                keyId: envVar.valueKeyId as string
+            },
+            TARGET_KEY
+        );
+        expect(opened).toBe("sealed-value-never-in-clear");
+    });
+
+    it("keeps an OPAQUE record usable, and a retired one retired, under the new key", async () => {
+        const { passwordTag } = await import("@/lib/chat/e2ee/password-tag");
+        const RETIRED = "019f8506-683f-7dd0-9c13-1e9ee9237fe4";
+        const setup = encryptSecret("opaque-server-setup", SOURCE_KEY);
+        tables.set("User", [
+            { id: USER, email: "a@example.com", name: "A" },
+            { id: RETIRED, email: "b@example.com", name: "B" }
+        ]);
+        tables.set("Account", [
+            { id: "c1", userId: USER, accountId: USER, providerId: "credential", password: "hash-a" },
+            { id: "c2", userId: RETIRED, accountId: RETIRED, providerId: "credential", password: "hash-b-new" }
+        ]);
+        tables.set("OpaqueRecord", [
+            { userId: USER, record: "rec-a", passwordTag: passwordTag("hash-a", SOURCE_KEY), ksfVersion: 2 },
+            // Made against a password changed since: retired here.
+            { userId: RETIRED, record: "rec-b", passwordTag: passwordTag("hash-b-old", SOURCE_KEY), ksfVersion: 2 }
+        ]);
+        tables.set("OpaqueServerSetup", [{ id: "default", ciphertext: setup.ciphertext, nonce: setup.nonce, keyId: setup.keyId }]);
+        const { path } = await exported();
+        expect((await readFile(path)).includes(Buffer.from("hash-a"))).toBe(false);
+        tables.clear();
+        tables.set("User", [{ id: "fresh-admin" }]);
+        useKey(TARGET_KEY);
+        await transfer.applyTransfer(path, "correct horse battery staple");
+        const records = new Map(tables.get("OpaqueRecord")!.map((row) => [row.userId, row]));
+        expect(records.get(USER)!.passwordTag).toBe(passwordTag("hash-a", TARGET_KEY));
+        expect(records.get(RETIRED)!.passwordTag).not.toBe(passwordTag("hash-b-new", TARGET_KEY));
+        const arrived = tables.get("OpaqueServerSetup")![0]!;
+        const opened = decryptSecret(
+            { ciphertext: arrived.ciphertext as Buffer, nonce: arrived.nonce as Buffer, keyId: arrived.keyId as string },
+            TARGET_KEY
+        );
+        expect(opened).toBe("opaque-server-setup");
     });
 
     it("refuses an instance that is already in use, before writing anything", async () => {

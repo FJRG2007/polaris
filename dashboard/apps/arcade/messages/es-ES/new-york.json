@@ -1,0 +1,273 @@
+{
+    "name": "Skyline libre",
+    "loading": {
+        "stage": {
+            "data": "Descargando el mapa",
+            "build": "Construyendo la ciudad",
+            "compile": "Preparando los gráficos"
+        },
+        "step": {
+            "data": "Mapa",
+            "build": "Ciudad",
+            "compile": "Gráficos"
+        },
+        "tip": "Truco",
+        "tips": {
+            "menu": "Pulsa Esc para abrir el menú: gráficos, controles y sonido.",
+            "modes": "Pulsa del 1 al 4 para andar, conducir, ir en bici o volar.",
+            "map": "Pulsa M para ver el mapa y haz clic en una calle para ir allí.",
+            "camera": "Pulsa V para cambiar de cámara.",
+            "hud": "Pulsa H para ocultarlo todo menos la ciudad.",
+            "gamepad": "Con un mando, Start abre el menú."
+        },
+        "touchTips": {
+            "stick": "Arrastra el joystick para moverte y girar.",
+            "look": "Arrastra en cualquier otro sitio para mirar y pellizca para acercar.",
+            "map": "Abre el mapa y toca una calle para ir allí.",
+            "menu": "El botón de menú de arriba tiene gráficos y sonido."
+        },
+        "failure": {
+            "graphics": {
+                "title": "Sin gráficos",
+                "text": "Activa la aceleración por hardware en el navegador y recarga."
+            },
+            "error": {
+                "title": "Skyline libre no pudo iniciarse",
+                "text": "Algo detuvo la ciudad mientras cargaba. Recarga para volver a intentarlo."
+            },
+            "lost": {
+                "title": "Gráficos reiniciados",
+                "text": "El navegador o el sistema reinició los gráficos. Recarga para recuperar la ciudad."
+            },
+            "reload": "Recargar"
+        }
+    },
+    "view": "Vista de Nueva York",
+    "time": {
+        "group": "Hora del día",
+        "golden": "Hora dorada",
+        "midday": "Mediodía",
+        "twilight": "Hora azul",
+        "midnight": "Noche"
+    },
+    "toolbar": {
+        "teleport": "Viajar",
+        "teleportHint": "Lleva al jugador a un lugar",
+        "map": "Mapa",
+        "mapHint": "Callejero",
+        "graphics": "Gráficos",
+        "mute": "Silenciar",
+        "unmute": "Activar sonido",
+        "noAudio": "{surface, select, app {El sonido no está disponible en esta app.} other {El sonido no está disponible en este navegador.}}",
+        "hideHud": "Ocultar HUD",
+        "showHud": "Mostrar HUD",
+        "menu": "Menú"
+    },
+    "teleport": {
+        "title": "Ir a"
+    },
+    "quality": {
+        "title": "Gráficos",
+        "auto": "Auto",
+        "autoHint": "Elegido para este equipo",
+        "autoPicked": "{level} en este equipo",
+        "low": "Baja",
+        "lowHint": "Arranque rápido, sin sombras",
+        "medium": "Media",
+        "mediumHint": "Sombras y brillo",
+        "high": "Alta",
+        "highHint": "Sombras suaves, reflejos y rayos de luz",
+        "ultra": "Ultra",
+        "ultraHint": "Más nitidez y desenfoque de movimiento",
+        "restart": "Al cambiarla, la ciudad se reinicia donde estás."
+    },
+    "modes": {
+        "group": "Forma de moverse",
+        "person": "Andar",
+        "car": "Conducir",
+        "cyclist": "Bici",
+        "helicopter": "Volar"
+    },
+    "player": {
+        "person": "Peatón",
+        "car": "Taxi amarillo",
+        "cyclist": "Ciclista",
+        "helicopter": "Helicóptero turístico"
+    },
+    "cluster": {
+        "label": "Velocidad y cámara",
+        "altitude": "Alt",
+        "feet": "ft",
+        "mph": "mph",
+        "prevCamera": "Cámara anterior",
+        "nextCamera": "Otra cámara",
+        "allCameras": "Cámaras"
+    },
+    "cameras": {
+        "group": "Cámaras",
+        "follow": "Seguir",
+        "scenic": "Vistas",
+        "chase": "Tercera persona",
+        "action": "Acción a ras",
+        "pov": "Primera persona",
+        "centralPark": "Oasis de Central Park",
+        "fifthAve": "5th Ave y Empire State",
+        "timesSquare": "Cruce de Times Square",
+        "chryslerGCT": "42nd St · Chrysler y GCT",
+        "observatory": "Mirador del Empire State",
+        "bryantPark": "Bryant Park y NYPL",
+        "waterfront": "East River y skyline",
+        "drone": "Dron automático"
+    },
+    "minimap": "Radar de calles, abre el mapa",
+    "location": {
+        "near": "junto a"
+    },
+    "touch": {
+        "group": "Controles táctiles",
+        "stick": "Joystick: arrastra arriba o abajo para moverte, a los lados para girar",
+        "move": "Moverse y girar",
+        "look": "Arrastra: mirar · Pellizca: zoom",
+        "actions": "Mantén pulsado para actuar",
+        "jump": "Saltar",
+        "ascend": "Subir",
+        "descend": "Bajar"
+    },
+    "map": {
+        "label": "Callejero",
+        "title": "Mapa de Manhattan",
+        "youAreAt": "Estás en {place}",
+        "search": "Buscar calles y lugares",
+        "searchHint": "Broadway, Canal, Wall St…",
+        "close": "Cerrar",
+        "closeMap": "Cerrar el mapa",
+        "compass": "Norte real. La cuadrícula de Manhattan está girada 29° al este.",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "center": "Centrar en ti",
+        "fit": "Todo Manhattan",
+        "hint": "Haz clic para ir · Arrastra para mover · Rueda para acercar",
+        "touchHint": "Toca para ir · Arrastra para mover · Usa + y − para acercar",
+        "hover": "{place} · Haz clic para ir",
+        "legend": {
+            "you": "Tú",
+            "landmark": "Lugar",
+            "route": "Ruta GPS",
+            "bridge": "Puente o autovía"
+        },
+        "counts": "{streets} calles · {blocks} manzanas"
+    },
+    "controls": {
+        "person": {
+            "move": "Andar",
+            "turn": "Girar",
+            "sprint": "Esprintar",
+            "up": "Saltar",
+            "orbit": "Mirar",
+            "lock": "Mirar con el ratón"
+        },
+        "car": {
+            "move": "Avanzar / Atrás",
+            "turn": "Girar",
+            "horn": "Claxon",
+            "signal": "Intermitente",
+            "hazard": "Emergencia",
+            "orbit": "Mirar"
+        },
+        "cyclist": {
+            "move": "Pedalear / Frenar",
+            "turn": "Girar",
+            "orbit": "Mirar"
+        },
+        "helicopter": {
+            "move": "Cabeceo",
+            "turn": "Rotar",
+            "up": "Subir",
+            "down": "Bajar",
+            "turbo": "Turbo"
+        },
+        "drag": "Ratón",
+        "click": "Clic",
+        "general": "Siempre",
+        "modes": "Cambiar modo",
+        "camera": "Cambiar cámara",
+        "cameraBack": "Cámara anterior",
+        "map": "Callejero",
+        "hud": "Ocultar HUD",
+        "sound": "Sonido sí o no",
+        "menu": "Menú",
+        "gamepad": "Mando",
+        "leftStick": "Stick izq.",
+        "rightStick": "Stick der.",
+        "dpadSides": "Cruceta izq. / der.",
+        "padMove": "Moverse y girar",
+        "padLook": "Mirar",
+        "padThrottle": "Acelerar y frenar",
+        "padJump": "Saltar",
+        "padCamera": "Cambiar cámara",
+        "padModes": "Cambiar modo",
+        "padZoom": "Zoom",
+        "padMap": "Callejero",
+        "padMenu": "Menú",
+        "gamepadNamed": "Mando: {name}",
+        "padConnected": "{name} conectado",
+        "padDisconnected": "{name} desconectado",
+        "padUnmapped": "Este mando no tiene el diseño estándar; algunos botones pueden variar"
+    },
+    "menu": {
+        "title": "En pausa",
+        "resume": "Seguir",
+        "graphics": "Gráficos",
+        "controls": "Controles",
+        "sound": "Sonido",
+        "mode": "Modo",
+        "exit": "Salir",
+        "back": "Volver",
+        "on": "Sí",
+        "off": "No",
+        "volume": "Volumen",
+        "lookSensitivity": "Sensibilidad",
+        "soundOn": "Con sonido",
+        "noAudio": "{surface, select, app {El sonido no está disponible en esta app.} other {El sonido no está disponible en este navegador.}}",
+        "callMute": "Silenciar micrófono",
+        "callUnmute": "Activar micrófono",
+        "callBack": "Volver a la llamada",
+        "callLeave": "Colgar la llamada"
+    },
+    "start": {
+        "title": "¿Cómo quieres jugar?",
+        "device": "Jugar en este equipo",
+        "deviceHint": "Teclado y ratón, o táctil",
+        "gamepad": "Mando Bluetooth o USB",
+        "padWaiting": "Enciéndelo y pulsa cualquier botón",
+        "padReady": "Listo",
+        "phone": "Móvil como mando",
+        "phoneHint": "Vincúlalo con un QR o un código",
+        "phoneTitle": "Usa tu móvil",
+        "phoneSteps": "Escanéalo con el móvil, o abre Juegos en él, elige Mando en el móvil e introduce el código.",
+        "phoneQr": "Código QR que abre el mando en el móvil",
+        "phonePlay": "Jugar con el móvil",
+        "phoneRetry": "Reintentar",
+        "phoneOpening": "Creando un código",
+        "phoneWaiting": "Esperando a tu móvil",
+        "phoneFailed": "No se pudo crear un código. Reinténtalo.",
+        "phoneUnavailable": "Abre el juego desde Polaris para emparejar un móvil.",
+        "together": "Jugar con otros",
+        "togetherHint": "Abre una sala o entra con un código",
+        "togetherDenied": "Un admin lo ha desactivado en tu cuenta",
+        "phoneName": "Móvil"
+    },
+    "shooter": {
+        "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o G cambia de arma",
+        "reloading": "Recargando",
+        "wasted": "Has caído",
+        "picked": "{weapon} recogida",
+        "wanted": "Nivel de búsqueda {level} de 5",
+        "weapons": {
+            "pistol": "Pistola",
+            "smg": "SMG",
+            "rifle": "Fusil",
+            "shotgun": "Escopeta"
+        }
+    }
+}

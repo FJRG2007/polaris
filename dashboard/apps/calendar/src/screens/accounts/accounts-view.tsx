@@ -183,7 +183,7 @@ export function AccountsView({
     return (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <Link
+                <Link data-swipe-back
                     href="/calendar"
                     className="inline-flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                 >
@@ -318,7 +318,7 @@ export function SubscriptionsOff({ canManage }: { canManage: boolean }) {
             {t("accounts.subscriptionsOff")}{" "}
             {canManage ? (
                 <Link
-                    href="/calendar/admin"
+                    href="/admin/apps/calendar/settings"
                     className="text-foreground underline underline-offset-2"
                 >
                     {t("accounts.subscriptionsOn")}
@@ -637,7 +637,7 @@ function SourceRow({
                         <span className="min-w-0 truncate font-medium" title={name}>
                             {name}
                         </span>
-                        <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                        <span className="min-w-0 max-w-full shrink-0 truncate rounded bg-surface px-1.5 py-0.5 text-[11px] text-muted-foreground" title={t(`accounts.kinds.${source.kind}`)}>
                             {t(`accounts.kinds.${source.kind}`)}
                         </span>
                     </p>

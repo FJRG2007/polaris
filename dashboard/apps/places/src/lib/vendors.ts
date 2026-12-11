@@ -185,6 +185,14 @@ export const CAMERA_VENDORS: readonly CameraVendor[] = [
         ptz: true
     },
     {
+        // A Matter camera or video doorbell. Added with the code its own app
+        // shares and watched through the Matter bridge; its main path is where
+        // the bridge keeps it, set once it has been added.
+        id: "matter",
+        mainPath: "",
+        noOnvif: true
+    },
+    {
         id: "generic",
         mainPath: ""
     }
@@ -336,4 +344,29 @@ export function relaySource(
             ? camera.subPath || camera.mainPath || vendor.mainPath
             : camera.mainPath || vendor.mainPath;
     return rtspUrl(camera, path ?? "", auth);
+}
+
+/**
+ * Whether Polaris switches this camera's own privacy mode, rather than only
+ * leaving it alone. Tapo's local API carries it (`setLensMaskConfig`, see
+ * docs/camera-privacy.md); a battery Tapo is left out because it sleeps and is
+ * woken only to be watched. Every other make is private in Polaris alone.
+ */
+export function hasNativePrivacy(vendorId: string): boolean {
+    return vendorId === "tapo" || vendorId === "tapo-cloud";
+}
+
+/**
+ * Whether Polaris can play a voice on this camera's speaker. "yes" for a Tapo
+ * reached over its own protocol, which always carries the speaker; "rtsp" for a
+ * Tapo reached over RTSP, which has no way in to it; "probe" for every other
+ * make, whose speaker is there exactly when the relay's connection to it offers
+ * a way back (an RTSP backchannel, ONVIF Profile T, a Matter camera's WebRTC
+ * audio) - which only the relay can say, so the screen asks it.
+ */
+export type TalkSupport = "yes" | "rtsp" | "probe" | "no";
+
+export function talkSupport(vendorId: string): TalkSupport {
+    if (cameraVendor(vendorId).nativeScheme === "tapo") return "yes";
+    return vendorId === "tapo" ? "rtsp" : "probe";
 }

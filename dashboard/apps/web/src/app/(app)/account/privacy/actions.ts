@@ -19,11 +19,15 @@
  */
 
 import { z } from "zod";
+import { prisma } from "@polaris/db";
+import { isVanishDuration } from "@/lib/chat/vanish-rules";
+import { AUTO_DOWNLOAD_CHOICES } from "@/lib/chat/moderation-policy-rules";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { findPeople } from "@/lib/people-search";
+import { FRIEND_NOTE_MAX, friendNoteSchema } from "@/lib/friend-note";
 import { publishChatChange } from "@/lib/chat/live";
 import { announceActivity } from "@/lib/presence-activity/live";
 import { saveActivitySettings } from "@/lib/presence-activity/settings";
@@ -53,6 +57,9 @@ const PRIVACY_PATH = "/account/privacy";
  *  that says why - so they are told as well as this one. */
 const CHAT_PATH = "/chat";
 
+/** Where the Chat-only choices kept on the privacy row are drawn. */
+const CHAT_SETTINGS_PATH = "/chat/settings";
+
 async function guard(run: () => Promise<void>): Promise<{ error?: string }> {
     try {
         await run();
@@ -70,7 +77,8 @@ async function guard(run: () => Promise<void>): Promise<{ error?: string }> {
 export async function savePrivacyAction(input: unknown): Promise<{ error?: string }> {
     const user = await requireUser();
     const parsed = core.privacySettingsSchema.safeParse(input);
-    if (!parsed.success) return { error: (await getTranslations("accountPrivacy"))("errors.notSaved") };
+    if (!parsed.success)
+        return { error: (await getTranslations("accountPrivacy"))("errors.notSaved") };
 
     return guard(() => setPrivacy(user.id, parsed.data));
 }
@@ -83,7 +91,11 @@ export async function createPrivacyListAction(input: unknown): Promise<{ error?:
     const user = await requireUser();
     const parsed = core.privacyListSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("accountPrivacy"))("errors.checkList") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("accountPrivacy"))("errors.checkList")
+        };
     }
 
     return guard(async () => {
@@ -98,7 +110,11 @@ export async function updatePrivacyListAction(
     const user = await requireUser();
     const parsed = core.privacyListSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("accountPrivacy"))("errors.checkList") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("accountPrivacy"))("errors.checkList")
+        };
     }
 
     return guard(() => updateList(user.id, String(listId), parsed.data));
@@ -127,9 +143,23 @@ export async function searchPeopleAction(
     return { results: found.people, withheld: 0 };
 }
 
-export async function requestFriendAction(userId: string): Promise<{ error?: string }> {
+/** The note, or the sentence that says it is too long. */
+async function readNote(raw: unknown): Promise<{ note: string | null } | { error: string }> {
+    const parsed = friendNoteSchema.safeParse(raw);
+    if (parsed.success) return { note: parsed.data };
+    return {
+        error: (await getTranslations("account"))("friends.noteTooLong", { max: FRIEND_NOTE_MAX })
+    };
+}
+
+export async function requestFriendAction(
+    userId: string,
+    note?: unknown
+): Promise<{ error?: string }> {
     const user = await requireUser();
-    return guard(() => requestFriend(user.id, String(userId)));
+    const read = await readNote(note);
+    if ("error" in read) return read;
+    return guard(() => requestFriend(user.id, String(userId), read.note));
 }
 
 /**
@@ -141,10 +171,15 @@ export async function requestFriendAction(userId: string): Promise<{ error?: str
  * for.
  */
 export async function requestFriendByUsernameAction(
-    username: string
+    username: string,
+    note?: unknown
 ): Promise<{ said: string; error?: string }> {
     const user = await requireUser();
-    const result = await guard(() => requestFriendByUsername(user.id, String(username ?? "")));
+    const read = await readNote(note);
+    if ("error" in read) return { said: "", error: read.error };
+    const result = await guard(() =>
+        requestFriendByUsername(user.id, String(username ?? ""), read.note)
+    );
     if (result.error) return { said: "", error: result.error };
     return { said: (await getTranslations("accountPrivacy"))("friends.asked") };
 }
@@ -216,7 +251,8 @@ function blockMoved(userId: string): void {
 export async function blockPersonAction(input: unknown): Promise<{ error?: string }> {
     const user = await requireUser();
     const parsed = core.blockSchema.safeParse(input);
-    if (!parsed.success) return { error: (await getTranslations("accountPrivacy"))("errors.cannotBlock") };
+    if (!parsed.success)
+        return { error: (await getTranslations("accountPrivacy"))("errors.cannotBlock") };
 
     const result = await guard(() => block(user.id, parsed.data.userId));
     if (!result.error) blockMoved(user.id);
@@ -227,7 +263,8 @@ export async function blockPersonAction(input: unknown): Promise<{ error?: strin
 export async function unblockPersonAction(input: unknown): Promise<{ error?: string }> {
     const user = await requireUser();
     const parsed = core.blockSchema.safeParse(input);
-    if (!parsed.success) return { error: (await getTranslations("accountPrivacy"))("errors.cannotUnblock") };
+    if (!parsed.success)
+        return { error: (await getTranslations("accountPrivacy"))("errors.cannotUnblock") };
 
     const result = await guard(() => unblock(user.id, parsed.data.userId));
     if (!result.error) blockMoved(user.id);
@@ -257,10 +294,95 @@ export async function saveActivitySettingsAction(input: unknown): Promise<{ erro
     const user = await requireUser();
     const parsed = core.activitySettingsSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("accountPrivacy"))("errors.notSaved") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("accountPrivacy"))("errors.notSaved")
+        };
     }
     await saveActivitySettings(user.id, parsed.data);
     await announceActivity([user.id]);
     revalidatePath(PRIVACY_PATH);
+    return {};
+}
+
+// ---------------------------------------------------------------------------
+// The timer a new direct message starts with
+// ---------------------------------------------------------------------------
+
+const chatTimerSchema = z.number().int().refine((value) => isVanishDuration(value));
+
+/** The disappearing timer every direct message this account starts begins
+ *  with - off, or one of the offered durations. */
+export async function saveChatTimerAction(seconds: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const parsed = chatTimerSchema.safeParse(seconds);
+    if (!parsed.success) {
+        return { error: (await getTranslations("accountPrivacy"))("errors.notSaved") };
+    }
+    await prisma.userPrivacy.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, chatVanishAfter: parsed.data },
+        update: { chatVanishAfter: parsed.data },
+        select: { userId: true }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+// ---------------------------------------------------------------------------
+// The watermark on what this account sends to be seen once
+// ---------------------------------------------------------------------------
+
+/** On or off. Applies to what is sent from now on: every file keeps the
+ *  watermark it was sent with (`ChatAttachment.watermark`). */
+/** Whether links this account sends are looked up and drawn (ledger row 4). */
+export async function saveLinkPreviewsAction(on: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const parsed = z.boolean().safeParse(on);
+    if (!parsed.success) {
+        return { error: (await getTranslations("accountPrivacy"))("errors.notSaved") };
+    }
+    await prisma.userPrivacy.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, linkPreviews: parsed.data },
+        update: { linkPreviews: parsed.data },
+        select: { userId: true }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+/** Which pictures load on their own in Chat (ledger row 5); null goes back to
+ *  the instance's choice. */
+export async function saveAutoDownloadAction(choice: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const parsed = z.enum(AUTO_DOWNLOAD_CHOICES).nullable().safeParse(choice);
+    if (!parsed.success) {
+        return { error: (await getTranslations("accountPrivacy"))("errors.notSaved") };
+    }
+    await prisma.userPrivacy.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, chatAutoDownload: parsed.data },
+        update: { chatAutoDownload: parsed.data },
+        select: { userId: true }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+export async function saveViewOnceWatermarkAction(on: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const parsed = z.boolean().safeParse(on);
+    if (!parsed.success) {
+        return { error: (await getTranslations("accountPrivacy"))("errors.notSaved") };
+    }
+    await prisma.userPrivacy.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, viewOnceWatermark: parsed.data },
+        update: { viewOnceWatermark: parsed.data },
+        select: { userId: true }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
     return {};
 }

@@ -13,7 +13,7 @@
 import { gameMessage } from "../game-message";
 import { isIP } from "node:net";
 import { prisma } from "@polaris/db";
-import { accessRefusal } from "./access";
+import { accessRefusal, arrivalAddress } from "./access";
 import { runSince } from "./run-since";
 import * as polarisLogin from "./polaris-login";
 import { bundledModVersion } from "./polaris-mod-files";
@@ -23,6 +23,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { enableLogin, foreignLogin, PROJECTS_KEY, SOFTWARE_KEY } from "./join-guard";
 import { hashLinkPassword, verifyLinkPassword } from "@polaris/core/link-password";
 import { host } from "@polaris/app-host";
+import { modToken } from "./mod-token";
 
 const { readInstallConfig } = host.appsInstallConfig;
 const { publicAppUrl } = host.domainService;
@@ -122,7 +123,8 @@ export async function joinRefusal(
     ]);
     if (rules.length === 0) return null;
     const bound = readInstallConfig(install?.config).bindAddresses !== false;
-    const from = bound && address && isIP(address) ? address : null;
+    const relayServing = (await host.appsPortAdvice.relayAddress().catch(() => null)) !== null;
+    const from = bound && address && isIP(address) ? arrivalAddress(address, relayServing) : null;
     const refusal = accessRefusal(player, from, rules);
     // Written down before it is answered. This is the door, so it is the only
     // place that sees somebody arrive from an address nobody has allowed yet -
@@ -400,6 +402,7 @@ export async function setLogin(
         writes = enableLogin({
             current,
             baseUrl,
+            modKey: modToken(),
             installedAppId,
             file: build,
             token

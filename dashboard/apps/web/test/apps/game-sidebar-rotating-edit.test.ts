@@ -60,7 +60,7 @@ describe("a pair already on the panel", () => {
         ...withRotatingBlocks([], blocks("rank.deaths", "rank.mined", "rank.fish"), 8, 15)!
     ];
 
-    it("is recognised at its heading, with its leaderboards in turn order", () => {
+    it("is recognized at its heading, with its leaderboards in turn order", () => {
         expect(rotatingBlocksAt(panel, 1)).toEqual({
             ids: ["rank.deaths", "rank.mined", "rank.fish"],
             every: 8
@@ -69,7 +69,7 @@ describe("a pair already on the panel", () => {
         expect(rotatingBlocksAt(panel, 2)).toBeNull();
     });
 
-    it("is still recognised after its list was restyled", () => {
+    it("is still recognized after its list was restyled", () => {
         const restyled = panel.map((line, index) =>
             index === 2
                 ? { ...line, frames: line.frames.map((text) => text.replace("&f", "&e&l")) }

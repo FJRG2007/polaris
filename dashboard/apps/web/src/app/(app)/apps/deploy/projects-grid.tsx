@@ -10,11 +10,13 @@ import { searchItems, type SearchField } from "@polaris/core/search-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ServiceIcon, type ServiceKind } from "./deploy-view";
-import { RegistryCredentialsButton } from "./registry-credentials";
-import { useShowManaged } from "./show-managed";
+import { RecycleBinButton } from "./recycle-bin";
+import { ImportSiteButton } from "./import-site";
+import { VariableGroupsButton } from "./variable-groups";
 import { createProjectAction, deleteProjectAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
+import { openLink } from "@/lib/open-link";
 import {
     forwardRef,
     useEffect,
@@ -34,7 +36,10 @@ import {
     Rocket,
     Search,
     Settings,
+    Share2,
+    KeyRound,
     SquareArrowOutUpRight,
+    Tag,
     Trash2
 } from "lucide-react";
 import {
@@ -50,17 +55,23 @@ import {
     DialogContent,
     DialogHeader,
     DialogTitle,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
     Input,
-    Switch,
-    cn
+    cn,
+    MenuShortcut,
+    ShortcutHint,
+    shortcutPressed,
+    pollWhileVisible,
+    useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface ProjectCardData {
     id: string;
     name: string;
-    /** Polaris runs it for itself - the Marketplace project, or one holding only
-     *  its mail server. Kept behind a switch on the list. */
-    managed: boolean;
     environmentName: string;
     services: ServiceKind[];
     online: number;
@@ -68,32 +79,53 @@ export interface ProjectCardData {
      *  a count that has not moved yet, and what keeps the page looking again. */
     deploying: number;
     total: number;
+    /** Normalized labels the list filters on. */
+    tags: string[];
+    /** Its services' labels, which find the project too. */
+    serviceTags: string[];
+}
+
+/** The projects carrying a tag, themselves or on a service, or all of them
+ *  when none is picked. */
+export function filterByTag<T extends { tags: string[]; serviceTags?: string[] }>(
+    items: readonly T[],
+    tag: string | null
+): T[] {
+    return tag === null
+        ? [...items]
+        : items.filter((item) => item.tags.includes(tag) || (item.serviceTags ?? []).includes(tag));
 }
 
 const PROJECT_FIELDS: readonly SearchField<ProjectCardData>[] = [
-    { text: (project) => project.name }
+    { text: (project) => project.name },
+    { text: (project) => project.tags.join(" ") },
+    { text: (project) => project.serviceTags.join(" ") }
 ];
 
 export function ProjectsGrid({
     projects,
     canManage,
     localReady,
-    viewerId,
-    hideManagedByDefault = false
+    canCreateHere = canManage,
+    isolationOffered = 0
 }: {
     projects: ProjectCardData[];
     canManage: boolean;
     localReady: boolean;
-    /** Whose choice the switch below remembers. */
-    viewerId: string;
-    /** Whether the projects Polaris runs for itself start hidden. */
-    hideManagedByDefault?: boolean;
+    /** Environments still on the machine-wide network that Deploy settings
+     *  offers to close (see `lib/deploy/network-isolation.ts`). */
+    isolationOffered?: number;
+    /** Whether the reader may make a project on the open shelf - the import's own check. */
+    canCreateHere?: boolean;
 }) {
     const router = useRouter();
     const t = useTranslations("deploy");
+    const tSafety = useTranslations("deploySafety");
+    const tRegistries = useTranslations("deployRegistries");
+    const t2 = useTranslations("deployConfig");
     const [layout, setLayout] = useState<"grid" | "list">("grid");
-    const [showManaged, setShowManaged] = useShowManaged(viewerId, !hideManagedByDefault);
     const [search, setSearch] = useState("");
+    const [tag, setTag] = useState<string | null>(null);
     // Projects whose delete is in flight. Deleting one now takes its services off
     // their servers as well as its rows out of the database, which is seconds of
     // work - the card goes when the reader asks for it to go, and comes back with
@@ -125,21 +157,27 @@ export function ProjectsGrid({
     const settling = projects.some((project) => project.deploying > 0);
     useEffect(() => {
         if (!settling) return;
-        const timer = setInterval(() => router.refresh(), 3000);
-        return () => clearInterval(timer);
+        return pollWhileVisible(() => router.refresh(), 3000);
     }, [settling, router]);
 
     const kept = useMemo(
         () => projects.filter((project) => !removing.includes(project.id)),
         [projects, removing]
     );
-    const managedCount = kept.filter((project) => project.managed).length;
-    const visible = useMemo(
-        () => (showManaged ? kept : kept.filter((project) => !project.managed)),
-        [kept, showManaged]
+    const allTags = useMemo(
+        () =>
+            [
+                ...new Set(kept.flatMap((project) => [...project.tags, ...project.serviceTags]))
+            ].sort(),
+        [kept]
     );
-    const filtered = useMemo(() => searchItems(visible, search, PROJECT_FIELDS), [visible, search]);
-    const count = visible.length;
+    // A tag that no project carries any more stops filtering instead of emptying the list.
+    const activeTag = tag !== null && allTags.includes(tag) ? tag : null;
+    const filtered = useMemo(
+        () => searchItems(filterByTag(kept, activeTag), search, PROJECT_FIELDS),
+        [kept, search, activeTag]
+    );
+    const count = kept.length;
 
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
@@ -147,13 +185,40 @@ export function ProjectsGrid({
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("projects.title")}
                 </h1>
-                {canManage && (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <RegistryCredentialsButton />
-                        <CreateProjectButton />
-                    </div>
-                )}
+                <div data-tour="deploy.create" className="flex flex-wrap items-center gap-2">
+                    <RecycleBinButton canManage={canManage} />
+                    <Button asChild variant="outline">
+                        <Link href="/apps/deploy/settings">
+                            <Settings className="size-4" />
+                            {tSafety("binSettings.open")}
+                        </Link>
+                    </Button>
+                    <Button asChild variant="outline">
+                        <Link href="/apps/deploy/registries">
+                            <KeyRound className="size-4" />
+                            {tRegistries("open")}
+                        </Link>
+                    </Button>
+                    <VariableGroupsButton />
+                    {canManage && (
+                        <>
+                            <ImportSiteButton allowed={canCreateHere} />
+                            <CreateProjectButton />
+                        </>
+                    )}
+                </div>
             </div>
+
+            {canManage && isolationOffered > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 px-4 py-3 text-sm">
+                    <p className="min-w-0 text-muted-foreground">
+                        {tSafety("isolation.homeNotice", { count: isolationOffered })}
+                    </p>
+                    <Button asChild size="sm" variant="outline">
+                        <Link href="/apps/deploy/settings">{tSafety("isolation.review")}</Link>
+                    </Button>
+                </div>
+            )}
 
             {failure && (
                 <div className="flex items-start justify-between gap-3 rounded-lg border border-danger-edge bg-danger-soft px-4 py-3 text-sm text-danger-ink">
@@ -182,29 +247,43 @@ export function ProjectsGrid({
                 </div>
             )}
 
-            <div className="flex items-center justify-between gap-2">
+            <div data-tour="deploy.search" className="flex items-center justify-between gap-2">
                 <div className="relative max-w-xs flex-1">
-                    <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         placeholder={t("projects.search", { count })}
-                        className="h-8 pl-8"
+                        className="h-8 ps-8"
                     />
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
-                    {/* Only when there is something it would hide. */}
-                    {managedCount > 0 && (
-                        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                            <Switch
-                                checked={showManaged}
-                                onChange={setShowManaged}
-                                aria-label={t("projects.showManaged")}
-                            />
-                            <span className="hidden sm:inline">
-                                {t("projects.showManagedCount", { count: managedCount })}
-                            </span>
-                        </label>
+                    {allTags.length > 0 && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button size="sm" variant="outline" aria-label={t2("tags.filter")}>
+                                    <Tag className="size-4" />
+                                    <span className="max-w-[8rem] truncate">
+                                        {activeTag ?? t2("tags.all")}
+                                    </span>
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                                align="end"
+                                className="max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto overscroll-contain"
+                            >
+                                <DropdownMenuItem onSelect={() => setTag(null)}>
+                                    {t2("tags.all")}
+                                </DropdownMenuItem>
+                                {allTags.map((one) => (
+                                    <DropdownMenuItem key={one} onSelect={() => setTag(one)}>
+                                        <span className="truncate" title={one}>
+                                            {one}
+                                        </span>
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     )}
                     <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
                         <button
@@ -227,18 +306,7 @@ export function ProjectsGrid({
                 </div>
             </div>
 
-            {count === 0 && managedCount > 0 && !showManaged ? (
-                <p className="py-16 text-center text-sm text-muted-foreground">
-                    {t("projects.onlyManaged", { count: managedCount })}{" "}
-                    <button
-                        type="button"
-                        onClick={() => setShowManaged(true)}
-                        className="font-medium text-primary hover:underline"
-                    >
-                        {t("projects.showThem")}
-                    </button>
-                </p>
-            ) : count === 0 ? (
+            {count === 0 ? (
                 <div
                     className="relative flex flex-col items-center gap-3 overflow-hidden rounded-xl border border-border/60 px-6 py-24 text-center"
                     style={DOT_CANVAS}
@@ -265,7 +333,7 @@ export function ProjectsGrid({
                     {t("projects.noMatch", { search })}
                 </p>
             ) : layout === "grid" ? (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {filtered.map((project) => (
                         <ProjectMenu
                             key={project.id}
@@ -331,30 +399,50 @@ function ProjectMenu({
     return (
         <>
             <ContextMenu>
-                <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+                <ContextMenuTrigger
+                    asChild
+                    // What the menu says the keys do, they do on the focused card:
+                    // Delete asks, as the item does; Enter is the card's own link.
+                    onKeyDown={(event) => {
+                        if (!canManage) return;
+                        if (!shortcutPressed(event.nativeEvent, "general.delete")) return;
+                        event.preventDefault();
+                        setConfirming(true);
+                    }}
+                >
+                    {children}
+                </ContextMenuTrigger>
                 <ContextMenuContent>
                     <ContextMenuLabel>{project.name}</ContextMenuLabel>
                     <ContextMenuItem onSelect={() => router.push(href)}>
                         <ExternalLink className="size-4" /> {t("projects.open")}
+                        <MenuShortcut keys="Enter" />
                     </ContextMenuItem>
                     <ContextMenuItem
-                        onSelect={() => window.open(href, "_blank", "noopener,noreferrer")}
+                        onSelect={() => openLink(href)}
                     >
                         <SquareArrowOutUpRight className="size-4" /> {t("projects.openNewTab")}
+                        <MenuShortcut keys="Mod+Enter" />
                     </ContextMenuItem>
                     <ContextMenuItem onSelect={() => router.push(`${href}/settings`)}>
                         <Settings className="size-4" /> {t("projects.settings")}
                     </ContextMenuItem>
                     <ContextMenuItem
-                        onSelect={() => void navigator.clipboard?.writeText(project.id)}
+                        onSelect={() => void writeClipboardText(project.id)}
                     >
                         <Copy className="size-4" /> {t("projects.copyId")}
                     </ContextMenuItem>
                     {canManage && (
                         <>
+                            <ContextMenuItem
+                                onSelect={() => router.push(`${href}/settings/members`)}
+                            >
+                                <Share2 className="size-4" /> {t("projects.share")}
+                            </ContextMenuItem>
                             <ContextMenuSeparator />
                             <ContextMenuItem variant="danger" onSelect={() => setConfirming(true)}>
                                 <Trash2 className="size-4" /> {t("projects.delete")}
+                                <ShortcutHint id="general.delete" />
                             </ContextMenuItem>
                         </>
                     )}
@@ -478,7 +566,7 @@ const ProjectCard = forwardRef<
                 <h3 className="truncate text-sm font-medium" title={project.name}>
                     {project.name}
                 </h3>
-                <span className="shrink-0 text-xs text-muted-foreground">
+                <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("projects.services", { count: project.total })}>
                     {t("projects.services", { count: project.total })}
                 </span>
             </div>
@@ -494,6 +582,19 @@ const ProjectCard = forwardRef<
                     <ServiceTiles services={project.services} />
                 )}
             </div>
+            {project.tags.length > 0 && (
+                <div className="flex min-w-0 flex-wrap gap-1 px-4 pt-3">
+                    {project.tags.map((tag) => (
+                        <span
+                            key={tag}
+                            className="max-w-[8rem] truncate rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
+                            title={tag}
+                        >
+                            {tag}
+                        </span>
+                    ))}
+                </div>
+            )}
             <div className="flex items-center justify-between gap-2 px-4 py-3">
                 <span
                     className="truncate text-xs text-muted-foreground"
@@ -555,6 +656,10 @@ function CreateProjectButton() {
     const [open, setOpen] = useState(false);
     const [name, setName] = useState("");
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setName("");
+        setError(null);
+    });
     const [pending, startTransition] = useTransition();
 
     function submit() {

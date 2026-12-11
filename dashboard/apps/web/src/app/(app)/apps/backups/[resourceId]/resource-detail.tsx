@@ -111,7 +111,7 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                 <CardBody className="flex flex-col items-start gap-3 py-10">
                     <p className="text-sm text-muted-foreground">{t("detail.gone")}</p>
                     <Button asChild variant="ghost" size="sm">
-                        <Link href="/apps/backups">
+                        <Link data-swipe-back href="/apps/backups">
                             <ArrowLeft className="size-4" />
                             {t("detail.backToList")}
                         </Link>
@@ -142,7 +142,7 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                 </div>
                 <div className="flex items-center gap-2">
                     <Button asChild variant="ghost" size="sm">
-                        <Link href="/apps/backups">
+                        <Link data-swipe-back href="/apps/backups">
                             <ArrowLeft className="size-4" />
                             {t("detail.back")}
                         </Link>
@@ -168,10 +168,10 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
             <Card>
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                        <thead className="border-b border-border text-left text-xs text-muted-foreground">
+                        <thead className="border-b border-border text-start text-xs text-muted-foreground">
                             <tr>
                                 <th className="px-3 py-2 font-medium">{t("detail.columns.taken")}</th>
-                                <th className="px-3 py-2 text-right font-medium">{t("table.columns.size")}</th>
+                                <th className="px-3 py-2 text-end font-medium">{t("table.columns.size")}</th>
                                 <th className="px-3 py-2 font-medium">{t("detail.columns.where")}</th>
                                 <th className="px-3 py-2 font-medium">{t("detail.columns.expires")}</th>
                                 <th className="px-3 py-2" />
@@ -198,7 +198,7 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                                         <td className="px-3 py-2.5">
                                             {format.dateTime(point.takenAt)}
                                             {point.status === "partial" ? (
-                                                <Badge variant="warning" className="ml-2">
+                                                <Badge variant="warning" className="ms-2">
                                                     {t("detail.partialBadge")}
                                                 </Badge>
                                             ) : null}
@@ -206,7 +206,7 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                                                 <p className="text-xs text-danger">{point.error}</p>
                                             ) : null}
                                         </td>
-                                        <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">
+                                        <td className="px-3 py-2.5 text-end tabular-nums text-muted-foreground">
                                             {formatBytes(BigInt(point.sizeBytes))}
                                         </td>
                                         <td className="px-3 py-2.5">
@@ -318,8 +318,8 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                             <DialogTitle>{t("detail.restoreTitle")}</DialogTitle>
                             <DialogDescription>
                                 {t("detail.restoreBody", { where: restoring.where })}{" "}
-                                {resource?.kind === "minecraft-world"
-                                    ? t("detail.restoreWorld")
+                                {resource?.restoreNote
+                                    ? resource.restoreNote
                                     : resource?.kind === "managed-database"
                                       ? t("detail.restoreDatabase")
                                       : t("detail.restoreReplace")}

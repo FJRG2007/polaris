@@ -4,7 +4,11 @@
  * decides when the original may be touched.
  */
 
-import { describe, expect, it } from "vitest";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { forCompose, renderComposeYaml } from "@polaris/deploy";
 import * as plan from "@/lib/storage-moves/plan";
 
@@ -119,7 +123,7 @@ describe("shared originals", () => {
         expect(plan.placementsOverlap(nas("media"), nas("media/films"))).toBe(true);
     });
 
-    it("does not confuse neighbours, other shares or other kinds", () => {
+    it("does not confuse neighbors, other shares or other kinds", () => {
         expect(
             plan.placementsOverlap(
                 bind("polaris/deploy/games/data"),
@@ -233,6 +237,155 @@ describe("mount rendering", () => {
         // The original is only ever read.
         expect(script).not.toMatch(/\/from[^ ]* -delete|rm [^;]*\/from/);
     });
+
+    // busybox awk's %d is a 32-bit int: a 22 GB volume printed -2147483648 for
+    // both the size and the free room, and the room check compared nonsense.
+    it("never sums or compares bytes through a 32-bit integer", () => {
+        const script = plan.copyScript();
+        expect(script).not.toMatch(/%d/);
+        expect(script).not.toMatch(/-lt|-gt|-le|-ge/);
+        expect(script.match(/printf \\?"%\.0f\\?"/g)?.length).toBe(3);
+    });
+
+    it("prints the copy's figures before the manifests are compared", () => {
+        const script = plan.copyScript();
+        expect(script.indexOf("POLARIS_COPY")).toBeGreaterThan(script.indexOf("cp -a"));
+        expect(script.indexOf("POLARIS_COPY")).toBeLessThan(script.indexOf("cmp -s"));
+        expect(script.indexOf("POLARIS_VERIFIED")).toBeGreaterThan(script.indexOf("cmp -s"));
+    });
+
+    // A share that cannot store a link answered "Not supported" for each one, and
+    // the move only found out once 31 GB were written and the check failed.
+    it("refuses a destination that cannot hold the original's links before copying", () => {
+        const script = plan.copyScript();
+        expect(script.indexOf("exit 5")).toBeGreaterThan(script.indexOf("-type l"));
+        expect(script.indexOf("exit 5")).toBeLessThan(script.indexOf("cp -a"));
+        expect(plan.cleanupScript()).not.toMatch(/[\r\n]/);
+    });
+});
+
+/** Runs a script with `/from`, `/to` and `/tmp/` pointed into a scratch folder. */
+function runIn(root: string, script: string): { code: number; out: string } {
+    const local = script
+        .replaceAll("/tmp/", "@TMP@")
+        .replaceAll("/from", `${root}/from`)
+        .replaceAll("/to", `${root}/to`)
+        .replaceAll("@TMP@", `${root}/tmp-`);
+    // Without a closed stdin, a Cygwin/MSYS `sh` on Windows blocks forever instead
+    // of running the script, so the child times out rather than exiting.
+    const result = spawnSync("sh", ["-c", local], { encoding: "utf8", input: "" });
+    return { code: result.status ?? -1, out: `${result.stdout}${result.stderr}` };
+}
+
+const hasSh = spawnSync("sh", ["-c", "true"]).status === 0;
+
+// The copy script starts a few dozen processes; on Windows (MSYS) each costs a
+// fraction of a second, so a case outlives the default timeout there.
+describe.skipIf(!hasSh)("the scripts, run", { timeout: 180_000 }, () => {
+    let root = "";
+    beforeEach(() => {
+        root = mkdtempSync(join(tmpdir(), "polaris-move-")).replaceAll("\\", "/");
+        mkdirSync(`${root}/from/world/region`, { recursive: true });
+        mkdirSync(`${root}/to`);
+        writeFileSync(`${root}/from/world/level.dat`, "level");
+        writeFileSync(`${root}/from/world/region/r.0.0.mca`, "x".repeat(4096));
+    });
+    afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+    it("copies and verifies a volume", () => {
+        const { code, out } = runIn(root, plan.copyScript());
+        expect(out).toContain("POLARIS_VERIFIED");
+        expect(code).toBe(0);
+        expect(plan.parseCopyLog(out)).toMatchObject({ sourceFiles: 2, copiedBytes: 4101 });
+    });
+
+    it("names the file that did not match, relative to the volume", () => {
+        const script = plan
+            .copyScript()
+            .replace("cp -a /from/. /to/", "cp -a /from/. /to/; printf y >> /to/world/level.dat");
+        const { code, out } = runIn(root, script);
+        expect(code).toBe(plan.COPY_EXIT.mismatch);
+        const report = plan.parseCopyLog(out);
+        expect(report.differ).toBe("world/level.dat");
+        expect(plan.copyOutcome(code, report)).toEqual({ ok: false, failure: "mismatch" });
+    });
+
+    it("empties what an earlier attempt left before copying", () => {
+        mkdirSync(`${root}/to/stale/deep`, { recursive: true });
+        writeFileSync(`${root}/to/stale/deep/old.bin`, "old");
+        const { code } = runIn(root, plan.copyScript());
+        expect(code).toBe(0);
+        expect(existsSync(`${root}/to/stale`)).toBe(false);
+    });
+
+    it("empties a folder and says so only when nothing is left", () => {
+        const { code } = runIn(root, plan.cleanupScript());
+        expect(code).toBe(0);
+        expect(readdirSync(`${root}/from`)).toEqual([]);
+        expect(existsSync(`${root}/from`)).toBe(true);
+    });
+});
+
+describe("a move's progress", () => {
+    it("reads sizes past 2^31 back exactly", () => {
+        const log = [
+            "POLARIS_SOURCE files=136752 bytes=23622320128",
+            "POLARIS_FREE bytes=107374182400",
+            "POLARIS_COPY files=136752 bytes=23622320128",
+            "POLARIS_VERIFIED"
+        ].join("\n");
+        expect(plan.parseCopyLog(log)).toEqual({
+            sourceFiles: 136752,
+            sourceBytes: 23622320128,
+            freeBytes: 107374182400,
+            copiedFiles: 136752,
+            copiedBytes: 23622320128,
+            verified: true,
+            mismatch: false
+        });
+    });
+
+    it("does not take an overflowed figure for a size", () => {
+        const report = plan.parseCopyLog(
+            "POLARIS_SOURCE files=136752 bytes=-2147483648\nPOLARIS_FREE bytes=-2147483648"
+        );
+        expect(report.sourceBytes).toBeUndefined();
+        expect(report.freeBytes).toBeUndefined();
+    });
+
+    it("holds the du figure under the total until the copy reports itself", () => {
+        const counted = plan.parseCopyLog("POLARIS_SOURCE files=3 bytes=1000");
+        expect(plan.copiedSoFar(400, counted)).toBe(400);
+        // du counts blocks and overshoots: still copying.
+        expect(plan.copiedSoFar(4096, counted)).toBe(999);
+        expect(plan.copiedSoFar(null, counted)).toBeNull();
+        const empty = plan.parseCopyLog("POLARIS_SOURCE files=0 bytes=0");
+        expect(plan.copiedSoFar(0, empty)).toBeNull();
+        expect(plan.movePhase("copying", 0, plan.copiedSoFar(0, empty))).toBe("copying");
+        const emptyCopied = plan.parseCopyLog(
+            "POLARIS_SOURCE files=0 bytes=0\nPOLARIS_COPY files=0 bytes=0"
+        );
+        expect(plan.copiedSoFar(0, emptyCopied)).toBe(0);
+        // An earlier attempt's files, before the size is known.
+        expect(plan.copiedSoFar(5000, plan.parseCopyLog(""))).toBe(5000);
+        const copied = plan.parseCopyLog(
+            "POLARIS_SOURCE files=3 bytes=1000\nPOLARIS_COPY files=3 bytes=1000"
+        );
+        expect(plan.copiedSoFar(4096, copied)).toBe(1000);
+    });
+
+    it("names the phase a person is told about", () => {
+        expect(plan.movePhase("queued", null, null)).toBe("queued");
+        expect(plan.movePhase("copying", null, 5000)).toBe("counting");
+        expect(plan.movePhase("copying", 1000, 999)).toBe("copying");
+        expect(plan.movePhase("copying", 1000, null)).toBe("copying");
+        expect(plan.movePhase("copying", 1000, 1000)).toBe("verifying");
+        expect(plan.movePhase("copying", 0, 0)).toBe("verifying");
+        expect(plan.movePhase("switching", 1000, 1000)).toBe("switching");
+        expect(plan.movePhase("moved", 1000, 1000)).toBe("waiting");
+        expect(plan.movePhase("finished", 1000, 1000)).toBeNull();
+        expect(plan.movePhase("failed", null, null)).toBeNull();
+    });
 });
 
 describe("the copy's report", () => {
@@ -283,6 +436,24 @@ describe("the copy's report", () => {
         expect(
             plan.copyOutcome(plan.COPY_EXIT.mismatch, plan.parseCopyLog("POLARIS_MISMATCH"))
         ).toEqual({ ok: false, failure: "mismatch" });
+        expect(plan.copyOutcome(plan.COPY_EXIT.noLinks, plan.parseCopyLog(""))).toEqual({
+            ok: false,
+            failure: "noLinks"
+        });
+    });
+
+    it("reads the file a failed copy named, without the log's prefix", () => {
+        const log = [
+            "2026-10-14T13:32:02.489846396Z POLARIS_MISMATCH",
+            "2026-10-14T13:32:02.489846396Z POLARIS_DIFFER path=./Saved/Config/Game.ini",
+            "2026-10-14T13:32:02.489846396Z POLARIS_NOLINKS path=./Game.ini"
+        ].join("\n");
+        expect(plan.parseCopyLog(log)).toMatchObject({
+            mismatch: true,
+            differ: "Saved/Config/Game.ini",
+            noLinks: "Game.ini"
+        });
+        expect(plan.parseCopyLog("POLARIS_DIFFER path=")).not.toHaveProperty("differ");
     });
 
     it("draws progress without ever claiming done before the check", () => {
@@ -351,5 +522,109 @@ describe("the move's states", () => {
         expect(plan.rollbackSteps({ switched: true, wasRunning: false })).not.toContain(
             "clear-copy"
         );
+    });
+});
+
+describe("leftCopyAction", () => {
+    const now = new Date("2026-10-14T12:00:00Z");
+    const copy: plan.Placement = {
+        kind: "nas",
+        source: `polaris/volumes/a-${MOVE}`,
+        connectionId: CONN
+    };
+    const origin: plan.Placement = {
+        kind: "bind",
+        source: "polaris/deploy/app/data",
+        connectionId: null
+    };
+    const base = { copy, origin, current: origin, firstTriedAt: null, now };
+
+    it("empties a copy nothing points at", () => {
+        expect(plan.leftCopyAction(base)).toBe("clear");
+        expect(plan.leftCopyAction({ ...base, current: null })).toBe("clear");
+    });
+
+    it("leaves a copy the volume points at now, or that holds its original", () => {
+        expect(plan.leftCopyAction({ ...base, current: copy })).toBe("keep");
+        const parent: plan.Placement = {
+            kind: "nas",
+            source: "polaris/volumes",
+            connectionId: CONN
+        };
+        expect(plan.leftCopyAction({ ...base, current: parent })).toBe("keep");
+        expect(plan.leftCopyAction({ ...base, origin: copy, current: null })).toBe("keep");
+    });
+
+    it("leaves a named volume alone", () => {
+        const named: plan.Placement = { kind: "volume", source: "data", connectionId: null };
+        expect(plan.leftCopyAction({ ...base, copy: named })).toBe("keep");
+    });
+
+    it("gives up on a copy it has tried for a week", () => {
+        const firstTriedAt = new Date(now.getTime() - plan.LEFT_COPY_RETRY_MS - 1);
+        expect(plan.leftCopyAction({ ...base, firstTriedAt })).toBe("give-up");
+        const recent = new Date(now.getTime() - 60_000);
+        expect(plan.leftCopyAction({ ...base, firstTriedAt: recent })).toBe("clear");
+    });
+});
+
+describe("moveForgettable", () => {
+    const now = new Date("2026-10-14T12:00:00Z");
+    const old = new Date(now.getTime() - plan.MOVE_HISTORY_MS - 1);
+    const base = {
+        state: "finished",
+        finishedAt: old,
+        copySettled: false,
+        switched: true,
+        latestOfLiveApp: false,
+        now
+    };
+
+    it("forgets a move long over", () => {
+        expect(plan.moveForgettable(base)).toBe(true);
+    });
+
+    it("keeps a recent move, one still running, and the latest of a live app", () => {
+        expect(plan.moveForgettable({ ...base, finishedAt: new Date(now.getTime() - 1000) })).toBe(
+            false
+        );
+        expect(plan.moveForgettable({ ...base, state: "copying" })).toBe(false);
+        expect(plan.moveForgettable({ ...base, state: "moved" })).toBe(false);
+        expect(plan.moveForgettable({ ...base, latestOfLiveApp: true })).toBe(false);
+    });
+
+    it("keeps a failed move until its copy is emptied or given up on", () => {
+        const failed = { ...base, state: "failed", switched: false };
+        expect(plan.moveForgettable(failed)).toBe(false);
+        expect(plan.moveForgettable({ ...failed, copySettled: true })).toBe(true);
+    });
+});
+
+describe("which volumes still reach a moved original", () => {
+    it('scopes a named volume to its own app, so another app\'s "data" is not the same files', () => {
+        const where = plan.volumesReaching(
+            { kind: "volume", source: "data", connectionId: null },
+            { applicationId: "app-ark", dockerName: "polaris-dad2fc8a_data" }
+        );
+        expect(where).toEqual({
+            kind: "volume",
+            connectionId: null,
+            OR: [
+                {
+                    applicationId: "app-ark",
+                    OR: [{ source: { in: ["data"] } }, { source: null, name: { in: ["data"] } }]
+                },
+                { source: "polaris-dad2fc8a_data" }
+            ]
+        });
+    });
+
+    it("still matches folders by path, whichever app mounts them", () => {
+        const where = plan.volumesReaching(
+            { kind: "nas", source: "games/ark", connectionId: "nas-1" },
+            { applicationId: "app-ark", dockerName: undefined }
+        );
+        expect(where.OR).not.toContainEqual(expect.objectContaining({ applicationId: "app-ark" }));
+        expect(where.OR).toContainEqual({ source: { startsWith: "games/ark/" } });
     });
 });

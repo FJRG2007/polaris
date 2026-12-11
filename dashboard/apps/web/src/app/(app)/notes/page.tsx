@@ -19,6 +19,8 @@ import { getTranslations } from "@/lib/i18n/request";
 import { requirePermission } from "@/lib/session";
 import { NewNoteButton, NotesView } from "./notes-view";
 import { listShelves } from "@/lib/notes/shelf-service";
+import { listBacklinks } from "@/lib/notes/link-service";
+import { listTemplates } from "@/lib/notes/template-service";
 import { getNote, listNotes } from "@/lib/notes/note-service";
 
 export const dynamic = "force-dynamic";
@@ -34,15 +36,17 @@ export default async function NotesPage({
     const wanted = (await searchParams).note ?? null;
 
     const spaceIds = await access.shelfSpaceIds(actor);
-    const [shelves, note] = await Promise.all([
+    const [shelves, note, templates] = await Promise.all([
         listShelves(actor, spaceIds),
-        wanted ? openable(actor, wanted) : Promise.resolve(null)
+        wanted ? openable(actor, wanted) : Promise.resolve(null),
+        listTemplates(actor, spaceIds)
     ]);
 
     const withNotes = await Promise.all(
         shelves.map(async (shelf) => ({
             ...shelf,
-            notes: await listNotes({ userId: user.id, spaceId: shelf.space?.id ?? null })
+            notes: await listNotes({ userId: user.id, spaceId: shelf.space?.id ?? null }),
+            templates: templates.filter((template) => template.spaceId === (shelf.space?.id ?? null))
         }))
     );
 
@@ -50,14 +54,19 @@ export default async function NotesPage({
         <div className="flex w-full flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("archive.notesTitle")}</h1>
-                    <p className="text-sm text-muted-foreground">
-                        {t("archive.notesDescription")}
-                    </p>
+                    <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                        {t("archive.notesTitle")}
+                    </h1>
+                    <p className="text-sm text-muted-foreground">{t("archive.notesDescription")}</p>
                 </div>
-                <NewNoteButton />
+                <NewNoteButton templates={templates.filter((template) => template.spaceId === null)} />
             </div>
-            <NotesView shelves={withNotes} note={note} />
+            <NotesView
+                shelves={withNotes}
+                note={note?.view ?? null}
+                shared={note?.shared ?? null}
+                backlinks={note?.backlinks ?? []}
+            />
         </div>
     );
 }
@@ -65,10 +74,14 @@ export default async function NotesPage({
 /** The note in the address, if this reader may open it. A refusal reads as no
  *  note rather than as an error: a stale link is a link, not a fault. */
 async function openable(actor: access.NoteActor, noteId: string) {
+    let shared: "view" | "edit" | null = null;
     try {
         await access.requireNote(actor, noteId, "guest");
     } catch {
-        return null;
+        // Not on a shelf this reader reaches: shared with them on its own, or nothing.
+        shared = await access.sharedNote(actor, noteId);
+        if (!shared) return null;
     }
-    return getNote(noteId);
+    const [view, backlinks] = await Promise.all([getNote(noteId), listBacklinks(actor, noteId)]);
+    return view ? { view, shared, backlinks } : null;
 }

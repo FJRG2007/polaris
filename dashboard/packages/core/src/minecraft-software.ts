@@ -213,7 +213,9 @@ export const MINECRAFT_SOFTWARE: readonly MinecraftSoftware[] = [
         summary: "NeoForge with the Bukkit API on top, from the people who make Mohist.",
         group: "hybrid",
         loader: "bukkit",
-        weight: "mods"
+        weight: "mods",
+        // The project's own image on mohistmc.com (img/res/youer.webp), resized to 128 px.
+        logo: `${LOGOS}/youer.webp`
     },
     {
         id: "BANNER",
@@ -303,7 +305,7 @@ export function modrinthLoaderOf(type: string | undefined | null): string | null
 }
 
 /**
- * Every loader something in this catalogue is filed under on Modrinth.
+ * Every loader something in this catalog is filed under on Modrinth.
  *
  * What a mods browser may be asked for, derived rather than written out: a list
  * of loaders kept by hand beside a list of software is a server that can be

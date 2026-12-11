@@ -31,7 +31,7 @@ native OS calls, none of which have a meaning in a browser. What it does mean is
 that **every capability GenOffice has, Polaris should end up with** - taking its
 code where the code transfers, and its design where only the design does.
 
-`ee/` is empty except for a licence notice, so the whole usable codebase is plain
+`ee/` is empty except for a license notice, so the whole usable codebase is plain
 Apache-2.0 and compatible.
 
 ### What transfers as code
@@ -47,7 +47,7 @@ anyway:
 | `packages/docx-engine` | - | `.docx` read/write. No Node imports at all. |
 | `packages/pptx-render` | - | `.pptx` rendering. No Node imports. |
 | `packages/pptx-engine` | - | `.pptx` model. Three Node imports to replace. |
-| `packages/ai-provider` | - | Reference only: Polaris already has its own provider catalogue. |
+| `packages/ai-provider` | - | Reference only: Polaris already has its own provider catalog. |
 
 Those first two rows are the reason this repo is worth having. **Univer's
 open-source edition does not include charts, pivot tables, import/export or
@@ -61,7 +61,7 @@ or build from nothing.
   them; Polaris' own app shell replaces them.
 - `native/xlsx-engine`, the Rust sidecar (`calamine` + `ironcalc`). It is the
   fast path for reading a large workbook, not the only one - the TypeScript
-  gateway above does the same work. Kept in mind as a later optimisation, and it
+  gateway above does the same work. Kept in mind as a later optimization, and it
   would run as a Polaris service, not in the browser.
 - `packages/file-parse` and `font-metrics`: Node-bound, and Polaris has its own
   answers for both.
@@ -72,18 +72,18 @@ or build from nothing.
 
 ## The engines, and why each
 
-Every licence below was checked rather than assumed, because one of them ended a
+Every license below was checked rather than assumed, because one of them ended a
 candidacy.
 
-| App | Engine | Licence | Why |
+| App | Engine | License | Why |
 | --- | --- | --- | --- |
 | Sheets | **Univer** core + GenOffice's domain and gateway | Apache-2.0 both | The engine GenOffice itself chose, and the only serious web spreadsheet with a formula engine and canvas rendering. Its missing half is exactly what GenOffice supplies. |
 | Docs | **TipTap/ProseMirror**, already in Polaris, plus `docx-engine` for import and export | MIT / Apache-2.0 | Polaris has one rich-text surface already ([[rich-text-editor]]); a second would be two editors to keep in step. Page-faithful pagination is a later chapter, not a reason to start again. |
 | Slides | Polaris' own canvas over `pptx-engine`'s model | Apache-2.0 | No web presentation editor is both complete and permissively licensed. PPTist is MIT but Vue, and Polaris is React. |
 | Diagrams | `@polaris/diagrams`, kept in this repository | MIT | An MIT-licensed editor kept in-house at a fixed release (notices in its `LICENSE`), drawn with Polaris's icons, type and spacing and calling no outside service. |
 
-**tldraw is refused.** Its SDK licence changed in September 2025: production use
-now needs a paid commercial licence (reported around $6,000/year) or a free tier
+**tldraw is refused.** Its SDK license changed in September 2025: production use
+now needs a paid commercial license (reported around $6,000/year) or a free tier
 that stamps a watermark on the canvas. It is the nicest canvas of the three and
 it cannot ship here.
 

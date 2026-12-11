@@ -18,11 +18,12 @@ import { MessagesWrapper } from "../../setup/i18n";
 import { defaultConfig, type ViewSummary } from "@polaris-app/crm/src/model/views";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CrmRecord, FieldValue } from "@polaris-app/crm/src/model/objects";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const VIEW_ID = "11111111-1111-4111-8111-111111111111";
 const ACME = "22222222-2222-4222-8222-222222222222";
 const GLOBEX = "33333333-3333-4333-8333-333333333333";
+const INITECH = "55555555-5555-4555-8555-555555555555";
 
 const company = (id: string, name: string, city: string): CrmRecord => ({
     id,
@@ -43,7 +44,25 @@ const state = vi.hoisted(() => ({
     /** The views the list opens with; null is only the default table. */
     views: null as ViewSummary[] | null,
     shelfName: null as string | null,
-    groups: [] as { value: string; records: CrmRecord[]; total: number }[]
+    groups: [] as { value: string; records: CrmRecord[]; total: number }[],
+    trashed: [] as CrmRecord[],
+    restores: [] as unknown[],
+    favoriteViews: [] as string[],
+    pins: [] as unknown[],
+    merges: [] as unknown[],
+    rule: null as { rows: "all" | "own"; hidden: string[]; readOnly: string[] } | null
+}));
+
+vi.mock("next/navigation", () => ({
+    useSearchParams: () => new URLSearchParams(window.location.search),
+    useRouter: () => ({ push: vi.fn() })
+}));
+
+vi.mock("@polaris-app/crm/src/actions/favorites", () => ({
+    setFavoriteAction: async (input: { pinned: boolean }) => {
+        state.pins.push(input);
+        return { ok: true, pinned: input.pinned };
+    }
 }));
 
 vi.mock("@polaris-app/crm/src/actions/records", () => {
@@ -70,10 +89,32 @@ vi.mock("@polaris-app/crm/src/actions/records", () => {
                 views,
                 can: abilities(),
                 people: [],
-                shelfName: state.shelfName
+                shelfName: state.shelfName,
+                rule: state.rule,
+                favoriteViews: state.favoriteViews
+            };
+        },
+        restoreRecordsAction: async (input: { ids: string[] }) => {
+            state.restores.push(input);
+            const back = state.trashed.filter((one) => input.ids.includes(one.id));
+            state.trashed = state.trashed.filter((one) => !input.ids.includes(one.id));
+            state.rows = [...state.rows, ...back.map((one) => ({ ...one, deletedAt: null }))];
+            return { ok: true, count: back.length };
+        },
+        destroyRecordsAction: async () => ({ ok: true, count: 1 }),
+        mergeRecordsAction: async (input: { keepId: string; ids: string[] }) => {
+            state.merges.push(input);
+            const kept = state.rows.find((one) => one.id === input.keepId)!;
+            state.rows = state.rows.filter((one) => !input.ids.includes(one.id));
+            return {
+                ok: true,
+                record: { ...kept, values: { ...kept.values, domain: "merged.test" } }
             };
         },
         listRecordsAction: async (input: unknown) => {
+            if ((input as { deleted?: boolean }).deleted) {
+                return { ok: true, records: state.trashed, total: state.trashed.length };
+            }
             state.lists.push(input);
             return { ok: true, records: state.rows, total: state.rows.length };
         },
@@ -130,9 +171,28 @@ vi.mock("@polaris-app/crm/src/actions/records", () => {
         updateRecordsAction: vi.fn(),
         trashRecordsAction: vi.fn(),
         searchRefsAction: async () => ({ ok: true, refs: [] }),
-        saveViewAction: async () => ({ ok: true })
+        saveViewAction: async () => ({ ok: true }),
+        openRecordAction: async (input: { id: string }) => ({
+            ok: true,
+            record: state.rows.find((one) => one.id === input.id) ?? null,
+            fields: [],
+            can: abilities(),
+            people: [],
+            related: []
+        })
     };
 });
+
+vi.mock("@polaris-app/crm/src/actions/activities", () => ({
+    recordActivitiesAction: async () => ({
+        ok: true,
+        activities: { notes: [], noteShelves: [], tasks: [], taskLists: [] }
+    }),
+    createRecordNoteAction: vi.fn(),
+    createRecordTaskAction: vi.fn(),
+    setRecordTaskDoneAction: vi.fn(),
+    unlinkAction: vi.fn()
+}));
 
 import { ListScreen } from "@polaris-app/crm/src/screens/list-screen";
 
@@ -147,7 +207,14 @@ beforeEach(() => {
     state.madeViews = [];
     state.views = null;
     state.groups = [];
+    state.rule = null;
     state.shelfName = null;
+    state.trashed = [];
+    state.restores = [];
+    state.favoriteViews = [];
+    state.pins = [];
+    state.merges = [];
+    window.history.replaceState(null, "", "/crm/companies");
     if (typeof localStorage !== "undefined") localStorage.clear();
     // What the tab kept from the last test would paint before the read.
     if (typeof sessionStorage !== "undefined") sessionStorage.clear();
@@ -244,6 +311,76 @@ describe("a CRM list", () => {
         expect(await screen.findByText("Initech")).toBeTruthy();
     });
 
+    it("opens the new row when the address asks for one, and forgets the ask", async () => {
+        window.history.replaceState(null, "", "/crm/companies?new=1");
+        render(<ListScreen object="companies" />, { wrapper: MessagesWrapper });
+        await screen.findByText("Acme");
+        expect(await screen.findByRole("textbox", { name: "Name" })).toBeTruthy();
+        expect(window.location.search).toBe("");
+    });
+
+    it("opens the new card in the first column of a board", async () => {
+        window.history.replaceState(null, "", "/crm/opportunities?new=1");
+        state.views = [
+            { id: VIEW_ID, name: "", kind: "kanban", config: defaultConfig("opportunities") }
+        ];
+        state.groups = ["new", "screening", "meeting", "proposal", "customer"].map((value) => ({
+            value,
+            records: [],
+            total: 0
+        }));
+        render(<ListScreen object="opportunities" />, { wrapper: MessagesWrapper });
+        const column = await screen.findByRole("region", { name: "New" });
+        await waitFor(() => expect(column.querySelector("input")).toBeTruthy());
+    });
+
+    it("says why no new row opens for a reader who may not add one", async () => {
+        window.history.replaceState(null, "", "/crm/companies?new=1");
+        state.can = { read: true, edit: false, delete: false };
+        render(<ListScreen object="companies" />, { wrapper: MessagesWrapper });
+        await screen.findByText("Acme");
+        expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+        expect(window.location.search).toBe("");
+    });
+
+    it("opens the view a pinned link names, and the address goes back to the list's", async () => {
+        const HOT = "66666666-6666-4666-8666-666666666666";
+        state.views = [
+            { id: VIEW_ID, name: "", kind: "table", config: defaultConfig("companies") },
+            { id: HOT, name: "Hot leads", kind: "table", config: defaultConfig("companies") }
+        ];
+        state.favoriteViews = [HOT];
+        window.history.replaceState(null, "", `/crm/companies?view=${HOT}`);
+        render(<ListScreen object="companies" />, { wrapper: MessagesWrapper });
+        expect(
+            await screen.findByRole("button", { name: "Choose a view" }, { timeout: 3000 })
+        ).toBeTruthy();
+        await waitFor(() =>
+            expect(screen.getByRole("button", { name: "Choose a view" }).textContent).toContain(
+                "Hot leads"
+            )
+        );
+        expect(window.location.search).toBe("");
+    });
+
+    it("pins the view on screen to the rail from the view menu", async () => {
+        render(<ListScreen object="companies" />, { wrapper: MessagesWrapper });
+        await screen.findByText("Acme");
+        fireEvent.pointerDown(screen.getByRole("button", { name: "Choose a view" }), {
+            button: 0,
+            ctrlKey: false
+        });
+        const pin = await screen.findByRole("menuitem", { name: "Add to favorites" });
+        await act(async () => {
+            fireEvent.click(pin);
+        });
+        await waitFor(() =>
+            expect(state.pins).toEqual([
+                { kind: "view", object: "companies", targetId: VIEW_ID, pinned: true }
+            ])
+        );
+    });
+
     it("offers a reader who may not change records nothing that would", async () => {
         state.can = { read: true, edit: false, delete: false };
         render(<ListScreen object="companies" />, { wrapper: MessagesWrapper });
@@ -290,6 +427,44 @@ describe("a CRM list", () => {
         expect(state.moves[0]).toMatchObject({ id: ACME, key: "stage", value: "proposal" });
         const column = screen.getByRole("region", { name: "Proposal" });
         expect(column.textContent).toContain("Acme deal");
+    });
+
+    it("locks a board's cards where the reader's role may not change the stage", async () => {
+        window.history.replaceState(null, "", "/crm/opportunities?new=1");
+        state.rule = { rows: "all", hidden: [], readOnly: ["stage", "amount"] };
+        state.views = [
+            { id: VIEW_ID, name: "", kind: "kanban", config: defaultConfig("opportunities") }
+        ];
+        state.groups = [
+            {
+                value: "new",
+                records: [
+                    {
+                        id: ACME,
+                        position: 0,
+                        deletedAt: null,
+                        values: {
+                            name: "Acme deal",
+                            stage: "new",
+                            amount: { amount: 5, currency: "EUR" }
+                        }
+                    }
+                ],
+                total: 1
+            }
+        ];
+        render(<ListScreen object="opportunities" />, { wrapper: MessagesWrapper });
+        expect(await screen.findByText("Acme deal")).toBeTruthy();
+        const card = screen.getByRole("article", { name: "Acme deal" });
+        expect(card.getAttribute("draggable")).toBe("false");
+        expect(screen.queryByRole("button", { name: "Move Acme deal" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Add/ })).toBeNull();
+        // The name stays changeable; the locked amount does not open.
+        expect(within(card).getByLabelText("Name").getAttribute("tabindex")).toBe("0");
+        expect(within(card).getByLabelText("Amount").getAttribute("tabindex")).toBeNull();
+        // Asked for a new card, none opens (a toast says why).
+        await waitFor(() => expect(window.location.search).toBe(""));
+        expect(screen.getByRole("region", { name: "New" }).querySelector("input")).toBeNull();
     });
 
     it("saves the list as it is drawn now as a new named view", async () => {
@@ -341,6 +516,72 @@ describe("a CRM list", () => {
                 "Add the companies Dymo sells to, buys from or partners with. Dymo itself is the workspace, not a record here."
             )
         ).toBeTruthy();
+    });
+
+    it("opens a record in a side panel, and a change there shows in the list", async () => {
+        render(<ListScreen object="companies" />, { wrapper: MessagesWrapper });
+        await screen.findByText("Acme");
+        const row = screen.getByText("Acme").closest("tr")!;
+        const open = row.querySelector('a[aria-label="Open record"]')!;
+        expect(open.getAttribute("href")).toBe(`/crm/companies/${ACME}`);
+        fireEvent.click(open, { button: 0 });
+        const panel = await screen.findByRole("dialog");
+        expect(await within(panel).findByRole("heading", { name: "Acme" })).toBeTruthy();
+        expect(
+            within(panel).getByRole("link", { name: "Open full page" }).getAttribute("href")
+        ).toBe(`/crm/companies/${ACME}`);
+        fireEvent.click(within(panel).getByRole("button", { name: "City" }));
+        const input = within(panel).getByDisplayValue("Madrid");
+        fireEvent.change(input, { target: { value: "Valencia" } });
+        await act(async () => {
+            fireEvent.keyDown(input, { key: "Enter" });
+        });
+        await waitFor(() => expect(state.updates).toHaveLength(1));
+        expect(state.updates[0]).toMatchObject({ id: ACME, values: { city: "Valencia" } });
+        fireEvent.keyDown(panel, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(cityCell("Acme").textContent).toContain("Valencia");
+    });
+
+    it("restores a record from the trash back into the list", async () => {
+        state.trashed = [
+            { ...company(INITECH, "Initech", "Oslo"), deletedAt: "2026-10-02T10:00:00.000Z" }
+        ];
+        render(<ListScreen object="companies" />, { wrapper: MessagesWrapper });
+        await screen.findByText("Acme");
+        fireEvent.click(screen.getByRole("button", { name: "Trash" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(await within(dialog).findByText("Initech")).toBeTruthy();
+        await act(async () => {
+            fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+        });
+        await waitFor(() =>
+            expect(state.restores).toEqual([{ object: "companies", ids: [INITECH] }])
+        );
+        expect(within(dialog).queryByText("Initech")).toBeNull();
+        expect(await screen.findByText("The trash is empty")).toBeTruthy();
+        fireEvent.keyDown(dialog, { key: "Escape" });
+        expect(await screen.findByText("Initech")).toBeTruthy();
+    });
+
+    it("merges the selected rows into the one chosen to keep", async () => {
+        render(<ListScreen object="companies" />, { wrapper: MessagesWrapper });
+        await screen.findByText("Acme");
+        const boxes = screen.getAllByRole("checkbox", { name: "Select row" });
+        fireEvent.click(boxes[0]!);
+        fireEvent.click(boxes[1]!);
+        fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.click(within(dialog).getByRole("radio", { name: "Globex" }));
+        await act(async () => {
+            fireEvent.click(within(dialog).getByRole("button", { name: "Merge" }));
+        });
+        await waitFor(() =>
+            expect(state.merges).toEqual([{ object: "companies", keepId: GLOBEX, ids: [ACME] }])
+        );
+        await waitFor(() => expect(screen.queryByText("Acme")).toBeNull());
+        expect(screen.getByText("Globex")).toBeTruthy();
+        expect(screen.getByText("merged.test")).toBeTruthy();
     });
 
     it("says so to somebody who may not see this kind of record", async () => {

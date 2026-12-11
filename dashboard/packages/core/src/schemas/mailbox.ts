@@ -17,18 +17,25 @@
  */
 
 import {
+    MAIL_ADDRESS_FIELDS,
+    MAIL_ADDRESS_PARTS,
+    MAIL_ADDRESSED_VALUES,
     MAIL_FILTER_LIMITS,
     MAIL_HEADER_NAME,
+    MAIL_YES_NO_FIELDS,
+    mailNeedsValue,
     mailOperatorsFor,
     mailPatternProblem,
     mailSubjectShape,
     mailTakesValues,
     mailTellsCapitals,
+    type MailAddressPart,
     type MailRuleField,
     type MailRuleOperator
 } from "../mailbox.js";
 import { z } from "zod";
 import { DEFAULT_MAIL_SORT, MAIL_SORTS } from "../mailbox-list.js";
+import { MAIL_REACTION_MOST_RECIPIENTS, isMailReaction } from "../mail-reaction.js";
 
 /** The trim-then-lowercase every address goes through before it is compared,
  *  stored, or sent. One function so the browser and the server agree on what
@@ -135,8 +142,8 @@ export const mailAccountSetupSchema = z
         username: z.string().trim().max(320).default(""),
         imap: serverSettings,
         smtp: serverSettings,
-        /** The provider slug this was recognised as, for the settings that
-         *  differ per service. Empty for a server nobody recognised. */
+        /** The provider slug this was recognized as, for the settings that
+         *  differ per service. Empty for a server nobody recognized. */
         provider: z.string().trim().max(40).default("")
     })
     .superRefine((value, context) => {
@@ -219,6 +226,7 @@ export const mailAccountEditSchema = z.object({
 export const MAIL_TRASH_KEEP_CHOICES: readonly { readonly days: number; readonly label: string }[] =
     [
         { days: 0, label: "Until I empty it" },
+        { days: 1, label: "After a day" },
         { days: 7, label: "After 7 days" },
         { days: 30, label: "After 30 days" },
         { days: 60, label: "After 60 days" },
@@ -249,7 +257,13 @@ export const mailAccountPatchSchema = z.object({
     appendToSent: z.boolean().optional(),
     signature: z.string().max(20000).optional(),
     signatureAboveQuote: z.boolean().optional(),
-    signatureAuto: mailSignatureAuto.optional()
+    signatureAuto: mailSignatureAuto.optional(),
+    /** Whether a delegate who may reply sends as this address rather than on
+     *  its behalf. */
+    delegateSendAs: z.boolean().optional(),
+    /** Left out of this patch once, so the trash setting on the mailboxes
+     *  screen was dropped on the way in and never saved. */
+    trashKeepDays: z.number().int().min(0).max(365).optional()
 });
 
 export type MailAccountPatch = z.infer<typeof mailAccountPatchSchema>;
@@ -395,9 +409,38 @@ export const mailComposeSchema = z
          *  other people from doing. */
         requestReceipt: z.boolean().default(false),
         /** The draft this replaces, so sending it clears the saved copy. */
-        draftId: z.string().uuid().nullable().default(null)
+        draftId: z.string().uuid().nullable().default(null),
+        /** Made by the sending device for a send it kept while Polaris could
+         *  not be reached, so a replay after a lost answer is answered with the
+         *  message already queued instead of sending it twice. */
+        sendKey: z.string().uuid().optional(),
+        /** One emoji when this is a reaction to `inReplyToId` rather than a
+         *  reply - see `mail-reaction`. "" for everything anybody wrote. */
+        reaction: z
+            .string()
+            .trim()
+            .max(64)
+            .refine((value) => !value || isMailReaction(value), "Pick one emoji")
+            .default("")
     })
     .superRefine((value, context) => {
+        if (value.reaction && !value.inReplyToId) {
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["reaction"],
+                message: "Say which message this reacts to"
+            });
+        }
+        if (
+            value.reaction &&
+            value.to.length + value.cc.length + value.bcc.length > MAIL_REACTION_MOST_RECIPIENTS
+        ) {
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["reaction"],
+                message: "Too many people on this message to react to it"
+            });
+        }
         if (value.to.length + value.cc.length + value.bcc.length === 0) {
             context.addIssue({
                 code: z.ZodIssueCode.custom,
@@ -432,7 +475,10 @@ export const mailDraftSchema = z.object({
     inReplyToId: z.string().uuid().nullable().default(null),
     forward: z.boolean().default(false),
     sendAt: z.coerce.date().nullable().default(null),
-    requestReceipt: z.boolean().default(false)
+    requestReceipt: z.boolean().default(false),
+    /** A key of the composer's own, so a draft written while Polaris could not
+     *  be reached, and saved again when it answers, is still one draft. */
+    draftKey: z.string().uuid().optional()
 });
 
 /* -------------------------------------------------------------------------- */
@@ -463,8 +509,10 @@ export const mailMessageAction = z.enum([
  * action from that screen has to say which of the two it meant. Read and Unread
  * are the conversation; everything else is the messages themselves, because a
  * conversation lives in several folders at once and a move is about a folder.
+ * `folder` is that move aimed at a row: every message of the conversation in
+ * the same folder as the one named, and nothing in any other folder.
  */
-export const mailActionScope = z.enum(["message", "conversation"]);
+export const mailActionScope = z.enum(["message", "conversation", "folder"]);
 
 /** Anything done to a set of messages at once. The list is capped because every
  *  one of them is a round trip to somebody's mail server. */
@@ -473,6 +521,58 @@ export const mailActionSchema = z.object({
     action: mailMessageAction,
     scope: mailActionScope.default("message")
 });
+
+/**
+ * What a delegate who may manage a lent mailbox does to its inbox: mark,
+ * star, archive, file as junk, put in the trash. Never a permanent delete,
+ * a restore or a move to a folder of the holder's choosing - those stay with
+ * the holder, as they do in Gmail and Outlook delegation.
+ */
+export const MAIL_DELEGATE_ACTIONS = [
+    "read",
+    "unread",
+    "star",
+    "unstar",
+    "archive",
+    "junk",
+    "trash"
+] as const;
+
+export type MailDelegateAction = (typeof MAIL_DELEGATE_ACTIONS)[number];
+
+export const mailDelegateActionSchema = z.object({
+    accountId: z.string().uuid(),
+    messageIds: z.array(z.string().uuid()).min(1).max(100),
+    action: z.enum(MAIL_DELEGATE_ACTIONS)
+});
+
+/**
+ * A message a delegate writes from a lent mailbox. Narrower than the holder's
+ * composer: no other identity, no attachments (an upload belongs to whoever
+ * made it), no reaction, no read receipt. The From line is the mailbox's own.
+ */
+export const mailDelegateComposeSchema = z
+    .object({
+        accountId: z.string().uuid(),
+        to: mailRecipientList,
+        cc: mailRecipientList.default([]),
+        bcc: mailRecipientList.default([]),
+        subject: z.string().transform(normalizeMailName).pipe(z.string().max(500)).default(""),
+        body: z.string().max(1_000_000).default(""),
+        inReplyToId: z.string().uuid().nullable().default(null),
+        draftId: z.string().uuid().nullable().default(null)
+    })
+    .superRefine((value, context) => {
+        if (value.to.length + value.cc.length + value.bcc.length === 0) {
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["to"],
+                message: "Add somebody to send it to"
+            });
+        }
+    });
+
+export type MailDelegateCompose = z.infer<typeof mailDelegateComposeSchema>;
 
 /**
  * Pinning a conversation to the top of every list, or muting it.
@@ -507,7 +607,10 @@ export const mailEmptyFolderSchema = z.object({
 
 export const mailMoveSchema = z.object({
     messageIds: z.array(z.string().uuid()).min(1).max(500),
-    folderId: z.string().uuid()
+    folderId: z.string().uuid(),
+    /** `folder` when the ids name conversation rows: every message of each
+     *  conversation in the same folder moves with it. */
+    scope: z.enum(["message", "folder"]).default("message")
 });
 
 export const mailSnoozeSchema = z.object({
@@ -545,8 +648,22 @@ export const mailRuleField = z.enum([
     "list",
     "header",
     "attachment",
-    "size"
+    "size",
+    "reply-to",
+    "addressed",
+    "anywhere",
+    "attachment-name",
+    "attachment-type",
+    "age",
+    "read",
+    "starred",
+    "spam-score"
 ]);
+
+/** Which part of a sender or recipient a condition looks at. */
+export const mailAddressPart = z.enum(
+    MAIL_ADDRESS_PARTS as [MailAddressPart, ...MailAddressPart[]]
+);
 
 export const mailRuleOperator = z.enum([
     "contains",
@@ -558,7 +675,9 @@ export const mailRuleOperator = z.enum([
     "matches",
     "greater-than",
     "less-than",
-    "similar"
+    "similar",
+    "exists",
+    "not-exists"
 ]);
 
 type ConditionLike = {
@@ -568,6 +687,7 @@ type ConditionLike = {
     header?: string;
     alternatives?: string[];
     caseSensitive?: boolean;
+    part?: MailAddressPart;
 };
 
 /** "Similar" is about a subject's shape, and the example it was written from is
@@ -585,7 +705,16 @@ function normalizeCondition<T extends ConditionLike>(condition: T): T {
         next.value = mailSubjectShape(next.value);
         if (next.alternatives) next.alternatives = next.alternatives.map(mailSubjectShape);
     }
-    if (next.field === "attachment") next.value = next.value.toLowerCase();
+    if (MAIL_YES_NO_FIELDS.includes(next.field) || next.field === "addressed")
+        next.value = next.value.toLowerCase();
+    // Whether a field is there at all compares with nothing.
+    if (!mailNeedsValue(next.operator)) {
+        next.value = "";
+        delete next.alternatives;
+        delete next.caseSensitive;
+    }
+    // A part means something only on a sender or a recipient.
+    if (!next.part || !MAIL_ADDRESS_FIELDS.includes(next.field)) delete next.part;
     if (next.field === "header") next.header = (next.header ?? "").trim().toLowerCase();
     else delete next.header;
     return next;
@@ -606,6 +735,10 @@ function checkCondition(
     if (!mailTellsCapitals(condition.operator, condition.field) && condition.caseSensitive) {
         issue("caseSensitive", "That comparison has no capitals to tell apart");
     }
+    if (mailNeedsValue(condition.operator) && !condition.value) {
+        issue("value", "Say what to look for");
+        return;
+    }
     if (condition.operator === "similar") {
         if (condition.field !== "subject") issue(fieldKey, "Only a subject can be similar");
         else if (!condition.value) issue("value", "That subject has no fixed words to match on");
@@ -623,8 +756,24 @@ function checkCondition(
     if (condition.field === "size" && !/^\d{1,12}$/.test(condition.value)) {
         issue("value", "Give a size as a whole number of bytes");
     }
-    if (condition.field === "attachment" && condition.value !== "yes" && condition.value !== "no") {
+    if (
+        MAIL_YES_NO_FIELDS.includes(condition.field) &&
+        condition.value !== "yes" &&
+        condition.value !== "no"
+    ) {
         issue("value", "Say yes or no");
+    }
+    if (
+        condition.field === "addressed" &&
+        !(MAIL_ADDRESSED_VALUES as readonly string[]).includes(condition.value)
+    ) {
+        issue("value", "Choose how it was addressed");
+    }
+    if (condition.field === "age" && !/^\d{1,5}$/.test(condition.value)) {
+        issue("value", "Give an age as a whole number of days");
+    }
+    if (condition.field === "spam-score" && !/^-?\d{1,4}(\.\d{1,2})?$/.test(condition.value)) {
+        issue("value", "Give a score as a number, like 5 or 4.5");
     }
     if (condition.operator === "matches") {
         const problem = mailPatternProblem(condition.value);
@@ -643,10 +792,11 @@ function checkCondition(
     }
 }
 
+/** Empty only for a comparison that takes no value ("is there one"); the
+ *  others are told to say what to look for by `checkCondition`. */
 const conditionValue = z
     .string()
     .trim()
-    .min(1, "Say what to look for")
     .max(MAIL_FILTER_LIMITS.value, "That is longer than a condition can be");
 
 /** The values a condition gives beside its first. Each as long as a value may
@@ -665,7 +815,8 @@ export const mailRuleConditionSchema = z
         value: conditionValue,
         header: z.string().trim().max(76).optional(),
         alternatives: conditionAlternatives,
-        caseSensitive: z.boolean().optional()
+        caseSensitive: z.boolean().optional(),
+        part: mailAddressPart.optional()
     })
     .transform(normalizeCondition)
     .superRefine((condition, context) => checkCondition(condition, context, "field"));
@@ -688,6 +839,8 @@ const trashAction = z.object({ kind: z.literal("trash") });
 const junkAction = z.object({ kind: z.literal("junk") });
 const pinAction = z.object({ kind: z.literal("pin") });
 const muteAction = z.object({ kind: z.literal("mute") });
+const importantAction = z.object({ kind: z.literal("important") });
+const neverSpamAction = z.object({ kind: z.literal("never-spam") });
 const forwardAction = z.object({
     kind: z.literal("forward"),
     // Validated as an address here as well as on the form, because this is the
@@ -712,6 +865,8 @@ export const mailRuleActionSchema = z.discriminatedUnion("kind", [
     junkAction,
     pinAction,
     muteAction,
+    importantAction,
+    neverSpamAction,
     forwardAction
 ]);
 
@@ -741,7 +896,8 @@ export const mailFilterConditionSchema = z
         value: conditionValue,
         header: z.string().trim().max(76).optional(),
         alternatives: conditionAlternatives,
-        caseSensitive: z.boolean().optional()
+        caseSensitive: z.boolean().optional(),
+        part: mailAddressPart.optional()
     })
     .transform((condition) => {
         const { field: _field, ...node } = normalizeCondition({
@@ -775,6 +931,8 @@ export const mailFilterStepSchema = z.discriminatedUnion("kind", [
     junkAction.extend({ id: filterNodeId }),
     pinAction.extend({ id: filterNodeId }),
     muteAction.extend({ id: filterNodeId }),
+    importantAction.extend({ id: filterNodeId }),
+    neverSpamAction.extend({ id: filterNodeId }),
     forwardAction.extend({ id: filterNodeId }),
     z.object({ id: filterNodeId, kind: z.literal("stop") })
 ]);

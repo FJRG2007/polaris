@@ -43,6 +43,9 @@ export interface SharedFrame {
      * many tabs are open.
      */
     owner: boolean;
+    /** The frame's `event` name, for a stream followed with named events;
+     *  absent for an unnamed one. */
+    event?: string;
 }
 
 export interface PeerChannel<T> {
@@ -63,8 +66,10 @@ const BEAT_MS = 10000;
 const SILENCE_MS = 35000;
 
 const relaySchema = z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("frame"), data: z.string() }),
-    z.object({ kind: z.literal("beat") })
+    z.object({ kind: z.literal("frame"), data: z.string(), event: z.string().min(1).max(64).optional() }),
+    z.object({ kind: z.literal("beat") }),
+    // The holder's connection dropped and came back: frames were lost between.
+    z.object({ kind: z.literal("reopen") })
 ]);
 
 type Relay = z.infer<typeof relaySchema>;
@@ -87,6 +92,7 @@ type Relay = z.infer<typeof relaySchema>;
  */
 interface SharedConnection {
     readonly listeners: Set<(frame: SharedFrame) => void>;
+    readonly reopenListeners: Set<() => void>;
     readonly stop: () => void;
 }
 
@@ -100,22 +106,41 @@ const inThisTab = new Map<string, SharedConnection>();
 export function subscribeSharedStream(
     path: string,
     scope: string,
-    onFrame: (frame: SharedFrame) => void
+    onFrame: (frame: SharedFrame) => void,
+    /** The stream came back after a gap - a dropped connection reopened, or a
+     *  silent holder replaced - so whatever was sent meanwhile never arrived.
+     *  What a subscriber that keeps state off the frames reads everything
+     *  again on. */
+    onReopen?: () => void,
+    /** The named events (`event: change`) the stream sends, which reach
+     *  `onFrame` with their name; unnamed frames always do. Part of what the
+     *  stream is: every subscriber of one path passes the same names. */
+    events: readonly string[] = []
 ): () => void {
     const name = `${PREFIX}${scope}:${path}`;
     let shared = inThisTab.get(name);
     if (!shared) {
         const listeners = new Set<(frame: SharedFrame) => void>();
+        const reopenListeners = new Set<() => void>();
         // A copy, so a listener that unsubscribes while being handed a frame does
         // not change the set being walked.
-        const stop = followStream(path, name, (frame) => {
-            for (const listener of [...listeners]) listener(frame);
-        });
-        shared = { listeners, stop };
+        const stop = followStream(
+            path,
+            name,
+            events,
+            (frame) => {
+                for (const listener of [...listeners]) listener(frame);
+            },
+            () => {
+                for (const listener of [...reopenListeners]) listener();
+            }
+        );
+        shared = { listeners, reopenListeners, stop };
         inThisTab.set(name, shared);
     }
     const held = shared;
     held.listeners.add(onFrame);
+    if (onReopen) held.reopenListeners.add(onReopen);
 
     let done = false;
     return () => {
@@ -124,6 +149,7 @@ export function subscribeSharedStream(
         if (done) return;
         done = true;
         held.listeners.delete(onFrame);
+        if (onReopen) held.reopenListeners.delete(onReopen);
         if (held.listeners.size > 0) return;
         if (inThisTab.get(name) === held) inThisTab.delete(name);
         held.stop();
@@ -135,7 +161,9 @@ export function subscribeSharedStream(
 function followStream(
     path: string,
     name: string,
-    onFrame: (frame: SharedFrame) => void
+    events: readonly string[],
+    onFrame: (frame: SharedFrame) => void,
+    onReopen: () => void
 ): () => void {
     const channel = openChannel(name);
     const locks = lockManager();
@@ -147,6 +175,10 @@ function followStream(
     let beat: ReturnType<typeof setInterval> | null = null;
     let watchdog: ReturnType<typeof setTimeout> | null = null;
     let release: (() => void) | null = null;
+    /** Whether this tab has been on the stream at all yet - its own connection
+     *  opened, or a frame or heartbeat relayed. An opening after that is a
+     *  reopening: there was a stretch with nobody listening. */
+    let followed = false;
 
     /** Open a connection of this tab's own. Idempotent: the holder calls it on
      *  election and a tab that gave up waiting calls it on its own. */
@@ -154,11 +186,22 @@ function followStream(
         if (stopped || source) return;
         clearWatchdog();
         const opened = new EventSource(path);
-        opened.onmessage = (event) => {
+        opened.onopen = () => {
             if (stopped) return;
-            if (holder) channel?.postMessage({ kind: "frame", data: event.data } satisfies Relay);
-            onFrame({ data: event.data, owner: true });
+            if (followed) {
+                if (holder) channel?.postMessage({ kind: "reopen" } satisfies Relay);
+                onReopen();
+            }
+            followed = true;
         };
+        const take = (data: string, event?: string) => {
+            if (stopped) return;
+            if (holder) channel?.postMessage({ kind: "frame", data, event } satisfies Relay);
+            onFrame(event ? { data, owner: true, event } : { data, owner: true });
+        };
+        opened.onmessage = (event) => take(event.data);
+        for (const named of events)
+            opened.addEventListener(named, (event) => take((event as MessageEvent<string>).data, named));
         // A dropped connection is the first sign that Polaris stopped answering.
         // EventSource reconnects by itself; this only asks whether it can.
         opened.onerror = () => {
@@ -191,7 +234,15 @@ function followStream(
             const relay = relaySchema.safeParse(event.data);
             if (!relay.success) return;
             armWatchdog();
-            if (relay.data.kind === "frame") onFrame({ data: relay.data.data, owner: false });
+            if (relay.data.kind === "reopen") {
+                onReopen();
+                return;
+            }
+            followed = true;
+            if (relay.data.kind === "frame") {
+                const { data, event } = relay.data;
+                onFrame(event ? { data, owner: false, event } : { data, owner: false });
+            }
         };
     }
 

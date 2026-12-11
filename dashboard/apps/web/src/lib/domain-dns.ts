@@ -19,6 +19,7 @@
  * people and stand the fallback tunnel down.
  */
 
+import { ownInstanceTag } from "@/lib/dns/instance-tag";
 import { prisma } from "@polaris/db";
 import { isPublicIpv4 } from "@polaris/core";
 import { isIP } from "node:net";
@@ -26,9 +27,13 @@ import { resolve4 } from "node:dns/promises";
 import { randomLabel } from "@polaris/deploy";
 import { installedGames } from "./apps/game-zones";
 import { setDomainConfig } from "./domain-service";
-import { detectPublicIp, getLocalEnvironment } from "./network-service";
+import { getLocalEnvironment } from "./network-service";
+import { backupRecordsTarget, backupTunnelHosts } from "./backup-access";
+import { borrowRelayName } from "./backup-access/borrowed-names";
+import { acceptedAddresses, expectedPublicAddress, publishableAddress } from "./serving-address";
 import { reportRouterAdvice, type RouterAdvice } from "./network-advice";
 import { loadCloudflareToken } from "./integrations/cloudflare-account-service";
+import { authoritativeA, propagationLeft } from "./dns/authoritative";
 import {
     findDnsRecords,
     pruneDnsRecords,
@@ -58,6 +63,9 @@ export interface ZoneDnsCheck {
     ok: boolean;
     /** True when something answered on the hostname from here (see the probe). */
     reachable: boolean;
+    /** Seconds until resolvers drop the old address, when the zone's own nameservers
+     *  already answer this server and only cached copies still name another. */
+    propagating?: number | null;
     detail: string;
 }
 
@@ -75,6 +83,8 @@ export interface GameZoneDnsCheck {
     wildcard: string;
     addresses: string[];
     ok: boolean;
+    /** As on a zone: seconds left while only cached answers still name another address. */
+    propagating?: number | null;
     detail: string;
 }
 
@@ -98,6 +108,18 @@ async function resolveOrEmpty(hostname: string): Promise<string[]> {
     }
 }
 
+/** The sentence for a name the public resolvers still answer with an old address. */
+function staleDetail(
+    addresses: readonly string[],
+    expectedIp: string | null,
+    left: number | null
+): string {
+    if (expectedIp && left !== null) {
+        return `Updated: the domain's nameservers already answer ${expectedIp}. Resolvers that cached ${addresses.filter((address) => address !== expectedIp).join(", ")} drop it within ${left} seconds.`;
+    }
+    return `Resolves to ${addresses.join(", ")}, but this server is at ${expectedIp}.`;
+}
+
 /** Check both names a zone needs - its wildcard and its own host - against this
  *  server's public IP, and whether the hostname actually serves Polaris. */
 export async function checkZoneDns(options: { fresh?: boolean } = {}): Promise<ZoneDnsReport> {
@@ -109,14 +131,15 @@ export async function checkZoneDns(options: { fresh?: boolean } = {}): Promise<Z
     // ones that run as a side effect of something else keep the cheap answer.
     const [config, expectedIp] = await Promise.all([
         getDomainZones(),
-        detectPublicIp(options.fresh === true)
+        expectedPublicAddress(options.fresh === true)
     ]);
     const records = zoneRecords(config);
     const gameZones = await checkGameZoneDns(config, expectedIp);
     const zones = await Promise.all(
         records.map(async (record) => {
+            const wildcardProbe = `${randomLabel(3)}.${record.host}`;
             const [wildcardAddresses, hostAddresses] = await Promise.all([
-                resolveOrEmpty(`${randomLabel(3)}.${record.host}`),
+                resolveOrEmpty(wildcardProbe),
                 resolveOrEmpty(record.host)
             ]);
             const missing = [
@@ -142,13 +165,26 @@ export async function checkZoneDns(options: { fresh?: boolean } = {}): Promise<Z
                   )
                 : [];
             if (elsewhere.length > 0) {
+                const left = expectedIp
+                    ? propagationLeft(
+                          await Promise.all([
+                              authoritativeA(record.host),
+                              authoritativeA(wildcardProbe)
+                          ]),
+                          expectedIp
+                      )
+                    : null;
+                // The verdict is the zone's own: when its nameservers already answer
+                // this server, the record is right and only cached copies lag behind,
+                // which is a note with a countdown and not a failure.
                 return {
                     host: record.host,
                     wildcard: record.wildcard,
                     addresses,
-                    ok: false,
-                    reachable: false,
-                    detail: `Resolves to ${addresses.join(", ")}, but this server is at ${expectedIp}.`
+                    ok: left !== null,
+                    reachable: left !== null ? await answersHere(record.host) : false,
+                    propagating: left,
+                    detail: staleDetail(addresses, expectedIp, left)
                 };
             }
             // DNS pointing here is not the same as traffic arriving here: on a home
@@ -208,9 +244,8 @@ async function checkGameZoneDns(
         records.map(async (record) => {
             // A random label is the whole test: nothing but the wildcard could answer
             // for a name that was never created.
-            const addresses = await resolveOrEmpty(
-                `${randomLabel(3)}.${record.label}.${config.baseDomain}`
-            );
+            const probe = `${randomLabel(3)}.${record.label}.${config.baseDomain}`;
+            const addresses = await resolveOrEmpty(probe);
             if (addresses.length === 0) {
                 return {
                     game: record.game,
@@ -224,12 +259,16 @@ async function checkGameZoneDns(
                 ? addresses.filter((address) => address !== expectedIp)
                 : [];
             if (elsewhere.length > 0) {
+                const left = expectedIp
+                    ? propagationLeft([await authoritativeA(probe)], expectedIp)
+                    : null;
                 return {
                     game: record.game,
                     wildcard: record.wildcard,
                     addresses,
-                    ok: false,
-                    detail: `Resolves to ${addresses.join(", ")}, but this server is at ${expectedIp}.`
+                    ok: left !== null,
+                    propagating: left,
+                    detail: staleDetail(addresses, expectedIp, left)
                 };
             }
             return {
@@ -255,8 +294,9 @@ async function checkRouter(): Promise<RouterAdvice | null> {
     try {
         const host = await polarisZoneHost();
         if (!host) return null;
-        const { environment } = await getLocalEnvironment();
-        return await reportRouterAdvice(environment, host);
+        // A carrier NAT detected now outranks an answer given on another line.
+        const { acting } = await getLocalEnvironment();
+        return await reportRouterAdvice(acting, host);
     } catch {
         return null;
     }
@@ -313,6 +353,14 @@ async function applyDashboardZone(): Promise<void> {
     await setDashboardZoneIntent(false);
 }
 
+/** A backup tunnel holds the records and the line takes no visitors, so a new record
+ *  has no address to name. */
+export class NoPublishableAddressError extends Error {
+    constructor() {
+        super("No address takes visitors while the backup tunnel serves this domain");
+    }
+}
+
 export interface ZoneDnsProvisionResult {
     created: string[];
     /** Records that already existed and were repointed at this server. */
@@ -322,6 +370,21 @@ export interface ZoneDnsProvisionResult {
     /** Records pointing somewhere else, left untouched until the operator confirms. */
     conflicts: Array<{ name: string; content: string }>;
     failed: Array<{ name: string; detail: string }>;
+}
+
+/**
+ * Every name the guided setup asks for and the Cloudflare button writes: each zone's
+ * host and wildcard, then each installed game's wildcard. The address follower owns
+ * exactly these and nothing else in the zone.
+ */
+export async function ownedZoneNames(
+    config: Awaited<ReturnType<typeof getDomainZones>>
+): Promise<string[]> {
+    const games = await installedGames().catch(() => []);
+    return [
+        ...zoneRecords(config).flatMap((record) => [record.host, record.wildcard]),
+        ...gameZoneRecords(config, games).map((record) => record.wildcard)
+    ];
 }
 
 /**
@@ -345,10 +408,12 @@ export async function provisionZoneDns(
     const [config, token, ip] = await Promise.all([
         getDomainZones(),
         loadCloudflareToken(),
-        detectPublicIp()
+        publishableAddress()
     ]);
     if (!config.baseDomain) throw new Error("Set a base domain first");
     if (!token) throw new Error("Connect a Cloudflare API token under Integrations first");
+    if (!ip && (await backupRecordsTarget())?.kind === "tunnel")
+        throw new NoPublishableAddressError();
     if (!ip)
         throw new Error(
             "Polaris could not detect this server's public IP, so it does not know what to point DNS at"
@@ -362,11 +427,7 @@ export async function provisionZoneDns(
         conflicts: [],
         failed: []
     };
-    const games = await installedGames().catch(() => []);
-    const names = [
-        ...zoneRecords(config).flatMap((record) => [record.host, record.wildcard]),
-        ...gameZoneRecords(config, games).map((record) => record.wildcard)
-    ];
+    const names = await ownedZoneNames(config);
     // Sequential on purpose: Cloudflare rate-limits per account, and a handful of
     // records is not worth risking a 429 that leaves the layout half-created.
     for (const name of names) {
@@ -387,7 +448,8 @@ export async function provisionZoneDns(
                 });
                 continue;
             }
-            const recordId = await upsertARecord(token, zone.id, name, ip);
+            await borrowRelayName(zone.id, name, ip);
+            const recordId = await upsertARecord(token, zone.id, name, ip, (await ownInstanceTag()) ?? undefined);
             await pruneDnsRecords(token, zone.id, recordId, existing);
             (existing.length > 0 ? result.replaced : result.created).push(name);
         } catch (caught) {
@@ -416,6 +478,14 @@ export interface HostnameDnsResult {
     content?: string;
     /** Why nothing was written, for `manual`. */
     detail?: string;
+    /** Nothing was written because no address takes visitors right now: a backup
+     *  tunnel holds the records and the line is behind a carrier. */
+    noWayIn?: boolean;
+    /** The record written, for `created`, so whoever asked for it can remove exactly
+     *  that record when the name is no longer needed. */
+    recordId?: string;
+    /** The zone that record is in, for `created`. */
+    zoneId?: string;
 }
 
 /** What a served-by-its-own-server domain sits on, as the decision below reads it. */
@@ -462,19 +532,48 @@ async function dnsTargetFor(hostname: string): Promise<{ ip: string | null; serv
             }
         })
         .catch(() => null);
-    const host =
-        domain?.application.target.kind !== "local" ? domain?.application.target.host : null;
-    if (!domain || !host || domain.servedBy === "polaris") return { ip: await detectPublicIp() };
+    if (!domain) return { ip: await publishableAddress() };
+    return serviceDnsTarget(domain.application.target, domain.servedBy);
+}
+
+/**
+ * The address a hostname's record should name when it is served by a service on this
+ * target - this server's own for one that runs here or is fronted by Polaris, the
+ * other server's public one otherwise - and that server's name when it is not this
+ * one. Also what a DNS cutover points a moving hostname at.
+ */
+export async function serviceDnsTarget(
+    target: { kind: string; host: { name: string; address: string } | null },
+    servedBy: string
+): Promise<{ ip: string | null; server?: string }> {
+    const host = target.kind !== "local" ? target.host : null;
+    if (!host || servedBy === "polaris") return { ip: await publishableAddress() };
     const address = host.address.trim();
     // An address is used as it is; a name is looked up, the way a visitor would.
     const addresses = isIP(address) !== 0 ? [address] : await resolveOrEmpty(address);
     return {
-        ip: dnsAddressFor(
-            { remote: true, servedBy: domain.servedBy, serverAddresses: addresses },
-            null
-        ),
+        ip: dnsAddressFor({ remote: true, servedBy, serverAddresses: addresses }, null),
         server: host.name
     };
+}
+
+/** A name a flipped tunnel already answers for: one of its own, or one label under its
+ *  wildcard, as far as the zone's certificate reaches, and that DNS leads off the line.
+ *  A zone added during a flip is on the tunnel's list with no record pointing at it,
+ *  and a zone the flip did not move still names the line nobody can enter by. */
+async function tunnelServes(name: string): Promise<boolean> {
+    const held = (await backupTunnelHosts()).some((entry) => {
+        const host = entry.toLowerCase();
+        if (host === name) return true;
+        if (!host.startsWith("*.") || !name.endsWith(host.slice(1))) return false;
+        return /^[^.]+$/.test(name.slice(0, -(host.length - 1)));
+    });
+    if (!held) return false;
+    const [answers, line] = await Promise.all([
+        resolveOrEmpty(name),
+        acceptedAddresses().catch((): string[] => [])
+    ]);
+    return answers.some((address) => !line.includes(address));
 }
 
 /**
@@ -488,11 +587,24 @@ async function dnsTargetFor(hostname: string): Promise<{ ip: string | null; serv
  * throws - the domain is added either way, and DNS that is not there yet only delays
  * the certificate.
  */
-export async function provisionHostnameDns(hostname: string): Promise<HostnameDnsResult> {
+export async function provisionHostnameDns(
+    hostname: string,
+    serving?: { kind: string; host: { name: string; address: string } | null }
+): Promise<HostnameDnsResult> {
     const name = hostname.trim().toLowerCase();
-    const [token, target] = await Promise.all([loadCloudflareToken(), dnsTargetFor(name)]);
+    // A name with no domain row of its own (a game server's) says which machine
+    // serves it through `serving`, so it points at that machine rather than at this
+    // one - the wildcard already answers for every name served here.
+    const [token, target] = await Promise.all([
+        loadCloudflareToken(),
+        serving ? serviceDnsTarget(serving, "server") : dnsTargetFor(name)
+    ]);
     const ip = target.ip;
     if (!ip) {
+        if (!target.server && (await backupRecordsTarget())?.kind === "tunnel") {
+            if (await tunnelServes(name)) return { status: "unchanged", ip: null };
+            return { status: "manual", ip: null, noWayIn: true };
+        }
         return {
             status: "manual",
             ip: null,
@@ -503,7 +615,11 @@ export async function provisionHostnameDns(hostname: string): Promise<HostnameDn
     }
     // Asked of DNS before Cloudflare: a name a wildcard already covers needs no record
     // of its own, and one lookup is cheaper than a round trip to the API.
-    if ((await resolveOrEmpty(name)).includes(ip)) return { status: "unchanged", ip };
+    const here = new Set(
+        target.server ? [ip] : [ip, ...(await acceptedAddresses().catch(() => []))]
+    );
+    if ((await resolveOrEmpty(name)).some((address) => here.has(address)))
+        return { status: "unchanged", ip };
     if (!token) {
         return {
             status: "manual",
@@ -514,7 +630,7 @@ export async function provisionHostnameDns(hostname: string): Promise<HostnameDn
     try {
         const zone = await resolveZoneForHostname(token, name);
         const existing = await findDnsRecords(token, zone.id, "A", name);
-        const elsewhere = existing.filter((entry) => entry.content !== ip);
+        const elsewhere = existing.filter((entry) => !here.has(entry.content));
         if (existing.length > 0 && elsewhere.length === 0) return { status: "unchanged", ip };
         if (elsewhere.length > 0) {
             return {
@@ -523,9 +639,10 @@ export async function provisionHostnameDns(hostname: string): Promise<HostnameDn
                 content: elsewhere.map((entry) => entry.content).join(", ")
             };
         }
-        const recordId = await upsertARecord(token, zone.id, name, ip);
+        await borrowRelayName(zone.id, name, ip);
+        const recordId = await upsertARecord(token, zone.id, name, ip, (await ownInstanceTag()) ?? undefined);
         await pruneDnsRecords(token, zone.id, recordId, existing);
-        return { status: "created", ip };
+        return { status: "created", ip, recordId, zoneId: zone.id };
     } catch (caught) {
         return {
             status: "manual",

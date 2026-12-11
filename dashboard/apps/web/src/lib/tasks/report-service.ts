@@ -10,6 +10,7 @@
 import * as core from "@polaris/core";
 import { prisma, type Prisma } from "@polaris/db";
 import { scopeSpaceIds, scopeTaskWhere, type TaskScope } from "./access";
+import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
 
 export interface ReportSummary {
     readonly total: number;
@@ -49,8 +50,25 @@ export interface TaskReport {
     readonly completion: CompletionPoint[];
 }
 
-/** The whole reporting page for everything the reader can reach, in one pass. */
-export async function buildReport(scope: TaskScope, now = new Date(), weekStartsOn = 1): Promise<TaskReport> {
+/**
+ * The zone a person's days are counted in, for the counts drawn for them.
+ *
+ * This runs on the server, whose clock is usually UTC, and an all-day task is
+ * stored as the reader's own midnight: counted against the server's day, a task
+ * due today in Madrid is "overdue" from one in the morning.
+ */
+export async function readerZone(userId: string): Promise<string> {
+    return (await resolveDisplayPreferencesFor(userId)).timeZone;
+}
+
+/** The whole reporting page for everything the reader can reach, in one pass.
+ *  `zone` is the reader's (`readerZone`), so "overdue" and "this week" are theirs. */
+export async function buildReport(
+    scope: TaskScope,
+    now = new Date(),
+    weekStartsOn = 1,
+    zone?: string
+): Promise<TaskReport> {
     const spaceIds = scopeSpaceIds(scope);
     if (spaceIds.length === 0) {
         return {
@@ -70,38 +88,56 @@ export async function buildReport(scope: TaskScope, now = new Date(), weekStarts
         };
     }
 
-    const weekStart = core.startOfWeek(now, weekStartsOn);
-    const weekEnd = core.endOfDay(core.addDays(weekStart, 6));
+    const weekStart = core.startOfWeek(now, weekStartsOn, zone);
+    const weekEnd = core.endOfDay(core.addDays(weekStart, 6, zone), zone);
+    const today = core.startOfDay(now, zone);
     // The reach clause is itself an OR, so anything else that needs one is
     // nested under AND rather than spread beside it, where it would overwrite it
     // and quietly widen every count on the page.
     const reach = scopeTaskWhere(scope);
     const base: Prisma.TaskWhereInput = { ...reach, archived: false };
-    const finishedTypes: Prisma.TaskWhereInput = { status: { type: { in: [...core.FINISHED_STATUS_TYPES] } } };
+    const finishedTypes: Prisma.TaskWhereInput = {
+        status: { type: { in: [...core.FINISHED_STATUS_TYPES] } }
+    };
     // A task with no status at all is still outstanding, so the "not finished"
     // filter has to say so explicitly rather than relying on the join.
     const unfinished: Prisma.TaskWhereInput = {
         OR: [{ status: null }, { status: { type: { in: [...core.UNFINISHED_STATUS_TYPES] } } }]
     };
 
-    const [total, done, overdue, dueThisWeek, completedThisWeek, tracked, statuses, priorities, completion] =
-        await Promise.all([
-            prisma.task.count({ where: base }),
-            prisma.task.count({ where: { ...base, ...finishedTypes } }),
-            prisma.task.count({ where: { ...base, AND: [unfinished], dueDate: { lt: core.startOfDay(now) } } }),
-            prisma.task.count({ where: { ...base, dueDate: { gte: weekStart, lte: weekEnd } } }),
-            prisma.task.count({ where: { ...base, completedAt: { gte: weekStart, lte: weekEnd } } }),
-            prisma.taskTimeEntry.aggregate({
-                where: { startedAt: { gte: weekStart, lte: weekEnd }, task: reach },
-                _sum: { seconds: true }
-            }),
-            prisma.task.groupBy({ by: ["statusId"], where: base, _count: { _all: true } }),
-            prisma.task.groupBy({ by: ["priority"], where: { ...base, AND: [unfinished] }, _count: { _all: true } }),
-            prisma.task.findMany({
-                where: { ...base, completedAt: { gte: core.addDays(core.startOfDay(now), -29) } },
-                select: { completedAt: true }
-            })
-        ]);
+    const [
+        total,
+        done,
+        overdue,
+        dueThisWeek,
+        completedThisWeek,
+        tracked,
+        statuses,
+        priorities,
+        completion
+    ] = await Promise.all([
+        prisma.task.count({ where: base }),
+        prisma.task.count({ where: { ...base, ...finishedTypes } }),
+        prisma.task.count({
+            where: { ...base, AND: [unfinished], dueDate: { lt: today } }
+        }),
+        prisma.task.count({ where: { ...base, dueDate: { gte: weekStart, lte: weekEnd } } }),
+        prisma.task.count({ where: { ...base, completedAt: { gte: weekStart, lte: weekEnd } } }),
+        prisma.taskTimeEntry.aggregate({
+            where: { startedAt: { gte: weekStart, lte: weekEnd }, task: reach },
+            _sum: { seconds: true }
+        }),
+        prisma.task.groupBy({ by: ["statusId"], where: base, _count: { _all: true } }),
+        prisma.task.groupBy({
+            by: ["priority"],
+            where: { ...base, AND: [unfinished] },
+            _count: { _all: true }
+        }),
+        prisma.task.findMany({
+            where: { ...base, completedAt: { gte: core.addDays(today, -29, zone) } },
+            select: { completedAt: true }
+        })
+    ]);
 
     const statusRows = await prisma.taskStatus.findMany({
         where: { spaceId: { in: spaceIds } },
@@ -127,11 +163,11 @@ export async function buildReport(scope: TaskScope, now = new Date(), weekStarts
 
     const days = new Map<string, number>();
     for (let index = 29; index >= 0; index -= 1) {
-        days.set(core.startOfDay(core.addDays(now, -index)).toISOString(), 0);
+        days.set(core.addDays(today, -index, zone).toISOString(), 0);
     }
     for (const task of completion) {
         if (!task.completedAt) continue;
-        const key = core.startOfDay(task.completedAt).toISOString();
+        const key = core.startOfDay(task.completedAt, zone).toISOString();
         if (days.has(key)) days.set(key, (days.get(key) ?? 0) + 1);
     }
 
@@ -148,21 +184,31 @@ export async function buildReport(scope: TaskScope, now = new Date(), weekStarts
         byStatus: [...byName.values()].sort((left, right) => right.count - left.count),
         byPriority: priorities
             .map((row) => ({ priority: row.priority as core.TaskPriority, count: row._count._all }))
-            .sort((left, right) => core.priorityRank(left.priority) - core.priorityRank(right.priority)),
-        load: await workload(scope, now),
+            .sort(
+                (left, right) =>
+                    core.priorityRank(left.priority) - core.priorityRank(right.priority)
+            ),
+        load: await workload(scope, now, zone),
         completion: [...days.entries()].map(([date, completed]) => ({ date, completed }))
     };
 }
 
 /** Who is carrying what, counted from the assignee table so a task with two
  *  owners appears on both of their rows. */
-async function workload(scope: TaskScope, now: Date): Promise<PersonLoad[]> {
+async function workload(scope: TaskScope, now: Date, zone?: string): Promise<PersonLoad[]> {
     const assignments = await prisma.taskAssignee.findMany({
         where: {
             task: {
                 ...scopeTaskWhere(scope),
                 archived: false,
-                AND: [{ OR: [{ status: null }, { status: { type: { in: [...core.UNFINISHED_STATUS_TYPES] } } }] }]
+                AND: [
+                    {
+                        OR: [
+                            { status: null },
+                            { status: { type: { in: [...core.UNFINISHED_STATUS_TYPES] } } }
+                        ]
+                    }
+                ]
             }
         },
         select: {
@@ -173,7 +219,7 @@ async function workload(scope: TaskScope, now: Date): Promise<PersonLoad[]> {
     });
 
     const rows = new Map<string, PersonLoad>();
-    const today = core.startOfDay(now);
+    const today = core.startOfDay(now, zone);
     for (const assignment of assignments) {
         const current = rows.get(assignment.userId) ?? {
             userId: assignment.userId,
@@ -185,15 +231,23 @@ async function workload(scope: TaskScope, now: Date): Promise<PersonLoad[]> {
         rows.set(assignment.userId, {
             ...current,
             open: current.open + 1,
-            overdue: current.overdue + (assignment.task.dueDate && assignment.task.dueDate < today ? 1 : 0),
+            overdue:
+                current.overdue +
+                (assignment.task.dueDate && assignment.task.dueDate < today ? 1 : 0),
             points: current.points + (assignment.task.points ?? 0)
         });
     }
     return [...rows.values()].sort((left, right) => right.open - left.open);
 }
 
-/** What one person has on right now, for the home screen headline. */
-export async function myWorkCounts(userId: string, scope: TaskScope, now = new Date()): Promise<{
+/** What one person has on right now, for the home screen headline. Counted
+ *  against that person's day unless the caller already knows their zone. */
+export async function myWorkCounts(
+    userId: string,
+    scope: TaskScope,
+    now = new Date(),
+    zone?: string
+): Promise<{
     assigned: number;
     overdue: number;
     dueToday: number;
@@ -203,14 +257,23 @@ export async function myWorkCounts(userId: string, scope: TaskScope, now = new D
         ...scopeTaskWhere(scope),
         archived: false,
         assignees: { some: { userId } },
-        AND: [{ OR: [{ status: null }, { status: { type: { in: [...core.UNFINISHED_STATUS_TYPES] } } }] }]
+        AND: [
+            {
+                OR: [
+                    { status: null },
+                    { status: { type: { in: [...core.UNFINISHED_STATUS_TYPES] } } }
+                ]
+            }
+        ]
     };
 
+    const day = zone ?? (await readerZone(userId));
+    const today = core.startOfDay(now, day);
     const [assigned, overdue, dueToday] = await Promise.all([
         prisma.task.count({ where: mine }),
-        prisma.task.count({ where: { ...mine, dueDate: { lt: core.startOfDay(now) } } }),
+        prisma.task.count({ where: { ...mine, dueDate: { lt: today } } }),
         prisma.task.count({
-            where: { ...mine, dueDate: { gte: core.startOfDay(now), lte: core.endOfDay(now) } }
+            where: { ...mine, dueDate: { gte: today, lte: core.endOfDay(now, day) } }
         })
     ]);
     return { assigned, overdue, dueToday };
@@ -228,6 +291,10 @@ export interface MyWorkTask {
     overdue: boolean;
     /** The list it sits in, for the second line. */
     list: string;
+    /** Where it lives and what it is at, so a card can move it on without
+     *  opening it - against the statuses of its own space. */
+    spaceId: string;
+    statusId: string | null;
     href: string;
 }
 
@@ -246,14 +313,22 @@ export async function myUrgentTasks(
     userId: string,
     scope: TaskScope,
     limit: number,
-    now = new Date()
+    now = new Date(),
+    zone?: string
 ): Promise<MyWorkTask[]> {
     if (scopeSpaceIds(scope).length === 0) return [];
     const mine: Prisma.TaskWhereInput = {
         ...scopeTaskWhere(scope),
         archived: false,
         assignees: { some: { userId } },
-        AND: [{ OR: [{ status: null }, { status: { type: { in: [...core.UNFINISHED_STATUS_TYPES] } } }] }]
+        AND: [
+            {
+                OR: [
+                    { status: null },
+                    { status: { type: { in: [...core.UNFINISHED_STATUS_TYPES] } } }
+                ]
+            }
+        ]
     };
     const select = {
         id: true,
@@ -261,6 +336,8 @@ export async function myUrgentTasks(
         number: true,
         priority: true,
         dueDate: true,
+        spaceId: true,
+        statusId: true,
         list: { select: { name: true } },
         space: { select: { prefix: true } }
     } as const;
@@ -269,7 +346,12 @@ export async function myUrgentTasks(
     const pool = Math.max(limit * 4, 20);
 
     const [dated, prioritized] = await Promise.all([
-        prisma.task.findMany({ where: { ...mine, dueDate: { not: null } }, select, orderBy: { dueDate: "asc" }, take: pool }),
+        prisma.task.findMany({
+            where: { ...mine, dueDate: { not: null } },
+            select,
+            orderBy: { dueDate: "asc" },
+            take: pool
+        }),
         prisma.task.findMany({
             where: { ...mine, priority: { in: ["urgent", "high"] } },
             select,
@@ -278,14 +360,14 @@ export async function myUrgentTasks(
         })
     ]);
 
-    const startOfToday = core.startOfDay(now);
+    const startOfToday = core.startOfDay(now, zone ?? (await readerZone(userId)));
     const byId = new Map([...dated, ...prioritized].map((task) => [task.id, task]));
     return [...byId.values()]
         .map((task) => ({
             id: task.id,
             reference: `${task.space.prefix}-${task.number}`,
             name: task.name,
-            // The column is free-form TEXT; an unrecognised word reads as unset
+            // The column is free-form TEXT; an unrecognized word reads as unset
             // rather than sorting into a rank that does not exist.
             priority: (core.TASK_PRIORITIES as readonly string[]).includes(task.priority)
                 ? (task.priority as core.TaskPriority)
@@ -293,6 +375,8 @@ export async function myUrgentTasks(
             dueDate: task.dueDate ? task.dueDate.toISOString() : null,
             overdue: Boolean(task.dueDate && task.dueDate < startOfToday),
             list: task.list.name,
+            spaceId: task.spaceId,
+            statusId: task.statusId,
             href: `/tasks/t/${task.id}`
         }))
         .sort(

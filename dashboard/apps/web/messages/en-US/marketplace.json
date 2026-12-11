@@ -6,9 +6,13 @@
         "gameManager": "Game servers",
         "gameServer": "Game server",
         "cameraHub": "Cameras",
+        "matterBridge": "Matter",
+        "mqttBroker": "Local broker",
         "homeHub": "Home",
         "mailServer": "Mail",
-        "tool": "Tool"
+        "dnsBlocker": "DNS blocking",
+        "tool": "Tool",
+        "vpn": "VPN"
     },
     "statuses": {
         "installing": "Installing",
@@ -18,7 +22,7 @@
     },
     "errors": {
         "install": "Could not install the app",
-        "servers": "Could not load your servers",
+        "storage": "Could not load your storage connections",
         "checkForm": "Check the form and try again",
         "invalid": "Invalid install request",
         "chooseNas": "Choose a NAS connection for this volume"
@@ -29,27 +33,68 @@
         "description": "Install and run apps on your servers in one click.",
         "search": "Search apps",
         "noMatch": "Nothing here matches that.",
-        "installed": "Installed"
+        "installed": "Installed",
+        "categories": "Categories",
+        "allCategories": "All",
+        "sortLabel": "Sort by",
+        "sort": {
+            "featured": "Featured",
+            "name": "Name",
+            "recent": "Recently added"
+        },
+        "featured": "Featured",
+        "shelves": {
+            "polaris": "Polaris apps",
+            "community": "From other developers",
+            "plugins": "Device plugins"
+        },
+        "empty": {
+            "title": "Nothing to deploy yet",
+            "body": "Apps from other developers that Polaris can run for you will be listed here.",
+            "polaris": "Open Polaris apps"
+        },
+        "kinds": {
+            "label": "Show",
+            "all": "All",
+            "apps": "Apps",
+            "plugins": "Plugins"
+        }
     },
     "uninstall": {
-        "games": "{name} leaves the switcher and stops running its checks. Delete your game servers first; worlds are never deleted by uninstalling.",
-        "home": "{name} leaves the switcher, and its camera and recognition containers stop. Your places, cameras and recordings are kept for when you install it again.",
         "other": "{name} leaves the switcher. What you made in it is kept for when you install it again.",
         "title": "Uninstall {name}?",
         "confirm": "Uninstall",
-        "named": "Uninstall {name}"
+        "named": "Uninstall {name}",
+        "keptListed": "Its data stays on the server and is listed under Storage, where you can free it later.",
+        "keepData": "Uninstall, keep data",
+        "retry": "Try again"
     },
     "card": {
         "by": "By {developer}",
         "byImage": "By {developer} - image by {distributor}",
+        "builtIn": "Polaris already does this with {app}, built in and connected to the rest of Polaris, with nothing to deploy.",
+        "builtInOpen": "Open {app}",
         "consent": "Installing accepts the <link>{label}</link>.",
         "installedCount": "{count} installed",
         "open": "Open",
+        "deploy": "Deploy",
         "configureHint": "Choose the server, storage and settings first",
         "configure": "Configure",
         "installing": "Installing",
         "install": "Install",
-        "comingSoon": "Coming soon"
+        "comingSoon": "Coming soon",
+        "more": "More for {name}",
+        "details": "Details",
+        "installed": "Installed",
+        "unavailable": "Not available yet",
+        "locked": "Needs permission",
+        "lockedHint": "Installing apps needs permission to manage apps. Ask an admin.",
+        "needsPolaris": "Needs Polaris {version} - Update",
+        "needsNewerPolaris": "Needs a newer Polaris - Update",
+        "needsPolarisHint": "This app needs a newer Polaris. Update it from Settings, then install the app.",
+        "preview": "{name} preview",
+        "kindApp": "App",
+        "kindPlugin": "Plugin"
     },
     "wizard": {
         "title": "Install {name}",
@@ -63,5 +108,107 @@
         "chooseNas": "Choose a NAS",
         "noNas": "No NAS connections yet. Add one in Drive first.",
         "configuration": "Configuration"
+    },
+    "detail": {
+        "back": "All apps",
+        "replaces": "Replaces",
+        "needsProject": "A Deploy project to run it in, and permission to manage apps there.",
+        "screenshots": "Screenshots",
+        "screenshotAlt": "{name}, screenshot {index}",
+        "about": "About",
+        "features": "What it does",
+        "information": "Information",
+        "developer": "Developer",
+        "category": "Category",
+        "version": "Version",
+        "image": "Image",
+        "docs": "Documentation",
+        "installs": "Installed",
+        "readOnly": "Installing apps needs permission to manage apps. Ask an admin.",
+        "ownerOnly": "Only the person who installed an app, or an admin, can uninstall it.",
+        "deleteData": "Also delete its data",
+        "deleteDataWarning": "{name} is removed with everything in it: its volumes, settings and what was made in it. This cannot be undone.",
+        "confirmDelete": "Uninstall and delete data",
+        "uninstallFailed": "Could not uninstall the app. Try again.",
+        "openScreenshot": "Open {name}",
+        "games": "Games it runs",
+        "gameSummaries": {
+            "minecraft": "Java for PC, Bedrock for phones and consoles, or one world both can join.",
+            "ark": "A dinosaur survival island for PC players, on the map you choose.",
+            "hytale": "A Hytale world of your own, run from the server files on your account.",
+            "fivem": "Grand Theft Auto V on a server of your own, running the resources you choose."
+        },
+        "previous": "Previous screenshot",
+        "next": "Next screenshot",
+        "position": "{index} of {count}",
+        "added": "Added",
+        "needs": "What it needs",
+        "needsNothing": "Nothing on your servers: it runs inside the dashboard.",
+        "needsServer": "A server to run its container on.",
+        "needsPorts": "Ports it opens: {ports}.",
+        "needsStorage": "Storage for: {volumes}.",
+        "needsSettings": "Settings you fill in: {fields}.",
+        "needsOnce": "One install serves everyone on this Polaris.",
+        "needsPermission": "Installing it needs permission to manage apps.",
+        "settings": "Settings",
+        "settingsNeedUpdate": "The version of this app running here has no settings on this page yet. Update it under Apps below to see them."
+    },
+    "templateDeploy": {
+        "title": "Deploy {name}",
+        "description": "Choose the project it goes into. It is added there as a service.",
+        "failed": "Your projects could not be read. Try again.",
+        "noProjects": "It is deployed into a project, and you have none yet.",
+        "project": "Project",
+        "projectSearch": "Search projects",
+        "projectNone": "No project matches",
+        "environment": "Environment",
+        "environmentSearch": "Search environments",
+        "environmentNone": "No environment matches",
+        "createProject": "Create a new project",
+        "projectName": "Project name",
+        "create": "Create",
+        "cancel": "Cancel",
+        "createFailed": "The project could not be created. Try again.",
+        "next": "Continue"
+    },
+    "polaris": {
+        "title": "Polaris apps",
+        "description": "Switch on Polaris's own apps for everybody here.",
+        "builtIn": "Built in",
+        "builtInBy": "Part of every Polaris",
+        "cannotUninstall": "Built in - every Polaris needs it",
+        "developer": "Polaris"
+    },
+    "services": {
+        "title": "Services",
+        "description": "What Polaris runs for this app.",
+        "empty": "This app runs no services right now.",
+        "usage": "CPU {cpu} - Memory {memory}",
+        "logs": "Logs",
+        "hideLogs": "Hide logs",
+        "refresh": "Refresh",
+        "restart": "Restart",
+        "restarting": "Restarting...",
+        "restartTitle": "Restart {name}?",
+        "restartDescription": "Its container restarts in place. It is offline for a few seconds; nothing is removed.",
+        "restartFailed": "Could not restart it. Try again in a moment.",
+        "logsFailed": "Could not read its output. Try again in a moment.",
+        "notFound": "That service is not one of this app's.",
+        "waitingOutput": "Waiting for output...",
+        "notRunning": "Not running.",
+        "state": {
+            "running": "Running",
+            "stopped": "Stopped",
+            "queued": "Queued",
+            "building": "Building",
+            "deploying": "Deploying",
+            "success": "Done",
+            "deployed": "Deployed",
+            "failed": "Failed",
+            "cancelled": "Canceled",
+            "rolled_back": "Rolled back",
+            "removed": "Removed",
+            "unknown": "Unknown"
+        }
     }
 }

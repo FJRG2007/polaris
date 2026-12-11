@@ -19,7 +19,11 @@ import { Prisma, prisma } from "@polaris/db";
 import * as live from "./device-live";
 import * as kinds from "./device-kinds";
 import { HomeError } from "./home-error";
+import * as rooms from "./rooms";
+import * as labels from "./labels";
 import * as accounts from "./device-accounts";
+import * as handover from "./device-handover";
+import * as litterAlerts from "./litter-alerts";
 import { DriverError, type DeviceHistoryEntry } from "./drivers/contract";
 import { host } from "@polaris/app-host";
 
@@ -57,20 +61,30 @@ const DEVICE_FIELDS = {
     name: true,
     zone: true,
     placeId: true,
+    roomId: true,
     model: true,
     firmware: true,
     state: true,
     doorState: true,
     batteryPercent: true,
     batteryCritical: true,
+    batteryLowPercent: true,
     online: true,
     controllable: true,
     value: true,
     unit: true,
     climate: true,
     air: true,
+    light: true,
     appliance: true,
-    stateAt: true
+    litter: true,
+    switchSettings: true,
+    reach: true,
+    stateAt: true,
+    goneAt: true,
+    returnedAt: true,
+    readingsOff: true,
+    labels: { select: { labelId: true }, take: labels.LABEL_LIMITS.perDevice }
 } as const;
 
 type DeviceRow = {
@@ -81,20 +95,30 @@ type DeviceRow = {
     name: string;
     zone: string | null;
     placeId: string | null;
+    roomId: string | null;
     model: string | null;
     firmware: string | null;
     state: string;
     doorState: string;
     batteryPercent: number | null;
     batteryCritical: boolean;
+    batteryLowPercent: number | null;
     online: boolean;
     controllable: boolean;
     value: string | null;
     unit: string | null;
     climate: Prisma.JsonValue | null;
     air: Prisma.JsonValue | null;
+    light: Prisma.JsonValue | null;
     appliance: Prisma.JsonValue | null;
+    litter: Prisma.JsonValue | null;
+    switchSettings: Prisma.JsonValue | null;
+    reach: string | null;
     stateAt: Date | null;
+    goneAt?: Date | null;
+    returnedAt?: Date | null;
+    readingsOff?: string[];
+    labels?: { labelId: string }[];
 };
 
 /** Settings to store, as the column takes them: SQL NULL for a device that has
@@ -107,7 +131,7 @@ function climateColumn(
 
 /** A purifier's settings, as stored. Null for every other kind. */
 function airOf(row: Pick<DeviceRow, "kind" | "air">): kinds.AirSettings | null {
-    return kinds.deviceKind(row.kind) === "air" ? kinds.airSettings(row.air) : null;
+    return kinds.isAirKind(row.kind) ? kinds.airSettings(row.air) : null;
 }
 
 /** A purifier's settings to store, as the column takes them. */
@@ -115,6 +139,19 @@ function airColumn(
     settings: kinds.AirSettings | null | undefined
 ): Prisma.InputJsonValue | typeof Prisma.DbNull {
     const storable = kinds.storableAir(settings);
+    return storable ? (storable as Prisma.InputJsonValue) : Prisma.DbNull;
+}
+
+/** A light's settings, as stored. Null for every other kind. */
+function lightOf(row: Pick<DeviceRow, "kind" | "light">): kinds.LightSettings | null {
+    return kinds.deviceKind(row.kind) === "light" ? kinds.lightSettings(row.light) : null;
+}
+
+/** A light's settings to store, as the column takes them. */
+function lightColumn(
+    settings: kinds.LightSettings | null | undefined
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+    const storable = kinds.storableLight(settings);
     return storable ? (storable as Prisma.InputJsonValue) : Prisma.DbNull;
 }
 
@@ -132,6 +169,34 @@ function applianceColumn(
 }
 
 /** An air conditioner's settings with its room temperature beside them. */
+/** What a litter box last reported, as stored. Null for every other kind. */
+function litterOf(row: Pick<DeviceRow, "kind" | "litter">): kinds.LitterView | null {
+    return kinds.deviceKind(row.kind) === "litter" ? kinds.litterView(row.litter) : null;
+}
+
+function litterColumn(
+    view: kinds.LitterView | null | undefined
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+    const parsed = view ? kinds.litterView(view) : null;
+    return parsed ? (parsed as Prisma.InputJsonValue) : Prisma.DbNull;
+}
+
+/** A switch's or a socket's settings, as stored. Null for every other kind. */
+function switchSettingsOf(
+    row: Pick<DeviceRow, "kind" | "switchSettings">
+): kinds.SwitchSettings | null {
+    return kinds.isSwitchSettingsKind(kinds.deviceKind(row.kind))
+        ? kinds.switchSettingsView(row.switchSettings)
+        : null;
+}
+
+function switchSettingsColumn(
+    view: kinds.SwitchSettings | null | undefined
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+    const parsed = view ? kinds.switchSettingsView(view) : null;
+    return parsed ? (parsed as Prisma.InputJsonValue) : Prisma.DbNull;
+}
+
 function climateOf(row: DeviceRow): kinds.ClimateView | null {
     if (kinds.deviceKind(row.kind) !== "climate") return null;
     const settings = kinds.climateSettings(row.climate);
@@ -146,12 +211,15 @@ function toView(row: DeviceRow): kinds.DeviceView {
         name: row.name,
         zone: row.zone ?? "",
         placeId: row.placeId,
+        roomId: row.roomId,
+        labelIds: (row.labels ?? []).map((label) => label.labelId),
         model: row.model ?? "",
         firmware: row.firmware ?? "",
         state: kinds.deviceState(row.state),
         doorState: kinds.doorState(row.doorState),
         batteryPercent: row.batteryPercent,
         batteryCritical: row.batteryCritical,
+        batteryLowPercent: row.batteryLowPercent,
         online: row.online,
         controllable: row.controllable,
         // Both or neither: a unit with nothing to put it after is not a reading,
@@ -160,8 +228,14 @@ function toView(row: DeviceRow): kinds.DeviceView {
         stateAt: row.stateAt?.toISOString() ?? null,
         climate: climateOf(row),
         air: airOf(row),
+        light: lightOf(row),
         appliance: applianceOf(row),
-        accountId: row.accountId
+        litter: litterOf(row),
+        switchSettings: switchSettingsOf(row),
+        reach: kinds.deviceReach(row.reach),
+        accountId: row.accountId,
+        gone: row.goneAt ? (row.returnedAt ? "back" : "away") : null,
+        readingsOff: row.readingsOff ?? []
     };
 }
 
@@ -192,7 +266,7 @@ export async function listDevices(
 }
 
 /** One device, refusing rather than answering when it is not this install's. */
-async function requireDevice(
+export async function requireDevice(
     installedAppId: string,
     id: string
 ): Promise<DeviceRow & { externalId: string }> {
@@ -215,6 +289,14 @@ export interface DeviceEdit {
     readonly zone: string;
     readonly placeId: string | null;
     readonly controllable: boolean;
+    /** Its room at that place, or null for none; absent leaves it as it is. */
+    readonly roomId?: string | null;
+    /** Where its battery reads as low, or null for its kind's line; absent
+     *  leaves it as it is. */
+    readonly batteryLowPercent?: number | null;
+    /** The labels it carries, each one of its place's; absent leaves them as
+     *  they are. */
+    readonly labelIds?: readonly string[];
 }
 
 export async function updateDevice(
@@ -222,16 +304,35 @@ export async function updateDevice(
     id: string,
     edit: DeviceEdit
 ): Promise<kinds.DeviceView> {
-    await requireDevice(installedAppId, id);
-    const row = await prisma.placeDevice.update({
-        where: { id },
-        data: {
-            name: edit.name,
-            zone: edit.zone || null,
-            placeId: edit.placeId,
-            controllable: edit.controllable
-        },
-        select: DEVICE_FIELDS
+    const current = await requireDevice(installedAppId, id);
+    // A room is one of its place's: one at another is refused, and a device
+    // moved to another place without saying a room leaves the one it was in.
+    let roomId: string | null | undefined = edit.roomId;
+    if (roomId) {
+        const room = await rooms.requireRoom(installedAppId, roomId);
+        if (room.placeId !== edit.placeId) throw new HomeError("That room is at another place");
+    } else if (roomId === undefined && current.placeId !== edit.placeId) {
+        roomId = null;
+    }
+    const row = await prisma.$transaction(async (tx) => {
+        // Labels are a place's: moved to another, it drops the old place's.
+        if (current.placeId !== edit.placeId) await labels.dropForeignLabels(tx, id, edit.placeId);
+        if (edit.labelIds !== undefined)
+            await labels.setDeviceLabels(tx, installedAppId, id, edit.placeId, edit.labelIds);
+        return tx.placeDevice.update({
+            where: { id },
+            data: {
+                name: edit.name,
+                zone: edit.zone || null,
+                placeId: edit.placeId,
+                controllable: edit.controllable,
+                ...(roomId !== undefined ? { roomId } : {}),
+                ...(edit.batteryLowPercent !== undefined
+                    ? { batteryLowPercent: edit.batteryLowPercent }
+                    : {})
+            },
+            select: DEVICE_FIELDS
+        });
     });
     const view = toView(row);
     // Renamed or moved to another place: every open screen hears it, and the
@@ -265,10 +366,12 @@ export async function actOnDevice(
     command?: kinds.DeviceCommand
 ): Promise<kinds.DeviceView> {
     const device = await requireDevice(installedAppId, id);
-    if (!kinds.actionsFor(device.kind).includes(action)) {
+    if (!kinds.acceptsAction(device.kind, action)) {
         const what = kinds.DEVICE_KIND_LABELS[kinds.deviceKind(device.kind)].toLowerCase();
         throw new HomeError(`A ${what} cannot be told to ${kinds.DEVICE_ACTION_VERBS[action]}`);
     }
+    if (device.goneAt)
+        throw new HomeError(`${device.name} is no longer on any of this house's connections`);
     if (!device.controllable)
         throw new HomeError(`${device.name} is set to be watched, not operated`);
     if (!device.accountId) throw new HomeError(`${device.name} is not connected to anything`);
@@ -286,7 +389,10 @@ export async function actOnDevice(
     const target: kinds.CommandTarget = {
         kind: device.kind,
         climate: kinds.climateSettings(device.climate),
-        air: airOf(device)
+        air: airOf(device),
+        light: lightOf(device),
+        litter: litterOf(device),
+        switchSettings: switchSettingsOf(device)
     };
     if (kinds.needsCommand(action)) {
         if (!command || command.action !== action) throw new HomeError("Say what to set it to");
@@ -322,7 +428,11 @@ export async function actOnDevice(
                 at: new Date()
             }
         });
-        throw caught instanceof DriverError ? new HomeError(caught.message) : caught;
+        if (!(caught instanceof DriverError)) throw caught;
+        // A revoked key or a lapsed plan is the account's, not this press's: the
+        // banner and the bell have to say so now, not at the next read.
+        await accounts.accountFailed(device.accountId, caught, true);
+        throw new HomeError(caught.message);
     }
 
     // Where the make keeps a log of its own, the entry comes from there on the
@@ -350,9 +460,18 @@ export async function actOnDevice(
     const settled = applied
         ? "climate" in applied
             ? { climate: climateColumn(applied.climate) }
-            : { air: airColumn(applied.air) }
-        : kinds.needsCommand(action) || action === "stop"
-          ? // A stopped appliance says where it ended up at the next read.
+            : "light" in applied
+              ? { light: lightColumn(applied.light) }
+              : "litter" in applied
+                ? { litter: litterColumn(applied.litter) }
+                : "switchSettings" in applied
+                  ? { switchSettings: switchSettingsColumn(applied.switchSettings) }
+                  : { air: airColumn(applied.air) }
+        : kinds.needsCommand(action) ||
+            action === "stop" ||
+            kinds.deviceKind(device.kind) === "litter"
+          ? // A stopped appliance, or a litter box told to run a cycle, says
+            // where it ended up at the next read.
             {}
           : { state: kinds.settledState(action) ?? "moving" };
     const row = await prisma.placeDevice.update({
@@ -360,13 +479,62 @@ export async function actOnDevice(
         data: { ...settled, stateAt: new Date() },
         select: DEVICE_FIELDS
     });
+    const unit =
+        applied && "switchSettings" in applied && command
+            ? await settleUnitSwitches(installedAppId, device, command)
+            : [];
     // A socket told to go on is on now, and whatever is watching it hears so
     // now rather than at the next sync.
-    await tellAutomations(installedAppId, [row]);
+    await tellAutomations(installedAppId, [row, ...unit]);
     const acted = toView(row);
-    live.announceDevices(installedAppId, [acted]);
+    live.announceDevices(installedAppId, [acted, ...unit.map(toView)]);
     await followUp(installedAppId, device.accountId, device.id);
     return acted;
+}
+
+/** The most gangs one unit is read as having. */
+const UNIT_PARTS_LIMIT = 16;
+
+/**
+ * A setting the whole unit shares - child lock, power-on, indicator - written
+ * to its other gangs as well: rows of the same account named `<unit>#<part>`,
+ * which is how a driver splits one device into several rows.
+ */
+async function settleUnitSwitches(
+    installedAppId: string,
+    device: DeviceRow & { externalId: string },
+    command: kinds.DeviceCommand
+): Promise<DeviceRow[]> {
+    const parsed = kinds.switchCommandSchema.safeParse(command);
+    if (!parsed.success || !kinds.isUnitSwitchSetting(parsed.data)) return [];
+    const hash = device.externalId.lastIndexOf("#");
+    if (hash <= 0 || !device.accountId) return [];
+    const siblings = await prisma.placeDevice.findMany({
+        where: {
+            installedAppId,
+            accountId: device.accountId,
+            id: { not: device.id },
+            externalId: { startsWith: device.externalId.slice(0, hash + 1) }
+        },
+        select: DEVICE_FIELDS,
+        take: UNIT_PARTS_LIMIT
+    });
+    const settled: DeviceRow[] = [];
+    for (const sibling of siblings) {
+        const settings = switchSettingsOf(sibling);
+        if (!settings || kinds.switchCommandIssue(settings, parsed.data)) continue;
+        settled.push(
+            await prisma.placeDevice.update({
+                where: { id: sibling.id },
+                data: {
+                    switchSettings: switchSettingsColumn(kinds.applySwitch(settings, parsed.data)),
+                    stateAt: new Date()
+                },
+                select: DEVICE_FIELDS
+            })
+        );
+    }
+    return settled;
 }
 
 /**
@@ -397,6 +565,8 @@ async function followUp(
  */
 async function tellAutomations(installedAppId: string, rows: readonly DeviceRow[]): Promise<void> {
     if (rows.length === 0) return;
+    // The history hears every read too, from the same rows; it never throws.
+    await (await import("./readings")).recordReadings(rows);
     try {
         await (await import("./automation-runtime")).observeDevices(installedAppId, rows);
     } catch (error) {
@@ -466,9 +636,19 @@ async function syncAccount(
         }
 
         const snapshots = await driver.list(credentials);
+        const listed = snapshots.map((snapshot) => snapshot.externalId);
+        // The same devices another of this house's connections holds: moved onto
+        // this one, or left with the other while it still works.
+        const held = await handover.claimTwins(installedAppId, accountId, listed);
+        await markReturned(installedAppId, accountId, view.connection, listed);
         const vendor = view.brand.toLowerCase();
+        // What each litter box said last time, so what has just started needing
+        // somebody (a full bin, a fault) is told once rather than every minute.
+        const litterBefore = await litterAlerts.previousLitter(accountId, snapshots);
         const read: DeviceRow[] = [];
+        const shown: DeviceRow[] = [];
         for (const snapshot of snapshots) {
+            if (held.has(snapshot.externalId)) continue;
             const reading = {
                 kind: snapshot.kind,
                 model: snapshot.model,
@@ -482,7 +662,11 @@ async function syncAccount(
                 unit: snapshot.unit ?? null,
                 climate: climateColumn(snapshot.climate),
                 air: airColumn(snapshot.air),
+                light: lightColumn(snapshot.light),
                 appliance: applianceColumn(snapshot.appliance),
+                litter: litterColumn(snapshot.litter),
+                switchSettings: switchSettingsColumn(snapshot.switchSettings),
+                reach: snapshot.reach ?? null,
                 stateAt: new Date()
             };
             const saved = await prisma.placeDevice.upsert({
@@ -502,32 +686,38 @@ async function syncAccount(
                 },
                 select: DEVICE_FIELDS
             });
+            shown.push(saved);
+            // A gone device waiting to be restored is shown, and nothing more:
+            // no alert, no automation, until somebody says it is theirs again.
+            if (saved.goneAt) continue;
             read.push(saved);
+            await litterAlerts.tellLitter(
+                installedAppId,
+                saved,
+                litterBefore.get(snapshot.externalId) ?? null,
+                litterOf(saved)
+            );
         }
 
-        // Anything on our side the account no longer has. A device somebody sold
-        // is not a device this house has, and leaving the row would leave a button
-        // that answers with an error nobody can act on.
+        // Anything on our side the account no longer has: sold, given away, or
+        // left behind in a house somebody moved out of. Marked gone and kept, off
+        // limits, rather than deleted - removing it is its owner's call, and its
+        // history, automations and shares are still theirs if it comes back. A
+        // new owner who connects it gets a device of their own, on their install.
+        const now = new Date();
+        await prisma.placeDevice.updateMany({
+            where: { accountId, goneAt: null, externalId: { notIn: listed } },
+            data: { goneAt: now, returnedAt: null, online: false }
+        });
+        await prisma.placeDevice.updateMany({
+            where: { accountId, returnedAt: { not: null }, externalId: { notIn: listed } },
+            data: { returnedAt: null }
+        });
         const gone = await prisma.placeDevice.findMany({
-            where: {
-                accountId,
-                externalId: { notIn: snapshots.map((snapshot) => snapshot.externalId) }
-            },
-            select: { id: true }
+            where: { accountId, goneAt: { gte: now } },
+            select: DEVICE_FIELDS
         });
-        // Whatever was lent of a device that is no longer here. The rows are
-        // addressed by kind and id rather than by foreign key, so nothing drops
-        // them on the device's behalf - and a share of a door somebody sold
-        // should not be waiting if another arrives with the same id.
-        for (const device of gone) await dropGrantsFor("place.device", device.id);
-        await prisma.placeDevice.deleteMany({
-            where: { id: { in: gone.map((device) => device.id) } }
-        });
-        live.announceDevices(
-            installedAppId,
-            read.map(toView),
-            gone.map((device) => device.id)
-        );
+        live.announceDevices(installedAppId, [...shown, ...gone].map(toView), []);
 
         if (driver.history)
             await ingestHistory(accountId, await driver.history(credentials, HISTORY_PAGE));
@@ -536,15 +726,102 @@ async function syncAccount(
         return snapshots.length;
     } catch (caught) {
         if (caught instanceof DriverError) {
-            await accounts.markAccount(
-                accountId,
-                caught.kind === "unauthorized" ? "unauthorized" : "unreachable",
-                caught.message
-            );
+            await accounts.accountFailed(accountId, caught);
             throw new HomeError(caught.message);
         }
         throw caught;
     }
+}
+
+/**
+ * A gone device listed again by one of this install's connections: it came back
+ * to the house it left. Not restored on its own - it could have spent the time
+ * with somebody else - but marked, so the screen offers to restore its settings
+ * and history or to start it afresh. One that came back through another
+ * connection with the same ids is moved onto that one as it is marked.
+ */
+async function markReturned(
+    installedAppId: string,
+    accountId: string,
+    connection: string,
+    listed: readonly string[]
+): Promise<void> {
+    if (listed.length === 0) return;
+    const sharing = handover.connectionsSharingIds(connection);
+    const back = await prisma.placeDevice.findMany({
+        where: {
+            installedAppId,
+            externalId: { in: [...listed] },
+            goneAt: { not: null },
+            returnedAt: null,
+            OR: [{ accountId }, ...(sharing.length > 0 ? [{ account: { connection: { in: sharing } } }] : [])]
+        },
+        orderBy: { goneAt: "desc" },
+        select: { id: true, accountId: true, externalId: true }
+    });
+    const taken = new Set(
+        (
+            await prisma.placeDevice.findMany({
+                where: { accountId, goneAt: null, externalId: { in: back.map((row) => row.externalId) } },
+                select: { externalId: true }
+            })
+        ).map((row) => row.externalId)
+    );
+    const now = new Date();
+    for (const row of back) {
+        // Already here as a device of its own (started afresh): nothing to offer.
+        if (taken.has(row.externalId)) continue;
+        const marked = await prisma.placeDevice
+            .updateMany({
+                where: { id: row.id, returnedAt: null },
+                data: { returnedAt: now, accountId }
+            })
+            .catch(() => ({ count: 0 }));
+        if (marked.count > 0) taken.add(row.externalId);
+    }
+}
+
+/** `restore` or `forget` a gone device, as a screen asked; anything else is
+ *  refused before either runs. */
+export async function settleGoneDevice(
+    installedAppId: string,
+    id: string,
+    choice: string
+): Promise<void> {
+    if (choice === "restore") await restoreDevice(installedAppId, id);
+    else if (choice === "forget") await forgetDevice(installedAppId, id);
+    else throw new HomeError("That device is not here");
+}
+
+/** A device that came back, made this house's again: everything it had - name,
+ *  room, automations, shares, history - is in force once more. */
+export async function restoreDevice(installedAppId: string, id: string): Promise<kinds.DeviceView> {
+    const { count } = await prisma.placeDevice.updateMany({
+        where: { id, installedAppId, goneAt: { not: null }, returnedAt: { not: null } },
+        data: { goneAt: null, returnedAt: null }
+    });
+    if (count === 0) throw new HomeError("That device is not here");
+    const device = await getDevice(installedAppId, id);
+    live.announceDevices(installedAppId, [device], []);
+    return device;
+}
+
+/**
+ * A gone device removed for good, with its history and whatever was lent of it.
+ * If it had come back, the next read lists it as a new device with nothing of
+ * the old one's. Only a gone device: one that is here goes with its connection.
+ */
+export async function forgetDevice(installedAppId: string, id: string): Promise<void> {
+    const row = await prisma.placeDevice.findFirst({
+        where: { id, installedAppId, goneAt: { not: null } },
+        select: { id: true }
+    });
+    if (!row) throw new HomeError("That device is not here");
+    // The shares are addressed by kind and id rather than by foreign key, so
+    // nothing drops them on the device's behalf.
+    await dropGrantsFor("place.device", row.id);
+    await prisma.placeDevice.deleteMany({ where: { id: row.id, goneAt: { not: null } } });
+    live.announceDevices(installedAppId, [], [row.id]);
 }
 
 /**

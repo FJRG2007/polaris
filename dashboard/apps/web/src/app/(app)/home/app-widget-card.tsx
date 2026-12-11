@@ -11,8 +11,18 @@
  */
 
 import Link from "next/link";
-import { Minus, Plus } from "lucide-react";
-import { Badge, Switch, cn } from "@polaris/ui";
+import { useEffect, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import {
+    Badge,
+    ControlSlider,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+    Switch,
+    cn
+} from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AppWidgetReadout } from "@/lib/overview/app-widgets";
 import { WidgetEmpty, WidgetRowsSkeleton, WidgetUnavailable } from "./widget-card";
@@ -49,7 +59,11 @@ export function AppWidgetBody({
     if (!readout.ok) {
         return (
             <WidgetUnavailable>
-                {readout.reason === "gone" ? t("appCards.gone") : t("appCards.readFailed")}
+                {readout.reason === "gone"
+                    ? t("appCards.gone")
+                    : readout.reason === "denied"
+                      ? t("appCards.denied")
+                      : t("appCards.readFailed")}
             </WidgetUnavailable>
         );
     }
@@ -73,13 +87,23 @@ export function AppWidgetBody({
     return (
         <ul className="-mx-1 flex flex-col divide-y divide-border">
             {readout.view.items.map((item) => (
-                <li key={item.id} className="flex flex-col gap-2 px-1 py-2 first:pt-0 last:pb-0">
+                // The title's link is stretched over the whole item, so the
+                // item opens wherever it is pressed; the controls sit above it
+                // and stay buttons of their own rather than nesting in a link.
+                <li
+                    key={item.id}
+                    className={cn(
+                        "relative flex flex-col gap-2 rounded-md px-1 py-2 first:pt-0 last:pb-0",
+                        item.href &&
+                            "transition-colors hover:bg-muted has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring"
+                    )}
+                >
                     <div className="flex min-w-0 items-center gap-2">
                         <div className="min-w-0 flex-1">
                             {item.href ? (
                                 <Link
                                     href={item.href}
-                                    className="block truncate text-sm font-medium hover:underline"
+                                    className="block truncate text-sm font-medium after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
                                     title={item.title}
                                 >
                                     {item.title}
@@ -91,7 +115,7 @@ export function AppWidgetBody({
                             )}
                             {item.subtitle ? (
                                 <p
-                                    className="truncate text-xs text-muted-foreground"
+                                    className="relative z-10 w-fit max-w-full truncate text-xs text-muted-foreground"
                                     title={item.subtitle}
                                 >
                                     {item.subtitle}
@@ -113,7 +137,7 @@ export function AppWidgetBody({
                                     </dt>
                                     <dd
                                         className={cn(
-                                            "truncate text-sm font-medium tabular-nums",
+                                            "relative z-10 w-fit max-w-full truncate text-sm font-medium tabular-nums",
                                             reading.tone && READING_TONE[reading.tone]
                                         )}
                                         title={reading.value}
@@ -125,7 +149,7 @@ export function AppWidgetBody({
                         </dl>
                     ) : null}
                     {item.controls.length > 0 ? (
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                        <div className="relative z-10 flex flex-wrap items-center gap-x-4 gap-y-2">
                             {item.controls.map((control) => (
                                 <Control
                                     key={control.id}
@@ -154,7 +178,6 @@ function Control({
     busy: boolean;
     onAct: (input: AppWidgetInput) => void;
 }) {
-    const t = useTranslations("home");
     const blocked = Boolean(control.disabled) || busy;
     const why = control.disabled ?? undefined;
     if (control.kind === "toggle") {
@@ -176,42 +199,162 @@ function Control({
             </label>
         );
     }
-    const value = control.value;
-    const step = (direction: 1 | -1) => {
-        const from = value ?? (direction > 0 ? control.min : control.max);
-        const next = Math.min(control.max, Math.max(control.min, from + direction * control.step));
-        // Rounded to the step's own places, so 21.5 + 0.5 is 22 and not 21.999.
-        const places = String(control.step).split(".")[1]?.length ?? 0;
-        onAct({ item: item.id, control: control.id, value: Number(next.toFixed(places)) });
-    };
+    if (control.kind === "choice") {
+        return <ChoiceControl item={item} control={control} blocked={blocked} onAct={onAct} />;
+    }
+    if (control.kind === "action") {
+        return <ActionControl item={item} control={control} blocked={blocked} onAct={onAct} />;
+    }
+    return <NumberControl item={item} control={control} blocked={blocked} onAct={onAct} />;
+}
+
+/** A setting dragged along a bar rather than stepped with - and +: the value
+ *  shows while it moves and only the one let go on is sent. */
+function NumberControl({
+    item,
+    control,
+    blocked,
+    onAct
+}: {
+    item: AppWidgetItem;
+    control: Extract<AppWidgetControl, { kind: "number" }>;
+    blocked: boolean;
+    onAct: (input: AppWidgetInput) => void;
+}) {
+    const t = useTranslations("home");
+    const [live, setLive] = useState<number | null>(null);
+    const shown = live ?? control.value;
+    const text = (value: number) => `${value}${control.unit}`;
     return (
-        <div className="flex items-center gap-1.5 text-xs" title={why}>
-            <span className="text-muted-foreground">{control.label}</span>
-            <button
-                type="button"
-                disabled={blocked || (value !== null && value <= control.min)}
-                onClick={() => step(-1)}
-                aria-label={t("appCards.decrease", { label: control.label, name: item.title })}
-                className="grid size-7 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-            >
-                <Minus className="size-3.5" aria-hidden="true" />
-            </button>
-            <span
-                className="min-w-12 text-center text-sm font-medium tabular-nums"
-                aria-live="polite"
-            >
-                {value === null ? "-" : `${value}${control.unit}`}
+        <div className="flex min-w-0 items-center gap-2 text-xs" title={control.disabled ?? undefined}>
+            <span className="shrink-0 text-muted-foreground">{control.label}</span>
+            <ControlSlider
+                min={control.min}
+                max={control.max}
+                step={control.step}
+                value={control.value}
+                label={t("appCards.setting", { label: control.label, name: item.title })}
+                format={text}
+                showValue={false}
+                disabled={blocked}
+                onLive={setLive}
+                onCommit={(value) => onAct({ item: item.id, control: control.id, value })}
+                className="w-32 shrink"
+            />
+            <span className="min-w-12 shrink-0 text-sm font-medium tabular-nums" aria-hidden="true">
+                {shown === null ? "-" : text(shown)}
             </span>
-            <button
-                type="button"
-                disabled={blocked || (value !== null && value >= control.max)}
-                onClick={() => step(1)}
-                aria-label={t("appCards.increase", { label: control.label, name: item.title })}
-                className="grid size-7 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-            >
-                <Plus className="size-3.5" aria-hidden="true" />
-            </button>
         </div>
+    );
+}
+
+/** How long a button that asks for a second press waits for it. */
+const CONFIRM_MS = 4_000;
+
+/** One of a few named settings, picked from a menu - never a native select,
+ *  which cannot be styled to the page and closes on its own in some browsers. */
+function ChoiceControl({
+    item,
+    control,
+    blocked,
+    onAct
+}: {
+    item: AppWidgetItem;
+    control: Extract<AppWidgetControl, { kind: "choice" }>;
+    blocked: boolean;
+    onAct: (input: AppWidgetInput) => void;
+}) {
+    const current = control.options.find((option) => option.value === control.value);
+    const why = control.disabled ?? undefined;
+    return (
+        <div className="flex min-w-0 items-center gap-1.5 text-xs" title={why}>
+            <span className="shrink-0 text-muted-foreground">{control.label}</span>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild disabled={blocked}>
+                    <button
+                        type="button"
+                        aria-label={`${control.label} - ${item.title}`}
+                        className="flex h-7 min-w-0 items-center gap-1 rounded-md border border-border px-2 text-sm font-medium transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
+                    >
+                        <span className="truncate" title={current?.label}>
+                            {current?.label ?? "-"}
+                        </span>
+                        <ChevronDown
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                            aria-hidden="true"
+                        />
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="min-w-36">
+                    {control.options.map((option) => (
+                        <DropdownMenuItem
+                            key={option.value}
+                            onSelect={() => {
+                                if (option.value === control.value) return;
+                                onAct({ item: item.id, control: control.id, value: option.value });
+                            }}
+                            className={cn(option.value === control.value && "text-primary")}
+                        >
+                            <Check
+                                className={cn(
+                                    "size-4 shrink-0",
+                                    option.value !== control.value && "invisible"
+                                )}
+                                aria-hidden="true"
+                            />
+                            {option.label}
+                        </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
+}
+
+/** A button that does one thing. One that asks for a second press says so on
+ *  itself, and goes back to its own word if the second press does not come. */
+function ActionControl({
+    item,
+    control,
+    blocked,
+    onAct
+}: {
+    item: AppWidgetItem;
+    control: Extract<AppWidgetControl, { kind: "action" }>;
+    blocked: boolean;
+    onAct: (input: AppWidgetInput) => void;
+}) {
+    const [armed, setArmed] = useState(false);
+    useEffect(() => {
+        if (!armed) return;
+        const timer = window.setTimeout(() => setArmed(false), CONFIRM_MS);
+        return () => window.clearTimeout(timer);
+    }, [armed]);
+    const why = control.disabled ?? undefined;
+    const label = armed && control.confirm ? control.confirm : control.label;
+    return (
+        <button
+            type="button"
+            disabled={blocked}
+            title={why}
+            aria-label={`${label} - ${item.title}`}
+            onClick={() => {
+                if (control.confirm && !armed) {
+                    setArmed(true);
+                    return;
+                }
+                setArmed(false);
+                onAct({ item: item.id, control: control.id, value: true });
+            }}
+            className={cn(
+                "h-7 max-w-full truncate rounded-md border px-2.5 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-40",
+                armed
+                    ? "border-warning-edge bg-warning-soft text-warning-ink"
+                    : "border-border hover:bg-muted"
+            )}
+        >
+            {label}
+        </button>
     );
 }
 
@@ -232,7 +375,11 @@ export function withPressed(readout: AppWidgetReadout, input: AppWidgetInput): A
                                   ? control
                                   : control.kind === "toggle"
                                     ? { ...control, on: Boolean(input.value) }
-                                    : { ...control, value: Number(input.value) }
+                                    : control.kind === "number"
+                                      ? { ...control, value: Number(input.value) }
+                                      : control.kind === "choice"
+                                        ? { ...control, value: String(input.value) }
+                                        : control
                           )
                       }
             )

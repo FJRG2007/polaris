@@ -6,14 +6,23 @@
  * the owner's local target lazily, so a first deploy works with no server setup.
  */
 
+import * as recycleBin from "@/lib/deploy/recycle-bin";
 import { z } from "zod";
+import { domainPrivateInputSchema } from "@/lib/deploy/private-domain";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import * as follow from "@/lib/follow/follow";
 import { listHosts } from "@/lib/host-service";
-import { firstIssue, reply } from "./reply";
+import { failure, firstIssue, reply } from "./reply";
 import { normalizeRoot } from "@polaris/deploy";
+import {
+    requireVariableScopeAccess,
+    variableScopeSchema,
+    variableTargetType
+} from "@/lib/deploy/variable-groups";
 import { requirePermission } from "@/lib/session";
+import { assertScopeOwner } from "@/lib/waf-service";
+import { principalsWithinReach, setWafLogin } from "@/lib/waf-login";
 import * as activity from "@/lib/activity/activity";
 import * as comments from "@/lib/comments/comments";
 import * as deployService from "@/lib/deploy-service";
@@ -36,7 +45,13 @@ import { pickerRepoList, pickerRepoSearch } from "@/lib/github-repo-picker";
 import { provisionHostnameDns, type HostnameDnsResult } from "@/lib/domain-dns";
 import { applyImportedAfterCreate, importedCreate } from "@/lib/deploy/repo-import";
 import { getOrCreateLocalTarget, getOrCreateHostTarget } from "@/lib/deploy-target-service";
-import { serviceTemplate, serviceTemplateIdSchema, templateNeedsSetup } from "@polaris/core";
+import {
+    serviceTemplate,
+    serviceTemplateIdSchema,
+    templateNeedsSetup,
+    WAF_LIST_MAX,
+    wafPrincipalGrantSchema
+} from "@polaris/core";
 import {
     inspectGithubRepo,
     readGithubRepoSetup,
@@ -79,12 +94,7 @@ import {
     stopNgrokTunnel,
     type NgrokTunnelStatus
 } from "@/lib/deploy/ngrok-tunnel-service";
-import {
-    deleteRegistryCredential,
-    listRegistryCredentials,
-    upsertRegistryCredential,
-    type RegistryCredentialView
-} from "@/lib/registry-credential-service";
+import { listRegistries, type RegistryCredentialView } from "@/lib/registry-credential-service";
 import {
     createDatabase,
     databaseConnection,
@@ -95,11 +105,13 @@ import {
 } from "@/lib/database-service";
 import {
     getNamedTunnelStatus,
+    namedTunnelConnectedElsewhere,
     provisionNamedTunnel,
     setNamedTunnelEnabled,
     startNamedTunnel,
     stopNamedTunnel,
-    type NamedTunnelStatus
+    type NamedTunnelStatus,
+    type TunnelConnectedElsewhere
 } from "@/lib/deploy/named-tunnel-service";
 import {
     accessCan,
@@ -109,7 +121,6 @@ import {
     requireDeploymentAccess,
     requireDomainAccess,
     requireEnvironmentAccess,
-    requireEnvScopeAccess,
     requireProjectAccess
 } from "@/lib/deploy-project-access";
 import {
@@ -117,6 +128,12 @@ import {
     canHostMount,
     subjectCommentSchema,
     databaseCreateSchema,
+    cloudConnectSchema,
+    cloudCreateSchema,
+    type CloudCreateInput,
+    cloudAmqpCreateSchema,
+    type CloudConnectInput,
+    type CloudAmqpCreateInput,
     environmentCreateSchema,
     DB_ENGINES,
     normalizeRelPath,
@@ -212,7 +229,7 @@ export async function deleteProjectAction(projectId: string): Promise<{ error?: 
         // thing itself.
         // Read before the delete: afterwards nothing is left to say whose it was.
         const orgId = (await deployTargetOrgId("project", projectId)) ?? undefined;
-        await deployService.deleteProject(projectId, user.id);
+        await recycleBin.binProject(projectId, user.id, user.id);
         await recordDeployAudit({
             actorId: user.id,
             orgId,
@@ -349,30 +366,11 @@ export async function deleteEnvironmentAction(input: {
     }
 }
 
-/**
- * Servers a service can deploy to: the local host (where Polaris runs) plus any
- * connected SSH hosts. The local option is always present and first, so a
- * single-server setup has an obvious default.
- */
-export async function listDeployServersAction(
-    environmentId?: string
-): Promise<{ id: string; name: string; kind: "local" | "host" }[]> {
-    const user = await requirePermission("deploy.manage");
-    // The servers a service could run on belong to whoever owns the project, not
-    // to whoever is looking at it: a collaborator's own machines are not this
-    // project's to deploy to, and a target created under them would leave the
-    // project's services on a box its owner cannot reach.
-    // Reading the list is only reading: adding a service and moving one are
-    // separate grants, and both are checked where they happen.
-    const owner = environmentId
-        ? (await requireEnvironmentAccess(environmentId, user.id, "project.read")).ownerId
-        : user.id;
-    const hosts = await listHosts(owner);
-    return [
-        { id: "local", name: await reply("servers.local"), kind: "local" },
-        ...hosts.map((host) => ({ id: host.id, name: host.name, kind: "host" as const }))
-    ];
-}
+/** A new service's firewall login, as the new-service form sends it. */
+const createLoginSchema = z.object({
+    loginAllowPrincipals: z.array(wafPrincipalGrantSchema).max(WAF_LIST_MAX),
+    loginDenyPrincipals: z.array(wafPrincipalGrantSchema).max(WAF_LIST_MAX)
+});
 
 export async function createApplicationAction(input: {
     environmentId: string;
@@ -392,8 +390,13 @@ export async function createApplicationAction(input: {
     /** A one-click service: its image, port, volumes and variables come from the
      *  template, and anything given here beside a name is ignored. */
     templateId?: string;
+    /** Put the service behind a Polaris login from its first deploy: the firewall's
+     *  rule on the new service's own scope, naming who it admits and refuses. */
+    login?: { loginAllowPrincipals: unknown[]; loginDenyPrincipals: unknown[] };
 }): Promise<{ error?: string; deploymentId?: string; applicationId?: string; needs?: string[] }> {
     const user = await requirePermission("deploy.manage");
+    const login = input.login === undefined ? null : createLoginSchema.safeParse(input.login);
+    if (login && !login.success) return { error: await reply("service.loginInvalid") };
     let template: ReturnType<typeof serviceTemplate> = null;
     if (input.templateId !== undefined) {
         const id = serviceTemplateIdSchema.safeParse(input.templateId);
@@ -458,6 +461,18 @@ export async function createApplicationAction(input: {
             await requireEnvironmentAccess(input.environmentId, user.id, "databases.manage");
         }
         const owner = access.ownerId;
+        // Asked before anything is created, so a refusal leaves nothing half-made: the
+        // same checks the firewall makes for a rule on this project.
+        if (login?.success) {
+            try {
+                await assertScopeOwner(user.id, "environment", input.environmentId);
+            } catch {
+                return { error: await reply("service.loginNotOwner") };
+            }
+            const sent = [...login.data.loginAllowPrincipals, ...login.data.loginDenyPrincipals];
+            if (!(await principalsWithinReach(user, sent.map((grant) => grant.ref), new Set())))
+                return { error: await reply("service.loginOutOfReach") };
+        }
         // The clone goes out as the owner's account or the instance's App, so the
         // repository has to be one this person can see on GitHub themselves.
         if (isGit) {
@@ -528,6 +543,28 @@ export async function createApplicationAction(input: {
                 : {})
         });
         const needs = await applyImportedAfterCreate(app.id, owner, setup?.imported ?? null);
+        // Written before the first deploy and before any address, so the service is
+        // never reachable without it; it covers whichever addresses it gets.
+        if (login?.success) {
+            try {
+                await setWafLogin(user, "application", app.id, {
+                    requireLogin: true,
+                    ...login.data
+                });
+            } catch (error) {
+                // Stopped here: no address and no deploy, so the service is not
+                // reachable without the login it was asked to have.
+                console.error(`[deploy] ${app.id}: the new service's login was not saved`, error);
+                revalidatePath(DEPLOY_PATH);
+                return { applicationId: app.id, error: await reply("service.loginNotSaved") };
+            }
+            await recordDeployAudit({
+                actorId: user.id,
+                action: "deploy.waf.set",
+                targetType: "application",
+                targetId: app.id
+            });
+        }
         await recordDeployAudit({
             actorId: user.id,
             action: "deploy.app.create",
@@ -606,6 +643,7 @@ export async function setAutoDeployAction(input: {
     commitFilter?: string;
     watchPaths?: string;
     keepReleases?: boolean;
+    waitForCi?: boolean;
 }): Promise<{ error?: string }> {
     const user = await requirePermission("deploy.manage");
     try {
@@ -619,7 +657,8 @@ export async function setAutoDeployAction(input: {
             deployBranch: input.deployBranch,
             commitFilter: input.commitFilter,
             watchPaths: input.watchPaths,
-            keepReleases: input.keepReleases
+            keepReleases: input.keepReleases,
+            ...(typeof input.waitForCi === "boolean" ? { waitForCi: input.waitForCi } : {})
         });
         revalidatePath(DEPLOY_PATH);
         return {};
@@ -649,7 +688,7 @@ async function recordVariableEvent(
         actorId,
         orgId: orgId ?? undefined,
         action,
-        targetType: scope === "application" ? "application" : "environment",
+        targetType: variableTargetType(scope),
         targetId: scopeId,
         metadata
     });
@@ -658,7 +697,14 @@ async function recordVariableEvent(
 /** Env vars for a scope (application service or shared environment); secrets masked. */
 export async function listEnvVarsAction(scope: EnvScope, scopeId: string): Promise<EnvVarView[]> {
     const user = await requirePermission("deploy.read");
-    const access = await requireEnvScopeAccess(scope, scopeId, user.id, "variables.read");
+    const parsed = variableScopeSchema.safeParse({ scope, scopeId });
+    if (!parsed.success) throw new Error("Variables not found");
+    const access = await requireVariableScopeAccess(
+        parsed.data.scope,
+        parsed.data.scopeId,
+        user,
+        "variables.read"
+    );
     return listEnvVars(scope, scopeId, access.ownerId);
 }
 
@@ -669,11 +715,13 @@ export async function revealEnvVarAction(
     try {
         const scope = await envVarScope(id);
         if (!scope) return { error: await reply("variables.gone") };
-        const access = await requireEnvScopeAccess(
+        // A group's secret is shown only to who may edit the group.
+        const access = await requireVariableScopeAccess(
             scope.scope,
             scope.scopeId,
-            user.id,
-            "variables.read"
+            user,
+            "variables.read",
+            { reveal: true }
         );
         const value = await revealEnvVar(id, access.ownerId);
         // Written only once the value has actually been handed over: a reveal is
@@ -935,6 +983,36 @@ export async function rollbackDeploymentAction(
     }
 }
 
+/**
+ * Deploy again a release the vulnerability check refused, letting this one
+ * through - see `deployAnyway`. Asks what a redeploy asks, because it is one,
+ * and records who let it through on the new deployment and in the audit trail.
+ */
+export async function deployAnywayAction(
+    deploymentId: unknown
+): Promise<{ error?: string; deploymentId?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const id = z.string().uuid().safeParse(deploymentId);
+    if (!id.success) return { error: await reply("deployment.overrideFailed") };
+    try {
+        const access = await requireDeploymentAccess(id.data, user.id, "deploy.run");
+        const started = await deployService.deployAnyway(id.data, access.ownerId, user.id);
+        await recordServiceEvent(
+            user.id,
+            started.applicationId,
+            "deploy.app.securityOverride",
+            "deployed"
+        );
+        revalidatePath(DEPLOY_PATH);
+        return { deploymentId: started.deploymentId };
+    } catch (caught) {
+        return {
+            error:
+                caught instanceof Error ? caught.message : await reply("deployment.overrideFailed")
+        };
+    }
+}
+
 /** Keep a release's image past the rollback window, or give it back to it. */
 export async function pinDeploymentAction(
     deploymentId: string,
@@ -1144,7 +1222,7 @@ export async function deleteApplicationAction(applicationId: string): Promise<{ 
     const user = await requirePermission("deploy.manage");
     try {
         const access = await requireApplicationAccess(applicationId, user.id, "service.delete");
-        await deployService.deleteApplication(applicationId, access.ownerId);
+        await recycleBin.binApplication(applicationId, access.ownerId, user.id);
         await recordDeployAudit({
             actorId: user.id,
             orgId: access.orgId ?? undefined,
@@ -1313,6 +1391,13 @@ export async function autoExposeAction(input: {
 
 /** The configured DuckDNS subdomain, so the domain form can ask for only the label
  *  (the `.<sub>.duckdns.org` base is already known) instead of a full hostname. */
+/** The wildcard LAN domain this box's mDNS responder answers for deployed apps. */
+export async function localAppDomainAction(): Promise<{ appDomain: string }> {
+    await requirePermission("deploy.manage");
+    const { getLocalName } = await import("@/lib/local-name");
+    return { appDomain: (await getLocalName()).appDomain };
+}
+
 export async function duckdnsSubdomainAction(): Promise<{ subdomain: string | null }> {
     await requirePermission("deploy.manage");
     const config = await getDomainConfig();
@@ -1443,7 +1528,7 @@ export async function setDomainCertificateAction(
 }
 
 /** The current probe result for a service's domains, so the panel can settle its own
- *  status dots rather than leaving them grey until the page is reloaded. */
+ *  status dots rather than leaving them gray until the page is reloaded. */
 export async function domainHealthAction(applicationId: string): Promise<
     {
         id: string;
@@ -1462,6 +1547,36 @@ export async function removeDomainAction(domainId: string): Promise<void> {
     const access = await requireDomainAccess(domainId, user.id, "domains.manage");
     await deployService.removeApplicationDomain(domainId, access.ownerId);
     revalidatePath(DEPLOY_PATH);
+}
+
+/** Make an address private - only people signed in to Polaris and allowed in reach
+ *  it - or public again with `access: null`. */
+export async function setDomainPrivateAction(
+    input: z.input<typeof domainPrivateInputSchema>
+): Promise<{ error?: string; unpublished?: true }> {
+    const parsed = domainPrivateInputSchema.safeParse(input);
+    if (!parsed.success) return { error: await firstIssue(parsed.error, "domains.updateFailed") };
+    const user = await requirePermission("deploy.manage");
+    try {
+        const access = await requireDomainAccess(parsed.data.domainId, user.id, "domains.manage");
+        const { published } = await deployService.setApplicationDomainPrivate(
+            parsed.data.domainId,
+            access.ownerId,
+            parsed.data.access
+        );
+        await recordDeployAudit({
+            actorId: user.id,
+            action: parsed.data.access ? "deploy.domain.private.on" : "deploy.domain.private.off",
+            targetType: "domain",
+            targetId: parsed.data.domainId
+        });
+        revalidatePath(DEPLOY_PATH);
+        return published ? {} : { unpublished: true };
+    } catch (caught) {
+        return {
+            error: caught instanceof Error ? caught.message : await reply("domains.updateFailed")
+        };
+    }
 }
 
 /** Turn a domain on or off without deleting it (drops or restores its route). */
@@ -1808,6 +1923,33 @@ export async function provisionNamedTunnelAction(input: {
 }
 
 /** Save the connector token + hostname and start the named-tunnel sidecar. */
+/** Whether the tunnel a pasted connector token runs is already connected from
+ *  another machine, asked before starting it here. Null when it cannot be told. */
+export async function namedTunnelElsewhereAction(input: {
+    applicationId: string;
+    token: string;
+}): Promise<TunnelConnectedElsewhere | null> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = z
+        .object({ applicationId: z.string().min(1).max(200), token: z.string().trim().min(1).max(4096) })
+        .safeParse(input);
+    if (!parsed.success) return null;
+    try {
+        const access = await requireApplicationAccess(
+            parsed.data.applicationId,
+            user.id,
+            "domains.manage"
+        );
+        return await namedTunnelConnectedElsewhere(
+            parsed.data.applicationId,
+            access.ownerId,
+            parsed.data.token
+        );
+    } catch {
+        return null;
+    }
+}
+
 export async function startNamedTunnelAction(input: {
     applicationId: string;
     token: string;
@@ -1899,6 +2041,93 @@ export async function createDatabaseAction(
     }
 }
 
+/** Connect a data engine that already runs in a cloud, after testing it. */
+export async function connectCloudDatabaseAction(
+    input: CloudConnectInput
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = cloudConnectSchema.safeParse(input);
+    if (!parsed.success) return { error: await firstIssue(parsed.error, "databases.invalid") };
+    try {
+        const access = await requireEnvironmentAccess(
+            parsed.data.environmentId,
+            user.id,
+            "databases.manage"
+        );
+        const target = await getOrCreateLocalTarget(access.ownerId);
+        const { connectCloudDatabase } = await import("@/lib/data-cloud/service");
+        const database = await connectCloudDatabase(access.ownerId, input, target.id);
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.db.create",
+            targetType: "database",
+            targetId: database.id
+        });
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        return { error: await failure(caught, "databases.createFailed") };
+    }
+}
+
+/** Create a RabbitMQ in CloudAMQP with the user's own API key. */
+export async function createCloudAmqpDatabaseAction(
+    input: CloudAmqpCreateInput
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = cloudAmqpCreateSchema.safeParse(input);
+    if (!parsed.success) return { error: await firstIssue(parsed.error, "databases.invalid") };
+    try {
+        const access = await requireEnvironmentAccess(
+            parsed.data.environmentId,
+            user.id,
+            "databases.manage"
+        );
+        const target = await getOrCreateLocalTarget(access.ownerId);
+        const { createCloudAmqpDatabase } = await import("@/lib/data-cloud/service");
+        const database = await createCloudAmqpDatabase(access.ownerId, input, target.id);
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.db.create",
+            targetType: "database",
+            targetId: database.id
+        });
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        return { error: await failure(caught, "databases.createFailed") };
+    }
+}
+
+/** Create PostgreSQL at Neon or Supabase, or Redis at Upstash, with the user's key. */
+export async function createCloudDatabaseAction(
+    input: CloudCreateInput
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = cloudCreateSchema.safeParse(input);
+    if (!parsed.success) return { error: await firstIssue(parsed.error, "databases.invalid") };
+    try {
+        const access = await requireEnvironmentAccess(
+            parsed.data.environmentId,
+            user.id,
+            "databases.manage"
+        );
+        const target = await getOrCreateLocalTarget(access.ownerId);
+        const { createCloudDatabase } = await import("@/lib/data-cloud/service");
+        const database = await createCloudDatabase(access.ownerId, input, target.id);
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.db.create",
+            targetType: "database",
+            targetId: database.id
+        });
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        return { error: await failure(caught, "databases.createFailed") };
+    }
+}
+
 /** Instances in this environment a new database of `engine` could be created
  *  inside, so the form can offer sharing one instead of starting another. */
 export async function listDatabaseInstancesAction(
@@ -1921,10 +2150,7 @@ export async function databaseConnectionAction(
         const access = await requireDatabaseAccess(databaseId, user.id, "databases.manage");
         return { connection: await databaseConnection(databaseId, access.ownerId) };
     } catch (caught) {
-        return {
-            error:
-                caught instanceof Error ? caught.message : await reply("databases.connectionFailed")
-        };
+        return { error: await failure(caught, "databases.connectionFailed") };
     }
 }
 
@@ -1945,46 +2171,11 @@ export async function deployDatabaseAction(
     }
 }
 
-/** List the owner's private-registry logins (password-free). Gated on deploy.manage. */
+/** The open shelf's registry logins (password-free), for Integrations. */
 export async function listRegistryCredentialsAction(): Promise<RegistryCredentialView[]> {
-    const user = await requirePermission("deploy.manage");
-    return listRegistryCredentials(user.id);
-}
-
-/** Add or replace a private-registry login. Gated on deploy.manage. */
-export async function saveRegistryCredentialAction(input: {
-    registry: string;
-    username: string;
-    password: string;
-}): Promise<{ error?: string }> {
-    const user = await requirePermission("deploy.manage");
-    try {
-        await upsertRegistryCredential(user.id, input);
-        await recordDeployAudit({
-            actorId: user.id,
-            action: "deploy.registry.save",
-            targetType: "registry",
-            targetId: input.registry
-        });
-        return {};
-    } catch (caught) {
-        return {
-            error: caught instanceof Error ? caught.message : await reply("registry.saveFailed")
-        };
-    }
-}
-
-/** Remove a private-registry login. Gated on deploy.manage. */
-export async function deleteRegistryCredentialAction(id: string): Promise<{ error?: string }> {
-    const user = await requirePermission("deploy.manage");
-    await deleteRegistryCredential(id, user.id);
-    await recordDeployAudit({
-        actorId: user.id,
-        action: "deploy.registry.delete",
-        targetType: "registry",
-        targetId: id
-    });
-    return {};
+    const user = await requirePermission("deploy.read");
+    const shelf = await listRegistries(user, await scopeOrgIdFor(user.id)).catch(() => null);
+    return shelf?.registries ?? [];
 }
 
 /** Inspect a repo to auto-configure a deploy (find a Dockerfile, detect the

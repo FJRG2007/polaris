@@ -124,13 +124,14 @@ describe("where a link is sent", () => {
         );
 
         const cookie = response.headers.get("set-cookie") ?? "";
-        expect(cookie).toContain("polaris_connection_state=");
-        // The registered address is https, so a cookie the browser would drop on it
-        // would lose the round trip.
+        // The registered address is https, so the cookie is host-only there
+        // (`__Host-`, Secure): one the browser would drop would lose the round
+        // trip, and one a sibling host could set would not be ours.
+        expect(cookie).toContain("__Host-polaris_connection_state=");
         expect(cookie).toContain("Secure");
         expect(
             JSON.parse(
-                decodeURIComponent(cookie.split("polaris_connection_state=")[1]!.split(";")[0]!)
+                decodeURIComponent(cookie.split("__Host-polaris_connection_state=")[1]!.split(";")[0]!)
             ).state
         ).toBe(sent.state);
     });
@@ -177,7 +178,7 @@ describe("where a link is sent", () => {
             JSON.parse(
                 decodeURIComponent(
                     (response.headers.get("set-cookie") ?? "")
-                        .split("polaris_connection_state=")[1]!
+                        .split("__Host-polaris_connection_state=")[1]!
                         .split(";")[0]!
                 )
             ).mode;
@@ -235,5 +236,90 @@ describe("where a link is sent", () => {
         );
 
         expect(sent.redirectUri).toBe(`${REGISTERED}/api/connections/google/callback`);
+    });
+});
+
+describe("the way back to the app that sent somebody to Connected accounts", () => {
+    const held = (response: Response) =>
+        JSON.parse(
+            decodeURIComponent(
+                (response.headers.get("set-cookie") ?? "")
+                    .split("__Host-polaris_connection_state=")[1]!
+                    .split(";")[0]!
+            )
+        );
+    const callback = (query: string, cookie: string) =>
+        new Request(`${REGISTERED}/api/connections/github/callback?${query}`, {
+            headers: {
+                host: "polaris.example.com",
+                cookie: `polaris_connection_state=${encodeURIComponent(cookie)}`
+            }
+        });
+
+    it("holds `?return=` in the state cookie and brings it back on the connections list", async () => {
+        const started = await startConnectionLink(
+            arriving(
+                "/api/connections/github/link?return=%2Fapps%2Fservers%2Fhost-1",
+                "polaris.example.com"
+            ),
+            "github"
+        );
+        const state = held(started);
+        expect(state.target).toBe("/apps/servers/host-1");
+
+        const finished = await finishConnectionCallback(
+            callback(`code=code-1&state=${state.state}`, JSON.stringify(state)),
+            "github"
+        );
+        const location = new URL(finished.headers.get("location") ?? "", REGISTERED);
+        expect(location.pathname).toBe("/account/connections");
+        expect(location.searchParams.get("provider")).toBe("github");
+        expect(location.searchParams.get("connection")).toBe("linked");
+        expect(location.searchParams.get("return")).toBe("/apps/servers/host-1");
+    });
+
+    it("keeps the way back when the trip is canceled at the provider", async () => {
+        const finished = await finishConnectionCallback(
+            callback(
+                "error=access_denied",
+                JSON.stringify({
+                    provider: "github",
+                    mode: "link",
+                    state: "state-1",
+                    target: "/apps/servers/host-1"
+                })
+            ),
+            "github"
+        );
+        const location = new URL(finished.headers.get("location") ?? "", REGISTERED);
+        expect(location.searchParams.get("connection")).toBe("cancelled");
+        expect(location.searchParams.get("return")).toBe("/apps/servers/host-1");
+    });
+
+    it("drops a way back that would leave this deployment, at the start and on the way back", async () => {
+        const started = await startConnectionLink(
+            arriving(
+                "/api/connections/github/link?return=https%3A%2F%2Fevil.example",
+                "polaris.example.com"
+            ),
+            "github"
+        );
+        expect(held(started).target).toBeUndefined();
+
+        const finished = await finishConnectionCallback(
+            callback(
+                "code=code-1&state=state-1",
+                JSON.stringify({
+                    provider: "github",
+                    mode: "link",
+                    state: "state-1",
+                    target: "//evil.example"
+                })
+            ),
+            "github"
+        );
+        const location = new URL(finished.headers.get("location") ?? "", REGISTERED);
+        expect(location.origin).toBe(REGISTERED);
+        expect(location.searchParams.get("return")).toBeNull();
     });
 });

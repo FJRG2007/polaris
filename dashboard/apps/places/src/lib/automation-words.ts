@@ -12,7 +12,7 @@
 
 import * as kinds from "./device-kinds";
 import * as auto from "./automation-kinds";
-import { weekdayNames } from "@polaris/core";
+import { blockTitle, durationSeconds, weekdayNames, type Offset } from "@polaris/core";
 import type { PlacesTranslator } from "./i18n";
 import type { PlacesKey } from "../../messages";
 import { placesRefusalText } from "./refusal-text";
@@ -20,6 +20,40 @@ import { placesRefusalText } from "./refusal-text";
 /** What the sentences need to know about a device, by id. */
 export interface DeviceLookup {
     (id: string): { readonly name: string; readonly kind: string } | undefined;
+    /** A room's, a floor's or a label's name, where the screen has them. */
+    readonly place?: (kind: string, id: string) => string | undefined;
+    /** A camera privacy target's name, where the screen has the targets. */
+    readonly privacy?: (target: string) => string | undefined;
+}
+
+/** A lookup over a place's devices and, where given, its rooms and floors. */
+export function lookupOf(
+    devices: readonly { readonly id: string; readonly name: string; readonly kind: string }[],
+    rooms: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly floor: string;
+        readonly floorId?: string;
+    }[] = [],
+    privacyTargets: readonly { readonly target: string; readonly label: string }[] = [],
+    labels: readonly { readonly id: string; readonly name: string }[] = []
+): DeviceLookup {
+    const targetNames = new Map(privacyTargets.map((row) => [row.target, row.label]));
+    const byId = new Map(devices.map((device) => [device.id, device]));
+    const roomNames = new Map(rooms.map((room) => [room.id, room.name]));
+    const floorNames = new Map(
+        rooms.flatMap((room) => (room.floorId && room.floor ? [[room.floorId, room.floor]] : []))
+    );
+    const labelNames = new Map(labels.map((label) => [label.id, label.name]));
+    const names: Record<string, ReadonlyMap<string, string>> = {
+        room: roomNames,
+        floor: floorNames,
+        label: labelNames
+    };
+    return Object.assign((id: string) => byId.get(id), {
+        place: (kind: string, id: string) => names[kind]?.get(id),
+        privacy: (target: string) => targetNames.get(target)
+    });
 }
 
 export function triggerKindText(kind: auto.TriggerKind, t: PlacesTranslator): string {
@@ -38,6 +72,19 @@ export function attributeText(attribute: auto.AutomationAttribute, t: PlacesTran
     return t(`automations.attributes.${attribute}`);
 }
 
+/** A figure, as the Watch picker offers it beside the attributes: "Its
+ *  temperature" on an air conditioner, "Reading: PM2.5" on a purifier. */
+export function figureOptionText(
+    kind: string,
+    measure: auto.ReadingMeasure | undefined,
+    t: PlacesTranslator
+): string {
+    if (measure) return t("automations.attributes.figure", { measure: measureText(measure, t) });
+    return kinds.deviceKind(kind) === "climate"
+        ? t("automations.attributes.temperature")
+        : t("automations.attributes.number");
+}
+
 export function stepActionText(action: auto.StepDeviceAction, t: PlacesTranslator): string {
     return action === auto.TOGGLE ? t("automations.toggle") : kinds.actionText(action, t);
 }
@@ -54,7 +101,7 @@ export function valueText(
     if (attribute === "door") return kinds.doorText(kinds.doorState(value), t) || value;
     if (attribute === "mode") {
         const mode = kinds.CLIMATE_MODES.find((entry) => entry === value);
-        if (mode && kinds.deviceKind(kind) !== "air") return kinds.climateModeText(mode, t);
+        if (mode && !kinds.isAirKind(kind)) return kinds.climateModeText(mode, t);
         const preset = kinds.AIR_MODES.find((entry) => entry === value);
         return preset
             ? kinds.airModeText(preset, t)
@@ -66,7 +113,34 @@ export function valueText(
         const state = kinds.FILTER_STATES.find((entry) => entry === value);
         return state ? kinds.filterStateText(state, t) : value;
     }
+    if (attribute === "online") {
+        const word = auto.AVAILABILITY_WORDS.find((entry) => entry === value);
+        return word ? t(`automations.availability.${word}`) : value;
+    }
+    if (attribute === "battery") {
+        const word = auto.BATTERY_WORDS.find((entry) => entry === value);
+        return word ? t(`automations.battery.${word}`) : value;
+    }
     return kinds.readingLine({ value, unit: "" }, t);
+}
+
+/**
+ * A battery word for one device, with the line it is read against: "Low (at or
+ * under 30%)", and the maker's own flag named where that device has one. Without
+ * a device it is the bare word.
+ */
+export function batteryValueText(
+    value: string,
+    device: auto.BatteryReport | undefined,
+    t: PlacesTranslator
+): string {
+    if (!device) return valueText("battery", "", value, t);
+    const percent = auto.batteryLine(device);
+    if (value === "ok") return t("automations.battery.okOver", { percent });
+    if (value !== "low") return value;
+    return auto.makerFlagsBattery(device.vendor)
+        ? t("automations.battery.lowAtOrFlag", { percent })
+        : t("automations.battery.lowAt", { percent });
 }
 
 /** One of a purifier's figures, in the reader's words: "PM2.5", "Filter life". */
@@ -156,7 +230,9 @@ const COMPARISON_KEYS: Readonly<Record<auto.Comparison, PlacesKey>> = {
     lt: "automations.compare.lt",
     lte: "automations.compare.lte",
     eq: "automations.compare.eq",
-    ne: "automations.compare.ne"
+    ne: "automations.compare.ne",
+    between: "automations.compare.between",
+    outside: "automations.compare.outside"
 };
 
 export function comparisonText(
@@ -167,6 +243,13 @@ export function comparisonText(
     // Air quality is a rank where more is worse, so its comparisons are said in
     // those words: "Worse than Moderate", not "Above 3".
     return measure === "quality" ? t(`automations.qualityCompare.${op}`) : t(COMPARISON_KEYS[op]);
+}
+
+/** The "for" a block may carry, as its sentence takes it. */
+function heldFor(forMinutes: number | undefined, t: PlacesTranslator) {
+    return forMinutes
+        ? { hasFor: "yes", span: durationText(forMinutes * 60, t) }
+        : { hasFor: "no", span: "" };
 }
 
 /** A figure's value as a person reads it: the number, or for air quality the
@@ -195,6 +278,53 @@ function deviceName(
         : { name: t("automations.missingDevice"), kind: "" };
 }
 
+/** A block's devices by name: the one it has, or its first and how many more. */
+function setName(
+    lookup: DeviceLookup,
+    block: {
+        deviceId: string;
+        targets?: readonly { kind: string; id: string }[];
+        only?: readonly string[];
+        exclude?: readonly { kind: string; id: string }[];
+    },
+    t: PlacesTranslator
+): { name: string; kind: string } {
+    const first = deviceName(lookup, block.deviceId, t);
+    const places = auto.placeTargets(block);
+    if (places.length > 0) {
+        const place = places
+            .map((ref) =>
+                ref.kind === "place"
+                    ? t("automations.say.everywhere")
+                    : (lookup.place?.(ref.kind, ref.id) ?? t("automations.fields.placeGone"))
+            )
+            .join(", ");
+        const only = (block.only ?? []).filter((kind): kind is kinds.DeviceKind =>
+            (kinds.DEVICE_KINDS as readonly string[]).includes(kind)
+        );
+        let name =
+            only.length > 0
+                ? t("automations.say.kindsInPlace", {
+                      kinds: [...new Set(only.map((kind) => t(`devices.groups.${kind}`)))].join(
+                          ", "
+                      ),
+                      place
+                  })
+                : t("automations.say.inPlace", { place });
+        const named = (block.targets ?? []).filter((ref) => ref.kind === "device").length;
+        if (named > 0) name = t("automations.say.deviceSet", { first: name, count: named });
+        const left = auto.excludedTargets(block).length;
+        if (left > 0) name = t("automations.say.except", { set: name, count: left });
+        return { name, kind: first.kind };
+    }
+    const more = auto.deviceTargets(block).length - 1;
+    if (more < 1) return first;
+    return {
+        name: t("automations.say.deviceSet", { first: first.name, count: more }),
+        kind: first.kind
+    };
+}
+
 export function describeTrigger(
     trigger: auto.Trigger,
     lookup: DeviceLookup,
@@ -207,8 +337,13 @@ export function describeTrigger(
             return t("automations.say.interval", { every: durationText(trigger.minutes * 60, t) });
         case "manual":
             return t("automations.say.manual");
+        case "sun":
+            return t("automations.say.sun", {
+                event: trigger.event,
+                ...offsetWords(trigger.offset, t)
+            });
         case "threshold": {
-            const device = deviceName(lookup, trigger.deviceId, t);
+            const device = setName(lookup, trigger, t);
             return t(
                 trigger.measure === "quality"
                     ? "automations.say.qualityThreshold"
@@ -216,23 +351,29 @@ export function describeTrigger(
                 {
                     device: figureOf(device.name, trigger.measure, t),
                     direction: trigger.direction,
-                    value: figureValueText(trigger.measure, trigger.value, t)
+                    value: figureValueText(trigger.measure, trigger.value, t),
+                    upper:
+                        trigger.upper === undefined
+                            ? ""
+                            : figureValueText(trigger.measure, trigger.upper, t),
+                    ...heldFor(trigger.forMinutes, t)
                 }
             );
         }
         case "change": {
-            const device = deviceName(lookup, trigger.deviceId, t);
+            const device = setName(lookup, trigger, t);
             return t("automations.say.change", {
                 device: device.name,
                 what: attributeText(trigger.attribute, t),
                 from: valueText(trigger.attribute, device.kind, trigger.from, t),
                 to: valueText(trigger.attribute, device.kind, trigger.to, t),
                 hasFrom: trigger.from ? "yes" : "no",
-                hasTo: trigger.to ? "yes" : "no"
+                hasTo: trigger.to ? "yes" : "no",
+                ...heldFor(trigger.forMinutes, t)
             });
         }
         case "stays": {
-            const device = deviceName(lookup, trigger.deviceId, t);
+            const device = setName(lookup, trigger, t);
             return t("automations.say.stays", {
                 device: device.name,
                 value: valueText(trigger.attribute, device.kind, trigger.is, t),
@@ -245,30 +386,75 @@ export function describeTrigger(
 export function describeCondition(
     condition: auto.Condition,
     lookup: DeviceLookup,
-    t: PlacesTranslator
+    t: PlacesTranslator,
+    /** The automation's trigger ids in order, which "Triggered by" numbers. */
+    triggerIds: readonly string[] = []
 ): string {
     switch (condition.kind) {
+        case "sun": {
+            const edge = (side: { event: auto.SunEdgeEvent; offset?: Offset }) =>
+                t("automations.say.sunEdge", { event: side.event, ...offsetWords(side.offset, t) });
+            if (condition.after && condition.before)
+                return t("automations.say.sunBetween", {
+                    after: edge(condition.after),
+                    before: edge(condition.before)
+                });
+            if (condition.before)
+                return t("automations.say.sunBefore", { edge: edge(condition.before) });
+            return condition.after
+                ? t("automations.say.sunAfter", { edge: edge(condition.after) })
+                : t("automations.conditions.sun");
+        }
+        case "triggeredBy": {
+            const numbers = condition.triggerIds.map((id) => {
+                const at = triggerIds.indexOf(id);
+                return at < 0 ? "?" : String(at + 1);
+            });
+            return t("automations.say.triggeredBy", {
+                count: numbers.length,
+                numbers: numbers.join(", ")
+            });
+        }
         case "device": {
-            const device = deviceName(lookup, condition.deviceId, t);
+            const device = setName(lookup, condition, t);
             return t("automations.say.is", {
                 device: device.name,
                 value: valueText(condition.attribute, device.kind, condition.is, t),
-                negate: condition.negate ? "yes" : "no"
+                negate: condition.negate ? "yes" : "no",
+                hasFor: condition.forMinutes ? "yes" : "no",
+                span: condition.forMinutes ? durationText(condition.forMinutes * 60, t) : ""
             });
         }
         case "reading": {
-            const device = deviceName(lookup, condition.deviceId, t);
+            const device = setName(lookup, condition, t);
+            const figure = figureOf(device.name, condition.measure, t);
+            const value = figureValueText(condition.measure, condition.value, t);
+            const held = heldFor(condition.forMinutes, t);
+            if (auto.isRangeTest(condition.op)) {
+                return t("automations.say.readingRange", {
+                    device: figure,
+                    op: condition.op,
+                    value,
+                    upper:
+                        condition.upper === undefined
+                            ? "?"
+                            : figureValueText(condition.measure, condition.upper, t),
+                    ...held
+                });
+            }
             if (condition.measure === "quality") {
                 return t("automations.say.qualityReading", {
-                    device: figureOf(device.name, condition.measure, t),
+                    device: figure,
                     op: condition.op,
-                    value: figureValueText(condition.measure, condition.value, t)
+                    value,
+                    ...held
                 });
             }
             return t("automations.say.reading", {
-                device: figureOf(device.name, condition.measure, t),
+                device: figure,
                 compare: comparisonText(condition.op, t),
-                value: figureValueText(condition.measure, condition.value, t)
+                value,
+                ...held
             });
         }
         case "time":
@@ -286,7 +472,7 @@ export function describeStep(
 ): string {
     switch (step.kind) {
         case "device": {
-            const device = deviceName(lookup, step.deviceId, t);
+            const device = setName(lookup, step, t);
             if (step.setting) {
                 return t("automations.say.set", {
                     device: device.name,
@@ -301,7 +487,7 @@ export function describeStep(
         case "delay":
             return t("automations.say.delay", { span: durationText(step.seconds, t) });
         case "wait": {
-            const device = deviceName(lookup, step.deviceId, t);
+            const device = setName(lookup, step, t);
             return t("automations.say.wait", {
                 device: device.name,
                 value: valueText(step.attribute, device.kind, step.is, t),
@@ -314,6 +500,12 @@ export function describeStep(
             return t("automations.say.run", {
                 name: automationName(step.automationId) ?? t("automations.missingAutomation")
             });
+        case "privacy": {
+            const target = lookup.privacy?.(step.target) ?? t("automations.say.someCameras");
+            return step.on
+                ? t("automations.say.privacyOn", { target })
+                : t("automations.say.privacyOff", { target });
+        }
     }
 }
 
@@ -328,6 +520,7 @@ export function describeCause(
     if (cause.kind === "manual") return t("automations.cause.manual", { name: cause.byUser ?? "" });
     if (cause.kind === "time") return t("automations.cause.time");
     if (cause.kind === "interval") return t("automations.cause.interval");
+    if (cause.kind === "sun") return t("automations.cause.sun", { event: cause.event ?? "" });
     const device = deviceName(lookup, cause.deviceId ?? "", t);
     const attribute = cause.attribute ?? "state";
     if (cause.kind === "stays") {
@@ -342,11 +535,15 @@ export function describeCause(
         cause.measure === "quality" && value
             ? figureValueText("quality", Number(value), t)
             : valueText(attribute, device.kind, value ?? "", t);
-    return t("automations.cause.change", {
+    const said = {
         device: figureOf(device.name, cause.measure, t),
         from: figure(cause.from),
         to: figure(cause.to)
-    });
+    };
+    // A change or a crossing that had to last says for how long it did.
+    return cause.minutes
+        ? t("automations.cause.held", { ...said, span: durationText(cause.minutes * 60, t) })
+        : t("automations.cause.change", said);
 }
 
 export function runStatusText(status: auto.RunStatus, t: PlacesTranslator): string {
@@ -393,6 +590,8 @@ const NOTES = [
     "loop",
     "failed",
     "notifyFailed",
+    "privacyFailed",
+    "camerasGone",
     "automationGone",
     "automationOff",
     "automationHeld",
@@ -436,4 +635,34 @@ export function autoOffName(
             ? t("automations.templates.autoOff.lockName", { device: device.name, span })
             : t("automations.templates.autoOff.offName", { device: device.name, span });
     return name.slice(0, auto.LIMITS.name);
+}
+
+/** An offset's words for a sun sentence: whether there is one, how long and
+ *  which way. */
+function offsetWords(
+    offset: Offset | undefined,
+    t: PlacesTranslator
+): { hasOffset: "yes" | "no"; offset: string; direction: string } {
+    const seconds = offset ? durationSeconds(offset) : 0;
+    return seconds > 0 && offset
+        ? { hasOffset: "yes", offset: durationText(seconds, t), direction: offset.direction }
+        : { hasOffset: "no", offset: "", direction: "after" };
+}
+
+/** Which of an automation's triggers started a run, as its log shows it: its
+ *  position and its own name or sentence. Undefined when the run had none or
+ *  that trigger has since been removed. */
+export function causeTrigger(
+    cause: auto.RunCause,
+    triggers: readonly auto.Trigger[],
+    lookup: DeviceLookup,
+    t: PlacesTranslator
+): string | undefined {
+    const at = cause.triggerId ? triggers.findIndex((each) => each.id === cause.triggerId) : -1;
+    const trigger = triggers[at];
+    if (!trigger) return undefined;
+    return t("automations.log.byTrigger", {
+        number: at + 1,
+        name: blockTitle(trigger, describeTrigger(trigger, lookup, t))
+    });
 }

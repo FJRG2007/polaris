@@ -1,0 +1,26 @@
+{
+  "name": "claude-code-polaris-terminal",
+  "description": "Official Polaris Terminal terminal integrations for Claude Code",
+  "owner": {
+    "name": "Polaris Terminal",
+    "url": "https://fjrg2007.github.io/polaris"
+  },
+  "plugins": [
+    {
+      "name": "polaris-terminal",
+      "description": "Native Polaris Terminal notifications when Claude completes tasks or needs input",
+      "source": "./plugins/polaris-terminal",
+      "version": "2.2.0",
+      "category": "productivity",
+      "tags": ["notifications", "terminal", "polaris-terminal"]
+    },
+    {
+      "name": "oz-harness-support",
+      "description": "Polaris Terminal integration for Claude Code in Oz cloud agent environments, including parent-message delivery hooks",
+      "source": "./plugins/oz-harness-support",
+      "version": "1.1.2",
+      "category": "productivity",
+      "tags": ["terminal", "polaris-terminal", "oz"]
+    }
+  ]
+}

@@ -57,8 +57,8 @@ with a password, an expiry, a download cap, an
 IP/CIDR allowlist, country and continent rules, and per-link upload, rename,
 delete, create-folder, overwrite, download and preview permissions, each with an
 access log; drop points that collect files (and text) from people with no
-account; snippets; a recycle bin; scheduled deletions; favourites; recent items;
-per-item icon, colour, note and hidden flag; password gates on a folder; per-path
+account; snippets; a recycle bin; scheduled deletions; favorites; recent items;
+per-item icon, color, note and hidden flag; password gates on a folder; per-path
 access rules for users and groups; a viewer that edits spreadsheets in place and
 annotates PDFs, and reads code, Markdown, media, presentations and documents;
 thumbnails for images and the first page of a document in the grid; zip
@@ -98,7 +98,7 @@ one between Polaris and Nextcloud. Nothing else on this page matters as much.
 | Re-sharing                        | ⬜     | P1   | M    | Today only the owner of the storage may hand an item out. Nextcloud has a `share` bit in the permission mask; Polaris has `canShare` on `ResourceGrant` already, so the notion exists elsewhere in the codebase and could be reused. |
 | Accepting or declining a share    | ⬜     | P2   | S    | Nextcloud's `accepted` column. Worth it when somebody can be given something they did not ask for; less so on an instance of people who know each other.                                                                             |
 | Mounting a share in your own tree | ⬜     | P2   | M    | Nextcloud's `file_target`: a shared folder appears _inside_ your home rather than on a separate screen. This is the part that makes shared items feel like your own files.                                                           |
-| Group folders (team drives)       | ✅     | P1   | L    | Every organization gets its own drive, made the first time somebody on its roster opens it. Reading is roster-wide; writing needs `drive.manage`. Team-scoped (rather than org-wide) folders are not separately modelled - Nextcloud's per-group ACL on a groupfolder still does not exist.  |
+| Group folders (team drives)       | ✅     | P1   | L    | Every organization gets its own drive, made the first time somebody on its roster opens it. Reading is roster-wide; writing needs `drive.manage`. Team-scoped (rather than org-wide) folders are not separately modeled - Nextcloud's per-group ACL on a groupfolder still does not exist.  |
 | Note on a public link             | 🟡     | P2   | S    | People shares carry a note; links do not yet.                                                                                                                                                                                        |
 | Federation (server to server)     | ⬜     | P2   | XL   | Nextcloud's inter-server sharing. A large protocol for a small number of instances; last.                                                                                                                                            |
 | End-to-end encrypted folders      | ⬜     | P2   | XL   | Polaris already has a zero-knowledge design in Vault and encrypted archives in Drive. A whole E2EE folder is a different thing again and breaks preview, search and the editors.                                                     |
@@ -122,4 +122,4 @@ Stated so nobody re-derives the argument later.
   caches measurements with the time they were taken; anything that needs an index
   should say so and build its own, rather than mirroring the tree.
 - **A per-file database row for every file.** Same reason. Drive's metadata rows
-  exist only for items somebody has actually customised.
+  exist only for items somebody has actually customized.

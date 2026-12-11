@@ -12,7 +12,6 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { joinGuardEntry } from "@polaris-app/game-servers/src/lib/minecraft/join-guard";
 import {
     entryReleaseType,
     forgetModrinthAnswers,
@@ -57,7 +56,7 @@ beforeEach(() => {
     forgetModrinthAnswers();
     // Each scenario below uses a blueprint of its own, because what a project
     // supports is looked up once and remembered for the rest of the day - which is
-    // the behaviour in production and would otherwise make these order-dependent.
+    // the behavior in production and would otherwise make these order-dependent.
     supported = new Map([
         ["bedwars1058", ["1.21.4", "1.21.3"]],
         ["dynamicworldborder", ["1.21.6", "1.21.5"]],
@@ -266,7 +265,7 @@ describe("the release a blueprint is built on", () => {
         expect(entryReleaseType("bedwars1058:beta")).toBe("beta");
         expect(entryReleaseType("grimac?:alpha")).toBe("alpha");
         // A colon can introduce a version rather than a type, and a version is not
-        // a licence to install an unfinished build.
+        // a license to install an unfinished build.
         expect(entryReleaseType("bedwars1058:25.3-SNAPSHOT")).toBe("release");
     });
 
@@ -322,13 +321,9 @@ describe("the world a blueprint opens on", () => {
         const env = await envFor("bedwars", {}, { MODRINTH_PROJECTS: "grimac?,coreprotect?" });
         expect(env.get("TYPE")).toBe("PAPER");
         // The entry keeps the release type it was declared with, so the image
-        // applies the same rule the version was resolved under. The guard comes
-        // last because every server is given one - it is not part of this
-        // blueprint, and naming it from the module keeps this from being a second
-        // place the slug has to be kept true.
-        expect(env.get("MODRINTH_PROJECTS")).toBe(
-            `grimac?,coreprotect?,bedwars1058:beta,${joinGuardEntry("PAPER")}`
-        );
+        // applies the same rule the version was resolved under. No join password
+        // project: it is opt-in, so a new server is given none.
+        expect(env.get("MODRINTH_PROJECTS")).toBe("grimac?,coreprotect?,bedwars1058:beta");
         // A heavier game for the same number of players gets a heavier heap.
         expect(env.get("MEMORY")).toBe("3G");
     });
@@ -342,7 +337,8 @@ describe("the world a blueprint opens on", () => {
         const paper = await envFor("survival");
         const fabric = await envFor("survival", { software: "FABRIC" });
         expect(paper.get("MEMORY")).toBe("2G");
-        expect(fabric.get("MEMORY")).toBe("3G");
+        // One mod fewer than when every server was given the password mod.
+        expect(fabric.get("MEMORY")).toBe("2560M");
     });
 });
 

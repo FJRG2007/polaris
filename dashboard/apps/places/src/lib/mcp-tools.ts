@@ -26,6 +26,8 @@
 import { z } from "zod";
 import * as places from "./places";
 import * as devices from "./devices";
+import * as privacyLib from "./privacy";
+import { groupState, parseTarget, privacyGroups } from "./privacy-kinds";
 import { homeInstall } from "./access";
 import { randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
@@ -33,7 +35,7 @@ import { HomeError } from "./home-error";
 import * as automations from "./automations";
 import { operateDevice } from "./device-operation";
 import type { AppHostTypes } from "@polaris/app-host";
-import { onlyReachable, placesReach, requireCameraView } from "./sharing";
+import { onlyReachable, placesReach, requireCameraView, requireDeviceControl } from "./sharing";
 import { matchForModel, type SearchField } from "@polaris/core";
 import {
     DEVICE_ACTIONS,
@@ -41,6 +43,7 @@ import {
     deviceKind,
     actionsFor,
     deviceCommandSchema,
+    isAirKind,
     needsCommand,
     type DeviceAction,
     type DeviceView
@@ -307,7 +310,7 @@ const devicesTool = () =>
  * Inside Places the panel's Open button is `unlatch`, a word nobody says.
  * Offered under it, a model asked to open a door unlocked it instead - twice -
  * which leaves the door shut. So the name here is the button's, and the hint
- * says what tells it from its neighbours. A `Record` over every action, so one
+ * says what tells it from its neighbors. A `Record` over every action, so one
  * added to Places without a name and a hint here does not compile. The
  * internal name is still accepted, for a client that learned it.
  */
@@ -325,7 +328,18 @@ const ACTION_WORDS: Readonly<Record<DeviceAction, { name: string; hint: string }
     "set-fan": { name: "set-fan", hint: "with fan" },
     "set-option": { name: "set-option", hint: "with option and on" },
     "set-humidity": { name: "set-humidity", hint: "with target" },
-    stop: { name: "stop", hint: "stops a moving device" }
+    "set-brightness": { name: "set-brightness", hint: "with level, 1 to 100" },
+    "set-color-temp": { name: "set-color-temp", hint: "with kelvin" },
+    "set-color": { name: "set-color", hint: "with hue and saturation" },
+    stop: { name: "stop", hint: "stops a moving device" },
+    clean: { name: "clean", hint: "runs a litter box's cleaning cycle now" },
+    pause: { name: "pause", hint: "pauses the cycle a litter box is running" },
+    resume: { name: "resume", hint: "resumes a paused litter box cycle" },
+    dump: { name: "dump", hint: "empties ALL the litter out of a litter box" },
+    "reset-deodorizer": {
+        name: "reset-deodorizer",
+        hint: "resets a litter box's deodorizer counter after a refill"
+    }
 };
 
 const BY_WORD = new Map<string, DeviceAction>(
@@ -365,7 +379,15 @@ const controlInput = z.object({
         .optional()
         .describe("For set-temperature and set-humidity: the value to reach."),
     option: z.string().trim().max(40).optional().describe("For set-option: which option."),
-    on: z.boolean().optional().describe("For set-option: on or off.")
+    on: z.boolean().optional().describe("For set-option: on or off."),
+    level: z.number().finite().optional().describe("For set-brightness: the brightness, 1 to 100."),
+    kelvin: z
+        .number()
+        .finite()
+        .optional()
+        .describe("For set-color-temp: the color temperature in kelvin."),
+    hue: z.number().finite().optional().describe("For set-color: the hue, 0 to 360."),
+    saturation: z.number().finite().optional().describe("For set-color: the saturation, 0 to 100.")
 });
 
 const controlTool = () =>
@@ -375,11 +397,20 @@ const controlTool = () =>
         title: "Operate a device",
         description:
             // i18n-ignore read by the calling model, not shown to a person
-            "Open, unlock or lock a door, switch something on or off, or set an air conditioner or purifier. To open a door use action open, not unlock: unlock leaves it shut. Acts in the real world at once: confirm with the person before opening or unlocking a door. Answers with the state the device reports a few seconds later, or says the command was sent and not yet confirmed.",
+            "Open, unlock or lock a door, switch something on or off, dim or color a light, or set an air conditioner or purifier. To open a door use action open, not unlock: unlock leaves it shut. Acts in the real world at once: confirm with the person before opening or unlocking a door. Answers with the state the device reports a few seconds later, or says the command was sent and not yet confirmed.",
         input: controlInput,
         category: "home",
         scope: "places.control",
         readOnly: false,
+        // The door by its name on the approval card, read through the same
+        // check the call itself makes - a device this person may not work is
+        // not named to them.
+        async target(input, caller) {
+            const { user, install } = await contextFor(caller);
+            await requireDeviceControl(user, input.deviceId, input.action);
+            const device = await devices.getDevice(install.id, input.deviceId);
+            return { id: device.id, name: device.name, action: spokenAction(input.action) };
+        },
         async run(input, caller) {
             const { user, install } = await contextFor(caller);
             // The setting, in the shape the device's own kind takes: the panel sends
@@ -387,7 +418,7 @@ const controlTool = () =>
             let setting: z.infer<typeof deviceCommandSchema> | undefined;
             if (needsCommand(input.action)) {
                 const target = await attempt(() => devices.getDevice(install.id, input.deviceId));
-                const fan = target.kind === "air" ? { speed: input.fan } : { fan: input.fan };
+                const fan = isAirKind(target.kind) ? { speed: input.fan } : { fan: input.fan };
                 const parsed = deviceCommandSchema.safeParse({
                     action: input.action,
                     ...(input.action === "set-mode" ? { mode: input.mode } : {}),
@@ -395,7 +426,14 @@ const controlTool = () =>
                     ...(input.action === "set-temperature" || input.action === "set-humidity"
                         ? { target: input.target }
                         : {}),
-                    ...(input.action === "set-option" ? { option: input.option, on: input.on } : {})
+                    ...(input.action === "set-option"
+                        ? { option: input.option, on: input.on }
+                        : {}),
+                    ...(input.action === "set-brightness" ? { level: input.level } : {}),
+                    ...(input.action === "set-color-temp" ? { kelvin: input.kelvin } : {}),
+                    ...(input.action === "set-color"
+                        ? { hue: input.hue, saturation: input.saturation }
+                        : {})
                 });
                 if (!parsed.success)
                     refuse(
@@ -535,7 +573,7 @@ const snapshotInput = z.object({
         .uuid()
         .optional()
         .describe(
-            "The camera, as this tool listed it. Absent lists the cameras this account can watch, with no picture."
+            "The camera, as this tool listed it. Absent lists the cameras this account can watch, with no image."
         ),
     width: z
         .number()
@@ -543,17 +581,17 @@ const snapshotInput = z.object({
         .min(SNAPSHOT_SMALLEST)
         .max(1280)
         .default(SNAPSHOT_WIDTH)
-        .describe("How wide the picture is, in pixels. Smaller is cheaper to read.")
+        .describe("How wide the image is, in pixels. Smaller is cheaper to read.")
 });
 
 const snapshotTool = () =>
     host.mcp.defineTool({
         name: "places_camera_snapshot",
         // i18n-ignore shown by the calling client, which has no locale to ask for
-        title: "Camera picture",
+        title: "Camera snapshot",
         description:
             // i18n-ignore read by the calling model, not shown to a person
-            "A still picture from one camera in this account's places, as it is right now. Without cameraId, lists the cameras this account can watch. No video and no recordings. Read-only.",
+            "A still image from one camera in this account's places, as it is right now. Without cameraId, lists the cameras this account can watch. No video and no recordings. Read-only.",
         input: snapshotInput,
         scope: "places.cameras",
         category: "home",
@@ -609,7 +647,7 @@ const snapshotTool = () =>
                     // Asleep, starting or switched off: the tile's own sentence.
                     if (caught instanceof CameraOfflineError) refuse(caught.message);
                     if (caught instanceof Error && caught.name === "TimeoutError")
-                        refuse("The camera did not send a picture in time.");
+                        refuse("The camera did not send an image in time.");
                     throw caught;
                 }
             };
@@ -617,12 +655,166 @@ const snapshotTool = () =>
             if (image.length > SNAPSHOT_MAX_BYTES && input.width > SNAPSHOT_SMALLEST)
                 image = await still(SNAPSHOT_SMALLEST);
             if (image.length > SNAPSHOT_MAX_BYTES)
-                refuse("The camera's picture is too large to send, even at its smallest size.");
+                refuse("The camera's image is too large to send, even at its smallest size.");
             const takenAt = new Date().toISOString();
             return {
                 text: `${camera.name}, ${takenAt}.`,
                 images: [{ data: image.toString("base64"), mimeType: "image/jpeg" }],
                 structured: { cameraId, name: camera.name, takenAt, bytes: image.length }
+            };
+        }
+    });
+
+// ---------------------------------------------------------------------------
+// Camera privacy
+// ---------------------------------------------------------------------------
+
+const privacyReadInput = z.object({
+    target: z
+        .string()
+        .max(300)
+        .optional()
+        .describe(
+            "camera:<id>, room:<id>, set:<id>, zone:<placeId>:<zone name> or place:<id>. Without it, lists every target with its privacy."
+        )
+});
+
+const privacySetInput = z.object({
+    target: z
+        .string()
+        .max(300)
+        .describe("camera:<id>, room:<id>, set:<id>, zone:<placeId>:<zone name> or place:<id>."),
+    private: z.boolean().describe("true turns privacy on, false turns it off.")
+});
+
+/** One camera's privacy as a tool row. */
+function privacyRow(camera: {
+    id: string;
+    name: string;
+    privacy: boolean;
+    privacyNative: boolean;
+}) {
+    return {
+        id: camera.id,
+        name: camera.name,
+        private: camera.privacy,
+        native: camera.privacyNative
+    };
+}
+
+/** The cameras this person may see, every target they make up, and each
+ *  target's privacy as stored - the camera's own answer from its last switch. */
+async function privacyTargets(caller: McpCaller) {
+    const { user, install } = await contextFor(caller);
+    const cameras = await import("./cameras");
+    const rooms = await import("./rooms");
+    const cameraSets = await import("./camera-sets");
+    const reach = await placesReach(user);
+    const [list, placeList, setList] = await Promise.all([
+        cameras.listCameras(install.id),
+        places.listPlaces(install.id),
+        cameraSets.listCameraSets(install.id)
+    ]);
+    const roomList = placeList.length
+        ? await rooms.listRooms(
+              install.id,
+              placeList.map((place) => place.id)
+          )
+        : [];
+    const seen = onlyReachable(list, reach.everything || reach.cameras);
+    const names = new Map(placeList.map((place) => [place.id, place.name]));
+    const groups = privacyGroups(seen, {
+        places: names,
+        rooms: new Map(roomList.map((room) => [room.id, room.name])),
+        sets: setList
+    });
+    return {
+        user,
+        install,
+        targets: groups.map((group) => ({
+            target: group.target,
+            label: group.label,
+            ...groupState(group.cameras.map((camera) => ({ private: camera.privacy }))),
+            cameras: group.cameras.map(privacyRow)
+        }))
+    };
+}
+
+const privacyTool = () =>
+    host.mcp.defineTool({
+        name: "places_camera_privacy",
+        // i18n-ignore shown by the calling client, which has no locale to ask for
+        title: "Camera privacy",
+        description:
+            // i18n-ignore read by the calling model, not shown to a person
+            "Whether cameras are private (not streaming or recording). Without target, lists every camera, room, set, zone and place with how many of its cameras are private. Read-only.",
+        input: privacyReadInput,
+        category: "home",
+        scope: "places.read",
+        readOnly: true,
+        async run(input, caller) {
+            const { targets } = await privacyTargets(caller);
+            const shown = input.target
+                ? targets.filter((row) => row.target === input.target)
+                : targets;
+            if (input.target && shown.length === 0)
+                refuse("No cameras you can see are in that target.");
+            return {
+                text:
+                    shown
+                        .map(
+                            (row) =>
+                                `${row.target}  ${row.label}: ${row.some} of ${row.total} private`
+                        )
+                        .join("\n") || "No cameras.",
+                structured: { targets: shown }
+            };
+        }
+    });
+
+const privacySetTool = () =>
+    host.mcp.defineTool({
+        name: "places_camera_privacy_set",
+        // i18n-ignore shown by the calling client, which has no locale to ask for
+        title: "Switch camera privacy",
+        description:
+            // i18n-ignore read by the calling model, not shown to a person
+            "Turn privacy on or off for one camera, a room, a set of cameras, a zone or a place. A Tapo camera is switched itself and reports back; other cameras are left alone by Polaris (no stream, recording or detection). Answers each camera's result; some may fail while others switch.",
+        input: privacySetInput,
+        category: "home",
+        scope: "places.control",
+        readOnly: false,
+        async target(input, caller) {
+            const { install, user } = await contextFor(caller);
+            if (!(await host.session.sessionCan(user, "home.control")))
+                refuse(
+                    "Only somebody who may control the house's cameras can switch their privacy."
+                );
+            const parsed = parseTarget(input.target);
+            if (!parsed) refuse("That is not a camera, room, set, zone or place.");
+            const ids = await privacyLib.camerasFor(install.id, parsed);
+            return {
+                id: input.target,
+                name: `${ids.length} camera(s)`,
+                action: input.private ? "privacy on" : "privacy off"
+            };
+        },
+        async run(input, caller) {
+            const { user, install } = await contextFor(caller);
+            if (!(await host.session.sessionCan(user, "home.control")))
+                refuse(
+                    "Only somebody who may control the house's cameras can switch their privacy."
+                );
+            const parsed = parseTarget(input.target);
+            if (!parsed) refuse("That is not a camera, room, set, zone or place.");
+            const results = await privacyLib.switchPrivacy(install.id, parsed, input.private);
+            if (results.length === 0) refuse("There are no cameras in that target.");
+            const failed = results.filter((row) => row.failure);
+            return {
+                text:
+                    `${results.length - failed.length} of ${results.length} switched.` +
+                    failed.map((row) => `\n${row.name || row.cameraId}: ${row.failure}`).join(""),
+                structured: { target: input.target, ...groupState(results), results }
             };
         }
     });
@@ -633,6 +825,14 @@ const snapshotTool = () =>
 let built: readonly McpTool[] | undefined;
 
 export function placesMcpTools(): readonly McpTool[] {
-    built ??= [devicesTool, controlTool, routinesTool, runTool, snapshotTool].map((tool) => tool());
+    built ??= [
+        devicesTool,
+        controlTool,
+        routinesTool,
+        runTool,
+        snapshotTool,
+        privacyTool,
+        privacySetTool
+    ].map((tool) => tool());
     return built;
 }

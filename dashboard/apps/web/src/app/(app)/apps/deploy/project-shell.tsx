@@ -5,8 +5,8 @@
  *
  * Three things live here because they belong to the project rather than to any
  * one of its screens: the project and environment switchers (portalled into the
- * app header, where there is room beside the app switcher), the section rail,
- * and the changeset banner.
+ * app header, inline beside the app switcher or behind one button on a narrow
+ * bar), the section rail, and the changeset banner.
  *
  * The selected environment is held in the URL rather than in state, so it
  * survives moving between sections, reloading, and being sent to somebody else -
@@ -14,7 +14,6 @@
  */
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
 import { SECTIONS } from "./project-sections";
 import { createProjectAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -26,8 +25,10 @@ import type { EnvironmentGlance } from "@/lib/deploy/project-glance";
 import { ProjectGlanceBar, useProjectGlance } from "./project-glance-bar";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { StagedChangesBanner, StagedChangesProvider } from "./staged-changes";
+import { SyncDialog } from "./settings/sync-dialog";
+import { ArrowLeftRight } from "lucide-react";
 import { NEW_ENVIRONMENT, NewEnvironmentDialog, newEnvironmentOption } from "./new-environment-dialog";
-import { Button, cn, Dialog, DialogContent, DialogHeader, DialogTitle, Input, ScrollRow, Select } from "@polaris/ui";
+import { Button, cn, Dialog, DialogContent, DialogHeader, DialogTitle, Input, newOption, ScrollRow, Select, useResetOnOpen } from "@polaris/ui";
 
 /** Picking this opens the create dialog instead of switching to it. */
 const NEW_PROJECT = "__new_project__";
@@ -53,12 +54,15 @@ export function ProjectShell({
     projects,
     staged,
     canManage,
+    syncEnvironmentIds = [],
     children
 }: {
     project: ShellProject;
     projects: { id: string; name: string }[];
     staged: StagedChangeView[];
     canManage: boolean;
+    /** Environments the reader may sync between: deploy rights in each. */
+    syncEnvironmentIds?: readonly string[];
     children: ReactNode;
 }) {
     const router = useRouter();
@@ -76,6 +80,8 @@ export function ProjectShell({
         project.environments.find((environment) => environment.id === requested) ?? defaultEnv ?? null;
 
     const [showNewProject, setShowNewProject] = useState(false);
+
+    const [syncing, setSyncing] = useState(false);
     const [showNewEnv, setShowNewEnv] = useState(false);
     const glanceByEnvironment = useProjectGlance(project.id, project.glance ?? NO_GLANCE);
     const glance = active ? glanceByEnvironment[active.id] : undefined;
@@ -106,7 +112,7 @@ export function ProjectShell({
     }
 
     const newProjectOption = canManage
-        ? [{ value: NEW_PROJECT, label: t("shell.newProject"), icon: <Plus className="size-3.5 text-muted-foreground" /> }]
+        ? [newOption(NEW_PROJECT, t("shell.newProject"))]
         : [];
     const newEnvOption = newEnvironmentOption(canManage, td("newEnvironment.option"));
 
@@ -115,7 +121,7 @@ export function ProjectShell({
             value={project.id}
             onValueChange={(id) => (id === NEW_PROJECT ? setShowNewProject(true) : router.push(`/apps/deploy/${id}`))}
             options={[...projects.map((item) => ({ value: item.id, label: item.name })), ...newProjectOption]}
-            className="h-8 min-w-0 flex-1 font-medium md:w-44 md:min-w-[11rem] md:flex-none"
+            className="h-8 min-w-0 flex-1 font-medium tb-md:w-44 tb-md:min-w-[11rem] tb-md:flex-none"
             aria-label={t("shell.project")}
         />
     );
@@ -127,30 +133,52 @@ export function ProjectShell({
                 ...project.environments.map((environment) => ({ value: environment.id, label: environment.name })),
                 ...newEnvOption
             ]}
-            className="h-8 min-w-0 flex-1 md:w-52 md:min-w-[13rem] md:flex-none"
+            className="h-8 min-w-0 flex-1 tb-md:w-52 tb-md:min-w-[13rem] tb-md:flex-none"
             aria-label={t("shell.environment")}
         />
     );
 
+    // Railway puts Sync beside the environment switcher; so does this, for the
+    // environments the reader may sync, disabled with why when there is no
+    // second one.
+    const syncable = project.environments.filter((environment) => syncEnvironmentIds.includes(environment.id));
+    const canSync = active !== null && syncEnvironmentIds.includes(active.id);
+    const syncButton = canSync ? (
+        <Button
+            variant="outline"
+            size="sm"
+            className="h-8 shrink-0"
+            disabled={syncable.length < 2}
+            onClick={() => setSyncing(true)}
+            title={syncable.length < 2 ? t("shell.syncNeedsTwo") : t("shell.syncHint")}
+            aria-label={t("shell.sync")}
+        >
+            <ArrowLeftRight className="size-4 shrink-0" />
+            {/* Always in the bar: the label follows the bar's width, never the screen's. */}
+            <span className="hidden tb-sm:inline">{t("shell.sync")}</span>
+        </Button>
+    ) : null;
+
     return (
         <StagedChangesProvider projectId={project.id} initial={staged}>
         <div className="flex w-full flex-col gap-4">
-            {/* The switchers sit in the top bar where there is room for them beside
-                the app switcher, and at the top of the page where there is not -
-                the same controls, never both visible at once. */}
-            <HeaderPortal>
-                <span className="hidden text-muted-foreground/40 md:inline">/</span>
-                <span className="hidden items-center gap-2 md:flex">
-                    {projectSelect}
-                    <span className="text-muted-foreground/40">/</span>
-                    {environmentSelect}
-                </span>
-            </HeaderPortal>
+            {/* The switchers sit in the top bar: inline where there is room beside
+                the app switcher, behind one button that opens them where there is
+                not. Sync stays in the bar at every width, so its dialog never opens
+                over the switchers' own sheet. */}
+            <HeaderPortal
+                scopes={[
+                    { key: "project", label: t("shell.project"), control: projectSelect, value: project.name },
+                    { key: "environment", label: t("shell.environment"), control: environmentSelect, value: active?.name ?? "" }
+                ]}
+                actions={syncButton}
+            />
 
-            <div className="flex items-center gap-2 md:hidden">
-                {projectSelect}
-                {environmentSelect}
-            </div>
+            <SyncDialog
+                environments={syncable}
+                environment={syncing && active ? active : null}
+                onClose={() => setSyncing(false)}
+            />
 
             {canManage && active && (
                 <StagedChangesBanner
@@ -233,7 +261,7 @@ function ProjectNav({
                                 {section.path === "" && attention > 0 && (
                                     <TabAttentionDot
                                         label={t("shell.attention", { count: attention })}
-                                        className="ml-auto"
+                                        className="ms-auto"
                                     />
                                 )}
                             </Link>
@@ -250,6 +278,10 @@ function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
     const t = useTranslations("deployProject");
     const [name, setName] = useState("");
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setName("");
+        setError(null);
+    });
     const [pending, startTransition] = useTransition();
 
     function submit() {

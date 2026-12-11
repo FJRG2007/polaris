@@ -115,7 +115,7 @@ const HOSTILE: readonly (readonly [string, number])[] = [
     ["warden", 50]
 ];
 
-/** Every way of getting about that is travelling rather than standing, in cm. */
+/** Every way of getting about that is traveling rather than standing, in cm. */
 const TRAVEL = [
     "walk_one_cm",
     "sprint_one_cm",
@@ -535,14 +535,16 @@ const ANSWERS_PER_TRIP = 25;
  * take several (`sayEach`): a teleport for each of twenty players then lands on
  * the same moment instead of one round trip after another. An answer that did
  * not come back whole - or a trip that failed outright - is asked again on its
- * own, so only send lines that are safe to run twice (a teleport to a fixed spot).
+ * own through `ask` (`say` unless the caller says otherwise), so only send
+ * lines that are safe to run twice (a teleport to a fixed spot).
  */
 export async function answersOf(
     server: {
         say(argv: readonly string[]): Promise<string>;
         sayEach?(commands: readonly (readonly string[])[]): Promise<(string | null)[]>;
     },
-    lines: readonly string[]
+    lines: readonly string[],
+    ask: (line: string) => Promise<string> = (line) => server.say([line])
 ): Promise<string[]> {
     const answers: string[] = [];
     for (let start = 0; start < lines.length; start += ANSWERS_PER_TRIP) {
@@ -550,8 +552,7 @@ export async function answersOf(
         const replies = server.sayEach
             ? await server.sayEach(trip.map((line) => [line])).catch(() => [])
             : [];
-        for (const [at, line] of trip.entries())
-            answers.push(replies[at] ?? (await server.say([line])));
+        for (const [at, line] of trip.entries()) answers.push(replies[at] ?? (await ask(line)));
     }
     return answers;
 }
@@ -1005,8 +1006,9 @@ export function summonOnGround(x: number, z: number, tag: string | null = null):
  * the sea - by the heightmap that counts all of them (`motion_blocking`), for
  * what is built in the air over it.
  */
-export function summonOnTop(x: number, z: number, tag: string): string {
-    return `execute in minecraft:overworld positioned ${x + 0.5} 0 ${z + 0.5} positioned over motion_blocking run summon minecraft:armor_stand ~ ~ ~ {Tags:["${MARK_TAG}","${tag}"],${MARKER_DATA}}`;
+export function summonOnTop(x: number, z: number, tag: string, marked = true): string {
+    const tags = [...(marked ? [MARK_TAG] : []), tag].map((one) => `"${one}"`).join(",");
+    return `execute in minecraft:overworld positioned ${x + 0.5} 0 ${z + 0.5} positioned over motion_blocking run summon minecraft:armor_stand ~ ~ ~ {Tags:[${tags}],${MARKER_DATA}}`;
 }
 
 /** How far apart the columns of a footprint are read for its top. */
@@ -1023,12 +1025,17 @@ export function footprintColumns(
     return offsets.flatMap((dx) => offsets.map((dz) => ({ x: center.x + dx, z: center.z + dz })));
 }
 
-/** A marker on top of every column of a footprint, the old ones taken away first. */
-export function topLines(columns: readonly { x: number; z: number }[]): string[] {
-    return [
-        `kill @e[tag=${SAMPLE_TAG}]`,
-        ...columns.map((one) => summonOnTop(one.x, one.z, SAMPLE_TAG))
-    ];
+/**
+ * A marker on top of every column of a footprint, the old ones taken away first.
+ * A survey that runs beside the events' own gives its markers a tag of its own,
+ * unmarked, so neither reads nor clears the other's.
+ */
+export function topLines(
+    columns: readonly { x: number; z: number }[],
+    tag = SAMPLE_TAG,
+    marked = true
+): string[] {
+    return [clearSamples(tag), ...columns.map((one) => summonOnTop(one.x, one.z, tag, marked))];
 }
 
 /** The highest of the tops read, or null when none was. */
@@ -1045,9 +1052,15 @@ export function sampleLines(samples: readonly { x: number; z: number }[]): strin
 }
 
 /** Where every one of them came down: `Armor Stand has the following entity data: [..]`. */
-export const READ_SAMPLES = `execute as @e[tag=${SAMPLE_TAG}] run data get entity @s Pos`;
+export function readSamples(tag = SAMPLE_TAG): string {
+    return `execute as @e[tag=${tag}] run data get entity @s Pos`;
+}
+export const READ_SAMPLES = readSamples();
 
-export const CLEAR_SAMPLES = `kill @e[tag=${SAMPLE_TAG}]`;
+export function clearSamples(tag = SAMPLE_TAG): string {
+    return `kill @e[tag=${tag}]`;
+}
+export const CLEAR_SAMPLES = clearSamples();
 
 /**
  * The markers standing on something somebody built, as `builtUnder` asks of one
@@ -1055,13 +1068,31 @@ export const CLEAR_SAMPLES = `kill @e[tag=${SAMPLE_TAG}]`;
  * markers none of its names matched, and a marker on a build is in every
  * line's answer.
  */
-export function builtUnderSamples(names: GroundNames): string[] {
-    const prefix = `execute as @e[tag=${SAMPLE_TAG}] at @s`;
+export function builtUnderSamples(names: GroundNames, tag = SAMPLE_TAG): string[] {
+    return samplesUnlessAt(GROUND[names], "~ ~-1 ~", tag);
+}
+
+/**
+ * The markers whose own cell - `dy` over where each stands - holds something
+ * other than air or what grows on the ground by itself (`GROUND`): a rail, a
+ * torch, a carpet somebody laid. Each line answers the markers none of its
+ * names matched, and one with such a thing is in every line's answer.
+ */
+export function strayAtSamples(names: GroundNames, dy: number, tag = SAMPLE_TAG): string[] {
+    return samplesUnlessAt(
+        ["air", "cave_air", ...GROUND[names]],
+        `~ ~${dy === 0 ? "" : dy} ~`,
+        tag
+    );
+}
+
+function samplesUnlessAt(ids: readonly string[], at: string, tag: string): string[] {
+    const prefix = `execute as @e[tag=${tag}] at @s`;
     const suffix = " run data get entity @s Pos";
     const lines: string[] = [];
     let line = prefix;
-    for (const id of GROUND[names]) {
-        const check = ` unless block ~ ~-1 ~ ${id.startsWith("#") ? id : `minecraft:${id}`}`;
+    for (const id of ids) {
+        const check = ` unless block ${at} ${id.startsWith("#") ? id : `minecraft:${id}`}`;
         if (
             line !== prefix &&
             commandBytes(line + check + suffix) > COMMAND_BYTES_MAX - NAMESPACE.length * 2
@@ -1075,14 +1106,17 @@ export function builtUnderSamples(names: GroundNames): string[] {
     return lines;
 }
 
+/** The markers standing on `block`, by where each is. */
+export function samplesOn(block: string, tag = SAMPLE_TAG): string {
+    return `execute as @e[tag=${tag}] at @s if block ~ ~-1 ~ ${block} run data get entity @s Pos`;
+}
+
 /** The markers standing on a tree, and the ones on open water. */
-export const SAMPLES_ON_TREES = ["#minecraft:leaves", "#minecraft:logs"].map(
-    (tag) =>
-        `execute as @e[tag=${SAMPLE_TAG}] at @s if block ~ ~-1 ~ ${tag} run data get entity @s Pos`
-);
-export const SAMPLES_ON_WATER = `execute as @e[tag=${SAMPLE_TAG}] at @s if block ~ ~-1 ~ minecraft:water run data get entity @s Pos`;
+export const TREE_BLOCKS = ["#minecraft:leaves", "#minecraft:logs"] as const;
+export const SAMPLES_ON_TREES = TREE_BLOCKS.map((block) => samplesOn(block));
+export const SAMPLES_ON_WATER = samplesOn("minecraft:water");
 /** The markers standing on lava, which the heightmap counts as ground too. */
-export const SAMPLES_ON_LAVA = `execute as @e[tag=${SAMPLE_TAG}] at @s if block ~ ~-1 ~ minecraft:lava run data get entity @s Pos`;
+export const SAMPLES_ON_LAVA = samplesOn("minecraft:lava");
 
 /** The columns out of a read of the markers, by where each was summoned. */
 export function samplesIn(output: string): { x: number; y: number; z: number }[] {
@@ -1435,11 +1469,25 @@ const HOSTILES = [
 /** How far above an arena a hostile is still taken out: a phantom circles there. */
 export const HOSTILE_MARGIN = 16;
 
+/** Where a creature taken out of an event is sent: far under the world, where
+ *  whatever it drops is lost instead of left lying about. */
+const UNDER_THE_WORLD = -1000;
+
+/** Sent under the world, to be killed there: a creature Polaris takes away,
+ *  rather than one a player beat, leaves no loot behind. */
+export function underTheWorld(selector: string): string {
+    return `execute as ${selector} at @s run tp @s ~ ${UNDER_THE_WORLD} ~`;
+}
+
 /**
  * Every hostile creature inside an event's own box - and the air above it - taken
  * out, one line each, and nothing outside it. A named mob is kept: naming one
  * (a name tag) makes it persistent, and a persistent one is never touched - nor
  * is anything tamed, since nothing on the list can be.
+ *
+ * Sent under the world rather than killed: this runs every tick an event is on,
+ * and a killed skeleton drops its bones and arrows where it stood, so a dark maze
+ * filled up with them. Whatever drops down there falls out of the world with it.
  */
 export function hostilesOut(box: {
     readonly x1: number;
@@ -1457,7 +1505,7 @@ export function hostilesOut(box: {
     const dz = Math.abs(box.z2 - box.z1);
     return HOSTILES.map(
         (type) =>
-            `execute in minecraft:overworld run kill @e[type=minecraft:${type},x=${x},y=${y},z=${z},dx=${dx},dy=${dy},dz=${dz},nbt=!{PersistenceRequired:1b}]`
+            `execute in minecraft:overworld as @e[type=minecraft:${type},x=${x},y=${y},z=${z},dx=${dx},dy=${dy},dz=${dz},nbt=!{PersistenceRequired:1b}] at @s run tp @s ~ ${UNDER_THE_WORLD} ~`
     );
 }
 
@@ -1508,6 +1556,7 @@ export function daybreak(
     return [
         frozen ? `time set ${timeBefore}` : "time set 23500",
         "weather clear",
+        underTheWorld(`@e[tag=${MOB_TAG}]`),
         `kill @e[tag=${MOB_TAG}]`
     ];
 }
@@ -1675,7 +1724,7 @@ export function bossNameCommand(name: string, modernText: boolean): string {
     return `data merge entity @e[tag=${BOSS_TAG},limit=1] {CustomName:${customNameValue(name, modernText)}}`;
 }
 
-/** A name's colours: the boss's red and bold, a villager's gold. */
+/** A name's colors: the boss's red and bold, a villager's gold. */
 const NAME_STYLES = {
     boss: { code: "&c&l", color: "red", bold: true },
     villager: { code: "&6", color: "gold", bold: false }

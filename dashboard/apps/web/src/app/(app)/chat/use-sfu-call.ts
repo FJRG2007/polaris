@@ -15,10 +15,10 @@
  * - **It connects.** The server has an address both browsers can reach, so
  *   neither has to discover its own and neither needs a relay of its own.
  * - **It sends less.** `dynacast` stops publishing the quality layers nobody is
- *   currently watching, and `adaptiveStream` asks for the resolution a tile is
- *   actually being drawn at - so a face in a 160px tile is not a 720p stream
- *   being thrown away after decode, and a call in a background tab pauses
- *   instead of paying for frames nobody sees.
+ *   currently watching, and each tile asks for the resolution it is actually
+ *   drawn at (`call-layer`) - so a face in a 160px tile is not a 720p stream
+ *   being thrown away after decode, and the screen somebody is watching comes
+ *   in at its top copy.
  * - **There is nothing to negotiate.** No offers, no answers, no candidates, no
  *   book of which slot carries the screen. Publishing a track says what it is,
  *   and a subscriber is told.
@@ -36,13 +36,24 @@
  */
 
 import { z } from "zod";
+import { callRemoteSchema, emitCallRemote } from "@/lib/chat/call-remote";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as quality from "./call-quality";
+import * as layer from "./call-layer";
+import * as pressure from "./call-pressure";
+import { setStreamPrefs, streamShape, useStreamPrefs } from "./stream-shape";
+import * as shareHeal from "./call-share-heal";
+import * as sharePause from "./call-share-pause";
 import { volumeFor } from "./call-volumes";
 import { setMicDevice } from "./mic-device";
 import { callDeviceId } from "./call-device";
 import * as actions from "./meeting-actions";
+import * as callKeys from "./call-e2ee-session";
+import { callBinding } from "@/lib/chat/e2ee/sealed-chat";
+import * as callRequests from "./call-requests";
 import { callServerUrl } from "./call-address";
+import { holdSeat, keepSeat, leaveSeat, type VoiceState } from "./call-seat";
+import { restoreLeft } from "./call-departures";
 import { NEARBY_SLOTS, nearbyEnabled, scanNearby } from "./call-nearby";
 // What somebody says about their own controls, and why muting has to be said
 // out loud at all rather than read off the publication.
@@ -55,15 +66,28 @@ import {
     handQueue,
     type CallSignal,
     type Reaction,
-    type ShownReaction
+    type ShownReaction,
+    withShown
 } from "./call-signals";
 import { useToast } from "@polaris/ui";
 import { useVoiceGate } from "./voice-gate";
-import { playClip } from "./soundboard-player";
-import { soundboardPrefs } from "./soundboard-prefs";
+import { measureVoice } from "./voice-level";
+import { MUTE_CAUSE, sayMuteCause, type MuteCause } from "./mute-cause";
+import {
+    OUTPUT_CHECK_MS,
+    SILENT_OUTPUT_CHECKS,
+    deviceGone,
+    reacquireMic,
+    swallowedVoice,
+    watchMic,
+    type MicTrouble
+} from "./mic-watch";
+import { clipBusy, onClipsChanged, ownEcho, playClip, stopClips } from "./soundboard-player";
+import { soundListener } from "./soundboard-prefs";
 import {
     playbackVolume,
     soundPlayedSchema,
+    soundStoppedSchema,
     SOUNDBOARD_TOPIC,
     type SoundPlayed
 } from "@/lib/chat/soundboard";
@@ -78,23 +102,51 @@ import {
 } from "@/lib/chat/voice-moderation";
 import { useMicGain } from "./mic-gain";
 import { useVoiceSettings, voiceSettings } from "./voice-settings";
-import { playCallSound } from "@/lib/call-sounds";
+import * as cues from "@/lib/call-cues";
+import { useWatchedStreams } from "./call-stream-audio";
 import * as arrivals from "./call-arrivals";
+import * as rosterSync from "./call-roster-sync";
 import { shareSound } from "./call-share-sound";
 import { withCameraDevice } from "./camera-device";
 import { callMuted, setCallMuted } from "./call-muted";
+import { rememberVoice, startingVoice, takeRememberedVoice } from "./call-voice-resume";
 import type { MeetingView } from "@/lib/chat/meetings";
 import { pressDeafen, pressMic } from "./call-voice-controls";
 import { afterPaint, maskCamera, type MaskedCamera } from "./camera-filter";
+import type { CameraProblem } from "./camera-problem";
 import { cameraLook, lookIsPlain, lookKey, useCameraLook, type CameraLook } from "./camera-look";
 import type { CallDevice, CallState, PeerState } from "./call-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { holdReload } from "@/lib/reload-safety";
 import { filterMic, type FilteredMic, type MicFilter } from "./mic-filter";
 import { applyMicCleanup, micCleanup, micConstraints, useMicCleanup } from "./mic-cleanup";
-import { callDevices, isDenial, openMedia, openScreen, refused, settle } from "./call-media";
+import {
+    callDevices,
+    isDenial,
+    LOCAL_SCREEN_KEY,
+    openMedia,
+    openScreen,
+    refused,
+    screenSource,
+    settle,
+    type Refusal,
+    type RefusedDevice
+} from "./call-media";
 import { mirrorChoice, mirrorsPicture, setMirrorChoice, type MirrorChoice } from "./call-mirror";
+import { ownAudioCanBeLeftOut, ownAudioOfTracks } from "./share-audio";
 import { extraPublications, oneVoice, serialized, type PublishedTrack } from "./call-tracks";
-import type { LocalVideoTrack, Participant, Room, Track, TrackPublication } from "livekit-client";
+import { retuneScreenEncoding, swapScreen, type EncodedTrack } from "./call-share-menu";
+import { CALL_ROOM_OPTIONS } from "./call-room-options";
+import type {
+    LocalVideoTrack,
+    Participant,
+    RemoteTrackPublication,
+    Room,
+    Track,
+    TrackPublication
+} from "livekit-client";
+import { ACTIVITY_ATTRIBUTE, ACTIVITY_TOPIC, reportPoseFailure } from "@/lib/chat/call-activity";
+import { ANNOTATE_TOPIC, ANNOTATORS } from "@/lib/chat/call-annotate";
 import {
     cameraBackground,
     useCameraBackground,
@@ -113,6 +165,8 @@ import {
 import {
     carriedSound,
     diagnoseCall,
+    SERVER_LOST,
+    roomClosed,
     settlingFor,
     UNKNOWN_AUDIO,
     type CallAudioFacts,
@@ -126,6 +180,9 @@ import {
  *  inside the window it sweeps on. */
 const KEEPALIVE_MS = 10_000;
 
+/** The longest wait between attempts to join again after the call server dropped the room. */
+const REJOIN_MAX_MS = 15_000;
+
 /** How long after the roster changes this browser starts listening for the other
  *  devices in the room. Long enough for whoever caused the change to have
  *  finished joining, so they are playing their tone while everybody listens. */
@@ -134,6 +191,20 @@ const LISTEN_AFTER_MS = 400;
 /** How long arrivals and departures are gathered into one toast. The chime is
  *  not held for it. */
 const ARRIVAL_BATCH_MS = 600;
+
+/** The longest a sound's cue waits on the sound: longer than the slowest
+ *  MyInstants fetch plus the fifteen seconds such a sound may play. */
+const SOUND_CUE_MAX_MS = 30_000;
+
+/** How often a shared screen's frames are counted for starving, and the
+ *  slowest rung judged: at 5 fps a dropped frame is the point of the rung. */
+const STARVED_EVERY_MS = 2_000;
+const STARVED_RUNG_FPS = 15;
+/** A share is not judged in its first seconds, while the line's estimate is
+ *  still climbing and every picture, a still page too, drops frames; and it
+ *  has to starve on this many readings in a row. */
+const STARVED_AFTER_MS = 6_000;
+const STARVED_READINGS = 2;
 
 /**
  * How many times in a row the seat may fail to be kept before this stops asking.
@@ -149,47 +220,12 @@ const ARRIVAL_BATCH_MS = 600;
  * everybody off the roster and ended the call. The route is the same in every
  * build, so an update no longer fails the beat at all.
  *
- * Three, so half a minute of failure ends it. A blip shorter than that recovers
- * on the next beat; anything longer is a tab that has lost its server or its seat.
+ * It never gives up while the call is on screen. It used to stop after three
+ * misses - half a minute - and an update that took longer than that to come back
+ * left every tab silent for good, so the new server swept every seat and closed
+ * every call. A seat swept while the server was away is taken back by the next
+ * beat that lands (`holdSeat`).
  */
-const KEEPALIVE_GIVE_UP = 3;
-
-/** Where this browser holds its seat in a call: POST to keep it, DELETE to give
- *  it back. */
-function seatUrl(meetingId: string): string {
-    return `/api/chat/meetings/${encodeURIComponent(meetingId)}/seat`;
-}
-
-/** Whether this person can be heard and can hear, and whether they are
- *  sharing a screen, as the seat reports it. */
-interface VoiceState {
-    readonly muted: boolean;
-    readonly deafened: boolean;
-    readonly streaming: boolean;
-}
-
-/**
- * Keep the seat, failing on anything but a success so the beat can count it.
- *
- * Carries the controls too: the people outside the call are never connected to
- * the media server, so the seat is where they read who is muted or deafened, and
- * who is sharing a screen.
- */
-async function keepSeat(meetingId: string, voice: VoiceState): Promise<void> {
-    const response = await fetch(seatUrl(meetingId), {
-        method: "POST",
-        cache: "no-store",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(voice)
-    });
-    if (!response.ok) throw new Error(`seat ${response.status}`);
-}
-
-/** Give the seat back. `keepalive`, so it is still sent from a tab that is
- *  closing. */
-function leaveSeat(meetingId: string): void {
-    void fetch(seatUrl(meetingId), { method: "DELETE", keepalive: true }).catch(() => undefined);
-}
 
 /**
  * The client for the media server, fetched at the moment a call needs it.
@@ -226,6 +262,12 @@ const MICROPHONE = "microphone" as Track.Source;
 const CAMERA = "camera" as Track.Source;
 const SCREEN = "screen_share" as Track.Source;
 const SCREEN_AUDIO = "screen_share_audio" as Track.Source;
+/** How often a viewer looks at the screens it is receiving - see
+ *  `call-share-heal`. */
+const SHARE_LOOK_MS = 2_500;
+/** How long a stalled screen is let go of before it is taken again. Long
+ *  enough for the server to drop the old subscription first. */
+const SHARE_RESUBSCRIBE_GAP_MS = 500;
 /** What `Room.state` reads when the connection is up, spelled out for the same
  *  reason. */
 const CONNECTED = "connected" as Room["state"];
@@ -236,7 +278,15 @@ const CONNECTED = "connected" as Room["state"];
  *  reader rejoining a call that was about to come back. */
 const CONNECTING = "connecting" as Room["state"];
 const RECONNECTING = "reconnecting" as Room["state"];
+/** What the call says after the microphone was reopened - see `recoverDevice`. */
+const RECOVERED_NOTICE = {
+    same: "callRoom.micReconnected",
+    default: "callRoom.micSwitchedToDefault",
+    lost: "callRoom.micLost"
+} as const;
+
 const SIGNAL_RECONNECTING = "signalReconnecting" as Room["state"];
+const DISCONNECTED = "disconnected" as Room["state"];
 
 /**
  * How often the call is asked whether sound is actually flowing.
@@ -275,6 +325,10 @@ const ARRIVING_WITHIN_MS = 8_000;
  *  a browser that is not going to do it. */
 const MIC_REPAIR_TRIES = 3;
 
+/** A second stall of the microphone filter within this long means the machine
+ *  cannot keep it running, and the raw microphone goes out instead. */
+const STALL_FALLBACK_MS = 2 * 60_000;
+
 /**
  * How long somebody is alone in a call before the room behind it is let go of.
  *
@@ -312,15 +366,11 @@ const frameSchema = z.discriminatedUnion("kind", [
     /** Another browser of this same account took the call. */
     z.object({ kind: z.literal("claimed"), deviceId: z.string().optional() }),
     /** A moderator muted, deafened or disconnected this seat, or undid it. */
-    z.object({ kind: z.literal("moderated"), action: z.enum(CALL_MODERATIONS) })
+    z.object({ kind: z.literal("moderated"), action: z.enum(CALL_MODERATIONS) }),
+    /** The person in this seat asked for one of their own controls from a
+     *  deck key. Acted on by the provider, which holds the recorder too. */
+    z.object({ kind: z.literal("remote"), remote: callRemoteSchema })
 ]);
-
-/**
- * Why the media server closed a connection, when it was a moderator showing the
- * seat out. The value of the media client's own enum, spelled out for the reason
- * `MICROPHONE` is below.
- */
-const PARTICIPANT_REMOVED = 4;
 
 /** Whether two verdicts say the same thing, so a call that has not changed does
  *  not re-render every screen drawing one every few seconds. */
@@ -349,6 +399,8 @@ type CallTicket = Awaited<ReturnType<typeof actions.callTokenAction>>;
 
 export function useSfuCall(meetingId: string | null, options?: { video?: boolean }): CallState {
     const t = useTranslations("chat");
+    const words = useRef(t);
+    words.current = t;
     const withVideo = options?.video ?? true;
 
     const [meeting, setMeeting] = useState<MeetingView | null>(null);
@@ -364,6 +416,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *  which the track's own flag stops saying once a gate is closing it. */
     const micOnRef = useRef(true);
     micOnRef.current = micOn;
+    /** What last turned the microphone off, as said to the room - see
+     *  `mute-cause`. Empty while nothing has. */
+    const muteCauseRef = useRef("");
     /** Whether the microphone was on when this browser deafened, so
      *  undeafening gives back what it took. */
     const micBeforeDeafen = useRef(true);
@@ -372,12 +427,30 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const [sharing, setSharing] = useState(false);
     /**
      * Whether what is being shared has stopped sending pictures: the browser
-     * mutes the track while the window it films is minimised or covered - a
-     * game in full screen minimises itself the moment somebody switches away.
+     * mutes the track while the window it films is minimized or covered - a
+     * game in full screen minimizes itself the moment somebody switches away.
      * Everybody else then sees the last picture, frozen, and only the person
      * sharing can do anything about it, so they are the one told.
      */
     const [shareStill, setShareStill] = useState(false);
+    /**
+     * Whether a shared window has stopped delivering frames without the browser
+     * muting it - the other way a minimized window shows up. Read off the
+     * sender's stats; see `call-share-pause`.
+     */
+    const [shareStalled, setShareStalled] = useState(false);
+    /** Either of the two, while sharing: what the room is told as "paused". */
+    const sharePausedNow = sharing && (shareStill || shareStalled);
+    const sharePausedRef = useRef(false);
+    sharePausedRef.current = sharePausedNow;
+    /** Whether the share carries a sound track, and whether it is going out -
+     *  the box in the share menu. */
+    const [shareAudio, setShareAudioState] = useState({ has: false, on: true });
+    /** The box as last set, kept for the next pick: somebody who turned the
+     *  sound off does not get it back by changing what they share. */
+    const shareAudioOn = useRef(true);
+    /** A change of stream waiting on the picker. */
+    const [changingShare, setChangingShare] = useState(false);
     const [deafened, setDeafened] = useState(false);
     /** What the seat is told on every beat. A ref, because the beat is set up
      *  once per room and would otherwise keep reporting the state it started
@@ -389,6 +462,31 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *  whatever is drawing it, and this is only the nudge to go and ask. */
     const [saidAt, setSaidAt] = useState(0);
     const [error, setError] = useState("");
+    /** The sentence a device that would not open put on screen, and which
+     *  device it was about, so that device opening after all takes it back -
+     *  and nothing else the call has said. */
+    const deviceTrouble = useRef<{ device: RefusedDevice; message: string } | null>(null);
+    /** Say that a device would not open, in the reader's language. */
+    const sayDevice = useCallback((device: RefusedDevice, said: Refusal | string): string => {
+        const message =
+            typeof said === "string"
+                ? said
+                : words.current(`media.refused.${said.kind}` as const, { device: said.device });
+        deviceTrouble.current = { device, message };
+        setError(message);
+        return message;
+    }, []);
+    /** That device is working now: what was said about it no longer holds. The
+     *  microphone and the camera together are answered by either of them. */
+    const deviceBack = useCallback((device: RefusedDevice) => {
+        const trouble = deviceTrouble.current;
+        if (!trouble) return;
+        if (trouble.device !== device && !(trouble.device === "other" && device !== "screen")) return;
+        deviceTrouble.current = null;
+        setError((current) => (current === trouble.message ? "" : current));
+    }, []);
+    /** What the call shows about its end-to-end encryption - see `call-e2ee`. */
+    const [lock, setLock] = useState<callKeys.CallLock>("pending");
     const [microphones, setMicrophones] = useState<readonly CallDevice[]>([]);
     const [cameras, setCameras] = useState<readonly CallDevice[]>([]);
     const [microphoneId, setMicrophoneId] = useState<string | null>(null);
@@ -421,7 +519,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     /** Which background is actually being drawn behind this browser, and why
      *  there is none when one was asked for - see `camera-filter`. */
     const [cameraMask, setCameraMask] = useState<CameraBackground | null>(null);
-    const [maskProblem, setMaskProblem] = useState<string | null>(null);
+    const [maskProblem, setMaskProblem] = useState<CameraProblem | null>(null);
     /**
      * Everything about sharing one microphone with the people sitting next to
      * you - see `call-combine` for what a group is and `call-nearby` for how a
@@ -565,6 +663,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const [screenLevel, setScreenLevel] = useState<quality.CallLevel>(
         quality.SCREEN_LADDER.ceiling
     );
+    /** Whether the bar should describe the moving ladder - see `screenMotion`. */
+    const [screenMotionShown, setScreenMotionShown] = useState(false);
 
     /** The connection to the media server, for as long as this browser is in the
      *  call. One of them, whatever the size of the room. */
@@ -575,12 +675,28 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const mic = useRef<MediaStreamTrack | null>(null);
     const camera = useRef<MediaStreamTrack | null>(null);
     const screen = useRef<MediaStreamTrack | null>(null);
+    /** Whether the screen being shared has been seen moving faster than its
+     *  encoder kept up with - a game, a film - and is tuned for motion since
+     *  (`quality.screenStarved`). Reset with every new pick. */
+    const screenMoving = useRef(false);
+    /** Whether auto walks the share on the moving ladder: seen moving, and on
+     *  auto - a rung somebody picked stays as picked. */
+    const screenMotion = useCallback(
+        (): boolean => screenMoving.current && quality.screenQuality() === "auto",
+        []
+    );
     /** The sound of the shared screen, when the browser offered some - a tab's
      *  audio, or the whole system's. */
     const screenAudio = useRef<MediaStreamTrack | null>(null);
     // The microphone with a model between it and the call, when one is running.
     const filtered = useRef<FilteredMic | null>(null);
     const filterRound = useRef(0);
+    /** What to do when the running filter stops making sound - see `onStall`.
+     *  A ref because the filter is built before the publishing it needs exists. */
+    const recoverMic = useRef<(() => void) | null>(null);
+    /** When the filter last stalled, to tell a one-off from a filter this
+     *  machine cannot keep running. */
+    const lastStall = useRef(0);
     // The camera with a background drawn behind it, on the same terms.
     const masked = useRef<MaskedCamera | null>(null);
     /**
@@ -676,6 +792,24 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     /** The same for a shared screen, readable from the timer that decides
      *  whether the room may be let go of. */
     const sharingRef = useRef(false);
+    /** The republish of a shared screen waiting to happen, and how many tries
+     *  this one has spent - see `call-share-heal`. */
+    const shareRepair = useRef<{
+        timer: ReturnType<typeof setTimeout> | null;
+        attempt: number;
+        /** The screen's publication sid when the connection began to drop,
+         *  until the reconnection that follows has been judged. */
+        dropped?: string | null;
+        /** The sid to compare against in the repair waiting to run, when it
+         *  follows a reconnection rather than a failed publish. */
+        since?: string | null;
+    }>({
+        timer: null,
+        attempt: 0
+    });
+    /** The repair, as the room's reconnection handler reaches it. Assigned on
+     *  every render. */
+    const healShareRef = useRef<() => void>(() => undefined);
     const roleRef = useRef<AudioRole | null>(null);
     /** Whether the microphone was on before this device went quiet for a room,
      *  so leaving the group gives back what it took rather than a default. */
@@ -743,12 +877,24 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             : quality.levelOf(quality.screenQuality(), autoScreen.current.level);
     }, []);
 
+    /** Whether auto has had to bring the shared screen below the top of its
+     *  ladder - which is when it is held sharp rather than smooth, see
+     *  `screenTuning`. A rung somebody picked is never degraded. */
+    const screenDegraded = useCallback((level: quality.CallLevel): boolean => {
+        return (
+            quality.screenQuality() === "auto" &&
+            !streamShape() &&
+            level !== quality.SCREEN_LADDER.ceiling
+        );
+    }, []);
+
     /** Put what is actually going out on screen. Only the controls read this;
      *  nothing about the call depends on it. */
     const settleLevels = useCallback(() => {
         setCameraLevel(levelNow("camera"));
         setScreenLevel(levelNow("screen"));
-    }, [levelNow]);
+        setScreenMotionShown(screenMotion());
+    }, [levelNow, screenMotion]);
 
     /**
      * Say something about this browser to everybody in the room.
@@ -758,6 +904,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * afterwards - which is what makes them the place for a fact that is
      * invisible in the media itself. An empty value is how one is taken back.
      */
+    /** The game this browser claims to be playing, said again on every announce. */
+    const activityRef = useRef("");
+    /** Who hears game messages: the call's game panel, while it is open. */
+    const heardActivity = useRef<((from: string, raw: unknown) => void) | null>(null);
+    /** Who this browser lets draw on its screen, said again on every announce. */
+    const annotatorsRef = useRef("");
+    /** Who hears drawing messages: the call's drawing layer, while it is mounted. */
+    const heardAnnotate = useRef<((from: string, raw: unknown) => void) | null>(null);
+
+    /** The seats whose screens this browser has on its stage, as said to the
+     *  room, so a sharer can hear somebody start or stop watching. */
+    const watchingRef = useRef("");
+    /** Everybody's `watching`, at the last look, for this browser's viewers. */
+    const viewersSeen = useRef<Map<string, readonly string[]>>(new Map());
+
     const say = useCallback((attributes: Record<string, string>) => {
         void room.current?.localParticipant.setAttributes(attributes).catch(() => undefined);
     }, []);
@@ -793,11 +954,16 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // the state a browser that could not open one is in, and drawing
                 // it as live is the same lie in the other direction.
                 [MUTED]: mic.current?.enabled ? "0" : "1",
+                [MUTE_CAUSE]: mic.current?.enabled ? "" : muteCauseRef.current,
                 [DEAFENED]: deafenedRef.current ? "1" : "",
                 [RECORDING]: recordingRef.current ? "1" : "",
                 [AUDIO_GROUP]: groupRef.current ?? "",
                 [HAND]: handUpAt.current ? "1" : "",
-                [HAND_AT]: handUpAt.current ? String(handUpAt.current) : ""
+                [HAND_AT]: handUpAt.current ? String(handUpAt.current) : "",
+                [ACTIVITY_ATTRIBUTE]: activityRef.current,
+                [ANNOTATORS]: annotatorsRef.current,
+                [sharePause.SHARE_PAUSED]: sharePausedRef.current ? "1" : "",
+                [cues.WATCHING]: watchingRef.current
             })
             .catch(() => undefined);
     }, []);
@@ -840,28 +1006,44 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         setCameras(found.cameras);
     }, []);
 
+    // Reads of the roster overlap - joining alone starts one before the seat is
+    // taken and another once it is - and only the newest may land. An older one
+    // answered last put back a room with nobody else in it, and the people
+    // already in the call stayed off screen until something read it again.
+    const rosterReads = useRef(rosterSync.readGate());
+    // The roster last applied, so the call server's participants can be checked
+    // against it from the room's own events.
+    const rosterSeen = useRef<MeetingView["participants"]>([]);
     const refresh = useCallback(() => {
         if (!meetingId) return;
-        void actions.readCallAction(meetingId).then((result) => {
-            // No seat. This browser is not in that call - it ended, the seat was
-            // swept, or another device took it over - and the honest thing is to
-            // let go rather than draw a sentence under a bar for a room nobody
-            // is in.
-            if (result.gone) {
-                setEnded(true);
-                return;
-            }
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            setMeeting(result.meeting ?? null);
-            if (result.participantId) {
-                me.current = result.participantId;
-                setParticipantId(result.participantId);
-            }
-            if (result.meeting?.ended) setEnded(true);
-        });
+        const ticket = rosterReads.current.next();
+        void callRequests
+            .readCall(meetingId)
+            .then((result) => {
+                if (!rosterReads.current.current(ticket)) return;
+                // No seat. This browser is not in that call - it ended, the seat was
+                // swept, or another device took it over - and the honest thing is to
+                // let go rather than draw a sentence under a bar for a room nobody
+                // is in.
+                if (result.gone) {
+                    setEnded(true);
+                    return;
+                }
+                if (result.error) {
+                    setError(result.error);
+                    return;
+                }
+                setMeeting(result.meeting ?? null);
+                rosterSeen.current = result.meeting?.participants ?? [];
+                if (result.participantId) {
+                    me.current = result.participantId;
+                    setParticipantId(result.participantId);
+                }
+                if (result.meeting?.ended) setEnded(true);
+            })
+            // Not answered this time: what is on screen stays, and the next
+            // roster change asks again.
+            .catch(() => undefined);
     }, [meetingId]);
 
     /**
@@ -1039,6 +1221,14 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     return false;
                 }
             }
+            // The smaller copies of a shared screen, cut from the size it is
+            // actually being sent at - see `screenLayers`.
+            const lk = screening ? await livekit() : null;
+            const screenShareSimulcastLayers = lk
+                ? quality
+                      .screenLayers(track.getSettings())
+                      .map((one) => new lk.VideoPreset(one.width, one.height, one.maxBitrate, one.maxFramerate))
+                : undefined;
             try {
                 await local.publishTrack(track, {
                     source,
@@ -1054,7 +1244,28 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         : {}),
                     ...(screening
                         ? {
-                              screenShareEncoding: quality.encodingFor(quality.SCREEN_LADDER, level)
+                              screenShareEncoding: quality.screenEncoding(level, screenMotion()),
+                              ...(screenShareSimulcastLayers?.length ? { screenShareSimulcastLayers } : {}),
+                              // A shared screen goes out with plain simulcast,
+                              // not the room's VP9 layers. Published again as
+                              // VP9 after a reconnection, the server refused one
+                              // of its layers ("duplicate layer") and viewers
+                              // whose dependency descriptor did not match were
+                              // sent nothing. The camera keeps VP9.
+                              //
+                              // H.264 rather than VP8, because it is the codec
+                              // the graphics card encodes and decodes: in
+                              // Chromium on Windows the same 1080p share went
+                              // from three libvpx encoders in software to the
+                              // GPU's own H.264 encoder (BUG-0161), and a viewer
+                              // decodes it in hardware too. Where there is no
+                              // such encoder the browser uses OpenH264, which
+                              // costs about what VP8 did. A viewer that cannot
+                              // decode H.264 is sent the client's VP8 backup.
+                              // That backup is not sent on an encrypted call,
+                              // so an encrypted share stays VP8, which every
+                              // browser decodes.
+                              videoCodec: current.isE2EEEnabled ? ("vp8" as const) : ("h264" as const)
                           }
                         : {}),
                     // A document survives a dropped frame far better than it
@@ -1072,9 +1283,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // one of them, so a face stays legible without the freezing
                     // that keeping every pixel on a thin uplink causes.
                     degradationPreference: screening
-                        ? quality.screenIsMotion(level)
-                            ? "maintain-framerate"
-                            : "maintain-resolution"
+                        ? quality.screenTuning(level, screenDegraded(level), screenMoving.current)
+                              .preference
                         : "balanced"
                 });
                 return true;
@@ -1092,7 +1302,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 return false;
             }
         },
-        [levelNow]
+        [levelNow, screenDegraded, screenMotion]
     );
 
     /** One publish per source at a time - see `call-tracks`. */
@@ -1140,13 +1350,23 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * track - which is what tells everybody else, without a message of our own.
      */
     const setVoiceEnabled = useCallback(
-        (on: boolean) => {
+        (on: boolean, cause?: MuteCause) => {
             if (mic.current) mic.current.enabled = on;
             if (filtered.current) filtered.current.track.enabled = on;
+            // What turned it off travels with the mute, so "it muted me on its
+            // own" can be answered by hovering the icon. Given only by the
+            // callers that decide; re-applying a state leaves the cause alone.
+            if (cause !== undefined || on) {
+                const next = on ? "" : sayMuteCause(cause ?? null);
+                if (next !== muteCauseRef.current) {
+                    muteCauseRef.current = next;
+                    if (cause && cause !== "gate") console.info("call: microphone off -", cause);
+                }
+            }
             // Said out loud as well as done, so it reaches whoever joins next. The
             // publication's own flag only travels to the browsers that were in the
             // room when it changed.
-            say({ [MUTED]: on ? "0" : "1" });
+            say({ [MUTED]: on ? "0" : "1", [MUTE_CAUSE]: muteCauseRef.current });
             const publication = room.current?.localParticipant.getTrackPublication(MICROPHONE);
             if (!publication?.track) return;
             if (on) void publication.track.unmute().catch(() => undefined);
@@ -1191,7 +1411,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     useVoiceGate({
         micOn,
         track: voiceSettings().advancedActivity ? (filteredTrack ?? micTrack) : micTrack,
-        setSending: setVoiceEnabled
+        setSending: useCallback((on: boolean) => setVoiceEnabled(on, "gate"), [setVoiceEnabled])
     });
 
     /**
@@ -1220,6 +1440,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         // The microphone may have been muted while the model was loading.
         built.track.enabled = track.enabled;
         filtered.current = built;
+        built.onStall(() => {
+            if (filtered.current === built) recoverMic.current?.();
+        });
         setMicFilter(built.using);
         // The gate listens to whichever of the two the reader asked for. Told
         // here because this is where the second one starts existing.
@@ -1250,7 +1473,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         // turned on instead - see `toggleCamera`.
         const usable = track?.readyState === "live" && track.enabled;
         const wanted = usable ? cameraBackground() : "off";
-        // The light, colour and framing go through the same canvas, so they are
+        // The light, color and framing go through the same canvas, so they are
         // built - and swapped - on exactly the same terms as the background.
         const look = cameraLook();
         const nothing = !usable || (wanted === "off" && lookIsPlain(look));
@@ -1331,20 +1554,20 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
 
         if (await publish(MICROPHONE, outgoingMic())) {
             settleMic();
+            deviceBack("microphone");
             return;
         }
         // Only worth a second attempt when there was something between the
         // device and the call to leave out.
         if (filtered.current && (await publish(MICROPHONE, device))) {
             settleMic();
+            deviceBack("microphone");
             return;
         }
         if (micRepairs.current >= MIC_REPAIR_TRIES) {
-            setError(
-                "This device could not put its microphone on the call, so nobody else can hear it. Leaving the call and joining again usually clears it."
-            );
+            sayDevice("microphone", words.current("callNotices.micUnpublishable"));
         }
-    }, [outgoingMic, publish]);
+    }, [deviceBack, outgoingMic, publish, sayDevice]);
 
     /**
      * Everything that was true of the last call and is not true of this one.
@@ -1363,6 +1586,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         forced.current = UNRESTRICTED;
         setModeration(UNRESTRICTED);
         removed.current = false;
+        // Being displaced is about one call too. Left standing, every later
+        // call in this tab skipped giving its seat back on hang-up, and the
+        // reader stayed in that room's roster until the sweep.
+        displaced.current = false;
+        deviceTrouble.current = null;
         setError("");
         setRemote(new Map());
         setScreens(new Map());
@@ -1378,6 +1606,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         setLocalScreen(null);
         setSharing(false);
         setShareStill(false);
+        setShareStalled(false);
+        setShareAudioState({ has: false, on: true });
+        shareAudioOn.current = true;
         sharingRef.current = false;
         // Nothing about the last room is true of this one: the seats it named
         // are gone, and a browser that walked into a new call still pointing at
@@ -1406,10 +1637,16 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * moment earlier, and a room full of laptops chiming one after another for
      * the same arrival is exactly the noise combining was pressed to stop.
      */
-    const sound = useCallback((name: Parameters<typeof playCallSound>[0]) => {
+    const sound = useCallback((name: cues.CueSound) => {
         if (roleRef.current === "companion") return;
-        playCallSound(name);
+        cues.playCue(name);
     }, []);
+    // What the shared cue gate needs to know about this device - see
+    // `call-cues`: deafened hears no chimes, a companion plays none.
+    useEffect(() => {
+        cues.setCueContext({ deafened, quiet: audioRole === "companion" });
+        return () => cues.setCueContext({ deafened: false, quiet: false });
+    }, [deafened, audioRole]);
 
     /**
      * Somebody arrived, or somebody left.
@@ -1430,8 +1667,6 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         left: string[];
         timer: ReturnType<typeof setTimeout>;
     } | null>(null);
-    const words = useRef(t);
-    words.current = t;
     const announceChange = useCallback(
         (change: arrivals.PresenceChange) => {
             presence.current = change.state;
@@ -1470,6 +1705,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         []
     );
 
+    // A reload leaves the room: the browser hangs up and walks back in seconds
+    // later, which everybody else hears as a drop. So a tab in a call never
+    // takes an update by itself - the card offers it instead.
+    useEffect(() => (meetingId ? holdReload() : undefined), [meetingId]);
+
     /** Open the devices, connect, publish, and take it all down again. */
     useEffect(() => {
         if (!meetingId) return;
@@ -1488,6 +1728,19 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
          * is what keeps it from being repeated afterwards as well.
          */
         let connecting = false;
+
+        /**
+         * Settled once this browser's microphone and camera are open (or could
+         * not be). The seat, the ticket and the call server are reached while
+         * they open rather than after: the join used to be a chain of the
+         * permission prompt, the noise filter and the background model, and
+         * only then the seat - seconds of a Join that showed nothing. Only the
+         * first publication waits for this.
+         */
+        let mediaReady!: () => void;
+        const media = new Promise<void>((resolve) => {
+            mediaReady = resolve;
+        });
         /**
          * What a failed attempt put on screen, so the attempt that succeeds can
          * take it back down.
@@ -1533,6 +1786,51 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
 
         rejoin.current = () => void connect();
 
+        /** Join again after the call server dropped the room, waiting longer
+         *  each time - 1, 2, 4... up to 15 seconds - until it is back. */
+        let rejoinAttempt = 0;
+        let rejoinTimer: ReturnType<typeof setTimeout> | null = null;
+        /** The re-reads still due because the room holds somebody the roster lacks. */
+        const rosterChecks = new Set<ReturnType<typeof setTimeout>>();
+        /**
+         * Read the roster again while the media room holds somebody it does not
+         * list, since a tile is drawn from the roster alone: a read answered a
+         * moment before they sat leaves them out until the next roster frame.
+         * Twice more after the first, then it rests on the stream.
+         */
+        const reconcileRoster = (joined: Room) => {
+            const missing = () =>
+                rosterSync.missingFromRoster(
+                    rosterSeen.current,
+                    joined.remoteParticipants.keys(),
+                    me.current
+                ).length > 0;
+            if (stopped || rosterChecks.size > 0 || !missing()) return;
+            refresh();
+            for (const wait of [1_500, 4_000]) {
+                const check = setTimeout(() => {
+                    rosterChecks.delete(check);
+                    if (!stopped && room.current === joined && missing()) refresh();
+                }, wait);
+                rosterChecks.add(check);
+            }
+        };
+        function rejoinLater(): void {
+            if (stopped || rejoinTimer) return;
+            const wait = Math.min(REJOIN_MAX_MS, 1_000 * 2 ** rejoinAttempt);
+            rejoinAttempt += 1;
+            rejoinTimer = setTimeout(() => {
+                rejoinTimer = null;
+                if (stopped || restingRef.current || removed.current || displaced.current) return;
+                const held = room.current;
+                if (held && held.state !== DISCONNECTED) return;
+                room.current = null;
+                void connect().then(() => {
+                    if (!stopped && !room.current) rejoinLater();
+                });
+            }, wait);
+        }
+
         // This is a different call, so nothing about the last one is true of it.
         // `ended` in particular: it is only ever set, never cleared, so a second
         // call in the same tab opened straight onto "the call has ended" - the
@@ -1562,8 +1860,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // which that tab reports as having lost the call server: a call that
             // connects, publishes, and is then thrown out of itself.
             connecting = true;
-            const ticket = await actions
-                .callTokenAction(inCall)
+            const ticket = await callRequests
+                .callTicket(inCall)
                 .catch(() => ({ error: t("errors.callUnreachable") }) as CallTicket);
             // Released on every path that gives up before there is a room to guard
             // the attempt instead. `waiting` in particular: somebody in the lobby is
@@ -1585,63 +1883,48 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // Fetched now rather than imported: see `livekit` above. It is one
             // request, cached, and it happens while the browser is already
             // waiting on the ticket.
-            const { ConnectionState, ParticipantEvent, Room, RoomEvent } = await livekit();
+            const lk = await livekit();
+            const { ConnectionState, ParticipantEvent, Room, RoomEvent, VideoQuality } = lk;
             if (stopped) {
                 connecting = false;
                 return;
             }
 
-            const joined = new Room({
-                /**
-                 * Ask for the resolution the tile is actually drawn at, and stop
-                 * the flow entirely while it is off screen. On a wall of eight
-                 * faces this is most of the bandwidth.
-                 *
-                 * `pixelDensity: "screen"` is the half that was missing, and it
-                 * is why a shared screen looked sharp in this product while the
-                 * faces beside it did not. Left unset, the client asks for the
-                 * tile's size in CSS pixels and assumes one device pixel each -
-                 * so on a laptop that paints two, a 320-wide tile was fed a
-                 * 320-wide picture and then doubled to fill 640 real pixels.
-                 * That is upscaling, and it looks exactly like a soft camera. A
-                 * shared screen escaped it by being the biggest element on the
-                 * page: even halved it cleared the top layer.
-                 *
-                 * It costs bandwidth on a high-density display, which is the
-                 * documented trade and the one being asked for here: the picture
-                 * is the product.
-                 */
-                adaptiveStream: { pixelDensity: "screen" },
-                // Stop sending the quality layers nobody is subscribed to.
-                dynacast: true,
-                publishDefaults: {
-                    // Roughly half the bits for the same picture, which on a
-                    // domestic upstream is the difference between a sharp call
-                    // and a soft one. It also replaces simulcast with layers cut
-                    // from a single encode, so the three sizes below cost one
-                    // encoder instead of three.
-                    //
-                    // Safe to ask for unconditionally. A browser that cannot
-                    // encode it is given the old codec by the client itself, and
-                    // a subscriber that cannot decode it makes the publisher
-                    // fall back for the room - so the worst case is exactly what
-                    // this did before, never a call with no picture.
-                    videoCodec: "vp9",
-                    // Three sizes of the same camera, so the server has something
-                    // to give a small tile and a slow connection without asking
-                    // the publisher to change anything. Read only on the fallback
-                    // path: the codec above carries its own layers.
-                    simulcast: true,
-                    // Cheap on the wire and free of charge: silence costs nothing
-                    // to send, and a lost audio packet is covered by the next.
-                    dtx: true,
-                    red: true
-                },
-                // The devices are opened by this hook, filtered, and handed over -
-                // so nothing here should go looking for one of its own.
-                stopLocalTrackOnUnpublish: false
+            // Every call but a stage's is end-to-end encrypted, and one this
+            // browser cannot encrypt is not joined at all: never in the clear,
+            // and never without saying why.
+            const encrypted = ticket.e2ee === true;
+            if (encrypted && !lk.isE2EESupported()) {
+                report(t("errors.callE2eeUnsupported"));
+                connecting = false;
+                return;
+            }
+            setLock(encrypted ? "pending" : "off");
+            const keyProvider = encrypted ? callKeys.makeKeyProvider(lk) : null;
+            const cryptor = keyProvider
+                ? new Worker(new URL("livekit-client/e2ee-worker", import.meta.url), { type: "module", name: "Call encryption" })
+                : null;
+            // `e2ee` rather than `encryption`: the second also encrypts data
+            // messages with the call key, and the key itself travels on one -
+            // a browser waiting for its key could never read it. The key
+            // messages are wrapped for their recipient on their own.
+            const joined = new Room(
+                keyProvider && cryptor ? { ...CALL_ROOM_OPTIONS, e2ee: { keyProvider, worker: cryptor } } : CALL_ROOM_OPTIONS
+            );
+            let keys: callKeys.CallKeys | null = null;
+            joined.on(RoomEvent.Disconnected, () => {
+                keys?.stop();
+                cryptor?.terminate();
             });
             room.current = joined;
+            // A new room: nobody is watching this browser's screen in it yet.
+            viewersSeen.current = new Map();
+            const noteShareDrop = () => {
+                const held = shareRepair.current;
+                if (!screen.current || held.dropped !== undefined) return;
+                held.dropped =
+                    joined.localParticipant.getTrackPublication(SCREEN)?.trackSid ?? null;
+            };
 
             joined
                 // Both, because a track arriving is also the first thing that
@@ -1649,11 +1932,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // joined muted publishes a muted track and never fires a mute
                 // event, so their icon would only appear if they happened to
                 // unmute and mute again.
-                .on(RoomEvent.TrackSubscribed, () => {
+                .on(RoomEvent.TrackSubscribed, (track, publication) => {
+                    // The tiles say which copy of a picture they need, and
+                    // this is where that reaches the server - see `call-layer`.
+                    if (track.kind === "video") {
+                        const remote = publication as RemoteTrackPublication;
+                        layer.bindLayerSink(track.mediaStreamTrack.id, (want) => {
+                            if ("top" in want) remote.setVideoQuality(VideoQuality.HIGH);
+                            else remote.setVideoDimensions(want);
+                        });
+                    }
                     resort();
                     resortStates();
                 })
-                .on(RoomEvent.TrackUnsubscribed, () => {
+                .on(RoomEvent.TrackUnsubscribed, (track) => {
+                    if (track.kind === "video") layer.bindLayerSink(track.mediaStreamTrack.id, null);
                     resort();
                     resortStates();
                 })
@@ -1687,6 +1980,23 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     });
                     if (cue) sound(cue);
                 })
+                // Back from a dropped connection with a screen up: the client has
+                // republished it by itself, and that is the publication the server
+                // has been seen to refuse. It is put up again cleanly - once per
+                // reconnection, on a backoff - see `healShare`.
+                .on(RoomEvent.Reconnecting, noteShareDrop)
+                .on(RoomEvent.SignalReconnecting, noteShareDrop)
+                .on(RoomEvent.Reconnected, () => {
+                    const held = shareRepair.current;
+                    const dropped = held.dropped;
+                    held.dropped = undefined;
+                    if (!screen.current) return;
+                    if (!held.timer) {
+                        held.attempt = 0;
+                        held.since = dropped;
+                    }
+                    healShareRef.current();
+                })
                 .on(RoomEvent.LocalTrackPublished, () => {
                     publishLocalPreview();
                     // A new track is nobody's until the rules name it, while a
@@ -1705,7 +2015,25 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 })
                 .on(RoomEvent.TrackMuted, onMuteChanged)
                 .on(RoomEvent.TrackUnmuted, onMuteChanged)
-                .on(RoomEvent.ParticipantAttributesChanged, () => resortStates())
+                .on(RoomEvent.ParticipantAttributesChanged, () => {
+                    resortStates();
+                    // Somebody put this browser's screen on their stage, or
+                    // took it off - heard only by the one sharing, as Discord
+                    // plays a viewer joining a stream.
+                    const after = new Map<string, readonly string[]>();
+                    for (const [seat, person] of joined.remoteParticipants) {
+                        after.set(seat, cues.readWatching(person.attributes[cues.WATCHING]));
+                    }
+                    const change = cues.viewerChange(
+                        viewersSeen.current,
+                        after,
+                        joined.localParticipant.identity
+                    );
+                    viewersSeen.current = after;
+                    if (!screen.current) return;
+                    if (change.joined > 0) sound("viewerJoin");
+                    else if (change.left > 0) sound("viewerLeave");
+                })
                 .on(RoomEvent.DataReceived, onData)
                 .on(RoomEvent.ParticipantConnected, (participant) => {
                     resort();
@@ -1729,7 +2057,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // are in exactly the same race, and losing it is quieter but
                     // no less wrong.
                     announce();
-                    // A seat the call server dropped and took back.
+                    reconcileRoster(joined);
+                    // A seat the call server dropped and took back, or one that
+                    // was open before this browser came in and is only now
+                    // really here - the roster says nothing about either.
                     if (presence.current) {
                         announceChange(
                             arrivals.fromMediaJoined(presence.current, participant.identity)
@@ -1737,6 +2068,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     }
                 })
                 .on(RoomEvent.ParticipantDisconnected, (participant) => {
+                    // Their leaving is the leave sound's to say, not a viewer's.
+                    viewersSeen.current.delete(participant.identity);
                     resort();
                     resortStates();
                     // Gone now, which the roster only says once the seat is
@@ -1767,10 +2100,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // reported here. Not on the way out, where a disconnection is
                     // what leaving is.
                     if (stopped) return;
+                    const closed = roomClosed(reason, restingRef.current);
+                    // This page let the room go - resting while alone, which is
+                    // the call working as designed. Nothing to say.
+                    if (closed === "ours" && !removed.current) return;
+                    // The same seat joined somewhere else, which is the other
+                    // device taking the call, not this one losing it.
+                    if (closed === "elsewhere" && !removed.current) {
+                        displaced.current = true;
+                        setEnded(true);
+                        return;
+                    }
                     // Shown out by a moderator, which is not the call server
                     // going away. Usually already said by the stream; said here
                     // too for the case it arrived second.
-                    if (removed.current || reason === PARTICIPANT_REMOVED) {
+                    if (removed.current || closed === "removed") {
                         if (!removed.current) {
                             removed.current = true;
                             toastRef.current.show({
@@ -1784,9 +2128,15 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     }
                     setRemote(new Map());
                     setScreens(new Map());
-                    report(
-                        "This call lost the call server. Nothing more will be heard until it is back."
-                    );
+                    // Discord's "voice disconnected": the call went away under
+                    // this browser, not by a press.
+                    sound("hangUp");
+                    report(SERVER_LOST);
+                    // The client has given up on this connection, not on the call:
+                    // an update or a restart of the call server drops every room at
+                    // once. Joined again on a backoff until it takes, with whatever
+                    // this browser had open - microphone, camera, screen.
+                    rejoinLater();
                 });
 
             /**
@@ -1814,9 +2164,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     if (strained.current) return;
                     strained.current = true;
                     void track.prioritizePerformance().catch(() => undefined);
-                    setError(
-                        "This device cannot encode video at the size it was sending, so the picture has been made smaller. Closing other applications, or choosing a lower video quality, gives it back."
-                    );
+                    setError(words.current("callNotices.videoMadeSmaller"));
                 }
             );
 
@@ -1825,9 +2173,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             } catch {
                 connecting = false;
                 room.current = null;
-                report(
-                    "This call could not reach the call server. It may be starting up, or an administrator may need to look at it."
-                );
+                cryptor?.terminate();
+                report(t("callNotices.serverUnreachable"));
                 return;
             }
             connecting = false;
@@ -1836,7 +2183,41 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 room.current = null;
                 return;
             }
+            // Whoever the call server already has was on the call before this
+            // browser - see `call-arrivals`.
+            if (presence.current) {
+                presence.current = arrivals.fromMediaHere(
+                    presence.current,
+                    joined.remoteParticipants.keys()
+                );
+            }
+            if (keyProvider) {
+                // Before anything is published, so no frame ever leaves this
+                // browser unencrypted.
+                try {
+                    await joined.setE2EEEnabled(true);
+                    keys = await callKeys.startCallKeys({
+                        room: joined,
+                        lk,
+                        provider: keyProvider,
+                        roomName: inCall,
+                        binding: () => (ticket.channelId ? callBinding(ticket.channelId, inCall) : Promise.resolve(null)),
+                        onLock: (next) => {
+                            if (room.current === joined) setLock(next);
+                        }
+                    });
+                } catch {
+                    connecting = false;
+                    room.current = null;
+                    await joined.disconnect().catch(() => undefined);
+                    report(t("errors.callE2eeFailed"));
+                    return;
+                }
+            }
             connected();
+            rejoinAttempt = 0;
+            await media;
+            if (stopped || room.current !== joined) return;
 
             // Everything this browser already had open goes up now. Nothing was
             // published before the connection existed, so this is the one place
@@ -1878,6 +2259,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             publishLocalPreview();
             resort();
             resortStates();
+            reconcileRoster(joined);
         }
 
         /**
@@ -1907,10 +2289,26 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // one publishes with who sent it. The same shape from a participant
             // is somebody trying to play a sound the server never allowed, and
             // is dropped.
+            // A game message: handed to the game panel, which validates it and
+            // drops anything not from a vouched player in the same game.
+            if (topic === ACTIVITY_TOPIC) {
+                if (participant) heardActivity.current?.(participant.identity, raw);
+                return;
+            }
+            // Drawing on a shared screen: handed to the drawing layer, which
+            // validates it and believes a stroke only from a seat the sharer
+            // let draw - see `lib/chat/call-annotate`.
+            if (topic === ANNOTATE_TOPIC) {
+                if (participant) heardAnnotate.current?.(participant.identity, raw);
+                return;
+            }
             if (topic === SOUNDBOARD_TOPIC) {
                 if (participant) return;
                 const played = soundPlayedSchema.safeParse(raw);
                 if (played.success) heardSound.current?.(played.data);
+                // Whoever played it stopped it - for this listener too.
+                const stopped = soundStoppedSchema.safeParse(raw);
+                if (stopped.success) stopClips(stopped.data.from);
                 return;
             }
             if (!participant) return;
@@ -1922,7 +2320,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // The chair asking for a hand to come down. A hand rides in an
                 // attribute and a browser may only write its own, so this is a
                 // request rather than an instruction - and who is making it is
-                // the whole of the safety, which is why it is honoured from the
+                // the whole of the safety, which is why it is honored from the
                 // host's seat and dropped from every other one.
                 if (signal.data.kind === "lower-hand") {
                     if (participant.identity === hostSeat.current) putHandDown.current?.();
@@ -1956,77 +2354,14 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         }
 
         /** Who is talking, measured by the server rather than by this browser.
-         *  One number per participant instead of an analyser per stream. */
+         *  One number per participant instead of an analyzer per stream. */
         function onSpeakers(speakers: Participant[]): void {
             setSpeaking(new Set(speakers.map((speaker) => speaker.identity)));
         }
 
-        async function start(): Promise<void> {
-            licensed.current = await actions.licensedFilterAction(inCall).catch(() => null);
-            setLicensedFilter(licensed.current !== null);
-
-            const opened = await openMedia(
-                withVideo,
-                quality.cameraConstraints(levelNow("camera"))
-            );
-            if (stopped) {
-                for (const track of opened.stream?.getTracks() ?? []) track.stop();
-                return;
-            }
-            if (opened.stream) {
-                mic.current = opened.stream.getAudioTracks()[0] ?? null;
-                setMicTrack(mic.current);
-                camera.current = opened.stream.getVideoTracks()[0] ?? null;
-                setHasCamera(camera.current !== null);
-                setMicOn(mic.current !== null);
-                setCameraOn(camera.current !== null);
-                // Muted the way this browser was left, before anything is
-                // published. Opening a voice channel is now a single press, so
-                // without this a press opens a microphone - see `call-muted`.
-                if (mic.current && callMuted()) {
-                    mic.current.enabled = false;
-                    setMicOn(false);
-                }
-                // Deafened already - pressed while the microphone was still
-                // opening, or carried over from the last call - is muted too, as
-                // it is when deafening mid-call. Opening it live left a person
-                // shown as not listening talking into the room; undeafening
-                // gives back what they would have opened with.
-                if (mic.current && deafenedRef.current) {
-                    micBeforeDeafen.current = mic.current.enabled;
-                    mic.current.enabled = false;
-                    micOnRef.current = false;
-                    setMicOn(false);
-                }
-                setMicrophoneId(mic.current?.getSettings().deviceId ?? null);
-                setCameraId(camera.current?.getSettings().deviceId ?? null);
-                setCameraFacing(camera.current?.getSettings().facingMode ?? null);
-                publishLocalPreview();
-                void listDevices();
-                // Built before anything is published, so the first packet already
-                // carries the filtered track and nobody hears the raw room for
-                // the second it would take to swap.
-                await startFilter();
-                // The same for the picture, and the stakes are higher: the
-                // second of raw camera a later swap would cost is a second of
-                // somebody's room going out to the call they turned a background
-                // on to keep it out of.
-                await startBackground();
-                publishLocalPreview();
-            }
-            // A call with no camera, or none with no microphone, is still a call.
-            // What could not be opened is said out loud, because sitting in a
-            // room where nobody can hear you and nothing says so is the worst
-            // version of this.
-            //
-            // A permission that was refused is not that: it is a question only
-            // the reader can answer, and until they do nothing they try will
-            // work. It stands until the devices open.
-            if (opened.denied && !opened.stream) blocked = opened.note;
-            if (opened.note) setError(opened.note);
-
-            if (stopped) return;
-
+        /** Take the seat and follow the call: the roster, the ticket, and what
+         *  happens to this browser in it. */
+        function follow(): void {
             source = new EventSource(`/api/chat/meetings/${inCall}/stream`);
             source.onmessage = (event) => {
                 let raw: unknown;
@@ -2048,7 +2383,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // on hearing it - one seat, one device, and the newest press
                     // is the one that meant it.
                     if (frame.data.admission === "admitted") {
-                        void actions.claimCallAction(inCall, callDeviceId());
+                        void callRequests.claimCall(inCall, callDeviceId()).catch(() => undefined);
                     }
                     return;
                 }
@@ -2071,6 +2406,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         displaced.current = true;
                         setEnded(true);
                     }
+                    return;
+                }
+                if (frame.data.kind === "remote") {
+                    // A browser that was replaced no longer speaks for the seat.
+                    if (!displaced.current && !removed.current) emitCallRemote(frame.data.remote);
                     return;
                 }
                 if (frame.data.kind === "said") {
@@ -2099,30 +2439,125 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 if (frame.data.kind === "ended") setEnded(true);
             };
 
-            let missed = 0;
             beat = setInterval(() => {
-                void keepSeat(inCall, voiceRef.current)
-                    .then(() => {
-                        missed = 0;
-                    })
-                    .catch(() => {
-                        // Not shown to anybody. The call itself is still up - it
-                        // is held by the media server, not by this - and the
-                        // person on it does not need a dialog about a heartbeat.
-                        if (++missed < KEEPALIVE_GIVE_UP || !beat) return;
-                        clearInterval(beat);
-                        beat = null;
-                    });
+                void holdSeat(
+                    inCall,
+                    voiceRef.current,
+                    () => !stopped && !removed.current && !displaced.current
+                ).catch(() => {
+                    // Not shown to anybody, and the next beat tries again. The
+                    // call itself is held by the media server, not by this, and
+                    // the person on it does not need a dialog about a heartbeat.
+                });
             }, KEEPALIVE_MS);
             refresh();
-            await connect();
+            void connect();
+        }
+
+        async function start(): Promise<void> {
+            // Everything that does not need the devices starts now: the seat,
+            // the call client's code, and the two answers about this person's
+            // voice - all while the browser asks for the microphone.
+            void livekit().catch(() => undefined);
+            follow();
+            try {
+                await openDevices();
+            } finally {
+                mediaReady();
+            }
+        }
+
+        async function openDevices(): Promise<void> {
+            const voices = Promise.all([
+                callRequests.licensedFilter(inCall).catch(() => null),
+                callRequests.ownVoice(inCall).catch(() => null)
+            ]);
+            const opening = openMedia(withVideo, quality.cameraConstraints(levelNow("camera")));
+            const [filter, seatVoice] = await voices;
+            licensed.current = filter;
+            setLicensedFilter(licensed.current !== null);
+
+            // What this tab had asked for before it reloaded, or else what the
+            // seat it is taking back was left with - read before anything is
+            // opened, so nothing is published live first.
+            const resumed = startingVoice(takeRememberedVoice(inCall), seatVoice, !callMuted());
+            if (resumed?.deafened && !deafenedRef.current) {
+                deafenedRef.current = true;
+                setDeafened(true);
+            }
+            const opened = await opening;
+            if (stopped) {
+                for (const track of opened.stream?.getTracks() ?? []) track.stop();
+                return;
+            }
+            if (opened.stream) {
+                mic.current = opened.stream.getAudioTracks()[0] ?? null;
+                setMicTrack(mic.current);
+                camera.current = opened.stream.getVideoTracks()[0] ?? null;
+                setHasCamera(camera.current !== null);
+                setMicOn(mic.current !== null);
+                setCameraOn(camera.current !== null);
+                // Muted the way this browser was left, before anything is
+                // published. Opening a voice channel is now a single press, so
+                // without this a press opens a microphone - see `call-muted`.
+                if (mic.current && (resumed ? !resumed.micOn : callMuted())) {
+                    mic.current.enabled = false;
+                    muteCauseRef.current = sayMuteCause(resumed ? "you" : "remembered");
+                    setMicOn(false);
+                }
+                // Deafened already - pressed while the microphone was still
+                // opening, or carried over from the last call - is muted too, as
+                // it is when deafening mid-call. Opening it live left a person
+                // shown as not listening talking into the room; undeafening
+                // gives back what they would have opened with.
+                if (mic.current && deafenedRef.current) {
+                    micBeforeDeafen.current = resumed?.deafened
+                        ? resumed.micBeforeDeafen
+                        : mic.current.enabled;
+                    mic.current.enabled = false;
+                    muteCauseRef.current = sayMuteCause("deafen");
+                    micOnRef.current = false;
+                    setMicOn(false);
+                }
+                setMicrophoneId(mic.current?.getSettings().deviceId ?? null);
+                setCameraId(camera.current?.getSettings().deviceId ?? null);
+                setCameraFacing(camera.current?.getSettings().facingMode ?? null);
+                publishLocalPreview();
+                void listDevices();
+                // Built before anything is published, so the first packet already
+                // carries the filtered track and nobody hears the raw room for
+                // the second it would take to swap.
+                await startFilter();
+                // The same for the picture, and the stakes are higher: the
+                // second of raw camera a later swap would cost is a second of
+                // somebody's room going out to the call they turned a background
+                // on to keep it out of.
+                await startBackground();
+                publishLocalPreview();
+            }
+            // A call with no camera, or none with no microphone, is still a call.
+            // What could not be opened is said out loud, because sitting in a
+            // room where nobody can hear you and nothing says so is the worst
+            // version of this.
+            //
+            // A permission that was refused is not that: it is a question only
+            // the reader can answer, and until they do nothing they try will
+            // work. It stands until the devices open.
+            const note = opened.note ? sayDevice(opened.note.device, opened.note) : "";
+            if (opened.denied && !opened.stream) blocked = note;
         }
 
         void start();
+        const pageGone = () => void room.current?.disconnect().catch(() => undefined);
+        window.addEventListener("pagehide", pageGone);
 
         return () => {
             stopped = true;
+            window.removeEventListener("pagehide", pageGone);
             rejoin.current = null;
+            if (rejoinTimer) clearTimeout(rejoinTimer);
+            for (const check of rosterChecks) clearTimeout(check);
+            rosterChecks.clear();
             if (beat) clearInterval(beat);
             source?.close();
             // A scan plays a tone into the room on a timer of its own. Left
@@ -2158,7 +2593,14 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // phone that just took the call is sitting in, and handing it back
             // struck that phone off the roster mid-call, with a heartbeat that
             // could never revive it and a reload the only way back in.
-            if (!displaced.current) leaveSeat(inCall);
+            // The reader was taken out of this room's lists the moment they
+            // left (`call-departures`); a seat the server did not take back
+            // means they are still in it there, so they are drawn in it again.
+            if (!displaced.current) {
+                void leaveSeat(inCall).then((taken) => {
+                    if (!taken) restoreLeft(inCall);
+                });
+            }
         };
     }, [
         forget,
@@ -2321,9 +2763,22 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * every fraction of a second for as long as anybody is in a call.
      */
     const show = useCallback((shown: ShownReaction) => {
-        setReactions((current) => [...current, shown]);
+        setReactions((current) => withShown(current, shown));
+        const sweep = () => setReactions((current) => current.filter((entry) => entry.id !== shown.id));
         setTimeout(() => {
-            setReactions((current) => current.filter((entry) => entry.id !== shown.id));
+            // A sound's cue stays for as long as the sound is still coming or
+            // still sounding here: a MyInstants one is fetched whole and can
+            // start after the three seconds are up (BUG-0324).
+            if (!shown.sound || !clipBusy(shown.from)) return sweep();
+            const stop = onClipsChanged(() => {
+                if (clipBusy(shown.from)) return;
+                stop();
+                sweep();
+            });
+            setTimeout(() => {
+                stop();
+                sweep();
+            }, SOUND_CUE_MAX_MS);
         }, REACTION_FOR_MS);
     }, []);
 
@@ -2349,12 +2804,15 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 sound: { emoji: played.emoji, name: played.name, ref: played.sound }
             });
             if (deafenedRef.current || forced.current.serverDeafened) return;
-            const prefs = soundboardPrefs();
-            const volume = playbackVolume(played, {
-                volume: prefs.volume,
-                muted: new Set(prefs.muted)
+            // The reader's own press, already sounding here since the click.
+            if (ownEcho(played.from, played.sound)) return;
+            const tune = () => playbackVolume(played, soundListener());
+            void playClip(played.sound, {
+                url: played.url ?? null,
+                volume: tune(),
+                channel: played.from,
+                tune
             });
-            void playClip(played.sound, { url: played.url ?? null, volume, channel: played.from });
         };
     }, [show]);
 
@@ -2433,6 +2891,63 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         [show]
     );
 
+    const setActivity = useCallback(
+        (claim: string) => {
+            activityRef.current = claim;
+            say({ [ACTIVITY_ATTRIBUTE]: claim });
+        },
+        [say]
+    );
+
+    const sendActivity = useCallback((to: readonly string[], message: unknown) => {
+        const local = room.current?.localParticipant;
+        if (!local || to.length === 0) return;
+        void local
+            .publishData(new TextEncoder().encode(JSON.stringify(message)), {
+                reliable: false,
+                topic: ACTIVITY_TOPIC,
+                destinationIdentities: [...to]
+            })
+            .catch(reportPoseFailure);
+    }, []);
+
+    const setAnnotators = useCallback(
+        (value: string) => {
+            if (annotatorsRef.current === value) return;
+            annotatorsRef.current = value;
+            say({ [ANNOTATORS]: value });
+        },
+        [say]
+    );
+
+    /** A drawing message: to these seats, or to the whole room for null.
+     *  Reliable, because a stroke with a gap in it is drawn wrong for good. */
+    const sendAnnotate = useCallback((to: readonly string[] | null, message: unknown) => {
+        const local = room.current?.localParticipant;
+        if (!local || to?.length === 0) return;
+        void local
+            .publishData(new TextEncoder().encode(JSON.stringify(message)), {
+                reliable: true,
+                topic: ANNOTATE_TOPIC,
+                ...(to ? { destinationIdentities: [...to] } : {})
+            })
+            .catch(() => undefined);
+    }, []);
+
+    const listenAnnotate = useCallback((listener: (from: string, raw: unknown) => void) => {
+        heardAnnotate.current = listener;
+        return () => {
+            if (heardAnnotate.current === listener) heardAnnotate.current = null;
+        };
+    }, []);
+
+    const listenActivity = useCallback((listener: (from: string, raw: unknown) => void) => {
+        heardActivity.current = listener;
+        return () => {
+            if (heardActivity.current === listener) heardActivity.current = null;
+        };
+    }, []);
+
     /**
      * Who has a hand up, oldest first, this browser included.
      *
@@ -2482,7 +2997,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     /** The device swap, reachable from the controls above where it is declared.
      *  Reopening a track that has ended is the same operation as picking a
      *  different one, and it is two hundred lines further down. */
-    const reopen = useRef<((kind: "audio" | "video", deviceId: string) => void) | null>(null);
+    const reopen = useRef<((kind: "audio" | "video", deviceId: string) => Promise<boolean>) | null>(null);
     /** Whether this machine has already been told it cannot keep up. Said once
      *  per call: the browser reports the limitation continuously, and a sentence
      *  that reappears every few seconds is one people stop reading. */
@@ -2514,7 +3029,15 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         // believing they were audible. Reopened from the device instead, which
         // is the path a swap already goes down.
         if (track.readyState !== "live") {
-            reopen.current?.("audio", track.getSettings().deviceId ?? "default");
+            // Pressed to be heard: the reopened device comes up live, and the
+            // remembered mute goes with it. Reopening it with whatever the dead
+            // one was left at kept somebody muted who had just pressed unmute.
+            if (!micOnRef.current && !deafenedRef.current) {
+                micOnRef.current = true;
+                setMicOn(true);
+                setCallMuted(false);
+            }
+            void reopen.current?.("audio", track.getSettings().deviceId ?? "");
             return;
         }
         // Decided from what the person asked for, not from `track.enabled`:
@@ -2549,7 +3072,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         if (undeafened) sound("undeafen");
         else if (next.micOn !== micOnRef.current) sound(next.micOn ? "unmute" : "mute");
         micOnRef.current = next.micOn;
-        setVoiceEnabled(next.micOn);
+        setVoiceEnabled(next.micOn, "you");
         setMicOn(next.micOn);
         // Kept for the next room. Only a deliberate press is remembered:
         // deafening also silences the microphone, and coming back tomorrow
@@ -2567,6 +3090,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * device itself stays open underneath, so coming back costs nothing.
      */
     const toggleCamera = useCallback(() => {
+        // A stage's audience publishes nothing until a moderator invites them
+        // to speak; the media server refuses it either way.
+        if (forced.current.audience && !cameraOn) {
+            toastRef.current.show({ key: "call-moderated", title: moderationNotice("move-to-audience") });
+            return;
+        }
         const existing = camera.current;
         /**
          * A camera that is still there to turn back on.
@@ -2631,13 +3160,14 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 await startBackground();
                 await publish(CAMERA, outgoingCamera());
                 publishLocalPreview();
+                deviceBack("camera");
                 void listDevices();
             })
             // What the browser actually said, rather than one sentence for all of
             // it: a permission that was refused, a camera another application is
             // holding and a camera that is not there send somebody to three
             // different places.
-            .catch((caught) => setError(refused(caught, "camera")));
+            .catch((caught) => sayDevice("camera", refused(caught, "camera")));
     }, [
         cameraOn,
         levelNow,
@@ -2655,23 +3185,196 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * server sends each subscriber only what they are watching, so a sharer's
      * face costs nothing to keep on and everybody can share at once.
      */
+    /** Take the screen and its sound down together, however it ended. */
+    const stopSharing = useCallback(() => {
+        screen.current = null;
+        if (shareRepair.current.timer) clearTimeout(shareRepair.current.timer);
+        shareRepair.current = { timer: null, attempt: 0 };
+        screenAudio.current?.stop();
+        screenAudio.current = null;
+        void publish(SCREEN, null);
+        void publish(SCREEN_AUDIO, null);
+        publishLocalPreview();
+        setSharing(false);
+        setShareStill(false);
+        setShareStalled(false);
+        setShareAudioState({ has: false, on: true });
+        shareAudioOn.current = true;
+        sharingRef.current = false;
+        sound("shareOff");
+    }, [publish, publishLocalPreview, sound]);
+
+    /**
+     * Put the shared screen up again, cleanly, on the backoff in
+     * `call-share-heal`.
+     *
+     * The publication is taken down and the same capture published again with
+     * this hook's own options, and anything else of the source still on the
+     * connection is swept by `publish`. Called after a reconnection - where
+     * the client's own republish is what the server refused - and after a
+     * publish that failed. One at a time: a repair already waiting is the one
+     * that runs.
+     */
+    const healShare = useCallback(() => {
+        const held = shareRepair.current;
+        if (held.timer) return;
+        const wait = shareHeal.republishDelay(held.attempt);
+        if (wait === null) {
+            console.error("call: the shared screen could not be put back up");
+            return;
+        }
+        held.timer = setTimeout(() => {
+            held.timer = null;
+            const track = screen.current;
+            const current = room.current;
+            if (!track || track.readyState !== "live") return;
+            // Not connected now: the next reconnection starts this again.
+            if (!current || current.state !== CONNECTED) return;
+            const since = held.since;
+            held.since = undefined;
+            if (since !== undefined) {
+                const sid = current.localParticipant.getTrackPublication(SCREEN)?.trackSid;
+                if (!shareHeal.republishAfterReconnect(since, sid)) return;
+            }
+            held.attempt += 1;
+            void publish(SCREEN, track, { again: true }).then((done) => {
+                if (screen.current !== track) return;
+                if (!done) {
+                    healShareRef.current();
+                    return;
+                }
+                held.attempt = 0;
+                publishLocalPreview();
+            });
+        }, wait);
+    }, [publish, publishLocalPreview]);
+    healShareRef.current = healShare;
+
+    /**
+     * Make a freshly picked screen the one being followed: what the encoder is
+     * told it is looking at, and the browser's own "stop sharing" and
+     * still-picture signals. Used for the first pick and every change after it.
+     */
+    const watchScreen = useCallback(
+        (track: MediaStreamTrack, level: quality.CallLevel) => {
+            // What the encoder is looking at, said out loud. Without it the
+            // browser guesses from the track alone and guesses "motion",
+            // which spends the whole allowance smoothing a page of text that
+            // never moved.
+            screenMoving.current = false;
+            setScreenMotionShown(false);
+            track.contentHint = quality.screenTuning(
+                level,
+                screenDegraded(level),
+                screenMoving.current
+            ).hint;
+            // The browser's own "stop sharing" bar ends the track without
+            // going through this hook, and the call has to notice.
+            track.onended = () => {
+                if (screen.current === track) stopSharing();
+            };
+            track.onmute = () => {
+                if (screen.current === track) setShareStill(true);
+            };
+            track.onunmute = () => {
+                if (screen.current === track) setShareStill(false);
+            };
+            setShareStill(track.muted);
+            setShareStalled(false);
+        },
+        [screenDegraded, stopSharing]
+    );
+
+    /** Send the screen's sound or hold it back, as the share menu's box says. */
+    const applyShareAudio = useCallback((on: boolean) => {
+        const track = screenAudio.current;
+        if (track) track.enabled = on;
+        const publication = room.current?.localParticipant.getTrackPublication(SCREEN_AUDIO);
+        if (publication?.track) {
+            if (on) void publication.track.unmute().catch(() => undefined);
+            else void publication.track.mute().catch(() => undefined);
+        }
+        setShareAudioState({ has: track !== null, on });
+    }, []);
+
+    /**
+     * Tell the person sharing when the stream's sound carries the call, so
+     * everybody watching would hear themselves - see `share-audio`. Said once
+     * per pick, from what was actually opened.
+     */
+    const warnShareSound = useCallback((audio: MediaStreamTrack | null, video: MediaStreamTrack | null) => {
+        if (ownAudioOfTracks(audio, video) !== "included") return;
+        void ownAudioCanBeLeftOut().then((can) =>
+            toastRef.current.show({
+                key: "call-share-sound",
+                title: words.current(`callRoom.shareSoundHasCall.${can ? "app" : "system"}`)
+            })
+        );
+    }, []);
+
+    const setShareAudio = useCallback(
+        (on: boolean) => {
+            shareAudioOn.current = on;
+            applyShareAudio(on);
+        },
+        [applyShareAudio]
+    );
+
+    /**
+     * Share something else without ending the share - see `swapScreen`.
+     * Everybody watching keeps the stream; only what is in it changes.
+     */
+    const changeShare = useCallback(() => {
+        const video = screen.current;
+        if (!video) return;
+        const level = levelNow("screen");
+        setChangingShare(true);
+        void swapScreen({
+            current: { video, audio: screenAudio.current },
+            open: () => openScreen(quality.screenConstraints(level)),
+            // A share stopped while the picker was open is not started again
+            // by the answer to it.
+            publishVideo: async (track) => screen.current === video && publish(SCREEN, track),
+            publishAudio: (track) => {
+                // Held back from the first packet when the box is off.
+                if (track) track.enabled = shareAudioOn.current;
+                return publish(SCREEN_AUDIO, track);
+            }
+        })
+            .then((result) => {
+                if (result.kind === "failed") {
+                    if (screen.current === video) sayDevice("screen", refused(result.error, "screen"));
+                    return;
+                }
+                if (result.kind === "kept") return;
+                if (screen.current !== video) {
+                    // Stopped while the new pick was going up: whatever of it
+                    // reached the wire comes down with it.
+                    result.tracks.video.stop();
+                    result.tracks.audio?.stop();
+                    void publish(SCREEN, null);
+                    void publish(SCREEN_AUDIO, null);
+                    return;
+                }
+                screen.current = result.tracks.video;
+                screenAudio.current = result.tracks.audio;
+                watchScreen(result.tracks.video, level);
+                applyShareAudio(shareAudioOn.current);
+                warnShareSound(result.tracks.audio, result.tracks.video);
+                publishLocalPreview();
+                deviceBack("screen");
+            })
+            .finally(() => setChangingShare(false));
+    }, [applyShareAudio, levelNow, publish, publishLocalPreview, warnShareSound, watchScreen]);
+
     const toggleShare = useCallback(() => {
-        /** Take the screen and its sound down together, however it ended. */
-        const stopSharing = () => {
-            screen.current = null;
-            screenAudio.current?.stop();
-            screenAudio.current = null;
-            void publish(SCREEN, null);
-            void publish(SCREEN_AUDIO, null);
-            publishLocalPreview();
-            setSharing(false);
-            setShareStill(false);
-            sharingRef.current = false;
-            sound("shareOff");
-        };
         if (screen.current) {
             screen.current.stop();
             stopSharing();
+            return;
+        }
+        if (forced.current.audience) {
+            toastRef.current.show({ key: "call-moderated", title: moderationNotice("move-to-audience") });
             return;
         }
         const level = levelNow("screen");
@@ -2686,43 +3389,30 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     audio?.stop();
                     return;
                 }
-                // What the encoder is looking at, said out loud. Without it the
-                // browser guesses from the track alone and guesses "motion",
-                // which spends the whole allowance smoothing a page of text that
-                // never moved.
-                track.contentHint = quality.screenIsMotion(level) ? "motion" : "detail";
-                // The browser's own "stop sharing" bar ends the track without
-                // going through this hook, and the call has to notice.
-                track.onended = () => {
-                    if (screen.current === track) stopSharing();
-                };
-                track.onmute = () => {
-                    if (screen.current === track) setShareStill(true);
-                };
-                track.onunmute = () => {
-                    if (screen.current === track) setShareStill(false);
-                };
-                setShareStill(track.muted);
+                watchScreen(track, level);
                 screen.current = track;
                 screenAudio.current = audio;
-                await publish(SCREEN, track);
+                if (!(await publish(SCREEN, track))) healShareRef.current();
                 if (audio) await publish(SCREEN_AUDIO, audio);
+                applyShareAudio(shareAudioOn.current);
+                warnShareSound(audio, track);
                 publishLocalPreview();
                 setSharing(true);
                 sharingRef.current = true;
+                deviceBack("screen");
                 sound("shareOn");
             })
             .catch((caught) => {
-                // Cancelling the picker is the ordinary way out of this dialog,
+                // Canceling the picker is the ordinary way out of this dialog,
                 // not a failure worth a line on the screen.
                 if (isDenial(caught) || (caught as Error)?.name === "AbortError") return;
                 // Anything else is a share that did not happen for a reason the
                 // reader cannot see. Said out loud rather than swallowed: a
                 // Share button that does nothing and says nothing is the one
                 // failure nobody can act on.
-                setError(refused(caught, "screen"));
+                sayDevice("screen", refused(caught, "screen"));
             });
-    }, [levelNow, publish, publishLocalPreview, sound]);
+    }, [applyShareAudio, levelNow, publish, publishLocalPreview, sound, stopSharing, warnShareSound, watchScreen]);
 
     /**
      * Silence everybody, and yourself with them.
@@ -2759,35 +3449,75 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         if (forced.current.serverMuted) micBeforeForce.current = next.micOn;
         if (mic.current) {
             micOnRef.current = micOnNow;
-            setVoiceEnabled(micOnNow);
+            setVoiceEnabled(
+                micOnNow,
+                forced.current.serverMuted ? "moderator" : next.deafened ? "deafen" : "you"
+            );
             setMicOn(micOnNow);
         }
         say({ [DEAFENED]: next.deafened ? "1" : "" });
     }, [say, setVoiceEnabled, sound]);
 
-    /** Swap one input for another, mid-call. */
+    /**
+     * Mute and deafen, written down as the page is left mid-call, so a reload
+     * walks back into the call the way the person left it - see
+     * `call-voice-resume`. What a moderator imposed is not theirs to keep: the
+     * seat is told again by the server, and lifting it gives back what they had.
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        const note = (event: PageTransitionEvent) => {
+            if (event.persisted) return;
+            const restriction = forced.current;
+            const quiet = restriction.serverMuted || restriction.serverDeafened;
+            rememberVoice(meetingId, {
+                micOn: quiet ? micBeforeForce.current : micOnRef.current,
+                deafened: restriction.serverDeafened
+                    ? deafenedBeforeForce.current
+                    : deafenedRef.current,
+                micBeforeDeafen: micBeforeDeafen.current
+            });
+        };
+        window.addEventListener("pagehide", note);
+        return () => window.removeEventListener("pagehide", note);
+    }, [meetingId]);
+
+    /**
+     * Swap one input for another, mid-call. Resolves whether it worked.
+     *
+     * `recovering` is the microphone being reopened after the browser took it
+     * away: a failure is the caller's to report (it tries another device first),
+     * and the device it lands on is not remembered as the person's choice. An
+     * empty id asks for the system's default.
+     */
     const chooseDevice = useCallback(
-        (kind: "audio" | "video", deviceId: string) => {
+        (kind: "audio" | "video", deviceId: string, recovering = false): Promise<boolean> => {
             const constraints: MediaStreamConstraints =
                 kind === "audio"
-                    ? { audio: micConstraints(deviceId) }
+                    ? { audio: micConstraints(deviceId || undefined) }
                     : { video: quality.cameraConstraints(levelNow("camera"), deviceId) };
-            void navigator.mediaDevices
+            return navigator.mediaDevices
                 .getUserMedia(constraints)
                 .then(async (stream) => {
                     const track =
                         kind === "audio" ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
-                    if (!track) return;
+                    if (!track) return false;
                     const previous = kind === "audio" ? mic.current : camera.current;
                     previous?.stop();
                     if (kind === "audio") {
-                        track.enabled = !deafened && micOn;
+                        // What the person asked for now, not what this callback
+                        // was made with: a reopen after the device went away can
+                        // run long after the render that made it.
+                        track.enabled = !deafenedRef.current && micOnRef.current;
                         mic.current = track;
-                        setMicrophoneId(deviceId);
+                        // The gate and the watch below follow this; a swap that
+                        // did not say so left them on a stopped device.
+                        setMicTrack(track);
+                        setMicrophoneId(track.getSettings().deviceId ?? (deviceId || null));
                         // Remembered for this browser, so the next call and the
                         // next voice message use the microphone somebody went to
                         // the trouble of picking.
-                        setMicDevice(deviceId);
+                        if (!recovering && deviceId) setMicDevice(deviceId);
                         // Rebuilt against the new device: the old graph was
                         // reading from the track just stopped.
                         await startFilter();
@@ -2807,14 +3537,22 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         if (cameraOn) await publish(CAMERA, outgoingCamera());
                     }
                     publishLocalPreview();
+                    deviceBack(kind === "audio" ? "microphone" : "camera");
+                    return true;
                 })
-                .catch(() => setError("Polaris could not open that device."));
+                .catch(() => {
+                    if (!recovering) {
+                        sayDevice(
+                            kind === "audio" ? "microphone" : "camera",
+                            words.current("callNotices.deviceNotOpened")
+                        );
+                    }
+                    return false;
+                });
         },
         [
             cameraOn,
-            deafened,
             levelNow,
-            micOn,
             outgoingCamera,
             outgoingMic,
             publish,
@@ -2829,13 +3567,125 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     }, [chooseDevice]);
 
     const chooseMicrophone = useCallback(
-        (deviceId: string) => chooseDevice("audio", deviceId),
+        (deviceId: string) => void chooseDevice("audio", deviceId),
         [chooseDevice]
     );
     const chooseCamera = useCallback(
-        (deviceId: string) => chooseDevice("video", deviceId),
+        (deviceId: string) => void chooseDevice("video", deviceId),
         [chooseDevice]
     );
+
+    /**
+     * Get the microphone back when the browser or the system took it away - see
+     * `mic-watch`. The same device if it is still there, the default one if not,
+     * and said in the call either way: a silent mute is the failure this exists
+     * for. What the person asked for is kept - somebody muted stays muted on the
+     * new device, somebody talking is heard again.
+     */
+    const recovering = useRef(false);
+    const recoverDevice = useCallback(
+        (trouble: MicTrouble) => {
+            const lost = mic.current;
+            if (!lost || recovering.current || !room.current) return;
+            recovering.current = true;
+            console.warn("call: the microphone was taken away -", trouble);
+            void reacquireMic(lost.getSettings().deviceId, (id) => chooseDevice("audio", id, true))
+                .then((outcome) => {
+                    toastRef.current.show({
+                        key: "call-mic-recovered",
+                        title: words.current(RECOVERED_NOTICE[outcome])
+                    });
+                    if (outcome !== "lost") return;
+                    // Nothing could be opened. Shown as off, with the reason,
+                    // rather than as a live button over a dead device; pressing
+                    // unmute tries again.
+                    lost.stop();
+                    micOnRef.current = false;
+                    setVoiceEnabled(false, "device-lost");
+                    setMicOn(false);
+                })
+                .finally(() => {
+                    recovering.current = false;
+                });
+        },
+        [chooseDevice, setVoiceEnabled]
+    );
+
+    useEffect(() => {
+        if (!micTrack) return;
+        return watchMic(micTrack, (trouble) => {
+            if (mic.current === micTrack) recoverDevice(trouble);
+        });
+    }, [micTrack, recoverDevice]);
+
+    // The filter going quiet under a live microphone: the published track is
+    // unmuted, so everybody sees the person as on, and carries nothing. Its
+    // clock can keep running while it does (which the stall watch cannot see),
+    // so what goes out is compared with what comes in, and a voice swallowed
+    // for a few seconds rebuilds the filter - and on a second time, sends the
+    // microphone without it. Both measured on copies, so a mute is not read as
+    // a fault: a disabled track is skipped, not measured.
+    useEffect(() => {
+        if (!micTrack || !filteredTrack) return;
+        const copies: MediaStreamTrack[] = [];
+        const copy = (track: MediaStreamTrack): MediaStreamTrack | null => {
+            try {
+                const made = track.clone();
+                made.enabled = true;
+                copies.push(made);
+                return made;
+            } catch {
+                return null;
+            }
+        };
+        const rawCopy = copy(micTrack);
+        const sentCopy = copy(filteredTrack);
+        const raw = rawCopy ? measureVoice(rawCopy) : null;
+        const sent = sentCopy ? measureVoice(sentCopy) : null;
+        let misses = 0;
+        const timer =
+            raw && sent
+                ? setInterval(() => {
+                      if (!micTrack.enabled || !filteredTrack.enabled) {
+                          misses = 0;
+                          return;
+                      }
+                      if (!swallowedVoice(raw.read(), sent.peak())) {
+                          misses = 0;
+                          return;
+                      }
+                      misses += 1;
+                      if (misses < SILENT_OUTPUT_CHECKS) return;
+                      misses = 0;
+                      console.warn("call: the noise filter is sending silence; rebuilding it");
+                      recoverMic.current?.();
+                  }, OUTPUT_CHECK_MS)
+                : null;
+        return () => {
+            if (timer) clearInterval(timer);
+            raw?.stop();
+            sent?.stop();
+            for (const made of copies) made.stop();
+        };
+    }, [micTrack, filteredTrack]);
+
+    // A device unplugged does not always end its track first, so the list of
+    // inputs is asked as well whenever it changes.
+    useEffect(() => {
+        const devices = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
+        if (!micTrack || !devices?.addEventListener) return;
+        const check = () => {
+            void devices
+                .enumerateDevices()
+                .then((list) => {
+                    if (mic.current !== micTrack) return;
+                    if (deviceGone(micTrack.getSettings().deviceId, list)) recoverDevice("ended");
+                })
+                .catch(() => undefined);
+        };
+        devices.addEventListener("devicechange", check);
+        return () => devices.removeEventListener("devicechange", check);
+    }, [micTrack, recoverDevice]);
 
     /**
      * Change how much is done to the microphone, mid-call.
@@ -2857,6 +3707,48 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         },
         [outgoingMic, publish, publishLocalPreview, rememberCleanMic, startFilter]
     );
+
+    /**
+     * Get this person heard again when their filter stops making sound.
+     *
+     * Rebuilt once, which is what leaving and rejoining the call used to do. A
+     * second stall soon after is a machine that cannot keep the model running -
+     * a game holding every core, say - and the raw microphone goes out instead:
+     * a voice without noise suppression is a voice, and a filter that keeps
+     * stopping is silence.
+     */
+    useEffect(() => {
+        recoverMic.current = () => {
+            const now = Date.now();
+            const again = now - lastStall.current < STALL_FALLBACK_MS;
+            lastStall.current = now;
+            void (async () => {
+                if (again) {
+                    filterRound.current += 1;
+                    await filtered.current?.stop();
+                    filtered.current = null;
+                    setMicFilter(null);
+                    setFilteredTrack(null);
+                    // Said, because it changes how they sound and they did not
+                    // ask for it.
+                    console.warn("call: the noise filter kept stopping; sending the microphone without it");
+                    toastRef.current.show({
+                        key: "call-filter-dropped",
+                        title: words.current("callRoom.micFilterDropped")
+                    });
+                } else if (!(await startFilter())) {
+                    return;
+                }
+                if (room.current?.state !== CONNECTED) return;
+                await publish(MICROPHONE, outgoingMic());
+                settleMic();
+                publishLocalPreview();
+            })();
+        };
+        return () => {
+            recoverMic.current = null;
+        };
+    }, [outgoingMic, publish, publishLocalPreview, settleMic, startFilter]);
 
     /**
      * The microphone volume, followed during the call.
@@ -2923,7 +3815,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         pickImage
     } = useCameraBackground();
 
-    /** Light, colour and framing: the rest of what is done to the camera. */
+    /** Light, color and framing: the rest of what is done to the camera. */
     const { look, change: rememberLook } = useCameraLook();
 
     const swapBackground = useCallback(async () => {
@@ -3037,29 +3929,67 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 } else {
                     await quality.retune(
                         screen.current,
-                        quality.screenConstraints(level, screen.current?.getSettings())
+                        quality.screenConstraints(
+                            level,
+                            screen.current?.getSettings(),
+                            screenSource(screen.current),
+                            screenMotion()
+                        )
                     );
                     if (screen.current) {
-                        screen.current.contentHint = quality.screenIsMotion(level)
-                            ? "motion"
-                            : "detail";
-                        await publish(SCREEN, screen.current, { again: true });
+                        const tuning = quality.screenTuning(
+                            level,
+                            screenDegraded(level),
+                            screenMoving.current
+                        );
+                        screen.current.contentHint = tuning.hint;
+                        // In place where the browser allows it, so nobody
+                        // watching sees the share drop and come back; published
+                        // again only where it does not.
+                        const published = room.current?.localParticipant.getTrackPublication(SCREEN)
+                            ?.track as EncodedTrack | undefined;
+                        const live = await retuneScreenEncoding(
+                            published,
+                            quality.screenEncoding(level, screenMotion()),
+                            tuning.preference
+                        );
+                        if (!live) await publish(SCREEN, screen.current, { again: true });
                     }
                 }
                 publishLocalPreview();
             })();
         },
-        [cameraOn, outgoingCamera, publish, publishLocalPreview]
+        [cameraOn, outgoingCamera, publish, publishLocalPreview, screenDegraded, screenMotion]
     );
 
     const setCameraQuality = useCallback(
         (value: quality.CallQuality) => changeQuality("camera", value),
         [changeQuality]
     );
+    /**
+     * A rung of the screen ladder, picked by hand or left to auto, replaces a
+     * frame rate and resolution chosen for the stream: the two are one choice.
+     */
+    const chosenShape = useStreamPrefs().shape;
+    const shapeKey = chosenShape ? `${chosenShape.frameRate}@${chosenShape.resolution}` : "";
+    const shapeSeen = useRef(shapeKey);
     const setScreenQuality = useCallback(
-        (value: quality.CallQuality) => changeQuality("screen", value),
+        (value: quality.CallQuality) => {
+            shapeSeen.current = "";
+            setStreamPrefs({ shape: null });
+            changeQuality("screen", value);
+        },
         [changeQuality]
     );
+
+    // A frame rate or resolution chosen from the picker or a menu goes out on
+    // the screen already being shared, through the same path as a rung.
+    useEffect(() => {
+        if (shapeSeen.current === shapeKey) return;
+        shapeSeen.current = shapeKey;
+        if (screen.current) changeQuality("screen", quality.screenQuality());
+        else settleLevels();
+    }, [shapeKey, changeQuality, settleLevels]);
 
     /**
      * What the encoder says about one of the two pictures going out.
@@ -3081,7 +4011,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         async (
             source: Track.Source,
             connection: string,
-            countFrames: boolean
+            countFrames: boolean,
+            uplink: quality.Uplink
         ): Promise<quality.CallHealth> => {
             const publication = room.current?.localParticipant.getTrackPublication(source);
             const sender = publication?.track as
@@ -3096,10 +4027,68 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                   }
                 | undefined;
             const stats = await sender?.getSenderStats?.().catch(() => undefined);
-            return quality.senderHealthFrom(stats, connection, countFrames);
+            return quality.senderHealthFrom(stats, connection, countFrames, uplink, pressure.machineStrained());
         },
         []
     );
+
+    /**
+     * The round trip and the send estimate of this browser's connection, off
+     * the first published track whose report carries them. Every publication
+     * rides the same connection, so any of them answers for all. Nothing
+     * published, or a browser that reports neither, is no evidence.
+     */
+    const uplinkNow = useCallback(async (): Promise<quality.Uplink> => {
+        const local = room.current?.localParticipant;
+        if (!local) return {};
+        for (const publication of local.trackPublications.values()) {
+            const track = publication.track as
+                { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> } | undefined;
+            const report = await track?.getRTCStatsReport?.().catch(() => undefined);
+            if (!report) continue;
+            const uplink = quality.uplinkFrom(report.values() as Iterable<quality.UplinkStatEntry>);
+            if (uplink.rtt !== undefined || uplink.available !== undefined) return uplink;
+        }
+        return {};
+    }, []);
+
+    // Whether the machine is short of processor, and whether this browser's
+    // line is losing the call's sound, watched for as long as a call is open:
+    // the walk above reads the first, the tiles both - see `call-pressure`.
+    useEffect(() => {
+        if (!meetingId) return;
+        const unwatch = pressure.watchPressure(() => undefined);
+        let before: pressure.AudioIn | null = null;
+        let stopped = false;
+        const sample = async () => {
+            const current = room.current;
+            if (!current) return;
+            const entries: pressure.AudioInStatEntry[] = [];
+            for (const participant of current.remoteParticipants.values()) {
+                for (const publication of participant.audioTrackPublications.values()) {
+                    const track = publication.track as
+                        | { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> }
+                        | undefined;
+                    const report = await track?.getRTCStatsReport?.().catch(() => undefined);
+                    if (report) entries.push(...(report.values() as Iterable<pressure.AudioInStatEntry>));
+                }
+            }
+            if (stopped) return;
+            const now = pressure.audioInFrom(entries);
+            // A voice leaving takes its totals with it; that is a new start,
+            // not negative loss.
+            if (before && now.received >= before.received && now.samples >= before.samples) {
+                pressure.reportLink(pressure.audioLinkTroubled(before, now));
+            }
+            before = now;
+        };
+        const timer = setInterval(() => void sample(), AUDIO_CHECK_MS);
+        return () => {
+            stopped = true;
+            clearInterval(timer);
+            unwatch();
+        };
+    }, [meetingId]);
 
     /**
      * Follow the picture, while nobody has taken the wheel.
@@ -3151,11 +4140,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
 
             void (async () => {
                 let moved = false;
+                const uplink = await uplinkNow();
                 if (quality.cameraQuality() === "auto") {
                     // Frames counted here and not below: a camera always has
                     // some, and a screen nobody is touching has almost none
                     // because there is no new picture to send.
-                    const health = await senderHealth(CAMERA, connection, true);
+                    const health = await senderHealth(CAMERA, connection, true, uplink);
                     const next = quality.driftAuto(
                         autoCamera.current,
                         health,
@@ -3174,18 +4164,41 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     }
                     autoCamera.current = next;
                 }
-                if (quality.screenQuality() === "auto") {
-                    const health = await senderHealth(SCREEN, connection, false);
+                // A frame rate and resolution somebody chose stay as chosen.
+                if (quality.screenQuality() === "auto" && !streamShape()) {
+                    const health = await senderHealth(SCREEN, connection, false, uplink);
+                    // A share seen moving walks the ladder that keeps its
+                    // frames and gives up size - see `SCREEN_MOTION_LADDER`.
+                    const moving = screenMotion();
                     const next = quality.driftAuto(
                         autoScreen.current,
                         health,
-                        quality.SCREEN_LADDER
+                        quality.screenLadder(moving)
                     );
                     if (next.level !== autoScreen.current.level) {
                         moved = true;
                         void quality.retune(
                             screen.current,
-                            quality.screenConstraints(next.level, screen.current?.getSettings())
+                            quality.screenConstraints(
+                                next.level,
+                                screen.current?.getSettings(),
+                                screenSource(screen.current),
+                                moving
+                            )
+                        );
+                        // Held sharp once it has had to come down, and given the
+                        // new allowance in place - never republished from here.
+                        const tuning = quality.screenTuning(
+                            next.level,
+                            screenDegraded(next.level),
+                            screenMoving.current
+                        );
+                        if (screen.current) screen.current.contentHint = tuning.hint;
+                        void retuneScreenEncoding(
+                            current.localParticipant.getTrackPublication(SCREEN)?.track as
+                                EncodedTrack | undefined,
+                            quality.screenEncoding(next.level, moving),
+                            tuning.preference
                         );
                     }
                     autoScreen.current = next;
@@ -3195,7 +4208,269 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         }
         again();
         return () => clearTimeout(timer);
-    }, [meetingId, senderHealth, settleLevels]);
+    }, [meetingId, screenDegraded, screenMotion, senderHealth, settleLevels, uplinkNow]);
+
+    /**
+     * A shared game that freezes, caught and let move.
+     *
+     * A shared screen is held at its full size so text stays sharp, and a game
+     * held there overshoots its allowance on every frame: the encoder drops
+     * nearly all of them and the share freezes, while the browser reports no
+     * limitation at all (BUG-0161). So the frames captured and the frames
+     * encoded are compared every couple of seconds; a share encoding a sliver
+     * of what it captures is retuned in place for motion - it keeps its
+     * frames and gives up size - and stays that way until the next pick.
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        let before: quality.ScreenFrames | null = null;
+        let watched: MediaStreamTrack | null = null;
+        let since = 0;
+        let streak = 0;
+        let busy = false;
+        const timer = setInterval(() => {
+            const track = screen.current;
+            const current = room.current;
+            if (busy || !track || !current || current.state !== CONNECTED) return;
+            if (track !== watched) {
+                watched = track;
+                before = null;
+                since = Date.now();
+                streak = 0;
+            }
+            const level = levelNow("screen");
+            if (screenMoving.current || quality.screenRung(level).frameRate < STARVED_RUNG_FPS) return;
+            const published = current.localParticipant.getTrackPublication(SCREEN)?.track as
+                | (EncodedTrack & { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> })
+                | undefined;
+            busy = true;
+            void (async () => {
+                try {
+                    const report = await published?.getRTCStatsReport?.().catch(() => undefined);
+                    const after = quality.screenFramesFrom(
+                        report?.values() as Iterable<quality.FrameStatEntry> | undefined,
+                        Date.now()
+                    );
+                    const starved =
+                        Date.now() - since >= STARVED_AFTER_MS && quality.screenStarved(before, after);
+                    before = after;
+                    streak = starved ? streak + 1 : 0;
+                    if (streak < STARVED_READINGS || screen.current !== track) return;
+                    screenMoving.current = true;
+                    const tuning = quality.screenTuning(level, screenDegraded(level), true);
+                    track.contentHint = tuning.hint;
+                    // On auto the share moves onto the moving ladder at the
+                    // same rung: its frame rate comes back up if auto had
+                    // taken it down, and only size is given up from here.
+                    const moving = screenMotion();
+                    if (moving) {
+                        await quality.retune(
+                            track,
+                            quality.screenConstraints(level, track.getSettings(), screenSource(track), true)
+                        );
+                    }
+                    await retuneScreenEncoding(
+                        published,
+                        quality.screenEncoding(level, moving),
+                        tuning.preference
+                    );
+                    settleLevels();
+                } finally {
+                    busy = false;
+                }
+            })();
+        }, STARVED_EVERY_MS);
+        return () => clearInterval(timer);
+    }, [meetingId, levelNow, screenDegraded, screenMotion, settleLevels]);
+
+    /** Tell the room whenever the share is paused or resumes - see
+     *  `call-share-pause`. An empty value takes it back. */
+    useEffect(() => {
+        if (!meetingId) return;
+        say({ [sharePause.SHARE_PAUSED]: sharePausedNow ? "1" : "" });
+    }, [meetingId, say, sharePausedNow]);
+
+    /**
+     * This browser's own shared screen, read from the sender every few seconds
+     * for the two things only the sharer can see.
+     *
+     * A window whose captured frames have stood still is minimized or hidden:
+     * the sharer is told, and so is everybody watching (`call-share-pause`). A
+     * capture that is moving while not one frame has gone out is a blank share
+     * for every viewer, and is put up again (`watchSend` in `call-share-heal`).
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        let watched: MediaStreamTrack | null = null;
+        let capture: sharePause.CaptureWatch | undefined;
+        let send: shareHeal.SendWatch | undefined;
+        let sample: shareHeal.ShareSample | undefined;
+        let busy = false;
+        const timer = setInterval(() => {
+            const track = screen.current;
+            const current = room.current;
+            if (busy || !track || !current || current.state !== CONNECTED) return;
+            if (track !== watched) {
+                watched = track;
+                capture = undefined;
+                send = undefined;
+                sample = undefined;
+            }
+            const publication = current.localParticipant.getTrackPublication(SCREEN);
+            const published = publication?.track as
+                | (EncodedTrack & {
+                      mediaStreamTrack?: MediaStreamTrack;
+                      getRTCStatsReport?: () => Promise<RTCStatsReport | undefined>;
+                  })
+                | undefined;
+            const sid = publication?.trackSid;
+            if (!sid || !published || published.mediaStreamTrack !== track) return;
+            busy = true;
+            void (async () => {
+                try {
+                    const report = await published.getRTCStatsReport?.().catch(() => undefined);
+                    if (screen.current !== track) return;
+                    const counts = shareHeal.shareCountsFrom(
+                        report?.values() as Iterable<shareHeal.SendStatEntry> | undefined
+                    );
+                    if (!counts) return;
+                    const at = Date.now();
+                    const surface = (track.getSettings() as { displaySurface?: string }).displaySurface;
+                    capture = sharePause.watchCapture(capture, { frames: counts.captured, at });
+                    setShareStalled(
+                        sharePause.sharePaused({
+                            muted: false,
+                            surface,
+                            width: counts.width,
+                            watch: capture,
+                            at
+                        })
+                    );
+                    const step = shareHeal.watchSend(send, {
+                        sid,
+                        captured: counts.captured,
+                        sent: counts.sent,
+                        at
+                    });
+                    send = step.watch;
+                    // Where a picture that freezes for viewers stalls is only
+                    // visible from here, so it is written down now and then.
+                    if (!sample) sample = { ...counts, at };
+                    else if (at - sample.at >= shareHeal.SHARE_HEALTH_EVERY_MS) {
+                        const health = shareHeal.shareHealth(sample, { ...counts, at }, surface);
+                        sample = { ...counts, at };
+                        if (health) {
+                            const detail = {
+                                surface,
+                                width: counts.width,
+                                capturedFps: Math.round(health.capturedFps),
+                                sentFps: Math.round(health.sentFps),
+                                limitation: counts.limitation ?? "none"
+                            };
+                            if (health.trouble) console.warn("call: share health", health.trouble, detail);
+                            else console.info("call: share health", detail);
+                        }
+                    }
+                    if (step.republish) {
+                        console.warn("call: the shared screen is captured but not sent; putting it up again");
+                        healShareRef.current();
+                    }
+                } finally {
+                    busy = false;
+                }
+            })();
+        }, SHARE_LOOK_MS);
+        return () => clearInterval(timer);
+    }, [meetingId]);
+
+    /**
+     * Somebody else's screen that never arrives, taken again.
+     *
+     * Every few seconds each shared screen this browser is subscribed to and
+     * showing is asked how many frames it has decoded; one that has decoded
+     * none for a while - or that keeps receiving frames it cannot decode, a
+     * picture stuck mid-stream - is let go of and taken again, a few times, and
+     * only then is the viewer told - see `call-share-heal` for what counts. A screen not
+     * on show is not judged: the server is right to send it nothing.
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        const watches = new Map<string, shareHeal.ShareWatch>();
+        let stopped = false;
+        async function look(): Promise<void> {
+            const current = room.current;
+            if (!current || current.state !== CONNECTED) return;
+            const at = Date.now();
+            const present = new Set<string>();
+            for (const person of current.remoteParticipants.values()) {
+                const publication = person.getTrackPublication(SCREEN);
+                if (!publication) continue;
+                const sid = publication.trackSid;
+                present.add(sid);
+                // Mid-resubscription, or deliberately not on show: neither is
+                // judged, and the clock starts again when it is back.
+                if (!publication.isSubscribed || !publication.track) continue;
+                // Not on show: switched off, muted, drawn nowhere, or paused by
+                // the server - which is what a tile out of sight is under the
+                // adaptive stream, and is the server being right.
+                if (
+                    !publication.isEnabled ||
+                    publication.isMuted ||
+                    // Paused by the sharer's own window: nothing is coming,
+                    // and taking it again would not change that.
+                    sharePause.sharePausedOf(person.attributes) ||
+                    publication.track.attachedElements.length === 0 ||
+                    String(publication.track.streamState) !== "active"
+                ) {
+                    // The clock stops; the tries already spent are kept, so a
+                    // tile that blinks out of sight cannot reset the budget.
+                    const held = watches.get(sid);
+                    if (held) watches.set(sid, { ...held, since: at, stuckSince: null });
+                    continue;
+                }
+                const receiver = publication.track as {
+                    getReceiverStats?: () => Promise<
+                        { framesDecoded?: number; framesReceived?: number } | undefined
+                    >;
+                };
+                const stats = await receiver.getReceiverStats?.().catch(() => undefined);
+                if (stopped) return;
+                const { watch, verdict } = shareHeal.watchShare(watches.get(sid), {
+                    sid,
+                    frames: stats?.framesDecoded,
+                    received: stats?.framesReceived,
+                    at
+                });
+                watches.set(sid, watch);
+                if (verdict === "resubscribe") {
+                    console.info("call: a shared screen is not decoding; taking it again", sid, {
+                        decoded: watch.frames,
+                        received: watch.received,
+                        tries: watch.tries
+                    });
+                    const remote = publication as { setSubscribed?: (on: boolean) => void };
+                    remote.setSubscribed?.(false);
+                    setTimeout(() => {
+                        if (!stopped && room.current === current) remote.setSubscribed?.(true);
+                    }, SHARE_RESUBSCRIBE_GAP_MS);
+                } else if (verdict === "give-up") {
+                    console.warn("call: a shared screen is not arriving", sid);
+                    toastRef.current.show({
+                        key: `call-share-stalled-${sid}`,
+                        title: words.current("callRoom.shareNotArriving", {
+                            name: person.name || person.identity
+                        })
+                    });
+                }
+            }
+            for (const sid of [...watches.keys()]) if (!present.has(sid)) watches.delete(sid);
+        }
+        const timer = setInterval(() => void look(), SHARE_LOOK_MS);
+        return () => {
+            stopped = true;
+            clearInterval(timer);
+        };
+    }, [meetingId]);
 
     /**
      * What the sampler is looking at, refreshed on every render.
@@ -3511,7 +4786,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 micBeforeGroup.current = mic.current?.enabled ?? true;
             }
             if (mic.current?.enabled) {
-                setVoiceEnabled(false);
+                setVoiceEnabled(false, "room-audio");
                 setMicOn(false);
             }
             return;
@@ -3529,7 +4804,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *
      * The roster change is the clock. Every browser in the call is told about it
      * within the same moment, so every browser starts listening while every
-     * other one is playing its tone - which is the only synchronisation this
+     * other one is playing its tone - which is the only synchronization this
      * needs, and it costs nothing because the frame was already being sent.
      *
      * A short wait first, so the browser that caused the change has finished
@@ -3645,13 +4920,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      */
     const rosterOf = useRef<string | null>(null);
     useEffect(() => {
-        const inside = new Map(
-            (meeting?.participants ?? [])
-                .filter((person) => person.admission === "admitted")
-                .map((person) => [person.id, person.name] as const)
-        );
         const self = me.current;
-        if (!meeting || meeting.ended || (self !== null && !inside.has(self))) {
+        const inside = arrivals.othersInRoom(meeting?.participants ?? [], self);
+        if (!meeting || meeting.ended || !inside) {
             presence.current = null;
             rosterOf.current = null;
             return;
@@ -3659,10 +4930,32 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         if (!presence.current || rosterOf.current !== meeting.id) {
             presence.current = arrivals.startPresence(inside);
             rosterOf.current = meeting.id;
+            // Connected before the roster came: the call server's word on who
+            // is already here is in, so only the rest are left to announce.
+            const live = room.current;
+            if (live?.state === CONNECTED) {
+                presence.current = arrivals.fromMediaHere(
+                    presence.current,
+                    live.remoteParticipants.keys()
+                );
+            }
+            // This browser walked in: one arrival sound for itself, as Discord
+            // plays on joining a channel, and none for whoever was already here.
+            sound("join");
             return;
         }
         announceChange(arrivals.fromRoster(presence.current, inside, self));
-    }, [meeting, announceChange]);
+    }, [meeting, announceChange, sound]);
+
+    /** Tell the room whose screens are on this browser's stage - see
+     *  `viewersSeen`. This browser's own screen is never one of them. */
+    const watchedKeys = useWatchedStreams();
+    useEffect(() => {
+        const value = cues.watchingValue(watchedKeys.filter((key) => key !== LOCAL_SCREEN_KEY));
+        if (value === watchingRef.current) return;
+        watchingRef.current = value;
+        say({ [cues.WATCHING]: value });
+    }, [watchedKeys, say]);
 
     /**
      * Follow what a moderator has put on this seat, as the roster reports it.
@@ -3692,16 +4985,33 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
 
     useEffect(() => {
         const own = meeting?.participants.find((person) => person.id === participantId);
+        // A stage's audience is held the way a muted seat is - the microphone
+        // stays off and only a moderator gives it back - and its camera and
+        // screen go with it.
+        const audience = own?.audience ?? false;
         const next: SeatRestriction = {
-            serverMuted: own?.serverMuted ?? false,
-            serverDeafened: own?.serverDeafened ?? false
+            serverMuted: (own?.serverMuted ?? false) || audience,
+            serverDeafened: own?.serverDeafened ?? false,
+            audience
         };
         const was = forced.current;
-        if (was.serverMuted === next.serverMuted && was.serverDeafened === next.serverDeafened) {
+        if (
+            was.serverMuted === next.serverMuted &&
+            was.serverDeafened === next.serverDeafened &&
+            (was.audience ?? false) === audience
+        ) {
             return;
         }
         forced.current = next;
         setModeration(next);
+        if (audience && !was.audience) {
+            if (camera.current) camera.current.enabled = false;
+            setCameraOn(false);
+            if (screen.current) {
+                screen.current.stop();
+                stopSharing();
+            }
+        }
         const quietBefore = was.serverMuted || was.serverDeafened;
         const quietNow = next.serverMuted || next.serverDeafened;
 
@@ -3726,7 +5036,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             micBeforeForce.current = micOnRef.current;
             if (mic.current) {
                 micOnRef.current = false;
-                setVoiceEnabled(false);
+                setVoiceEnabled(false, next.audience ? "stage" : "moderator");
                 setMicOn(false);
             }
         }
@@ -3740,11 +5050,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             micRepairs.current = 0;
             void repairMic();
         }
-    }, [meeting, participantId, repairMic, say, setVoiceEnabled]);
+    }, [meeting, participantId, repairMic, say, setVoiceEnabled, stopSharing]);
+
+    const rejoinCall = useCallback(() => {
+        const held = room.current;
+        // A room that is connected, or still being retried by the client, is
+        // left to it: a second join under the same identity closes the first.
+        if (held && held.state !== DISCONNECTED) return;
+        room.current = null;
+        rejoin.current?.();
+    }, []);
 
     return {
         meeting,
         participantId,
+        lock,
         localStream,
         localScreen,
         remote,
@@ -3768,11 +5088,15 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         cameraOn,
         hasCamera,
         sharing,
-        /** Whether what is shared has stopped sending pictures - see `shareStill`. */
-        shareStill: sharing && shareStill,
+        /** Whether what is shared has stopped sending pictures - see `shareStill`
+         *  and `shareStalled`. Everybody watching sees it paused. */
+        shareStill: sharePausedNow,
         deafened,
         moderation,
         ended,
+        // Set just before the `ended` it causes, so the render that says the
+        // call is over reads it.
+        displaced: ended && displaced.current,
         saidAt,
         error,
         microphones,
@@ -3790,11 +5114,19 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         screenQuality: chosen.screen,
         cameraLevel,
         screenLevel,
+        /** The ladder `screenLevel` is a rung of: the moving one once the share
+         *  has been seen moving on auto. */
+        screenLadder: quality.screenLadder(screenMotionShown),
         setCameraQuality,
         setScreenQuality,
+        rejoin: rejoinCall,
         toggleMic,
         toggleCamera,
         toggleShare,
+        changeShare,
+        changingShare,
+        shareAudio: sharing ? shareAudio : { has: false, on: true },
+        setShareAudio,
         toggleDeafen,
         chooseMicrophone,
         chooseCamera,
@@ -3819,6 +5151,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         hosting,
         reactions,
         react,
+        setActivity,
+        sendActivity,
+        listenActivity,
+        setAnnotators,
+        sendAnnotate,
+        listenAnnotate,
         audio,
         outgoing: filteredTrack ?? micTrack
     };

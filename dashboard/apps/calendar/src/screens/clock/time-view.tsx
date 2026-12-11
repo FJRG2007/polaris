@@ -67,17 +67,15 @@ export function TimeView() {
 
     return (
         <div className="flex flex-col gap-4">
-            {/* Four tabs do not fit a phone at their full names, and cut down
-                to "Alar..." they say nothing: the row scrolls instead. */}
-            <div className="max-w-full self-start overflow-x-auto overscroll-x-contain">
-                <SegmentedControl
-                    aria-label={t("time.tabs.label")}
-                    value={tab}
-                    onValueChange={choose}
-                    options={options}
-                    className="w-max max-w-none"
-                />
-            </div>
+            {/* Four tabs do not fit a phone at their full names; the control
+                scrolls them rather than cutting them down to "Alar...". */}
+            <SegmentedControl
+                aria-label={t("time.tabs.label")}
+                value={tab}
+                onValueChange={choose}
+                options={options}
+                className="self-start"
+            />
             {tab === "alarms" ? (
                 <AlarmsPanel clock={clock} zone={zone} hour12={hour12} />
             ) : tab === "timers" ? (
@@ -102,13 +100,16 @@ export function TimeView() {
                     hour12={hour12}
                     preferences={preferences}
                     ready={preferencesRead.data !== null}
-                    onCities={async (worldClock) => {
+                    onCities={async (worldClock, worldClockNames) => {
                         const before = preferencesRead.data;
                         if (!before) return;
-                        preferencesRead.replace({ ...before, worldClock });
+                        preferencesRead.replace({ ...before, worldClock, worldClockNames });
                         try {
                             const answer = await unwrap(
-                                () => preferenceActions.savePreferencesAction({ worldClock }),
+                                () => preferenceActions.savePreferencesAction({
+                                        worldClock,
+                                        worldClockNames
+                                    }),
                                 t("screen.failed")
                             );
                             preferencesRead.replace(answer.preferences);

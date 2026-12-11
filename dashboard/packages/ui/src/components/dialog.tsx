@@ -5,31 +5,49 @@
 import { cn } from "../lib/cn";
 import { X } from "lucide-react";
 import * as RadixDialog from "@radix-ui/react-dialog";
-import { forwardRef, type ComponentPropsWithoutRef, type ElementRef } from "react";
+import { attachSheetSwipe } from "../lib/sheet-swipe";
+import {
+    CENTRED_MOTION,
+    DIALOG_CLOSE as CLOSE,
+    DIALOG_OVERLAY as OVERLAY,
+    DIALOG_SURFACE,
+    PHONE_CLASSES,
+    type PhoneLayout
+} from "./dialog-surface";
 import { useUiStrings } from "../lib/ui-strings";
+import { clearWindowControls } from "../shell/window-controls";
+import {
+    forwardRef,
+    useCallback,
+    useEffect,
+    useState,
+    type ComponentPropsWithoutRef,
+    type ElementRef,
+    type ForwardedRef,
+    type ReactNode
+} from "react";
 
-/** The page dimmed behind anything modal. It fades out as well as in, so a
- *  dialog closing does not leave the page snapping back to full light under it. */
-const OVERLAY =
-    "fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=closed]:duration-fast";
+export type { PhoneLayout };
 
-/**
- * How a centred dialog arrives and leaves.
- *
- * It is centred with a -50% translate, and the enter and exit keyframes write
- * `transform` as well - which on their own replace the centring, so the first
- * frame of an opening dialog sat half its size down and to the right and swept
- * into place. Seeding the keyframes' translate with the element's own keeps the
- * centring (and any caller's own placement, such as a dialog docked to an edge
- * with `translate-x-0`) and animates only the fade and the small scale on top
- * of it. A caller's own `slide-in-from-*` still wins, being behind a variant.
- */
-const CENTRED_MOTION =
-    "[--tw-enter-translate-x:var(--tw-translate-x)] [--tw-enter-translate-y:var(--tw-translate-y)] [--tw-exit-translate-x:var(--tw-translate-x)] [--tw-exit-translate-y:var(--tw-translate-y)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:zoom-out-[0.98] data-[state=closed]:duration-fast";
+/** A caller that positions the dialog itself, on a phone or everywhere. */
+const PLACED = /(?:^|\s)(?:max-sm:)?translate-x-0(?:\s|$)/;
+const WIDE = /(?:^|\s)(?:sm:|md:|lg:)?max-w-(?:[2-7]xl|screen(?:-[a-z0-9]+)?)(?:\s|$)/;
+/** An arbitrary width, `max-w-[40rem]` or `max-w-[min(48rem,95vw)]`: its first length. */
+const ARBITRARY = /(?:^|\s)(?:sm:|md:|lg:)?max-w-\[(?:min\()?(\d+(?:\.\d+)?)(rem|px)/;
+/** 42rem, Tailwind's `2xl`: from here up a dialog holds more than a sheet should. */
+const WIDE_REM = 42;
 
-/** The corner close button every dialog and sheet carries. */
-const CLOSE =
-    "absolute right-3 top-3 rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground active:bg-muted";
+/** Which phone layout a dialog takes: the caller's, or read off its width. Pure. */
+export function phoneLayout(className: string | undefined, chosen?: PhoneLayout): PhoneLayout {
+    if (chosen) return chosen;
+    if (!className) return "sheet";
+    if (PLACED.test(className)) return "keep";
+    if (WIDE.test(className)) return "full";
+    const arbitrary = ARBITRARY.exec(className);
+    if (!arbitrary) return "sheet";
+    const rem = Number(arbitrary[1]) / (arbitrary[2] === "px" ? 16 : 1);
+    return rem >= WIDE_REM ? "full" : "sheet";
+}
 
 export const Dialog = RadixDialog.Root;
 export const DialogTrigger = RadixDialog.Trigger;
@@ -38,38 +56,123 @@ export const DialogClose = RadixDialog.Close;
 export const DialogContent = forwardRef<
     ElementRef<typeof RadixDialog.Content>,
     /** `showClose` drops the corner X for dialogs whose own content reaches into
-     *  that corner (the search palette); Escape still closes them. */
-    ComponentPropsWithoutRef<typeof RadixDialog.Content> & { showClose?: boolean }
->(({ className, children, showClose = true, ...props }, ref) => (
-    <RadixDialog.Portal>
-        <RadixDialog.Overlay className={OVERLAY} />
-        <RadixDialog.Content
-            ref={ref}
+     *  that corner (the search palette); Escape still closes them. `phone` is
+     *  how it sits on a phone (`PhoneLayout`). `swipeToClose` is pulling it
+     *  down from anywhere to close it (`sheet-swipe`): on by default where it
+     *  is a sheet on a phone, `true` for a dialog that is a sheet everywhere. */
+    ComponentPropsWithoutRef<typeof RadixDialog.Content> & {
+        showClose?: boolean;
+        phone?: PhoneLayout;
+        swipeToClose?: boolean;
+    }
+>(({ className, children, showClose = true, phone, swipeToClose, ...props }, ref) => {
+    const layout = phoneLayout(className, phone);
+    const swipe = swipeToClose ?? (layout === "sheet" ? "phone" : false);
+    // The surface in state rather than a ref: this component is mounted while
+    // the dialog is closed, and the node only exists while it is open.
+    const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+    useEffect(() => {
+        if (!surface || !swipe) return;
+        return attachSheetSwipe(surface, swipe === "phone");
+    }, [surface, swipe]);
+    const attach = useCallback(
+        (node: HTMLDivElement | null) => {
+            setSurface(node);
+            setRef(ref, node);
+        },
+        [ref]
+    );
+    // A dialog that fills a phone is a screen of its own there, and its close
+    // is that screen's back: a swipe from the left takes it away (useSwipeBack).
+    const screen = layout === "full" ? "" : undefined;
+    return (
+        <RadixDialog.Portal>
+            <RadixDialog.Overlay className={OVERLAY} />
+            <RadixDialog.Content
+                ref={attach}
+                // Wherever it is pinned to the top of the window, it starts below
+                // the desktop app's window buttons (clearWindowControls).
+                className={clearWindowControls(
+                    cn(
+                        DIALOG_SURFACE,
+                        CENTRED_MOTION,
+                        className,
+                        // Last, so it wins over the caller's desktop placement on a phone.
+                        PHONE_CLASSES[layout]
+                    )
+                )}
+                data-swipe-back-pane={screen}
+                {...props}
+            >
+                {children}
+                {showClose ? (
+                    <RadixDialog.Close className={CLOSE} data-swipe-back={screen}>
+                        <X className="size-4" />
+                        <span className="sr-only">
+                            <CloseWord />
+                        </span>
+                    </RadixDialog.Close>
+                ) : null}
+            </RadixDialog.Content>
+        </RadixDialog.Portal>
+    );
+});
+DialogContent.displayName = "DialogContent";
+
+/**
+ * A dialog that is a whole screen on a phone - the account screen, the rail's
+ * screen - with its title and close in a bar that stays put while the list
+ * under it scrolls, the way a phone's own settings screens hold their
+ * navigation bar.
+ *
+ * The bar is outside the box that scrolls on purpose, not only for looks. iOS
+ * stops a scroller that is still gliding when it is touched, and WebKit does
+ * not turn that touch into a click on whatever was under the finger (its own
+ * test, `click-events-during-momentum-scroll-in-overflow`); a touch outside the
+ * scroller is a click as usual (`...-after-tap-on-body`). With the close inside
+ * the scroller, scrolling back up to it and pressing it only stopped the glide,
+ * and it took a second press to close. `sticky` would not help: a sticky bar is
+ * still inside the scroller.
+ */
+export const DialogScreen = forwardRef<
+    ElementRef<typeof RadixDialog.Content>,
+    Omit<ComponentPropsWithoutRef<typeof RadixDialog.Content>, "title"> & {
+        title: ReactNode;
+        /** The close button's name; the reader's word for "Close" when left out. */
+        closeLabel?: string;
+        /** Classes for the box that scrolls, which holds the children. */
+        bodyClassName?: string;
+    }
+>(({ title, closeLabel, bodyClassName, className, children, ...props }, ref) => (
+    <DialogContent
+        ref={ref}
+        phone="full"
+        showClose={false}
+        className={cn("flex max-w-md flex-col overflow-hidden bg-background p-0", className)}
+        {...props}
+    >
+        <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 px-5 pb-3 sm:pt-5">
+            <DialogTitle className="min-w-0 truncate text-[1.0625rem] font-semibold">{title}</DialogTitle>
+            <RadixDialog.Close
+                data-swipe-back=""
+                className="-me-2 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+                <X className="size-5 shrink-0" aria-hidden="true" />
+                <span className="sr-only">{closeLabel ?? <CloseWord />}</span>
+            </RadixDialog.Close>
+        </div>
+        <div
+            data-dialog-scroll=""
             className={cn(
-                // Centred, so a dialog taller than the window would hang off both
-                // ends of it with no way to reach either - including the buttons.
-                // Capping it and letting the content scroll is what keeps a long
-                // one (a confirmation that explains itself, a form with options)
-                // usable on a laptop in a small window and on a phone.
-                "fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-full max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-xl border border-border-strong bg-elevated p-5 shadow-modal",
-                CENTRED_MOTION,
-                className
+                "flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-5 sm:pb-5",
+                bodyClassName
             )}
-            {...props}
         >
             {children}
-            {showClose ? (
-                <RadixDialog.Close className={CLOSE}>
-                    <X className="size-4" />
-                    <span className="sr-only">
-                        <CloseWord />
-                    </span>
-                </RadixDialog.Close>
-            ) : null}
-        </RadixDialog.Content>
-    </RadixDialog.Portal>
+        </div>
+    </DialogContent>
 ));
-DialogContent.displayName = "DialogContent";
+DialogScreen.displayName = "DialogScreen";
 
 /**
  * A dialog docked to the right edge: the detail of something on a page that
@@ -91,15 +194,18 @@ export const SheetContent = forwardRef<
         <RadixDialog.Content
             ref={ref}
             className={cn(
-                "fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-full flex-col overflow-hidden border-l border-border-strong bg-elevated shadow-modal outline-none transition-[width,max-width] duration sm:inset-y-2 sm:right-2 sm:h-[calc(100dvh-1rem)] sm:max-w-[calc(100vw-1rem)] sm:rounded-xl sm:border",
+                "fixed bottom-0 end-0 top-[var(--window-controls-height)] z-50 flex h-[calc(100dvh-var(--window-controls-height))] w-full max-w-full flex-col overflow-hidden pb-[var(--safe-bottom)] pe-[var(--safe-end)] ps-[var(--safe-start)] pt-[var(--safe-top)] sm:p-0 border-s border-border-strong bg-background shadow-modal outline-none transition-[width,max-width] duration sm:bottom-[calc(0.5rem+var(--safe-bottom))] sm:end-[calc(0.5rem+var(--safe-end))] sm:top-[calc(0.5rem+var(--window-controls-height)+var(--safe-top))] sm:h-[calc(100dvh-1rem-var(--window-controls-height)-var(--safe-top)-var(--safe-bottom))] sm:max-w-[calc(100vw-1rem)] sm:rounded-xl sm:border",
                 "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-right-8 data-[state=closed]:slide-out-to-right-8 data-[state=closed]:duration-fast",
                 className
             )}
+            // Full screen on a phone, where a swipe from the left puts it back
+            // the way a screen goes back (useSwipeBack).
+            data-swipe-back-pane=""
             {...props}
         >
             {children}
             {showClose ? (
-                <RadixDialog.Close className={CLOSE}>
+                <RadixDialog.Close className={CLOSE} data-swipe-back="">
                     <X className="size-4" />
                     <span className="sr-only">
                         <CloseWord />
@@ -111,6 +217,11 @@ export const SheetContent = forwardRef<
 ));
 SheetContent.displayName = "SheetContent";
 
+function setRef<T>(ref: ForwardedRef<T>, value: T | null): void {
+    if (typeof ref === "function") ref(value);
+    else if (ref) ref.current = value;
+}
+
 /** The close button's name, in the reader's words. */
 function CloseWord() {
     return <>{useUiStrings().close}</>;
@@ -120,8 +231,8 @@ function CloseWord() {
  * A dialog that opens beside something rather than over everything.
  *
  * For a card that belongs to what was pressed - a person's name, say - where a
- * centred dialog behind a dimmed page would be the wrong weight. No overlay and
- * no centring: the caller places it (`style`) and opens the root with
+ * centered dialog behind a dimmed page would be the wrong weight. No overlay and
+ * no centering: the caller places it (`style`) and opens the root with
  * `modal={false}`, so the page stays live and a press anywhere else closes it.
  * Escape closes it too, and it is still a dialog to anybody reading the page
  * with a screen reader.

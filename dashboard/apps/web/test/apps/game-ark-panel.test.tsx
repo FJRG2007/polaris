@@ -9,7 +9,7 @@
  * starting, and forever behind one that never answers.
  *
  * The second half of that bargain is what the table may claim in the meantime.
- * A name with a grey "Offline" beside it is a statement about the server, and
+ * A name with a gray "Offline" beside it is a statement about the server, and
  * before the first read there is nothing to base it on.
  */
 
@@ -19,13 +19,15 @@ import type { GameContext } from "@polaris-app/game-servers/src/screens/installe
 import { playerWords } from "@polaris-app/game-servers/src/lib/player-vocabulary";
 import { gameCatalogs } from "@polaris-app/game-servers/messages";
 
-const { playerAction, playerFilters, playerStanding } = playerWords(gameCatalogs.translator("en-US", "games"));
+const { playerAction, playerFilters, playerStanding } = playerWords(
+    gameCatalogs.translator("en-US", "games")
+);
 // The dashboard's pieces the screen takes, as the layout provides them.
 import "@/components/app-host/client";
 
 const INSTALL = "aaaaaaaa-1111-4111-8111-111111111111";
 
-// The panel reaches its neighbours' modules, and one of those reads Polaris'
+// The panel reaches its neighbors' modules, and one of those reads Polaris'
 // configuration as it is imported. A running server has all of this; a test
 // process has to say so.
 vi.stubEnv("POLARIS_DATABASE_URL", "postgresql://polaris:polaris@localhost:5432/polaris");
@@ -33,7 +35,7 @@ vi.stubEnv("POLARIS_AUTH_SECRET", "a-long-enough-string-for-the-schema");
 vi.stubEnv("POLARIS_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
 
 vi.mock("next/navigation", () => ({
-    usePathname: () => `/apps/installed/${INSTALL}/players`,
+    usePathname: () => `/game-servers/${INSTALL}/players`,
     useRouter: () => ({ refresh: () => undefined, push: () => undefined })
 }));
 

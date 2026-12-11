@@ -19,24 +19,64 @@
  * name.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { attending } from "@/components/use-attention";
+import { attendingNow } from "@/components/use-attention";
+import { desktopBridge } from "@/lib/desktop-bridge";
 
 const ENDPOINT = "/api/notifications/presence";
+
+/**
+ * What this tab has open inside its page, when the page's path does not say -
+ * an agent session in Polar's Code side, on /polar or in the side panel. One
+ * per tab: the screen that draws it claims it, and lets go when it stops.
+ */
+let subject: string | null = null;
+const subjectListeners = new Set<() => void>();
+
+function setSubject(value: string | null): void {
+    if (subject === value) return;
+    subject = value;
+    for (const listener of subjectListeners) listener();
+}
+
+function subscribeSubject(listener: () => void): () => void {
+    subjectListeners.add(listener);
+    return () => subjectListeners.delete(listener);
+}
+
+/**
+ * Report `value` (an in-app link, see lib/notifications/view-subject) as what
+ * this tab is showing, while the calling screen is mounted with it. Null claims
+ * nothing.
+ */
+export function useViewSubject(value: string | null): void {
+    useEffect(() => {
+        if (!value) return;
+        setSubject(value);
+        return () => {
+            // Only its own claim: a screen that took over keeps what it set.
+            if (subject === value) setSubject(null);
+        };
+    }, [value]);
+}
 
 /** Comfortably inside the window the server believes a report for. */
 const BEAT_MS = 25000;
 
 export function PresenceReporter() {
     const pathname = usePathname();
+    const showing = useSyncExternalStore(subscribeSubject, () => subject, () => null);
     const viewerId = useRef("");
     if (!viewerId.current) viewerId.current = newViewerId();
 
     useEffect(() => {
         const id = viewerId.current;
+        // Which kind of client this is, so the sounds go to the window in front
+        // of the person rather than always to the app (`live-clients`).
+        const client = desktopBridge() ? "desktop" : "browser";
         const payload = (viewing: boolean): string =>
-            JSON.stringify({ viewerId: id, path: pathname, viewing });
+            JSON.stringify({ viewerId: id, path: pathname, subject: showing, client, viewing });
 
         function report(viewing: boolean): void {
             void fetch(ENDPOINT, {
@@ -74,13 +114,13 @@ export function PresenceReporter() {
          * wrong in the same direction.
          */
         function settle(): void {
-            if (attending(document.visibilityState, document.hasFocus())) report(true);
+            if (attendingNow()) report(true);
             else withdraw();
         }
 
         settle();
         const timer = setInterval(() => {
-            if (attending(document.visibilityState, document.hasFocus())) report(true);
+            if (attendingNow()) report(true);
         }, BEAT_MS);
         document.addEventListener("visibilitychange", settle);
         window.addEventListener("focus", settle);
@@ -94,7 +134,7 @@ export function PresenceReporter() {
             window.removeEventListener("blur", settle);
             window.removeEventListener("pagehide", withdraw);
         };
-    }, [pathname]);
+    }, [pathname, showing]);
 
     return null;
 }

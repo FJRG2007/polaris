@@ -189,6 +189,86 @@ export function placementsOverlap(left: Placement, right: Placement): boolean {
     return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 }
 
+/**
+ * The volume rows that can reach the files at `placement`, as a query filter.
+ *
+ * A named volume is the app's own: compose prefixes it with the app's project, so
+ * "data" in one app and "data" in another are two volumes with two sets of files.
+ * Only a volume of the same app by that name, or one that names the docker volume
+ * itself, reaches them. Matching the bare name across every app kept the original
+ * of every move whose volume was called "data" - most of them - and left a 22 GB
+ * game world on a nearly full disk after it had been moved.
+ */
+export function volumesReaching(
+    placement: Placement,
+    owner: { readonly applicationId: string; readonly dockerName: string | undefined }
+) {
+    const names = sourceAncestors(placement);
+    const named = [{ source: { in: names } }, { source: null, name: { in: names } }];
+    return {
+        kind: placement.kind,
+        connectionId: placement.connectionId,
+        OR:
+            placement.kind === "volume"
+                ? [
+                      { applicationId: owner.applicationId, OR: named },
+                      ...(owner.dockerName ? [{ source: owner.dockerName }] : [])
+                  ]
+                : [...named, { source: { startsWith: `${names[names.length - 1]}/` } }]
+    };
+}
+
+/** How long a failed move's copy is tried again before it is given up on. */
+export const LEFT_COPY_RETRY_MS = 7 * 24 * 60 * 60_000;
+/** How long a move that is over is kept in the Storage history. */
+export const MOVE_HISTORY_MS = 90 * 24 * 60 * 60_000;
+
+/**
+ * What to do with the copy a failed move left, if anything. The copy is a folder
+ * the volume never pointed at, so it is emptied - unless it reaches the files of
+ * the move's own original or of where the volume is now, which a later move may
+ * have reused. A named volume is not a folder this can empty; it is left alone.
+ * Past `LEFT_COPY_RETRY_MS` from the first time it was tried it is given up on,
+ * so a share that went away is not tried forever; one never tried is always tried.
+ */
+export function leftCopyAction(input: {
+    readonly copy: Placement;
+    readonly origin: Placement;
+    /** Where the volume is now; null once the volume is gone. */
+    readonly current: Placement | null;
+    /** When emptying it was first tried; null until then. */
+    readonly firstTriedAt: Date | null;
+    readonly now: Date;
+}): "clear" | "keep" | "give-up" {
+    if (input.copy.kind === "volume") return "keep";
+    if (placementsOverlap(input.copy, input.origin)) return "keep";
+    if (input.current && placementsOverlap(input.copy, input.current)) return "keep";
+    const tried = input.firstTriedAt;
+    if (tried && input.now.getTime() - tried.getTime() > LEFT_COPY_RETRY_MS) return "give-up";
+    return "clear";
+}
+
+/**
+ * Whether a move that is over can leave the Storage history. Kept while it may
+ * still hold a copy, and while it is the latest move of an app that still exists:
+ * that one is what the app's storage card shows.
+ */
+export function moveForgettable(input: {
+    readonly state: string;
+    readonly finishedAt: Date | null;
+    /** Whether a failed move's copy was emptied or given up on. */
+    readonly copySettled: boolean;
+    readonly switched: boolean;
+    readonly latestOfLiveApp: boolean;
+    readonly now: Date;
+}): boolean {
+    if (input.state !== "finished" && input.state !== "failed") return false;
+    if (!input.finishedAt) return false;
+    if (input.state === "failed" && !input.switched && !input.copySettled) return false;
+    if (input.latestOfLiveApp) return false;
+    return input.now.getTime() - input.finishedAt.getTime() > MOVE_HISTORY_MS;
+}
+
 /** Where Polaris keeps the server folders of Deploy's services (see deploy-volume-service). */
 const DEPLOY_BIND_ROOT = "polaris/deploy";
 /** Where moved volumes go on a NAS share. */
@@ -221,6 +301,11 @@ export function destinationPlacement(
 export const COPIER_IMAGE =
     "alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8";
 
+/** The docker name compose gives a named volume of a project: `<project>_<name>`. */
+export function projectVolumeName(project: string, source: string): string {
+    return `${project}_${source}`;
+}
+
 export function copierName(moveId: string): string {
     return `polaris-move-${shortHash(moveId, 10)}`;
 }
@@ -249,48 +334,83 @@ export const COPY_EXIT = {
     ok: 0,
     mismatch: 3,
     noSpace: 4,
+    noLinks: 5,
     unreadable: 10,
     unwritable: 11
 } as const;
 
 /**
+ * Empties `dir` and succeeds only once nothing is left in it. One `find -delete`
+ * is not enough on an SMB share: deleting entries while the share lists the same
+ * folder shifts the listing under it, so a pass over a large folder skips files
+ * (a 31 GB copy that was rolled back left 8.4 GB on the NAS). Each further pass
+ * only meets what the last one skipped.
+ */
+function emptyDir(dir: string): string {
+    const empty = `[ -z "$(find ${dir} -mindepth 1 | head -n 1)" ]`;
+    return `for pass in 1 2 3 4 5 6; do find ${dir} -mindepth 1 -delete 2>/dev/null; ${empty} && break; done; ${empty}`;
+}
+
+/**
+ * What a copy is checked by: one line per entry that is not a folder, its path
+ * first, then its size for a file, its target for a link, or its type for
+ * anything else. Sorted, so the first line that differs names the file.
+ */
+const MANIFEST =
+    "{ find . -type f -exec stat -c '%n|%s' {} +; find . -type l -exec stat -c '%n|%N' {} +; find . ! -type d ! -type f ! -type l -exec stat -c '%n|%F' {} +; } | LC_ALL=C sort";
+
+/**
  * The copy, then the check, in one line of busybox sh (a container's command may
  * not hold a line break). Measures the original, refuses when the destination
  * has less room than that, empties the destination folder (it is this move's own,
- * so only an earlier attempt of the same move can be in it), copies with `cp -a`,
- * and compares a manifest of every path and its size on both sides. `cp`'s own
- * status is not trusted either way: a share that cannot keep an owner reports a
- * failure for a copy that is complete, and the manifest is the real answer.
+ * so only an earlier attempt of the same move can be in it), refuses when the
+ * original holds links the destination cannot store (an SMB share mounted without
+ * link support answers "Not supported" for each, which used to fail a 31 GB copy
+ * only once all of it was written), copies with `cp -a`, and compares a manifest
+ * of every path with its size or link target on both sides. `cp`'s own status is
+ * not trusted either way: a share that cannot keep an owner reports a failure for
+ * a copy that is complete, and the manifest is the real answer. When the two
+ * differ, the first path that does is printed so the screen can name it.
+ *
+ * Every byte figure is printed with `%.0f`, never `%d`: busybox awk's `%d` is a
+ * 32-bit int and printed -2147483648 for anything past 2 GiB, which made the room
+ * check meaningless. The room check is made in awk too, whose numbers are doubles
+ * (exact to 2^53), not with `[ -lt ]`, whose width depends on how the shell was
+ * built; a free figure `df` would not give refuses nothing, as before. The copy's
+ * own figures are printed as soon as `cp` ends, before the manifests, so the
+ * screen can tell copying from checking.
  */
 export function copyScript(): string {
-    const manifest =
-        "find . ! -type d -exec stat -c '%s %n' {} + | LC_ALL=C sort | md5sum | cut -d' ' -f1";
-    const bytes = "find . -type f -exec stat -c %s {} + | awk '{s+=$1} END {printf \"%d\", s}'";
+    const probe = "/to/.polaris-link-probe";
+    const bytes = "find . -type f -exec stat -c %s {} + | awk '{s+=$1} END {printf \"%.0f\", s}'";
     return [
         "cd /from || exit 10",
         "files=$(find . ! -type d | wc -l)",
         `total=$(${bytes})`,
         'echo "POLARIS_SOURCE files=$files bytes=$total"',
-        "free=$(df -Pk /to | awk 'NR==2 {printf \"%d\", $4*1024}')",
+        "free=$(df -Pk /to | awk 'NR==2 {printf \"%.0f\", $4*1024}')",
         'echo "POLARIS_FREE bytes=$free"',
-        'if [ "$free" -lt "$total" ]; then exit 4; fi',
-        "find /to -mindepth 1 -delete || exit 11",
+        `if awk -v f="$free" -v t="$total" 'BEGIN {exit !(f != "" && f+0 < t+0)}'; then exit 4; fi`,
+        `${emptyDir("/to")} || exit 11`,
+        "link=$(find . -type l | head -n 1)",
+        `if [ -n "$link" ]; then ln -s polaris-probe ${probe} 2>/dev/null; if [ -L ${probe} ]; then rm -f ${probe}; else rm -f ${probe}; echo "POLARIS_NOLINKS path=$link"; exit 5; fi; fi`,
         "cp -a /from/. /to/ 2>/tmp/copy.err",
-        `a=$(cd /from && ${manifest})`,
-        `b=$(cd /to && ${manifest})`,
         "tofiles=$(cd /to && find . ! -type d | wc -l)",
         `tobytes=$(cd /to && ${bytes})`,
         'echo "POLARIS_COPY files=$tofiles bytes=$tobytes"',
-        'if [ "$a" != "$b" ]; then echo "POLARIS_MISMATCH"; head -c 600 /tmp/copy.err; exit 3; fi',
+        `(cd /from && ${MANIFEST}) > /tmp/from.list`,
+        `(cd /to && ${MANIFEST}) > /tmp/to.list`,
+        `if ! cmp -s /tmp/from.list /tmp/to.list; then differ=$(diff -u /tmp/from.list /tmp/to.list | grep -m 1 '^[-+]\\./' | cut -c4- | cut -d'|' -f1); echo "POLARIS_MISMATCH"; echo "POLARIS_DIFFER path=$differ"; head -c 600 /tmp/copy.err; exit 3; fi`,
         'echo "POLARIS_VERIFIED"',
         "exit 0"
     ].join("; ");
 }
 
-/** Empties the original once a person confirmed it. The folder itself stays: it is
- *  the mount point, and an empty folder costs nothing. */
+/** Empties a folder: the original once a person confirmed a move, or a copy that
+ *  was not used. The folder itself stays: it is the mount point, and an empty
+ *  folder costs nothing. Fails, after several passes, when something is left. */
 export function cleanupScript(): string {
-    return "find /from -mindepth 1 -delete";
+    return `${emptyDir("/from")} || { echo "POLARIS_LEFT files=$(find /from -mindepth 1 | wc -l)"; exit 1; }`;
 }
 
 function oneShot(name: string, script: string, volumes: ComposeSpecVolume[]): ComposeSpec {
@@ -349,6 +469,10 @@ export interface CopyReport {
     readonly copiedBytes?: number;
     readonly verified: boolean;
     readonly mismatch: boolean;
+    /** The first file, relative to the volume, that differed between the sides. */
+    readonly differ?: string;
+    /** A link the destination could not store, relative to the volume. */
+    readonly noLinks?: string;
 }
 
 /** What the copy script printed, read back from its log. */
@@ -364,11 +488,25 @@ export function parseCopyLog(text: string): CopyReport {
         copiedFiles: number(/POLARIS_COPY files=\s*(\d+)/),
         copiedBytes: number(/POLARIS_COPY files=\s*\d+ bytes=(\d+)/),
         verified: /POLARIS_VERIFIED/.test(text),
-        mismatch: /POLARIS_MISMATCH/.test(text)
+        mismatch: /POLARIS_MISMATCH/.test(text),
+        ...printedPath(text, "POLARIS_DIFFER", "differ"),
+        ...printedPath(text, "POLARIS_NOLINKS", "noLinks")
     };
 }
 
-export type CopyFailure = "mismatch" | "noSpace" | "unreadable" | "unwritable" | "copy";
+/** A path the script printed after `marker`, relative to the volume, without the
+ *  log's line break or a leading `./`, cut to a length a sentence can carry. */
+function printedPath<K extends "differ" | "noLinks">(
+    text: string,
+    marker: string,
+    key: K
+): Partial<Record<K, string>> {
+    const match = new RegExp(`${marker} path=(.*)$`, "m").exec(text);
+    const path = match?.[1]?.trim().replace(/^\.\//, "").slice(0, 200);
+    return path ? ({ [key]: path } as Partial<Record<K, string>>) : {};
+}
+
+export type CopyFailure = "mismatch" | "noSpace" | "noLinks" | "unreadable" | "unwritable" | "copy";
 
 /**
  * Whether the copy can be trusted, from its exit code and what it printed. Both
@@ -380,6 +518,7 @@ export function copyOutcome(
 ): { ok: true } | { ok: false; failure: CopyFailure } {
     if (exitCode === COPY_EXIT.ok && report.verified && !report.mismatch) return { ok: true };
     if (exitCode === COPY_EXIT.noSpace) return { ok: false, failure: "noSpace" };
+    if (exitCode === COPY_EXIT.noLinks) return { ok: false, failure: "noLinks" };
     if (exitCode === COPY_EXIT.unreadable) return { ok: false, failure: "unreadable" };
     if (exitCode === COPY_EXIT.unwritable) return { ok: false, failure: "unwritable" };
     if (exitCode === COPY_EXIT.mismatch || report.mismatch)
@@ -396,4 +535,52 @@ export function progressPercent(
         return null;
     if (total <= 0) return 100;
     return Math.max(0, Math.min(99, Math.floor((copied / total) * 100)));
+}
+
+/**
+ * What the copied figure should read while the copier is still going. Until `cp`
+ * ends, `du` of the destination is the only measure, and it counts blocks, so it
+ * can pass the original's byte total before the copy is done; it is held one byte
+ * under the total, so "all of it is copied" is only ever said by the copy itself
+ * once it printed its own figures. Null when there is nothing to record, or when
+ * the original is empty and no figure can sit under its total.
+ */
+export function copiedSoFar(du: number | null, report: CopyReport): number | null {
+    if (report.copiedBytes !== undefined) return report.copiedBytes;
+    if (du === null) return null;
+    if (report.sourceBytes === undefined) return du;
+    if (report.sourceBytes <= 0) return null;
+    return Math.max(0, Math.min(du, report.sourceBytes - 1));
+}
+
+/** The step of a move a person is told about. `copying` splits in three:
+ *  measuring the original, copying it, and checking the copy against it. */
+export type MovePhase =
+    | "queued"
+    | "stopping"
+    | "counting"
+    | "copying"
+    | "verifying"
+    | "switching"
+    | "starting"
+    | "waiting"
+    | "cleaning"
+    | "rolling-back";
+
+/**
+ * The phase of a move still under way, or null for one that ended. The copy is
+ * being checked once the copied figure reached the total, which only the copy's
+ * own report can make it do (see `copiedSoFar`).
+ */
+export function movePhase(
+    state: MoveState,
+    total: number | null | undefined,
+    copied: number | null | undefined
+): MovePhase | null {
+    if (state === "finished" || state === "failed") return null;
+    if (state === "moved") return "waiting";
+    if (state !== "copying") return state;
+    if (total === null || total === undefined) return "counting";
+    if (copied !== null && copied !== undefined && copied >= total) return "verifying";
+    return "copying";
 }

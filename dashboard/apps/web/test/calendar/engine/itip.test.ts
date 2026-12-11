@@ -66,7 +66,7 @@ describe("buildItip", () => {
         ]);
     });
 
-    it("CANCEL marks the event cancelled, bumps SEQUENCE and can address one attendee", () => {
+    it("CANCEL marks the event canceled, bumps SEQUENCE and can address one attendee", () => {
         const whole = events(engine.buildItip(item, "CANCEL", { now })).all[0];
         expect(whole).toMatchObject({ status: "CANCELLED", sequence: 3 });
         expect(whole?.attendees).toHaveLength(2);

@@ -15,13 +15,33 @@
 import Link from "next/link";
 import { cn } from "@polaris/ui";
 import { CodeBlock } from "./code-block";
+import { outlineOf, renderedFence, type OutlineEntry } from "./outline";
+import { Formula, OutlineList, RenderedFenceBlock } from "./document-blocks";
 import { RICH_TEXT_PROSE } from "./prose";
 import { Chip, TaskBox } from "./rich-text-client";
-import { customEmojiAsText, emojiOnlyCount, JUMBO_EMOJI_MOST, splitSpoilers } from "@polaris/core";
+import { PolarMention } from "@/components/polar/polar-bot";
+import {
+    customEmojiAsText,
+    emojiOnlyCount,
+    JUMBO_EMOJI_MOST,
+    normalizeLink,
+    splitSpoilers
+} from "@polaris/core";
+import { FlaggedAnchor } from "./flagged-link";
 import { EmojiRun, type CustomEmojiSet } from "./custom-emoji";
 import { Spoiler } from "@/app/(app)/chat/spoiler";
 import type { JSONContent } from "@tiptap/core";
-import { markdownToDoc, splitChannelMentions, MARKDOWN_BLOCK, REFERENCE } from "./markdown";
+import {
+    tablesOf,
+    REFERENCE,
+    markdownToDoc,
+    READER_TABLE,
+    INLINE_MATH,
+    MARKDOWN_BLOCK,
+    TABLE_OF_CONTENTS,
+    splitChannelMentions,
+    splitPolarMentions
+} from "./markdown";
 
 /**
  * What a reference turned out to be, for the reader in front of it.
@@ -59,7 +79,9 @@ export function RichText({
     origin = null,
     references,
     customEmoji = null,
-    jumboEmoji = false
+    jumboEmoji = false,
+    flaggedLinks,
+    remoteImages = true
 }: {
     value: string;
     className?: string;
@@ -82,18 +104,35 @@ export function RichText({
     customEmoji?: CustomEmojiSet | null;
     /** Draw a line that is nothing but emoji large, the way a chat does. */
     jumboEmoji?: boolean;
+    /**
+     * Links in this text that a reputation service flagged, as
+     * `normalizeLink` writes them. One of these warns where it is drawn and asks
+     * before it opens; every other link opens as it always has - nothing here
+     * ever marks a link as safe.
+     */
+    flaggedLinks?: readonly FlaggedLinkMark[];
+    /**
+     * Draw a picture from another site inline - always fetched through this
+     * Polaris (`/api/media/remote-image`), never by the reader's browser, so the
+     * site never learns who read it or from where. False shows it as a link
+     * instead, for text nobody here wrote - a model's answer, where fetching an
+     * image address at all is a way to send what it read to whoever owns it.
+     */
+    remoteImages?: boolean;
 }) {
     if (!value.trim()) return null;
-    const doc = references
-        ? resolve(markdownToDoc(value, origin), references)
-        : markdownToDoc(value, origin);
+    const parsed = tablesOf(markdownToDoc(value, origin), origin);
+    const doc = references ? resolve(parsed, references) : parsed;
     // Everything it said was an address that is drawn underneath instead. The
     // blank line that would otherwise sit above the card is not worth a div.
     if ((doc.content ?? []).length === 0) return null;
     const jumbo = jumboEmoji && onlyEmoji(doc);
+    const flagged = flaggedLinks?.length
+        ? new Map(flaggedLinks.map((flag) => [flag.url, flag.provider]))
+        : null;
     return (
         <div className={cn(RICH_TEXT_PROSE, className, jumbo && "text-[2.75rem] leading-[1.15]")}>
-            {blocks(doc.content, { set: customEmoji, jumbo })}
+            {blocks(doc.content, { set: customEmoji, jumbo, flagged, remoteImages, ...outlineScope(doc) })}
         </div>
     );
 }
@@ -106,9 +145,32 @@ export function RichText({
 interface EmojiScope {
     readonly set: CustomEmojiSet | null;
     readonly jumbo: boolean;
+    /** Flagged links by normalized address, to the provider that flagged them. */
+    readonly flagged: ReadonlyMap<string, string> | null;
+    /** Pictures from another site load inline; false makes them links. */
+    readonly remoteImages: boolean;
+    /** The document's headings, for a table of contents. */
+    readonly outline?: readonly OutlineEntry[];
+    /** Each top-level heading's anchor, by the node itself. */
+    readonly anchors?: ReadonlyMap<JSONContent, string>;
 }
 
-const NO_EMOJI: EmojiScope = { set: null, jumbo: false };
+/** The outline a document's table of contents lists, and the anchors its
+ *  headings carry so the list can link to them. */
+function outlineScope(doc: JSONContent): Pick<EmojiScope, "outline" | "anchors"> {
+    const top = doc.content ?? [];
+    if (!top.some((node) => node.type === TABLE_OF_CONTENTS)) return {};
+    const outline = outlineOf(top);
+    return { outline, anchors: new Map(outline.map((entry) => [top[entry.index]!, entry.id])) };
+}
+
+/** A link a reputation service flagged, as far as drawing it goes. */
+export interface FlaggedLinkMark {
+    readonly url: string;
+    readonly provider: string;
+}
+
+const NO_EMOJI: EmojiScope = { set: null, jumbo: false, flagged: null, remoteImages: true };
 
 /**
  * Whether the message is one line of nothing but emoji, at most Discord's
@@ -175,7 +237,9 @@ function resolve(
         // A paragraph whose only content was a removed address is a blank line
         // where the card is about to be. The document itself is never dropped:
         // an empty one renders as nothing, which is the answer.
-        if (content.length === 0 && node.content.length > 0 && node.type !== "doc") return GONE;
+        // A table cell stays, empty, so the columns after it do not shift left.
+        const kept = node.type === "doc" || node.type === "tableCell";
+        if (content.length === 0 && node.content.length > 0 && !kept) return GONE;
         return { ...node, content };
     };
     return walk(doc) ?? { type: "doc", content: [] };
@@ -193,7 +257,7 @@ function Block({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
         case "heading": {
             const level = Number(node.attrs?.level ?? 1);
             const Tag = (level === 1 ? "h1" : level === 2 ? "h2" : "h3") as "h1" | "h2" | "h3";
-            return <Tag>{inline(node.content, scope)}</Tag>;
+            return <Tag id={scope.anchors?.get(node)}>{inline(node.content, scope)}</Tag>;
         }
         case "paragraph":
             return <p>{inline(node.content, scope)}</p>;
@@ -211,13 +275,20 @@ function Block({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
             // The same attribute the editor's own list carries, so one rule in
             // the shared type styles reaches both.
             return <ul data-type="taskList">{taskItems(node.content, scope)}</ul>;
-        case "codeBlock":
+        case TABLE_OF_CONTENTS:
+            return <OutlineList outline={scope.outline ?? []} />;
+        case "codeBlock": {
+            const fence = renderedFence(
+                typeof node.attrs?.language === "string" ? node.attrs.language : null
+            );
+            if (fence) return <RenderedFenceBlock code={text(node)} fence={fence} />;
             return (
                 <CodeBlock
                     code={text(node)}
                     language={typeof node.attrs?.language === "string" ? node.attrs.language : null}
                 />
             );
+        }
         case MARKDOWN_BLOCK:
             // Markdown the schema has no node for - a table, a piece of raw HTML
             // - shown as the source it is. No language to declare and nothing to
@@ -227,13 +298,59 @@ function Block({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
                     <code>{text(node)}</code>
                 </pre>
             );
+        case READER_TABLE:
+            return <Table node={node} scope={scope} />;
         case "horizontalRule":
             return <hr />;
         case "image":
-            return <Media node={node} />;
+            return <Media node={node} scope={scope} />;
         default:
             return <>{blocks(node.content, scope)}</>;
     }
+}
+
+const ALIGN: Record<string, string> = {
+    left: "text-start",
+    center: "text-center",
+    right: "text-end"
+};
+
+/**
+ * A GFM table, bounded to the column it is read in: wider than that, it
+ * scrolls sideways inside its own frame rather than pushing the page. Cells
+ * keep their words whole - the prose's `break-words` would otherwise break a
+ * narrow column a letter at a time instead of letting the frame scroll.
+ */
+function Table({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
+    const align = Array.isArray(node.attrs?.align) ? (node.attrs.align as unknown[]) : [];
+    const [head, ...body] = node.content ?? [];
+    const cells = (row: JSONContent | undefined, Tag: "th" | "td") =>
+        (row?.content ?? []).map((cell, index) => (
+            <Tag
+                key={index}
+                className={cn(
+                    "border-b border-border px-3 py-1.5 align-top [overflow-wrap:normal]",
+                    Tag === "th" && "whitespace-nowrap bg-muted font-semibold",
+                    ALIGN[String(align[index] ?? "")] ?? "text-start"
+                )}
+            >
+                {inline(cell.content, scope)}
+            </Tag>
+        ));
+    return (
+        <div data-table className="max-w-full overflow-x-auto rounded-md border border-border">
+            <table className="min-w-full border-collapse text-sm [&_tr:last-child>td]:border-b-0">
+                <thead>
+                    <tr>{cells(head, "th")}</tr>
+                </thead>
+                <tbody>
+                    {body.map((row, index) => (
+                        <tr key={index}>{cells(row, "td")}</tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
 }
 
 function listItems(nodes: readonly JSONContent[] | undefined, scope: EmojiScope): React.ReactNode {
@@ -258,7 +375,12 @@ function taskItems(nodes: readonly JSONContent[] | undefined, scope: EmojiScope)
     ));
 }
 
-function Media({ node }: { node: JSONContent }) {
+/** Where a picture from another site is drawn from: through this Polaris. */
+export function remoteImageSrc(src: string): string {
+    return `/api/media/remote-image?url=${encodeURIComponent(src)}`;
+}
+
+function Media({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
     const src = typeof node.attrs?.src === "string" ? node.attrs.src.trim() : "";
     if (!src) return null;
     // Same rule as a link, for the same reason: the address was written by
@@ -266,10 +388,18 @@ function Media({ node }: { node: JSONContent }) {
     // and an unparseable one is not an image.
     const local = src.startsWith("/") && !src.startsWith("//");
     if (!local && !isSafeHref(src)) return null;
+    const alt = String(node.attrs?.alt ?? "");
+    if (!local && !scope.remoteImages) {
+        return (
+            <Anchor href={src} flagged={scope.flagged}>
+                {alt || src}
+            </Anchor>
+        );
+    }
     // Not next/image: these point at whatever somebody wrote, which is usually
-    // an attachment on this Polaris but can be any address at all.
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={String(node.attrs?.alt ?? "")} />;
+    // an attachment on this Polaris but can be any address at all - and one on
+    // another site is fetched by Polaris, so the reader's address stays theirs.
+    return <img src={local ? src : remoteImageSrc(src)} alt={alt} />;
 }
 
 function text(node: JSONContent): string {
@@ -282,8 +412,9 @@ function inline(nodes: readonly JSONContent[] | undefined, scope: EmojiScope): R
 
 function Inline({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
     if (node.type === "hardBreak") return <br />;
-    if (node.type === "image") return <Media node={node} />;
+    if (node.type === "image") return <Media node={node} scope={scope} />;
     if (node.type === REFERENCE) return <Chip node={node} />;
+    if (node.type === INLINE_MATH) return <Formula latex={String(node.attrs?.latex ?? "")} />;
     if (node.type !== "text") return <>{inline(node.content, scope)}</>;
 
     // `@everyone` and `@here` are stored as the text somebody typed - there is
@@ -317,13 +448,22 @@ function Inline({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
             }
             return <>{content}</>;
         }
-        const parts = splitChannelMentions(node.text ?? "");
+        const parts = splitChannelMentions(node.text ?? "").flatMap((part) =>
+            part.mention
+                ? [{ text: part.text, mention: part.mention as string }]
+                : splitPolarMentions(part.text).map((run) => ({
+                      text: run.text,
+                      mention: run.polar ? "polar" : null
+                  }))
+        );
         // Only when there is one to draw. Wrapping every run of text in an
         // element to find out would put a span around every word of every
         // message in Polaris for the sake of the handful that name a room.
         if (parts.some((part) => part.mention)) {
             content = parts.map((part, index) =>
-                part.mention ? (
+                part.mention === "polar" ? (
+                    <PolarMention key={index} text={part.text} />
+                ) : part.mention ? (
                     <span
                         key={index}
                         className="rounded bg-primary/15 px-1 py-0.5 font-medium text-primary"
@@ -344,7 +484,11 @@ function Inline({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
         else if (mark.type === "strike") content = <s>{content}</s>;
         else if (mark.type === "code") content = <code>{content}</code>;
         else if (mark.type === "link")
-            content = <Anchor href={String(mark.attrs?.href ?? "")}>{content}</Anchor>;
+            content = (
+                <Anchor href={String(mark.attrs?.href ?? "")} flagged={scope.flagged}>
+                    {content}
+                </Anchor>
+            );
     }
     return <>{content}</>;
 }
@@ -364,11 +508,28 @@ function Inline({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
  * sees what was written, which is the honest outcome: something was there and it
  * was not something to click.
  */
-function Anchor({ href, children }: { href: string; children: React.ReactNode }) {
+function Anchor({
+    href,
+    flagged = null,
+    children
+}: {
+    href: string;
+    flagged?: ReadonlyMap<string, string> | null;
+    children: React.ReactNode;
+}) {
     // A path inside Polaris. Never protocol-relative - `//evil.example` is a
     // different site wearing a leading slash.
     if (href.startsWith("/") && !href.startsWith("//")) return <Link href={href}>{children}</Link>;
     if (!isSafeHref(href)) return <>{children}</>;
+    const normalized = flagged ? normalizeLink(href) : null;
+    const provider = normalized ? flagged?.get(normalized) : undefined;
+    if (provider) {
+        return (
+            <FlaggedAnchor href={href} provider={provider}>
+                {children}
+            </FlaggedAnchor>
+        );
+    }
     return (
         <a href={href} target="_blank" rel="noopener noreferrer nofollow">
             {children}

@@ -9,16 +9,21 @@
 
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
-import { normalizeRelPath } from "@polaris/core";
-import type { CreateShareInput } from "@polaris/core";
+import { normalizeRelPath, parentPath } from "@polaris/core";
+import type { CreateShareInput, LinkSchedule } from "@polaris/core";
 import { sharingBaseUrl } from "@/lib/domain-service";
 import { generateToken, hashToken } from "@polaris/core/tokens";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { hashLinkPassword, verifyLinkPassword } from "@polaris/core/link-password";
 import {
+    checkLink,
     linkGeoAllowed,
     linkIpAllowed,
     linkUsability,
+    peopleRuleChanges,
+    storedPeopleRules,
+    LINK_GUARD_FIELDS,
+    type LinkCheck,
     signUnlock,
     unlockCookieName,
     verifyUnlock,
@@ -32,8 +37,7 @@ const SHARE_LINK_SCOPE = "share";
 /** A share as needed by the public access path. */
 export type ShareRecord = Awaited<ReturnType<typeof resolveShareByToken>>;
 
-/** Why a share cannot currently be used, or `ok`. Shares carry no start date, so
- *  the `scheduled` verdict a drop point can return never comes back from one. */
+/** Why a share cannot currently be used, or `ok`. */
 export type ShareUsability = LinkUsability;
 
 /** Create a share and return the one-time raw token to embed in the link. */
@@ -68,6 +72,8 @@ export async function createShare(
             allowedCidrs: JSON.stringify(input.allowedCidrs),
             allowedCountries: JSON.stringify(input.allowedCountries),
             allowedContinents: JSON.stringify(input.allowedContinents),
+            startsAt: input.startsAt,
+            ...storedPeopleRules(input),
             invites:
                 input.kind === "invite"
                     ? { create: input.inviteUserIds.map((userId) => ({ userId })) }
@@ -79,9 +85,13 @@ export async function createShare(
 }
 
 /** Every share owned by a user, with its connection name, newest first. */
-export async function listSharesForOwner(ownerId: string) {
+export async function listSharesForOwner(
+    ownerId: string,
+    /** Only the links of this one item, for the dialog that shares it. */
+    item?: { connectionId: string; path: string }
+) {
     return prisma.share.findMany({
-        where: { ownerId },
+        where: item ? { ownerId, connectionId: item.connectionId, path: item.path } : { ownerId },
         orderBy: { createdAt: "desc" },
         select: {
             id: true,
@@ -96,12 +106,16 @@ export async function listSharesForOwner(ownerId: string) {
             allowPreview: true,
             allowOverwrite: true,
             allowedCidrs: true,
+            allowedCountries: true,
+            allowedContinents: true,
+            passwordHash: true,
             maxDownloads: true,
             downloadCount: true,
             expiresAt: true,
             revokedAt: true,
             createdAt: true,
             encryptedToken: true,
+            ...LINK_GUARD_FIELDS,
             connection: { select: { name: true } }
         }
     });
@@ -141,6 +155,12 @@ export async function updateShare(
         allowCreateFolder?: boolean;
         allowOverwrite?: boolean;
         allowedCidrs?: string[];
+        allowedCountries?: string[];
+        allowedContinents?: string[];
+        startsAt?: Date | null;
+        schedule?: LinkSchedule | null;
+        requireLogin?: boolean;
+        allowedUsers?: string[];
     }
 ): Promise<void> {
     const data: Record<string, unknown> = {};
@@ -157,6 +177,13 @@ export async function updateShare(
     if (input.allowCreateFolder !== undefined) data.allowCreateFolder = input.allowCreateFolder;
     if (input.allowOverwrite !== undefined) data.allowOverwrite = input.allowOverwrite;
     if (input.allowedCidrs !== undefined) data.allowedCidrs = JSON.stringify(input.allowedCidrs);
+    if (input.allowedCountries !== undefined) {
+        data.allowedCountries = JSON.stringify(input.allowedCountries);
+    }
+    if (input.allowedContinents !== undefined) {
+        data.allowedContinents = JSON.stringify(input.allowedContinents);
+    }
+    Object.assign(data, peopleRuleChanges(input));
     await prisma.share.updateMany({ where: { id: shareId, ownerId }, data });
 }
 
@@ -219,9 +246,37 @@ export async function resolveShareByToken(token: string) {
             allowedCountries: true,
             allowedContinents: true,
             revokedAt: true,
+            ...LINK_GUARD_FIELDS,
             connection: { select: { name: true } }
         }
     });
+}
+
+/**
+ * Every rule a share's link carries, judged by the check every public link runs:
+ * live (start, expiry, download cap), inside its hours, from an accepted address,
+ * and opened by an account it accepts. The page and every token route ask this.
+ */
+export async function checkShare(
+    share: NonNullable<ShareRecord>,
+    ip: string | undefined,
+    now: Date = new Date()
+): Promise<LinkCheck> {
+    return checkLink(
+        {
+            limits: {
+                revokedAt: share.revokedAt,
+                startsAt: share.startsAt,
+                expiresAt: share.expiresAt,
+                maxUses: share.maxDownloads,
+                useCount: share.downloadCount
+            },
+            rules: share,
+            guards: share
+        },
+        ip,
+        now
+    );
 }
 
 /**
@@ -245,6 +300,7 @@ export async function shareGeoAllowed(
 /** Whether a share is currently serveable (not revoked, expired, or exhausted). */
 export function shareUsability(share: {
     revokedAt: Date | null;
+    startsAt?: Date | null;
     expiresAt: Date | null;
     maxDownloads: number | null;
     downloadCount: number;
@@ -253,6 +309,7 @@ export function shareUsability(share: {
     return linkUsability(
         {
             revokedAt: share.revokedAt,
+            startsAt: share.startsAt,
             expiresAt: share.expiresAt,
             maxUses: share.maxDownloads,
             useCount: share.downloadCount
@@ -363,4 +420,58 @@ export function resolveWithinShare(sharePath: string, requested: string | null):
     if (target === root) return target;
     if (root === "" || target.startsWith(`${root}/`)) return target;
     return null;
+}
+
+/** What a share address resolved to once it was checked against the source. */
+export type ShareLanding = {
+    /** The path that exists: the requested one, or its nearest ancestor inside the share. */
+    path: string;
+    kind: "file" | "dir" | "symlink";
+    size: bigint;
+    /**
+     * The requested path when it no longer exists and an ancestor was shown in
+     * its place (renamed, moved or deleted since the link was copied). Always
+     * inside the share, so naming it reveals nothing the visitor could not see.
+     */
+    missing: string | null;
+};
+
+/**
+ * Land a share address on something that exists. A `?p` that points at a
+ * folder or file renamed, moved or deleted after the link was copied must not
+ * take the whole share down with it: walk up to the nearest ancestor that still
+ * stats, stopping at the share's own root. Returns null only when the shared
+ * item itself cannot be read - the one case that really is "link unavailable".
+ * A request outside the subtree lands on the root, as it always has.
+ */
+export async function landWithinShare(
+    sharePath: string,
+    requested: string | null,
+    stat: (path: string) => Promise<{ kind: ShareLanding["kind"]; size: bigint }>
+): Promise<ShareLanding | null> {
+    const root = normalizeRelPath(sharePath);
+    const target = resolveWithinShare(sharePath, requested) ?? root;
+    let candidate = target;
+    for (;;) {
+        try {
+            const found = await stat(candidate);
+            // An ancestor stands in for what went missing; it is a folder by
+            // construction, but a file that took a folder's place is not one.
+            if (candidate !== target && found.kind !== "dir" && candidate !== root) {
+                throw new Error("not a folder");
+            }
+            return {
+                path: candidate,
+                kind: found.kind,
+                size: found.size,
+                missing: candidate === target ? null : target
+            };
+        } catch {
+            if (candidate === root) return null;
+            const parent = parentPath(candidate);
+            // parentPath of a top-level entry is the source root (""): only a
+            // share rooted there may climb to it.
+            candidate = parent.length >= root.length ? parent : root;
+        }
+    }
 }

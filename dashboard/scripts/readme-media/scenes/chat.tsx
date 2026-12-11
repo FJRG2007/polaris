@@ -20,6 +20,7 @@ import {
     conversation,
     launchThread,
     profileOf,
+    soundClip,
     spaceEmoji,
     voicePresence
 } from "../fixtures/chat";
@@ -52,6 +53,46 @@ function post() {
     sendFrame(STREAM, { kind: "posted", seq: delivered, channels: [CHANNEL_ID] });
 }
 
+/** What a chat screen reads through routes (`chat-polls.ts`, the soundboard picker,
+ *  and the conversation list, which is a plain route of its own). */
+export function chatApi(ctx: SceneContext) {
+    return {
+        "GET /api/chat/lists": () => ({
+            channels: chatChannels(ctx),
+            spaces: chatSpaces(ctx),
+            categories: chatCategories(ctx),
+            blocked: [],
+            friends: []
+        }),
+        "GET /api/chat/voice-presence": () => ({ inRoom: voicePresence() }),
+        "GET /api/chat/channels/:id/live-call": () => ({ live: null }),
+        // A conversation opened is marked read; nothing to remember.
+        "POST /api/chat/channels/:id/read": () => ({}),
+        // What reached this device is acknowledged; nothing waits on the answer.
+        "POST /api/chat/delivered": () => ({ moved: 0 }),
+        // A conversation's pages (`message-reads.ts`): the newest one with the
+        // conversation for its header, nothing above it, and what arrived since.
+        "GET /api/chat/channels/:id/history": ({ url }: { url: URL }) => {
+            const channelId = decodeURIComponent(url.pathname.split("/")[4] ?? "");
+            if (url.searchParams.has("after")) {
+                return {
+                    page: {
+                        messages: channelId === CHANNEL_ID ? arriving(ctx).slice(0, delivered) : [],
+                        newerThan: null
+                    }
+                };
+            }
+            if (url.searchParams.has("before")) return { page: { messages: [], olderThan: null } };
+            return {
+                page: { messages: conversation(ctx, channelId), olderThan: null },
+                channel: chatChannels(ctx).find((one) => one.id === channelId)
+            };
+        },
+        "GET /api/chat/meetings/:id/soundboard": () => ({ board: callSoundboard(ctx) }),
+        "GET /api/chat/sounds/:id": () => soundClip()
+    };
+}
+
 /** Every action a chat screen asks, answered for the conversation `channelId`. */
 export function chatActions(ctx: SceneContext, channelId: string) {
     const channels = chatChannels(ctx);
@@ -66,8 +107,7 @@ export function chatActions(ctx: SceneContext, channelId: string) {
         listChannelsAction: () => ({ channels }),
         chatRulesAction: () => ({ rules: {} }),
         callsUnavailableAction: () => null,
-        callSoundboardAction: () => ({ board: callSoundboard(ctx) }),
-        voicePresenceAction: () => ({ inRoom: voicePresence() }),
+        callsOutsideAction: () => null,
         readChannelAction: () => ({
             page: { messages: conversation(ctx, channelId), olderThan: null },
             channel: channels.find((one) => one.id === channelId)
@@ -84,7 +124,6 @@ export function chatActions(ctx: SceneContext, channelId: string) {
         markReadAction: () => ({}),
         receiptsAction: () => ({ receipts: {} }),
         listScheduledAction: () => ({ scheduled: [] }),
-        liveCallAction: () => null,
         pinsAction: () => ({ pins: [] }),
         conversationsElsewhereAction: () => ({ chats: [] }),
         listMembersAction: () => ({
@@ -92,6 +131,16 @@ export function chatActions(ctx: SceneContext, channelId: string) {
                 userId: one.id,
                 name: one.name,
                 role: index === 0 ? "owner" : "member"
+            }))
+        }),
+        // The column beside a conversation: the same people, with Sam and Kenji
+        // away so the list shows both of its sections.
+        listRosterAction: () => ({
+            members: membersOf(ctx, channelId).map((one, index) => ({
+                userId: one.id,
+                name: one.name,
+                role: index === 0 ? "owner" : "member",
+                online: one.id !== TEAM.sam.id && one.id !== TEAM.kenji.id
             }))
         }),
         spaceEmojiAction: () => ({ list: spaceEmoji(ctx) }),
@@ -137,9 +186,11 @@ export function ChatScreen({
 
 export const chat = defineScene({
     id: "chat",
+    app: "chat",
     path: `/chat/c/${CHANNEL_ID}`,
     params: { channelId: CHANNEL_ID },
     actions: (ctx) => chatActions(ctx, CHANNEL_ID),
+    api: chatApi,
     render: () => <ChatScreen channelId={CHANNEL_ID} />,
     animation: {
         frames: PLAY.length,

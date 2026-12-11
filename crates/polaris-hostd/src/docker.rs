@@ -96,8 +96,17 @@ pub fn validate<'a>(method: &'a str, path: &'a str) -> Result<AllowedRequest<'a>
         // holds it.
         //
         // No query string: `?force=` is the only thing that could be passed
-        // here, and forcing is exactly the judgement this route refuses to make.
+        // here, and forcing is exactly the judgment this route refuses to make.
         ("DELETE", ["volumes", name]) => valid_volume_name(name) && !path.contains('?'),
+        // Which networks exist. Read-only, so a network a removed application
+        // left behind can be named on screen rather than found by hand.
+        ("GET", ["networks"]) => true,
+        // One private network, named in full. Only Polaris's own prefix, so no
+        // network an operator made is reachable, and no query string. The daemon
+        // refuses while a container is still on it, which is the backstop.
+        ("DELETE", ["networks", name]) => {
+            crate::networks::is_private_network(name) && !path.contains('?')
+        }
         // One kept release image, once it has fallen out of the window a service
         // can be rolled back through. Only under the release repository Polaris
         // pins its own releases into, so nothing an operator pulled or built by
@@ -311,6 +320,17 @@ mod tests {
     }
 
     #[test]
+    fn only_a_private_network_can_be_removed() {
+        assert!(validate("GET", "/networks").is_ok());
+        assert!(validate("DELETE", "/networks/polaris-net-e0123456789").is_ok());
+        assert!(validate("DELETE", "/networks/polaris-net-e0123456789?force=1").is_err());
+        assert!(validate("DELETE", "/networks/polaris-proxy").is_err());
+        assert!(validate("DELETE", "/networks/bridge").is_err());
+        assert!(validate("POST", "/networks/prune").is_err());
+        assert!(validate("POST", "/networks/create").is_err());
+    }
+
+    #[test]
     fn a_volume_goes_one_at_a_time_or_not_at_all() {
         // Listing them, and removing one that was named in full - which is what
         // a screen showing an operator what is on their disk needs.
@@ -325,7 +345,7 @@ mod tests {
         // Removing one named volume is allowed; deciding for yourself which ones
         // are unused and taking them all is not.
         assert!(validate("DELETE", "/volumes").is_err());
-        // Forcing is the judgement this route refuses to make.
+        // Forcing is the judgment this route refuses to make.
         assert!(validate("DELETE", "/volumes/data?force=1").is_err());
         assert!(validate("DELETE", "/volumes/-leading-dash").is_err());
         assert!(validate("DELETE", "/volumes/..").is_err());

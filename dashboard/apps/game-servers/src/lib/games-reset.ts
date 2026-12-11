@@ -26,10 +26,14 @@ import { prisma } from "@polaris/db";
 import { PROJECTS_KEY } from "./minecraft/join-guard";
 import { loaderReleasedBy } from "./minecraft/loader-pin";
 import { findMap, pinnedRelease } from "./minecraft/maps";
+import { warmMap } from "./minecraft/map-store";
 import { editionOf } from "./minecraft/service";
 import { formatMemory, hasCrossplay } from "./minecraft/blueprints";
 import { parseMemoryMb } from "./games-service";
 import { DEFAULT_LEVEL_TYPE } from "./minecraft/world";
+import { SKYBLOCK_ISLANDS_KEY, SKYBLOCK_ISLANDS_TRIES_KEY } from "./minecraft/skyblock-islands";
+import { ONEBLOCK_READY_KEY, ONEBLOCK_TRIES_KEY } from "./minecraft/oneblock";
+import { ONEBLOCK_PHASES_KEY } from "./minecraft/oneblock-phases";
 import type { ResetMinecraftServerInput } from "./games-schema";
 import { parseProjectList, projectSlug } from "./minecraft/modrinth";
 import {
@@ -127,7 +131,9 @@ export async function resetMinecraftServer(
             levelType,
             ...(input.biome ? { biome: input.biome } : {}),
             concurrentPlayers: input.concurrentPlayers,
-            crossplay
+            crossplay,
+            ...(input.packArchive ? { packArchive: input.packArchive } : {}),
+            ...(input.worldArchive ? { worldArchive: input.worldArchive } : {})
         },
         current
     );
@@ -156,6 +162,8 @@ export async function resetMinecraftServer(
     // take it back. A reset already replaces the world; this is the smaller half
     // of the same sentence.
     const aside = await setAsideVersionedConfig(ownerId, installedAppId);
+    // On this disk before the container asks for it, if it is not already.
+    if (mapped) warmMap(mapped);
 
     // And the plugins the new list no longer asks for, which until now stayed on
     // the disk and kept loading. A map that carries its own game takes the
@@ -192,7 +200,16 @@ export async function resetMinecraftServer(
     await patchInstallConfig(installedAppId, {
         [BLUEPRINT_KEY]: blueprint.id,
         [MAP_KEY]: input.mapId ?? "",
-        [RELEASE_KEY]: env.get("VERSION") ?? ""
+        [RELEASE_KEY]: env.get("VERSION") ?? "",
+        // Whether the Skyblock map's extra islands are in this new world's sky.
+        [SKYBLOCK_ISLANDS_KEY]: false,
+        [SKYBLOCK_ISLANDS_TRIES_KEY]: 0,
+        // And whether OneBlock has been told where this new world's first block goes.
+        [ONEBLOCK_READY_KEY]: null,
+        [ONEBLOCK_TRIES_KEY]: null,
+        // And whether the classic phases have been written, so a reset onto them
+        // writes them even when the server ran them once before.
+        [ONEBLOCK_PHASES_KEY]: null
     });
 
     // And the worlds this server will not be able to open.
@@ -231,7 +248,7 @@ export async function resetMinecraftServer(
             levelType,
             ...(input.biome ? { biome: input.biome } : {}),
             keepPlayers: input.keepPlayers,
-            fromMap: Boolean(input.mapId),
+            fromMap: Boolean(input.mapId) || Boolean(input.worldArchive),
             ...(mapped?.generator ? { mapGenerator: mapped.generator } : {})
         },
         actorId

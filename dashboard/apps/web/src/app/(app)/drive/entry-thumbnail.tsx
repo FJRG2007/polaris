@@ -25,7 +25,7 @@
  * server would have to hold a decoder to open one, and the browser already has
  * one: it is handed the address of the file, asked for the metadata and one
  * frame a moment in, and it fetches only the bytes it needs to answer - the
- * download route honours Range, so a four-gigabyte film costs the first chunk of
+ * download route honors Range, so a four-gigabyte film costs the first chunk of
  * it and nothing else. A tenth of a second in rather than the very first frame,
  * which in most recordings is black.
  */
@@ -42,19 +42,49 @@ const LOOKAHEAD = "300px";
  *  full-size frame would be held in memory once per file in the folder. */
 const STILL_EDGE = 320;
 
+/** Where a tile's picture comes from: the drawn thumbnail, and the file itself
+ *  for a video the browser takes a frame out of. Drive's own routes by default;
+ *  a public share hands in its token routes. */
+export interface ThumbnailUrls {
+    readonly picture: string;
+    readonly video: string;
+}
+
+/** The addresses for a file in one of the signed-in reader's own drives. */
+export function driveThumbnailUrls(
+    connectionId: string,
+    path: string,
+    version: string
+): ThumbnailUrls {
+    const c = encodeURIComponent(connectionId);
+    const p = encodeURIComponent(path);
+    return {
+        picture: `/api/drive/thumbnail?c=${c}&p=${p}&v=${encodeURIComponent(version)}`,
+        video: `/api/drive/download?c=${c}&p=${p}&disposition=inline&purpose=thumbnail`
+    };
+}
+
 export function EntryThumbnail({
-    connectionId,
+    connectionId = "",
+    urls,
     path,
     version,
     moving = false,
+    fill = false,
     className,
     children
 }: {
-    readonly connectionId: string;
+    /** The drive the file is in, for Drive's own routes. Unused with `urls`. */
+    readonly connectionId?: string;
+    /** Where the picture is read from instead of Drive's own routes. */
+    readonly urls?: ThumbnailUrls;
     readonly path: string;
     /** A video, which the browser draws for itself from the file rather than
      *  being handed a picture the server made. */
     readonly moving?: boolean;
+    /** Crop the picture to fill the whole box, as a photo tile does, rather
+     *  than fit it inside with its own proportions. */
+    readonly fill?: boolean;
     /** What makes this file this version of itself - when it changed and how big
      *  it is. In the URL so the answer can be cached forever and still never be
      *  wrong. */
@@ -79,9 +109,8 @@ export function EntryThumbnail({
 
     // The file itself for a video, which is seeked and read a frame at a time,
     // and the picture the server drew for everything else.
-    const source = moving
-        ? `/api/drive/download?c=${encodeURIComponent(connectionId)}&p=${encodeURIComponent(path)}`
-        : `/api/drive/thumbnail?c=${encodeURIComponent(connectionId)}&p=${encodeURIComponent(path)}&v=${encodeURIComponent(version)}`;
+    const from = urls ?? driveThumbnailUrls(connectionId, path, version);
+    const source = moving ? from.video : from.picture;
 
     /**
      * Take one frame out of a video and let the video go.
@@ -130,7 +159,7 @@ export function EntryThumbnail({
         video.addEventListener("error", done, { once: true });
         // A tenth of a second in rather than the very first frame, which in most
         // recordings is black. Seeking is what makes the browser fetch only the
-        // part it needs, since the download route honours Range.
+        // part it needs, since the download route honors Range.
         video.addEventListener(
             "loadedmetadata",
             () => {
@@ -144,16 +173,16 @@ export function EntryThumbnail({
             live = false;
             done();
         };
-        // `source` is derived from these three and nothing else.
+        // `source` is derived from these and nothing else.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [asked, moving, connectionId, path, version]);
+    }, [asked, moving, connectionId, path, version, source]);
 
     useEffect(() => {
         if (asked) return;
         const node = holder.current;
         if (!node) return;
         // Without the observer - an old browser, a test - the tile simply asks,
-        // which is the behaviour a grid had before any of this and not a
+        // which is the behavior a grid had before any of this and not a
         // failure.
         if (typeof IntersectionObserver !== "function") {
             setAsked(true);
@@ -172,39 +201,47 @@ export function EntryThumbnail({
         return () => watch.disconnect();
     }, [asked, connectionId, path, version]);
 
-
     return (
-        <span ref={holder} className={cn("relative flex items-center justify-center", className)}>
+        <span
+            ref={holder}
+            // Found by the preview, which grows the file's picture out of it.
+            data-drive-thumbnail={path}
+            className={cn("relative flex items-center justify-center", className)}
+        >
             {/* The icon is what is there until a picture is, and it goes the
                 moment one arrives - whichever of the two arrived. A video's
                 frame sets `frame` rather than `drawn`, and leaving the icon out
                 of that put a film strip on top of the still. */}
             {drawn || frame ? null : children}
             {frame ? (
-                <img
-                    src={frame}
-                    alt=""
-                    draggable={false}
-                    className="max-h-full max-w-full rounded-sm object-contain"
-                />
+                <img src={frame} alt="" draggable={false} className={pictureClass(fill)} />
             ) : null}
             {asked && !moving ? (
                 <img
                     src={source}
                     alt=""
-                    loading="lazy"
                     decoding="async"
                     draggable={false}
+                    // Marks a picture that has not arrived, for the preview
+                    // that grows out of the tile and must not grow out of it.
+                    data-pending={drawn ? undefined : ""}
                     onLoad={() => setDrawn(true)}
                     // A file that cannot be drawn answers 404, which is not an
                     // error: it is how a tile is told to keep its icon.
                     onError={() => setDrawn(false)}
-                    className={cn(
-                        "max-h-full max-w-full rounded-sm object-contain",
-                        drawn ? "" : "hidden"
-                    )}
+                    // Not `display: none` while it loads, and not `loading="lazy"`:
+                    // a lazy image with no box is never in the viewport, so the
+                    // browser never fetched it, `onLoad` never fired, and every
+                    // tile kept its icon forever. The observer above already
+                    // decides when to ask; until the picture arrives it is
+                    // invisible and out of the flow instead.
+                    className={cn(pictureClass(fill), drawn ? "" : "invisible absolute")}
                 />
             ) : null}
         </span>
     );
+}
+
+function pictureClass(fill: boolean): string {
+    return fill ? "size-full object-cover" : "max-h-full max-w-full rounded-sm object-contain";
 }

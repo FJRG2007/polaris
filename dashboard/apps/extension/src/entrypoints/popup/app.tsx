@@ -1,31 +1,44 @@
+import { Settings } from "./settings";
 import { storage } from "#imports";
 import { screenFor } from "@/lib/screen";
 import { timeoutChoices } from "@/lib/lock";
 import { EVERY_SITE } from "@/lib/injection";
+import { PAGE_FILLING_KEY } from "@/lib/page-filling";
 import { readIntendedLogin } from "@/lib/save";
-import type { UpdateNotice } from "@/lib/update";
-import { looksLikeAddress, readOrigin } from "@/lib/address";
+import {
+    downloadUrl,
+    extensionsPage,
+    isNewer,
+    packageBrowser,
+    shouldAnnounce,
+    upToDate,
+    type UpdateNotice
+} from "@/lib/update";
+import { readOrigin } from "@/lib/address";
+import { localPermissions, type ReachStatus } from "@/lib/local-address";
 import { accountHost, describeAccount } from "@/lib/accounts";
 import { GeneratorPanel } from "./generator";
-import { CheckMark, CopyMark } from "./marks";
+import { Picker } from "./picker";
+import { CheckMark, CopyMark, EyeMark } from "./marks";
 import { ServersFold, ServersPanel } from "./servers";
-import {
-    detectOs,
-    installLine,
-    installShell,
-    repoFromReleaseUrl
-} from "@polaris/core/extension-install";
+import { addable, AddressNote, useAddressCheck } from "./server-check";
+import { VpnPanel } from "./vpn-panel";
 import { Home, SectionBar, TopBar, useSection } from "./shell";
 import { useWords } from "./words";
+import { UpdaterBroken } from "./updater-broken";
+import { PinHint } from "./pin-hint";
+import type { UpdaterTrouble } from "@/lib/self-update";
 import type { Words } from "@/lib/words";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { askBackground, type ItemSummary, type Request, type VaultStatus } from "@/lib/messages";
+import { SiteLogo } from "./site-logo";
 // The subpath rather than the package: `@polaris/core` is a barrel over the whole
 // product's domain logic, and pulling it in for one function put a quarter of a
 // megabyte of zod schemas, CIDR arithmetic and camera geometry into a popup that
 // draws six buttons.
 import { generatePassword } from "@polaris/core/password-generator";
 import {
+    CLIPBOARD_CLEAR_MS,
     GENERATOR_DEFAULTS,
     GENERATOR_KEY,
     readGeneratorOptions,
@@ -56,11 +69,11 @@ import {
  * nobody is left to perform. Moving it somewhere that outlives the popup means
  * the worker, and a worker has no document to write a clipboard from.
  */
-const CLEAR_AFTER_MS = 30_000;
+const CLEAR_AFTER_MS = CLIPBOARD_CLEAR_MS;
 
 /**
  * Which copy was just acknowledged, for the check mark that replaces the copy
- * mark - the same acknowledgement Polaris gives. Set only once the clipboard
+ * mark - the same acknowledgment Polaris gives. Set only once the clipboard
  * write has actually happened, so a check never stands for a copy that failed.
  */
 function useCopied(): [string | null, (key: string) => void] {
@@ -90,56 +103,255 @@ function useStatus(): [VaultStatus | null, () => Promise<void>] {
         if ("status" in reply && reply.ok) setStatus(reply.status);
     }, []);
     useEffect(() => {
-        void read();
+        // What is held first, so the popup draws at once, and then the same
+        // again once Polaris has said what this account may still use.
+        void read().then(async () => {
+            const reply = await askBackground({ kind: "statusChecked" });
+            if ("status" in reply && reply.ok) setStatus(reply.status);
+        });
     }, [read]);
     return [status, read];
 }
 
-/** What the worker's last check found, if it found anything - and a newer
- *  version already on disk, waiting to be started. */
-function useUpdate(): { notice: UpdateNotice | null; pending: string | null } {
-    const [state, setState] = useState<{ notice: UpdateNotice | null; pending: string | null }>({
+/** What the worker's last check found, if it found anything - a newer version
+ *  already on disk, waiting to be started, and the newest one that is out. */
+interface UpdateState {
+    readonly notice: UpdateNotice | null;
+    readonly pending: string | null;
+    readonly latest: string | null;
+    /** The version whose one-time notice was dismissed. */
+    readonly dismissed: string | null;
+    /** The install script's updater saying it is not working. */
+    readonly updater: UpdaterTrouble | null;
+}
+
+function useUpdate(): UpdateState & {
+    readonly apply: (state: UpdateState) => void;
+    readonly dismiss: (version: string) => void;
+} {
+    const [state, setState] = useState<UpdateState>({
         notice: null,
-        pending: null
+        pending: null,
+        latest: null,
+        dismissed: null,
+        updater: null
     });
     useEffect(() => {
         void (async () => {
             const reply = await askBackground({ kind: "updateStatus" });
             if (reply.ok && "update" in reply)
-                setState({ notice: reply.update, pending: reply.pending });
+                setState({
+                    notice: reply.update,
+                    pending: reply.pending,
+                    latest: reply.latest ?? null,
+                    dismissed: reply.dismissed ?? null,
+                    updater: reply.updater ?? null
+                });
         })();
     }, []);
-    return state;
+    // Gone from the screen at once; put back if the worker could not keep it.
+    const dismiss = useCallback((version: string) => {
+        let before: string | null = null;
+        setState((now) => {
+            before = now.dismissed;
+            return { ...now, dismissed: version };
+        });
+        void askBackground({ kind: "dismissUpdate", version })
+            .then((reply) => reply.ok)
+            .catch(() => false)
+            .then((kept) => {
+                if (!kept) setState((now) => ({ ...now, dismissed: before }));
+            });
+    }, []);
+    return { ...state, apply: setState, dismiss };
+}
+
+type Checked =
+    | { readonly kind: "checking" }
+    | { readonly kind: "current" }
+    | { readonly kind: "storeDownloading"; readonly version: string | null }
+    | { readonly kind: "storeReady"; readonly version: string | null }
+    | { readonly kind: "throttled" }
+    | { readonly kind: "failed" };
+
+/**
+ * "Check for updates", next to the version. The worker asks the store where it
+ * installs this copy, and this Polaris for the version that is out; a newer one
+ * then shows up on this line the way the hourly check would have shown it.
+ */
+function CheckUpdates({
+    onChecked,
+    currentShown,
+    updateNow
+}: {
+    onChecked: (state: UpdateState) => void;
+    /** Whether the version line already says "Up to date", so a check that
+     *  found nothing new does not say it a second time beside it. */
+    currentShown: boolean;
+    /** A store install with a newer version out: the press asks the store now. */
+    updateNow: boolean;
+}): React.JSX.Element {
+    const t = useWords();
+    const [checked, setChecked] = useState<Checked | null>(null);
+    const downloading = checked?.kind === "storeDownloading";
+    useEffect(() => {
+        if (!downloading) return;
+        const updates = (
+            browser.runtime as unknown as {
+                onUpdateAvailable?: {
+                    addListener: (listener: (details: { version?: unknown }) => void) => void;
+                    removeListener: (listener: (details: { version?: unknown }) => void) => void;
+                };
+            }
+        ).onUpdateAvailable;
+        if (!updates) return;
+        const ready = (details: { version?: unknown }): void =>
+            setChecked((now) => ({
+                kind: "storeReady",
+                version:
+                    typeof details.version === "string"
+                        ? details.version
+                        : now && "version" in now
+                          ? now.version
+                          : null
+            }));
+        updates.addListener(ready);
+        return () => updates.removeListener(ready);
+    }, [downloading]);
+    const press = async (): Promise<void> => {
+        if (checked?.kind === "checking") return;
+        setChecked({ kind: "checking" });
+        const reply = await askBackground({ kind: "checkUpdate" }).catch(() => null);
+        if (!reply || !reply.ok || !("checked" in reply)) {
+            setChecked({ kind: "failed" });
+            return;
+        }
+        onChecked({
+            notice: reply.update,
+            pending: reply.pending,
+            latest: reply.latest,
+            dismissed: reply.dismissed ?? null,
+            updater: reply.updater ?? null
+        });
+        const { store, storeVersion, polaris } = reply.checked;
+        const running = browser.runtime.getManifest().version;
+        if (store === "update_available")
+            setChecked({ kind: "storeDownloading", version: storeVersion });
+        else if (reply.pending || (reply.update && reply.update.kind !== "desktop"))
+            setChecked(null);
+        else if (store === "throttled") setChecked({ kind: "throttled" });
+        else if (
+            store === "no_update" ||
+            (polaris && reply.latest && !isNewer(reply.latest, running))
+        )
+            setChecked({ kind: "current" });
+        else setChecked({ kind: "failed" });
+    };
+    return (
+        <span className="version-check" role="status" aria-live="polite">
+            {checked?.kind === "storeReady" ? (
+                <>
+                    <span>{t("popup.version.storeReady", { version: checked.version ?? "" })}</span>
+                    <button className="ghost" onClick={() => browser.runtime.reload()}>
+                        {t("popup.version.restart")}
+                    </button>
+                </>
+            ) : checked?.kind === "storeDownloading" ? (
+                <span>
+                    {t("popup.version.storeDownloading", { version: checked.version ?? "" })}
+                </span>
+            ) : (
+                <>
+                    {checked &&
+                    checked.kind !== "checking" &&
+                    !(checked.kind === "current" && currentShown) ? (
+                        <span>{t(`popup.version.${checked.kind}`)}</span>
+                    ) : null}
+                    <button
+                        className="ghost"
+                        aria-disabled={checked?.kind === "checking"}
+                        onClick={() => void press()}
+                    >
+                        {checked?.kind === "checking"
+                            ? t("popup.version.checking")
+                            : updateNow
+                              ? t("popup.version.updateNow")
+                              : t("popup.version.check")}
+                    </button>
+                </>
+            )}
+        </span>
+    );
 }
 
 /**
- * The one thing this popup says without being asked.
+ * Updating a copy loaded from a folder: the package, what to do with it, and
+ * the page where the Reload is.
  *
- * What it says depends on how this copy got here, because the readers have
- * nothing to do with each other:
+ * The download is the release's own package for this browser
+ * (`update.downloadUrl`), under the one name every release uses, so it can be
+ * unzipped over the same folder and the extension reloaded in place. The
+ * extensions page is opened by the worker where the browser allows it
+ * (Chromium); Firefox does not, and its steps name the page instead.
+ */
+function ManualSteps({ notice }: { notice: UpdateNotice; }): React.JSX.Element {
+    const t = useWords();
+    const target = import.meta.env.BROWSER;
+    const canOpen = extensionsPage(target, browser.runtime.id) !== null;
+    return (
+        <>
+            <p>{t("popup.update.manual", { version: notice.version })}</p>
+            <p className="muted">
+                {t(canOpen ? "popup.update.stepsChromium" : "popup.update.stepsFirefox")}
+            </p>
+            <div className="notice-actions">
+                <a
+                    className="button notice-download"
+                    href={downloadUrl(notice.url, packageBrowser(target))}
+                    target="_blank"
+                    rel="noreferrer"
+                >
+                    {t("popup.update.download")}
+                </a>
+                {canOpen ? (
+                    <button
+                        className="ghost"
+                        onClick={() => void askBackground({ kind: "openExtensionsPage" })}
+                    >
+                        {t("popup.update.openExtensions")}
+                    </button>
+                ) : null}
+                <a href={notice.url} target="_blank" rel="noreferrer">
+                    {t("popup.update.changes")}
+                </a>
+            </div>
+        </>
+    );
+}
+
+/**
+ * The one thing this popup says without being asked:
  *
  * - A newer version already on disk, put there by the install script's updater,
  *   starts by itself at the next safe moment (`lib/self-update.ts`). Said, with
  *   the way to start it now and what that costs.
- * - A store install, and a copy the updater keeps current, are updated for
- *   them: there is nothing to do, and saying so is the whole message.
- * - A Chromium copy loaded by hand, or by the script before it set up the
- *   updater, updates never - until the one line is run once. So that line is
- *   shown, for this system, with a copy button.
- * - Firefox has no updater at all: its temporary add-on is gone when Firefox
- *   closes. It keeps pointing at the steps.
+ * - A newer version out, once per version (`update.shouldAnnounce`): what
+ *   happens next for this kind of install, and for a copy loaded from a folder
+ *   the package and the steps. Dismissed, it stays away until the next release;
+ *   the version line at the foot still says it.
  */
 function UpdateBanner({
     notice,
     pending,
-    server
+    dismissed,
+    onDismiss
 }: {
     notice: UpdateNotice | null;
     pending: string | null;
-    server: string | null;
+    dismissed: string | null;
+    onDismiss: (version: string) => void;
 }): React.JSX.Element | null {
     const t = useWords();
-    const [copied, mark] = useCopied();
     const [starting, setStarting] = useState(false);
 
     if (pending) {
@@ -160,76 +372,104 @@ function UpdateBanner({
             </div>
         );
     }
-    if (!notice) return null;
-    if (notice.kind === "store") {
-        return (
-            <div className="notice small">
-                {t("popup.update.store", { version: notice.version })}
-            </div>
-        );
-    }
-    if (notice.kind === "auto") {
-        return (
-            <div className="notice small">
-                {t("popup.update.auto", { version: notice.version })}
-            </div>
-        );
-    }
-    const repo = repoFromReleaseUrl(notice.url);
-    if (import.meta.env.BROWSER !== "firefox" && repo) {
-        const os = detectOs(navigator.userAgent);
-        const line = installLine(os, repo);
-        return (
-            <div className="notice small">
-                <p>
-                    {t("popup.update.runOnce", {
-                        version: notice.version,
-                        shell: installShell(os)
-                    })}
-                </p>
-                <div className="install-line">
-                    <code>{line}</code>
-                    <button
-                        className={copied === "line" ? "icon copied" : "icon"}
-                        aria-label={t("popup.update.copyLine")}
-                        title={
-                            copied === "line" ? t("generator.copied") : t("popup.update.copyLine")
-                        }
-                        onClick={() =>
-                            void navigator.clipboard.writeText(line).then(() => mark("line"))
-                        }
-                    >
-                        {copied === "line" ? <CheckMark /> : <CopyMark />}
-                    </button>
-                </div>
-            </div>
-        );
-    }
+    if (!notice || !shouldAnnounce(notice, dismissed)) return null;
     return (
-        <div className="notice small">
-            {t.rich("popup.update.byHand", {
-                version: notice.version,
-                link: (chunks) => (
-                    <a
-                        key="link"
-                        href={server ? `${server}/account/downloads` : notice.url}
-                        target="_blank"
-                        rel="noreferrer"
-                    >
-                        {chunks}
-                    </a>
-                ),
-                where: server ? "polaris" : "changes"
-            })}
+        <div className="notice small notice-update" role="status">
+            <div className="notice-body">
+                {notice.kind === "manual" ? (
+                    <ManualSteps notice={notice} />
+                ) : (
+                    <p>
+                        {notice.kind === "store"
+                            ? t("popup.update.store", { version: notice.version })
+                            : t("popup.update.auto", { version: notice.version })}
+                    </p>
+                )}
+            </div>
+            <button
+                className="ghost notice-dismiss"
+                aria-label={t("popup.update.dismiss")}
+                title={t("popup.update.dismiss")}
+                onClick={() => onDismiss(notice.version)}
+            >
+                {"×"}
+            </button>
         </div>
     );
 }
 
+/**
+ * Which version this is, at the foot of every screen, and whether a newer one
+ * is out - with what happens next for this kind of install.
+ *
+ * "Up to date" only once Polaris has actually named a version: no answer yet is
+ * not the same as nothing new. A copy updated by hand gets its steps back from
+ * here once the notice above was dismissed; a store install gets "Update now",
+ * which asks the store at once instead of waiting for its own schedule.
+ */
+function VersionLine({
+    notice,
+    pending,
+    latest,
+    updater,
+    apply
+}: UpdateState & {
+    apply: (state: UpdateState) => void;
+}): React.JSX.Element {
+    const t = useWords();
+    const [steps, setSteps] = useState(false);
+    const running = browser.runtime.getManifest().version;
+    const newer = pending ?? (notice && notice.kind !== "desktop" ? notice.version : null);
+    const current = upToDate(latest, running, newer);
+    const manual = !pending && notice?.kind === "manual" ? notice : null;
+    return (
+        <>
+            <p className="version-line">
+                <span>{t("popup.version.running", { version: running })}</span>
+                {newer ? (
+                    <>
+                        <span>{t("popup.version.available", { version: newer })}</span>
+                        {pending ? null : manual && !updater ? (
+                            <button
+                                className="link"
+                                aria-expanded={steps}
+                                onClick={() => setSteps((open) => !open)}
+                            >
+                                {t("popup.version.manual")}
+                            </button>
+                        ) : manual ? null : notice?.kind === "store" ? (
+                            <span>{t("popup.version.store")}</span>
+                        ) : notice?.kind === "auto" ? (
+                            <span>{t("popup.version.auto")}</span>
+                        ) : null}
+                    </>
+                ) : current ? (
+                    <span>{t("popup.version.current")}</span>
+                ) : null}
+                <CheckUpdates
+                    onChecked={apply}
+                    currentShown={current}
+                    updateNow={!pending && notice?.kind === "store"}
+                />
+            </p>
+            {updater ? (
+                <UpdaterBroken trouble={updater}>
+                    {manual ? <ManualSteps notice={manual} /> : null}
+                </UpdaterBroken>
+            ) : manual && steps ? (
+                <div className="notice small version-steps">
+                    <ManualSteps notice={manual} />
+                </div>
+            ) : null}
+        </>
+    );
+}
 export function App(): React.JSX.Element {
     const t = useWords();
     const [status, refresh] = useStatus();
-    const { notice: update, pending } = useUpdate();
-    const [section, setSection] = useSection();
+    const updates = useUpdate();
+    const { notice: update, pending, dismissed, dismiss } = updates;
+    const [held, setSection] = useSection();
     /**
      * Asking Polaris to let this browser in, from the locked screen.
      *
@@ -251,6 +491,9 @@ export function App(): React.JSX.Element {
     if (!status) return <main className="pad" />;
 
     const shown = screenFor(status);
+    // The vault section, remembered from before the account lost its vault, is
+    // the home screen now: its row is gone, and so is everything behind it.
+    const section = held === "vault" && status.canVault === false ? "home" : held;
     // Asked for, or found waiting. The second is what a popup reopened in the
     // middle of an approval lands on: the worker is still holding the request,
     // and this is the screen that can show its code. Saying so explicitly is what
@@ -264,7 +507,13 @@ export function App(): React.JSX.Element {
     if (shown === "server" || shown === "link" || !status.server) {
         return (
             <div className="app">
-                <UpdateBanner notice={update} pending={pending} server={status.server} />
+                <UpdateBanner
+                    notice={update}
+                    pending={pending}
+                    dismissed={dismissed}
+                    onDismiss={dismiss}
+                />
+                <PinHint />
                 {shown === "link" && status.server ? (
                     <LinkPolaris server={status.server} onDone={refresh} />
                 ) : (
@@ -272,6 +521,7 @@ export function App(): React.JSX.Element {
                 )}
                 <Accounts status={status} onChange={refresh} />
                 <ServersFold status={status} onChange={refresh} />
+                <VersionLine {...updates} />
             </div>
         );
     }
@@ -279,10 +529,30 @@ export function App(): React.JSX.Element {
     // Connected: the frame, and either the home screen or the section open in it.
     return (
         <div className="app">
-            <UpdateBanner notice={update} pending={pending} server={status.server} />
+            <UpdateBanner
+                    notice={update}
+                    pending={pending}
+                    dismissed={dismissed}
+                    onDismiss={dismiss}
+                />
+            <PinHint />
             <TopBar status={status} onChange={refresh} onOpen={setSection} />
+            {status.reach ? <LocalAddress reach={status.reach} onChange={refresh} /> : null}
             {section === "home" ? (
                 <Home status={status} onOpen={setSection} />
+            ) : section === "settings" ? (
+                <>
+                    <SectionBar title={t("shell.settings")} onBack={() => setSection("home")} />
+                    <Settings
+                        canPolar={status.canPolar !== false}
+                        canVault={status.canVault !== false}
+                    />
+                </>
+            ) : section === "vpn" ? (
+                <>
+                    <SectionBar title={t("vpn.title")} onBack={() => setSection("home")} />
+                    <VpnPanel />
+                </>
             ) : section === "servers" ? (
                 <>
                     <SectionBar title={t("shell.hosts")} onBack={() => setSection("home")} />
@@ -315,7 +585,11 @@ export function App(): React.JSX.Element {
                     ) : shown === "unlock" ? (
                         <Unlock onDone={refresh} onApprove={askPolaris} />
                     ) : (
-                        <Items status={status} onChange={refresh} />
+                        <Items
+                            status={status}
+                            onChange={refresh}
+                            onSettings={() => setSection("settings")}
+                        />
                     )}
                     {/* Making a password needs no vault: it is arithmetic in this
                         popup, the same generator the item list offers. Somebody
@@ -328,6 +602,67 @@ export function App(): React.JSX.Element {
                     {shown === "signIn" || shown === "unlock" ? <Generator /> : null}
                 </>
             )}
+            <VersionLine {...updates} />
+        </div>
+    );
+}
+
+/**
+ * Which address of the server the extension is on, when it is not the usual one,
+ * and what keeps a local address out of use.
+ *
+ * The button is here and not in the worker for the reason every permission in
+ * this popup is: a browser grants one only from a click, and the worker never
+ * has one. Nothing is asked until it is pressed.
+ */
+function LocalAddress({
+    reach,
+    onChange
+}: {
+    reach: ReachStatus;
+    onChange: () => Promise<void>;
+}): React.JSX.Element | null {
+    const t = useWords();
+    const [asking, setAsking] = useState(false);
+    const [denied, setDenied] = useState(false);
+
+    const allow = async (): Promise<void> => {
+        setAsking(true);
+        setDenied(false);
+        let granted = false;
+        try {
+            granted = await browser.permissions.request({
+                origins: localPermissions(reach.missing)
+            });
+        } catch {
+            granted = false;
+        }
+        setAsking(false);
+        setDenied(!granted);
+        if (granted) await onChange();
+    };
+
+    const lines: React.JSX.Element[] = [];
+    if (reach.local) lines.push(<p key="local">{t("popup.reach.local")}</p>);
+    if (reach.untrusted) lines.push(<p key="untrusted">{t("popup.reach.untrusted")}</p>);
+    for (const host of reach.refused) {
+        lines.push(<p key={`refused-${host}`}>{t("popup.reach.refused", { host })}</p>);
+    }
+    if (reach.missing.length > 0) {
+        lines.push(
+            <div key="missing" className="row wrap">
+                <p className="muted small">{t("popup.reach.missing")}</p>
+                <button className="ghost" disabled={asking} onClick={() => void allow()}>
+                    {asking ? t("popup.reach.asking") : t("popup.reach.allow")}
+                </button>
+                {denied ? <p className="problem inline">{t("popup.reach.denied")}</p> : null}
+            </div>
+        );
+    }
+    if (lines.length === 0) return null;
+    return (
+        <div className="notice" role="status">
+            {lines}
         </div>
     );
 }
@@ -344,7 +679,9 @@ function Connect({ onDone }: { onDone: () => Promise<void> }): React.JSX.Element
     // Not "is it non-empty": one letter is a URL the moment a scheme goes in
     // front of it, so the button went live on the first keystroke and pressing
     // it spent the one prompt a gesture is good for on a host that cannot exist.
-    const usable = looksLikeAddress(typed);
+    // Nor "is it an address": it has to answer as a Polaris, asked as it is typed.
+    const check = useAddressCheck(typed);
+    const usable = addable(check);
 
     const connect = async (): Promise<void> => {
         const origin = readOrigin(typed);
@@ -360,6 +697,9 @@ function Connect({ onDone }: { onDone: () => Promise<void> }): React.JSX.Element
         // the worker this used to be sent to has none. It failed with "This
         // function must be called during a user gesture", which reached the
         // screen as "Something went wrong." on a perfectly good address.
+        // Only the address typed: Firefox grants a prompt all or nothing, so asking
+        // for the local addresses here too would let a "no" to them block the
+        // server itself. They are asked for on their own button once connected.
         let granted = false;
         try {
             granted = await browser.permissions.request({ origins: [`${origin}/*`] });
@@ -391,10 +731,17 @@ function Connect({ onDone }: { onDone: () => Promise<void> }): React.JSX.Element
                 value={typed}
                 // i18n-ignore an example address, the same in every language
                 placeholder="polaris.example.com"
-                onChange={(event) => setTyped(event.target.value)}
-                onKeyDown={(event) => event.key === "Enter" && void connect()}
+                onChange={(event) => {
+                    setTyped(event.target.value);
+                    setError(null);
+                }}
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                onKeyDown={(event) => event.key === "Enter" && usable && void connect()}
             />
-            <Problem text={error} />
+            {error ? <Problem text={error} /> : <AddressNote check={check} />}
             {/* `usable`, not "something was typed". The permission prompt is the
                 thing being protected: a browser grants one per gesture, and a
                 button that lights up on the first keystroke spends it on a host
@@ -750,6 +1097,8 @@ function Unlock({
 /** The answer the worker reads when it registers the inline script. Written
  *  here and nowhere else, from the press that asked the browser for the grant. */
 const EVERYWHERE = storage.defineItem<boolean>("local:inline.everywhere", { fallback: true });
+/** Settings' "Fill in from the vault"; off draws nothing inside any page. */
+const PAGE_FILLING = storage.defineItem<boolean>(PAGE_FILLING_KEY, { fallback: true });
 
 /**
  * "Show Polaris on every site": the list under a login box on every page, the
@@ -1107,7 +1456,7 @@ function Generator({ onUse }: { onUse?: (value: string) => void }): React.JSX.El
  * looking at six digits wants to know whether there is time to type them, and
  * that is a shape rather than an arithmetic. Redrawn here rather than imported -
  * the dashboard's is a Tailwind component and this popup ships no Tailwind - so
- * the numbers are copied and the colours come from the tokens in `style.css`.
+ * the numbers are copied and the colors come from the tokens in `style.css`.
  */
 function CountdownRing({ left, of }: { left: number; of: number }): React.JSX.Element {
     const t = useWords();
@@ -1197,7 +1546,7 @@ function TotpCell({
     return (
         <button
             type="button"
-            className="field code-field"
+            className="field"
             title={t("popup.items.copyCode")}
             aria-label={t("popup.items.copyCode")}
             onClick={onCopy}
@@ -1213,10 +1562,11 @@ function TotpCell({
  * One value on a login, as a line that copies itself when pressed.
  *
  * The whole line is the button rather than an icon at the end of it: at 360
- * pixels a row of four labelled buttons is most of the width, and the thing
+ * pixels a row of four labeled buttons is most of the width, and the thing
  * somebody wants is almost always "give me that value". A password is shown as
- * dots - it is copied, never read off the screen - and a login with no username
- * says so rather than drawing an empty line that looks pressable and is not.
+ * dots here - reading it off the screen is `PasswordField`'s eye - and a login
+ * with no username says so rather than drawing an empty line that looks
+ * pressable and is not.
  */
 function Field({
     copyLabel,
@@ -1251,6 +1601,96 @@ function Field({
             <span className={mono ? "shown mono" : "shown"}>{shown}</span>
             {done ? <CheckMark /> : <CopyMark />}
         </button>
+    );
+}
+
+/** How long a password asked to be shown stays on screen before it is dots again. */
+const REVEAL_FOR_MS = 30_000;
+
+/**
+ * The password line, with an eye next to it for reading it instead of copying it.
+ *
+ * Somebody typing a password into a TV, a phone or another computer has nothing
+ * to paste it into, so copying alone left them with dots. The value is asked for
+ * only when the eye is pressed - through the same `copy` request the line uses,
+ * which a web page cannot send (see `FROM_PAGE`) - and goes back to dots on its
+ * own after `REVEAL_FOR_MS`, or when the popup closes, so a password is never
+ * left on a screen nobody is looking at.
+ */
+function PasswordField({
+    id,
+    done,
+    onCopy,
+    onNote
+}: {
+    id: string;
+    /** Whether the password was just copied. */
+    done: boolean;
+    onCopy: () => void;
+    /** The popup's note line: why the password could not be shown, or `null` once it was. */
+    onNote: (note: string | null) => void;
+}): React.JSX.Element {
+    const t = useWords();
+    const [value, setValue] = useState<string | null>(null);
+    const hiding = useRef<number | null>(null);
+    const mounted = useRef(true);
+    const asking = useRef(false);
+
+    const stopTimer = (): void => {
+        if (hiding.current !== null) window.clearTimeout(hiding.current);
+        hiding.current = null;
+    };
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+            stopTimer();
+        };
+    }, []);
+
+    const toggle = async (): Promise<void> => {
+        if (asking.current) return;
+        stopTimer();
+        if (value !== null) {
+            setValue(null);
+            return;
+        }
+        asking.current = true;
+        const reply = await askBackground({ kind: "copy", id, field: "password" }).finally(() => {
+            asking.current = false;
+        });
+        if (!mounted.current) return;
+        if (!reply.ok || !("value" in reply)) {
+            if (!reply.ok) onNote(reply.error);
+            return;
+        }
+        onNote(null);
+        setValue(reply.value);
+        hiding.current = window.setTimeout(() => setValue(null), REVEAL_FOR_MS);
+    };
+
+    const shown = value !== null;
+    return (
+        // Shown, it wraps rather than ending in an ellipsis: a password cut short
+        // is one nobody can type in from the screen.
+        <div className={shown ? "secret revealed" : "secret"}>
+            <Field
+                copyLabel={t("popup.items.copyPassword")}
+                shown={value ?? "••••••••••"}
+                mono
+                done={done}
+                onCopy={onCopy}
+            />
+            <button
+                type="button"
+                className="icon small"
+                aria-label={shown ? t("generator.hidePassword") : t("generator.showPassword")}
+                title={shown ? t("generator.hidePassword") : t("generator.showPassword")}
+                onClick={() => void toggle()}
+            >
+                <EyeMark struck={shown} />
+            </button>
+        </div>
     );
 }
 
@@ -1482,26 +1922,22 @@ function Timeout({
     const t = useWords();
     return (
         <div className="row">
-            <label className="muted small" htmlFor="vault-timeout">
+            <label className="muted small" id="vault-timeout-label" htmlFor="vault-timeout">
                 {t("popup.lockAfter")}
             </label>
             <div className="acts">
-                <select
+                <Picker
                     id="vault-timeout"
+                    aria-labelledby="vault-timeout-label"
                     value={status.timeoutMs}
-                    onChange={(event) => {
-                        void askBackground({
-                            kind: "setTimeout",
-                            timeoutMs: Number(event.target.value)
-                        }).then(onChange);
+                    options={timeoutChoices(t).map((choice) => ({
+                        value: choice.ms,
+                        label: choice.label
+                    }))}
+                    onChange={(timeoutMs) => {
+                        void askBackground({ kind: "setTimeout", timeoutMs }).then(onChange);
                     }}
-                >
-                    {timeoutChoices(t).map((choice) => (
-                        <option key={choice.ms} value={choice.ms}>
-                            {choice.label}
-                        </option>
-                    ))}
-                </select>
+                />
             </div>
         </div>
     );
@@ -1623,10 +2059,12 @@ function Accounts({
 
 function Items({
     status,
-    onChange
+    onChange,
+    onSettings
 }: {
     status: VaultStatus;
     onChange: () => Promise<void>;
+    onSettings: () => void;
 }): React.JSX.Element {
     const t = useWords();
     const [suggested, setSuggested] = useState<readonly ItemSummary[]>([]);
@@ -1654,6 +2092,13 @@ function Items({
         blocked: false
     });
     const inline = useEverywhere(t);
+    const [pagesOn, setPagesOn] = useState<boolean | null>(null);
+
+    useEffect(() => {
+        void PAGE_FILLING.getValue()
+            .then(setPagesOn)
+            .catch(() => setPagesOn(true));
+    }, []);
 
     useEffect(() => {
         void (async () => {
@@ -1741,6 +2186,7 @@ function Items({
      */
     const row = (item: ItemSummary, offerFill: boolean): React.JSX.Element => (
         <li key={item.id}>
+            <SiteLogo name={item.name} host={item.host} />
             <div className="item">
                 <div className="head">
                     <span className="name">{item.name}</span>
@@ -1759,12 +2205,11 @@ function Items({
                     done={copied === `${item.id}:username`}
                     onCopy={item.username === null ? null : () => void copy(item, "username")}
                 />
-                <Field
-                    copyLabel={t("popup.items.copyPassword")}
-                    shown="••••••••••"
-                    mono
+                <PasswordField
+                    id={item.id}
                     done={copied === `${item.id}:password`}
                     onCopy={() => void copy(item, "password")}
+                    onNote={setNote}
                 />
                 {item.totp ? (
                     <TotpCell
@@ -1837,11 +2282,26 @@ function Items({
                 />
             ) : null}
 
-            {inline.possible && inline.everywhere !== null ? (
-                <OnEverySite everywhere={inline.everywhere} turn={inline.turn} />
-            ) : null}
-            {inline.everywhere ? null : (
-                <OnThisSite url={pageUrl} host={here.host} server={status.server} />
+            {pagesOn === null ? null : !pagesOn ? (
+                inline.possible ? (
+                    <div className="row">
+                        <span className="muted small">{t("popup.sites.pagesOff")}</span>
+                        <div className="acts">
+                            <button className="ghost" onClick={onSettings}>
+                                {t("popup.sites.openSettings")}
+                            </button>
+                        </div>
+                    </div>
+                ) : null
+            ) : (
+                <>
+                    {inline.possible && inline.everywhere !== null ? (
+                        <OnEverySite everywhere={inline.everywhere} turn={inline.turn} />
+                    ) : null}
+                    {inline.everywhere ? null : (
+                        <OnThisSite url={pageUrl} host={here.host} server={status.server} />
+                    )}
+                </>
             )}
 
             {here.host ? (

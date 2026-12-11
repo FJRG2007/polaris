@@ -15,7 +15,18 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
-import { PERMISSIONS, PERMISSION_META, isAllowed, parseResource, type Permission } from "@polaris/core";
+import {
+    permissionMeta,
+    permissionSchema,
+    isAllowed,
+    listedPermissions,
+    parseResource,
+    type Permission
+} from "@polaris/core";
+import { polarAccessWith } from "@/lib/polar/access";
+import { vpnGrantOf } from "@/lib/vpn/wireguard";
+import { refreshVpnAccessLater } from "@/lib/vpn/refresh";
+import { installedPermissionApps } from "@/lib/permission-presence";
 import { explainUserAccess, type AccessExplanation } from "@/lib/access-explain-service";
 import {
     addGroupMember,
@@ -30,7 +41,9 @@ const idSchema = z.string().uuid();
 
 /** Everything this account can do, and why. Loaded after the page paints: it is
  *  a resolution per source per permission, and the shell has nothing to wait for. */
-export async function userAccessAction(userId: string): Promise<{ access?: AccessExplanation; error?: string }> {
+export async function userAccessAction(
+    userId: string
+): Promise<{ access?: AccessExplanation; error?: string }> {
     await requireAdmin();
     const t = await getTranslations("admin");
     const parsed = idSchema.safeParse(userId);
@@ -38,7 +51,9 @@ export async function userAccessAction(userId: string): Promise<{ access?: Acces
     try {
         return { access: await explainUserAccess(parsed.data) };
     } catch (caught) {
-        return { error: caught instanceof Error ? caught.message : t("usersDetail.errors.accessFailed") };
+        return {
+            error: caught instanceof Error ? caught.message : t("usersDetail.errors.accessFailed")
+        };
     }
 }
 
@@ -50,9 +65,11 @@ export async function setUserGroupAction(
 ): Promise<{ error?: string }> {
     const admin = await requireAdmin();
     const parsed = z.object({ userId: idSchema, groupId: idSchema }).safeParse({ userId, groupId });
-    if (!parsed.success) return { error: (await getTranslations("admin"))("usersDetail.errors.unknownGroup") };
+    if (!parsed.success)
+        return { error: (await getTranslations("admin"))("usersDetail.errors.unknownGroup") };
     if (member) await addGroupMember(parsed.data.groupId, parsed.data.userId);
     else await removeGroupMember(parsed.data.groupId, parsed.data.userId);
+    refreshVpnAccessLater();
     await recordAudit({
         actorId: admin.id,
         action: member ? "group.member.add" : "group.member.remove",
@@ -72,10 +89,14 @@ export async function setUserPolicyAction(
     attached: boolean
 ): Promise<{ error?: string }> {
     const admin = await requireAdmin();
-    const parsed = z.object({ userId: idSchema, policyId: idSchema }).safeParse({ userId, policyId });
-    if (!parsed.success) return { error: (await getTranslations("admin"))("usersDetail.errors.unknownPolicy") };
+    const parsed = z
+        .object({ userId: idSchema, policyId: idSchema })
+        .safeParse({ userId, policyId });
+    if (!parsed.success)
+        return { error: (await getTranslations("admin"))("usersDetail.errors.unknownPolicy") };
     if (attached) await attachPolicy(parsed.data.policyId, "user", parsed.data.userId);
     else await detachPolicy(parsed.data.policyId, "user", parsed.data.userId);
+    refreshVpnAccessLater();
     await recordAudit({
         actorId: admin.id,
         action: attached ? "policy.attach" : "policy.detach",
@@ -115,13 +136,14 @@ export async function userCapabilitiesAction(
     const parsed = idSchema.safeParse(userId);
     if (!parsed.success) return { error: t("usersDetail.errors.unknownAccount") };
 
-    const [account, sourced, overrides] = await Promise.all([
+    const [account, sourced, overrides, installed] = await Promise.all([
         prisma.user.findUnique({ where: { id: parsed.data }, select: { isAdmin: true } }),
         resolveGlobalStatementsBySource(parsed.data),
         prisma.userPermission.findMany({
             where: { userId: parsed.data },
             select: { permission: true, effect: true }
-        })
+        }),
+        installedPermissionApps()
     ]);
     if (!account) return { error: t("usersDetail.errors.unknownAccount") };
 
@@ -131,14 +153,31 @@ export async function userCapabilitiesAction(
         .filter((entry) => entry.source.kind !== "account")
         .flatMap((entry) => entry.statements);
     const set = new Map(overrides.map((row) => [row.permission, row.effect]));
+    // Polar reads only statements that name it (`polarGrantsOf`), and an
+    // administrator always has it, so its "role allows" is that answer.
+    const polar = await polarAccessWith(parsed.data, inheritedStatements);
+    // The VPN, likewise, reads only statements that name it (`vpnGrantOf`).
+    const vpn = account.isAdmin || vpnGrantOf(inheritedStatements) === "allow";
+    const inheritedOf = (permission: Permission): boolean =>
+        permission === "polar.use"
+            ? polar.use
+            : permission === "polar.spend"
+              ? polar.spend
+              : permission === "polar.servers"
+                ? polar.servers
+              : permission === "vpn.use"
+                ? vpn
+                : isAllowed(inheritedStatements, permission, "*");
 
     return {
         isAdmin: account.isAdmin,
-        capabilities: PERMISSIONS.map((permission) => ({
+        // Only the installed apps' permissions are listed; an override on an
+        // uninstalled one stays stored and shows again when the app is back.
+        capabilities: listedPermissions(installed).map((permission) => ({
             permission,
-            area: PERMISSION_META[permission].area,
-            label: PERMISSION_META[permission].label,
-            inherited: isAllowed(inheritedStatements, permission, "*"),
+            area: permissionMeta(permission).area,
+            label: permissionMeta(permission).label,
+            inherited: inheritedOf(permission),
             override: set.get(permission) === "deny" ? "deny" : set.has(permission) ? "allow" : null
         }))
     };
@@ -161,11 +200,12 @@ export async function setUserPermissionAction(
     const parsed = z
         .object({
             userId: idSchema,
-            permission: z.enum(PERMISSIONS),
+            permission: permissionSchema,
             state: z.enum(["inherit", "allow", "deny"])
         })
         .safeParse({ userId, permission, state });
-    if (!parsed.success) return { error: (await getTranslations("admin"))("usersDetail.errors.notCapability") };
+    if (!parsed.success)
+        return { error: (await getTranslations("admin"))("usersDetail.errors.notCapability") };
 
     if (parsed.data.state === "inherit") {
         await prisma.userPermission.deleteMany({
@@ -188,6 +228,7 @@ export async function setUserPermissionAction(
             }
         });
     }
+    if (parsed.data.permission === "vpn.use") refreshVpnAccessLater();
 
     await recordAudit({
         actorId: admin.id,

@@ -9,7 +9,7 @@
  * a decision about what a colleague sees, and here every field is a decision
  * about how Polaris reaches you. Mixing them made one long form where the
  * consequence of a field changed halfway down, with the only warning a line of
- * small grey text.
+ * small gray text.
  *
  * Credentials, sessions and second factors are not here either - they are their
  * own screens under Security, for the same reason.
@@ -21,7 +21,7 @@
 import { PhoneCard } from "../phone-card";
 import { useRouter } from "next/navigation";
 import { EmailsView } from "../emails-view";
-import { Button, Input } from "@polaris/ui";
+import { Button, cn, Input, settingType } from "@polaris/ui";
 import { SectionCard } from "../section-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { updateProfileAction } from "../actions";
@@ -51,36 +51,42 @@ function typedName(event: ChangeEvent<HTMLInputElement>): string {
 interface Named {
     firstName: string;
     lastName: string;
+    secondLastName: string;
 }
 
 /** Compare the way the server stores it, so trailing space is not a change. */
 function normalize(named: Named): string {
-    return [named.firstName.trim(), named.lastName.trim()].join("\n");
+    return [named.firstName.trim(), named.lastName.trim(), named.secondLastName.trim()].join("\n");
 }
 
 export function AccountView({
     firstName,
     lastName,
+    secondLastName,
     emails,
     mailReady,
-    phone,
-    canSendWhatsApp
+    phones,
+    canSendWhatsApp,
+    phoneRequired = false
 }: {
     firstName: string;
     lastName: string;
+    secondLastName: string;
     emails: UserEmailView[];
     /** Whether an email channel is configured, which decides whether an address
      *  can be verified at all. */
     mailReady: boolean;
-    phone: UserPhoneView | null;
+    phones: UserPhoneView[];
     /** Whether a WhatsApp channel is connected, which is what confirms a number. */
     canSendWhatsApp: boolean;
+    /** The instance requires a confirmed phone on this account. */
+    phoneRequired?: boolean;
 }) {
     const router = useRouter();
     const t = useTranslations("account");
     const tc = useTranslations("common");
 
-    const stored: Named = { firstName, lastName };
+    const stored: Named = { firstName, lastName, secondLastName };
     const [named, setNamed] = useState<Named>(stored);
     const [saved, setSaved] = useState<Named>(stored);
     const [busy, setBusy] = useState(false);
@@ -92,11 +98,12 @@ export function AccountView({
         event.preventDefault();
         setBusy(true);
         setResult(null);
-        // Only the two fields this screen owns, so saving here cannot write back
+        // Only the name fields this screen owns, so saving here cannot write back
         // a display name the profile screen has changed since this page loaded.
         const answer = await updateProfileAction({
             firstName: named.firstName,
-            lastName: named.lastName
+            lastName: named.lastName,
+            secondLastName: named.secondLastName
         });
         setBusy(false);
         setResult(answer.error ? answer : { ok: t("details.accountUpdated") });
@@ -113,8 +120,8 @@ export function AccountView({
                 description={t("details.name.description")}
             >
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <label className="flex flex-col gap-1 text-sm">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label className={cn(settingType.body, "flex flex-col gap-1 sm:col-span-2")}>
                             {t("details.name.first")}
                             <Input
                                 value={named.firstName}
@@ -141,7 +148,7 @@ export function AccountView({
                                 }
                             />
                         </label>
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("details.name.last")}
                             <Input
                                 value={named.lastName}
@@ -161,25 +168,39 @@ export function AccountView({
                                 }
                             />
                         </label>
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
+                            {t("details.name.secondLast")}
+                            <Input
+                                value={named.secondLastName}
+                                autoComplete="off"
+                                autoCapitalize="words"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                onChange={(event) =>
+                                    setNamed({ ...named, secondLastName: typedName(event) })
+                                }
+                                onBlur={() =>
+                                    setNamed((current) => ({
+                                        ...current,
+                                        secondLastName: normalizePersonName(current.secondLastName)
+                                    }))
+                                }
+                            />
+                        </label>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                        {result?.error ? <p className="text-sm text-danger">{result.error}</p> : null}
-                        {result?.ok ? <p className="text-sm text-success">{result.ok}</p> : null}
-                        <Button type="submit" disabled={busy || !changed} className="ml-auto">
+                        {result?.error ? <p className={settingType.error}>{result.error}</p> : null}
+                        {result?.ok ? <p className={cn(settingType.body, "text-success")}>{result.ok}</p> : null}
+                        <Button type="submit" disabled={busy || !changed} className="ms-auto">
                             {busy ? tc("actions.saving") : tc("actions.save")}
                         </Button>
                     </div>
                 </form>
             </SectionCard>
 
-            <SectionCard
-                title={t("emails.title")}
-                description={t("emails.description")}
-            >
-                <EmailsView emails={emails} mailReady={mailReady} />
-            </SectionCard>
+            <EmailsView emails={emails} mailReady={mailReady} />
 
-            <PhoneCard phone={phone} canSend={canSendWhatsApp} />
+            <PhoneCard phones={phones} canSend={canSendWhatsApp} enforced={phoneRequired} />
         </div>
     );
 }

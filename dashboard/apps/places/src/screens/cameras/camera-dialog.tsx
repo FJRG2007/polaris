@@ -30,16 +30,26 @@ import {
     vendorNote
 } from "../../lib/vendors";
 import { usePlacesT } from "../use-places-t";
+import { MachinePicker } from "../machine-picker";
+import {
+    MATTER_VENDOR,
+    leavesMatterBridge,
+    matterCodeIssue,
+    parseMatterPath
+} from "../../lib/matter-code";
+import { usePlaceRooms } from "../use-place-rooms";
 import type { PlacesTranslator } from "../../lib/i18n";
 import {
     BATTERY_COST_WARNING,
     POWER_SOURCES,
     modelNote,
+    modelTip,
     askPowerFor,
     cameraModel,
     connectionsFor,
     drawsFromBattery,
     vendorForModel,
+    withModel,
     type PowerSource
 } from "../../lib/camera-models";
 import {
@@ -65,22 +75,23 @@ import {
     Select,
     Skeleton,
     Switch,
-    cn
+    cn,
+    isDirty,
+    LanDetailsRegion,
+    pollWhileVisible,
+    Slider
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 
 const { runAction } = hostUi.runAction;
-
-interface Server {
-    id: string;
-    label: string;
-}
 
 /** What the form holds. Strings for anything typed, so a half-typed port is a
  *  half-typed port rather than NaN. */
 interface FormState {
     name: string;
     zone: string;
+    /** The room of its place, "" for none. */
+    roomId: string;
     vendor: string;
     /** Not stored: the make is a step on the way to the model, and the model is
      *  what a camera carries. Kept so the picker below it has something to
@@ -123,9 +134,12 @@ function initial(
     return {
         name: camera?.name ?? "",
         zone: camera?.zone ?? "",
+        roomId: camera?.roomId ?? "",
         // The make is still carried, because a camera added before the model
         // list existed has one and no model, and it is what keeps working.
-        vendor: camera?.vendor ?? prefill?.vendor ?? "tapo-cloud",
+        // A new one names none, so the model it gets settles on the way in
+        // marked recommended rather than on whichever make was typed here.
+        vendor: camera?.vendor ?? prefill?.vendor ?? "",
         brand: cameraModel(camera?.modelId)?.brand ?? "",
         modelId: camera?.modelId ?? "",
         power: (camera?.power as PowerSource) ?? "mains",
@@ -161,7 +175,7 @@ export function CameraDialog({
     camera,
     prefill = null,
     sharedPassword = false,
-    servers,
+    placeId = "",
     storage,
     defaults,
     onClose,
@@ -175,7 +189,8 @@ export function CameraDialog({
      *  password for every camera on the account, so the second one onwards does
      *  not have to be given it again - and the field must not demand it. */
     sharedPassword?: boolean;
-    servers: Server[];
+    /** The place it is (or will be) at, whose rooms it can be put in. */
+    placeId?: string;
     /** The disks footage can be pointed at, the instance default first. */
     storage: { id: string; label: string }[];
     /** What a new camera starts out believing about movement. */
@@ -196,6 +211,7 @@ export function CameraDialog({
     /** What this camera's detector has been doing, for the reader who opened
      *  this dialog because it has noticed nothing. Undefined until asked. */
     const [activity, setActivity] = useState<CameraActivity | null | undefined>(undefined);
+    const [rooms] = usePlaceRooms(camera?.placeId || placeId);
 
     const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
         setForm((current) => ({ ...current, [key]: value }));
@@ -218,7 +234,15 @@ export function CameraDialog({
     // A make with its own protocol has no paths and no account to fill in: the
     // password is the whole credential. Showing the fields anyway is how somebody
     // ends up typing a camera account into a form that ignores it.
-    const usesRtsp = !vendor.nativeScheme;
+    const usesRtsp = !vendor.nativeScheme && vendorId !== MATTER_VENDOR;
+    /** A Matter camera is added with the code its own app shares, once; after
+     *  that it is where the bridge keeps it and the code is never asked again. */
+    const matter = vendorId === MATTER_VENDOR;
+    const matterAdded =
+        matter &&
+        parseMatterPath(form.mainPath) !== null &&
+        !(camera && leavesMatterBridge(camera, { vendor: vendorId, reachVia: form.reachVia }));
+    const codeIssue = matter && !matterAdded ? matterCodeIssue(form.password) : null;
     /** Whether this camera could ever report its own movement. */
     const ownAlerts = reportsOwnAlerts(form.vendor);
     /** Whether this one is asked how it is powered at all. */
@@ -259,10 +283,10 @@ export function CameraDialog({
         // The worker publishes twice a minute; asking on the same cadence means
         // somebody walking in front of their own camera with this open sees it
         // register rather than having to close and reopen.
-        const timer = setInterval(() => void ask(), 15_000);
+        const stopPolling = pollWhileVisible(() => void ask(), 15_000);
         return () => {
             cancelled = true;
-            clearInterval(timer);
+            stopPolling();
         };
     }, [camera?.id]);
 
@@ -271,7 +295,7 @@ export function CameraDialog({
     }, [form.address, form.username, form.password, form.vendor]);
 
     /**
-     * Settings the make that was just chosen cannot honour.
+     * Settings the make that was just chosen cannot honor.
      *
      * Keyed on the make alone, so this happens when somebody picks one and never
      * again - a later choice of theirs is theirs. Two things move: the camera's
@@ -324,43 +348,52 @@ export function CameraDialog({
      *  there is no account name beside it - so an empty one cannot connect and
      *  is not worth a round trip to find that out. Unless there is one to
      *  inherit, in which case empty is the answer rather than an omission. */
-    const needsPassword = !usesRtsp && !form.password && !camera?.hasPassword && !inheritsPassword;
+    const needsPassword = matter
+        ? !matterAdded && codeIssue !== null
+        : !usesRtsp && !form.password && !camera?.hasPassword && !inheritsPassword;
     const incomplete = !form.name.trim() || !form.address.trim() || needsPassword;
 
-    const payload = () => ({
-        name: form.name,
-        zone: form.zone,
-        vendor: vendorId,
-        modelId: form.modelId,
-        power: form.power,
-        address: form.address,
-        rtspPort: Number(form.rtspPort) || 554,
-        onvifPort: form.onvifPort ? Number(form.onvifPort) : null,
-        mainPath: form.mainPath,
-        subPath: form.subPath,
-        username: form.username,
+    /** What a save sends for a form, and so what decides whether there is one. */
+    const payloadOf = (state: FormState) => ({
+        name: state.name,
+        zone: state.zone,
+        roomId: state.roomId || null,
+        vendor: vendorForModel(state.modelId, state.vendor),
+        modelId: state.modelId,
+        power: state.power,
+        address: state.address,
+        rtspPort: Number(state.rtspPort) || 554,
+        onvifPort: state.onvifPort ? Number(state.onvifPort) : null,
+        mainPath: state.mainPath,
+        subPath: state.subPath,
+        username: state.username,
         // Only sent when something was typed, so an edit leaves the stored one be.
-        ...(form.password ? { password: form.password } : {}),
-        reachVia: form.reachVia,
-        detector: form.detector,
-        detectorTargetId: needsSomewhereToRun(form.detector) ? form.detectorTargetId : null,
+        ...(state.password ? { password: state.password } : {}),
+        reachVia: state.reachVia,
+        detector: state.detector,
+        detectorTargetId: needsSomewhereToRun(state.detector) ? state.detectorTargetId : null,
         detection: {
-            sensitivity: form.sensitivity,
-            minGapSeconds: Number(form.minGapSeconds) || DEFAULT_DETECTION.minGapSeconds,
-            settleSeconds: Number.isFinite(Number(form.settleSeconds))
-                ? Number(form.settleSeconds)
+            sensitivity: state.sensitivity,
+            minGapSeconds: Number(state.minGapSeconds) || DEFAULT_DETECTION.minGapSeconds,
+            settleSeconds: Number.isFinite(Number(state.settleSeconds))
+                ? Number(state.settleSeconds)
                 : DEFAULT_DETECTION.settleSeconds,
-            classes: form.classes,
-            faceThreshold: Number(form.faceThreshold) || DEFAULT_DETECTION.faceThreshold,
-            hours: form.hoursOn
-                ? { from: Number(form.hoursFrom) || 0, to: Number(form.hoursTo) || 0 }
+            classes: state.classes,
+            faceThreshold: Number(state.faceThreshold) || DEFAULT_DETECTION.faceThreshold,
+            hours: state.hoursOn
+                ? { from: Number(state.hoursFrom) || 0, to: Number(state.hoursTo) || 0 }
                 : null
         },
-        recording: form.recording,
-        storageTarget: form.storageTarget,
-        retentionDays: Number(form.retentionDays) || 7,
-        enabled: form.enabled
+        recording: state.recording,
+        storageTarget: state.storageTarget,
+        retentionDays: Number(state.retentionDays) || 7,
+        enabled: state.enabled
     });
+    const payload = () => payloadOf(form);
+    // The camera as the dialog opened on it. A typed password is always a
+    // change: the stored one is never read back.
+    const [opened] = useState(form);
+    const unchanged = camera !== null && !form.password && !isDirty(payloadOf(opened), payload());
 
     const test = async () => {
         setTesting(true);
@@ -447,9 +480,7 @@ export function CameraDialog({
                 <DialogHeader>
                     <DialogTitle>{camera ? camera.name : t("cameras.add")}</DialogTitle>
                     <DialogDescription>
-                        {camera
-                            ? t("dialog.editIntro")
-                            : t("dialog.addIntro")}
+                        {camera ? t("dialog.editIntro") : t("dialog.addIntro")}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -462,16 +493,35 @@ export function CameraDialog({
                                 placeholder={t("dialog.namePlaceholder")}
                             />
                         </Field>
-                        <Field
-                            label={t("dialog.zone")}
-                            hint={t("dialog.zoneHint")}
-                        >
+                        <Field label={t("dialog.zone")} hint={t("dialog.zoneHint")}>
                             <Input
                                 value={form.zone}
                                 onChange={(event) => set("zone", event.target.value)}
                                 placeholder={t("dialog.zonePlaceholder")}
                             />
                         </Field>
+                        {rooms === null || rooms.length > 0 || form.roomId ? (
+                            <Field label={t("dialog.room")} hint={t("dialog.roomHint")}>
+                                <Select
+                                    value={rooms === null ? "" : form.roomId}
+                                    onValueChange={(value) => set("roomId", value)}
+                                    disabled={rooms === null}
+                                    aria-label={t("dialog.room")}
+                                    placeholder={
+                                        rooms === null ? t("deviceDialog.loadingRooms") : undefined
+                                    }
+                                    options={[
+                                        { value: "", label: t("deviceDialog.noRoom") },
+                                        ...(rooms ?? []).map((room) => ({
+                                            value: room.id,
+                                            label: room.floor
+                                                ? `${room.name} - ${room.floor}`
+                                                : room.name
+                                        }))
+                                    ]}
+                                />
+                            </Field>
+                        ) : null}
                         <Field label={t("dialog.brand")} required>
                             <BrandPicker
                                 value={form.brand}
@@ -481,26 +531,24 @@ export function CameraDialog({
                                         brand,
                                         // A model from the brand that was just
                                         // left is not a model of this one.
-                                        modelId:
+                                        ...withModel(
+                                            current,
                                             cameraModel(current.modelId)?.brand === brand
                                                 ? current.modelId
                                                 : ""
+                                        )
                                     }))
                                 }
                             />
                         </Field>
-                        <Field
-                            label={t("dialog.model")}
-                            hint={t("dialog.modelHint")}
-                            required
-                        >
+                        <Field label={t("dialog.model")} hint={t("dialog.modelHint")} required>
                             <ModelPicker
                                 value={form.modelId}
                                 brand={form.brand}
                                 onChange={(modelId) =>
                                     setForm((current) => ({
                                         ...current,
-                                        modelId,
+                                        ...withModel(current, modelId),
                                         // Picking through a search that crossed
                                         // makes moves the make to match, rather
                                         // than leaving the two disagreeing.
@@ -514,10 +562,7 @@ export function CameraDialog({
                             one to take if you have no opinion marked as such
                             rather than merely listed first. */}
                         {connections.length > 1 ? (
-                            <Field
-                                label={t("dialog.connection")}
-                                hint={t("dialog.connectionHint")}
-                            >
+                            <Field label={t("dialog.connection")} hint={t("dialog.connectionHint")}>
                                 <Select
                                     value={vendorId}
                                     onValueChange={(value) => set("vendor", value)}
@@ -525,7 +570,10 @@ export function CameraDialog({
                                         const name = vendorMethod(id, t);
                                         return {
                                             value: id,
-                                            label: index === 0 ? t("dialog.recommended", { name }) : name
+                                            label:
+                                                index === 0
+                                                    ? t("dialog.recommended", { name })
+                                                    : name
                                         };
                                     })}
                                 />
@@ -539,11 +587,15 @@ export function CameraDialog({
                                 {modelNote(model, t)}
                             </p>
                         ) : null}
+                        {/* A setting on the camera that its owners found makes
+                            it look better here. */}
+                        {model && modelTip(model, t) ? (
+                            <p className="text-[0.75rem] leading-relaxed text-muted-foreground">
+                                {modelTip(model, t)}
+                            </p>
+                        ) : null}
                         {askPower ? (
-                            <Field
-                                label={t("dialog.power")}
-                                hint={t("dialog.powerHint")}
-                            >
+                            <Field label={t("dialog.power")} hint={t("dialog.powerHint")}>
                                 <Select
                                     value={form.power}
                                     onValueChange={(value) => set("power", value as PowerSource)}
@@ -583,11 +635,13 @@ export function CameraDialog({
                             <p className="text-[0.75rem] leading-relaxed text-muted-foreground">
                                 {t.rich("dialog.appConsent", {
                                     path: vendor.appConsent,
-                                    em: (chunks) => <span className="text-foreground">{chunks}</span>
+                                    em: (chunks) => (
+                                        <span className="text-foreground">{chunks}</span>
+                                    )
                                 })}
                             </p>
                         ) : null}
-                        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
                             <Field label={t("dialog.address")} required>
                                 <Input
                                     value={form.address}
@@ -606,7 +660,18 @@ export function CameraDialog({
                                 </Field>
                             ) : null}
                         </div>
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        {camera ? (
+                            <LanDetailsRegion
+                                load={async () => {
+                                    const answer = await actions.cameraNetworkAction(camera.id);
+                                    if (answer.error) throw new Error(answer.error);
+                                    return answer.details ?? null;
+                                }}
+                                labels={{ address: t("network.address"), mac: t("network.mac") }}
+                                failed={t("network.failed")}
+                            />
+                        ) : null}
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {usesRtsp ? (
                                 <Field label={t("dialog.account")}>
                                     <Input
@@ -616,26 +681,58 @@ export function CameraDialog({
                                     />
                                 </Field>
                             ) : null}
-                            <Field
-                                label={usesRtsp ? t("dialog.password") : t("dialog.tapoPassword")}
-                                required={!usesRtsp && !inheritsPassword}
-                                hint={
-                                    camera?.hasPassword
-                                        ? t("dialog.passwordStored")
-                                        : inheritsPassword
-                                          ? t("dialog.passwordInherited")
-                                          : usesRtsp
-                                            ? undefined
-                                            : // The question everybody asks at this
-                                              // field, answered at it: the camera
-                                              // checks the password by itself and
-                                              // never asks who is presenting it,
-                                              // so there is no address to give and
-                                              // its absence is not a missing step.
-                                              t("dialog.passwordTapo")
-                                }
-                            >
-                                {/* enigma:allow-no-breach-check - nothing is being
+                            {matter ? (
+                                <Field
+                                    label={t("dialog.matterCode")}
+                                    required={!matterAdded}
+                                    hint={
+                                        matterAdded
+                                            ? t("dialog.matterAdded")
+                                            : t("dialog.matterCodeHint")
+                                    }
+                                    error={
+                                        codeIssue === "format"
+                                            ? t("dialog.matterCodeFormat")
+                                            : codeIssue === "check"
+                                              ? t("dialog.matterCodeCheck")
+                                              : undefined
+                                    }
+                                >
+                                    <Input
+                                        value={form.password}
+                                        onChange={(event) => set("password", event.target.value)}
+                                        autoComplete="off"
+                                        spellCheck={false}
+                                        disabled={matterAdded}
+                                        placeholder="3497-0112-332"
+                                        aria-invalid={
+                                            codeIssue === "format" || codeIssue === "check"
+                                        }
+                                    />
+                                </Field>
+                            ) : (
+                                <Field
+                                    label={
+                                        usesRtsp ? t("dialog.password") : t("dialog.tapoPassword")
+                                    }
+                                    required={!usesRtsp && !inheritsPassword}
+                                    hint={
+                                        camera?.hasPassword
+                                            ? t("dialog.passwordStored")
+                                            : inheritsPassword
+                                              ? t("dialog.passwordInherited")
+                                              : usesRtsp
+                                                ? undefined
+                                                : // The question everybody asks at this
+                                                  // field, answered at it: the camera
+                                                  // checks the password by itself and
+                                                  // never asks who is presenting it,
+                                                  // so there is no address to give and
+                                                  // its absence is not a missing step.
+                                                  t("dialog.passwordTapo")
+                                    }
+                                >
+                                    {/* enigma:allow-no-breach-check - nothing is being
                                     chosen here. This is the password the camera
                                     already has, set in its own app or on its own
                                     web page; refusing it for being weak would
@@ -644,53 +741,52 @@ export function CameraDialog({
                                     enigma:allow-identity-password - and it
                                     belongs to a device, so there is no account
                                     identity for it to resemble. */}
-                                <Input
-                                    type="password"
-                                    value={form.password}
-                                    onChange={(event) => set("password", event.target.value)}
-                                    autoComplete="off"
-                                    placeholder={camera?.hasPassword ? t("dialog.unchanged") : ""}
-                                />
-                            </Field>
+                                    <Input
+                                        type="password"
+                                        value={form.password}
+                                        onChange={(event) => set("password", event.target.value)}
+                                        autoComplete="off"
+                                        placeholder={
+                                            camera?.hasPassword ? t("dialog.unchanged") : ""
+                                        }
+                                    />
+                                </Field>
+                            )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={test}
-                                disabled={testing || incomplete}
-                            >
-                                {testing ? (
-                                    <Loader2 className="size-4 shrink-0 animate-spin" />
-                                ) : (
-                                    <Sparkles className="size-4 shrink-0" />
-                                )}
-                                {t("dialog.ask")}
-                            </Button>
-                            {tested ? (
-                                <span className="flex items-center gap-1.5 text-[0.75rem] text-muted-foreground">
-                                    <CircleCheck className="size-3.5 shrink-0 text-success" />
-                                    {tested}
-                                </span>
-                            ) : null}
-                        </div>
-                        {usesRtsp ? (
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                <Field
-                                    label={t("dialog.mainPath")}
-                                    hint={t("dialog.mainPathHint")}
+                        {matter ? null : (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={test}
+                                    disabled={testing || incomplete}
                                 >
+                                    {testing ? (
+                                        <Loader2 className="size-4 shrink-0 animate-spin" />
+                                    ) : (
+                                        <Sparkles className="size-4 shrink-0" />
+                                    )}
+                                    {t("dialog.ask")}
+                                </Button>
+                                {tested ? (
+                                    <span className="flex items-center gap-1.5 text-[0.75rem] text-muted-foreground">
+                                        <CircleCheck className="size-3.5 shrink-0 text-success" />
+                                        {tested}
+                                    </span>
+                                ) : null}
+                            </div>
+                        )}
+                        {usesRtsp ? (
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <Field label={t("dialog.mainPath")} hint={t("dialog.mainPathHint")}>
                                     <Input
                                         value={form.mainPath}
                                         onChange={(event) => set("mainPath", event.target.value)}
                                         placeholder={vendor.mainPath || "/stream1"}
                                     />
                                 </Field>
-                                <Field
-                                    label={t("dialog.subPath")}
-                                    hint={t("dialog.subPathHint")}
-                                >
+                                <Field label={t("dialog.subPath")} hint={t("dialog.subPathHint")}>
                                     <Input
                                         value={form.subPath}
                                         onChange={(event) => set("subPath", event.target.value)}
@@ -701,22 +797,13 @@ export function CameraDialog({
                         ) : null}
                     </Section>
 
-                    <Section
-                        title={t("dialog.sections.reach")}
-                        hint={t("dialog.reachHint")}
-                    >
-                        <Select
-                            value={form.reachVia}
-                            onValueChange={(value) => set("reachVia", value)}
-                            options={[
-                                { value: "direct", label: t("dialog.direct") },
-                                ...servers
-                                    .filter((server) => server.id !== "local")
-                                    .map((server) => ({
-                                        value: `server:${server.id}`,
-                                        label: server.label
-                                    }))
-                            ]}
+                    <Section title={t("dialog.sections.reach")} hint={t("dialog.reachHint")}>
+                        <MachinePicker
+                            value={reachedVia ?? "direct"}
+                            onValueChange={(id) =>
+                                set("reachVia", id === "direct" ? "direct" : `server:${id}`)
+                            }
+                            fixed={[{ value: "direct", label: t("dialog.direct") }]}
                         />
                     </Section>
 
@@ -776,28 +863,20 @@ export function CameraDialog({
                                 // dragging it back across the link Polaris could
                                 // not reach the camera over, to look at it here,
                                 // would be the slowest possible way to do it.
-                                <Field
-                                    label={t("dialog.runsOn")}
-                                    hint={t("dialog.runsOnHint")}
-                                >
-                                    <Input
-                                        value={
-                                            servers.find((server) => server.id === reachedVia)
-                                                ?.label ?? reachedVia
-                                        }
-                                        readOnly
+                                <Field label={t("dialog.runsOn")} hint={t("dialog.runsOnHint")}>
+                                    <MachinePicker
+                                        value={reachedVia}
+                                        onValueChange={() => undefined}
+                                        disabled
                                         className="w-64"
                                     />
                                 </Field>
                             ) : (
                                 <Field label={t("dialog.runsOn")}>
-                                    <Select
+                                    <MachinePicker
                                         value={form.detectorTargetId}
-                                        onValueChange={(value) => set("detectorTargetId", value)}
-                                        options={servers.map((server) => ({
-                                            value: server.id,
-                                            label: server.label
-                                        }))}
+                                        onValueChange={(id) => set("detectorTargetId", id)}
+                                        includeLocal
                                     />
                                 </Field>
                             )
@@ -810,26 +889,21 @@ export function CameraDialog({
                                     looking has that setting in its own app. */}
                                 {needsSomewhereToRun(form.detector) ? (
                                     <Field
-                                        label={t("dialog.sensitivity", { value: form.sensitivity })}
+                                        label={t("dialog.sensitivity")}
                                         hint={t("dialog.sensitivityHint")}
                                     >
-                                        <input
-                                            type="range"
+                                        <Slider
                                             min={1}
                                             max={100}
                                             value={form.sensitivity}
-                                            onChange={(event) =>
-                                                set("sensitivity", Number(event.target.value))
-                                            }
-                                            className="w-64 accent-primary"
+                                            format={String}
+                                            onValueChange={(sensitivity) => set("sensitivity", sensitivity)}
+                                            className="w-64"
                                             aria-label={t("dialog.sensitivityLabel")}
                                         />
                                     </Field>
                                 ) : null}
-                                <Field
-                                    label={t("dialog.settle")}
-                                    hint={t("dialog.settleHint")}
-                                >
+                                <Field label={t("dialog.settle")} hint={t("dialog.settleHint")}>
                                     <Input
                                         value={form.settleSeconds}
                                         onChange={(event) =>
@@ -839,10 +913,7 @@ export function CameraDialog({
                                         inputMode="numeric"
                                     />
                                 </Field>
-                                <Field
-                                    label={t("dialog.gap")}
-                                    hint={t("dialog.gapHint")}
-                                >
+                                <Field label={t("dialog.gap")} hint={t("dialog.gapHint")}>
                                     <Input
                                         value={form.minGapSeconds}
                                         onChange={(event) =>
@@ -956,10 +1027,7 @@ export function CameraDialog({
                             </p>
                         ) : null}
                         {form.recording !== "off" ? (
-                            <Field
-                                label={t("dialog.storeOn")}
-                                hint={t("dialog.storeOnHint")}
-                            >
+                            <Field label={t("dialog.storeOn")} hint={t("dialog.storeOnHint")}>
                                 <Select
                                     value={form.storageTarget}
                                     onValueChange={(value) => set("storageTarget", value)}
@@ -1001,7 +1069,7 @@ export function CameraDialog({
                     <Button variant="ghost" onClick={onClose} disabled={busy}>
                         {t("common.cancel")}
                     </Button>
-                    <Button onClick={save} disabled={busy || incomplete}>
+                    <Button onClick={save} disabled={busy || incomplete || unchanged}>
                         {busy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
                         {camera ? t("common.save") : t("dialog.addCamera")}
                     </Button>
@@ -1038,11 +1106,14 @@ function Section({
 function Field({
     label,
     hint,
+    error,
     required,
     children
 }: {
     label: string;
     hint?: string;
+    /** What is wrong with the value, shown in place of the hint. */
+    error?: string;
     required?: boolean;
     children: React.ReactNode;
 }) {
@@ -1053,7 +1124,11 @@ function Field({
                 {required ? <span className="text-danger"> *</span> : null}
             </span>
             {children}
-            {hint ? <span className="text-[0.6875rem] text-foreground-subtle">{hint}</span> : null}
+            {error ? (
+                <span className="text-[0.6875rem] text-danger">{error}</span>
+            ) : hint ? (
+                <span className="text-[0.6875rem] text-foreground-subtle">{hint}</span>
+            ) : null}
         </label>
     );
 }
@@ -1075,11 +1150,7 @@ function DetectorActivity({ activity }: { activity: CameraActivity | null | unde
     const t = usePlacesT();
     if (activity === undefined) return <Skeleton className="h-4 w-64" />;
     if (activity === null) {
-        return (
-            <p className="text-[0.75rem] leading-relaxed text-warning">
-                {t("activity.none")}
-            </p>
-        );
+        return <p className="text-[0.75rem] leading-relaxed text-warning">{t("activity.none")}</p>;
     }
 
     const lines = [
@@ -1126,7 +1197,8 @@ function since(at: number, t: PlacesTranslator): string {
 /** The vision worker's two reasons for looking less than it was asked to,
  *  in the reader's words; anything else as the worker said it. */
 function limitReason(reason: string, t: PlacesTranslator): string {
-    if (reason === "this machine has no detection model, so movement only") return t("activity.noModel");
+    if (reason === "this machine has no detection model, so movement only")
+        return t("activity.noModel");
     if (reason === "the camera would not say how big its picture is, so movement only") {
         return t("activity.noSize");
     }

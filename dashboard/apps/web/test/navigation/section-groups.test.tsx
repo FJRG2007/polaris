@@ -15,18 +15,31 @@ import { APP_SECTIONS } from "@/lib/apps";
 import { vi, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/account/sessions" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ prefetch: () => {} }), usePathname: () => "/account/sessions" }));
+
+// The rail marks an app read through the launcher's action, which reaches the
+// server; the bell's provider does too.
+vi.mock("@/app/(app)/launcher-waiting-actions", () => ({
+    markLauncherReadAction: async () => ({})
+}));
+vi.mock("@/components/notifications/notifications-provider", () => ({
+    useHoldConversationNotices: () => () => ({ settle: () => undefined, abandon: () => undefined })
+}));
 
 const { AppSidebar } = await import("@/components/app-sidebar");
 
 const SECURITY_SCREENS = [
     "/account/security",
+    "/account/security/two-factor",
+    "/account/security/passkeys",
+    "/account/security/recovery",
     "/account/sessions",
+    "/account/activity",
     "/account/scan",
     "/account/access"
 ];
 
-const DEVELOPER_SCREENS = ["/account/api-keys", "/account/ai-keys", "/account/domains"];
+const DEVELOPER_SCREENS = ["/account/api-keys", "/account/domains"];
 
 describe("the account rail", () => {
     it("keeps every credential screen in the Security group", () => {
@@ -40,7 +53,9 @@ describe("the account rail", () => {
         // What is left is the account itself, under no group of its own. Asserted
         // as "no credential screen is loose" rather than as a fixed list, so a new
         // profile screen does not fail this and a new security one does.
-        const ungrouped = sections.filter((section) => section.group === undefined).map((section) => section.href);
+        const ungrouped = sections
+            .filter((section) => section.group === undefined)
+            .map((section) => section.href);
         expect(ungrouped).toContain("/account");
         expect(
             ungrouped.filter((href) => [...SECURITY_SCREENS, ...DEVELOPER_SCREENS].includes(href))
@@ -57,6 +72,20 @@ describe("the account rail", () => {
         expect(markup.match(/Developers<\/p>/g)).toHaveLength(1);
         expect(markup.indexOf("Security</p>")).toBeLessThan(markup.indexOf("Developers</p>"));
         expect(markup.indexOf("Developers</p>")).toBeLessThan(markup.indexOf("/account/api-keys"));
+    });
+
+    it("on a phone, draws the same screens as grouped rows under the screen's title", () => {
+        const markup = renderToStaticMarkup(<AppSidebar sheet sheetTitle="My account" />);
+        // The groups keep their headings, but the one the title already says is left out.
+        expect(markup.match(/Security<\/h2>/g)).toHaveLength(1);
+        expect(markup).not.toContain("My account</h2>");
+        expect(markup).not.toContain("</p>");
+        // Every screen is still there, each a finger-height row.
+        for (const href of [...SECURITY_SCREENS, ...DEVELOPER_SCREENS]) {
+            expect(markup).toContain(`href="${href}"`);
+        }
+        expect(markup).toContain("min-h-12");
+        expect(markup.indexOf("Security</h2>")).toBeLessThan(markup.indexOf("/account/sessions"));
     });
 
     it("draws a rail with no groups flat, under one heading", () => {

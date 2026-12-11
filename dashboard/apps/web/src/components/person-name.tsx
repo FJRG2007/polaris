@@ -5,15 +5,15 @@
  *
  * A name is the one part of a profile that appears in places its owner does not
  * control - a member list, a task's assignees, the top of a conversation - so
- * what this is allowed to do is deliberately small: colours across the letters,
+ * what this is allowed to do is deliberately small: colors across the letters,
  * still or walking, and nothing else. No weight, no size, no face. A name that is
- * bigger than everybody else's in a column is not personalisation, it is a fight
+ * bigger than everybody else's in a column is not personalization, it is a fight
  * over the column, and the person who loses it is whoever is reading the list.
  *
  * It renders a plain `<span>` and inherits everything else, so it can be dropped
  * into a heading, a row or a caption without bringing its own typography. An
  * account that has chosen nothing renders exactly what was there before: the
- * name, in the surrounding colour.
+ * name, in the surrounding color.
  *
  * `PersonRow` at the bottom of this file is the other half: the plate that goes
  * behind a person's row in a list. The two travel together - wherever a list
@@ -27,6 +27,7 @@ import { nameLookOf, nameplateOf, type Nameplate } from "@polaris/core";
 import { nameStyleClass, nameLookCss, nameplateCss } from "@/lib/profile-style-css";
 import type { ComponentPropsWithoutRef, CSSProperties, ElementType, ReactNode } from "react";
 import { useContactName, useProfileName, useProfileStyle } from "@/components/profile-style-store";
+import { PersonNameTag } from "@/components/name-tags/person-name-tag";
 
 /**
  * The places a person is a row of data rather than a person.
@@ -70,7 +71,7 @@ export function useNamesArePlain(): boolean {
  * The places a name is a claim about who somebody is.
  *
  * A nickname is one reader's note about a person - "Dad" for an account whose
- * name is a handle nobody recognises - and Polaris shows it wherever it is
+ * name is a handle nobody recognizes - and Polaris shows it wherever it is
  * showing that reader their own people: a conversation, the messages in it, a
  * roster. It must not stand in for the name in an audit entry, a moderation
  * queue, an invitation or a field that names an account, because there the name
@@ -125,7 +126,7 @@ export function PersonName({
     // called them something else goes on seeing their own name for them.
     const called = useContactName(id);
     const shown = (real ? null : called) ?? live ?? name;
-    return (
+    const drawn = (
         <span
             className={cn(className, nameStyleClass(style))}
             style={style ? nameLookCss(style) : undefined}
@@ -133,6 +134,15 @@ export function PersonName({
             {shown}
             {children}
         </span>
+    );
+    // A tag is what its owner says about themselves, like a painted name, so a
+    // list of accounts as records draws without it.
+    if (plain || !id) return drawn;
+    return (
+        <>
+            {drawn}
+            <PersonNameTag id={id} />
+        </>
     );
 }
 
@@ -267,7 +277,7 @@ export function PersonRow<T extends ElementType = "div">({
                 held ? PLATE_ON_ACTIVE : platedRow(plate, undefined),
                 className as string | undefined
             )}
-            // The screen's own properties win: a row that sets its own colour
+            // The screen's own properties win: a row that sets its own color
             // for a reason - a name that is yours, a row that is disabled - is
             // making a statement the plate has no business overruling.
             //

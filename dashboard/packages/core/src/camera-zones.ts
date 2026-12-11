@@ -3,7 +3,7 @@
  *
  * A camera sees one rectangle and has no opinion about it. Almost every useless
  * alert a house produces comes from that: the road at the bottom of the drive,
- * the tree by the fence, the neighbour's door. Nothing about those is a
+ * the tree by the fence, the neighbor's door. Nothing about those is a
  * detection problem - the detector is right, a car really did go past - and no
  * amount of sensitivity fixes them, because the thing being seen is genuinely
  * there. What is needed is a way to say where in the picture Polaris is looking,
@@ -51,7 +51,7 @@ export const ZONE_KIND_META: Readonly<Record<ZoneKind, ZoneKindMeta>> = {
         id: "ignore",
         label: "Ignore this area",
         summary:
-            "Nothing here is ever reported. The road, the pavement, the tree that moves all afternoon."
+            "Nothing here is ever reported. The road, the sidewalk, the tree that moves all afternoon."
     }
 };
 
@@ -128,9 +128,9 @@ export function pointInPolygon(point: ZonePoint, polygon: readonly ZonePoint[]):
 /**
  * The point on a box that decides which zone it is in.
  *
- * The bottom edge, in the middle: where the thing is standing. Using the centre
+ * The bottom edge, in the middle: where the thing is standing. Using the center
  * of the box instead is the classic mistake - a person at the near edge of a
- * drive has a box whose centre is over the pavement behind them, and they are
+ * drive has a box whose center is over the pavement behind them, and they are
  * reported as being on the pavement. What matters is where their feet are.
  */
 export function groundPoint(box: RelativeBox): ZonePoint {

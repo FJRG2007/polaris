@@ -1,5 +1,7 @@
 # MCP: tools, search and categories
 
+[Leer en español](mcp.es.md) - [Back to the README](../../README.md)
+
 Polaris is one MCP server (`/api/mcp`) for every app installed in it. A model
 connects once and reaches home, mail, calendar, games and the rest through it, so
 two things matter more than any single tool: the model has to be able to find
@@ -25,7 +27,7 @@ granting. This page is how to add to it without breaking either.
    scope's category. Set it only when that would be wrong.
 3. Register it. Core: add it to the list in `tools/index.ts`. An app: return it
    from the `mcpTools` hook of its extension (see
-   `apps/places/src/lib/places-extension.ts`). The catalogue
+   `apps/places/src/lib/places-extension.ts`). The catalog
    (`lib/mcp/catalog.ts`) drops, and logs, an app tool whose name is taken or
    whose scope is not in the table.
 4. If it takes a search text, match with `findEntities` / `matchForModel` from

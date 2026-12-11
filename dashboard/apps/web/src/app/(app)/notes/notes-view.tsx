@@ -13,28 +13,119 @@
  */
 
 import { saveFile } from "@/components/transfers/move-file";
+import * as core from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import * as actions from "./actions";
-import { useRouter } from "next/navigation";
+import NextLink from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { NoteMoveDialog } from "./note-move-dialog";
 import { NoteShareDialog } from "./note-share-dialog";
-import { NoteTree, type ShelfData } from "./note-tree";
+import { ShareDialog } from "@/components/access/share-dialog";
+import { canWrite, NoteTree, showNote, type ShelfData } from "./note-tree";
+import { ManageTemplatesDialog, SaveAsTemplateDialog, TemplatePickerDialog } from "./note-templates";
+import type { NoteTemplateSummary } from "@/lib/notes/template-service";
 import { RelativeTime } from "@/components/relative-time";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { Backlink } from "@/lib/notes/link-service";
 import type { NoteSummary, NoteView } from "@/lib/notes/note-service";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
-import { Button, ConfirmDeleteDialog, EmptyState, Input } from "@polaris/ui";
-import { Archive, ChevronRight, Download, Move, Pin, PinOff, Plus, Share2, Trash2 } from "lucide-react";
+import { Badge, Button, ConfirmDeleteDialog, EmptyState, Input } from "@polaris/ui";
+import {
+    AlertCircle,
+    Archive,
+    Clock,
+    ChevronRight,
+    Download,
+    LayoutTemplate,
+    Link2,
+    Move,
+    Pin,
+    PinOff,
+    Plus,
+    Share2,
+    Trash2
+} from "lucide-react";
+import { useKeptTemplates } from "./offline-templates";
 import { ImportNotesDialog, NewNotebookDialog, NotebookPeopleDialog } from "./notebook-dialogs";
+import { appWrites, type AppWrite } from "@/lib/offline/app-writes";
+import { reachability, subscribeReachability } from "@/lib/reachability";
+import {
+    NOTE_CONFLICT,
+    keepNoteTextOnUnload,
+    NOTE_CREATE,
+    NOTE_DELETE,
+    NOTE_MOVE,
+    NOTE_TEXT,
+    NOTE_UPDATE,
+    readNoteSent,
+    saveNoteText,
+    useNoteWrites,
+    waitingNoteText,
+    writeNote,
+    type NoteTextPayload
+} from "./offline-writes";
+import {
+    deletedHere,
+    failedPlacement,
+    localNote,
+    noteAsHere,
+    pendingUpdate,
+    withNoteWrites
+} from "./offline-tree";
 
 /** How long a note sits untouched before it is written. Long enough not to
  *  write on every keystroke, short enough that closing the tab is safe. */
 const SAVE_AFTER = 800;
 
-export function NotesView({ shelves, note }: { shelves: readonly ShelfData[]; note: NoteView | null }) {
+/** A note this device has and Polaris does not yet, saved as its Markdown file. */
+function saveHere(title: string, body: string): void {
+    const blob = new Blob([core.noteFile({ frontmatter: null, body })], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${core.fileNameFor(title || "note")}.md`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+}
+
+export function NotesView({
+    shelves: served,
+    note: servedNote,
+    shared: servedShared = null,
+    backlinks: servedBacklinks = []
+}: {
+    shelves: readonly ShelfData[];
+    note: NoteView | null;
+    /** Opened through a share of this one note rather than its shelf. */
+    shared?: "view" | "edit" | null;
+    /** The notes linking to this one that the reader may open. */
+    backlinks?: readonly Backlink[];
+}) {
     const t = useTranslations("notes");
     const router = useRouter();
+    // What this device still holds for notes, laid over what the server sent:
+    // a note made, moved or deleted offline is drawn that way until it is sent.
+    const writes = useNoteWrites(() => router.refresh());
+    const shelves = useMemo(() => withNoteWrites(served, writes.entries), [served, writes.entries]);
+    // Every template in reach, kept here so a note made offline starts from one.
+    useKeptTemplates(useMemo(() => served.flatMap((shelf) => shelf.templates ?? []), [served]));
+    // The note in the address. One made on this device and not on the server
+    // yet is opened from what it was made with: the page the server sent (or
+    // the one the device kept) has some other note, or none.
+    const wanted = useSearchParams()?.get("note") ?? null;
+    const local = wanted && wanted !== servedNote?.id ? localNote(writes.entries, writes.made, wanted) : null;
+    const opened = local ?? servedNote;
+    // Deleted or archived here and not sent: gone from this screen already.
+    const gone =
+        !opened ||
+        deletedHere(writes.entries, opened.id) ||
+        pendingUpdate(writes.entries, opened.id).archived === true;
+    const note = useMemo(
+        () => (gone || !opened ? null : noteAsHere(opened, writes.entries)),
+        [gone, opened, writes.entries]
+    );
+    const shared = local || !note ? null : servedShared;
+    const backlinks = local || !note ? [] : servedBacklinks;
     const [title, setTitle] = useState(note?.title ?? "");
     const [body, setBody] = useState(note?.body ?? "");
     const [saving, setSaving] = useState(false);
@@ -42,8 +133,12 @@ export function NotesView({ shelves, note }: { shelves: readonly ShelfData[]; no
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [moving, setMoving] = useState<string | null>(null);
     const [sharing, setSharing] = useState<string | null>(null);
+    const [sharingPeople, setSharingPeople] = useState<string | null>(null);
     const [newNotebook, setNewNotebook] = useState(false);
     const [people, setPeople] = useState<string | null>(null);
+    // The shelf whose templates are being managed: a space id, "" for the private one.
+    const [managing, setManaging] = useState<string | null>(null);
+    const [savingTemplate, setSavingTemplate] = useState(false);
     const [importing, setImporting] = useState<{
         spaceId: string | null;
         folderId: string | null;
@@ -54,50 +149,164 @@ export function NotesView({ shelves, note }: { shelves: readonly ShelfData[]; no
     // "Saved" line is not a guess.
     const stored = useRef({ title: note?.title ?? "", body: note?.body ?? "" });
 
+    // The newest save of this note still on this device: waiting for Polaris,
+    // or refused and waiting for the reader (`offline-writes`).
+    const [waiting, setWaiting] = useState<AppWrite | null>(null);
+    // The note the device's version was kept as, when the note changed elsewhere.
+    const [keptCopy, setKeptCopy] = useState<string | null>(null);
+    const reach = useSyncExternalStore(subscribeReachability, reachability, reachability);
+
     useEffect(() => {
-        setTitle(note?.title ?? "");
-        setBody(note?.body ?? "");
-        stored.current = { title: note?.title ?? "", body: note?.body ?? "" };
         setError("");
+        setKeptCopy(null);
+    }, [note?.id]);
+
+    useEffect(() => {
+        const incoming = { title: note?.title ?? "", body: note?.body ?? "" };
+        // The server answering with what this device wrote: the editor may
+        // already hold what was typed since, which must not be put back.
+        if (incoming.title === stored.current.title && incoming.body === stored.current.body) return;
+        setTitle(incoming.title);
+        setBody(incoming.body);
+        stored.current = incoming;
     }, [note?.id, note?.title, note?.body]);
+
+    const noteId = note?.id ?? null;
+    const reloadWaiting = useCallback(async () => {
+        if (!noteId) return setWaiting(null);
+        const entry = await waitingNoteText(noteId);
+        setWaiting((shown) => (shown?.key === entry?.key && shown?.state === entry?.state ? shown : entry));
+    }, [noteId]);
+
+    useEffect(() => {
+        if (!noteId) return;
+        let live = true;
+        // Opening a note whose last words were written here and not sent yet:
+        // those words are the note, as far as its reader is concerned.
+        void waitingNoteText(noteId).then((entry) => {
+            if (!live) return;
+            setWaiting(entry);
+            if (!entry) return;
+            const kept = entry.payload as NoteTextPayload;
+            setTitle(kept.title);
+            setBody(kept.body);
+            stored.current = { title: kept.title, body: kept.body };
+        });
+        const unsubscribe = appWrites.subscribe((event) => {
+            if (event && event.entry.target !== noteId) return;
+            if (event && "sent" in event) {
+                const sent = readNoteSent(event.sent);
+                if ("copyId" in sent) setKeptCopy(sent.copyId);
+                router.refresh();
+            }
+            void reloadWaiting();
+        });
+        return () => {
+            live = false;
+            unsubscribe();
+        };
+    }, [noteId, reloadWaiting, router]);
 
     const dirty = Boolean(note) && (title !== stored.current.title || body !== stored.current.body);
 
     useEffect(() => {
-        if (!note || !dirty) return;
+        if (!note || !dirty || shared === "view") return;
         const timer = setTimeout(async () => {
-            setSaving(true);
+            const before = stored.current;
             const written = { title: title.trim() || t("tree.untitled"), body };
-            const result = await runAction(
-                () => actions.updateNoteAction({ noteId: note.id, ...written }),
-                setError
-            );
+            // Kept on this device before anything is sent: from here on, closing
+            // the tab or losing the network loses nothing.
+            stored.current = { title, body };
+            setSaving(true);
+            setError("");
+            const outcome = await saveNoteText({ noteId: note.id, ...written, base: local ? null : note.updatedAt });
             setSaving(false);
-            if (result?.error) {
-                setError(result.error);
+            if ("now" in outcome) {
+                // This device keeps nothing (a private window): sent at once, as before.
+                const answer = outcome.now;
+                if (typeof answer !== "string" && "sent" in answer) {
+                    const sent = readNoteSent(answer.sent);
+                    if ("copyId" in sent) setKeptCopy(sent.copyId);
+                    router.refresh();
+                    return;
+                }
+                stored.current = before;
+                setError(
+                    typeof answer === "string" || answer.refused === NOTE_CONFLICT || !answer.refused
+                        ? t("offline.notSaved")
+                        : answer.refused
+                );
                 return;
             }
-            // Recorded before the refresh: the list re-renders with the new
-            // title, and without this the note would look dirty again.
-            stored.current = { title, body };
-            router.refresh();
+            void reloadWaiting();
         }, SAVE_AFTER);
         return () => clearTimeout(timer);
-    }, [note, dirty, title, body, router]);
+    }, [note, local, dirty, title, body, router, shared, reloadWaiting]);
 
-    const act = async (run: () => Promise<{ error?: string }>) => {
-        const result = await runAction(run, setError);
-        if (!result?.error) router.refresh();
+    // What the editor holds and has not saved, as of the last render: read when
+    // the page goes away or another note opens, inside the pause before a save.
+    const unsaved = useRef<() => NoteTextPayload | null>(() => null);
+    useEffect(() => {
+        unsaved.current = () =>
+            note && shared !== "view" && (title !== stored.current.title || body !== stored.current.body)
+                ? {
+                      noteId: note.id,
+                      title: title.trim() || t("tree.untitled"),
+                      body,
+                      base: local ? null : note.updatedAt
+                  }
+                : null;
+    });
+    useEffect(() => keepNoteTextOnUnload(() => unsaved.current()), []);
+    useEffect(
+        () => () => {
+            // Leaving this note (another one, another screen) before it saved.
+            const payload = unsaved.current();
+            if (payload) void saveNoteText(payload);
+        },
+        [noteId]
+    );
+
+    /** Let go of the device's version: the note goes back to what Polaris has. */
+    const discardWaiting = async (entry: AppWrite) => {
+        await appWrites.discard(entry.key);
+        const server = { title: note?.title ?? "", body: note?.body ?? "" };
+        setTitle(server.title);
+        setBody(server.body);
+        stored.current = server;
+        router.refresh();
     };
+
+    // Made, moved or deleted here and not sent: only ever kept when Polaris
+    // did not answer, so it is waiting by definition.
+    const placing = writes.entries.some(
+        (entry) => entry.target === note?.id && entry.kind !== NOTE_TEXT && entry.state === "pending"
+    );
+    const notPlaced = failedPlacement(writes.entries, note?.id ?? null);
+    const waitingOffline =
+        placing ||
+        (waiting?.state === "pending" &&
+            (waiting.attempts > 0 ||
+                !reach.reachable ||
+                (typeof navigator !== "undefined" && navigator.onLine === false)));
+    const act = async (run: () => Promise<{ error?: string; queued?: true } | null>) => {
+        const result = await runAction(run, setError);
+        // Kept on this device: drawn from there, nothing new to fetch.
+        if (result && !result.error && !result.queued) router.refresh();
+    };
+    /** Rename, pin or archive the open note now, or keep it for later. */
+    const change = (payload: { pinned?: boolean; archived?: boolean }) =>
+        note ? writeNote(NOTE_UPDATE, { noteId: note.id, ...payload }, setError) : Promise.resolve(null);
 
     /** Every note on every shelf, which is what a breadcrumb is read from - the
      *  open note may be on a shelf that is not the one being browsed. */
     const everything = useMemo(() => shelves.flatMap((shelf) => shelf.notes), [shelves]);
     const ancestors = useMemo(() => trail(everything, note?.id ?? null), [everything, note?.id]);
     const childCount = everything.filter((entry) => entry.parentId === note?.id).length;
-    const shelfName =
-        shelves.find((shelf) => (shelf.space?.id ?? null) === (note?.spaceId ?? null))?.space?.name ??
-        "My notes";
+    const noteShelf = shelves.find((shelf) => (shelf.space?.id ?? null) === (note?.spaceId ?? null));
+    const shelfName = noteShelf?.space?.name ?? "My notes";
+    const managedShelf =
+        managing === null ? null : shelves.find((shelf) => (shelf.space?.id ?? "") === managing);
 
     return (
         <div className="flex w-full flex-col gap-6 md:flex-row">
@@ -106,12 +315,13 @@ export function NotesView({ shelves, note }: { shelves: readonly ShelfData[]; no
                 activeNoteId={note?.id ?? null}
                 onNewNotebook={() => setNewNotebook(true)}
                 onPeople={setPeople}
+                onTemplates={(spaceId) => setManaging(spaceId ?? "")}
                 onImport={(where) =>
                     setImporting({
                         ...where,
                         name:
-                            shelves.find((shelf) => (shelf.space?.id ?? null) === where.spaceId)?.space
-                                ?.name ?? "My notes"
+                            shelves.find((shelf) => (shelf.space?.id ?? null) === where.spaceId)
+                                ?.space?.name ?? "My notes"
                     })
                 }
                 onMoveNote={setMoving}
@@ -153,95 +363,227 @@ export function NotesView({ shelves, note }: { shelves: readonly ShelfData[]; no
                                 aria-label={t("view.titleLabel")}
                                 placeholder={t("tree.untitled")}
                                 onChange={(event) => setTitle(event.target.value)}
+                                readOnly={shared === "view"}
                                 bare
                                 className="h-auto flex-1 text-2xl font-semibold"
                             />
-                            <button
-                                type="button"
-                                aria-label={note.pinned ? t("view.unpinNote") : t("view.pinNote")}
-                                title={note.pinned ? t("tree.unpin") : t("tree.pin")}
-                                onClick={() =>
-                                    void act(() =>
-                                        actions.updateNoteAction({ noteId: note.id, pinned: !note.pinned })
-                                    )
-                                }
-                                className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            >
-                                {note.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-                            </button>
-                            <button
-                                type="button"
-                                aria-label={t("view.moveNote")}
-                                title={t("view.move")}
-                                onClick={() => setMoving(note.id)}
-                                className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            >
-                                <Move className="size-4" />
-                            </button>
-                            <button
-                                type="button"
-                                aria-label={t("view.shareNote")}
-                                title={t("view.share")}
-                                onClick={() => setSharing(note.id)}
-                                className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            >
-                                <Share2 className="size-4" />
-                            </button>
+                            {!shared && (
+                                <button
+                                    type="button"
+                                    aria-label={
+                                        note.pinned ? t("view.unpinNote") : t("view.pinNote")
+                                    }
+                                    title={note.pinned ? t("tree.unpin") : t("tree.pin")}
+                                    onClick={() => void act(() => change({ pinned: !note.pinned }))}
+                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                    {note.pinned ? (
+                                        <PinOff className="size-4" />
+                                    ) : (
+                                        <Pin className="size-4" />
+                                    )}
+                                </button>
+                            )}
+                            {!shared && (
+                                <button
+                                    type="button"
+                                    aria-label={t("view.moveNote")}
+                                    title={t("view.move")}
+                                    onClick={() => setMoving(note.id)}
+                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                    <Move className="size-4" />
+                                </button>
+                            )}
+                            {shared ? (
+                                <Badge variant="neutral" className="mt-1.5 shrink-0">
+                                    {t("view.sharedWithYou")}
+                                </Badge>
+                            ) : null}
+                            {!shared && (
+                                <button
+                                    type="button"
+                                    aria-label={t("view.shareNote")}
+                                    // Not on Polaris yet: sharing it is Polaris's to do.
+                                    title={local ? t("view.needsPolaris") : t("view.share")}
+                                    disabled={Boolean(local)}
+                                    onClick={() => setSharingPeople(note.id)}
+                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
+                                >
+                                    <Share2 className="size-4" />
+                                </button>
+                            )}
+                            {!shared && !local && noteShelf && canWrite(noteShelf) && (
+                                <button
+                                    type="button"
+                                    aria-label={t("templates.useAsTemplate")}
+                                    title={t("templates.useAsTemplate")}
+                                    onClick={() => setSavingTemplate(true)}
+                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                    <LayoutTemplate className="size-4" />
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 aria-label={t("view.exportNote")}
                                 title={t("view.export")}
                                 onClick={() =>
-                                    saveFile(
-                                        `/api/notes/export?scope=note&id=${note.id}`,
-                                        `${note.title || "note"}.md`
-                                    )
+                                    // A note Polaris does not have yet is written
+                                    // out from this device, as the one file it is.
+                                    local
+                                        ? saveHere(title || note.title, body)
+                                        : saveFile(
+                                              `/api/notes/export?scope=note&id=${note.id}`,
+                                              `${note.title || "note"}.md`
+                                          )
                                 }
                                 className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             >
                                 <Download className="size-4" />
                             </button>
-                            <button
-                                type="button"
-                                aria-label={t("view.archiveNote")}
-                                title={t("tree.archive")}
-                                onClick={() =>
-                                    void act(async () => {
-                                        const result = await actions.updateNoteAction({
-                                            noteId: note.id,
-                                            archived: true
-                                        });
-                                        if (!result.error) router.push("/notes");
-                                        return result;
-                                    })
-                                }
-                                className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            >
-                                <Archive className="size-4" />
-                            </button>
-                            <button
-                                type="button"
-                                aria-label={t("view.deleteNote")}
-                                title={t("tree.delete")}
-                                onClick={() => setConfirmDelete(true)}
-                                className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
-                            >
-                                <Trash2 className="size-4" />
-                            </button>
+                            {!shared && (
+                                <button
+                                    type="button"
+                                    aria-label={t("view.archiveNote")}
+                                    title={t("tree.archive")}
+                                    onClick={() =>
+                                        void act(async () => {
+                                            const result = await change({ archived: true });
+                                            if (result && !result.error) showNote(router, null, Boolean(result.queued));
+                                            return result;
+                                        })
+                                    }
+                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                    <Archive className="size-4" />
+                                </button>
+                            )}
+                            {!shared && (
+                                <button
+                                    type="button"
+                                    aria-label={t("view.deleteNote")}
+                                    title={t("tree.delete")}
+                                    onClick={() => setConfirmDelete(true)}
+                                    className="mt-1 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                >
+                                    <Trash2 className="size-4" />
+                                </button>
+                            )}
                         </div>
 
-                        <p className="text-xs text-muted-foreground" aria-live="polite">
-                            {saving
-                                ? t("view.saving")
-                                : dirty
-                                  ? t("view.unsaved")
-                                  : t.rich("view.saved", {
-                                        time: () => <RelativeTime key="time" iso={note.updatedAt} />
-                                    })}
+                        <p
+                            className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+                            aria-live="polite"
+                        >
+                            {waitingOffline ? (
+                                <>
+                                    <Clock className="size-3 shrink-0" />
+                                    <span className="min-w-0 truncate">{t("offline.waiting")}</span>
+                                </>
+                            ) : saving || waiting?.state === "pending" ? (
+                                t("view.saving")
+                            ) : dirty ? (
+                                t("view.unsaved")
+                            ) : (
+                                t.rich("view.saved", {
+                                    time: () => <RelativeTime key="time" iso={note.updatedAt} />
+                                })
+                            )}
                         </p>
 
+                        {notPlaced && (
+                            <div
+                                role="alert"
+                                className="flex flex-wrap items-center gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                            >
+                                <AlertCircle className="size-4 shrink-0" />
+                                <span className="min-w-0 flex-[1_1_16rem]">
+                                    {notPlaced.reason ||
+                                        (notPlaced.kind === NOTE_CREATE
+                                            ? t("offline.notMade")
+                                            : notPlaced.kind === NOTE_MOVE
+                                              ? t("offline.notMoved")
+                                              : notPlaced.kind === NOTE_UPDATE
+                                                ? t("offline.notChanged")
+                                                : t("offline.notDeleted"))}
+                                </span>
+                                <Button className="ms-auto" size="sm" variant="ghost" onClick={() => void appWrites.retry(notPlaced)}>
+                                    {t("offline.retry")}
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => void appWrites.discard(notPlaced.key)}
+                                >
+                                    {t("offline.discard")}
+                                </Button>
+                            </div>
+                        )}
+
+                        {waiting?.state === "failed" && (
+                            <div
+                                role="alert"
+                                className="flex flex-wrap items-center gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                            >
+                                <AlertCircle className="size-4 shrink-0" />
+                                <span className="min-w-0 flex-[1_1_16rem]">
+                                    {waiting.reason === NOTE_CONFLICT
+                                        ? t("offline.conflict")
+                                        : waiting.reason || t("offline.notSaved")}
+                                </span>
+                                <Button
+                                    className="ms-auto"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                        void appWrites.retry(
+                                            waiting,
+                                            waiting.reason === NOTE_CONFLICT
+                                                ? {
+                                                      payload: {
+                                                          ...(waiting.payload as NoteTextPayload),
+                                                          base: null
+                                                      }
+                                                  }
+                                                : undefined
+                                        )
+                                    }
+                                >
+                                    {waiting.reason === NOTE_CONFLICT
+                                        ? t("offline.keepMine")
+                                        : t("offline.retry")}
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => void discardWaiting(waiting)}
+                                >
+                                    {t("offline.discard")}
+                                </Button>
+                            </div>
+                        )}
+
+                        {keptCopy && (
+                            <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
+                                {t.rich("offline.keptCopy", {
+                                    link: (chunks) => (
+                                        <NextLink
+                                            href={`/notes?note=${keptCopy}`}
+                                            className="underline"
+                                        >
+                                            {chunks}
+                                        </NextLink>
+                                    )
+                                })}
+                            </p>
+                        )}
+
                         {error && (
-                            <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+                            <p
+                                role="alert"
+                                className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                            >
                                 {error}
                             </p>
                         )}
@@ -250,9 +592,13 @@ export function NotesView({ shelves, note }: { shelves: readonly ShelfData[]; no
                             key={note.id}
                             value={body}
                             onChange={setBody}
+                            disabled={shared === "view"}
                             placeholder={t("view.editorPlaceholder")}
                             className="min-h-[24rem] flex-1"
+                            foldableHeadings
                         />
+
+                        <NoteBacklinks backlinks={backlinks} />
 
                         <ConfirmDeleteDialog
                             open={confirmDelete}
@@ -276,9 +622,10 @@ export function NotesView({ shelves, note }: { shelves: readonly ShelfData[]; no
                             }
                             confirmLabel={t("view.deleteTitle")}
                             onConfirm={async () => {
-                                await runAction(() => actions.deleteNoteAction(note.id), setError);
+                                const result = await writeNote(NOTE_DELETE, { noteId: note.id }, setError);
                                 setConfirmDelete(false);
-                                router.push("/notes");
+                                if (result?.error) return setError(result.error);
+                                if (result) showNote(router, null, Boolean(result.queued));
                             }}
                         />
                     </>
@@ -293,10 +640,34 @@ export function NotesView({ shelves, note }: { shelves: readonly ShelfData[]; no
                     noteId={moving}
                     from={placeOf(shelves, moving)}
                     onMove={async (target) => {
-                        const result = await actions.moveNoteAction({ noteId: moving, ...target });
-                        if (!result.error) router.refresh();
+                        const result = await writeNote(NOTE_MOVE, { noteId: moving, ...target }, setError);
+                        if (!result) return {};
+                        if (!result.error && !result.queued) router.refresh();
                         return result;
                     }}
+                />
+            )}
+            {sharingPeople && (
+                <ShareDialog
+                    open
+                    onOpenChange={(next) => {
+                        if (!next) setSharingPeople(null);
+                    }}
+                    subject="note.note"
+                    subjectId={sharingPeople}
+                    name={titleOf(shelves, sharingPeople) ?? note?.title ?? ""}
+                    extra={
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                                setSharing(sharingPeople);
+                                setSharingPeople(null);
+                            }}
+                        >
+                            {t("view.publicLink")}
+                        </Button>
+                    }
                 />
             )}
             {sharing && (
@@ -309,6 +680,22 @@ export function NotesView({ shelves, note }: { shelves: readonly ShelfData[]; no
             )}
             <NewNotebookDialog open={newNotebook} onOpenChange={setNewNotebook} />
             <NotebookPeopleDialog spaceId={people} onOpenChange={setPeople} />
+            {note && (
+                <SaveAsTemplateDialog
+                    open={savingTemplate}
+                    onOpenChange={setSavingTemplate}
+                    noteId={note.id}
+                    noteTitle={title || note.title}
+                />
+            )}
+            {managedShelf && (
+                <ManageTemplatesDialog
+                    open
+                    onOpenChange={(next) => !next && setManaging(null)}
+                    templates={managedShelf.templates ?? []}
+                    notebookName={managedShelf.space?.name ?? t("tree.myNotes")}
+                />
+            )}
             <ImportNotesDialog target={importing} onOpenChange={setImporting} />
         </div>
     );
@@ -340,7 +727,10 @@ function placeOf(shelves: readonly ShelfData[], noteId: string) {
 }
 
 /** The notes above this one, outermost first. Empty at the top level. */
-function trail(notes: readonly NoteSummary[], noteId: string | null): { id: string; title: string }[] {
+function trail(
+    notes: readonly NoteSummary[],
+    noteId: string | null
+): { id: string; title: string }[] {
     if (!noteId) return [];
     const byId = new Map(notes.map((entry) => [entry.id, entry]));
     const steps: { id: string; title: string }[] = [];
@@ -356,27 +746,69 @@ function trail(notes: readonly NoteSummary[], noteId: string | null): { id: stri
 
 /** The button the page header offers, kept out of the tree so the header can
  *  place one as well. */
-export function NewNoteButton() {
+export function NewNoteButton({ templates = [] }: { templates?: readonly NoteTemplateSummary[] }) {
     const t = useTranslations("notes");
     const router = useRouter();
     const [error, setError] = useState("");
+    const [picking, setPicking] = useState(false);
+    const write = async (templateId: string | null) => {
+        const result = await writeNote(
+            NOTE_CREATE,
+            { title: t("tree.untitled"), body: "", ...(templateId ? { templateId } : {}) },
+            setError
+        );
+        setPicking(false);
+        if (result?.error) setError(result.error);
+        if (result?.id) showNote(router, result.id, Boolean(result.queued));
+        else if (!result?.queued) router.refresh();
+    };
     return (
         <>
+            {picking && (
+                <TemplatePickerDialog open onOpenChange={setPicking} templates={templates} onPick={write} />
+            )}
             <Button
                 size="sm"
-                onClick={async () => {
-                    const result = await runAction(
-                        () => actions.createNoteAction({ title: t("tree.untitled"), body: "" }),
-                        setError
-                    );
-                    if (result?.id) router.push(`/notes?note=${result.id}`);
-                    else router.refresh();
-                }}
+                onClick={() => (templates.length > 0 ? setPicking(true) : void write(null))}
             >
                 <Plus className="size-4" />
                 {t("tree.newNote")}
             </Button>
             {error && <span className="text-xs text-danger">{error}</span>}
         </>
+    );
+}
+
+/** Which notes link here, under the text - the other half of every link. */
+function NoteBacklinks({ backlinks }: { backlinks: readonly Backlink[] }) {
+    const t = useTranslations("notes");
+    return (
+        <section aria-labelledby="note-backlinks" className="flex flex-col gap-2 border-t pt-3">
+            <h2 id="note-backlinks" className="flex items-center gap-1.5 text-sm font-medium">
+                <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                {t("view.backlinksTitle", { count: backlinks.length })}
+            </h2>
+            {backlinks.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("view.backlinksEmpty")}</p>
+            ) : (
+                <ul className="flex flex-col">
+                    {backlinks.map((link) => (
+                        <li key={link.id} className="min-w-0">
+                            <NextLink
+                                href={`/notes?note=${link.id}`}
+                                className="flex min-w-0 items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
+                            >
+                                <span className="min-w-0 truncate" title={link.title}>
+                                    {link.title || t("tree.untitled")}
+                                </span>
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                    <RelativeTime iso={link.updatedAt} />
+                                </span>
+                            </NextLink>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
     );
 }

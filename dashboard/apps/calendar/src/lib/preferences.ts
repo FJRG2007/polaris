@@ -11,6 +11,7 @@
  */
 
 import { z } from "zod";
+import { cleanText } from "./schemas";
 import { DEFAULT_POMODORO, pomodoroConfigSchema } from "./clock/model";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -52,6 +53,12 @@ const fields = {
      *  area's list and its meeting planner, and the comparison under an event's
      *  times. */
     worldClock: z.array(zone).max(WORLD_CLOCK_MAX),
+    /** The name somebody chose for a world clock entry, by its zone: a town
+     *  found by name ("Alcobendas, Madrid, Spain") rather than the zone's city.
+     *  A zone with no entry shows its own city. */
+    worldClockNames: z
+        .record(zone, z.string().max(200).transform(cleanText).pipe(z.string().max(120)))
+        .refine((names) => Object.keys(names).length <= WORLD_CLOCK_MAX),
     /** Length of a new event, in minutes. */
     defaultDuration: z
         .number()
@@ -73,7 +80,12 @@ const fields = {
     showDeclined: z.boolean(),
     /** Draw tasks already done (Google's "Show completed tasks"). */
     showDoneTasks: z.boolean(),
-    dimPast: z.boolean(),
+    /** Draw days and events that are over in a fainter shade. Off unless
+     *  somebody turns it on. Stored as `fadePast`: `dimPast` defaulted to on,
+     *  and since any change in settings stored the whole document it is `true`
+     *  in nearly every one whether or not somebody chose it, so it is not
+     *  read. */
+    fadePast: z.boolean(),
     keyboardShortcuts: z.boolean(),
     /** The hour day and week views scroll to first. */
     dayStart: hhmm,
@@ -107,6 +119,7 @@ export const DEFAULT_PREFERENCES: CalendarPreferences = {
     timezone: "auto",
     secondaryTimezone: null,
     worldClock: [],
+    worldClockNames: {},
     defaultDuration: 60,
     speedyMeetings: false,
     defaultAlarms: { timed: [-10], allDay: [-900] },
@@ -115,7 +128,7 @@ export const DEFAULT_PREFERENCES: CalendarPreferences = {
     showTasks: true,
     showDeclined: true,
     showDoneTasks: true,
-    dimPast: true,
+    fadePast: false,
     keyboardShortcuts: true,
     dayStart: "07:00",
     workingHours: { "1": WORKDAY, "2": WORKDAY, "3": WORKDAY, "4": WORKDAY, "5": WORKDAY },

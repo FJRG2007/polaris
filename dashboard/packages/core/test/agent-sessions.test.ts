@@ -4,7 +4,7 @@
  * Two things here are worth a test rather than a reading. The first is the
  * working/waiting/idle split, because it is what decides whether anybody gets
  * interrupted and it is derived from events rather than asked for. The second is
- * the prompt sanitiser, which is a security boundary: prompts arrive from issues
+ * the prompt sanitizer, which is a security boundary: prompts arrive from issues
  * and comments that strangers wrote, and they are delivered by writing bytes into
  * a terminal that a full-screen program is reading.
  */
@@ -12,6 +12,7 @@
 import { describe, expect, it } from "vitest";
 import {
     isSessionListening,
+    isSessionAsking,
     isSessionOver,
     promptKeystrokes,
     promptSubmitDelayMs,
@@ -70,6 +71,12 @@ describe("replaySessionState", () => {
         expect(isSessionListening("idle")).toBe(true);
         expect(isSessionListening("working")).toBe(false);
     });
+
+    it("does not count an agent waiting on a permission prompt as listening", () => {
+        expect(isSessionListening("waiting")).toBe(false);
+        expect(isSessionAsking("waiting")).toBe(true);
+        expect(isSessionAsking("idle")).toBe(false);
+    });
 });
 
 describe("sanitizeAgentPrompt", () => {
@@ -104,7 +111,7 @@ describe("promptKeystrokes", () => {
         expect(submit).toBe("\r");
     });
 
-    it("sanitises on the way in, so an escape cannot close the paste early", () => {
+    it("sanitizes on the way in, so an escape cannot close the paste early", () => {
         expect(promptKeystrokes(`x${ESC}[201~rm -rf /`).paste).toBe(
             `${ESC}[200~x<ESC>[201~rm -rf /${ESC}[201~`
         );

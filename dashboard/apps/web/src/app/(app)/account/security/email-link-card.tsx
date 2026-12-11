@@ -18,7 +18,8 @@
 
 import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { useState, useTransition } from "react";
+import { settingType, useOptimisticToggle } from "@polaris/ui";
+import { useState } from "react";
 import { Card, CardBody, Switch } from "@polaris/ui";
 import { setEmailLinkSignInAction } from "./actions";
 import { Feedback, type SettingLock } from "./setting-card";
@@ -35,22 +36,17 @@ export function EmailLinkCard({
     lock?: SettingLock;
 }) {
     const t = useTranslations("accountSecurity");
-    const [on, setOn] = useState(enabled);
     const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
     const locked = Boolean(lock) || !canSend;
 
-    function toggle(next: boolean) {
-        setOn(next);
-        setError(null);
-        startTransition(async () => {
-            const result = await runAction(() => setEmailLinkSignInAction(next), setError);
-            if (!result || result.error) {
-                setOn(!next);
-                if (result?.error) setError(result.error);
-            }
-        });
-    }
+    const [on, toggle] = useOptimisticToggle(
+        enabled,
+        async (next) => {
+            setError(null);
+            return (await runAction(() => setEmailLinkSignInAction(next), setError)) ?? { error: true };
+        },
+        { onRefused: setError }
+    );
 
     return (
         <Card>
@@ -58,19 +54,19 @@ export function EmailLinkCard({
                 <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                         <h2 className="text-sm font-medium">{t("emailLink.title")}</h2>
-                        <p className="text-xs text-muted-foreground">{t("emailLink.description")}</p>
+                        <p className={settingType.hint}>{t("emailLink.description")}</p>
                     </div>
                     <Switch
                         checked={on}
-                        disabled={locked || pending}
+                        disabled={locked}
                         onChange={toggle}
                         aria-label={t("emailLink.label")}
                     />
                 </div>
                 {canSend ? null : (
-                    <p className="text-xs text-muted-foreground">{t("emailLink.cannotSend")}</p>
+                    <p className={settingType.hint}>{t("emailLink.cannotSend")}</p>
                 )}
-                {lock ? <p className="text-xs text-muted-foreground">{lock.reason}</p> : null}
+                {lock ? <p className={settingType.hint}>{lock.reason}</p> : null}
                 <Feedback error={error} />
             </CardBody>
         </Card>

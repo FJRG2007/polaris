@@ -20,8 +20,11 @@ import {
     type KeyObject
 } from "node:crypto";
 import {
+    FRAME_RULES_MAX,
     wafCustomRuleSchema,
+    wafFrameRuleSchema,
     type WafCustomRule,
+    type WafFrameRule,
     type WafPrincipalGrant
 } from "./schemas/deploy.js";
 
@@ -87,6 +90,12 @@ export interface GuardRule {
      */
     readonly frameAncestors?: readonly string[];
     /**
+     * Framing decided per request on top of `frameAncestors` (see `decideFraming`).
+     * Only meaningful beside it - with framing protection off there is no list for a
+     * rule to add to or override - so it is carried only when that is.
+     */
+    readonly frameRules?: readonly WafFrameRule[];
+    /**
      * The public keys an edge token for this route may be signed with (Ed25519, raw
      * 32 bytes as base64url), current first. Carried in the rule so the edge holds
      * them with the rest of the route's policy and needs no secret to verify a login:
@@ -95,6 +104,24 @@ export interface GuardRule {
      * which keeps verifying the HMAC tokens it always did.
      */
     readonly keys?: readonly string[];
+    /**
+     * The oldest a login token may be, counted from when it was minted (`iat`), before
+     * the visitor is sent to sign in again. Absent means the token's own expiry is the
+     * only limit, which is every route that is not a private address.
+     *
+     * Enforced at the edge rather than trusted to the minting side, because a token
+     * minted before the route tightened - a twelve-hour one from when the address only
+     * asked for a login - would otherwise keep admitting somebody the address no longer
+     * admits, for the rest of its life. A token with no `iat` is too old by definition.
+     */
+    readonly loginMaxAge?: number;
+    /**
+     * The route is Polaris's own dashboard. Lets the guard keep the way in open under a
+     * reputation verdict (see `reputationSparesPath`): a provider's opinion of a shared
+     * address describes other people, and the person on it must still be able to sign
+     * in. Left out of the header when false, which is every route but one.
+     */
+    readonly dashboard?: boolean;
     /** Managed rule-pack ids, expanded to rules on decode. Sending ids rather than
      *  their contents is what keeps this header small: a pack of forty user agents
      *  is four bytes here and is stamped onto every single request to the route.
@@ -121,7 +148,8 @@ export interface GuardRule {
  * login admits, `y` = the principals it refuses, `b` = browser integrity, `s` = SQL
  * injection protection, `x` = XSS protection, `e` = email obfuscation, `c` = the
  * browser challenge, `f` = the origins allowed to frame the route, present only while
- * framing protection is on, `k` = the login's public keys, `p` = pack ids, `r` = custom
+ * framing protection is on, `fr` = the conditional framing rules, only beside `f` and
+ * only when there are any, `k` = the login's public keys, `o` = the route is the dashboard, `p` = pack ids, `r` = custom
  * rules).
  *
  * The login keys are left out entirely when they say nothing, which is the case on
@@ -148,11 +176,35 @@ export function encodeGuardRule(rule: GuardRule): string {
             ...(rule.frameAncestors !== undefined
                 ? { f: cleanFrameAncestors(rule.frameAncestors) }
                 : {}),
+            ...(rule.frameAncestors !== undefined && (rule.frameRules?.length ?? 0) > 0
+                ? { fr: rule.frameRules!.slice(0, FRAME_RULES_MAX) }
+                : {}),
             ...(rule.requireLogin && (rule.keys?.length ?? 0) > 0 ? { k: rule.keys } : {}),
+            ...(rule.requireLogin && validMaxAge(rule.loginMaxAge) ? { m: rule.loginMaxAge } : {}),
+            ...(rule.dashboard === true ? { o: true } : {}),
             p: rule.presets ?? [],
             r: rule.rules
         })
     ).toString("base64");
+}
+
+/** A login max age worth carrying: a whole, positive number of seconds. */
+function validMaxAge(value: unknown): value is number {
+    return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
+/**
+ * Whether a login token is older than its route accepts (`GuardRule.loginMaxAge`), at
+ * `now` (unix seconds). A route with no limit accepts any age.
+ */
+export function loginTooOld(
+    token: { readonly iat?: number },
+    rule: { readonly loginMaxAge?: number },
+    now: number
+): boolean {
+    if (rule.loginMaxAge === undefined) return false;
+    if (token.iat === undefined) return true;
+    return now - token.iat > rule.loginMaxAge;
 }
 
 /** Grants on the wire: `r` = the principal, `f`/`u` = the window, both left out when
@@ -282,7 +334,10 @@ function decodeUncached(header: string): GuardRule {
                 e?: unknown;
                 c?: unknown;
                 f?: unknown;
+                fr?: unknown;
                 k?: unknown;
+                m?: unknown;
+                o?: unknown;
                 p?: unknown;
                 r?: unknown;
             };
@@ -310,13 +365,18 @@ function decodeUncached(header: string): GuardRule {
                 emailObfuscation: obj.e === true,
                 challenge: obj.c === true,
                 // Re-validated like the rules: each origin is written into a response
-                // header, so one that does not normalise is dropped, never echoed.
+                // header, so one that does not normalize is dropped, never echoed.
                 frameAncestors: Array.isArray(obj.f) ? cleanFrameAncestors(obj.f) : undefined,
+                ...(Array.isArray(obj.f) && Array.isArray(obj.fr)
+                    ? { frameRules: parseFrameRules(obj.fr) }
+                    : {}),
                 keys: Array.isArray(obj.k)
                     ? obj.k
                           .filter((v): v is string => typeof v === "string" && ED25519_KEY.test(v))
                           .slice(0, 4)
                     : undefined,
+                loginMaxAge: validMaxAge(obj.m) ? obj.m : undefined,
+                ...(obj.o === true ? { dashboard: true } : {}),
                 presets,
                 rules: parseRules(obj.r),
                 managedRules: expandWafPresets(presets)
@@ -371,39 +431,7 @@ function parseGrants(value: unknown): WafPrincipalGrant[] {
     return grants;
 }
 
-/** How a login rule answers one signed-in visitor. */
-export type PrincipalVerdict = "admitted" | "refused" | "not-admitted";
-
-/**
- * Whether a visitor holding `held` gets past a rule's principal lists at `now`
- * (unix seconds).
- *
- * Deny first and final, then the allowlists: each one ANDs and its own entries OR, so a
- * scope names who it admits and every scope that named anybody gets a veto - which is
- * what lets a narrower scope restrict a broader one's list and never widen it. An entry
- * outside its window is not there at all, on either side. No lists and no denials is the
- * "any account" case and passes, so this is safe to call unconditionally.
- *
- * Lives here rather than in either caller because both the guard (deciding a request)
- * and Polaris (deciding whether to mint a token for one) have to answer it the same way.
- * Two implementations of this are two answers, and the disagreement would show up as a
- * redirect loop between them rather than as a wrong page.
- */
-export function principalVerdict(
-    rule: Pick<GuardRule, "loginAllowLists" | "loginDeny">,
-    held: ReadonlySet<string>,
-    now: number
-): PrincipalVerdict {
-    const applies = (grant: WafPrincipalGrant): boolean =>
-        held.has(grant.ref) &&
-        (grant.from === undefined || now >= grant.from) &&
-        (grant.until === undefined || now < grant.until);
-
-    if ((rule.loginDeny ?? []).some(applies)) return "refused";
-    const lists = rule.loginAllowLists ?? [];
-    if (lists.length === 0) return "admitted";
-    return lists.every((list) => list.some(applies)) ? "admitted" : "not-admitted";
-}
+export { principalVerdict, type PrincipalVerdict } from "./waf-principals.js";
 
 /** The custom rules that survive validation, in the order they were encoded. */
 function parseRules(value: unknown): WafCustomRule[] {
@@ -411,6 +439,18 @@ function parseRules(value: unknown): WafCustomRule[] {
     const rules: WafCustomRule[] = [];
     for (const entry of value) {
         const parsed = wafCustomRuleSchema.safeParse(entry);
+        if (parsed.success) rules.push(parsed.data);
+    }
+    return rules;
+}
+
+/** The framing rules that survive validation, at most FRAME_RULES_MAX. Each one's
+ *  sites end up in a response header, so an entry that does not parse is dropped. */
+function parseFrameRules(value: unknown[]): WafFrameRule[] {
+    const rules: WafFrameRule[] = [];
+    for (const entry of value) {
+        if (rules.length >= FRAME_RULES_MAX) break;
+        const parsed = wafFrameRuleSchema.safeParse(entry);
         if (parsed.success) rules.push(parsed.data);
     }
     return rules;
@@ -739,7 +779,7 @@ export function verifyEdgeToken(
                 (audience === undefined || obj.aud === audience)
             ) {
                 // Both left undefined when the payload carries neither, which is how a
-                // token minted before membership existed stays recognisable as one.
+                // token minted before membership existed stays recognizable as one.
                 const prn = Array.isArray(obj.prn)
                     ? obj.prn.filter((v): v is string => typeof v === "string")
                     : undefined;
@@ -879,3 +919,48 @@ export function verifyEdgePass(
     if (typeof payload.b !== "number" || payload.b < 1 || payload.b > 32) return false;
     return edgeChallengeAnswered(challenge, counter, payload.b);
 }
+
+/* -------------------------------------------------------------------------- */
+/* Apps on the tailnet                                                         */
+/* -------------------------------------------------------------------------- */
+
+/** The guard path Traefik asks for the cookies an app on the tailnet is handed. */
+export const TAILNET_COOKIES_PATH = "/tailnet-cookies";
+
+/** The cookies the edge itself sets on an app's behalf: the challenge pass, the copy a
+ *  visitor sticks to (`STICKY_COOKIE`) and the release a canary visitor stays on. */
+const EDGE_APP_COOKIES: ReadonlySet<string> = new Set([
+    EDGE_PASS_COOKIE,
+    "polaris_lb",
+    "polaris_release"
+]);
+
+/** The dashboard's cookies that do not carry its prefix. */
+const DASHBOARD_COOKIES: ReadonlySet<string> = new Set(["gh_manifest_state"]);
+
+/**
+ * The Cookie header an app reached on the operator's tailnet may see, or null for none.
+ *
+ * Every app there answers on the dashboard's own ts.net name, one port each, and a
+ * browser does not keep cookies apart by port: without this, the dashboard's session
+ * would go out with every request to every app. Dropped are the dashboard's cookies -
+ * every name under the `polaris` prefix, whatever `__Secure-`/`__Host-` it carries,
+ * except the edge's own - and everything else is the app's.
+ */
+export function tailnetAppCookies(header: string | undefined | null): string | null {
+    if (!header) return null;
+    const kept = header
+        .split(";")
+        .map((part) => part.trim())
+        .filter((part) => {
+            if (part === "") return false;
+            const eq = part.indexOf("=");
+            const name = (eq < 0 ? part : part.slice(0, eq)).trim();
+            const stem = name.replace(/^__(secure|host)-/i, "");
+            if (EDGE_APP_COOKIES.has(stem)) return true;
+            return !stem.toLowerCase().startsWith("polaris") && !DASHBOARD_COOKIES.has(stem);
+        });
+    return kept.length > 0 ? kept.join("; ") : null;
+}
+
+export * from "./waf-block-log.js";

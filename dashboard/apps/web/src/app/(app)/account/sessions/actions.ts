@@ -20,11 +20,22 @@ import { requireUser } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { newDeviceRefusal } from "@/lib/device-grace";
+import { stepUpRefusal } from "@/lib/step-up-gate";
 import { getTranslations } from "@/lib/i18n/request";
 import { localized } from "../security/action-messages";
 import { revokeTrustedDevice, revokeTrustedDevices } from "@polaris/auth";
-import { pinCliSession, revokeCliSession } from "@/lib/cli/sessions";
+import { DEVICE_GROUP_KEY_PATTERN } from "@/lib/device-sessions/device-groups";
+import {
+    blockDevice,
+    resolveDeviceGroup,
+    signOutDevice,
+    unblockDevice
+} from "@/lib/device-sessions/device-block";
+import { pinDeviceSession, revokeDeviceSession } from "@/lib/device-sessions/sessions";
+import { reportCompromisedDevice, type CompromiseOutcome } from "@/lib/device-sessions/compromised-device";
 import { pinExtensionSession, revokeExtensionSession } from "@/lib/extension/sessions";
+import { retireDevice } from "@/lib/chat/e2ee/mls-delivery";
+import { deviceId as sealedDeviceIdSchema } from "@/lib/chat/e2ee/schemas";
 import {
     decideLoginApproval,
     revokeDeviceSessions,
@@ -53,17 +64,21 @@ type SessionError =
     | "errors.deviceForgotten"
     | "errors.unknownConnection"
     | "errors.connectionEnded"
-    | "errors.cliEnded";
+    | "errors.deviceEnded"
+    | "errors.blockOwnDevice"
+    | "errors.unknownDevice";
 
 /** One of this file's own refusals, in the reader's language. */
 async function refuse(key: SessionError): Promise<{ error: string }> {
     return { error: (await getTranslations("accountSecurity"))(key) };
 }
 
-export async function revokeSessionAction(sessionId: unknown): Promise<{ error?: string }> {
+export async function revokeSessionAction(sessionId: unknown): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = sessionIdSchema.safeParse(sessionId);
     if (!parsed.success) return refuse("errors.unknownSession");
     if (parsed.data === user.sessionId) return refuse("errors.useSignOut");
@@ -114,10 +129,12 @@ export async function pinSessionAction(
     return {};
 }
 
-export async function revokeOtherSessionsAction(): Promise<{ count: number; error?: string }> {
+export async function revokeOtherSessionsAction(): Promise<{ count: number; error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ count: 0, error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return { count: 0, ...unproved };
     const count = await revokeOtherSessions(user.id, user.sessionId);
     revalidatePath("/account/sessions");
     return { count };
@@ -150,6 +167,43 @@ export async function forgetTrustedDeviceAction(id: unknown): Promise<{ error?: 
 }
 
 /**
+ * Take one device out of the account's encrypted chats: its record and key
+ * packages go, and every conversation drops it at the next member's send - the
+ * same as that browser signing out. The session that registered it ends too, so
+ * it cannot join again as a new device; a device from before sessions were
+ * recorded keeps its session, which is why the card still says to end it. Gated like every other
+ * move that reaches another device. The screen never offers this browser's own
+ * row; sent anyway, it only costs this browser a fresh registration.
+ */
+export async function removeSealedDeviceAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+    const user = await requireUser();
+    const blocked = await newDeviceRefusal(user);
+    if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
+    const parsed = sealedDeviceIdSchema.safeParse(device);
+    if (!parsed.success) return refuse("errors.unknownDevice");
+    const known = await prisma.mlsDevice.findUnique({
+        where: { userId_device: { userId: user.id, device: parsed.data } },
+        select: { device: true, sessionId: true }
+    });
+    if (!known) return refuse("errors.unknownDevice");
+    await retireDevice(user.id, parsed.data);
+    // Its session ends with it, so it cannot simply join again as a new device; a
+    // device that had been handed the account key leaves a rotation to do, which
+    // Security then asks for (`device-handover.ts`, `sessionsEnded`).
+    if (known.sessionId && known.sessionId !== user.sessionId) await revokeUserSession(user.id, known.sessionId);
+    await recordAudit({
+        actorId: user.id,
+        action: "account.chat-device.removed",
+        targetType: "chat-device",
+        targetId: parsed.data
+    });
+    revalidatePath("/account/sessions");
+    return {};
+}
+
+/**
  * Everything the account holds on one remembered device: the pass, the sessions
  * open on it wherever they were opened, and the passkeys it registered.
  *
@@ -177,10 +231,12 @@ export async function trustedDeviceAction(
  */
 export async function signOutTrustedDeviceAction(
     id: unknown
-): Promise<{ count?: number; endedCurrent?: boolean; error?: string }> {
+): Promise<{ count?: number; endedCurrent?: boolean; error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = trustedDeviceIdSchema.safeParse(id);
     if (!parsed.success) return refuse("errors.deviceForgotten");
     const result = await revokeDeviceSessions(user.id, user.sessionId, parsed.data);
@@ -257,10 +313,12 @@ export async function decideLoginApprovalAction(
  * What the extension holds stops working on its next request, which it makes
  * when it wakes and on a timer - and any vault it was let into goes with it.
  */
-export async function disconnectExtensionAction(id: unknown): Promise<{ error?: string }> {
+export async function disconnectExtensionAction(id: unknown): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = sessionIdSchema.safeParse(id);
     if (!parsed.success) return refuse("errors.unknownConnection");
 
@@ -313,14 +371,16 @@ export async function pinExtensionAction(
  * is refused and says it was signed out. The same gate as every other device
  * action here.
  */
-export async function signOutCliSessionAction(id: unknown): Promise<{ error?: string }> {
+export async function signOutDeviceSessionAction(id: unknown): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = sessionIdSchema.safeParse(id);
     if (!parsed.success) return refuse("errors.unknownSession");
 
-    if (!(await revokeCliSession(user.id, parsed.data))) return refuse("errors.cliEnded");
+    if (!(await revokeDeviceSession(user.id, parsed.data))) return refuse("errors.deviceEnded");
     await recordAudit({
         actorId: user.id,
         action: "account.cli.signedOut",
@@ -334,7 +394,7 @@ export async function signOutCliSessionAction(id: unknown): Promise<{ error?: st
 
 /** Tie one CLI sign-in to its address, untie it, or hand it back to the
  *  account's rule - the same three answers, and the same gate, as a session. */
-export async function pinCliSessionAction(
+export async function pinDeviceSessionAction(
     id: unknown,
     pinned: unknown
 ): Promise<{ error?: string }> {
@@ -345,7 +405,8 @@ export async function pinCliSessionAction(
     if (!parsed.success) return refuse("errors.unknownSession");
     if (pinned !== null && typeof pinned !== "boolean") return refuse("errors.unknownSetting");
 
-    if (!(await pinCliSession(user.id, parsed.data, pinned))) return refuse("errors.cliEnded");
+    if (!(await pinDeviceSession(user.id, parsed.data, pinned)))
+        return refuse("errors.deviceEnded");
     await recordAudit({
         actorId: user.id,
         action: "account.cli.pinned",
@@ -355,4 +416,107 @@ export async function pinCliSessionAction(
     });
     revalidatePath("/account/sessions");
     return {};
+}
+
+/** A device as the sessions screen names it: its group key, and the name and
+ *  system shown on its header, kept for the audit and the blocked list. */
+const deviceGroupSchema = z.object({
+    key: z.string().regex(DEVICE_GROUP_KEY_PATTERN),
+    label: z.string().trim().min(1).max(120),
+    os: z.string().trim().min(1).max(80).nullable().default(null)
+});
+
+/** Sign out every session and app on one device. The reader's own session is
+ *  spared; the group is read again from the caller's own rows. */
+export async function signOutDeviceGroupAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+    const user = await requireUser();
+    const blocked = await newDeviceRefusal(user);
+    if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
+    const parsed = deviceGroupSchema.safeParse(device);
+    if (!parsed.success) return refuse("errors.unknownDevice");
+    const found = await resolveDeviceGroup(user.id, user.sessionId, parsed.data.key);
+    if (!found) return refuse("errors.unknownDevice");
+    await signOutDevice(user.id, found.targets, user.sessionId, parsed.data.label);
+    revalidatePath("/account/sessions");
+    return {};
+}
+
+/**
+ * Block a device: everything on it is signed out and it cannot sign in again
+ * until it is unblocked. The device in hand is refused - it would end the page
+ * the press was made on and leave nothing to undo it from - and so is one with
+ * no device key, which nothing could hold a block against.
+ */
+export async function blockDeviceAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+    const user = await requireUser();
+    const blocked = await newDeviceRefusal(user);
+    if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
+    const parsed = deviceGroupSchema.safeParse(device);
+    if (!parsed.success) return refuse("errors.unknownDevice");
+    const found = await resolveDeviceGroup(user.id, user.sessionId, parsed.data.key);
+    if (!found || found.group.deviceKeys.length === 0) return refuse("errors.unknownDevice");
+    const here = await prisma.sessionState.findUnique({
+        where: { sessionId: user.sessionId },
+        select: { deviceKey: true }
+    });
+    if (found.group.here || (here?.deviceKey && found.group.deviceKeys.includes(here.deviceKey))) {
+        return refuse("errors.blockOwnDevice");
+    }
+    await blockDevice(user.id, found.targets, user.sessionId, parsed.data.label, parsed.data.os);
+    revalidatePath("/account/sessions");
+    return {};
+}
+/** Lift a block. Scoped to the caller, so another account's id matches nothing. */
+export async function unblockDeviceAction(id: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const blocked = await newDeviceRefusal(user);
+    if (blocked) return localized({ error: blocked });
+    const parsed = sessionIdSchema.safeParse(id);
+    if (!parsed.success) return refuse("errors.unknownDevice");
+    if (!(await unblockDevice(user.id, parsed.data))) return refuse("errors.unknownDevice");
+    revalidatePath("/account/sessions");
+    return {};
+}
+
+/** A lost or compromised device as the dialog names it: a device group of the
+ *  table, or one session, with the name shown for it and this browser's own
+ *  encrypted-chat device, which stays. */
+const compromisedSchema = z.object({
+    target: z.union([
+        z.object({ key: z.string().regex(DEVICE_GROUP_KEY_PATTERN) }),
+        z.object({ sessionId: sessionIdSchema })
+    ]),
+    label: z.string().trim().min(1).max(120),
+    os: z.string().trim().min(1).max(80).nullable().default(null),
+    keepSealedDevice: sealedDeviceIdSchema.nullable().default(null),
+    removePasskeys: z.boolean().default(true)
+});
+
+/**
+ * Everything a lost or compromised device could still use, taken away from
+ * another device of the account (`reportCompromisedDevice`). Gated like every
+ * other move that reaches another device; the device in hand is refused.
+ */
+export async function reportCompromisedDeviceAction(
+    input: unknown
+): Promise<{ outcome?: CompromiseOutcome; error?: string; stepUp?: boolean }> {
+    const user = await requireUser();
+    const blocked = await newDeviceRefusal(user);
+    if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
+    const parsed = compromisedSchema.safeParse(input);
+    if (!parsed.success) return refuse("errors.unknownDevice");
+    const outcome = await reportCompromisedDevice({
+        userId: user.id,
+        currentSessionId: user.sessionId,
+        ...parsed.data
+    });
+    if (!outcome) return refuse("errors.unknownDevice");
+    revalidatePath("/account/sessions");
+    return { outcome };
 }

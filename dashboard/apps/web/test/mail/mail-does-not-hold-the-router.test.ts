@@ -48,7 +48,7 @@ function actionBody(source: string, name: string): string {
 /**
  * The actions that only move mail.
  *
- * Filing, reading, labelling, snoozing, and throwing a draft away. Each changes
+ * Filing, reading, labeling, snoozing, and throwing a draft away. Each changes
  * rows and counts and nothing the server renders, so none of them may revalidate
  * Mail's layout. Sending is not here because it is no longer an action at all -
  * see `sending-does-not-hold-the-router`.
@@ -67,7 +67,7 @@ const MOVES_MAIL = [
 /**
  * The actions that change the shape of a mailbox.
  *
- * A mailbox connected or removed, a folder made, renamed or coloured, a label
+ * A mailbox connected or removed, a folder made, renamed or colored, a label
  * written, a rule added, a sync. These DO redraw the frame: the rail's endpoint
  * carries the mailboxes, the folders and the counts, and nothing else the layout
  * resolves - the labels and the sending identities come back only with the
@@ -96,9 +96,10 @@ const CHANGES_THE_MAILBOX = [
 
 describe("what a live frame does", () => {
     it("pulls the lists and the rail, and never the router", () => {
-        const handler = shell.slice(shell.indexOf("const onFrame = useCallback"));
-        const body = handler.slice(0, handler.indexOf("}, [refreshMailbox]);"));
-        expect(body).toContain("refreshMailbox();");
+        // Gathered by `settleFrames`, which runs whatever was handed to it.
+        const handler = shell.slice(shell.indexOf("const latestRefresh = useRef(refreshMailbox);"));
+        const body = handler.slice(0, handler.indexOf("useMailStream(onFrame);"));
+        expect(body).toContain("settleFrames(() => latestRefresh.current()");
         expect(body).not.toContain("router.refresh");
         // Nor through the wrapper that calls it.
         expect(body).not.toMatch(/(?<!pull|reload|Mailbox)refresh\(\)/);
@@ -114,25 +115,32 @@ describe("what a live frame does", () => {
         expect(route).toContain('sessionCan(session, "mail.use")');
         // Through Mail's own resolver, which is the shelf in the header unless
         // somebody asked Mail to show every mailbox at once.
-        expect(route).toContain("mailShelfFor(session.id)");
+        expect(route).toContain("mailShelfOfTab(session.id, asked)");
     });
 
     it("validates what comes back rather than blanking the rail on a shape it does not know", () => {
         expect(shell).toContain("const parsed = railSchema.safeParse(body);");
-        expect(shell).toContain("if (parsed.success) setRail(parsed.data);");
+        expect(shell).toContain("if (parsed.success) setRail({ ...parsed.data, at: asked });");
     });
 });
 
 describe("where the rail starts from", () => {
     it("is the server's own render, so the first paint is right", () => {
-        expect(shell).toContain("const [rail, setRail] = useState({");
-        expect(shell).toContain("accounts: sentAccounts, folders: sentFolders, unread: sentUnread");
+        expect(shell).toContain("const [rail, setRail] = useState(() => ({");
+        expect(shell).toMatch(
+            /useState\(\(\) => \(\{\s+accounts: sentAccounts,\s+folders: sentFolders,\s+unread: sentUnread,/
+        );
     });
 
     it("takes the server's word again whenever it renders", () => {
         // A mailbox added, a label written, a shelf switched: what the server
         // says then is the truth this was standing in for.
         expect(shell).toContain("}, [sentAccounts, sentFolders, sentUnread]);");
+    });
+
+    it("stamps the server's render with when it arrived, so a change it already counts is not taken off again", () => {
+        expect(shell).toMatch(/useEffect\(\(\) => \{\s+setRail\(\{[^}]*at: Date\.now\(\)\s*\}\);/);
+        expect(shell).not.toContain("at: 0");
     });
 });
 
@@ -151,7 +159,7 @@ describe("the one way mail that moved is drawn again", () => {
     });
 
     it("is what the screens that move mail actually call", async () => {
-        // A conversation filed from inside it, pinned, labelled or marked read,
+        // A conversation filed from inside it, pinned, labeled or marked read,
         // and a message sent or brought back. None of those may reach the router.
         for (const file of ["thread-view.tsx", "composer.tsx"]) {
             const source = await readFile(`${MAIL}${file}`, "utf8");

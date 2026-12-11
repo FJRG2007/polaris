@@ -15,10 +15,14 @@
 
 import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
+import { polarisProjectIds } from "@/lib/deploy/managed-projects";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 /** The slug and name Polaris' own project always has. */
 const SYSTEM_SLUG = "polaris";
+
+/** How far one account reaches into one project, weakest last. */
+export type TelemetryAccess = "owner" | "edit" | "view";
 
 export interface TelemetryActor {
     readonly id: string;
@@ -60,6 +64,13 @@ export interface ProjectSummary {
     readonly retentionDays: number;
     readonly deployProjectId: string | null;
     readonly orgId: string | null;
+    /** Reached through a share rather than owned. */
+    readonly shared: boolean;
+    /** What this account may do with it: everything as its owner (or an
+     *  administrator), work its issues and rules when shared as `edit`, read its
+     *  issues when shared as `view`. The screen draws from this and every
+     *  action checks the same thing on the server. */
+    readonly access: TelemetryAccess;
     /** Unresolved issues, which is the only number the list needs. */
     readonly openIssues: number;
     readonly lastSeen: string | null;
@@ -161,16 +172,47 @@ export function dsnFor(project: { number: number; publicKey: string }, origin: s
 }
 
 /** Which projects this account may read. An instance administrator sees them
- *  all, which is what makes Polaris' own project reachable at all. */
+ *  all, which is what makes Polaris' own project reachable at all. `lent` are
+ *  the projects shared with this account (`telemetry.project`), listed beside
+ *  its own whatever shelf they sit on; `editable` is the part of them shared
+ *  as `edit`. */
 export async function listProjects(
     actor: TelemetryActor,
-    orgId: string | null
+    orgId: string | null,
+    lent: ReadonlySet<string> = new Set(),
+    editable: ReadonlySet<string> = new Set(),
+    page: {
+        /** Only these projects - the one a screen is open on. */
+        ids?: readonly string[];
+        /** Names containing this, for the project picker. */
+        query?: string;
+        /** Prisma cursor arguments; see `pageArgs` in issue-query. */
+        take?: number;
+        skip?: number;
+        cursor?: { id: string };
+    } = {}
 ): Promise<ProjectSummary[]> {
+    const own = actor.isAdmin ? { orgId } : { ownerId: actor.id, orgId };
+    const readable = lent.size > 0 ? { OR: [own, { id: { in: [...lent] } }] } : own;
+    // The projects Polaris runs for itself (the one installed apps live in, the
+    // mail server's) are not anybody's deployment, so they are not listed here
+    // either - the same rule that keeps them out of Deploy.
+    const internal = [...(await polarisProjectIds())];
+    const narrowed = [
+        ...(internal.length > 0
+            ? [{ OR: [{ deployProjectId: null }, { deployProjectId: { notIn: internal } }] }]
+            : []),
+        ...(page.ids ? [{ id: { in: [...page.ids] } }] : []),
+        ...(page.query ? [{ name: { contains: page.query, mode: "insensitive" as const } }] : [])
+    ];
     const rows = await prisma.telemetryProject.findMany({
-        where: actor.isAdmin ? { orgId } : { ownerId: actor.id, orgId },
-        orderBy: [{ system: "desc" }, { name: "asc" }],
+        where: narrowed.length > 0 ? { AND: [readable, ...narrowed] } : readable,
+        orderBy: [{ system: "desc" }, { name: "asc" }, { id: "asc" }],
+        take: page.take ?? 500,
+        ...(page.cursor ? { cursor: page.cursor, skip: page.skip ?? 1 } : {}),
         select: {
             id: true,
+            ownerId: true,
             number: true,
             name: true,
             slug: true,
@@ -193,36 +235,58 @@ export async function listProjects(
             refusedIp: true,
             refusedAgent: true,
             refusedReason: true,
+            // The newest open issue for "last seen", and a count for the rest:
+            // reading every open issue to count them was a project's whole
+            // backlog on every render of the grid.
             issues: {
                 where: { status: "unresolved" },
                 select: { lastSeen: true },
-                orderBy: { lastSeen: "desc" }
-            }
+                orderBy: { lastSeen: "desc" },
+                take: 1
+            },
+            _count: { select: { issues: { where: { status: "unresolved" } } } }
         }
     });
-    return rows.map((row) => ({
-        id: row.id,
-        number: row.number,
-        name: row.name,
-        slug: row.slug,
-        platform: row.platform,
-        publicKey: row.publicKey,
-        enabled: row.enabled,
-        system: row.system,
-        retentionDays: row.retentionDays,
-        deployProjectId: row.deployProjectId,
-        orgId: row.orgId,
-        openIssues: row.issues.length,
-        lastSeen: row.issues[0]?.lastSeen.toISOString() ?? null,
-        rules: rulesOf(row),
-        refused: {
-            count: row.refusedCount,
-            at: row.refusedAt?.toISOString() ?? null,
-            ip: row.refusedIp,
-            agent: row.refusedAgent,
-            reason: (row.refusedReason as core.IngestRefusal) ?? null
-        }
-    }));
+    return rows.map((row) => {
+        const shared = !actor.isAdmin && row.ownerId !== actor.id;
+        const access: TelemetryAccess = !shared ? "owner" : editable.has(row.id) ? "edit" : "view";
+        // Who may report and who was turned away name addresses and agents:
+        // the business of whoever may change them, not of a reader.
+        const hidden = access === "view";
+        return {
+            id: row.id,
+            number: row.number,
+            name: row.name,
+            slug: row.slug,
+            platform: row.platform,
+            publicKey: row.publicKey,
+            enabled: row.enabled,
+            system: row.system,
+            retentionDays: row.retentionDays,
+            deployProjectId: row.deployProjectId,
+            orgId: row.orgId,
+            shared,
+            access,
+            openIssues: row._count.issues,
+            lastSeen: row.issues[0]?.lastSeen.toISOString() ?? null,
+            rules: hidden
+                ? rulesOf({
+                      ...row,
+                      allowedCidrs: "[]",
+                      allowedUserAgents: "[]",
+                      deniedUserAgents: "[]",
+                      secretTail: null
+                  })
+                : rulesOf(row),
+            refused: {
+                count: row.refusedCount,
+                at: row.refusedAt?.toISOString() ?? null,
+                ip: hidden ? null : row.refusedIp,
+                agent: hidden ? null : row.refusedAgent,
+                reason: (row.refusedReason as core.IngestRefusal) ?? null
+            }
+        };
+    });
 }
 
 /**
@@ -323,12 +387,15 @@ export interface IngestProject {
  * is a request that names one project with another's key, which is the whole of
  * what a public key can be asked to do. The comparison is constant-time anyway -
  * it costs nothing, and "public" is a statement about how a value is distributed
- * rather than a licence to leak it a byte at a time.
+ * rather than a license to leak it a byte at a time.
  *
  * What comes back with it is the rules, so admission is decided from one read
  * rather than two.
  */
-export async function projectForIngest(number: number, publicKey: string): Promise<IngestProject | null> {
+export async function projectForIngest(
+    number: number,
+    publicKey: string
+): Promise<IngestProject | null> {
     const project = await prisma.telemetryProject.findUnique({
         where: { number },
         select: {
@@ -398,7 +465,13 @@ export async function recordRefusal(
 export async function clearRefusals(projectId: string): Promise<void> {
     await prisma.telemetryProject.update({
         where: { id: projectId },
-        data: { refusedCount: 0, refusedAt: null, refusedIp: null, refusedAgent: null, refusedReason: null }
+        data: {
+            refusedCount: 0,
+            refusedAt: null,
+            refusedIp: null,
+            refusedAgent: null,
+            refusedReason: null
+        }
     });
 }
 
@@ -507,11 +580,24 @@ export class TelemetryAccessError extends Error {
  * Ownership, plus every instance administrator - which is how Polaris' own
  * project is reachable at all, since it belongs to whoever installed the box and
  * the failures in it are the operator's business rather than that person's.
+ * `lent` lets a project shared with this account through: the reads pass every
+ * shared project, what works a project's issues and rules passes only the ones
+ * shared as `edit`, and what only its owner does (its key, deleting it,
+ * sharing it) passes nothing.
  */
 export async function requireProject(
     actor: TelemetryActor,
-    projectId: string
-): Promise<{ id: string; name: string; number: number; publicKey: string; system: boolean; retentionDays: number; enabled: boolean }> {
+    projectId: string,
+    lent: ReadonlySet<string> = new Set()
+): Promise<{
+    id: string;
+    name: string;
+    number: number;
+    publicKey: string;
+    system: boolean;
+    retentionDays: number;
+    enabled: boolean;
+}> {
     const project = await prisma.telemetryProject.findUnique({
         where: { id: projectId },
         select: {
@@ -526,7 +612,9 @@ export async function requireProject(
         }
     });
     if (!project) throw new TelemetryAccessError("That project no longer exists");
-    if (!actor.isAdmin && project.ownerId !== actor.id) throw new TelemetryAccessError();
+    if (!actor.isAdmin && project.ownerId !== actor.id && !lent.has(project.id)) {
+        throw new TelemetryAccessError();
+    }
     const { ownerId, ...rest } = project;
     void ownerId;
     return rest;

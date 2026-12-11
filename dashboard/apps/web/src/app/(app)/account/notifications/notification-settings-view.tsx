@@ -11,16 +11,25 @@
  * failed to send.
  */
 
+import type { QuietHours } from "@polaris/core";
 import Link from "next/link";
 import { DeliveryLog } from "./delivery-log";
-import { eventDescription, eventLabel, groupLabel } from "./event-names";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { EventGroups } from "./event-groups";
+import { applyAppMuteMentions, applyHoldMute } from "@/lib/app-mutes";
+import { setAppMuteMentionsAction } from "@/app/(app)/app-launcher-actions";
+import { useClient, useTranslations } from "@/components/i18n/i18n-provider";
+import { useConnectionsHref } from "@/components/use-connections-href";
 import { DestinationsCard } from "./destinations-card";
+import { QuietHoursCard } from "./quiet-hours-card";
+import { PushCard } from "./push-card";
+import { CallSoundsCard } from "./call-sounds-card";
 import {
     saveNotificationRuleAction,
     saveSoundVolumeAction,
     setMessagesInGameAction,
-    setBadgesClearOnVisitAction
+    setBadgesClearOnVisitAction,
+    setNotificationMuteAction,
+    setNotificationScheduleAction
 } from "./actions";
 import { DEFAULT_SOUND_VOLUME } from "@/lib/notifications/sound-volume";
 import * as inGame from "@/lib/chat/in-game-choice";
@@ -48,7 +57,7 @@ import {
     setNoticeAllowed,
     type NoticeKind
 } from "@/lib/notifications/browser-notices";
-import { AlertTriangle, Bell, Mail, Smartphone, Volume2, Webhook } from "lucide-react";
+import { AlertTriangle, Bell, Volume2 } from "lucide-react";
 import {
     Badge,
     Button,
@@ -58,7 +67,9 @@ import {
     CardTitle,
     SegmentedControl,
     Switch,
-    cn
+    cn,
+    settingType,
+    Slider
 } from "@polaris/ui";
 import {
     adoptSoundVolume,
@@ -77,11 +88,14 @@ import {
     type FaviconStyle
 } from "@/lib/favicon-style";
 import {
-    isMuted,
-    NOTIFICATION_EVENTS,
-    NOTIFICATION_GROUPS,
-    type NotificationGroup,
-    type NotificationRule
+    EMPTY_NOTIFICATION_HOLDS,
+    holdKey,
+    type HoldTarget,
+    type NotificationMuteDuration,
+    type AppHoldId,
+    type NotificationHolds,
+    type NotificationRule,
+    type NotificationSchedule
 } from "@polaris/core";
 
 export function NotificationSettingsView({
@@ -91,7 +105,11 @@ export function NotificationSettingsView({
     deliveries,
     messagesInGame = null,
     inGameReady = true,
-    badgesClearOnVisit = null
+    badgesClearOnVisit = null,
+    quiet = null,
+    holds: initialHolds = EMPTY_NOTIFICATION_HOLDS,
+    appHolds = [],
+    timeZone = "UTC"
 }: {
     rules: Array<{ event: string; rule: NotificationRule }>;
     destinations: DestinationView[];
@@ -105,7 +123,17 @@ export function NotificationSettingsView({
     /** Whether opening a screen clears its badge, or null for an account with
      *  no such badge. */
     badgesClearOnVisit?: boolean | null;
+    /** Quiet hours and the zone they are read in; null leaves the card out. */
+    quiet?: { hours: QuietHours; timeZone: string } | null;
+    /** Mutes and schedules per event or group. */
+    holds?: NotificationHolds;
+    /** The apps muted as a whole that this account can open (see `APP_HOLD_IDS`). */
+    appHolds?: readonly AppHoldId[];
+    /** The zone schedules are read in. */
+    timeZone?: string;
 }) {
+    const t = useTranslations("accountNotifications");
+    const phoneApp = useClient() === "phone";
     const [state, setState] = useState(
         () => new Map(rules.map((entry) => [entry.event, entry.rule]))
     );
@@ -126,41 +154,101 @@ export function NotificationSettingsView({
         });
     }
 
-    const groups = NOTIFICATION_GROUPS.filter((group) =>
-        NOTIFICATION_EVENTS.some((entry) => entry.group === group)
-    );
+    const [holds, setHolds] = useState(initialHolds);
+
+    /** Save a mute or a schedule: shown at once, put back if the save fails. */
+    function saveHolds(
+        optimistic: NotificationHolds,
+        send: () => Promise<{ holds?: NotificationHolds; error?: string }>
+    ) {
+        const previous = holds;
+        setHolds(optimistic);
+        setError(null);
+        startSaving(async () => {
+            const result = await send().catch(() => ({
+                error: t("errors.notSavedTryAgain"),
+                holds: undefined
+            }));
+            if (result.holds) setHolds(result.holds);
+            else {
+                setHolds(previous);
+                setError(result.error ?? t("errors.notSavedTryAgain"));
+            }
+        });
+    }
+
+    function mute(target: HoldTarget, duration: NotificationMuteDuration | null) {
+        saveHolds(applyHoldMute(holds, target, duration, new Date()), () =>
+            setNotificationMuteAction({ target, duration })
+        );
+    }
+
+    /** Whether Chat's mute holds back a mention of the reader too. */
+    function muteMentions(app: AppHoldId, on: boolean) {
+        saveHolds(applyAppMuteMentions(holds, app, on, new Date()), () =>
+            setAppMuteMentionsAction({ appId: app, on })
+        );
+    }
+
+    function schedule(target: HoldTarget, next: NotificationSchedule | null) {
+        const key = holdKey(target);
+        const schedules = { ...holds.schedules };
+        if (next === null) delete schedules[key];
+        else schedules[key] = next;
+        saveHolds({ ...holds, schedules }, () =>
+            setNotificationScheduleAction({ target, schedule: next })
+        );
+    }
 
     return (
         <div className="flex flex-col gap-4">
             {error ? (
-                <p className="flex items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+                <p className={cn(settingType.body, "flex items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
                     <AlertTriangle className="size-4 shrink-0" />
                     {error}
                 </p>
             ) : null}
 
             <BrowserNoticesCard />
+            {/* The phone app shows its notices itself and has no tab, so the
+                browser's push and the tab's icon are nothing to set there. */}
+            {phoneApp ? null : <PushCard />}
             <SoundCard />
-            <TabIconCard />
+            <CallSoundsCard />
+            {phoneApp ? null : <TabIconCard />}
             {badgesClearOnVisit !== null ? <BadgesCard initial={badgesClearOnVisit} /> : null}
-            {messagesInGame !== null ? (
-                <InGameCard initial={messagesInGame} ready={inGameReady} />
-            ) : null}
 
-            {groups.map((group) => (
-                <EventGroup
-                    key={group}
-                    group={group}
-                    state={state}
-                    destinations={destinations}
-                    onChange={update}
-                />
-            ))}
+            <EventGroups
+                state={state}
+                destinations={destinations}
+                onChange={update}
+                hold={{ holds, timeZone, onMute: mute, onSchedule: schedule, onMuteMentions: muteMentions }}
+                appHolds={appHolds}
+            />
+
+            {/* What installed apps add. Absent, heading and all, until one does:
+                the Minecraft row exists only where Game servers can show a
+                message in a game. */}
+            {messagesInGame !== null ? (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t("groups.apps")}</CardTitle>
+                    </CardHeader>
+                    <CardBody className="p-0">
+                        <ul className="divide-y divide-border">
+                            <li className="px-4 py-3">
+                                <InGameRow initial={messagesInGame} ready={inGameReady} />
+                            </li>
+                        </ul>
+                    </CardBody>
+                </Card>
+            ) : null}
 
             <DestinationsCard
                 destinations={destinations}
                 smsReady={senders.some((s) => s.status === "connected")}
             />
+            {quiet ? <QuietHoursCard initial={quiet.hours} timeZone={quiet.timeZone} /> : null}
             <DeliveryLog deliveries={deliveries} />
         </div>
     );
@@ -173,8 +261,9 @@ export function NotificationSettingsView({
  * this person is, not which machine they are at. Optimistic, and put back with
  * the reason if the save is refused.
  */
-function InGameCard({ initial, ready }: { initial: inGame.InGameChoice; ready: boolean }) {
+function InGameRow({ initial, ready }: { initial: inGame.InGameChoice; ready: boolean }) {
     const t = useTranslations("accountNotifications");
+    const connectionsLink = useConnectionsHref();
     const hint = (option: inGame.InGameChoice) =>
         t(`inGame.hints.${option}` as const, { size: inGame.SMALL_GROUP_SIZE });
     const [choice, setChoice] = useState(initial);
@@ -198,41 +287,41 @@ function InGameCard({ initial, ready }: { initial: inGame.InGameChoice; ready: b
     }
 
     return (
-        <Card>
-            <CardBody className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                        <p className="text-sm font-medium">{t("inGame.title")}</p>
-                        <p className="text-xs text-muted-foreground">
-                            {ready
-                                ? t("inGame.descriptionWith", { hint: hint(choice) })
-                                : t("inGame.description")}
-                        </p>
-                    </div>
-                    <SegmentedControl
-                        value={choice}
-                        onValueChange={choose}
-                        aria-label={t("inGame.label")}
-                        className="shrink-0"
-                        options={inGame.IN_GAME_CHOICES.map((option) => ({
-                            value: option,
-                            label: t(`inGame.choices.${option}` as const),
-                            title: ready ? hint(option) : t("inGame.notReady"),
-                            disabled: !ready
-                        }))}
-                    />
+        <div className="flex flex-col gap-2">
+            {/* Wraps instead of squeezing: beside a three-way choice the
+                description would be a column of single words. */}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="min-w-[min(100%,16rem)] flex-1">
+                    <p className={cn(settingType.body, "font-medium")}>{t("inGame.title")}</p>
+                    <p className={settingType.hint}>
+                        {ready
+                            ? t("inGame.descriptionWith", { hint: hint(choice) })
+                            : t("inGame.description")}
+                    </p>
                 </div>
-                {ready ? null : (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                        <p className="min-w-0 text-xs text-muted-foreground">{t("inGame.notReady")}</p>
-                        <Button asChild size="sm" variant="outline" className="shrink-0">
-                            <Link href="/account/connections">{t("inGame.connectedAccounts")}</Link>
-                        </Button>
-                    </div>
-                )}
-                {problem ? <p className="text-xs text-danger">{problem}</p> : null}
-            </CardBody>
-        </Card>
+                <SegmentedControl
+                    value={choice}
+                    onValueChange={choose}
+                    aria-label={t("inGame.label")}
+                    className="shrink-0"
+                    options={inGame.IN_GAME_CHOICES.map((option) => ({
+                        value: option,
+                        label: t(`inGame.choices.${option}` as const),
+                        title: ready ? hint(option) : t("inGame.notReady"),
+                        disabled: !ready
+                    }))}
+                />
+            </div>
+            {ready ? null : (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                    <p className={cn(settingType.hint, "min-w-0")}>{t("inGame.notReady")}</p>
+                    <Button asChild size="sm" variant="outline" className="shrink-0">
+                        <Link href={connectionsLink}>{t("inGame.connectedAccounts")}</Link>
+                    </Button>
+                </div>
+            )}
+            {problem ? <p className={settingType.error}>{problem}</p> : null}
+        </div>
     );
 }
 
@@ -258,6 +347,9 @@ function InGameCard({ initial, ready }: { initial: inGame.InGameChoice; ready: b
  */
 function BrowserNoticesCard() {
     const t = useTranslations("accountNotifications");
+    // The phone app draws its notices itself, for every kind, and the phone
+    // decides which: the switches and the sample here are the browser's.
+    const phoneApp = useClient() === "phone";
     const [standing, setStanding] = useState<NoticeStanding>("unsupported");
     const [asking, setAsking] = useState(false);
     const [kinds, setKinds] = useState<Record<NoticeKind, boolean>>(
@@ -311,11 +403,7 @@ function BrowserNoticesCard() {
             body: t("browser.testBody"),
             tag: "polaris:test"
         });
-        setShown(
-            notice
-                ? t("browser.testSent")
-                : t("browser.testRefused")
-        );
+        setShown(notice ? t("browser.testSent") : t("browser.testRefused"));
     }
 
     return (
@@ -325,7 +413,7 @@ function BrowserNoticesCard() {
             </CardHeader>
             <CardBody className="flex flex-col gap-4">
                 <div className="flex items-center justify-between gap-3">
-                    <p className="min-w-0 text-xs text-muted-foreground">{said[standing]}</p>
+                    <p className={cn(settingType.hint, "min-w-0")}>{said[standing]}</p>
                     <div className="flex shrink-0 items-center gap-2">
                         {standing === "granted" ? (
                             <Badge variant="success">{t("browser.allowed")}</Badge>
@@ -349,7 +437,7 @@ function BrowserNoticesCard() {
                                 {t("browser.allow")}
                             </Button>
                         ) : null}
-                        {working ? (
+                        {working && !phoneApp ? (
                             <Button size="sm" variant="secondary" onClick={() => void test()}>
                                 {t("browser.showMe")}
                             </Button>
@@ -357,36 +445,47 @@ function BrowserNoticesCard() {
                     </div>
                 </div>
 
-                {shown ? <p className="text-xs text-muted-foreground">{shown}</p> : null}
+                {shown ? <p className={settingType.hint}>{shown}</p> : null}
 
-                <div className="flex flex-col divide-y divide-border rounded-md border border-border">
-                    {NOTICE_KINDS.map((kind) => (
-                        <div
-                            key={kind}
-                            className="flex items-center justify-between gap-3 px-3 py-2"
-                        >
-                            <div className="min-w-0">
-                                <p className={cn("text-sm", !working && "text-muted-foreground")}>
-                                    {t(`browser.kinds.${kind}.title` as const)}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                    {t(`browser.kinds.${kind}.hint` as const)}
-                                </p>
+                {phoneApp ? null : (
+                    <div className="flex flex-col divide-y divide-border rounded-md border border-border">
+                        {NOTICE_KINDS.map((kind) => (
+                            <div
+                                key={kind}
+                                className="flex items-center justify-between gap-3 px-3 py-2"
+                            >
+                                <div className="min-w-0">
+                                    <p
+                                        className={cn(
+                                            settingType.body,
+                                            !working && "text-muted-foreground"
+                                        )}
+                                    >
+                                        {t(`browser.kinds.${kind}.title` as const)}
+                                    </p>
+                                    <p className={settingType.hint}>
+                                        {t(`browser.kinds.${kind}.hint` as const)}
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={kinds[kind]}
+                                    // Left usable while the browser is refusing, on
+                                    // purpose: this is what will happen once it is
+                                    // allowed, and a row of dead switches teaches
+                                    // nobody which of them was on.
+                                    onChange={(next) => choose(kind, next)}
+                                    aria-label={t("browser.outsideTab", {
+                                        kind: t(`browser.kinds.${kind}.title` as const)
+                                    })}
+                                />
                             </div>
-                            <Switch
-                                checked={kinds[kind]}
-                                // Left usable while the browser is refusing, on
-                                // purpose: this is what will happen once it is
-                                // allowed, and a row of dead switches teaches
-                                // nobody which of them was on.
-                                onChange={(next) => choose(kind, next)}
-                                aria-label={t("browser.outsideTab", { kind: t(`browser.kinds.${kind}.title` as const) })}
-                            />
-                        </div>
-                    ))}
-                </div>
+                        ))}
+                    </div>
+                )}
 
-                <p className="text-xs text-muted-foreground">{t("browser.keptHere")}</p>
+                {phoneApp ? null : (
+                    <p className={settingType.hint}>{t("browser.keptHere")}</p>
+                )}
             </CardBody>
         </Card>
     );
@@ -417,8 +516,8 @@ function SoundCard() {
             <CardBody className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                        <p className="text-sm font-medium">{t("sound.title")}</p>
-                        <p className="text-xs text-muted-foreground">{t("sound.description")}</p>
+                        <p className={cn(settingType.body, "font-medium")}>{t("sound.title")}</p>
+                        <p className={settingType.hint}>{t("sound.description")}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                         <button
@@ -431,11 +530,7 @@ function SoundCard() {
                         >
                             <Volume2 className="size-4" />
                         </button>
-                        <Switch
-                            checked={enabled}
-                            onChange={toggle}
-                            aria-label={t("sound.label")}
-                        />
+                        <Switch checked={enabled} onChange={toggle} aria-label={t("sound.label")} />
                     </div>
                 </div>
                 {/* Not disabled with the switch: the switch governs the chimes
@@ -478,14 +573,14 @@ function BadgesCard({ initial }: { initial: boolean }) {
             <CardBody className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                        <p className="text-sm font-medium">{t("badges.title")}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className={cn(settingType.body, "font-medium")}>{t("badges.title")}</p>
+                        <p className={settingType.hint}>
                             {enabled ? t("badges.onHint") : t("badges.offHint")}
                         </p>
                     </div>
                     <Switch checked={enabled} onChange={toggle} aria-label={t("badges.label")} />
                 </div>
-                {error ? <p className="text-xs text-danger">{error}</p> : null}
+                {error ? <p className={settingType.error}>{error}</p> : null}
             </CardBody>
         </Card>
     );
@@ -522,23 +617,26 @@ function VolumeSlider() {
     const waiting = useRef<number | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const commit = useCallback(async (next: number, preview: boolean) => {
-        waiting.current = null;
-        if (saved.current === next) return;
-        // Heard at the level just chosen, which is the question a slider asks.
-        // Not while leaving the page: a chime on the way out is a chime about
-        // nothing.
-        if (preview) playNotificationSound();
-        const before = saved.current ?? next;
-        saved.current = next;
-        const result = await saveSoundVolumeAction({ volume: next }).catch(() => ({
-            error: t("sound.volumeNotSaved")
-        }));
-        if (!result.error) return;
-        setError(result.error);
-        saved.current = before;
-        adoptSoundVolume(before);
-    }, [t]);
+    const commit = useCallback(
+        async (next: number, preview: boolean) => {
+            waiting.current = null;
+            if (saved.current === next) return;
+            // Heard at the level just chosen, which is the question a slider asks.
+            // Not while leaving the page: a chime on the way out is a chime about
+            // nothing.
+            if (preview) playNotificationSound();
+            const before = saved.current ?? next;
+            saved.current = next;
+            const result = await saveSoundVolumeAction({ volume: next }).catch(() => ({
+                error: t("sound.volumeNotSaved")
+            }));
+            if (!result.error) return;
+            setError(result.error);
+            saved.current = before;
+            adoptSoundVolume(before);
+        },
+        [t]
+    );
 
     useEffect(
         () => () => {
@@ -559,22 +657,18 @@ function VolumeSlider() {
 
     return (
         <div className="flex flex-col gap-1">
-            <span className="flex items-center justify-between gap-2 text-sm">
-                {t("sound.volume")}
-                <span className="tabular-nums text-muted-foreground">{volume}%</span>
-            </span>
-            <input
-                type="range"
+            <span className={settingType.body}>{t("sound.volume")}</span>
+            <Slider
                 min={0}
                 max={100}
                 step={5}
                 value={volume}
                 aria-label={t("sound.volumeLabel")}
-                onChange={(event) => change(Number(event.target.value))}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                format={(level) => `${level}%`}
+                onValueChange={change}
             />
-            <span className="text-xs text-muted-foreground">{t("sound.volumeHint")}</span>
-            {error ? <p className="text-xs text-danger">{error}</p> : null}
+            <span className={settingType.hint}>{t("sound.volumeHint")}</span>
+            {error ? <p className={settingType.error}>{error}</p> : null}
         </div>
     );
 }
@@ -624,8 +718,10 @@ function TabIconCard() {
                         {preview ? <img src={preview} alt="" width={20} height={20} /> : null}
                     </span>
                     <div className="min-w-0">
-                        <p className="text-sm font-medium">{t("tabIcon.title")}</p>
-                        <p className="text-xs text-muted-foreground">{t(`tabIcon.styles.${style}.hint` as const)}</p>
+                        <p className={cn(settingType.body, "font-medium")}>{t("tabIcon.title")}</p>
+                        <p className={settingType.hint}>
+                            {t(`tabIcon.styles.${style}.hint` as const)}
+                        </p>
                     </div>
                 </div>
                 <SegmentedControl
@@ -641,156 +737,5 @@ function TabIconCard() {
                 />
             </CardBody>
         </Card>
-    );
-}
-
-function EventGroup({
-    group,
-    state,
-    destinations,
-    onChange
-}: {
-    group: NotificationGroup;
-    state: Map<string, NotificationRule>;
-    destinations: DestinationView[];
-    onChange: (event: string, rule: NotificationRule) => void;
-}) {
-    const events = NOTIFICATION_EVENTS.filter((entry) => entry.group === group);
-    const t = useTranslations("accountNotifications");
-
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{groupLabel(t, group)}</CardTitle>
-            </CardHeader>
-            <CardBody className="flex flex-col gap-4 p-0">
-                <ul className="divide-y divide-border">
-                    {events.map((entry) => {
-                        const rule = state.get(entry.id);
-                        if (!rule) return null;
-                        return (
-                            <li key={entry.id} className="flex flex-col gap-2 px-4 py-3">
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-medium">{eventLabel(t, entry.id)}</p>
-                                        <p className="text-xs text-muted-foreground">
-                                            {eventDescription(t, entry.id)}
-                                        </p>
-                                    </div>
-                                    {isMuted(rule) ? <Badge>{t("rules.muted")}</Badge> : null}
-                                </div>
-                                <RuleChips
-                                    eventId={entry.id}
-                                    rule={rule}
-                                    critical={entry.critical === true}
-                                    destinations={destinations}
-                                    onChange={onChange}
-                                />
-                            </li>
-                        );
-                    })}
-                </ul>
-            </CardBody>
-        </Card>
-    );
-}
-
-/** The delivery toggles for one event, as chips that read as on or off. */
-function RuleChips({
-    eventId,
-    rule,
-    critical,
-    destinations,
-    onChange
-}: {
-    eventId: string;
-    rule: NotificationRule;
-    critical: boolean;
-    destinations: DestinationView[];
-    onChange: (event: string, rule: NotificationRule) => void;
-}) {
-    const t = useTranslations("accountNotifications");
-
-    function toggleDestination(id: string) {
-        const on = rule.destinations.includes(id);
-        onChange(eventId, {
-            ...rule,
-            destinations: on
-                ? rule.destinations.filter((entry) => entry !== id)
-                : [...rule.destinations, id]
-        });
-    }
-
-    return (
-        <div className="flex flex-wrap items-center gap-1.5">
-            <Chip
-                icon={Bell}
-                label={t("rules.inApp")}
-                on={rule.inapp}
-                // A security alert always leaves a record; only where else it goes
-                // is negotiable.
-                disabled={critical}
-                title={critical ? t("rules.securityAlways") : undefined}
-                onClick={() => onChange(eventId, { ...rule, inapp: !rule.inapp })}
-            />
-            <Chip
-                icon={Mail}
-                label={t("rules.email")}
-                on={rule.email}
-                onClick={() => onChange(eventId, { ...rule, email: !rule.email })}
-            />
-            {destinations.map((destination) => (
-                <Chip
-                    key={destination.id}
-                    icon={destination.kind === "sms" ? Smartphone : Webhook}
-                    label={destination.name}
-                    on={rule.destinations.includes(destination.id)}
-                    disabled={!destination.enabled}
-                    title={
-                        destination.enabled
-                            ? destination.targetHint
-                            : t("rules.destinationOff")
-                    }
-                    onClick={() => toggleDestination(destination.id)}
-                />
-            ))}
-        </div>
-    );
-}
-
-function Chip({
-    icon: Icon,
-    label,
-    on,
-    disabled,
-    title,
-    onClick
-}: {
-    icon: typeof Webhook;
-    label: string;
-    on: boolean;
-    disabled?: boolean;
-    title?: string;
-    onClick: () => void;
-}) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            disabled={disabled}
-            title={title}
-            aria-pressed={on}
-            className={cn(
-                "inline-flex max-w-48 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors",
-                "",
-                on
-                    ? "border-transparent bg-primary/15 text-primary"
-                    : "border-border bg-muted text-muted-foreground hover:text-foreground",
-                disabled && "cursor-not-allowed opacity-60 hover:text-muted-foreground"
-            )}
-        >
-            <Icon className="size-3 shrink-0" />
-            <span className="truncate">{label}</span>
-        </button>
     );
 }

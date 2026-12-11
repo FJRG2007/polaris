@@ -18,6 +18,7 @@ import type {
     AutomationRecord,
     AutomationStore,
     Figure,
+    Held,
     Observation,
     RunRecord
 } from "./automation-engine";
@@ -26,39 +27,146 @@ import type {
  *  name, so it can never be taken for one. */
 const FILTER_KEY = "@filter";
 
+/** Where whether it answers and its battery are kept, likewise. */
+const ONLINE_KEY = "@online";
+const BATTERY_KEY = "@battery";
+
 const storedFigure = z.object({ value: z.string().max(200), since: z.string().datetime() });
 
-/** The figures column, read back: each figure with when it changed, and the
- *  filter's state among them. Anything unreadable is left out. */
-function figuresOf(
+/** Where the values before each attribute's last change are kept, and since
+ *  when each reading has passed the lines a "for" waits on. Not measure names
+ *  either. */
+const BEFORE_KEY = "@before";
+const HELD_KEY = "@held";
+
+const storedHeld = z.object({
+    since: z.string().datetime(),
+    from: z.string().max(200).optional()
+});
+
+/** The entries of a stored object that `schema` reads, each on its own: one
+ *  that does not is left out without taking the rest with it. */
+function entriesOf<T>(
+    value: unknown,
+    schema: z.ZodType<T>,
+    key: z.ZodType<string> = z.string().max(40)
+) {
+    const parsed = z.record(z.string(), z.unknown()).safeParse(value);
+    if (!parsed.success) return [];
+    return Object.entries(parsed.data).flatMap(([name, entry]): [string, T][] => {
+        const read = schema.safeParse(entry);
+        return key.safeParse(name).success && read.success ? [[name, read.data]] : [];
+    });
+}
+
+/** The figures column, read back: each figure with when it changed, the
+ *  filter's state, whether it answers and its battery, what each attribute was
+ *  before, and the readings' held lines. Anything unreadable is left out, so a
+ *  row written before any of these reads as one that has none yet. */
+export function figuresOf(
     stored: Prisma.JsonValue
-): Pick<Observation, "figures" | "filter" | "filterSince"> {
+): Pick<
+    Observation,
+    | "figures"
+    | "filter"
+    | "filterSince"
+    | "before"
+    | "held"
+    | "online"
+    | "onlineSince"
+    | "battery"
+    | "batterySince"
+> {
     const parsed = z.record(z.string(), z.unknown()).safeParse(stored);
     if (!parsed.success) return {};
     const figures: Record<string, Figure> = {};
     let filter: Figure | undefined;
+    let online: Figure | undefined;
+    let battery: Figure | undefined;
+    let before: Observation["before"];
+    let held: Record<string, Record<string, Held>> | undefined;
     for (const [key, value] of Object.entries(parsed.data)) {
+        if (key === BEFORE_KEY) {
+            before = Object.fromEntries(
+                entriesOf(value, z.string().max(200), z.enum(auto.AUTOMATION_ATTRIBUTES))
+            );
+            continue;
+        }
+        if (key === HELD_KEY) {
+            held = {};
+            for (const [reading, lines] of entriesOf(value, z.unknown())) {
+                const kept = entriesOf(lines, storedHeld, z.string().max(80)).map(
+                    ([line, mark]): [string, Held] => [
+                        line,
+                        {
+                            since: new Date(mark.since),
+                            ...(mark.from !== undefined ? { from: mark.from } : {})
+                        }
+                    ]
+                );
+                if (kept.length > 0) held[reading] = Object.fromEntries(kept);
+            }
+            continue;
+        }
         const read = storedFigure.safeParse(value);
         if (!read.success) continue;
         const figure = { value: read.data.value, since: new Date(read.data.since) };
         if (key === FILTER_KEY) filter = figure;
+        else if (key === ONLINE_KEY) online = figure;
+        else if (key === BATTERY_KEY) battery = figure;
         else figures[key] = figure;
     }
     return {
         ...(Object.keys(figures).length > 0 ? { figures } : {}),
-        ...(filter ? { filter: filter.value, filterSince: filter.since } : {})
+        ...(filter ? { filter: filter.value, filterSince: filter.since } : {}),
+        ...(online ? { online: online.value, onlineSince: online.since } : {}),
+        ...(battery ? { battery: battery.value, batterySince: battery.since } : {}),
+        ...(before && Object.keys(before).length > 0 ? { before } : {}),
+        ...(held && Object.keys(held).length > 0 ? { held } : {})
     };
 }
 
 /** An observation as the row takes it: its figures folded into one column. */
-function rowOf(observation: Observation) {
-    const { figures, filter, filterSince, ...rest } = observation;
-    const stored: Record<string, { value: string; since: string }> = {};
+export function rowOf(observation: Observation) {
+    const {
+        figures,
+        filter,
+        filterSince,
+        online,
+        onlineSince,
+        battery,
+        batterySince,
+        before,
+        held,
+        ...rest
+    } = observation;
+    const stored: Record<string, unknown> = {};
     for (const [key, figure] of Object.entries(figures ?? {})) {
         stored[key] = { value: figure.value, since: figure.since.toISOString() };
     }
     if (filter)
         stored[FILTER_KEY] = { value: filter, since: (filterSince ?? new Date()).toISOString() };
+    if (online)
+        stored[ONLINE_KEY] = { value: online, since: (onlineSince ?? new Date()).toISOString() };
+    if (battery)
+        stored[BATTERY_KEY] = { value: battery, since: (batterySince ?? new Date()).toISOString() };
+    if (before && Object.keys(before).length > 0) stored[BEFORE_KEY] = before;
+    if (held && Object.keys(held).length > 0) {
+        stored[HELD_KEY] = Object.fromEntries(
+            Object.entries(held).map(([reading, lines]) => [
+                reading,
+                Object.fromEntries(
+                    Object.entries(lines).map(([line, mark]) => [
+                        line,
+                        {
+                            since: mark.since.toISOString(),
+                            ...(mark.from !== undefined ? { from: mark.from } : {})
+                        }
+                    ])
+                )
+            ])
+        );
+    }
     return { ...rest, figures: stored as Prisma.InputJsonValue };
 }
 
@@ -88,7 +196,8 @@ const AUTOMATION_FIELDS = {
     name: true,
     enabled: true,
     definition: true,
-    armedAt: true
+    armedAt: true,
+    place: { select: { latitude: true, longitude: true } }
 } as const;
 
 type RunRow = {
@@ -132,13 +241,20 @@ export function toAutomation(row: {
     enabled: boolean;
     definition: unknown;
     armedAt: Date;
+    /** The place's coordinate, for the sun; absent where it was not read. */
+    place?: { latitude: number | null; longitude: number | null } | null;
 }): AutomationRecord | null {
     const parsed = auto.definitionSchema.safeParse(row.definition);
     if (!parsed.success) {
         console.error(`places: automation ${row.id} is stored in a shape this build cannot read`);
         return null;
     }
-    return { ...row, definition: parsed.data };
+    const { place, ...rest } = row;
+    const location =
+        place && place.latitude !== null && place.longitude !== null
+            ? { latitude: place.latitude, longitude: place.longitude }
+            : null;
+    return { ...rest, definition: parsed.data, location };
 }
 
 /** A value already shaped by the schema, as the JSON column takes it. */
@@ -161,7 +277,9 @@ const LIVE = ["queued", "waiting", "running"];
 export const prismaAutomationStore: AutomationStore = {
     async enabledAutomations(installedAppId) {
         const rows = await prisma.placeAutomation.findMany({
-            where: { installedAppId, enabled: true },
+            // A row moved to the central engine starts nothing here any more; its
+            // runs already waiting still finish (claimDueRuns does not ask).
+            where: { installedAppId, enabled: true, movedToId: null },
             select: AUTOMATION_FIELDS
         });
         return rows.flatMap((row) => toAutomation(row) ?? []);
@@ -170,9 +288,16 @@ export const prismaAutomationStore: AutomationStore = {
     async automation(id) {
         const row = await prisma.placeAutomation.findUnique({
             where: { id },
-            select: AUTOMATION_FIELDS
+            select: { ...AUTOMATION_FIELDS, movedToId: true }
         });
-        return row ? toAutomation(row) : null;
+        if (!row) return null;
+        const { movedToId, ...own } = row;
+        const record = toAutomation(own);
+        // Moved: a run already waiting still finishes here, but anything new -
+        // Run now, another automation's "run" step - starts its central twin.
+        return record && movedToId
+            ? { ...record, central: { automationId: movedToId, legacyId: id } }
+            : record;
     },
 
     async createRun(input) {

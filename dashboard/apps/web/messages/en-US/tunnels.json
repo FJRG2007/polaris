@@ -1,0 +1,166 @@
+{
+    "page": {
+        "title": "Tunnels",
+        "description": "Publish a service that runs behind NAT through one of your servers with a public address.",
+        "create": "New tunnel"
+    },
+    "empty": {
+        "title": "No tunnels yet",
+        "description": "A tunnel lets a service at home or behind a router answer on a hostname, through a server the internet can reach."
+    },
+    "list": {
+        "via": "Through {server}, UDP port {port}",
+        "service": "{service} in {project}, on {server}",
+        "handshake": "Last handshake",
+        "never": "Never",
+        "received": "Received",
+        "sent": "Sent",
+        "statusFailed": "The tunnel's state could not be read."
+    },
+    "health": {
+        "up": "Connected",
+        "waiting": "Waiting",
+        "down": "Down",
+        "paused": "Paused",
+        "unknown": "Unknown"
+    },
+    "actions": {
+        "pause": "Pause",
+        "resume": "Resume",
+        "remove": "Remove",
+        "refresh": "Refresh",
+        "open": "Open {hostname}"
+    },
+    "setup": {
+        "title": "Open UDP port {port} on {server}",
+        "body": "Polaris cannot open ports at your hosting provider. Add an inbound rule to this server's firewall or security group with these values. This notice goes away at the first handshake.",
+        "down": "No handshake for a while. Check that UDP port {port} is still open on {server} and that the server running {service} is on.",
+        "protocol": "Protocol",
+        "port": "Port",
+        "source": "Source",
+        "address": "Server address",
+        "addressUnknown": "Not known yet",
+        "dns": "Point {hostname} at {address} with an {record} record so visitors reach it."
+    },
+    "dialog": {
+        "title": "New tunnel",
+        "description": "Visitors reach the hostname on the public server, which passes them through an encrypted tunnel to the service.",
+        "publicServer": "Public server",
+        "publicHint": "A server with a public address. It receives visitors and listens on one UDP port.",
+        "service": "Service",
+        "serviceHint": "Runs on a different server, usually behind NAT. Nothing is opened there.",
+        "hostname": "Hostname",
+        "pickServer": "Choose a server",
+        "pickService": "Choose a service",
+        "searchServices": "Search services",
+        "noServices": "No services found",
+        "thisMachine": "{name} (this machine)",
+        "serviceOption": "{service} - {project}",
+        "hostnameInvalid": "Enter a hostname such as app.example.com.",
+        "create": "Create tunnel",
+        "creating": "Creating",
+        "cancel": "Cancel"
+    },
+    "remove": {
+        "kind": "tunnel",
+        "title": "Remove this tunnel?",
+        "question": "{hostname} stops answering and both ends are removed. The service itself is not touched.",
+        "confirm": "Remove tunnel"
+    },
+    "refusals": {
+        "notFound": "This tunnel no longer exists.",
+        "noServer": "That server is not one of yours.",
+        "noService": "That service is not one of yours.",
+        "sameServer": "The service already runs on that server. Pick a service on another server.",
+        "hostname": "Enter a hostname such as app.example.com.",
+        "hostnameTaken": "That hostname is already in use.",
+        "full": "No free tunnel port is left on that server.",
+        "noAddress": "The public address of that server is not known yet.",
+        "unreachable": "That server cannot be reached right now.",
+        "edge": "That server's edge does not take routes from Polaris yet. Set it up again from Servers.",
+        "leftover": "The tunnel is paused, but {servers} could not be cleaned up. Remove it again once it is back.",
+        "leftoverPaused": "The tunnel is paused, but its end on {servers} is still running. Pause it again once it is back.",
+        "generic": "The tunnel could not be changed. Try again in a moment."
+    },
+    "retired": {
+        "leftover": "The tunnel for {hostname} could not be cleaned up on {servers}.",
+        "notMoved": "The tunnel for {hostname} did not start where its service now runs. It is paused; resume it from Tunnels."
+    },
+    "shares": {
+        "title": "Shared ports",
+        "description": "Ports of a computer or a server, on a public address for as long as you choose.",
+        "emptyTitle": "No shared ports",
+        "emptyDescription": "Run {command} on your computer, or share a port of one of your servers.",
+        "stop": "Stop",
+        "addressUnknown": "The public address is not known yet.",
+        "started": "Started",
+        "ends": "Ends",
+        "withProcess": "When the sharing app closes",
+        "kept": "When stopped",
+        "protocol": {
+            "http": "HTTP",
+            "tcp": "TCP",
+            "udp": "UDP"
+        },
+        "access": {
+            "public": "Public",
+            "password": "Password",
+            "org": "Organization"
+        },
+        "from": {
+            "cli": "Port {port} on {label}, from the CLI, through {server}",
+            "desktop": "Port {port} on {label}, from the desktop app, through {server}",
+            "server": "Port {port} on the server {label}, through {server}"
+        },
+        "firewall": "Visitors reach {protocol} port {port} on {server}. If they cannot, open it in that server's firewall."
+    },
+    "shareDialog": {
+        "trigger": "Share a server port",
+        "title": "Share a server port",
+        "description": "For a port of your own computer, run {command} there or use the desktop app.",
+        "server": "Server",
+        "serverHint": "The service must listen on more than 127.0.0.1 on that server.",
+        "port": "Port",
+        "portInvalid": "Enter a port from 1 to 65535.",
+        "protocol": "Protocol",
+        "name": "Name",
+        "nameHint": "Optional. Picked for you when left empty.",
+        "nameInvalid": "Use 3 to 40 lowercase letters, digits or hyphens.",
+        "access": "Who can open it",
+        "rawOpen": "TCP and UDP shares answer anyone who has the address.",
+        "password": "Password",
+        "passwordShort": "At least 8 characters.",
+        "org": "Organization",
+        "pickOrg": "Choose an organization",
+        "noOrgs": "You are not in any organization.",
+        "confirmPublic": "Anyone with the address can open it, with no password or sign-in.",
+        "expiry": "Ends",
+        "expiries": {
+            "1h": "1 hour",
+            "8h": "8 hours",
+            "24h": "1 day",
+            "7d": "7 days",
+            "never": "Never"
+        },
+        "share": "Share port",
+        "sharing": "Sharing"
+    },
+    "shareRefusals": {
+        "notFound": "This share no longer exists.",
+        "noServer": "That server is not one of yours.",
+        "httpHere": "HTTP shares are served on this Polaris's own domain. Pick this machine, or share over TCP.",
+        "noDomain": "There is no domain for shares yet. Set one up in Settings > Domains, or share over TCP.",
+        "nameTaken": "That name is already in use.",
+        "name": "Use 3 to 40 lowercase letters, digits or hyphens for the name.",
+        "notMember": "You are not a member of that organization.",
+        "tooMany": "You already have 20 shares. Stop one first.",
+        "slowDown": "Too many shares opened in the last hour. Try again later.",
+        "full": "No free share port is left on that server.",
+        "noAddress": "The public address of that server is not known yet.",
+        "unreachable": "That server cannot be reached right now.",
+        "edge": "That server's edge does not take routes from Polaris yet. Set it up again from Servers.",
+        "leftover": "The share was stopped, but {servers} could not be cleaned up. Stop it again once it is back.",
+        "generic": "The share could not be changed. Try again in a moment.",
+        "pickOrg": "You are in more than one organization. Choose one."
+    }
+}

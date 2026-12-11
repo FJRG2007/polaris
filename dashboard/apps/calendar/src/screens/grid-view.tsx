@@ -23,6 +23,7 @@
 
 import * as time from "./time";
 import { GRID_CSS } from "./grid-css";
+import { keepPopoversInView } from "./popover-fit";
 import listPlugin from "@fullcalendar/list";
 import { KEYBOARD_CELLS } from "./grid-target";
 import { measureMonth, monthLimits, type MonthEvents, type MonthRoom } from "./month-rows";
@@ -75,7 +76,7 @@ export interface GridChange {
     readonly item: GridItem;
     readonly startDeltaMs: number;
     readonly endDeltaMs: number;
-    /** Put it back where it was: the change was refused or cancelled. */
+    /** Put it back where it was: the change was refused or canceled. */
     readonly revert: () => void;
 }
 
@@ -93,7 +94,7 @@ export interface GridViewProps {
     /** The current moment; the line across today follows it. */
     readonly now: Date;
     /** Dim the days and hours already gone. */
-    readonly dimPast: boolean;
+    readonly fadePast: boolean;
     /** Changed to scroll a time grid to now (on "Today"). */
     readonly scrollToNowSignal: number;
     readonly slotMinutes: number;
@@ -192,6 +193,8 @@ export default function GridView(props: GridViewProps) {
     const calendar = useRef<FullCalendar>(null);
     const root = useRef<HTMLDivElement>(null);
     const fcView = FC_VIEWS[props.view];
+    // "+N more" on a day in the last row opened past the bottom of the screen.
+    useEffect(() => (root.current ? keepPopoversInView(root.current) : undefined), []);
     const propsRef = useRef(props);
     propsRef.current = props;
     /** What the grid itself has highlighted, so the screen's range is drawn once. */
@@ -313,8 +316,8 @@ export default function GridView(props: GridViewProps) {
                   }
                 : event
         );
-        return props.dimPast && todayShown ? [...drawn, elapsedToday(today, nowWall)] : drawn;
-    }, [props.events, props.selectedId, props.dimPast, todayShown, today, nowWall]);
+        return props.fadePast && todayShown ? [...drawn, elapsedToday(today, nowWall)] : drawn;
+    }, [props.events, props.selectedId, props.fadePast, todayShown, today, nowWall]);
 
     // Every week of the month the same height (see month-rows.ts): read again
     // once the events are drawn, when the limit or the window changes, and when
@@ -362,7 +365,7 @@ export default function GridView(props: GridViewProps) {
     return (
         <div
             ref={root}
-            className={`pc-grid h-full min-h-0${props.dimPast ? " pc-dim-past" : ""}`}
+            className={`pc-grid h-full min-h-0${props.fadePast ? " pc-dim-past" : ""}`}
             style={weekFloor}
         >
             <style>{GRID_CSS}</style>
@@ -519,7 +522,7 @@ export default function GridView(props: GridViewProps) {
                     // On a chip the mark is drawn in the chip's ink with the tick
                     // in its fill; where there is no chip - a timed task in the
                     // month or the year is a line on the page, and so is every
-                    // row of the schedule - in the calendar's own colour.
+                    // row of the schedule - in the calendar's own color.
                     const type = arg.view.type;
                     const chip =
                         type.startsWith("timeGrid") ||
@@ -547,7 +550,7 @@ export default function GridView(props: GridViewProps) {
                                 </span>
                             ) : null}
                             {/* The grid's own title class, so a done task is struck
-                                through and a past one greyed like any event. */}
+                                through and a past one grayed like any event. */}
                             <span className="fc-event-title min-w-0 truncate">
                                 {arg.event.title}
                             </span>

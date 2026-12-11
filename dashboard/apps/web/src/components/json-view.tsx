@@ -48,9 +48,18 @@ export function isValidJson(value: string): boolean {
 }
 
 /** The painted layer. Falls back to plain text until the grammar has loaded. */
-function Painted({ code, className }: { code: string; className?: string }) {
-    const highlight = useHighlighter("json");
-    const painted = highlight ? highlight(code, "json") : null;
+function Painted({
+    code,
+    className,
+    language = "json"
+}: {
+    code: string;
+    className?: string;
+    /** A highlight.js token: an extension or a Markdown fence tag. */
+    language?: string;
+}) {
+    const highlight = useHighlighter(language);
+    const painted = highlight ? highlight(code, language) : null;
 
     // The trailing newline gives the last line a box of its own, so the caret at
     // the end of the document stays visible while editing.
@@ -62,6 +71,79 @@ function Painted({ code, className }: { code: string; className?: string }) {
                 <code dangerouslySetInnerHTML={{ __html: `${painted}\n` }} />
             )}
         </pre>
+    );
+}
+
+/**
+ * Code nobody may change, in any grammar the highlighter knows - a curl
+ * command, an HTTP header, a config file - painted the way `JsonView` paints
+ * JSON. Not for logs or prose: those have no grammar and stay plain text.
+ */
+export function CodeView({
+    value,
+    language,
+    className,
+    copyable = true,
+    label
+}: {
+    value: string;
+    /** A highlight.js token: `bash`, `http`, `yaml`, a file's extension. */
+    language: string;
+    className?: string;
+    copyable?: boolean;
+    /** What the copy button copies, for its name. */
+    label: string;
+}) {
+    // The copy button sits in its own column beside the scrolling code, not on
+    // top of it: it stays in its corner while the code scrolls, and never covers
+    // the scrollbar or the end of a line.
+    return (
+        <div className={cn("group flex min-w-0 rounded-md border border-border bg-muted/40", className)}>
+            <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain">
+                <Painted code={value} language={language} />
+            </div>
+            {copyable ? (
+                <div className="shrink-0 p-1.5">
+                    <CopyButton
+                        value={value}
+                        label={label}
+                        className="transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                    />
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+/**
+ * One line of code inside a row or a sentence - a shell command, an attribute,
+ * a call - painted the way `CodeView` paints a block, without the block. The
+ * caller keeps its own box and copy button around it.
+ */
+export function CodeLine({
+    value,
+    language,
+    className,
+    title
+}: {
+    value: string;
+    /** A highlight.js token: `bash`, `xml`, `javascript`, `yaml`. */
+    language: string;
+    className?: string;
+    title?: string;
+}) {
+    const highlight = useHighlighter(language);
+    const painted = highlight ? highlight(value, language) : null;
+    return painted === null ? (
+        <code className={cn("font-mono", className)} title={title}>
+            {value}
+        </code>
+    ) : (
+        <code
+            className={cn("font-mono", className)}
+            title={title}
+            dangerouslySetInnerHTML={{ __html: painted }}
+        />
     );
 }
 
@@ -78,24 +160,14 @@ export function JsonView({
     copyable?: boolean;
     label?: string;
 }) {
-    const code = prettyJson(value);
-
     return (
-        <div
-            className={cn(
-                "group relative overflow-auto overscroll-contain rounded-md border border-border bg-muted/40",
-                className
-            )}
-        >
-            {copyable ? (
-                <CopyButton
-                    value={code}
-                    label={label}
-                    className="absolute right-2 top-2 z-10 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                />
-            ) : null}
-            <Painted code={code} />
-        </div>
+        <CodeView
+            value={prettyJson(value)}
+            language="json"
+            className={className}
+            copyable={copyable}
+            label={label}
+        />
     );
 }
 
@@ -108,6 +180,7 @@ export function JsonEditor({
     onChange,
     label,
     disabled = false,
+    error = null,
     className
 }: {
     value: string;
@@ -115,11 +188,14 @@ export function JsonEditor({
     /** Names the field for assistive technology. */
     label: string;
     disabled?: boolean;
+    /** The caller's own reason the document is refused; shown instead of the parse error. */
+    error?: string | null;
     className?: string;
 }) {
     const t = useTranslations("components");
     const [touched, setTouched] = useState(false);
-    const invalid = touched && !isValidJson(value);
+    const message = error ?? (touched && !isValidJson(value) ? t("json.invalid") : null);
+    const invalid = message !== null;
 
     return (
         <div className="flex flex-col gap-1">
@@ -154,7 +230,102 @@ export function JsonEditor({
                     />
                 </div>
             </div>
-            {invalid ? <p className="text-xs text-danger">{t("json.invalid")}</p> : null}
+            {invalid ? <p className="text-xs text-danger">{message}</p> : null}
+        </div>
+    );
+}
+
+/**
+ * A short editable block of code in any grammar - a shell command, a config
+ * file - painted as it is typed, the way `JsonEditor` paints JSON. The field's
+ * label, validation and error line stay the caller's: this is only the box, so
+ * it takes the `id`, `aria-invalid` and blur a plain textarea would.
+ *
+ * `singleLine` makes it the painted twin of a one-line input - a build or start
+ * command: one row tall, a pasted newline folds to a space, and Enter submits
+ * the form around it the way an input's Enter would.
+ */
+export function CodeEditor({
+    value,
+    onChange,
+    language,
+    id,
+    label,
+    invalid = false,
+    onBlur,
+    placeholder,
+    disabled = false,
+    maxLength,
+    singleLine = false,
+    className
+}: {
+    value: string;
+    onChange: (next: string) => void;
+    /** A highlight.js token, or null to leave the text unpainted. */
+    language: string | null;
+    /** For a `<label htmlFor>` the caller draws. */
+    id?: string;
+    /** Names the field when no label element points at it. */
+    label?: string;
+    invalid?: boolean;
+    onBlur?: () => void;
+    placeholder?: string;
+    disabled?: boolean;
+    maxLength?: number;
+    singleLine?: boolean;
+    className?: string;
+}) {
+    return (
+        <div
+            className={cn(
+                "overflow-auto overscroll-contain rounded-md border bg-surface",
+                invalid ? "border-danger" : "border-border",
+                className
+            )}
+        >
+            {/* The min height lives on the grid so a click under a short
+                command still lands in the textarea. */}
+            <div className={cn("grid w-fit min-w-full", singleLine ? "min-h-9" : "min-h-20")}>
+                {language ? (
+                    <Painted
+                        code={value}
+                        language={language}
+                        className={cn("pointer-events-none", singleLine && "py-2")}
+                    />
+                ) : (
+                    <pre className={cn(CODE_LAYER, "pointer-events-none", singleLine && "py-2")}>{`${value}\n`}</pre>
+                )}
+                <textarea
+                    id={id}
+                    value={value}
+                    onChange={(event) =>
+                        onChange(singleLine ? event.target.value.replace(/\r?\n/g, " ") : event.target.value)
+                    }
+                    onKeyDown={
+                        singleLine
+                            ? (event) => {
+                                  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                                  event.preventDefault();
+                                  event.currentTarget.form?.requestSubmit();
+                              }
+                            : undefined
+                    }
+                    onBlur={onBlur}
+                    rows={singleLine ? 1 : undefined}
+                    maxLength={maxLength}
+                    wrap="off"
+                    spellCheck={false}
+                    disabled={disabled}
+                    placeholder={placeholder}
+                    aria-label={label}
+                    aria-invalid={invalid || undefined}
+                    className={cn(
+                        CODE_LAYER,
+                        singleLine && "py-2",
+                        "resize-none overflow-hidden border-0 bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground"
+                    )}
+                />
+            </div>
         </div>
     );
 }

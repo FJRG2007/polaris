@@ -6,11 +6,10 @@ rather than a rewrite.
 
 - Commit taken: `f52e926a1c0f4a21374780274efcf087cbf07fbd`
 - Taken: 2026-08-04
-- Licence: MIT. `LICENSE` in this directory carries the copyright holder and
-  the notice. That file is a licence obligation and has to stay.
+- License: MIT.
 
 Below, `<up>` stands for the upstream product token and `<UP>` for its uppercase
-form. `LICENSE` is the one place the holder is named.
+form.
 
 ## What was taken
 
@@ -45,7 +44,7 @@ mapping below is enough to reapply it.
 | `<up>` in any casing | `Polaris` / `polaris` |
 | the progress placeholder constant and its string | `PROGRESS_PLACEHOLDER_PREFIX`, `"Working on it"` |
 
-## Behavioural changes
+## Behavioral changes
 
 Everything below is a deliberate departure, not drift.
 
@@ -77,6 +76,16 @@ Everything below is a deliberate departure, not drift.
   end-of-turn decision, and two hooks each deciding whether the agent may stop is
   a loop neither can see. Everything else Enigma writes composes: the skills are
   read-only guidance and the post-edit hooks run per edit and exit.
+- **Scanners.** `mcp/scan.ts` is ours: a `run_scanners` tool offered in every
+  shell mode. It fetches gitleaks, shellcheck, hadolint, actionlint, zizmor and
+  osv-scanner from their GitHub releases at a pinned version, refuses any
+  download whose sha256 is not the pinned one, and starts each with an argument
+  array in an environment without credentials. Bumping one means a new version
+  and both architectures' digests in `SCANNERS`.
+- **Linked repositories.** `RepoSettings` gained `xrepo`, and `resolvePayload`
+  falls back to it when the payload carries no cross-repo request, so the
+  repositories an operator links in Polaris reach a run through the run context
+  instead of through a `--xrepo` flag nobody types here.
 - **Why a run stopped.** Upstream treats a `session.error` as recoverable and
   reports only the harness's own terminal verdict. For one class that loses the
   reason: a provider refusing a request for exceeding the ACCOUNT's allowance is
@@ -90,7 +99,7 @@ Everything below is a deliberate departure, not drift.
   every run to split its pull request, since most are triggered by an issue.
   The rendered reason is then kept on `ToolState.failureBody` and PATCHed to the
   run row as `failure`, so the dashboard shows what the job summary shows -
-  upstream reports the artefacts and the token counts, and Polaris is the side
+  upstream reports the artifacts and the token counts, and Polaris is the side
   with a run row that would otherwise only be able to say that something failed.
 - **Typography.** Em and en dashes were replaced with plain hyphens throughout
   (1208 occurrences), because this package writes prose into other people's
@@ -100,6 +109,6 @@ Everything below is a deliberate departure, not drift.
 
 The vendored files keep upstream's formatting (2-space indent, its own import
 order) rather than Polaris's. Reformatting 38k lines would make every future
-re-sync diff unreadable for no behavioural gain. Validation inside this package
+re-sync diff unreadable for no behavioral gain. Validation inside this package
 is arktype, upstream's choice, for the same reason; every Polaris-side boundary
 that talks to it uses Zod.

@@ -11,17 +11,26 @@ const delegate = vi.hoisted(() => ({
 }));
 
 vi.mock("@polaris/db", () => ({
-    prisma: { crmCompany: delegate, crmPerson: delegate, crmOpportunity: delegate },
+    prisma: {
+        crmCompany: delegate,
+        crmPerson: delegate,
+        crmOpportunity: delegate,
+        crmField: { findMany: async () => [] }
+    },
     Prisma: { Decimal: class {} }
 }));
 vi.mock("@polaris/app-host", () => ({
-    host: { crmHost: {}, i18nRequest: { getLocale: async () => "en-US" } }
+    host: {
+        crmHost: {},
+        i18nRequest: { getClient: async () => "browser", getLocale: async () => "en-US" }
+    }
 }));
 
 import { moveRecord } from "@polaris-app/crm/src/lib/records";
 
 const can = { read: true, edit: true, delete: true };
 const actor = {
+    user: { id: "u1", name: "Test User", isAdmin: false },
     shelf: { orgId: null, userId: "u1", key: "user:u1" },
     can: { companies: can, people: can, opportunities: can }
 } as never;
@@ -37,7 +46,7 @@ describe("moveRecord", () => {
         delegate.findFirst.mockResolvedValue(null);
     });
 
-    it("keeps the place it was given between loaded neighbours", async () => {
+    it("keeps the place it was given between loaded neighbors", async () => {
         await moveRecord(actor, "opportunities", "o1", {
             key: "stage",
             value: "meeting",

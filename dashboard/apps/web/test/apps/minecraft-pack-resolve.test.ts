@@ -339,7 +339,7 @@ describe("the pack a player installs", () => {
 });
 
 describe("the server's mods a player is shown", () => {
-    it("is what the install hands out, with the libraries labelled by what needs them", async () => {
+    it("is what the install hands out, with the libraries labeled by what needs them", async () => {
         needs.set("trashslot", ["balm"]);
         needs.set("comforts", ["balm"]);
         needs.set("balm", ["balm-core"]);

@@ -57,7 +57,7 @@ interface State {
     heldRoles: Record<string, string>;
     channels: { id: string; private: boolean; members: string[] }[];
     allowed: boolean;
-    reachable: boolean;
+    reachable: boolean | "empty";
 }
 
 let state: State;
@@ -115,9 +115,10 @@ vi.mock("@polaris/config", () => ({
 
 vi.mock("@/lib/chat/call-server", () => ({
     sendToRoom: async (meetingId: string, payload: unknown, topic: string) => {
-        if (!state.reachable) return false;
+        if (state.reachable === "empty") return "absent";
+        if (!state.reachable) return "failed";
         sent.push({ meetingId, payload, topic });
-        return true;
+        return "sent";
     }
 }));
 
@@ -132,6 +133,20 @@ vi.mock("@/lib/rate-limit-service", () => ({
 }));
 
 vi.mock("@/lib/access/grants", () => ({ grantedSubjects: async () => new Map() }));
+
+/** What this server's MyInstants copy answers: a file, or a failure word. */
+let instant: { title: string } | string = { title: "Vine boom" };
+let instantFetches: string[] = [];
+vi.mock("@/lib/chat/myinstants-clips", async () => {
+    const { MyInstantsError } = await import("@/lib/chat/myinstants-client");
+    return {
+        myInstantsClip: async (slug: string) => {
+            instantFetches.push(slug);
+            if (typeof instant === "string") throw new MyInstantsError(instant as never);
+            return { title: instant.title, sourceUrl: "", mime: "audio/mpeg", bytes: new Uint8Array(4) };
+        }
+    };
+});
 
 /** One person's standing, as the real rule would read it from the state. */
 function standingOf(userId: string, spaceId: string): "owner" | "admin" | "member" | null {
@@ -247,9 +262,8 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { playSound, setSoundDenial, setChannelSoundboard, spaceSoundboard } = await import(
-    "@/lib/chat/soundboard-service"
-);
+const { playSound, stopSound, setSoundDenial, setChannelSoundboard, spaceSoundboard } =
+    await import("@/lib/chat/soundboard-service");
 const { ChatAccessError } = await import("@/lib/chat/access");
 
 const seat = { meetingId: MEETING, participantId: SEAT, admission: "admitted" } as never;
@@ -265,7 +279,11 @@ async function refusalOf(ref: string): Promise<string | null> {
     }
 }
 
-beforeEach(reset);
+beforeEach(() => {
+    reset();
+    instant = { title: "Vine boom" };
+    instantFetches = [];
+});
 
 describe("a play that is allowed", () => {
     it("reaches the room from the server, built from the row rather than the request", async () => {
@@ -433,6 +451,17 @@ describe("a play that is refused sends nothing", () => {
         expect(await refusalOf(SOUND)).toBe("errors.soundboardUnreachable");
         expect(refunded).toBe(1);
     });
+
+    // Alone in a call, the browser lets the room go while it waits, so the media
+    // server has no room to deliver to. That is nobody listening, not a server
+    // that failed to answer.
+    it("and a call with nobody connected hands the play back to sound here", async () => {
+        state.reachable = "empty";
+        const played = await playSound(seat, SOUND);
+        expect(played).toMatchObject({ kind: "sound" });
+        // A play that sounded counts toward the cooldown like any other.
+        expect(refunded).toBe(0);
+    });
 });
 
 describe("a play of the call's own space's sound", () => {
@@ -440,6 +469,37 @@ describe("a play of the call's own space's sound", () => {
         state.access[SPACE] = null;
         expect(await refusalOf(SOUND)).toBeNull();
         expect(sent).toHaveLength(1);
+    });
+});
+
+describe("stopping a sound", () => {
+    it("tells the room to stop this seat's sound, stamped from the seat", async () => {
+        await stopSound(seat);
+        expect(sent).toEqual([
+            {
+                meetingId: MEETING,
+                payload: { kind: "stop", from: SEAT },
+                topic: "polaris.soundboard"
+            }
+        ]);
+    });
+
+    it("is no error when nobody is connected to the room", async () => {
+        state.reachable = "empty";
+        await expect(stopSound(seat)).resolves.toBeUndefined();
+    });
+
+    it("says the call server failed when it did", async () => {
+        state.reachable = false;
+        await expect(stopSound(seat)).rejects.toMatchObject({
+            text: { key: "errors.soundboardUnreachable" }
+        });
+    });
+
+    it("a held key sends nothing more once the limiter says so", async () => {
+        state.allowed = false;
+        await expect(stopSound(seat)).resolves.toBeUndefined();
+        expect(sent).toHaveLength(0);
     });
 });
 
@@ -665,5 +725,42 @@ describe("the settings page", () => {
         ).rejects.toMatchObject({ text: { key: "errors.notInSpace" } });
         await setChannelSoundboard({ id: ADA }, { channelId: PUBLIC_CHANNEL, enabled: false });
         expect(channelWrites).toHaveLength(1);
+    });
+});
+
+describe("a MyInstants sound played from the call's search", () => {
+    it("reaches the room pointing at this server's copy, signed for the call", async () => {
+        expect(await refusalOf("myinstants:Vine-Boom")).toBeNull();
+        expect(instantFetches).toEqual(["vine-boom"]);
+        const payload = sent[0]!.payload as { sound: string; name: string; url: string };
+        expect(payload).toMatchObject({ kind: "sound", sound: "myinstants:vine-boom", name: "Vine boom", volume: 1 });
+        expect(payload.url).toMatch(new RegExp(`^/api/chat/myinstants/clip/vine-boom\\?m=${MEETING}&t=`));
+        const rules = await import("@/lib/chat/soundboard");
+        expect(rules.soundPlayedSchema.safeParse(sent[0]!.payload).success).toBe(true);
+    });
+
+    it("is held to the seat's rules like any other sound, before anything is fetched", async () => {
+        state.participant!.muted = true;
+        expect(await refusalOf("myinstants:vine-boom")).toBe("errors.soundboardMuted");
+        state.participant!.muted = false;
+        state.participant!.meeting.channel!.space!.soundboard = false;
+        expect(await refusalOf("myinstants:vine-boom")).toBe("errors.soundboardSpaceOff");
+        expect(instantFetches).toEqual([]);
+        expect(sent).toEqual([]);
+    });
+
+    it("says why when the file cannot be had, and sends nothing", async () => {
+        instant = "offline";
+        expect(await refusalOf("myinstants:vine-boom")).toBe("errors.myInstantsOffline");
+        instant = "notFound";
+        expect(await refusalOf("myinstants:vine-boom")).toBe("errors.soundGone");
+        instant = "tooLarge";
+        expect(await refusalOf("myinstants:vine-boom")).toBe("errors.myInstantsUnavailable");
+        expect(sent).toEqual([]);
+    });
+
+    it("refuses a reference that is not an instant's slug", async () => {
+        expect(await refusalOf("myinstants:../admin")).toBe("errors.soundGone");
+        expect(instantFetches).toEqual([]);
     });
 });

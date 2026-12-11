@@ -12,6 +12,7 @@
 import * as stage from "./stage";
 import * as outsiders from "./outsiders";
 import * as spleef from "./spleef";
+import * as arenaBuilds from "../../world-builds/arenas";
 import * as snowballPack from "./snowball-pack";
 import * as snowballPackService from "./snowball-pack-service";
 import * as parkour from "./parkour";
@@ -36,6 +37,7 @@ import * as arrival from "./arrival";
 import * as stashService from "./stash-service";
 import * as pace from "./pace";
 import * as decor from "./arena-decor";
+import * as scenery from "./scenery";
 import * as catalog from "../catalog";
 import * as commands from "../commands";
 import * as speech from "../../speech";
@@ -94,6 +96,9 @@ export interface StageTools {
     /** A site that would not do, for the reason given: let go of, and another
      *  looked for. Throws once there have been too many. */
     giveUpSite(point: Point, why?: PlaceRefusal): Promise<void>;
+    /** Whether giving up the site now would end the search: the last one it
+     *  may try. Without it, every site is taken as the last. */
+    lastSite?(): boolean;
     /** What was said in the chat since the last time this was asked. */
     chat(): Promise<string | null>;
     /** Who, in lower case, is still owed a trip back from an earlier stage or arena. */
@@ -110,6 +115,9 @@ export interface StageTools {
     /** The season what it builds now is dressed for (`arena-decor`); null out
      *  of season, or with it switched off. */
     dressing(): Promise<decor.Dressing | null>;
+    /** What of the biome scenery (`scenery.ts`) this server's version can
+     *  show; a structure is built bare without it. */
+    sceneryEra?(): Promise<scenery.Era>;
 }
 
 /** How many looks the area gets to load before the site is given up: three
@@ -157,6 +165,10 @@ type Layout =
           readonly boxes: readonly stage.Box[];
           readonly volume: stage.Volume;
           readonly reach: number;
+          /** Played on a build (`world-builds/arenas`): what pastes it after the
+           *  boxes - its catch net - are up, and the marks its event pack is told
+           *  apart by, written down with the boxes but never built. */
+          readonly build?: arenaBuilds.FloorBuild;
       }
     | {
           readonly kind: "dropper";
@@ -306,6 +318,23 @@ function layoutAt(run: EventRun, site: { x: number; z: number }, y: number): Lay
             reach: shaft.reach
         };
     }
+    // A build drawn for the run (`arenas.layoutIdFor`) - kept as it was placed,
+    // so a run from before builds were offered keeps the arena it was built as.
+    const layoutId = run.stage?.origin
+        ? run.stage.layout
+        : arenaBuilds.layoutIdFor(run.preset.kind, run.id);
+    const entry = layoutId ? arenaBuilds.floorEntryOf(run.preset.kind, layoutId) : null;
+    if (entry) {
+        const build = arenaBuilds.floorArena(entry, site, y);
+        return {
+            kind: run.preset.kind === "tnt-run" ? "tnt-run" : "spleef",
+            arena: build.arena,
+            boxes: build.arena.boxes,
+            volume: build.arena.volume,
+            reach: build.arena.reach,
+            build
+        };
+    }
     const floor =
         run.preset.kind === "tnt-run"
             ? tntRun.arena(run.preset.options as catalog.EventOptions<"tnt-run">, site, y)
@@ -328,10 +357,14 @@ function decorOf(layout: Layout): { spots: decor.Spot[]; rules: decor.Rules } {
     switch (layout.kind) {
         case "parkour":
             return { spots: parkour.decorSpots(layout.course), rules: { exposed: true } };
+        // A build is dressed as it was made: no piece over what it has there.
         case "spleef":
-            return { spots: spleef.decorSpots(layout.arena), rules: {} };
+            return { spots: layout.build ? [] : spleef.decorSpots(layout.arena), rules: {} };
         case "tnt-run":
-            return { spots: tntRun.decorSpots(layout.arena), rules: { fireproof: true } };
+            return {
+                spots: layout.build ? [] : tntRun.decorSpots(layout.arena),
+                rules: { fireproof: true }
+            };
         case "dropper":
             return { spots: dropper.decorSpots(layout.shaft), rules: { exposed: true } };
         case "boat-race":
@@ -364,7 +397,109 @@ export function stageDecor(
     if (!dressing) return [];
     const layout = layoutAt(run, origin, origin.y);
     const { spots, rules } = decorOf(layout);
-    return decor.fitted(decor.piecesFor(spots, dressing, rules), layout.boxes, layout.volume);
+    return decor.fitted(
+        decor.piecesFor(spots, dressing, rules),
+        seasonBoxes(layout, dressing),
+        layout.volume
+    );
+}
+
+/** The boxes a structure built at `origin` goes up as, in the season's trim. Pure. */
+export function stageBoxes(
+    run: EventRun,
+    origin: Point,
+    dressing: decor.Dressing | null
+): stage.Box[] {
+    return seasonBoxes(layoutAt(run, origin, origin.y), dressing);
+}
+
+/** Which of a structure's own blocks only frame the game (`arena-decor.Trim`). */
+function trimOf(layout: Layout): decor.Trim | undefined {
+    if (layout.kind === "spleef" && !layout.build) return spleef.TRIM;
+    if (layout.kind === "tnt-run" && !layout.build) return tntRun.TRIM;
+    return undefined;
+}
+
+/**
+ * A structure's boxes in the season's trim (`arena-decor.SEASON_TRIM`): the
+ * same boxes, in the same order, only a wall, a rim or a light swapped - and
+ * only for a block a stage may be built of (`stage.ARENA_BLOCKS`), which is
+ * what its teardown reads. Exactly its own boxes out of season. Pure.
+ */
+function seasonBoxes(layout: Layout, dressing: decor.Dressing | null): stage.Box[] {
+    const known = new Set<string>(stage.ARENA_BLOCKS);
+    return decor
+        .trimFills(layout.boxes, trimOf(layout), dressing)
+        .map((one, index) => (known.has(one.block) ? one : layout.boxes[index]!));
+}
+
+/** How far under a structure its scenery reaches, when it is not built near the ground. */
+const SCENERY_DROP = 12;
+/** The era a server that could not be asked is taken to be: the blocks every
+ *  supported version has. */
+const OLDEST_SCENERY: scenery.Era = { nether: false, caves: false };
+
+/**
+ * The biome a structure's scenery is drawn in and how, or null for a kind
+ * with none: an acid rain's weather and lightning reach round its arena, a
+ * dropper's shaft is too tall to prove a ring round it cheaply, and a nether
+ * maze is roofed and walled on every side, so nobody inside would ever see it.
+ * Scenery is only for a structure played in the open air. Nothing that burns
+ * round a TNT floor, and no lava near one either; a parkour course is
+ * surrounded by its own theme's world.
+ */
+function sceneryOf(
+    layout: Layout
+): { allowed: readonly scenery.Theme[]; course?: string; options: scenery.Options } | null {
+    const all = scenery.THEMES;
+    const options = { drop: SCENERY_DROP, lava: true };
+    switch (layout.kind) {
+        case "parkour":
+            return (all as readonly string[]).includes(layout.course.theme)
+                ? { allowed: all, course: layout.course.theme, options }
+                : { allowed: ["end", "mesa"], options };
+        case "dropper":
+            // Its shaft is too tall to prove a ring round it cheaply.
+            return null;
+        case "tnt-run":
+            return {
+                allowed: all.filter((theme) => theme !== "jungle"),
+                options: { ...options, lava: false }
+            };
+        case "nether-maze":
+            // Enclosed: a ring round it would be blocks nobody sees.
+            return null;
+        case "acid-rain":
+            return null;
+        case "boat-race":
+        case "elytra-race":
+            // A track that long is a big volume already: its scenery stands
+            // beside it and rises from its foot, never under it.
+            return { allowed: all, options: { ...options, drop: 0 } };
+        case "spleef":
+            return { allowed: all, options };
+    }
+}
+
+/** The volume proved for a structure built with its scenery round it; null
+ *  for a kind with none, or one too big to be worth proving. */
+export function stageSceneryVolume(run: EventRun, origin: Point): stage.Volume | null {
+    const layout = layoutAt(run, origin, origin.y);
+    const plan = sceneryOf(layout);
+    return plan ? scenery.sceneryVolume(layout.volume, plan.options.drop) : null;
+}
+
+/**
+ * The scenery's boxes for a structure built at `origin`, in the order they
+ * go in, every one outside the volume played in. Pure: the same run, origin
+ * and era always give the same boxes.
+ */
+export function stageScenery(run: EventRun, origin: Point, era: scenery.Era): stage.Box[] {
+    const layout = layoutAt(run, origin, origin.y);
+    const plan = sceneryOf(layout);
+    if (!plan) return [];
+    const theme = scenery.themeFor(run.id, plan.allowed, plan.course);
+    return scenery.sceneryBoxes(layout.volume, theme, era, run.id, plan.options);
 }
 
 /** The structure a run builds at `origin`: its boxes and the volume it takes. */
@@ -555,6 +690,13 @@ export async function stageTick(
 }
 
 /**
+ * How long each event has spent getting its structure up, and how many sites it
+ * tried: written to the log when it stands, because "the game took ages to
+ * start" is otherwise a report nobody can take apart.
+ */
+const raising = new Map<string, { since: number; sites: number }>();
+
+/**
  * Up to the point everybody is in: enough players, a site, the volume proved
  * empty, the structure built, the players brought in. One step a tick where it
  * has to wait for the world; the rest at once.
@@ -615,6 +757,11 @@ async function raise(
         }
     }
     if (!origin) {
+        const timing = raising.get(loop.run.id) ?? { since: Date.now(), sites: 0 };
+        // An event called off before it stood leaves its entry; the oldest go.
+        if (raising.size >= 64 && !raising.has(loop.run.id))
+            raising.delete(raising.keys().next().value!);
+        raising.set(loop.run.id, { ...timing, sites: timing.sites + 1 });
         const reach = layoutAt(loop.run, { x: 0, z: 0 }, 0).reach;
         const ground = await tools.findSite(options.place, reach);
         if (!ground) return;
@@ -630,11 +777,16 @@ async function raise(
             await tools.giveUpSite(ground, "tooHigh");
             return;
         }
-        const area = stage.areaOf(layoutAt(loop.run, ground, y).volume);
+        // With the ring its scenery stands in, where this server can show it.
+        const outer = tools.sceneryEra
+            ? stageSceneryVolume(loop.run, { x: ground.x, y, z: ground.z })
+            : null;
+        const area = stage.areaOf(outer ?? layoutAt(loop.run, ground, y).volume);
         // Written down before the area is held, so whatever ends the event
         // lets go of it.
         change(loop, {
             origin: { x: ground.x, y, z: ground.z },
+            scenery: outer !== null,
             design:
                 preset.kind === "dropper"
                     ? dropper.DESIGN
@@ -648,6 +800,7 @@ async function raise(
                             ? elytraRace.DESIGN
                             : parkour.DESIGN,
             area,
+            layout: arenaBuilds.layoutIdFor(preset.kind, loop.run.id),
             waits: 0
         });
         await tools.persist();
@@ -656,25 +809,73 @@ async function raise(
     }
 
     const layout = layoutAt(loop.run, origin, origin.y);
-    if (!(await provedEmpty(loop, server, tools, layout.volume))) return;
+    // The ring round it proved with it, while it is still wanted; when it is
+    // not empty air another site is looked for, and only on the last one the
+    // search may try is the structure proved again, and built, bare.
+    const outer = state(loop).scenery ? stageSceneryVolume(loop.run, origin) : null;
+    if (!(await provedEmpty(loop, server, tools, outer ?? layout.volume, outer !== null))) return;
 
     // The season's pieces, worked out before anything is written down so they
     // are written with the rest: built last, so taken down first.
-    const pieces = stageDecor(loop.run, origin, await tools.dressing().catch(() => null));
+    const dressing = await tools.dressing().catch(() => null);
+    const pieces = stageDecor(loop.run, origin, dressing);
+    // Its walls, rims and lights in the season's colors; what is played on as it was.
+    const boxes = seasonBoxes(layout, dressing);
+    // The scenery round it after them: built last of all, so taken down first.
+    const surround =
+        outer && tools.sceneryEra
+            ? stageScenery(loop.run, origin, await tools.sceneryEra().catch(() => OLDEST_SCENERY))
+            : [];
+    // A build's marks (`spleef.floorMarks`) are written down with its boxes, so
+    // whatever ends it switches its event pack off; never built. The build
+    // itself goes in after the boxes, into air only, and is taken out with the
+    // volume the probe proved (`proved`), which holds the whole of it.
+    const marks =
+        (layout.kind === "spleef" || layout.kind === "tnt-run") && layout.build
+            ? layout.build.marks
+            : [];
     // Written down first, then built - into air only.
     const before = state(loop).boxes;
-    change(loop, { boxes: [...before, ...layout.boxes, ...pieces.map(decorBox)] });
+    change(loop, {
+        boxes: [...before, ...boxes, ...marks, ...pieces.map(decorBox), ...surround]
+    });
+    loop.run = { ...loop.run, season: dressing };
     await tools.persist();
+    // The scenery first, in one go: a few small boxes, none of them part of
+    // the game, so a box the server refused is only missing from the view -
+    // and still taken out by its own block.
+    if (surround.length > 0) await server.sayAll(surround.map(stage.buildLine));
     // Built a paced trip at a time (`pace.buildPacer`), every box counted.
+    const building = Date.now();
     const counts = await pace.answered(
         server,
-        layout.boxes.map((box) => stage.buildLine(box)),
+        boxes.map((box) => stage.buildLine(box)),
         pace.buildPacer()
     );
-    const whole = layout.boxes.every(
-        (box, index) => stage.fillCount(counts[index]!) === stage.volumeOf(box)
-    );
+    const paste =
+        (layout.kind === "spleef" || layout.kind === "tnt-run") && layout.build
+            ? layout.build.paste
+            : [];
+    const pasted =
+        paste.length > 0
+            ? await pace.answered(
+                  server,
+                  paste.map((piece) => piece.line),
+                  pace.buildPacer()
+              )
+            : [];
+    const whole =
+        boxes.every((box, index) => stage.fillCount(counts[index]!) === stage.volumeOf(box)) &&
+        paste.every((piece, index) => pieceIn(pasted[index] ?? "", piece.blocks));
     change(loop, { built: true });
+    const timing = raising.get(loop.run.id);
+    raising.delete(loop.run.id);
+    console.info(
+        `[minecraft-events] ${preset.kind} ${loop.run.id}: structure up after ` +
+            `${timing ? Math.round((Date.now() - timing.since) / 1000) : "?"}s, ` +
+            `${timing?.sites ?? "?"} site(s) tried, ${layout.boxes.length} boxes built in ` +
+            `${Math.round((Date.now() - building) / 1000)}s`
+    );
     if (!whole) throw new CalledOff("Its structure could not be built whole");
     // Each into air, or in place of the block it names - never part of the game.
     if (pieces.length > 0) await server.sayAll(decor.decorLines(pieces));
@@ -692,6 +893,11 @@ async function raise(
     await tools.persist();
 }
 
+/** Whether a build's piece went in whole: a `fill` counted, a `setblock` changed. */
+function pieceIn(answer: string, blocks: number): boolean {
+    return blocks === 1 ? /changed the block/i.test(answer) : stage.fillCount(answer) === blocks;
+}
+
 /**
  * Whether the whole volume is empty air, proved by filling it with the probe
  * block using `keep` and comparing the count to its size - then taking the
@@ -701,7 +907,12 @@ async function provedEmpty(
     loop: StageLoop,
     server: ServerContainer,
     tools: StageTools,
-    volume: stage.Volume
+    volume: stage.Volume,
+    /** Whether a volume that is not empty may give up only the scenery's ring
+     *  on the last site the search may try: the structure's own volume is
+     *  proved next, bare. Any site before that is given up for another with
+     *  room for the scenery too. */
+    bareNext = false
 ): Promise<boolean> {
     const probes = stage.probeBoxes(volume);
     const kept = state(loop).boxes;
@@ -741,6 +952,11 @@ async function provedEmpty(
     // The probe would not come out again: it stays written down, with the area
     // it needs held, for the end of the event to take out.
     if (!cleared) throw new CalledOff("The air it needs could not be checked");
+    if (bareNext && (tools.lastSite?.() ?? true)) {
+        change(loop, { scenery: false, waits: 0 });
+        await tools.persist();
+        return false;
+    }
     // Not empty - a tree, a hill, something of somebody's - or never loaded:
     // somewhere else.
     const ground = loop.run.place;
@@ -767,7 +983,11 @@ function readySubtitle(loop: StageLoop, layout: Layout): string {
                 ? downhillMessages.readySubtitle(language)
                 : boatMessages.readySubtitle(language);
         case "nether-maze":
-            return mazeMessages.readySubtitle(language, layout.maze.plan.levels.length);
+            return mazeMessages.readySubtitle(
+                language,
+                layout.maze.plan.levels.length,
+                layout.maze.plan.design >= netherMaze.GOAL_ANY_FLOOR_SINCE
+            );
         case "acid-rain":
             return acidMessages.readySubtitle(language);
         case "elytra-race":
@@ -2125,6 +2345,8 @@ async function spleefTick(
         lines.push(...spleef.shrinkLines(floor, rings));
     }
 
+    if (floor.starts) lines.push(spleef.FALL_PROOF);
+
     const out: string[] = [];
     for (const racer of state(loop).racers) {
         if (racer.outAt !== null) continue;
@@ -2194,9 +2416,9 @@ async function spleefTick(
     if (dirty) await tools.persist();
     if (!state(loop).armed || standing.length > 1) return null;
     const winner = standing[0];
-    if (packed) lines.push(...snowballPack.stopLines(floor.boxes));
+    if (packed) lines.push(...snowballPack.stopLines(spleef.floorMarks(floor, spleef.FLOOR)));
     if (variant) lines.push("effect clear @a[tag=pe_in] minecraft:glowing");
-    if (tnt) lines.push(...tntRun.stopLines(floor.boxes));
+    if (tnt) lines.push(...tntRun.stopLines(spleef.floorMarks(floor, tntRun.FLOOR)));
     if (!winner) {
         lines.push(commands.say(messages.tag(language) + messages.nobodyStanding(language)));
         return "Nobody was left standing";
@@ -2210,9 +2432,7 @@ async function spleefTick(
 /** An acid rain's weather, from "Go!" to the end of the run. */
 function acidForecast(loop: StageLoop, acid: acidRain.Acid): acidRain.Spell[] {
     const { goAt } = state(loop);
-    return goAt === null
-        ? []
-        : acidRain.forecast(loop.run.endsAt - goAt, loop.run.id, acid.huts.length);
+    return goAt === null ? [] : acidRain.forecast(loop.run.endsAt - goAt, acid.huts.length);
 }
 
 /**
@@ -2271,7 +2491,7 @@ async function acidTick(
             );
         }
         lines.push(
-            ...acidRain.armLines(acid, spells[0] ?? acidRain.forecast(1, loop.run.id, 0)[0]!),
+            ...acidRain.armLines(acid, spells[0] ?? acidRain.forecast(1, 0)[0]!),
             ...acidRain.sidebarLines(commands.text(acidMessages.sidebarTitle(language)))
         );
         loop.acidSpell = 0;
@@ -2491,7 +2711,7 @@ async function acidPickups(
 
 /**
  * The boss bar through an acid rain, once it has started: what the sky is
- * doing, what comes next and when, in the sky's colour - and the last seconds
+ * doing, what comes next and when, in the sky's color - and the last seconds
  * of a calm ticked off to everybody in. Null for anything else, before
  * "Go!" and once the time is up.
  */
@@ -2551,6 +2771,13 @@ async function handShovel(
  * on - only where its block still is. Answers what could not be done yet: a
  * player who is offline, a box whose chunks did not load. Safe to run again.
  */
+/** A structure's own boxes, without the scenery round it: what a game's blocks
+ *  are found among by what they are made of (a frost island's snow is not a
+ *  spleef floor, a nether island's netherrack not a maze). */
+function ownBoxes(boxes: readonly stage.Box[]): stage.Box[] {
+    return boxes.filter((one) => !one.scenery);
+}
+
 export async function settle(
     server: ServerContainer,
     leftover: stage.Leftover,
@@ -2567,7 +2794,7 @@ export async function settle(
         );
         const here = saved.filter((one) => online.has(one.name.toLowerCase()));
         // A maze's racers' minimaps given back too, whenever they come home.
-        const after = netherMaze.isMaze(leftover.boxes)
+        const after = netherMaze.isMaze(ownBoxes(leftover.boxes))
             ? (one: string) => [...radarBack(one), netherMaze.leaveTeam(one)]
             : undefined;
         const owed = await returnAll(server, here, flavour.items, language, undefined, after);
@@ -2582,14 +2809,15 @@ export async function settle(
         // Snowballs stop breaking a spleef floor, and a TNT run's fuses go out,
         // before it goes: nothing for any other arena, or for a game that
         // already ended.
+        const own = ownBoxes(boxes);
         const stop = [
-            ...snowballPack.stopLines(boxes),
-            ...tntRun.stopLines(boxes),
-            ...dropper.stopLines(boxes),
-            ...boatRace.stopLines(boxes),
-            ...netherMaze.stopLines(boxes),
-            ...acidRain.stopLines(boxes),
-            ...elytraRace.stopLines(boxes, flavour.items)
+            ...snowballPack.stopLines(own),
+            ...tntRun.stopLines(own),
+            ...dropper.stopLines(own),
+            ...boatRace.stopLines(own),
+            ...netherMaze.stopLines(own),
+            ...acidRain.stopLines(own),
+            ...elytraRace.stopLines(own, flavour.items)
         ];
         if (area || stop.length > 0)
             await server.sayAll([...(area ? [stage.holdArea(area)] : []), ...stop]);
@@ -2601,7 +2829,7 @@ export async function settle(
                 stage.floatDown(bounds, 60),
                 ...stage.fallProofOver(bounds),
                 // A boat race's boats - summoned or put down - go with its track.
-                ...(boatRace.isTrack(boxes) ? boatRace.boatsGone(bounds) : [])
+                ...(boatRace.isTrack(own) ? boatRace.boatsGone(bounds) : [])
             ]);
         // Latest first, and nothing after a box that would not come out: what
         // is built later can rest on - or, a dropper's water, be held in by -

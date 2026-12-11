@@ -138,55 +138,61 @@ export async function listRunnerPools(ownerId: string): Promise<RunnerPoolView[]
         getLocalServerName()
     ]);
 
-    return Promise.all(
-        pools.map(async (pool) => {
-            const limits = poolLimits(pool);
-            const usage = await poolUsage(pool.id, limits.minutesWindow);
-            const liveJobs = await prisma.runnerJob.findMany({
-                where: { poolId: pool.id, state: { in: [...RUNNER_JOB_LIVE_STATES] } },
-                select: { targetOwner: true, targetRepo: true }
-            });
+    // Every pool's live jobs in one read, beside each pool's usage window.
+    const [live, usages] = await Promise.all([
+        pools.length === 0
+            ? Promise.resolve([])
+            : prisma.runnerJob.findMany({
+                  where: { poolId: { in: pools.map((pool) => pool.id) }, state: { in: [...RUNNER_JOB_LIVE_STATES] } },
+                  select: { poolId: true, targetOwner: true, targetRepo: true }
+              }),
+        Promise.all(pools.map((pool) => poolUsage(pool.id, poolLimits(pool).minutesWindow)))
+    ]);
 
-            return {
-                id: pool.id,
-                name: pool.name,
-                serverId: poolServerId(pool.hostId),
-                hostName: pool.host?.name ?? localName ?? LOCAL_SERVER_FALLBACK_NAME,
-                scope: pool.scope as RunnerScope,
-                scopeSummary: summarize(pool.scope as RunnerScope, pool.targets),
-                targets: pool.targets.map((target) => {
-                    const spent = usageFor(usage, target.key);
-                    return {
-                        key: target.key,
-                        kind: target.kind === "org" ? ("org" as const) : ("repo" as const),
-                        owner: target.owner,
-                        repo: target.repo,
-                        queued: target.queued,
-                        live: liveJobs.filter((job) => targetKey(job.targetOwner, job.targetRepo) === target.key).length,
-                        minutes: Math.round(spent.minutes),
-                        jobsToday: spent.jobsToday,
-                        blocked: target.blocked
-                    };
-                }),
-                labels: parseLabels(pool.labels),
-                maxConcurrent: pool.maxConcurrent,
-                limits,
-                isolation: pool.isolation as RunnerIsolation,
-                enabled: pool.enabled,
-                error: pool.error,
-                live: liveJobs.length,
-                jobs: pool.jobs.map((job) => ({
-                    id: job.id,
-                    name: job.name,
-                    target: targetKey(job.targetOwner, job.targetRepo),
-                    state: job.state as RunnerJobState,
-                    error: job.error,
-                    startedAt: job.startedAt.toISOString(),
-                    finishedAt: job.finishedAt?.toISOString() ?? null
-                }))
-            };
-        })
-    );
+    return pools.map((pool, index) => {
+        const limits = poolLimits(pool);
+        const usage = usages[index] ?? new Map();
+        const liveJobs = live.filter((job) => job.poolId === pool.id);
+
+        return {
+            id: pool.id,
+            name: pool.name,
+            serverId: poolServerId(pool.hostId),
+            hostName: pool.host?.name ?? localName ?? LOCAL_SERVER_FALLBACK_NAME,
+            scope: pool.scope as RunnerScope,
+            scopeSummary: summarize(pool.scope as RunnerScope, pool.targets),
+            targets: pool.targets.map((target) => {
+                const spent = usageFor(usage, target.key);
+                return {
+                    key: target.key,
+                    kind: target.kind === "org" ? ("org" as const) : ("repo" as const),
+                    owner: target.owner,
+                    repo: target.repo,
+                    queued: target.queued,
+                    live: liveJobs.filter((job) => targetKey(job.targetOwner, job.targetRepo) === target.key).length,
+                    minutes: Math.round(spent.minutes),
+                    jobsToday: spent.jobsToday,
+                    blocked: target.blocked
+                };
+            }),
+            labels: parseLabels(pool.labels),
+            maxConcurrent: pool.maxConcurrent,
+            limits,
+            isolation: pool.isolation as RunnerIsolation,
+            enabled: pool.enabled,
+            error: pool.error,
+            live: liveJobs.length,
+            jobs: pool.jobs.map((job) => ({
+                id: job.id,
+                name: job.name,
+                target: targetKey(job.targetOwner, job.targetRepo),
+                state: job.state as RunnerJobState,
+                error: job.error,
+                startedAt: job.startedAt.toISOString(),
+                finishedAt: job.finishedAt?.toISOString() ?? null
+            }))
+        };
+    });
 }
 
 /**
@@ -212,7 +218,7 @@ export async function liveRunnerNames(hostId: string | null, exceptPoolId?: stri
 
 /** What a machine can be asked to do, read off the machine itself. The pool form
  *  asks for this before it offers isolation choices, so nobody picks one the
- *  machine cannot honour, or a concurrency the machine cannot carry. */
+ *  machine cannot honor, or a concurrency the machine cannot carry. */
 export interface RunnerHostReadiness {
     platform: string;
     arch: string;

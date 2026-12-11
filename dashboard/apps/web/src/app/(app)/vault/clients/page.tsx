@@ -26,12 +26,14 @@ export const dynamic = "force-dynamic";
 
 export default async function VaultClientsPage() {
     const user = await requirePermission("vault.use");
-    const t = await getTranslations("vault");
-    const vault = await getVault(user.id);
     // The configured sharing origin, not the tab's host: an address that only
     // works from inside the house is not one to paste into a phone.
-    const base = await sharingBaseUrl();
-    const clients = await listVaultClients(user.id);
+    const [t, vault, base, clients] = await Promise.all([
+        getTranslations("vault"),
+        getVault(user.id),
+        sharingBaseUrl(),
+        listVaultClients(user.id)
+    ]);
     const serverUrl = `${base}/vault`;
     // i18n-ignore: a command, typed as it is
     const cliCommand = `bw config server ${serverUrl}`;
@@ -47,7 +49,9 @@ export default async function VaultClientsPage() {
     return (
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
             <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("clients.title")}</h1>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t("clients.title")}
+                </h1>
                 <p className="text-sm text-muted-foreground">{t("clients.intro")}</p>
             </div>
 
@@ -71,7 +75,7 @@ export default async function VaultClientsPage() {
                 </CardHeader>
                 <CardBody className="flex flex-col gap-3">
                     <div className="flex items-center gap-2">
-                        <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-surface px-3 py-2 font-mono text-sm">
+                        <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-surface px-3 py-2 font-mono text-xs">
                             {serverUrl}
                         </code>
                         <CopyButton value={serverUrl} label={t("clients.serverAddressCopy")} />
@@ -106,10 +110,7 @@ export default async function VaultClientsPage() {
                             <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-surface px-3 py-2 font-mono text-xs">
                                 {cliCommand}
                             </code>
-                            <CopyButton
-                                value={cliCommand}
-                                label={t("clients.cliCopy")}
-                            />
+                            <CopyButton value={cliCommand} label={t("clients.cliCopy")} />
                         </div>
                     </div>
                 </CardBody>
@@ -166,7 +167,10 @@ export default async function VaultClientsPage() {
                                             {t.rich("clients.lastUsed", {
                                                 label: client.label,
                                                 time: () => (
-                                                    <RelativeTime key="time" iso={client.lastSeenAt} />
+                                                    <RelativeTime
+                                                        key="time"
+                                                        iso={client.lastSeenAt}
+                                                    />
                                                 )
                                             })}
                                         </p>

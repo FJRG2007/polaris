@@ -7,12 +7,15 @@
  * thing that carries a call here.
  */
 
+import type { MuteReason } from "./mute-cause";
+import type { CallLock } from "./call-e2ee-session";
 import type { MeetingView } from "@/lib/chat/meetings";
 import type { CallAudioReport } from "./call-diagnosis";
 import type { FilteredMic, MicFilter } from "./mic-filter";
 import type { BackgroundScene, CameraBackground } from "./camera-background";
 import type { CameraLook } from "./camera-look";
-import type { CallLevel, CallQuality } from "./call-quality";
+import type { CameraProblem } from "./camera-problem";
+import type { CallLevel, CallQuality, QualityLadder } from "./call-quality";
 import type { Reaction, ShownReaction } from "./call-signals";
 import type { AudioRole, CombineRequest } from "./call-combine";
 import type { SeatRestriction } from "@/lib/chat/voice-moderation";
@@ -39,6 +42,9 @@ export interface PeerState {
     /** Kept as the plain question the tiles ask. True only when it is actually
      *  known to be off. */
     readonly muted: boolean;
+    /** What turned it off, and when, as their browser said - see `mute-cause`.
+     *  Null while it is on, or when an older browser says nothing. */
+    readonly muteReason?: MuteReason | null;
     readonly deafened: boolean;
     /** Whether they are writing this call to a file. */
     readonly recording: boolean;
@@ -51,6 +57,14 @@ export interface PeerState {
      *  sharing one microphone between their devices - see `call-combine`. Null
      *  for an ordinary device, which is almost everybody. */
     readonly group: string | null;
+    /** The game they claim to be playing in this call, as their attribute
+     *  carries it; empty for none. Unvouched - see `lib/chat/call-activity`. */
+    readonly activity?: string;
+    /** Who they let draw on the screen they are sharing. */
+    readonly annotators?: readonly string[];
+    /** Whether the window they are sharing is minimized or hidden, as their
+     *  browser says - see `call-share-pause`. */
+    readonly sharePaused?: boolean;
 }
 
 /** One microphone or camera, as the picker lists it. */
@@ -62,6 +76,8 @@ export interface CallDevice {
 export interface CallState {
     readonly meeting: MeetingView | null;
     readonly participantId: string | null;
+    /** End-to-end encryption of this call's media: `off` only on a stage. */
+    readonly lock: CallLock;
     readonly localStream: MediaStream | null;
     /** This browser's own screen, while it is sharing one. Kept apart from the
      *  stream above so the room can put it where every other screen goes -
@@ -86,7 +102,7 @@ export interface CallState {
     /** Whether a screen is going out. */
     readonly sharing: boolean;
     /** Whether what this browser shares has stopped sending pictures - a
-     *  minimised window. Optional so a hand-made state need not say. */
+     *  minimized window. Optional so a hand-made state need not say. */
     readonly shareStill?: boolean;
     /** Whether everybody else is silenced here. Nobody else is told: it is a
      *  decision about this pair of ears. */
@@ -95,6 +111,10 @@ export interface CallState {
      *  enforces it; the buttons read it so they do not offer to undo it. */
     readonly moderation: SeatRestriction;
     readonly ended: boolean;
+    /** Whether it ended here because another device of the same account took
+     *  the seat - the reader is still in the room, on that device. Optional so
+     *  a hand-made state need not say. */
+    readonly displaced?: boolean;
     /** When the room's own chat last changed, as a moment in time. What was said
      *  is read from the server by whatever draws it; this is the nudge that
      *  there is something new to read, so nothing has to poll. */
@@ -127,13 +147,16 @@ export interface CallState {
      *  showing, because "automatic" with no number is a shrug. */
     readonly cameraLevel: CallLevel;
     readonly screenLevel: CallLevel;
+    /** The ladder `screenLevel` is a rung of, once a share has been seen
+     *  moving on auto; absent means the ordinary screen ladder. */
+    readonly screenLadder?: QualityLadder;
     setCameraQuality: (value: CallQuality) => void;
     setScreenQuality: (value: CallQuality) => void;
     /** How much is being done to what the microphone hears. */
     readonly cleanMic: MicFilter;
     setCleanMic: (level: MicFilter) => void;
     /** Which filter is actually running, or null for none. Not always the one
-     *  asked for: a model can fail to start, and a licence can fail to load. */
+     *  asked for: a model can fail to start, and a license can fail to load. */
     readonly micFilter: FilteredMic["using"] | null;
     /** Whether this instance has a licensed filter connected at all. */
     readonly licensedFilter: boolean;
@@ -153,13 +176,29 @@ export interface CallState {
      *  the one asked for: the model has to download and start. */
     readonly backgroundRunning: CameraBackground | null;
     /** Why the background that was asked for is not running. */
-    readonly backgroundProblem: string | null;
-    /** The camera's light, colour and framing - see `camera-look`. */
+    readonly backgroundProblem: CameraProblem | null;
+    /** The camera's light, color and framing - see `camera-look`. */
     readonly look: CameraLook;
     setLook: (patch: Partial<CameraLook>) => void;
+    /**
+     * Join the call server again, after the client has given up on it.
+     *
+     * The room it gave up on is kept, and a kept room is what stops every later
+     * attempt from starting - so without this, "nothing more will be heard" was
+     * true until the reader left the call. Does nothing while a room is still
+     * connected or trying to be.
+     */
+    rejoin: () => void;
     toggleMic: () => void;
     toggleCamera: () => void;
     toggleShare: () => void;
+    /** Pick another screen, tab or window without ending the share. */
+    changeShare: () => void;
+    /** A change of stream waiting on the picker. */
+    readonly changingShare: boolean;
+    /** Whether the share carries sound, and whether that sound is going out. */
+    readonly shareAudio: { readonly has: boolean; readonly on: boolean };
+    setShareAudio: (on: boolean) => void;
     toggleDeafen: () => void;
     chooseMicrophone: (deviceId: string) => void;
     chooseCamera: (deviceId: string) => void;
@@ -227,6 +266,23 @@ export interface CallState {
      *  design: see `call-signals`. */
     readonly reactions: readonly ShownReaction[];
     react: (reaction: Reaction) => void;
+
+    /** Say which game this browser is playing in the call (an encoded claim),
+     *  or "" for none. A state: whoever joins later reads it. */
+    setActivity: (claim: string) => void;
+    /** Pass a game message to these seats only, unreliably: a late position is
+     *  worth nothing. */
+    sendActivity: (to: readonly string[], message: unknown) => void;
+    /** Hear game messages from the other seats; returns the way to stop. */
+    listenActivity: (listener: (from: string, raw: unknown) => void) => () => void;
+
+    /** Say who may draw on this browser's shared screen (see
+     *  `lib/chat/call-annotate`), send a drawing message to some seats or the
+     *  whole room, and hear the room's. Optional so a hand-made state need not
+     *  say; a call without them offers no drawing. */
+    setAnnotators?: (value: string) => void;
+    sendAnnotate?: (to: readonly string[] | null, message: unknown) => void;
+    listenAnnotate?: (listener: (from: string, raw: unknown) => void) => () => void;
 
     /**
      * Whether sound is actually flowing, and what to say when it is not.

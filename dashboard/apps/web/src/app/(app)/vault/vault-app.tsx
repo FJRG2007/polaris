@@ -16,7 +16,7 @@
 import Link from "next/link";
 import * as core from "@polaris/core";
 import { TotpCode } from "./totp-code";
-import { ItemIcon } from "./item-icon";
+import { ItemIcon, readLogosChoice } from "./item-icon";
 import { RecoveryCodes } from "./recovery-codes";
 import { PasswordState } from "@/components/password-state";
 import { totpCode } from "@/lib/vault/totp-browser";
@@ -26,8 +26,9 @@ import { ShareItemDialog } from "./share-item-dialog";
 import { FolderDialog } from "./folder-dialog";
 import { useVaultSession } from "./vault-session";
 import { addressLines, IDENTITY_GROUPS, identityLabelKey } from "./identity-fields";
+import { countryText } from "./identity-places";
 import { cipherTypeLabel, uriMatchLabel } from "./vault-labels";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import * as vaultCrypto from "@/lib/vault/crypto";
 import {
     AmexMark,
@@ -63,16 +64,22 @@ import {
     decryptItem,
     emptyItem,
     encryptItem,
+    ITEM_API_KEY,
+    ITEM_KINDS,
+    itemKind,
+    loginEmail,
+    managedFieldNames,
+    matchesSearch,
     type VaultFolder,
     type VaultItem
 } from "./vault-model";
 import {
     deleteItemAction,
-    itemUsesAction,
     recordItemUseAction,
     restoreItemAction,
     saveFolderAction,
     saveItemAction,
+    setDefaultIdentityAction,
     setItemFavoriteAction,
     vaultContentsAction
 } from "./vault-actions";
@@ -83,14 +90,11 @@ import {
     ExternalLink,
     Eye,
     EyeOff,
-    FileText,
     FolderCog,
     FolderInput,
-    Contact,
     Pencil,
     MoveRight,
     Building2,
-    KeyRound,
     Loader2,
     Lock,
     Plus,
@@ -98,18 +102,22 @@ import {
     Search,
     Share2,
     Star,
-    Terminal,
-    Trash2
+    Trash2,
+    UserCheck
 } from "lucide-react";
+import * as polls from "./vault-polls";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** The icon each kind of item is drawn with. */
-const TYPE_ICON: Record<number, typeof KeyRound> = {
-    [core.CIPHER_LOGIN]: KeyRound,
-    [core.CIPHER_SECURE_NOTE]: FileText,
-    [core.CIPHER_CARD]: CreditCard,
-    [core.CIPHER_IDENTITY]: Contact,
-    [core.CIPHER_SSH_KEY]: Terminal
-};
+
+/** The second line under an item's name: who it signs in as, where an API key
+ *  is used, or else what kind of item it is. */
+function itemDetail(item: VaultItem): string {
+    if (item.login.username || loginEmail(item)) return item.login.username || loginEmail(item);
+    if (itemKind(item) === ITEM_API_KEY)
+        return core.fieldValue(item.fields, core.API_ENDPOINT_FIELD);
+    return "";
+}
 
 /**
  * An address as a browser will actually open it, or null when there is nothing
@@ -155,11 +163,6 @@ function CardMark({ number }: { number: string }) {
     }
 }
 
-/** Where this browser's choice about favicons is kept. A habit of the person
- *  looking rather than a property of the vault, and one whose cost is a request
- *  to somebody else's site. */
-const FAVICON_KEY = "polaris.vault.favicons";
-
 /** What the list can be narrowed to. */
 type Filter =
     | "all"
@@ -172,6 +175,7 @@ type Filter =
 
 export function VaultApp() {
     const t = useTranslations("vault");
+    const locale = useLocale();
     const { key, lock, keyFor, vaultKeys, vaults } = useVaultSession();
     const [items, setItems] = useState<VaultItem[]>([]);
     const [folders, setFolders] = useState<VaultFolder[]>([]);
@@ -187,22 +191,14 @@ export function VaultApp() {
     const [revealed, setRevealed] = useState(false);
     const [copied, setCopied] = useState<string | null>(null);
     /**
-     * Whether to fetch a site's own favicon for the list.
-     *
-     * Off unless it is turned on, and kept in this browser rather than in the
-     * vault: it is not a property of the vault, it is a disclosure this person
-     * is choosing to make from this machine. The request goes from here to that
-     * site, and a site that receives it learns somebody with a Polaris vault has
-     * an account there - which is why it never goes through the server, and
-     * never through an icon service.
+     * Whether to draw site logos, kept in this browser rather than in the vault:
+     * it is a habit of the person looking, not a property of the vault. On unless
+     * it was turned off (`readLogosChoice`). Read after the first paint, so the
+     * server render and the browser's first render agree.
      */
-    const [favicons, setFavicons] = useState(false);
+    const [logos, setLogos] = useState(false);
     useEffect(() => {
-        try {
-            setFavicons(window.localStorage.getItem(FAVICON_KEY) === "on");
-        } catch {
-            // Storage off, or a private window. Letters are a fine answer.
-        }
+        setLogos(readLogosChoice());
     }, []);
     const [confirm, confirmDialog] = useConfirm();
     const format = useDisplayFormat();
@@ -251,7 +247,8 @@ export function VaultApp() {
         return items.filter((item) => {
             if (filter === "trash" ? !item.deleted : item.deleted) return false;
             if (filter === "favorites" && !item.favorite) return false;
-            if (filter.startsWith("type:") && item.type !== Number(filter.slice(5))) return false;
+            if (filter.startsWith("type:") && itemKind(item) !== Number(filter.slice(5)))
+                return false;
             if (filter.startsWith("folder:") && item.folderId !== filter.slice(7)) return false;
             if (filter === "vault:mine" && item.organizationId !== null) return false;
             if (
@@ -261,11 +258,7 @@ export function VaultApp() {
             ) {
                 return false;
             }
-            if (!needle) return true;
-            return [item.name, item.login.username, item.login.uris.join(" "), item.notes]
-                .join(" ")
-                .toLowerCase()
-                .includes(needle);
+            return matchesSearch(item, needle);
         });
     }, [items, query, filter]);
 
@@ -277,7 +270,7 @@ export function VaultApp() {
             return;
         }
         let live = true;
-        void itemUsesAction(selected).then((rows) => {
+        void polls.itemUses(selected).then((rows) => {
             if (live) setUses(rows);
         });
         return () => {
@@ -299,12 +292,9 @@ export function VaultApp() {
      * keyed by.
      */
     const extraFields = useMemo(() => {
-        const managed = new Set<string>([
-            core.RECOVERY_CODES_FIELD,
-            core.BANK_FIELD,
-            core.ICON_FIELD
-        ]);
-        return (current?.fields ?? [])
+        if (!current) return [];
+        const managed = managedFieldNames(current);
+        return current.fields
             .map((field, index) => ({ field, index }))
             .filter(({ field }) => !managed.has(field.name));
     }, [current]);
@@ -320,7 +310,7 @@ export function VaultApp() {
     );
 
     async function copy(label: string, value: string): Promise<void> {
-        await navigator.clipboard.writeText(value);
+        if (!(await writeClipboardText(value).then(() => true, () => false))) return;
         setCopied(label);
         window.setTimeout(() => setCopied(null), 2000);
     }
@@ -343,7 +333,7 @@ export function VaultApp() {
         void recordItemUseAction({ itemId: item.id, use }).then(() => {
             // Only the open item's history is on screen, and only then is it
             // worth re-reading.
-            if (item.id === selected) void itemUsesAction(item.id).then(setUses);
+            if (item.id === selected) void polls.itemUses(item.id).then(setUses);
         });
     }
 
@@ -428,7 +418,9 @@ export function VaultApp() {
     function onRowKey(event: React.KeyboardEvent, item: VaultItem): void {
         if (shortcutPressed(event, "vault.copyUsername")) {
             event.preventDefault();
-            void copy("username", item.login.username);
+            // The email when the login has no username: the one box a sign-in
+            // asks for first, whichever of the two it is.
+            void copy("username", item.login.username || loginEmail(item));
         } else if (shortcutPressed(event, "vault.copyPassword")) {
             event.preventDefault();
             void copy("password", item.login.password);
@@ -442,6 +434,39 @@ export function VaultApp() {
             event.preventDefault();
             void onDelete(item);
         }
+    }
+
+    /**
+     * Make an identity the one sign-up forms are filled with in its vault, or
+     * stop it being that. Shown at once - one default per vault, so the one it
+     * replaces loses the mark too - and put back if the server says no.
+     */
+    async function onToggleDefault(item: VaultItem): Promise<void> {
+        if (!key) return;
+        const next = !item.defaultIdentity;
+        const before = items;
+        setItems((list) =>
+            list.map((entry) =>
+                entry.id === item.id
+                    ? { ...entry, defaultIdentity: next }
+                    : next &&
+                        entry.type === core.CIPHER_IDENTITY &&
+                        entry.organizationId === item.organizationId
+                      ? { ...entry, defaultIdentity: false }
+                      : entry
+            )
+        );
+        const result = await setDefaultIdentityAction(item.id, next);
+        if (result.error) {
+            setItems(before);
+            await confirm({
+                title: t("app.defaultIdentityFailed"),
+                description: result.error,
+                alert: true
+            });
+            return;
+        }
+        await load(key);
     }
 
     async function onRestore(item: VaultItem): Promise<void> {
@@ -497,16 +522,16 @@ export function VaultApp() {
                 stays put beside it. Searching and filtering belong over the list
                 they narrow rather than over the whole screen, since neither has
                 anything to do with the item on the right. */}
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
                 <Card className="lg:sticky lg:top-4">
                     <CardBody className="flex flex-col gap-2 p-2">
                         <div className="relative">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 value={query}
                                 onChange={(event) => setQuery(event.target.value)}
                                 placeholder={t("app.search")}
-                                className="pl-9"
+                                className="ps-9"
                             />
                         </div>
                         <div className="flex items-center gap-2">
@@ -529,7 +554,7 @@ export function VaultApp() {
                                               }))
                                           ]
                                         : []),
-                                    ...core.CIPHER_TYPES.map((type) => ({
+                                    ...ITEM_KINDS.map((type) => ({
                                         value: `type:${type}`,
                                         label: cipherTypeLabel(t, type)
                                     })),
@@ -551,7 +576,11 @@ export function VaultApp() {
                             </Button>
                         </div>
 
-                        {loading ? (
+                        {/* Only the first opening has nothing to show while it reads. Every
+                            write reads the vault again, and swapping a list somebody is
+                            looking at for a spinner each time made a toggle feel like a
+                            page reload; the rows already there stay until the new ones land. */}
+                        {loading && items.length === 0 ? (
                             <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
                                 <Loader2 className="size-4 animate-spin" />
                                 {t("app.opening")}
@@ -561,9 +590,8 @@ export function VaultApp() {
                                 {items.length === 0 ? t("app.empty") : t("app.noMatch")}
                             </p>
                         ) : (
-                            <ul className="-mr-1 flex max-h-[calc(100dvh-16rem)] flex-col gap-0.5 overflow-y-auto overscroll-contain pr-1">
+                            <ul className="-me-1 flex max-h-[calc(100dvh-16rem-var(--notice-height))] flex-col gap-0.5 overflow-y-auto overscroll-contain pe-1">
                                 {visible.map((item) => {
-                                    const Icon = TYPE_ICON[item.type] ?? KeyRound;
                                     return (
                                         // Right-click does what right-click does
                                         // everywhere else in Polaris. Copying the
@@ -585,27 +613,23 @@ export function VaultApp() {
                                                             setRevealed(false);
                                                         }}
                                                         onKeyDown={(event) => onRowKey(event, item)}
-                                                        className={`flex w-full items-center gap-3 rounded-md border p-2.5 text-left transition-colors ${
+                                                        className={`flex w-full items-center gap-3 rounded-md border p-2.5 text-start transition-colors ${
                                                             item.id === selected
                                                                 ? "border-primary/40 bg-primary/5"
                                                                 : "border-transparent hover:bg-card-hover"
                                                         }`}
                                                     >
-                                                        {item.type === core.CIPHER_LOGIN ? (
-                                                            <ItemIcon
-                                                                item={item}
-                                                                favicons={favicons}
-                                                            />
-                                                        ) : (
-                                                            <Icon className="size-4 shrink-0 text-muted-foreground" />
-                                                        )}
+                                                        <ItemIcon item={item} logos={logos} />
                                                         <div className="min-w-0 flex-1">
                                                             <p className="truncate text-sm font-medium">
                                                                 {item.name || t("labels.untitled")}
                                                             </p>
                                                             <p className="truncate text-xs text-muted-foreground">
-                                                                {item.login.username ||
-                                                                    cipherTypeLabel(t, item.type)}
+                                                                {itemDetail(item) ||
+                                                                    cipherTypeLabel(
+                                                                        t,
+                                                                        itemKind(item)
+                                                                    )}
                                                             </p>
                                                         </div>
                                                         {item.favorite ? (
@@ -622,22 +646,44 @@ export function VaultApp() {
                                                     {item.type === core.CIPHER_LOGIN ? (
                                                         <>
                                                             <ContextMenuItem
-                                                                disabled={!item.login.username}
+                                                                disabled={
+                                                                    !item.login.username &&
+                                                                    !loginEmail(item)
+                                                                }
                                                                 onSelect={() =>
                                                                     void copy(
                                                                         "username",
-                                                                        item.login.username
+                                                                        item.login.username ||
+                                                                            loginEmail(item)
                                                                     )
                                                                 }
                                                             >
                                                                 <Copy className="size-4" />
-                                                                {core.looksLikeEmail(
-                                                                    item.login.username
+                                                                {(
+                                                                    loginEmail(item)
+                                                                        ? !item.login.username
+                                                                        : core.looksLikeEmail(
+                                                                              item.login.username
+                                                                          )
                                                                 )
                                                                     ? t("app.menu.copyEmail")
                                                                     : t("app.menu.copyUsername")}
                                                                 <ShortcutHint id="vault.copyUsername" />
                                                             </ContextMenuItem>
+                                                            {item.login.username &&
+                                                            loginEmail(item) ? (
+                                                                <ContextMenuItem
+                                                                    onSelect={() =>
+                                                                        void copy(
+                                                                            "email",
+                                                                            loginEmail(item)
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <Copy className="size-4" />
+                                                                    {t("app.menu.copyEmail")}
+                                                                </ContextMenuItem>
+                                                            ) : null}
                                                             <ContextMenuItem
                                                                 disabled={!item.login.password}
                                                                 onSelect={() => {
@@ -684,6 +730,44 @@ export function VaultApp() {
                                                             <ContextMenuSeparator />
                                                         </>
                                                     ) : null}
+                                                    {itemKind(item) === ITEM_API_KEY ? (
+                                                        <>
+                                                            <ContextMenuItem
+                                                                disabled={
+                                                                    !core.readApiKey(item.fields)
+                                                                        .key
+                                                                }
+                                                                onSelect={() =>
+                                                                    void copy(
+                                                                        "apiKey",
+                                                                        core.readApiKey(item.fields)
+                                                                            .key
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Copy className="size-4" />
+                                                                {t("app.menu.copyApiKey")}
+                                                            </ContextMenuItem>
+                                                            <ContextMenuItem
+                                                                disabled={
+                                                                    !core.readApiKey(item.fields)
+                                                                        .secret
+                                                                }
+                                                                onSelect={() => {
+                                                                    void copy(
+                                                                        "apiSecret",
+                                                                        core.readApiKey(item.fields)
+                                                                            .secret
+                                                                    );
+                                                                    noteUse(item, "copy");
+                                                                }}
+                                                            >
+                                                                <Copy className="size-4" />
+                                                                {t("app.menu.copySecret")}
+                                                            </ContextMenuItem>
+                                                            <ContextMenuSeparator />
+                                                        </>
+                                                    ) : null}
                                                     <ContextMenuItem
                                                         onSelect={() => setEditing(item)}
                                                     >
@@ -707,6 +791,19 @@ export function VaultApp() {
                                                             ? t("app.menu.unfavourite")
                                                             : t("app.menu.favourite")}
                                                     </ContextMenuItem>
+                                                    {item.type === core.CIPHER_IDENTITY &&
+                                                    !item.deleted ? (
+                                                        <ContextMenuItem
+                                                            onSelect={() =>
+                                                                void onToggleDefault(item)
+                                                            }
+                                                        >
+                                                            <UserCheck className="size-4" />
+                                                            {item.defaultIdentity
+                                                                ? t("app.menu.notDefaultIdentity")
+                                                                : t("app.menu.defaultIdentity")}
+                                                        </ContextMenuItem>
+                                                    ) : null}
                                                     <ContextMenuItem
                                                         onSelect={() => setMoving(item)}
                                                     >
@@ -745,35 +842,26 @@ export function VaultApp() {
                         <CardBody className="flex flex-col gap-5">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="flex min-w-0 items-center gap-3">
-                                    {current.type === core.CIPHER_LOGIN ? (
-                                        <ItemIcon
-                                            item={current}
-                                            favicons={favicons}
-                                            className="size-10 rounded-lg"
-                                        />
-                                    ) : (
-                                        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted">
-                                            {(() => {
-                                                const Icon = TYPE_ICON[current.type] ?? KeyRound;
-                                                return (
-                                                    <Icon className="size-5 text-muted-foreground" />
-                                                );
-                                            })()}
-                                        </span>
-                                    )}
+                                    <ItemIcon item={current} logos={logos} size="header" />
                                     <div className="min-w-0">
                                         <h2 className="truncate text-base font-medium">
                                             {current.name || t("labels.untitled")}
                                         </h2>
                                         <p className="truncate text-xs text-muted-foreground">
-                                            {current.login.username ||
-                                                cipherTypeLabel(t, current.type)}
+                                            {itemDetail(current) ||
+                                                cipherTypeLabel(t, itemKind(current))}
                                         </p>
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-1">
                                     {current.deleted ? (
                                         <Badge variant="neutral">{t("app.inTrash")}</Badge>
+                                    ) : null}
+                                    {current.defaultIdentity && !current.deleted ? (
+                                        <Badge variant="neutral">
+                                            <UserCheck className="size-3" />
+                                            {t("app.defaultIdentity")}
+                                        </Badge>
                                     ) : null}
                                     {current.organizationId ? (
                                         <Badge variant="neutral">
@@ -802,6 +890,32 @@ export function VaultApp() {
                                             className={`size-4 ${current.favorite ? "fill-amber-400 text-amber-400" : ""}`}
                                         />
                                     </Button>
+                                    {current.type === core.CIPHER_IDENTITY && !current.deleted ? (
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            title={
+                                                current.defaultIdentity
+                                                    ? t("app.menu.notDefaultIdentity")
+                                                    : t("app.menu.defaultIdentity")
+                                            }
+                                            aria-label={
+                                                current.defaultIdentity
+                                                    ? t("app.notDefaultIdentityNamed", {
+                                                          name: current.name
+                                                      })
+                                                    : t("app.defaultIdentityNamed", {
+                                                          name: current.name
+                                                      })
+                                            }
+                                            aria-pressed={current.defaultIdentity}
+                                            onClick={() => void onToggleDefault(current)}
+                                        >
+                                            <UserCheck
+                                                className={`size-4 ${current.defaultIdentity ? "text-primary" : ""}`}
+                                            />
+                                        </Button>
+                                    ) : null}
                                     {/* Only when there is somewhere to move it:
                                         another vault whose key this account
                                         holds, or back to its own when it is
@@ -874,11 +988,17 @@ export function VaultApp() {
                                     <Section
                                         title={t("app.sections.signIn")}
                                         when={Boolean(
-                                            current.login.username || current.login.password
+                                            current.login.username ||
+                                            loginEmail(current) ||
+                                            current.login.password
                                         )}
                                     >
                                         <Row
                                             label={
+                                                // An older login kept the address in
+                                                // the username; one with an email of
+                                                // its own has a username that is one.
+                                                !loginEmail(current) &&
                                                 core.looksLikeEmail(current.login.username)
                                                     ? t("app.fields.email")
                                                     : t("app.fields.username")
@@ -886,6 +1006,12 @@ export function VaultApp() {
                                             value={current.login.username}
                                             copied={copied === "username"}
                                             onCopy={() => copy("username", current.login.username)}
+                                        />
+                                        <Row
+                                            label={t("app.fields.email")}
+                                            value={loginEmail(current)}
+                                            copied={copied === "email"}
+                                            onCopy={() => copy("email", loginEmail(current))}
                                         />
                                         <Row
                                             label={t("app.fields.password")}
@@ -929,7 +1055,11 @@ export function VaultApp() {
                                     >
                                         {current.login.totp ? (
                                             <div className="px-3 py-2">
-                                                <TotpCode value={current.login.totp} />
+                                                <TotpCode
+                                                    value={current.login.totp}
+                                                    issuer={current.name}
+                                                    account={current.login.username}
+                                                />
                                             </div>
                                         ) : null}
                                         {recoveryCodes ? (
@@ -1063,7 +1193,9 @@ export function VaultApp() {
                                       // address is read; the rest are rows.
                                       const lines =
                                           group.id === "address"
-                                              ? addressLines(current.identity)
+                                              ? addressLines(current.identity, (stored) =>
+                                                    countryText(stored, locale)
+                                                )
                                               : [];
                                       const rows = group.fields.filter(
                                           ({ field }) => current.identity[field]
@@ -1100,24 +1232,57 @@ export function VaultApp() {
                                                       </Button>
                                                   </div>
                                               ) : (
-                                                  rows.map(({ field }) => (
-                                                      <Row
-                                                          key={field}
-                                                          label={t(identityLabelKey(field))}
-                                                          value={current.identity[field] ?? ""}
-                                                          copied={copied === `id-${field}`}
-                                                          onCopy={() =>
-                                                              copy(
-                                                                  `id-${field}`,
-                                                                  current.identity[field] ?? ""
-                                                              )
+                                                  rows.flatMap(({ field }) => {
+                                                      // The other emails and phones follow the main one,
+                                                      // numbered the way they are stored.
+                                                      const extras =
+                                                          field === "email" || field === "phone"
+                                                              ? core.readContacts(current.fields)[
+                                                                    field === "email" ? "emails" : "phones"
+                                                                ]
+                                                              : [];
+                                                      return [current.identity[field] ?? "", ...extras].map(
+                                                          (value, at) => {
+                                                              const id = at === 0 ? `id-${field}` : `id-${field}-${at + 1}`;
+                                                              const label = t(identityLabelKey(field));
+                                                              return (
+                                                                  <Row
+                                                                      key={id}
+                                                                      label={at === 0 ? label : `${label} ${at + 1}`}
+                                                                      value={value}
+                                                                      copied={copied === id}
+                                                                      onCopy={() => copy(id, value)}
+                                                                  />
+                                                              );
                                                           }
-                                                      />
-                                                  ))
+                                                      );
+                                                  })
                                               )}
                                           </Section>
                                       );
                                   })
+                                : null}
+
+                            {current.type === core.CIPHER_IDENTITY
+                                ? (() => {
+                                      const person = core.readPerson(current.fields);
+                                      const shown: Array<[core.PersonKey, string]> = core.PERSON_KEYS.map(
+                                          (key): [core.PersonKey, string] => [key, personText(key, person[key], locale, t)]
+                                      ).filter(([, text]) => text !== "");
+                                      return (
+                                          <Section title={t("identity.groups.person")} when={shown.length > 0}>
+                                              {shown.map(([key, text]) => (
+                                                  <Row
+                                                      key={key}
+                                                      label={t(`identity.person.${key}`)}
+                                                      value={text}
+                                                      copied={copied === `person-${key}`}
+                                                      onCopy={() => copy(`person-${key}`, text)}
+                                                  />
+                                              ))}
+                                          </Section>
+                                      );
+                                  })()
                                 : null}
 
                             {current.type === core.CIPHER_SSH_KEY ? (
@@ -1139,6 +1304,44 @@ export function VaultApp() {
                                     />
                                 </Section>
                             ) : null}
+
+                            {itemKind(current) === ITEM_API_KEY
+                                ? (() => {
+                                      const parts = core.readApiKey(current.fields);
+                                      return (
+                                          <Section title={t("app.sections.apiKey")} when>
+                                              <Row
+                                                  label={t("app.fields.apiKey")}
+                                                  value={parts.key}
+                                                  copied={copied === "apiKey"}
+                                                  onCopy={() => copy("apiKey", parts.key)}
+                                              />
+                                              <Row
+                                                  label={t("app.fields.apiSecret")}
+                                                  value={parts.secret}
+                                                  secret={!revealed}
+                                                  revealed={revealed}
+                                                  copied={copied === "apiSecret"}
+                                                  onCopy={() => {
+                                                      void copy("apiSecret", parts.secret);
+                                                      noteUse(current, "copy");
+                                                  }}
+                                                  onReveal={() => {
+                                                      if (!revealed) noteUse(current, "reveal");
+                                                      setRevealed((prev) => !prev);
+                                                  }}
+                                              />
+                                              <Row
+                                                  label={t("app.fields.endpoint")}
+                                                  value={parts.endpoint}
+                                                  link
+                                                  copied={copied === "endpoint"}
+                                                  onCopy={() => copy("endpoint", parts.endpoint)}
+                                              />
+                                          </Section>
+                                      );
+                                  })()
+                                : null}
 
                             {/* Only the fields nothing else on this screen has
                                 already drawn. The recovery codes, the bank and
@@ -1311,7 +1514,33 @@ function Section({
     );
 }
 
-/** One labelled value, with the affordances that value deserves. */
+/** One labeled value, with the affordances that value deserves. */
+/** One personal detail as a reader wants it: a date in their own format, a
+ *  country by its name, a status in words. Text another client stored in some
+ *  other shape is shown as it was. */
+function personText(
+    key: core.PersonKey,
+    stored: string,
+    locale: string,
+    t: ReturnType<typeof useTranslations<"vault">>
+): string {
+    if (!stored) return "";
+    if (key === "birthDate") {
+        const parts = core.dateParts(stored);
+        if (!parts) return stored;
+        return new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
+            new Date(Date.UTC(parts.year, parts.month - 1, parts.day))
+        );
+    }
+    if (key === "birthCountry" || key === "nationality") return countryText(stored, locale);
+    if (key === "maritalStatus") {
+        return (core.MARITAL_STATUSES as readonly string[]).includes(stored)
+            ? t(`identity.person.statuses.${stored as core.MaritalStatus}`)
+            : stored;
+    }
+    return stored;
+}
+
 function Row({
     label,
     value,

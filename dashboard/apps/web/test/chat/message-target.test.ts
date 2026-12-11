@@ -107,9 +107,7 @@ describe("a link somebody wrote", () => {
 
 describe("a picture in the message", () => {
     it("takes its name from the alt text, which is the file's own name", () => {
-        const { root, at } = row(
-            '<img src="/api/chat/attachments/9" alt="the roof.jpg" />'
-        );
+        const { root, at } = row('<img src="/api/chat/attachments/9" alt="the roof.jpg" />');
         expect(messageTarget(at("img"), root, BASE).image).toEqual({
             url: "/api/chat/attachments/9",
             name: "the roof.jpg"
@@ -183,9 +181,38 @@ describe("a video in the message", () => {
         expect(messageTarget(at("video"), root, BASE).video?.name).toBe("screen-clip.webm");
     });
 
+    it("is found on a clip that has not been opened yet", () => {
+        // A list draws a still with a play button, not a player, so there is
+        // no video element under the pointer. The menu still has to offer the
+        // clip's own save, copy and open - the same set a picture gets.
+        const { root, at } = row(
+            '<li data-attachment="v1"><button type="button" data-video-src="/api/chat/attachments/v1" data-name="VID-20261103-WA0008.mp4">' +
+                "<span><svg></svg></span><span>VID-20261103-WA0008.mp4</span></button></li>"
+        );
+        const target = messageTarget(at("svg"), root, BASE);
+        expect(target.video).toEqual({
+            url: "/api/chat/attachments/v1",
+            name: "VID-20261103-WA0008.mp4"
+        });
+        expect(target.attachment).toBe("v1");
+        expect(target.image).toBeNull();
+    });
+
     it("is nothing at all when the right-click was elsewhere", () => {
         const { root, at } = row('<p>hello</p><video src="/api/chat/attachments/a4"></video>');
         expect(messageTarget(at("p"), root, BASE).video).toBeNull();
         expect(messageTarget(null, root, BASE)).toEqual(NOTHING);
+    });
+});
+
+describe("a right-click on an attachment", () => {
+    it("names the file under the pointer, whatever it is drawn as", () => {
+        const { root, at } = row(
+            '<p>words</p><ul><li data-attachment="f1"><a href="/x"><span>plan.pdf</span></a></li>' +
+                '<li data-attachment="a1"><button>play</button></li></ul>'
+        );
+        expect(messageTarget(at("span"), root, BASE).attachment).toBe("f1");
+        expect(messageTarget(at("button"), root, BASE).attachment).toBe("a1");
+        expect(messageTarget(at("p"), root, BASE).attachment).toBeNull();
     });
 });

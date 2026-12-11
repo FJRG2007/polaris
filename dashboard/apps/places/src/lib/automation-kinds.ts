@@ -16,7 +16,22 @@
 
 import { z } from "zod";
 import * as kinds from "./device-kinds";
-import { automationNodeId, isTimeZone } from "@polaris/core";
+import { parseTarget } from "./privacy-kinds";
+import {
+    automationsListHref,
+    automationNodeId,
+    behaviourSchema,
+    blockBaseShape,
+    isTimeZone,
+    noticeDeliverySchema,
+    offsetSchema,
+    durationSeconds,
+    quantifierSchema,
+    SUN_EVENTS,
+    targetRefSchema,
+    type Behaviour,
+    type Quantifier
+} from "@polaris/core";
 import type { DeviceAction, DeviceKind, DeviceView } from "./device-kinds";
 
 /** What about a device a trigger, a condition or a wait looks at. A lock has a
@@ -24,8 +39,108 @@ import type { DeviceAction, DeviceKind, DeviceView } from "./device-kinds";
  *  lock opened"; a sensor has neither and is its reading. An air conditioner
  *  is on or off, and separately cooling or heating - its mode. A purifier has a
  *  mode too, and filters that wear: `filter` is the most worn one's state. */
-export const AUTOMATION_ATTRIBUTES = ["state", "door", "reading", "mode", "filter"] as const;
+export const AUTOMATION_ATTRIBUTES = [
+    "state",
+    "door",
+    "reading",
+    "mode",
+    "filter",
+    "online",
+    "battery"
+] as const;
 export type AutomationAttribute = (typeof AUTOMATION_ATTRIBUTES)[number];
+
+/** Whether a device is answering. Every device has this, whatever it does. */
+export const AVAILABILITY_WORDS = ["online", "offline"] as const;
+
+/** A battery as a trigger or a condition reads it: running low, or not. */
+export const BATTERY_WORDS = ["low", "ok"] as const;
+
+/** At or under this share a battery reads as low, unless its own maker says
+ *  so first - for a kind with no line of its own below. */
+export const BATTERY_LOW_PERCENT = 20;
+
+/** The line somebody can set on one device, as both sides of the wire check it. */
+export const BATTERY_LINE_LIMITS = { min: 1, max: 99 } as const;
+
+/**
+ * The line per kind of device, where a flat battery costs more than on most.
+ * Nuki raise their own critical flag and warn in their app under 20%
+ * (help.nuki.io/hc/articles/360015883057), so a lock or an opener is called low
+ * at 30%, to warn with room to spare before theirs does. A smoke, gas or
+ * leak sensor gets the same margin, by our choice: it is the one nobody notices
+ * has gone quiet. A remote or a wall button costs nothing to let run down, so it
+ * waits until 15%, the line IKEA hub devices were flagged at before this.
+ */
+const KIND_LINES: Partial<Readonly<Record<DeviceKind, number>>> = {
+    lock: 30,
+    opener: 30,
+    switch: 15
+};
+
+/** The safety sensors, by the words their drivers read them in. */
+const SAFETY_READINGS: readonly string[] = ["Smoke", "Gas", "Wet", "Dry", "Clear"];
+
+/** What a device says about its battery, where it has one, and what decides
+ *  the line it is read against. */
+export interface BatteryReport {
+    readonly batteryPercent?: number | null;
+    readonly batteryCritical?: boolean;
+    readonly kind?: string;
+    readonly vendor?: string;
+    readonly reading?: { readonly value: string } | null;
+    /** The line set on this device, or null/absent for its kind's. */
+    readonly batteryLowPercent?: number | null;
+}
+
+/** The line a device's kind is read against when nobody has set one on it. */
+export function defaultBatteryLine(device: BatteryReport): number {
+    if (!device.kind) return BATTERY_LOW_PERCENT;
+    const kind = kinds.deviceKind(device.kind);
+    const reading = device.reading?.value ?? "";
+    if (kind === "sensor" && (reading === "" || SAFETY_READINGS.includes(reading))) return 30;
+    return KIND_LINES[kind] ?? BATTERY_LOW_PERCENT;
+}
+
+function validLine(value: number | null | undefined): value is number {
+    return (
+        typeof value === "number" &&
+        Number.isInteger(value) &&
+        value >= BATTERY_LINE_LIMITS.min &&
+        value <= BATTERY_LINE_LIMITS.max
+    );
+}
+
+/** At or under this share the device's battery reads as low: its own line, or
+ *  its kind's. */
+export function batteryLine(device: BatteryReport): number {
+    return validLine(device.batteryLowPercent)
+        ? device.batteryLowPercent
+        : defaultBatteryLine(device);
+}
+
+/** Whether the device's maker raises a critical flag of its own, which counts as
+ *  low whatever the share says. Only Nuki does, of the makes read here. */
+export function makerFlagsBattery(vendor: string | undefined): boolean {
+    return vendor === "nuki" || vendor?.startsWith("nuki-") === true;
+}
+
+/** A battery's word - low or ok - or empty for a device that reports none. */
+export function batteryWord(device: BatteryReport): string {
+    if (device.batteryCritical) return "low";
+    const percent = device.batteryPercent;
+    if (typeof percent !== "number" || !Number.isFinite(percent)) return "";
+    return percent <= batteryLine(device) ? "low" : "ok";
+}
+
+/** Whether a device's battery is low, by the same line automations use. */
+export function batteryLow(device: BatteryReport): boolean {
+    return batteryWord(device) === "low";
+}
+
+export function hasBattery(device: BatteryReport): boolean {
+    return batteryWord(device) !== "";
+}
 
 /** The door sensor's words that can be waited for. `unknown` and `none` are not
  *  something a door does. */
@@ -38,26 +153,44 @@ const WATCHED_STATES: Readonly<Record<DeviceKind, readonly kinds.DeviceState[]>>
     opener: ["locked", "unlatched"],
     climate: ["on", "off"],
     air: ["on", "off"],
+    dehumidifier: ["on", "off"],
     switch: ["on", "off"],
     outlet: ["on", "off"],
     light: ["on", "off"],
     sensor: [],
     // On while it is cooking, set or paused; off in standby.
-    appliance: ["on", "off"]
+    appliance: ["on", "off"],
+    // On while it runs a cycle; off while it waits for a cat.
+    litter: ["on", "off"]
 };
 
 export function watchedStates(kind: string): readonly kinds.DeviceState[] {
     return WATCHED_STATES[kinds.deviceKind(kind)];
 }
 
-/** Which attributes a kind of device has to watch. */
-export function attributesFor(kind: string): readonly AutomationAttribute[] {
+/** What a kind of device does, before whether it answers and its battery. */
+function ownAttributes(kind: string): readonly AutomationAttribute[] {
     const which = kinds.deviceKind(kind);
     if (which === "sensor") return ["reading"];
     if (which === "lock" || which === "opener") return ["state", "door"];
     if (which === "climate") return ["state", "mode"];
     if (which === "air") return ["state", "mode", "filter"];
+    if (which === "dehumidifier") return ["state", "mode"];
     return ["state"];
+}
+
+/**
+ * Which attributes a device has to watch: what its kind does, then whether it
+ * is answering, which every device has, then its battery. Given the device, the
+ * battery is there only when it reports one; without it, the battery is allowed,
+ * so a block saved on one is never refused for a reading the screen lacks.
+ */
+export function attributesFor(
+    kind: string,
+    device?: BatteryReport
+): readonly AutomationAttribute[] {
+    const battery = device === undefined || hasBattery(device);
+    return [...ownAttributes(kind), "online", ...(battery ? (["battery"] as const) : [])];
 }
 
 /**
@@ -72,7 +205,27 @@ export const READING_MEASURES = [...kinds.AIR_MEASURES, "filter", "quality"] as 
 export type ReadingMeasure = (typeof READING_MEASURES)[number];
 
 export function measuresFor(kind: string): readonly ReadingMeasure[] {
-    return kinds.deviceKind(kind) === "air" ? READING_MEASURES : [];
+    return kinds.isAirKind(kind) ? READING_MEASURES : [];
+}
+
+/**
+ * The figures a device has to compare as numbers, which the editor offers
+ * beside its attributes: each of a purifier's, the room temperature an air
+ * conditioner reads, and a sensor's one reading while that reading is a number.
+ * `undefined` is "the device's one reading". A sensor whose reading is a word
+ * ("Open") has none: its reading is an attribute, compared as a word.
+ */
+export function figuresFor(
+    kind: string,
+    reading?: string | null
+): readonly (ReadingMeasure | undefined)[] {
+    const which = kinds.deviceKind(kind);
+    if (kinds.isAirKind(which)) return READING_MEASURES;
+    if (which === "climate") return [undefined];
+    // The engine reads the first number in the text, so "21.5" and "21,5" are
+    // both a figure; a word is not.
+    if (which === "sensor" && reading && /-?\d+(?:[.,]\d+)?/.test(reading)) return [undefined];
+    return [];
 }
 
 /** The words a mode can be, whichever kind of device it is on. */
@@ -85,7 +238,7 @@ const MODE_WORDS: readonly string[] = [
  *  threshold trigger and a reading condition can watch. */
 export function measures(kind: string): boolean {
     const which = kinds.deviceKind(kind);
-    return which === "sensor" || which === "climate" || which === "air";
+    return which === "sensor" || which === "climate" || kinds.isAirKind(which);
 }
 
 /** A step may flip something rather than name where it should end up. Only for
@@ -95,16 +248,21 @@ export const STEP_DEVICE_ACTIONS = [...kinds.DEVICE_ACTIONS, TOGGLE] as const;
 export type StepDeviceAction = (typeof STEP_DEVICE_ACTIONS)[number];
 
 export function stepActionsFor(kind: string): readonly StepDeviceAction[] {
-    const own = kinds.actionsFor(kind);
+    const own = kinds.actionsFor(kind).filter((action) => !kinds.LIGHT_ACTIONS.includes(action));
     return own.includes("turn-on") && own.includes("turn-off") ? [...own, TOGGLE] : own;
 }
+
+/** What a door or window sensor reads, and a motion sensor: open first, then
+ *  movement first. */
+export const OPEN_PAIR = ["Open", "Closed"] as const;
+export const MOTION_PAIR = ["Movement", "Still"] as const;
 
 /** The two-state words sensors send, in pairs, so a picker can offer the other
  *  half of whatever one is reading now. */
 export const READING_PAIRS: readonly (readonly [string, string])[] = [
-    ["Open", "Closed"],
+    OPEN_PAIR,
     ["Locked", "Unlocked"],
-    ["Movement", "Still"],
+    MOTION_PAIR,
     ["Somebody there", "Empty"],
     ["Home", "Away"],
     ["Wet", "Dry"],
@@ -135,12 +293,302 @@ export const LIMITS = {
     minutes: 7 * 24 * 60,
     /** How long a step may wait for a device, in minutes: a day. */
     waitMinutes: 24 * 60,
-    word: 60
+    word: 60,
+    /** Devices one trigger or condition can be about. */
+    targets: 20,
+    /** How far before or after a sun event something can be set: half a day,
+     *  past which "before sunset" is the morning. */
+    sunOffsetSeconds: 12 * 60 * 60
 } as const;
 
+export type { Behaviour, Quantifier };
+
+/** What a block's set can name: a device, or every device in a room, on a
+ *  floor, carrying a label or anywhere at the place that answers what the block
+ *  asks. A "place" target's id is `PLACE_TARGET`: the block's own place. */
+export const TARGET_KINDS = ["device", "room", "floor", "label", "place"] as const;
+export type TargetKind = (typeof TARGET_KINDS)[number];
+
+/** The targets that stand for every device in them, read again on each run. */
+export const AREA_KINDS = ["room", "floor", "label", "place"] as const;
+export type AreaKind = (typeof AREA_KINDS)[number];
+
+/** What can be left out of what a block's areas hold. */
+export const EXCLUDE_KINDS = ["device", "room", "floor", "label"] as const;
+export type ExcludeKind = (typeof EXCLUDE_KINDS)[number];
+
+/** The id a "place" target carries: the place the automation is at. */
+export const PLACE_TARGET = "all";
+
+const targetsSchema = z
+    .array(targetRefSchema.extend({ kind: z.enum(TARGET_KINDS) }))
+    .max(LIMITS.targets, "automations.errors.tooMany")
+    .optional();
+
+/** Devices, rooms, floors or labels whose devices a block never counts. */
+const excludeSchema = z
+    .array(targetRefSchema.extend({ kind: z.enum(EXCLUDE_KINDS) }))
+    .max(LIMITS.targets, "automations.errors.tooMany")
+    .optional();
+
+/** Only these kinds of device out of what a block's areas hold - "the lights of
+ *  the kitchen". Absent or empty is every kind that answers the block. */
+const onlySchema = z
+    .array(z.enum(kinds.DEVICE_KINDS))
+    .max(kinds.DEVICE_KINDS.length, "automations.errors.tooMany")
+    .optional();
+
+/** The fields every block about devices carries for its set. */
+const targetFields = { only: onlySchema, exclude: excludeSchema, targets: targetsSchema };
+
+/**
+ * The devices a trigger or a condition is about. `deviceId` is the one every
+ * block has had, and every one stored before sets existed is read by it alone;
+ * a set lists the rest in `targets`, with `deviceId` kept as its first so an
+ * older build reading the block still finds a device in it. Each device once.
+ */
+export function deviceTargets(block: {
+    readonly deviceId: string;
+    readonly targets?: readonly { readonly kind: string; readonly id: string }[];
+}): string[] {
+    const ids = [
+        block.deviceId,
+        ...(block.targets ?? []).filter((ref) => ref.kind === "device").map((ref) => ref.id)
+    ].filter((id) => id.length > 0);
+    return [...new Set(ids)];
+}
+
+/** The rooms, floors, labels and whole place a block names, in its order. */
+export function placeTargets(block: {
+    readonly targets?: readonly { readonly kind: string; readonly id: string }[];
+}): { kind: AreaKind; id: string }[] {
+    return (block.targets ?? []).flatMap((ref) =>
+        (AREA_KINDS as readonly string[]).includes(ref.kind)
+            ? [{ kind: ref.kind as AreaKind, id: ref.id }]
+            : []
+    );
+}
+
+/** The devices, rooms, floors and labels a block leaves out. */
+export function excludedTargets(block: {
+    readonly exclude?: readonly { readonly kind: string; readonly id: string }[];
+}): { kind: ExcludeKind; id: string }[] {
+    return (block.exclude ?? []).flatMap((ref) =>
+        (EXCLUDE_KINDS as readonly string[]).includes(ref.kind)
+            ? [{ kind: ref.kind as ExcludeKind, id: ref.id }]
+            : []
+    );
+}
+
+/** Whether a block's devices are only known once its place is read: it names
+ *  an area, or leaves something out. */
+export function expands(block: {
+    readonly targets?: readonly { readonly kind: string; readonly id: string }[];
+    readonly exclude?: readonly { readonly kind: string; readonly id: string }[];
+}): boolean {
+    return placeTargets(block).length > 0 || excludedTargets(block).length > 0;
+}
+
+/** What a room or a floor is resolved against: the devices at the place with
+ *  the room each is in, and the floor each room is on. */
+export interface TargetScope {
+    readonly devices: readonly {
+        readonly id: string;
+        readonly kind: string;
+        readonly controllable?: boolean;
+        readonly roomId?: string | null;
+        /** The labels it carries. Absent is none. */
+        readonly labelIds?: readonly string[];
+    }[];
+    readonly rooms: readonly { readonly id: string; readonly floorId?: string }[];
+}
+
+export type TargetBlock = {
+    readonly kind: string;
+    readonly deviceId: string;
+    readonly targets?: readonly { readonly kind: string; readonly id: string }[];
+    readonly only?: readonly string[];
+    readonly exclude?: readonly { readonly kind: string; readonly id: string }[];
+};
+
+/** Whether a device answers what a block asks of it: the attribute it watches,
+ *  the figure it compares, or the step it takes. */
+function answersBlock(block: TargetBlock, device: TargetScope["devices"][number]): boolean {
+    const asked = block as TargetBlock & {
+        attribute?: AutomationAttribute;
+        measure?: ReadingMeasure;
+        do?: StepDeviceAction;
+    };
+    if (block.kind === "threshold" || block.kind === "reading") {
+        return (
+            measures(device.kind) &&
+            (asked.measure === undefined || measuresFor(device.kind).includes(asked.measure))
+        );
+    }
+    if (asked.do !== undefined) {
+        return device.controllable !== false && stepActionsFor(device.kind).includes(asked.do);
+    }
+    return attributesFor(device.kind).includes(asked.attribute ?? "state");
+}
+
+/** Whether a device is in an area: its room, its room's floor, a label it
+ *  carries, or anywhere at the place. */
+function within(
+    area: { readonly kind: string; readonly id: string },
+    device: TargetScope["devices"][number],
+    floorOf: ReadonlyMap<string, string>
+): boolean {
+    const roomId = device.roomId ?? "";
+    switch (area.kind) {
+        case "room":
+            return roomId !== "" && roomId === area.id;
+        case "floor":
+            return roomId !== "" && floorOf.get(roomId) === area.id;
+        case "label":
+            return (device.labelIds ?? []).includes(area.id);
+        case "place":
+            return true;
+        default:
+            return false;
+    }
+}
+
+/** A block's devices, and the ones it found but leaves out, as the engine
+ *  reads them and the editor counts them. */
+export function targetBreakdown(
+    block: TargetBlock,
+    scope: TargetScope
+): { ids: string[]; excluded: string[] } {
+    const areas = placeTargets(block);
+    const exclude = excludedTargets(block);
+    if (areas.length === 0 && exclude.length === 0)
+        return { ids: deviceTargets(block), excluded: [] };
+    const floorOf = new Map(scope.rooms.map((room) => [room.id, room.floorId ?? ""]));
+    const only = new Set(block.only ?? []);
+    // A block naming an area keeps `deviceId` only for a build from before areas
+    // could be named, so a device that has since left the room is not counted.
+    const found =
+        areas.length > 0
+            ? (block.targets ?? []).filter((ref) => ref.kind === "device").map((ref) => ref.id)
+            : deviceTargets(block);
+    for (const area of areas) {
+        for (const device of scope.devices) {
+            if (only.size > 0 && !only.has(device.kind)) continue;
+            if (within(area, device, floorOf) && answersBlock(block, device)) found.push(device.id);
+        }
+    }
+    const byId = new Map(scope.devices.map((device) => [device.id, device]));
+    const left = (id: string): boolean => {
+        const device = byId.get(id);
+        return exclude.some((ref) =>
+            ref.kind === "device" ? ref.id === id : device ? within(ref, device, floorOf) : false
+        );
+    };
+    const ids: string[] = [];
+    const excluded: string[] = [];
+    for (const id of new Set(found.filter((each) => each.length > 0)))
+        (left(id) ? excluded : ids).push(id);
+    return { ids, excluded };
+}
+
+/**
+ * The devices a block is about once its areas are read: the devices it names,
+ * then each device in a room, on a floor, with a label or at the place that it
+ * names, of a kind it keeps and answering what it asks - less everything it
+ * leaves out, each once. A block naming no area and leaving nothing out is
+ * `deviceTargets`. Read on every run, so a light added to the room later counts.
+ */
+export function resolvedTargets(block: TargetBlock, scope: TargetScope): string[] {
+    return targetBreakdown(block, scope).ids;
+}
+
+/** A block with its rooms and floors read into the devices they hold, as the
+ *  engine runs it: its first as its device, the rest as its set. A room with
+ *  nothing in it that answers leaves the block about no device at all. */
+export function resolveTargets<T extends TargetBlock>(block: T, scope: TargetScope): T {
+    if (!expands(block)) return block;
+    const ids = resolvedTargets(block, scope);
+    const { targets: _was, only: _only, exclude: _exclude, ...rest } = block;
+    return {
+        ...rest,
+        deviceId: ids[0] ?? "",
+        ...(ids.length > 1 ? { targets: ids.map((id) => ({ kind: "device" as const, id })) } : {})
+    } as unknown as T;
+}
+
+function blocksOf(definition: AutomationDefinition): TargetBlock[] {
+    return [
+        ...definition.triggers,
+        ...definition.conditions.groups.flatMap((group) => group.items),
+        ...definition.actions
+    ] as unknown as TargetBlock[];
+}
+
+/** The rooms, floors, labels and place an automation names or leaves out,
+ *  anywhere in it. */
+export function namedPlaces(definition: AutomationDefinition): { kind: string; id: string }[] {
+    return blocksOf(definition).flatMap((block) => [
+        ...placeTargets(block),
+        ...excludedTargets(block).filter((ref) => ref.kind !== "device")
+    ]);
+}
+
+/** Whether anything in an automation is only known once its place is read. */
+export function namesPlaces(definition: AutomationDefinition): boolean {
+    return blocksOf(definition).some((block) => expands(block));
+}
+
+/** An automation with every room and floor it names read into devices. */
+export function resolveDefinition(
+    definition: AutomationDefinition,
+    scope: TargetScope
+): AutomationDefinition {
+    if (!namesPlaces(definition)) return definition;
+    const each = <T>(block: T): T =>
+        block && typeof block === "object" && "deviceId" in block
+            ? (resolveTargets(block as unknown as TargetBlock, scope) as unknown as T)
+            : block;
+    return {
+        ...definition,
+        triggers: definition.triggers.map(each),
+        conditions: {
+            ...definition.conditions,
+            groups: definition.conditions.groups.map((group) => ({
+                ...group,
+                items: group.items.map(each)
+            }))
+        },
+        actions: definition.actions.map(each)
+    };
+}
+
+/** A block pointed at `ids`: the first as its device, all of them as its set
+ *  once there is more than one, and no set at all for one. */
+export function withTargets<T extends { deviceId: string; targets?: unknown }>(
+    block: T,
+    ids: readonly string[]
+): T {
+    const unique = [...new Set(ids.filter((id) => id.length > 0))];
+    const { targets: _was, ...rest } = block;
+    const first = unique[0] ?? block.deviceId;
+    if (unique.length < 2) return { ...rest, deviceId: first } as T;
+    return {
+        ...rest,
+        deviceId: first,
+        targets: unique.map((id) => ({ kind: "device" as const, id }))
+    } as T;
+}
+
 export const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
-export const COMPARISONS = ["gt", "gte", "lt", "lte", "eq", "ne"] as const;
+/** How a reading condition tests a figure: against one line, or inside or
+ *  outside a range (both ends inside). */
+export const COMPARISONS = ["gt", "gte", "lt", "lte", "eq", "ne", "between", "outside"] as const;
 export type Comparison = (typeof COMPARISONS)[number];
+
+/** Whether a reading condition's test needs a range rather than a line. */
+export function isRangeTest(op: Comparison): boolean {
+    return op === "between" || op === "outside";
+}
 
 // --- the schema -------------------------------------------------------------
 
@@ -162,14 +610,14 @@ const needed = word.min(1, "automations.errors.state");
 
 /** A whole number within bounds, where an empty field (NaN) is "fill this in"
  *  rather than a type error nobody can read. */
-function count(min: number, max: number) {
+function count(min: number, max: number, tooSmall = "automations.errors.tooSmall") {
     return z
         .number({
             required_error: "automations.errors.number",
             invalid_type_error: "automations.errors.number"
         })
         .int("automations.errors.whole")
-        .min(min, "automations.errors.tooSmall")
+        .min(min, tooSmall)
         .max(max, "automations.errors.tooBig");
 }
 
@@ -263,62 +711,158 @@ export function settingField(setting: StepSetting): string {
     return "target";
 }
 
+/** A block's own name and note, kept through a save. Places runs every block,
+ *  so the switch that skips one is not taken here yet. */
+const blockBase = { alias: blockBaseShape.alias, note: blockBaseShape.note };
+
+/** The sun events a condition compares with: the sun is up or it is not. */
+export const SUN_EDGES = ["sunrise", "sunset"] as const;
+export type SunEdgeEvent = (typeof SUN_EDGES)[number];
+
+/** How far before or after a sun event: the shared offset, in whole units and
+ *  within half a day. Absent is the moment itself. */
+const sunOffset = offsetSchema
+    .extend({ amount: count(0, 100_000) })
+    .refine(
+        (offset) => durationSeconds(offset) <= LIMITS.sunOffsetSeconds,
+        "automations.errors.tooBig"
+    );
+
+/** One side of a sun condition: after (or before) this event, moved by this. */
+const sunEdge = z.object({
+    event: z.enum(SUN_EDGES, { errorMap: () => ({ message: "automations.errors.state" }) }),
+    offset: sunOffset.optional()
+});
+
+/** How a threshold trigger watches a figure: across a line, or into or out of a range. */
+export const THRESHOLD_DIRECTIONS = ["above", "below", "between", "outside"] as const;
+export type ThresholdDirection = (typeof THRESHOLD_DIRECTIONS)[number];
+
+/** Whether a threshold direction needs a range rather than a line. */
+export function isRange(direction: ThresholdDirection): boolean {
+    return direction === "between" || direction === "outside";
+}
+
 export const triggerSchema = z.discriminatedUnion("kind", [
-    z.object({ id: nodeId, kind: z.literal("time"), at: clock, days }),
-    z.object({ id: nodeId, kind: z.literal("interval"), minutes: count(1, LIMITS.minutes) }),
+    z.object({ id: nodeId, ...blockBase, kind: z.literal("time"), at: clock, days }),
     z.object({
         id: nodeId,
-        kind: z.literal("change"),
-        deviceId: deviceRef,
-        attribute,
-        from: word,
-        to: word
-    }),
-    z.object({
-        id: nodeId,
-        kind: z.literal("stays"),
-        deviceId: deviceRef,
-        attribute,
-        is: needed,
+        ...blockBase,
+        kind: z.literal("interval"),
         minutes: count(1, LIMITS.minutes)
     }),
     z.object({
         id: nodeId,
+        ...blockBase,
+        kind: z.literal("change"),
+        deviceId: deviceRef,
+        ...targetFields,
+        /** For a set: each device's change, the first one's, or the last one's. */
+        behaviour: behaviourSchema.optional(),
+        attribute,
+        from: word,
+        to: word,
+        /** Fires only once the change has lasted this long, not the moment it happens. */
+        forMinutes: count(1, LIMITS.minutes).optional()
+    }),
+    z.object({
+        id: nodeId,
+        ...blockBase,
+        kind: z.literal("stays"),
+        deviceId: deviceRef,
+        ...targetFields,
+        behaviour: behaviourSchema.optional(),
+        attribute,
+        is: needed,
+        // Zero is "the moment it happens", which is what "A device changes"
+        // is for - so the complaint says so instead of only "too small".
+        minutes: count(1, LIMITS.minutes, "automations.errors.staysRightAway")
+    }),
+    z.object({
+        id: nodeId,
+        ...blockBase,
         kind: z.literal("threshold"),
         deviceId: deviceRef,
-        direction: z.enum(["above", "below"]),
+        ...targetFields,
+        behaviour: behaviourSchema.optional(),
+        /** "between" fires on coming into `value`..`upper`, "outside" on leaving it. */
+        direction: z.enum(THRESHOLD_DIRECTIONS),
         value: amount,
+        /** The top of the range, for "between" and "outside" only. */
+        upper: amount.optional(),
         /** Which of a purifier's figures; absent for a device's one reading. */
-        measure: z.enum(READING_MEASURES).optional()
+        measure: z.enum(READING_MEASURES).optional(),
+        /** Fires only once the figure has stayed past the line this long. */
+        forMinutes: count(1, LIMITS.minutes).optional()
     }),
-    z.object({ id: nodeId, kind: z.literal("manual") })
+    z.object({ id: nodeId, ...blockBase, kind: z.literal("manual") }),
+    z.object({
+        id: nodeId,
+        ...blockBase,
+        kind: z.literal("sun"),
+        event: z.enum(SUN_EVENTS, { errorMap: () => ({ message: "automations.errors.state" }) }),
+        offset: sunOffset.optional()
+    })
 ]);
 
 export const conditionSchema = z.discriminatedUnion("kind", [
     z.object({
         id: nodeId,
+        ...blockBase,
         kind: z.literal("device"),
         deviceId: deviceRef,
+        ...targetFields,
+        /** For a set: any of its devices, or all of them. */
+        quantifier: quantifierSchema.optional(),
         attribute,
         is: needed,
-        negate: z.boolean()
+        negate: z.boolean(),
+        /** Passes only once the device has been that way for this long. */
+        forMinutes: count(1, LIMITS.minutes).optional()
     }),
     z.object({
         id: nodeId,
+        ...blockBase,
         kind: z.literal("reading"),
         deviceId: deviceRef,
+        ...targetFields,
+        quantifier: quantifierSchema.optional(),
         op: z.enum(COMPARISONS),
         value: amount,
-        measure: z.enum(READING_MEASURES).optional()
+        /** The top of the range, for "between" and "outside" only. */
+        upper: amount.optional(),
+        measure: z.enum(READING_MEASURES).optional(),
+        /** Passes only once the figure has passed the test for this long. */
+        forMinutes: count(1, LIMITS.minutes).optional()
     }),
-    z.object({ id: nodeId, kind: z.literal("time"), from: clock, to: clock }),
-    z.object({ id: nodeId, kind: z.literal("weekday"), days })
+    z.object({ id: nodeId, ...blockBase, kind: z.literal("time"), from: clock, to: clock }),
+    z.object({ id: nodeId, ...blockBase, kind: z.literal("weekday"), days }),
+    /** After one sun event, before one, or both. After sunset and before
+     *  sunrise is the night, across midnight; any other pair is one day. */
+    z.object({
+        id: nodeId,
+        ...blockBase,
+        kind: z.literal("sun"),
+        after: sunEdge.optional(),
+        before: sunEdge.optional()
+    }),
+    /** Passes when the run was started by one of these triggers, by id. */
+    z.object({
+        id: nodeId,
+        ...blockBase,
+        kind: z.literal("triggeredBy"),
+        triggerIds: z
+            .array(nodeId)
+            .min(1, "automations.errors.noTriggerPicked")
+            .max(LIMITS.triggers, "automations.errors.tooMany")
+    })
 ]);
 
 const match = z.enum(["all", "any"]);
 
 export const conditionGroupSchema = z.object({
     id: nodeId,
+    ...blockBase,
     match,
     items: z
         .array(conditionSchema)
@@ -329,19 +873,31 @@ export const conditionGroupSchema = z.object({
 export const actionSchema = z.discriminatedUnion("kind", [
     z.object({
         id: nodeId,
+        ...blockBase,
         kind: z.literal("device"),
         deviceId: deviceRef,
+        /** More devices, a room or a floor, each told the same. */
+        ...targetFields,
         do: z.enum(STEP_DEVICE_ACTIONS, {
             errorMap: () => ({ message: "automations.errors.action" })
         }),
         /** What to set, for the actions that set something. */
         setting: settingSchema.optional()
     }),
-    z.object({ id: nodeId, kind: z.literal("delay"), seconds: count(1, LIMITS.delaySeconds) }),
     z.object({
         id: nodeId,
+        ...blockBase,
+        kind: z.literal("delay"),
+        seconds: count(1, LIMITS.delaySeconds)
+    }),
+    z.object({
+        id: nodeId,
+        ...blockBase,
         kind: z.literal("wait"),
         deviceId: deviceRef,
+        ...targetFields,
+        /** For a set: until any of its devices is that way, or all of them. */
+        quantifier: quantifierSchema.optional(),
         attribute,
         is: needed,
         timeoutMinutes: count(1, LIMITS.waitMinutes),
@@ -349,19 +905,35 @@ export const actionSchema = z.discriminatedUnion("kind", [
     }),
     z.object({
         id: nodeId,
+        ...blockBase,
         kind: z.literal("notify"),
         message: z
             .string()
             .min(1, "automations.errors.message")
-            .max(LIMITS.message, "automations.errors.tooLong")
+            .max(LIMITS.message, "automations.errors.tooLong"),
+        /** Where it is delivered; left out, the bell, as before there was a choice. */
+        delivery: noticeDeliverySchema.optional()
     }),
     z.object({
         id: nodeId,
+        ...blockBase,
         kind: z.literal("run"),
         automationId: z
             .string({ required_error: "automations.errors.automation" })
             .min(1, "automations.errors.automation")
             .max(64)
+    }),
+    z.object({
+        id: nodeId,
+        ...blockBase,
+        kind: z.literal("privacy"),
+        /** A camera, room, set, zone or place, written as privacy-kinds does. */
+        target: z
+            .string({ required_error: "automations.errors.privacyTarget" })
+            .max(300)
+            .refine((value) => parseTarget(value) !== null, "automations.errors.privacyTarget"),
+        /** True turns privacy on, false off. */
+        on: z.boolean()
     })
 ]);
 
@@ -429,7 +1001,10 @@ export const definitionSchema = z
             if (trigger.kind === "stays") {
                 checkWord(context, trigger.attribute, trigger.is, [...at, "is"], false);
             }
-            if (trigger.kind === "threshold") checkFigure(context, trigger, at);
+            if (trigger.kind === "threshold") {
+                checkFigure(context, trigger, at);
+                checkRange(context, isRange(trigger.direction), trigger, at);
+            }
         });
 
         definition.conditions.groups.forEach((group, index) =>
@@ -438,7 +1013,30 @@ export const definitionSchema = z
                 if (condition.kind === "device") {
                     checkWord(context, condition.attribute, condition.is, [...at, "is"], false);
                 }
-                if (condition.kind === "reading") checkFigure(context, condition, at);
+                if (condition.kind === "reading") {
+                    checkFigure(context, condition, at);
+                    checkRange(context, isRangeTest(condition.op), condition, at);
+                }
+                if (condition.kind === "sun" && !condition.after && !condition.before) {
+                    context.addIssue({
+                        code: "custom",
+                        path: [...at, "after"],
+                        message: "automations.errors.sunEdge"
+                    });
+                }
+                if (
+                    condition.kind === "triggeredBy" &&
+                    condition.triggerIds.some(
+                        (id) => !definition.triggers.some((trigger) => trigger.id === id)
+                    )
+                ) {
+                    // A trigger since removed: the editor offers to uncheck it.
+                    context.addIssue({
+                        code: "custom",
+                        path: [...at, "triggerIds"],
+                        message: "automations.errors.triggerGone"
+                    });
+                }
                 if (condition.kind === "time" && condition.from === condition.to) {
                     context.addIssue({
                         code: "custom",
@@ -485,6 +1083,29 @@ function checkFigure(
     }
 }
 
+/** A range needs its top, above its bottom; a line has none. */
+function checkRange(
+    context: z.RefinementCtx,
+    ranged: boolean,
+    node: { readonly value: number; readonly upper?: number },
+    path: (string | number)[]
+): void {
+    if (!ranged) return;
+    if (node.upper === undefined || !Number.isFinite(node.upper)) {
+        context.addIssue({
+            code: "custom",
+            path: [...path, "upper"],
+            message: "automations.errors.upper"
+        });
+    } else if (node.upper <= node.value) {
+        context.addIssue({
+            code: "custom",
+            path: [...path, "upper"],
+            message: "automations.errors.upperBelow"
+        });
+    }
+}
+
 /** A state or door word has to be one this app knows; a reading is whatever the
  *  sensor sends. Empty is allowed where "any" is meant. */
 function checkWord(
@@ -508,7 +1129,11 @@ function checkWord(
                 ? MODE_WORDS.includes(value)
                 : attribute === "filter"
                   ? (kinds.FILTER_STATES as readonly string[]).includes(value)
-                  : true;
+                  : attribute === "online"
+                    ? (AVAILABILITY_WORDS as readonly string[]).includes(value)
+                    : attribute === "battery"
+                      ? (BATTERY_WORDS as readonly string[]).includes(value)
+                      : true;
     if (!known) context.addIssue({ code: "custom", path, message: "automations.errors.state" });
 }
 
@@ -537,11 +1162,26 @@ export const TRIGGER_KINDS: readonly TriggerKind[] = [
     "stays",
     "threshold",
     "time",
+    "sun",
     "interval",
     "manual"
 ];
-export const CONDITION_KINDS: readonly ConditionKind[] = ["device", "reading", "time", "weekday"];
-export const STEP_KINDS: readonly StepKind[] = ["device", "delay", "wait", "notify", "run"];
+export const CONDITION_KINDS: readonly ConditionKind[] = [
+    "device",
+    "reading",
+    "time",
+    "weekday",
+    "sun",
+    "triggeredBy"
+];
+export const STEP_KINDS: readonly StepKind[] = [
+    "device",
+    "delay",
+    "wait",
+    "notify",
+    "run",
+    "privacy"
+];
 
 // --- normalizing ------------------------------------------------------------
 
@@ -577,7 +1217,7 @@ function trimmed(value: unknown): unknown {
     return typeof value === "string" ? value.trim() : value;
 }
 
-const NUMBER_FIELDS = ["minutes", "value", "seconds", "timeoutMinutes"];
+const NUMBER_FIELDS = ["minutes", "value", "upper", "seconds", "timeoutMinutes", "forMinutes"];
 const WORD_FIELDS = ["deviceId", "from", "to", "is", "message", "automationId"];
 const CLOCK_FIELDS = ["at", "from", "to"];
 
@@ -661,6 +1301,10 @@ export interface AutomationIssue {
 
 /** What the device checks need to know about a device. */
 export type AutomationDevice = Pick<DeviceView, "id" | "kind" | "name" | "controllable"> & {
+    /** The room it is in, which a block naming a room or a floor reads. */
+    readonly roomId?: string | null;
+    /** The labels it carries, which a block naming a label reads. */
+    readonly labelIds?: readonly string[];
     /** What an air conditioner accepts, where it is known. */
     readonly climate?: kinds.ClimateSettings | null;
     /** What a purifier accepts, where it is known. */
@@ -676,59 +1320,149 @@ export type AutomationDevice = Pick<DeviceView, "id" | "kind" | "name" | "contro
 export function deviceIssues(
     definition: AutomationDefinition,
     devices: readonly AutomationDevice[],
-    context: { readonly automationIds: readonly string[]; readonly selfId: string | null }
+    context: {
+        readonly automationIds: readonly string[];
+        readonly selfId: string | null;
+        /** The place's rooms, which a room or a floor is checked against.
+         *  Absent leaves rooms and floors unchecked. */
+        readonly rooms?: TargetScope["rooms"];
+        /** The place's floors, which a floor is checked against; absent reads a
+         *  floor as there only while a room is on it. */
+        readonly floors?: readonly { readonly id: string }[];
+        /** The place's labels, which a label is checked against. Absent leaves
+         *  labels unchecked. */
+        readonly labels?: readonly { readonly id: string }[];
+    }
 ): AutomationIssue[] {
     const byId = new Map(devices.map((device) => [device.id, device]));
     const issues: AutomationIssue[] = [];
 
-    const watched = (deviceId: string, which: AutomationAttribute, path: (string | number)[]) => {
+    /** The devices of a block that are its own to check: the ones it names. A
+     *  block naming a room keeps its first device only for older builds. */
+    const named = (block: TargetBlock): string[] =>
+        placeTargets(block).length > 0
+            ? (block.targets ?? []).filter((ref) => ref.kind === "device").map((ref) => ref.id)
+            : deviceTargets(block);
+    /** Whether a room, floor or label a block names is still at the place.
+     *  Undefined is not known from here. */
+    const knownArea = (ref: { kind: string; id: string }): boolean | undefined => {
+        const rooms = context.rooms;
+        if (ref.kind === "place") return true;
+        if (ref.kind === "label") return context.labels?.some((label) => label.id === ref.id);
+        if (!rooms) return undefined;
+        if (ref.kind === "room") return rooms.some((room) => room.id === ref.id);
+        return context.floors
+            ? context.floors.some((floor) => floor.id === ref.id)
+            : rooms.some((room) => room.floorId === ref.id);
+    };
+    /** An area that is gone, one that holds nothing answering the block, a
+     *  left-out thing that is gone, and a block that leaves out all it had. */
+    const places = (block: TargetBlock, path: (string | number)[]) => {
+        const rooms = context.rooms;
+        if (!rooms || !expands(block)) return;
+        const scope: TargetScope = { devices, rooms };
+        (block.targets ?? []).forEach((ref, index) => {
+            if (!(AREA_KINDS as readonly string[]).includes(ref.kind)) return;
+            const field = [...path, "targets", index, "id"];
+            const known = knownArea(ref);
+            if (known === false) {
+                issues.push({ path: field, message: "automations.errors.placeGone" });
+                return;
+            }
+            const alone = { ...block, targets: [{ kind: ref.kind, id: ref.id }], exclude: [] };
+            if (known && resolvedTargets(alone, scope).length === 0)
+                issues.push({ path: field, message: "automations.errors.placeEmpty" });
+        });
+        (block.exclude ?? []).forEach((ref, index) => {
+            const gone = ref.kind === "device" ? !byId.has(ref.id) : knownArea(ref) === false;
+            if (!gone) return;
+            issues.push({
+                path: [...path, "exclude", index, "id"],
+                message:
+                    ref.kind === "device"
+                        ? "automations.errors.deviceGone"
+                        : "automations.errors.placeGone"
+            });
+        });
+        const split = targetBreakdown(block, scope);
+        if (split.ids.length === 0 && split.excluded.length > 0)
+            issues.push({ path: [...path, "exclude"], message: "automations.errors.allExcluded" });
+    };
+
+    /** Where a complaint about one device of a block goes: its own field for the
+     *  first, its place in the set for the rest. */
+    const fieldOf = (
+        block: { deviceId: string; targets?: readonly { id: string }[] },
+        deviceId: string,
+        path: (string | number)[]
+    ): (string | number)[] => {
+        if (deviceId === block.deviceId) return [...path, "deviceId"];
+        const index = (block.targets ?? []).findIndex((ref) => ref.id === deviceId);
+        return [...path, "targets", Math.max(0, index), "id"];
+    };
+    const watchedOne = (
+        block: { deviceId: string; targets?: readonly { id: string }[] },
+        deviceId: string,
+        which: AutomationAttribute,
+        path: (string | number)[]
+    ) => {
         const device = byId.get(deviceId);
         if (!device) {
-            issues.push({ path: [...path, "deviceId"], message: "automations.errors.deviceGone" });
+            issues.push({
+                path: fieldOf(block, deviceId, path),
+                message: "automations.errors.deviceGone"
+            });
             return;
         }
         if (!attributesFor(device.kind).includes(which)) {
             issues.push({ path: [...path, "attribute"], message: "automations.errors.attribute" });
         }
     };
-    const sensor = (deviceId: string, path: (string | number)[], measure?: ReadingMeasure) => {
-        const device = byId.get(deviceId);
-        if (!device)
-            issues.push({ path: [...path, "deviceId"], message: "automations.errors.deviceGone" });
-        else if (!measures(device.kind)) {
-            issues.push({ path: [...path, "deviceId"], message: "automations.errors.notSensor" });
-        } else if (measure !== undefined && !measuresFor(device.kind).includes(measure)) {
-            // A figure only a purifier has, named on something that is not one.
-            issues.push({ path: [...path, "measure"], message: "automations.errors.measure" });
+    const watched = (block: TargetBlock, which: AutomationAttribute, path: (string | number)[]) => {
+        for (const deviceId of named(block)) watchedOne(block, deviceId, which, path);
+        places(block, path);
+    };
+    const sensor = (block: TargetBlock, path: (string | number)[], measure?: ReadingMeasure) => {
+        places(block, path);
+        for (const deviceId of named(block)) {
+            const device = byId.get(deviceId);
+            const field = fieldOf(block, deviceId, path);
+            if (!device) issues.push({ path: field, message: "automations.errors.deviceGone" });
+            else if (!measures(device.kind)) {
+                issues.push({ path: field, message: "automations.errors.notSensor" });
+            } else if (measure !== undefined && !measuresFor(device.kind).includes(measure)) {
+                // A figure only a purifier has, named on something that is not one.
+                issues.push({ path: [...path, "measure"], message: "automations.errors.measure" });
+            }
         }
     };
 
     definition.triggers.forEach((trigger, index) => {
         const at = ["definition", "triggers", index];
         if (trigger.kind === "change" || trigger.kind === "stays") {
-            watched(trigger.deviceId, trigger.attribute, at);
+            watched(trigger, trigger.attribute, at);
         }
-        if (trigger.kind === "threshold") sensor(trigger.deviceId, at, trigger.measure);
+        if (trigger.kind === "threshold") sensor(trigger, at, trigger.measure);
     });
     definition.conditions.groups.forEach((group, index) =>
         group.items.forEach((condition, item) => {
             const at = ["definition", "conditions", "groups", index, "items", item];
-            if (condition.kind === "device") watched(condition.deviceId, condition.attribute, at);
-            if (condition.kind === "reading") sensor(condition.deviceId, at, condition.measure);
+            if (condition.kind === "device") watched(condition, condition.attribute, at);
+            if (condition.kind === "reading") sensor(condition, at, condition.measure);
         })
     );
     definition.actions.forEach((step, index) => {
         const at = ["definition", "actions", index];
-        if (step.kind === "wait") watched(step.deviceId, step.attribute, at);
-        if (step.kind === "device") {
-            const device = byId.get(step.deviceId);
+        if (step.kind === "wait") watched(step, step.attribute, at);
+        if (step.kind === "device") places(step, at);
+        for (const deviceId of step.kind === "device" ? named(step) : []) {
+            if (step.kind !== "device") break;
+            const device = byId.get(deviceId);
+            const field = fieldOf(step, deviceId, at);
             if (!device) {
-                issues.push({
-                    path: [...at, "deviceId"],
-                    message: "automations.errors.deviceGone"
-                });
+                issues.push({ path: field, message: "automations.errors.deviceGone" });
             } else if (!device.controllable) {
-                issues.push({ path: [...at, "deviceId"], message: "automations.errors.watchOnly" });
+                issues.push({ path: field, message: "automations.errors.watchOnly" });
             } else if (!stepActionsFor(device.kind).includes(step.do)) {
                 issues.push({ path: [...at, "do"], message: "automations.errors.cannotDo" });
             } else if (step.setting) {
@@ -768,10 +1502,11 @@ export function deviceIssues(
     return issues;
 }
 
-/** Whether any step acts on a device, which is what needs the right to operate
- *  them as well as the right to write automations. */
+/** Whether any step acts on a device or a camera, which is what needs the right
+ *  to operate them as well as the right to write automations. */
 export function actsOnDevices(definition: AutomationDefinition): boolean {
-    return definition.actions.some((step) => step.kind === "device");
+    // Switching a camera's privacy is controlling it, the same right as pointing it.
+    return definition.actions.some((step) => step.kind === "device" || step.kind === "privacy");
 }
 
 /** Whether an automation reads what any device is doing - a change, a state
@@ -786,6 +1521,24 @@ export function readsDevices(definition: AutomationDefinition): boolean {
         ) ||
         definition.actions.some((step) => step.kind === "wait")
     );
+}
+
+/**
+ * The devices an automation reads, or "all" when one of its steps waits - a
+ * wait can be on any device, and is answered by reading whatever it names
+ * when it gets there. What decides which accounts are read at the watched pace
+ * with no screen open (`device-watch.ts`).
+ */
+export function devicesReadBy(definition: AutomationDefinition): string[] | "all" {
+    if (definition.actions.some((step) => step.kind === "wait")) return "all";
+    // A room is whatever is in it when it is read, which the watch cannot know.
+    if (namesPlaces(definition)) return "all";
+    const ids = new Set<string>();
+    for (const trigger of definition.triggers) if ("deviceId" in trigger) ids.add(trigger.deviceId);
+    for (const group of definition.conditions.groups) {
+        for (const item of group.items) if ("deviceId" in item) ids.add(item.deviceId);
+    }
+    return [...ids];
 }
 
 // --- building blocks ---------------------------------------------------------
@@ -809,6 +1562,8 @@ export function blankTrigger(kind: TriggerKind): Trigger {
             return { id, kind, deviceId: "", direction: "above", value: Number.NaN };
         case "manual":
             return { id, kind };
+        case "sun":
+            return { id, kind, event: "sunset" };
     }
 }
 
@@ -823,6 +1578,11 @@ export function blankCondition(kind: ConditionKind): Condition {
             return { id, kind, from: "22:00", to: "07:00" };
         case "weekday":
             return { id, kind, days: [1, 2, 3, 4, 5] };
+        case "sun":
+            // While it is dark: the pair somebody reaches for first.
+            return { id, kind, after: { event: "sunset" }, before: { event: "sunrise" } };
+        case "triggeredBy":
+            return { id, kind, triggerIds: [] };
     }
 }
 
@@ -833,7 +1593,7 @@ export function blankSetting(
     climate: kinds.ClimateSettings | null | undefined,
     air?: { readonly kind: string; readonly settings: kinds.AirSettings | null | undefined }
 ): StepSetting | undefined {
-    if (air && kinds.deviceKind(air.kind) === "air") return blankAirSetting(action, air.settings);
+    if (air && kinds.isAirKind(air.kind)) return blankAirSetting(action, air.settings);
     switch (action) {
         case "set-mode":
             return { action, mode: climate?.mode ?? climate?.modes[0] ?? "cool" };
@@ -895,7 +1655,83 @@ export function blankStep(kind: StepKind): Step {
             return { id, kind, message: "" };
         case "run":
             return { id, kind, automationId: "" };
+        case "privacy":
+            return { id, kind, target: "", on: true };
     }
+}
+
+/** A block with its set dropped: pointed at another device, it starts over. */
+function single<T extends object>(block: T): T {
+    if (!("targets" in block)) return block;
+    const { targets: _was, ...rest } = block as T & { targets?: unknown };
+    // An area stays, with what it keeps and leaves out: it is read again for
+    // whatever the new device asks.
+    const places = placeTargets(block as { targets?: { kind: string; id: string }[] });
+    if (places.length > 0) return { ...rest, targets: places } as T;
+    const {
+        only: _only,
+        exclude: _exclude,
+        ...bare
+    } = rest as typeof rest & {
+        only?: unknown;
+        exclude?: unknown;
+    };
+    return bare as unknown as T;
+}
+
+/** A trigger pointed at `device`, with what it looks at reset to what that device has. */
+export function triggerOn(given: Trigger, device: DeviceView): Trigger {
+    const trigger = single(given);
+    if (trigger.kind === "change" || trigger.kind === "stays") {
+        const attribute = attributesFor(device.kind)[0] ?? "state";
+        return trigger.kind === "change"
+            ? { ...trigger, deviceId: device.id, attribute, from: "", to: "" }
+            : { ...trigger, deviceId: device.id, attribute, is: "" };
+    }
+    if (trigger.kind === "threshold") {
+        const { measure: _was, ...rest } = trigger;
+        const measure = measuresFor(device.kind)[0];
+        return { ...rest, deviceId: device.id, ...(measure ? { measure } : {}) };
+    }
+    return trigger;
+}
+
+/** The same for a condition. */
+export function conditionOn(given: Condition, device: DeviceView): Condition {
+    const condition = single(given);
+    if (condition.kind === "device") {
+        const attribute = attributesFor(device.kind)[0] ?? "state";
+        return { ...condition, deviceId: device.id, attribute, is: "" };
+    }
+    if (condition.kind === "reading") {
+        const { measure: _was, ...rest } = condition;
+        const measure = measuresFor(device.kind)[0];
+        return { ...rest, deviceId: device.id, ...(measure ? { measure } : {}) };
+    }
+    return condition;
+}
+
+/** The same for a step: an action the device does not offer becomes its first one. */
+export function stepOn(given: Step, device: DeviceView): Step {
+    const step = single(given);
+    if (step.kind === "device") {
+        const offered = stepActionsFor(device.kind);
+        const action = offered.includes(step.do) ? step.do : (offered[0] ?? step.do);
+        return {
+            ...step,
+            deviceId: device.id,
+            do: action,
+            setting: blankSetting(action, device.climate, {
+                kind: device.kind,
+                settings: device.air
+            })
+        };
+    }
+    if (step.kind === "wait") {
+        const attribute = attributesFor(device.kind)[0] ?? "state";
+        return { ...step, deviceId: device.id, attribute, is: "" };
+    }
+    return step;
 }
 
 export function blankDefinition(timeZone: string): AutomationDefinition {
@@ -933,7 +1769,7 @@ export function autoOffPlan(kind: string): { is: kinds.DeviceState; do: DeviceAc
         which === "outlet" ||
         which === "light" ||
         which === "climate" ||
-        which === "air"
+        kinds.isAirKind(which)
     )
         return { is: "on", do: "turn-off" };
     if (which === "lock") return { is: "unlocked", do: "lock" };
@@ -1039,6 +1875,8 @@ export interface RunCause {
     readonly byName?: string;
     /** Who pressed Run now. */
     readonly byUser?: string;
+    /** Which sun event, for a sun trigger. */
+    readonly event?: string;
     readonly at: string;
 }
 
@@ -1078,6 +1916,36 @@ export interface AutomationView {
     readonly lastRunAt: string | null;
     readonly lastStatus: RunStatus | null;
     readonly updatedAt: string;
+    /** The automation it became on the central engine, once moved; its screen is there. */
+    readonly movedTo?: string | null;
+}
+
+/** The automations list, narrowed to Places' and - given one - to one place. */
+export function placesAutomationsHref(placeId?: string | null): string {
+    // "home" is Places' app id, the origin its automations carry centrally.
+    return automationsListHref("home", placeId);
+}
+
+/** A new automation, at a place when the screen it was started from names one. */
+export function newAutomationHref(placeId?: string | null, template?: string): string {
+    const query = new URLSearchParams();
+    if (template) query.set("template", template);
+    if (placeId) query.set("place", placeId);
+    const rest = query.toString();
+    return `/places/devices/automations/new${rest ? `?${rest}` : ""}`;
+}
+
+/** Where an automation's screen is: the central one once it moved, else here. */
+export function automationHref(
+    automation: { readonly id: string; readonly movedTo?: string | null },
+    tab?: "runs"
+): string {
+    if (automation.movedTo) {
+        return tab === "runs"
+            ? `/automations/runs?automation=${automation.movedTo}`
+            : `/automations/${automation.movedTo}`;
+    }
+    return `/places/devices/automations/${automation.id}${tab === "runs" ? "?tab=runs" : ""}`;
 }
 
 export function runStatus(value: string | null | undefined): RunStatus | null {

@@ -22,6 +22,7 @@ import { prisma, type Prisma } from "@polaris/db";
 import { listGameServerPresence } from "./games-service";
 import {
     NO_UPTIME,
+    ONLINE_SINCE_KEY,
     readServerUptime,
     uptimePatch,
     type ServerUptime,
@@ -106,12 +107,20 @@ export async function sweepGameActivity(
 
     for (const presence of presences) {
         known.set(presence.id, presence.answering ? presence.online : null);
-        await recordUptime(
+        const cameUp = await recordUptime(
             presence.id,
             uptime.get(presence.id) ?? NO_UPTIME,
             uptimeReading(presence),
             now
         );
+        // A server that has just come up gets its ranks again. Teams persist in
+        // the world, so this only repairs one that lost them (a new world, a
+        // restored backup); the module is loaded only for that moment.
+        if (cameUp) {
+            await import("./minecraft/ranks-service")
+                .then((ranks) => ranks.applyRanksOnStart(presence.id))
+                .catch(() => null);
+        }
 
         // A container that is down is not a server anybody is on, and its visits
         // have to be closed rather than left running: an open visit counts up to
@@ -267,6 +276,19 @@ async function writeRoster(
         await announcePlayers(installedAppId, [...new Set(names)]);
     }
 
+    if (change.arrived.length > 0) {
+        await announceArrivals(installedAppId, change.arrived, now);
+        // Each ranked arrival joins their rank's team, best effort.
+        await import("./minecraft/ranks-service")
+            .then((ranks) =>
+                ranks.applyRanksOnJoin(
+                    installedAppId,
+                    change.arrived.map((player) => player.name)
+                )
+            )
+            .catch(() => 0);
+    }
+
     // When each visit still open began, for a live feed that says so.
     const since = new Map<string, Date>();
     const reopened = new Set(writes.close.map((row) => row.id));
@@ -318,6 +340,37 @@ async function announcePlayers(installedAppId: string, names: readonly string[])
         if (accounts.length > 0) await announceActivity(accounts);
     } catch {
         // The presence refresh picks it up within a minute.
+    }
+}
+
+/**
+ * Who arrived, told to the automations listening for a player joining. Best
+ * effort like the cards: the record is already written.
+ */
+export async function announceArrivals(
+    installedAppId: string,
+    players: readonly RosterPlayer[],
+    now: Date
+): Promise<void> {
+    try {
+        if (!(await host.automations.anyListening("game-server.player-joined"))) return;
+        const install = await prisma.installedApp.findUnique({
+            where: { id: installedAppId },
+            select: { ownerId: true }
+        });
+        if (!install) return;
+        const minute = Math.floor(now.getTime() / 60_000);
+        for (const player of players) {
+            await host.automations.announceGameServerEvent(
+                install.ownerId,
+                installedAppId,
+                "game-server.player-joined",
+                { player: player.name.slice(0, 64) },
+                `join:${player.name}:${minute}`
+            );
+        }
+    } catch {
+        // An automation never undoes the record.
     }
 }
 
@@ -494,6 +547,38 @@ export async function readPlayerCounts(
     return fillGaps(rows, SAMPLE_EVERY_MS);
 }
 
+/** How old the last reading may be and still be said as who is on now: the
+ *  sweep reads every minute, so three minutes is two missed passes. */
+const CURRENT_READING_MS = 3 * SAMPLE_EVERY_MS;
+
+/**
+ * Who is on each of a set of servers, from the sweep's last reading - never by
+ * asking the servers, which is what that sweep already spends once a minute.
+ * One query for the whole set, bounded to the last few minutes; a server with
+ * no reading that recent is left out, because silence is not nobody.
+ */
+export async function readCurrentPlayers(
+    installedAppIds: readonly string[],
+    now: Date = new Date()
+): Promise<Map<string, number>> {
+    const found = new Map<string, number>();
+    if (installedAppIds.length === 0) return found;
+    const rows = await prisma.gameSample
+        .findMany({
+            where: {
+                installedAppId: { in: [...new Set(installedAppIds)] },
+                ts: { gte: new Date(now.getTime() - CURRENT_READING_MS) }
+            },
+            select: { installedAppId: true, playersOnline: true },
+            orderBy: { ts: "desc" }
+        })
+        .catch(() => []);
+    for (const row of rows) {
+        if (!found.has(row.installedAppId)) found.set(row.installedAppId, row.playersOnline);
+    }
+    return found;
+}
+
 /**
  * Close every visit on a server nobody is going to ask again.
  *
@@ -550,16 +635,18 @@ function uptimeReading(presence: {
 }
 
 /** Write down that a server is up, came up, or has gone down - and nothing at all
- *  for one that is doing what it was doing a minute ago. */
+ *  for one that is doing what it was doing a minute ago. True when this reading
+ *  is the one that saw it come up. */
 async function recordUptime(
     installedAppId: string,
     current: ServerUptime,
     reading: UptimeReading,
     now: Date
-): Promise<void> {
+): Promise<boolean> {
     const patch = uptimePatch(current, reading, now);
-    if (!patch) return;
+    if (!patch) return false;
     await patchInstallConfig(installedAppId, patch).catch(() => undefined);
+    return typeof patch[ONLINE_SINCE_KEY] === "string";
 }
 
 /** One reading, and never a reason to fail the sweep around it. */
@@ -603,7 +690,7 @@ export interface KnownPlayer {
 /**
  * The players these servers have seen, most recently seen first: those whose
  * name holds `query` first, then the rest, so the ranking that comes after has
- * candidates whose name is spelt differently. Bounded by `limit` in the
+ * candidates whose name is spelled differently. Bounded by `limit` in the
  * database - a server that has had ten thousand visitors is not read whole for
  * a search.
  */

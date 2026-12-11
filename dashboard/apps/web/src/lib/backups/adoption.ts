@@ -8,7 +8,7 @@
  * history already in the console, and one that never had any loses nothing.
  *
  * Idempotent and best-effort: it runs on the first console load, adopts what it
- * recognises, and stays quiet about anything it does not. A failure here must
+ * recognizes, and stays quiet about anything it does not. A failure here must
  * never be the reason the screen does not open.
  */
 
@@ -142,6 +142,11 @@ function timestampFromName(name: string): Date | null {
  * The archives themselves are left where they are. They live inside each
  * container and are listed from there, so adopting them means the resource and
  * its beside-the-source destination; the first sweep records the copies.
+ *
+ * App boundary: a one-time carry-over of rows written before backups moved
+ * into this engine, keyed by the kind those rows were stored under. It runs
+ * once per owner behind a marker and names no app behavior, so it stays in
+ * core (docs/bugs/BUG-0231).
  */
 async function adoptWorldPolicies(ownerId: string): Promise<number> {
     const installs = await prisma.installedApp.findMany({

@@ -13,13 +13,24 @@
  * harder, so it has to be a choice somebody made on purpose.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useState, type FormEvent } from "react";
 import { PublicShell } from "@/components/public-shell";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Check, Copy, Loader2, Send } from "lucide-react";
 import { generateSealKey, seal } from "@/lib/browser-seal";
 import { submitTextAction } from "@/app/(app)/drive/drop-points/text-request-actions";
-import { Button, Card, CardBody, CardHeader, CardTitle, Input, Textarea } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    Input,
+    Textarea,
+    Checkbox
+} from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export function SubmitTextForm({
     token,
@@ -36,6 +47,7 @@ export function SubmitTextForm({
     allowSealed: boolean;
     signedIn: boolean;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("publicPages");
     const [name, setName] = useState("");
     const [body, setBody] = useState("");
@@ -77,14 +89,10 @@ export function SubmitTextForm({
                         <CardTitle>{t("textDrop.sent")}</CardTitle>
                     </CardHeader>
                     <CardBody className="flex flex-col gap-3">
-                        <p className="text-sm text-muted-foreground">
-                            {t("textDrop.reached")}
-                        </p>
+                        <p className="text-sm text-muted-foreground">{t("textDrop.reached")}</p>
                         {sentKey ? (
                             <>
-                                <p className="text-sm">
-                                    {t("textDrop.sealedKey")}
-                                </p>
+                                <p className="text-sm">{t("textDrop.sealedKey")}</p>
                                 <div className="flex items-center gap-2">
                                     <Input
                                         readOnly
@@ -99,7 +107,7 @@ export function SubmitTextForm({
                                         title={t("textDrop.copyKey")}
                                         aria-label={t("textDrop.copyKey")}
                                         onClick={async () => {
-                                            await navigator.clipboard.writeText(sentKey);
+                                            await writeClipboardText(sentKey);
                                             setCopied(true);
                                         }}
                                     >
@@ -169,17 +177,16 @@ export function SubmitTextForm({
                             >
                                 {over
                                     ? t("textDrop.tooLong", {
-                                          count: body.length.toLocaleString(),
-                                          max: maxLength.toLocaleString()
+                                          count: body.length.toLocaleString(numberLocale),
+                                          max: maxLength.toLocaleString(numberLocale)
                                       })
-                                    : `${body.length.toLocaleString()} / ${maxLength.toLocaleString()}`}
+                                    : `${body.length.toLocaleString(numberLocale)} / ${maxLength.toLocaleString(numberLocale)}`}
                             </span>
                         </label>
                         {allowSealed ? (
                             <label className="flex items-start gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className="mt-0.5 size-4"
+                                <Checkbox
+                                    className="mt-0.5"
                                     checked={sealed}
                                     onChange={(event) => setSealed(event.target.checked)}
                                 />

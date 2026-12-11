@@ -22,7 +22,9 @@ import {
     DialogHeader,
     DialogContent,
     DialogTrigger,
-    DialogDescription
+    DialogDescription,
+    Checkbox,
+    useResetOnOpen
 } from "@polaris/ui";
 import { createDockerConnectionAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -36,6 +38,12 @@ export function DockerConnectionDialog({ sshEnabled }: { sshEnabled: boolean }) 
     const [useInstallKey, setUseInstallKey] = useState(true);
     const [tls, setTls] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setTransport(sshEnabled ? "ssh" : "socket");
+        setUseInstallKey(true);
+        setTls(false);
+        setError(null);
+    });
     const [pending, setPending] = useState(false);
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -148,13 +156,13 @@ export function DockerConnectionDialog({ sshEnabled }: { sshEnabled: boolean }) 
                                 </label>
                             </div>
                             <label className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className="size-4"
+                                <Checkbox
                                     checked={useInstallKey}
                                     onChange={(event) => setUseInstallKey(event.target.checked)}
                                 />
-                                {sshEnabled ? t("connection.installKey") : t("connection.installKeyNone")}
+                                {sshEnabled
+                                    ? t("connection.installKey")
+                                    : t("connection.installKeyNone")}
                             </label>
                             {useInstallKey ? null : (
                                 <>
@@ -188,9 +196,7 @@ export function DockerConnectionDialog({ sshEnabled }: { sshEnabled: boolean }) 
                                 </label>
                             </div>
                             <label className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className="size-4"
+                                <Checkbox
                                     checked={tls}
                                     onChange={(event) => setTls(event.target.checked)}
                                 />

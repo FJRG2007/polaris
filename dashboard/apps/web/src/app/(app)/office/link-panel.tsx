@@ -25,18 +25,23 @@ import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLE_KEYS } from "./office-kinds";
 import { useEffect, useState } from "react";
+import {
+    LinkAdvancedFields,
+    EMPTY_LINK_ADVANCED,
+    linkAddressRules,
+    linkHoursIncomplete,
+    linkPeopleLimits,
+    type LinkAdvancedValue
+} from "@/components/link-advanced-fields";
 import { runAction } from "@/lib/run-action";
 import { useConfirm } from "@/components/confirm-dialog";
 import { refusalOf } from "@/app/(app)/mail/refusal";
 import type { OfficeLinkView } from "@/lib/office/links";
 import { Copy, Link2, Loader2, Plus, Trash2 } from "lucide-react";
-import { Button, Input, Select, Switch, useToast } from "@polaris/ui";
-import {
-    createLinkAction,
-    listLinksAction,
-    revealLinkAction,
-    revokeLinkAction
-} from "./link-actions";
+import { Button, Input, Select, useToast } from "@polaris/ui";
+import { createLinkAction, revealLinkAction, revokeLinkAction } from "./link-actions";
+import * as polls from "./office-polls";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** What each standing means, said as the person who made the link would say it. */
 const STANDING = {
@@ -55,9 +60,7 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
     const [busy, setBusy] = useState(false);
     const [making, setMaking] = useState(false);
     const [role, setRole] = useState<core.OfficeRole>("viewer");
-    const [password, setPassword] = useState("");
-    const [withPassword, setWithPassword] = useState(false);
-    const [expiresAt, setExpiresAt] = useState("");
+    const [advanced, setAdvanced] = useState<LinkAdvancedValue>(EMPTY_LINK_ADVANCED);
     const [note, setNote] = useState("");
     /** The address just made, shown once. Cleared as soon as it is copied or the
      *  form is opened again. */
@@ -66,7 +69,7 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
     useEffect(() => {
         let current = true;
         void runAction(
-            () => listLinksAction(documentId),
+            () => polls.links(documentId),
             (message) => toast.show({ title: message })
         ).then((answer) => {
             if (!current || !answer) return;
@@ -80,7 +83,7 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
 
     async function copy(url: string): Promise<void> {
         try {
-            await navigator.clipboard.writeText(url);
+            await writeClipboardText(url);
             toast.show({ title: t("links.theLinkIsOnYour") });
         } catch {
             // A browser that refuses the clipboard is not a failure worth an
@@ -95,9 +98,11 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
             () =>
                 createLinkAction(documentId, {
                     role,
-                    password: withPassword ? password : "",
-                    expiresAt,
-                    maxUses: null,
+                    password: advanced.password,
+                    expiresAt: advanced.expiresAt,
+                    maxUses: advanced.maxUses ? Number(advanced.maxUses) : null,
+                    ...linkAddressRules(advanced),
+                    ...linkPeopleLimits(advanced),
                     note
                 }),
             (message) => toast.show({ title: message })
@@ -112,9 +117,7 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
         setLinks(answer.links ?? []);
         setFresh(answer.url ?? "");
         setMaking(false);
-        setPassword("");
-        setWithPassword(false);
-        setExpiresAt("");
+        setAdvanced(EMPTY_LINK_ADVANCED);
         setNote("");
     }
 
@@ -135,8 +138,7 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
     async function revoke(link: OfficeLinkView): Promise<void> {
         const sure = await confirm({
             title: t("links.stopThisLink"),
-            description:
-                t("links.anybodyWhoHasItStops"),
+            description: t("links.anybodyWhoHasItStops"),
             confirmLabel: t("links.stopIt"),
             danger: true
         });
@@ -211,39 +213,12 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
                         </span>
                     </label>
 
-                    <label className="flex items-center gap-2 text-[13px]">
-                        <Switch
-                            checked={withPassword}
-                            onChange={setWithPassword}
-                            aria-label={t("links.askForAPassword")}
-                        />
-                        {t("links.askForAPassword")}
-                    </label>
-                    {withPassword ? (
-                        /* enigma:allow-no-breach-check enigma:allow-identity-password -
-                           this is the link's own passphrase, not a credential: it
-                           authenticates nobody, there is no account behind it to
-                           compare against, and the person typing it here is the
-                           one handing it out rather than the one it protects. */
-                        <Input
-                            type="password"
-                            value={password}
-                            autoComplete="new-password"
-                            placeholder={t("links.whatTheyWillHaveTo")}
-                            onChange={(event) => setPassword(event.target.value)}
-                        />
-                    ) : null}
-
-                    <label className="block">
-                        <span className="mb-1 block text-[12px] text-muted-foreground">
-                            {t("links.stopWorkingOnOptional")}
-                        </span>
-                        <Input
-                            type="date"
-                            value={expiresAt}
-                            onChange={(event) => setExpiresAt(event.target.value)}
-                        />
-                    </label>
+                    <LinkAdvancedFields
+                        value={advanced}
+                        onChange={setAdvanced}
+                        usesLabel={t("links.openings")}
+                        idPrefix="office-link"
+                    />
 
                     <label className="block">
                         <span className="mb-1 block text-[12px] text-muted-foreground">
@@ -262,7 +237,7 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
                         </Button>
                         <Button
                             size="sm"
-                            disabled={busy || (withPassword && password.length === 0)}
+                            disabled={busy || linkHoursIncomplete(advanced)}
                             onClick={() => void make()}
                         >
                             {busy ? (
@@ -275,7 +250,9 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
             ) : null}
 
             {links === null ? (
-                <p className="mt-3 text-[12px] text-muted-foreground">{t("links.readingTheLinks")}</p>
+                <p className="mt-3 text-[12px] text-muted-foreground">
+                    {t("links.readingTheLinks")}
+                </p>
             ) : links.length === 0 ? (
                 <p className="mt-3 text-[12px] text-muted-foreground">
                     {t("links.noneYetEverybodyWhoOpens")}
@@ -287,10 +264,7 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
                             key={link.id}
                             className="flex items-center gap-2 rounded-md border border-border px-2.5 py-2"
                         >
-                            <Link2
-                                className="size-4 shrink-0 text-muted-foreground"
-                                aria-hidden
-                            />
+                            <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                             <div className="min-w-0 flex-1">
                                 <p className="truncate text-[13px]">
                                     {t(ROLE_KEYS[link.role])}

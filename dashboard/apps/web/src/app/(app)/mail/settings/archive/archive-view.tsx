@@ -20,12 +20,13 @@ import { Download, Upload } from "lucide-react";
 import { AccountPicker } from "../account-picker";
 import { refusalOf } from "@/app/(app)/mail/refusal";
 import type { MailFolderView } from "@/lib/mailbox/views";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useLiveRead } from "@/components/use-live-resource";
 import type { MailAccountView } from "@/lib/mailbox/accounts";
-import { Button, EmptyState, Select, useToast } from "@polaris/ui";
+import { Button, cn, EmptyState, ProgressBar, Select, settingType, useToast } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { exportSizeAction, importBatchAction, openImportAction } from "@/app/(app)/mail/actions";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 
 /** The archive ceiling as the screen says it, from the number the server
  *  enforces. */
@@ -49,7 +50,7 @@ export function ArchiveView({
     const toast = useToast();
     const t = useTranslations("mailSettings");
     const tm = useTranslations("mail");
-    const picker = useRef<HTMLInputElement | null>(null);
+    const [chooseFiles, chooser] = useChooseFiles();
     const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
     const [busy, setBusy] = useState(false);
     const [progress, setProgress] = useState<Progress | null>(null);
@@ -82,7 +83,7 @@ export function ArchiveView({
     });
     // A kept count whose fresh read failed is not known either: the line goes,
     // as it did when nothing was kept.
-    const exportCount = size.kept && size.stale !== null ? null : size.data;
+    const exportCount = size.firstFailed ? null : size.data;
 
     if (!account) {
         return (
@@ -102,7 +103,6 @@ export function ArchiveView({
             toast.show({
                 title: t("archive.tooBig", { limit: ARCHIVE_LIMIT_MB })
             });
-            if (picker.current) picker.current.value = "";
             return;
         }
         setBusy(true);
@@ -170,7 +170,6 @@ export function ArchiveView({
             });
         } finally {
             setBusy(false);
-            if (picker.current) picker.current.value = "";
         }
     }
 
@@ -183,7 +182,7 @@ export function ArchiveView({
             <AccountPicker accounts={accounts} value={account.id} onChange={setAccountId} />
 
             <label className="mt-3 block">
-                <span className="mb-1 block text-[12px] text-muted-foreground">
+                <span className={cn(settingType.hint, "mb-1 block")}>
                     {t("archive.folder")}
                 </span>
                 <Select
@@ -196,53 +195,43 @@ export function ArchiveView({
             <section className="mt-4 rounded-md border border-border">
                 <div className="px-3 py-2.5">
                     <h2 className="text-[13px] font-medium">{t("archive.inTitle")}</h2>
-                    <p className="mt-1 text-[12px] text-muted-foreground">
+                    <p className={cn(settingType.hint, "mt-1")}>
                         {t.rich("archive.inBody", {
                             limit: ARCHIVE_LIMIT_MB,
                             code: (chunks) => <code key={String(chunks)}>{chunks}</code>
                         })}
                     </p>
-                    <input
-                        ref={picker}
-                        type="file"
-                        accept=".mbox,.eml,message/rfc822,application/mbox,text/plain"
-                        className="hidden"
-                        onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (file) void bringIn(file);
-                        }}
-                    />
+                    {chooser}
                     <Button
                         className="mt-2"
                         size="sm"
                         variant="primary"
                         disabled={busy || !target}
-                        onClick={() => picker.current?.click()}
+                        onClick={() =>
+                            void chooseFiles({
+                                accept: ".mbox,.eml,message/rfc822,application/mbox,text/plain",
+                                onFailed: (title) => toast.show({ title })
+                            }).then(([file]) => {
+                                if (file) void bringIn(file);
+                            })
+                        }
                     >
                         <Upload className="size-4 shrink-0" aria-hidden />
                         {t("archive.choose")}
                     </Button>
                     {progress ? (
                         <div className="mt-3">
-                            <div
-                                className="h-1.5 w-full overflow-hidden rounded-full bg-surface"
-                                role="progressbar"
+                            <ProgressBar
+                                className="h-1.5 bg-surface"
                                 aria-valuenow={progress.done}
                                 aria-valuemin={0}
                                 aria-valuemax={progress.total}
-                            >
-                                <div
-                                    className="h-full rounded-full bg-primary transition-[width] duration-fast"
-                                    style={{
-                                        width: `${Math.round(
-                                            ((progress.done + progress.failed) /
-                                                Math.max(1, progress.total)) *
-                                                100
-                                        )}%`
-                                    }}
-                                />
-                            </div>
-                            <p className="mt-1 text-[12px] text-muted-foreground">
+                                value={
+                                    ((progress.done + progress.failed) / Math.max(1, progress.total)) * 100
+                                }
+                                fillClassName="duration-fast"
+                            />
+                            <p className={cn(settingType.hint, "mt-1")}>
                                 {t("archive.progress", {
                                     finished: progress.finished ? "yes" : "no",
                                     done: progress.done,
@@ -253,7 +242,7 @@ export function ArchiveView({
                         </div>
                     ) : null}
                 </div>
-                <p className="border-t border-border px-3 py-2 text-[12px] text-foreground-subtle">
+                <p className={cn(settingType.small, "border-t border-border px-3 py-2 text-foreground-subtle")}>
                     {t("archive.twice")}
                 </p>
             </section>
@@ -261,7 +250,7 @@ export function ArchiveView({
             <section className="mt-4 rounded-md border border-border">
                 <div className="px-3 py-2.5">
                     <h2 className="text-[13px] font-medium">{t("archive.outTitle")}</h2>
-                    <p className="mt-1 text-[12px] text-muted-foreground">
+                    <p className={cn(settingType.hint, "mt-1")}>
                         {t.rich("archive.outBody", {
                             scope: folderId ? "folder" : "mailbox",
                             code: (chunks) => <code key={String(chunks)}>{chunks}</code>
@@ -274,7 +263,7 @@ export function ArchiveView({
                         </a>
                     </Button>
                     {exportCount !== null ? (
-                        <p className="mt-1 text-[12px] text-foreground-subtle">
+                        <p className={cn(settingType.hint, "mt-1")}>
                             {exportCount === 0
                                 ? t("archive.nothingYet")
                                 : t("archive.inFile", { count: exportCount })}

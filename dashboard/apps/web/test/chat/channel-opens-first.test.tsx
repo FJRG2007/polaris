@@ -69,6 +69,22 @@ let describes = false;
 /** How many times the list was asked for again. */
 let refreshed = 0;
 
+// The pages are read through a route now; here they answer from the actions' mock.
+vi.mock("@/app/(app)/chat/message-reads", async () => {
+    const actions = await import("@/app/(app)/chat/actions");
+    const read = actions as unknown as {
+        readChannelAction: (channelId: string, before?: string, proof?: string | null) => Promise<unknown>;
+        readSinceAction: (channelId: string, after: string | null, proof?: string | null) => Promise<unknown>;
+    };
+    return {
+        readNewestPage: (channelId: string, proof?: string | null) => read.readChannelAction(channelId, undefined, proof),
+        readOlderPage: (channelId: string, before: string, proof?: string | null) =>
+            read.readChannelAction(channelId, before, proof),
+        readSincePage: (channelId: string, after: string, proof?: string | null) =>
+            read.readSinceAction(channelId, after, proof)
+    };
+});
+
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
     useSearchParams: () => new URLSearchParams()
@@ -77,7 +93,14 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/(app)/chat/emoji-actions", () => ({
     spaceEmojiAction: async () => ({ list: { emoji: [], manages: false } })
 }));
+// The chat lock reaches the server; nothing here is locked.
+vi.mock("@/app/(app)/chat/lock-actions", () => ({
+    lockStateAction: async () => ({ hasCode: false, hideLocked: false })
+}));
+vi.mock("@/components/step-up-dialog", () => ({ StepUpDialog: () => null }));
 vi.mock("@/app/(app)/chat/actions", () => ({
+    // Jumping to a message out of the window asks for the page around it.
+    readAroundAction: async () => ({ error: "" }),
     listScheduledAction: async () => ({ scheduled: [] }),
     readChannelAction: async () => {
         asked.push("messages");
@@ -88,6 +111,7 @@ vi.mock("@/app/(app)/chat/actions", () => ({
     },
     readSinceAction: async () => ({ page: { messages: [] } }),
     markReadAction: async () => ({}),
+    markChannelsReadAction: async () => ({}),
     receiptsAction: async () => ({ receipts: {} }),
     readThreadAction: async () => ({ messages: [] }),
     profileAction: async () => ({}),

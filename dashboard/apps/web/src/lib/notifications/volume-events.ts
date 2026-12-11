@@ -11,6 +11,7 @@ import { notify } from "./dispatch";
 import { prisma } from "@polaris/db";
 import { wordsFor } from "./notice-words";
 import * as follow from "../follow/follow";
+import type { ShareCause } from "@/lib/storage/share-reach";
 
 /** What happened to a service's NAS volumes. */
 export type VolumeHealth =
@@ -39,6 +40,11 @@ const BODY = {
     reconnected: "volume.reconnectedBody"
 } as const;
 
+/** Why the storage under a service's volumes is not usable: what the share
+ *  answered, or "not-confirmed" for a device that answers at the storage's
+ *  address but is not the one its password belongs to. */
+export type VolumeCause = ShareCause | "not-confirmed";
+
 /** One service and the NAS volumes the notice is about. */
 export interface VolumeSubject {
     applicationId: string;
@@ -46,6 +52,23 @@ export interface VolumeSubject {
     storage: string;
     /** The volumes' names. */
     volumes: readonly string[];
+    /** Why the storage does not answer, when that could be told. */
+    cause?: VolumeCause | null;
+    /** For "not-confirmed": what the device at the address calls itself. */
+    device?: string | null;
+}
+
+/** The unreachable body for each cause the storage could be told apart by. */
+const UNREACHABLE_BODY = {
+    "sharing-off": "volume.unreachableSharingOffBody",
+    "host-down": "volume.unreachableHostDownBody",
+    "not-confirmed": "volume.unreachableNotConfirmedBody"
+} as const;
+
+/** The body key for a notice, the cause folded in for an unreachable one. */
+export function volumeBodyKey(health: VolumeHealth, cause?: VolumeCause | null) {
+    if (health === "unreachable" && cause) return UNREACHABLE_BODY[cause];
+    return BODY[health];
 }
 
 /**
@@ -80,20 +103,26 @@ export async function notifyVolumeHealth(
             const words = {
                 service,
                 storage: subject.storage,
-                volumes: subject.volumes.join(", ")
+                volumes: subject.volumes.join(", "),
+                device: subject.device ?? subject.storage
             };
             await notify({
                 userId,
                 event: down ? "volume.down" : "volume.up",
                 title: t(TITLE[health], words),
-                body: t(BODY[health], words),
+                body: t(volumeBodyKey(health, subject.cause), words),
                 href: `/apps/deploy/${project.id}?service=${subject.applicationId}`,
                 shelf: { orgId: project.orgId },
                 actionRequired: down,
                 // A reconnect is good news about something that went wrong: not a
                 // success in green, which reads as nothing having happened.
                 level: health === "reconnected" ? "info" : undefined,
-                metadata: { applicationId: subject.applicationId, health }
+                metadata: {
+                    applicationId: subject.applicationId,
+                    health,
+                    cause: subject.cause ?? null,
+                    ...(subject.device ? { device: subject.device } : {})
+                }
             });
         }
     } catch (error) {
@@ -101,5 +130,40 @@ export async function notifyVolumeHealth(
             `polaris: could not tell anybody about the volumes of ${subject.applicationId}:`,
             error
         );
+    }
+}
+
+/**
+ * The outage still open on the bell for a service, if one is: its latest
+ * "volumes down" notice, when no "back" or "reconnected" came after it.
+ *
+ * What the watcher said is kept in memory, so without this every restart of
+ * the dashboard announced an outage it had already announced. Two bounded
+ * reads on the (type, actionRequired, id) index, newest first; ids are UUIDv7,
+ * so their order is the order they were written in. Never throws: null is
+ * "nothing known", and the watcher then says it as it always did.
+ */
+export async function openVolumeOutage(
+    applicationId: string
+): Promise<Exclude<VolumeHealth, "back" | "reconnected"> | null> {
+    try {
+        const mark = `"applicationId":${JSON.stringify(applicationId)}`;
+        const [down, up] = await Promise.all([
+            prisma.notification.findFirst({
+                where: { type: "volume.down", actionRequired: true, metadata: { contains: mark } },
+                orderBy: { id: "desc" },
+                select: { id: true, metadata: true }
+            }),
+            prisma.notification.findFirst({
+                where: { type: "volume.up", actionRequired: false, metadata: { contains: mark } },
+                orderBy: { id: "desc" },
+                select: { id: true }
+            })
+        ]);
+        if (!down || (up && up.id > down.id)) return null;
+        const health = (JSON.parse(down.metadata ?? "{}") as { health?: unknown }).health;
+        return health === "detached" ? "detached" : "unreachable";
+    } catch {
+        return null;
     }
 }

@@ -50,6 +50,7 @@ function suppressors() {
 /** The models want 48 kHz, which is what a call runs at anyway. Asked for
  *  explicitly so the graph is never built at a rate the model cannot use. */
 import { micGain } from "./mic-gain";
+import { isHandheld } from "./handheld";
 import { dbToGain, LEVELLER_START, rmsDb, stepLeveller } from "./mic-leveller";
 
 const SAMPLE_RATE = 48_000;
@@ -120,6 +121,41 @@ export interface FilteredMic {
      * and nothing happened. Ramped, because a step in gain is a click.
      */
     readonly setGain: (gain: number) => void;
+    /**
+     * Be told, once, that the graph has stopped making sound.
+     *
+     * A context can be suspended or interrupted mid-call - the audio device
+     * changes, the machine sleeps, another program takes the output - and a
+     * worklet starved of CPU falls behind the clock. Either way the track stays
+     * live and the publication stays up, so nobody can hear this person and
+     * nothing anywhere says so: the server sees packets whose timestamps drift
+     * away from the wall clock, and the only cure anybody found was leaving the
+     * call and coming back. The caller rebuilds the graph instead.
+     */
+    readonly onStall: (listener: () => void) => void;
+}
+
+/** How often a running graph is checked for having stopped. */
+const STALL_CHECK_MS = 2_000;
+
+/** How far the graph's clock may fall behind the wall's over one check before
+ *  it counts as stopped: a context running normally keeps pace within a few
+ *  milliseconds, and one that is suspended does not move at all. */
+const STALL_RATIO = 0.5;
+
+/** How many checks in a row it must fail - one slow check is a busy moment,
+ *  three is six seconds of nobody hearing this person. */
+const STALL_CHECKS = 3;
+
+/**
+ * Whether a graph is keeping time, from two readings of its clock.
+ *
+ * Pure so the rule can be asserted without an audio stack.
+ */
+export function keepingTime(audioSeconds: number, wallMs: number, running: boolean): boolean {
+    if (!running) return false;
+    if (wallMs <= 0) return true;
+    return (audioSeconds * 1000) / wallMs >= STALL_RATIO;
 }
 
 /**
@@ -133,7 +169,7 @@ export interface FilteredMic {
  * Krisp is the reason it exists. It is not published for anybody to install -
  * every integration of it in the open (LiveKit's, Twilio's) is bound to that
  * vendor's own cloud - so the only honest way to offer it is this: whoever holds
- * the licence hosts the build, and Polaris loads it.
+ * the license hosts the build, and Polaris loads it.
  */
 export interface LicensedFilter {
     createNode: (
@@ -239,7 +275,7 @@ export async function filterMic(
     limiter.attack.value = 0.003;
     limiter.release.value = 0.1;
 
-    // What the model left, read before the leveller so the gain never chases its
+    // What the model left, read before the leveler so the gain never chases its
     // own output.
     let probe: AnalyserNode | null = null;
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -269,7 +305,48 @@ export async function filterMic(
     volume.connect(limiter);
     limiter.connect(sink);
 
+    // Watched from here on, for as long as the graph is up. A suspended context
+    // is asked to resume first, which is all an interruption usually needs; a
+    // graph still not keeping time after that is reported once, and rebuilt by
+    // whoever is publishing it.
+    let stallListener: (() => void) | null = null;
+    let stalled = false;
+    let misses = 0;
+    let lastAudio = context.currentTime;
+    let lastWall = Date.now();
+    // Asked at once as well as on the next check: a background tab, an output
+    // device change or another application taking the audio device suspends
+    // (or, in Safari, interrupts) the context, and every second of that is a
+    // second of silence going out under a microphone shown as on.
+    const onState = () => {
+        if (context.state !== "running" && context.state !== "closed")
+            void context.resume().catch(() => undefined);
+    };
+    context.addEventListener?.("statechange", onState);
+    const watch = setInterval(() => {
+        const now = Date.now();
+        const ok = keepingTime(
+            context.currentTime - lastAudio,
+            now - lastWall,
+            context.state === "running"
+        );
+        lastAudio = context.currentTime;
+        lastWall = now;
+        if (ok) {
+            misses = 0;
+            return;
+        }
+        if (context.state !== "running" && context.state !== "closed")
+            void context.resume().catch(() => undefined);
+        misses += 1;
+        if (misses < STALL_CHECKS || stalled) return;
+        stalled = true;
+        stallListener?.();
+    }, STALL_CHECK_MS);
+
     const teardown = () => {
+        context.removeEventListener?.("statechange", onState);
+        clearInterval(watch);
         if (timer) clearInterval(timer);
         built?.dispose();
         source.disconnect();
@@ -297,6 +374,10 @@ export async function filterMic(
         problem: built ? null : (problem ?? null),
         setGain: (next: number) => {
             if (Number.isFinite(next) && next >= 0) ramp(volume.gain, next, context);
+        },
+        onStall: (listener: () => void) => {
+            stallListener = listener;
+            if (stalled) listener();
         },
         stop: async () => {
             teardown();
@@ -358,15 +439,39 @@ async function buildNode(
         const attempt = await licensedNode(context, licensed);
         if (attempt.node) return attempt;
         problem = attempt.problem;
-        // Falls through to the free model rather than to nothing: a licence that
+        // Falls through to the free model rather than to nothing: a license that
         // failed to load should not leave somebody worse off than a person who
         // never had one.
     }
 
-    const better = await modelNode(context, "enhanced");
-    if (better.node) return better;
-    const light = await modelNode(context, "light");
-    return { ...light, problem: light.problem ?? problem };
+    const order = modelOrder(isHandheld());
+    let using: FilteredMic["using"] = order[order.length - 1]!;
+    for (const which of order) {
+        const tried = await modelNode(context, which);
+        if (tried.node) return tried;
+        using = which;
+        problem = tried.problem ?? problem;
+    }
+    return { node: null, dispose: () => {}, using, problem };
+}
+
+/**
+ * Which model to try first.
+ *
+ * GTCRN takes 768 samples at a time and the audio thread hands it 128, so every
+ * sixth render quantum carries the whole frame - resampling, transform and the
+ * network - in a slot 2.7 ms long. A computer has the headroom; a phone, whose
+ * browser does not run that thread at real-time priority, misses the slot and
+ * the voice comes out choppy. RNNoise works on 10 ms frames at a fraction of the
+ * cost, so it is the only model a phone runs - even when somebody chose the
+ * better one there, which the call menu then says. GTCRN is deliberately not a
+ * phone's fallback: a light model that will not start leaves the browser's own
+ * processing, which is a clean voice, where GTCRN would bring the cuts back.
+ *
+ * Pure so the rule can be asserted without an audio stack.
+ */
+export function modelOrder(handheld: boolean): readonly ("enhanced" | "light")[] {
+    return handheld ? ["light"] : ["enhanced", "light"];
 }
 
 /**

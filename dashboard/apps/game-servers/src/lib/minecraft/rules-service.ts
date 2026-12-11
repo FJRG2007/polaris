@@ -61,7 +61,7 @@ export interface WorldRules {
      * A rule is a thing the game has, not a thing this server told us about: the
      * list of them is in Polaris and a stopped server does not change it. So a
      * failed read is a sentence to put above the rules rather than a reason to
-     * draw nothing - the screen owes somebody the catalogue and an explanation,
+     * draw nothing - the screen owes somebody the catalog and an explanation,
      * not a daemon error about a container id they have never seen.
      */
     readonly reason: string | null;
@@ -101,6 +101,23 @@ function assertKnownRuleNames(): void {
 }
 
 /**
+ * Every rule's answer and the difficulty's, as one text.
+ *
+ * Over one connection where the server can be asked several things at once
+ * (`sayEach`): a shell running `rcon-cli` once per rule was a connection per
+ * rule, each a pair of lines in the server's console. A server that did not
+ * answer all of them is asked the old way, whose output is what tells a server
+ * that is down from one that refused.
+ */
+async function askEveryRule(server: ServerContainer): Promise<string> {
+    const commands = [...GAME_RULES.map((rule) => ["gamerule", rule.id]), ["difficulty"]];
+    const answers = server.sayEach ? await server.sayEach(commands).catch(() => null) : null;
+    if (answers && answers.every((answer) => answer !== null)) return answers.join("\n");
+    const script = commands.map((argv) => `rcon-cli ${argv.join(" ")}`).join("; ");
+    return (await server.run(["sh", "-c", script])).output;
+}
+
+/**
  * Ask the server what every rule is set to.
  *
  * A rule the server has never heard of answers with a parser error rather than a
@@ -121,12 +138,7 @@ export async function readWorldRules(server: ServerContainer): Promise<WorldRule
         };
     }
     assertKnownRuleNames();
-    const script = [
-        ...GAME_RULES.map((rule) => `rcon-cli gamerule ${rule.id}`),
-        "rcon-cli difficulty"
-    ].join("; ");
-    const result = await server.run(["sh", "-c", script]);
-    const output = stripFormatting(result.output);
+    const output = stripFormatting(await askEveryRule(server));
     const values = parseGameRules(output);
     // A server that is down answers every one of them with a refused connection,
     // which parses to no rules - and "this version has none of these" is a very
@@ -251,7 +263,7 @@ function oldestOf(times: Record<string, string>): string | null {
 /**
  * The last answer this server gave, or null when it has never given one.
  *
- * Everything read back is checked against the catalogue as it is now: this was
+ * Everything read back is checked against the catalog as it is now: this was
  * written by an older Polaris, against an older world, and a rule that has since
  * been dropped or a value that is no longer legal must not reach a screen as
  * though the server had just said it.
@@ -370,7 +382,7 @@ interface DesiredRule {
     readonly failure: string | null;
 }
 
-/** Everything set from Polaris on this server, checked against the catalogue as
+/** Everything set from Polaris on this server, checked against the catalog as
  *  it is now - a row for a rule this Polaris no longer has is left alone. */
 async function desiredRules(installedAppId: string, waitingOnly = false): Promise<DesiredRule[]> {
     const rows = await prisma.gameRuleSetting.findMany({
@@ -741,7 +753,7 @@ export async function recordDifficulty(
  * For the cron, which reaches every server whether or not anybody has the rules
  * screen open. One indexed query says there is nothing to do, which is almost
  * every time. A row this Polaris cannot apply - a rule no longer in the
- * catalogue - is not work, or it would open the server on every pass.
+ * catalog - is not work, or it would open the server on every pass.
  */
 export async function applyPendingRules(ownerId: string, installedAppId: string): Promise<void> {
     const waiting = await desiredRules(installedAppId, true);

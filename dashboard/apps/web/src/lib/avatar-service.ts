@@ -22,6 +22,7 @@
 
 import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
+import { setBounded } from "@/lib/bounded-map";
 import { fetchImage } from "@/lib/safe-fetch";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import {
@@ -74,16 +75,22 @@ const ALLOWED_MIME = new Map<string, string>([
  *
  * A declared content type is a client's word for it, and the type a file is
  * served back as decides what a browser will do with it. So the answer comes
- * from the first bytes instead, and anything unrecognised is refused rather than
+ * from the first bytes instead, and anything unrecognized is refused rather than
  * stored and worried about later.
  */
 export function sniffImageMime(bytes: Uint8Array): string | null {
-    const starts = (...signature: number[]) => signature.every((byte, index) => bytes[index] === byte);
+    const starts = (...signature: number[]) =>
+        signature.every((byte, index) => bytes[index] === byte);
     if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
     if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
     if (starts(0x47, 0x49, 0x46, 0x38)) return "image/gif";
     // RIFF....WEBP
-    if (starts(0x52, 0x49, 0x46, 0x46) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42) {
+    if (
+        starts(0x52, 0x49, 0x46, 0x46) &&
+        bytes[8] === 0x57 &&
+        bytes[9] === 0x45 &&
+        bytes[10] === 0x42
+    ) {
         return "image/webp";
     }
     return null;
@@ -100,7 +107,7 @@ export interface AvatarSettings {
 
 /** Whether this instance may look an address up on Gravatar. On unless somebody
  *  turned it off: a fresh install should show the faces people already have. */
-async function gravatarEnabled(): Promise<boolean> {
+export async function gravatarEnabled(): Promise<boolean> {
     return (await getSetting(AVATAR_GRAVATAR_KEY)) !== "off";
 }
 
@@ -115,7 +122,10 @@ export async function avatarSettings(): Promise<AvatarSettings> {
     return { choice: choice ?? AUTOMATIC_TARGET, resolved, gravatar, options };
 }
 
-export async function setAvatarSettings(input: { target: string; gravatar: boolean }): Promise<void> {
+export async function setAvatarSettings(input: {
+    target: string;
+    gravatar: boolean;
+}): Promise<void> {
     await setSetting(AVATAR_TARGET_KEY, input.target);
     await setSetting(AVATAR_GRAVATAR_KEY, input.gravatar ? "on" : "off");
 }
@@ -151,7 +161,9 @@ export type AvatarOwner =
     /** A chat space - what a Discord server calls its icon. */
     | { readonly kind: "space"; readonly id: string }
     /** One conversation: a group, or a channel inside a space. */
-    | { readonly kind: "channel"; readonly id: string };
+    | { readonly kind: "channel"; readonly id: string }
+    /** A channel's incoming webhook: the face its messages carry. */
+    | { readonly kind: "webhook"; readonly id: string };
 
 interface AvatarRow {
     readonly connectionId: string | null;
@@ -162,7 +174,8 @@ interface AvatarRow {
 
 async function readRow(owner: AvatarOwner): Promise<AvatarRow | null> {
     if (owner.kind === "user") return prisma.userAvatar.findUnique({ where: { userId: owner.id } });
-    if (owner.kind === "banner") return prisma.userBanner.findUnique({ where: { userId: owner.id } });
+    if (owner.kind === "banner")
+        return prisma.userBanner.findUnique({ where: { userId: owner.id } });
     if (owner.kind === "org") {
         return prisma.organizationAvatar.findUnique({ where: { orgId: owner.id } });
     }
@@ -171,6 +184,9 @@ async function readRow(owner: AvatarOwner): Promise<AvatarRow | null> {
     }
     if (owner.kind === "space") {
         return prisma.chatSpaceAvatar.findUnique({ where: { spaceId: owner.id } });
+    }
+    if (owner.kind === "webhook") {
+        return prisma.chatWebhookAvatar.findUnique({ where: { webhookId: owner.id } });
     }
     return prisma.chatChannelAvatar.findUnique({ where: { channelId: owner.id } });
 }
@@ -182,7 +198,11 @@ async function readRow(owner: AvatarOwner): Promise<AvatarRow | null> {
  * failed upload that has already deleted the previous photo leaves whoever
  * uploaded it worse off than when they started.
  */
-export async function storeAvatar(owner: AvatarOwner, bytes: Uint8Array, mime: string): Promise<void> {
+export async function storeAvatar(
+    owner: AvatarOwner,
+    bytes: Uint8Array,
+    mime: string
+): Promise<void> {
     const extension = ALLOWED_MIME.get(mime);
     if (!extension) throw new Error("That kind of image is not accepted");
 
@@ -261,6 +281,12 @@ async function writeRow(
             create: { spaceId: owner.id, ...stored },
             update: stored
         });
+    } else if (owner.kind === "webhook") {
+        await prisma.chatWebhookAvatar.upsert({
+            where: { webhookId: owner.id },
+            create: { webhookId: owner.id, ...stored },
+            update: stored
+        });
     } else {
         await prisma.chatChannelAvatar.upsert({
             where: { channelId: owner.id },
@@ -276,13 +302,16 @@ export async function deleteAvatar(owner: AvatarOwner): Promise<void> {
     const existing = await readRow(owner);
     if (!existing) return;
     if (owner.kind === "user") await prisma.userAvatar.delete({ where: { userId: owner.id } });
-    else if (owner.kind === "banner") await prisma.userBanner.delete({ where: { userId: owner.id } });
+    else if (owner.kind === "banner")
+        await prisma.userBanner.delete({ where: { userId: owner.id } });
     else if (owner.kind === "org") {
         await prisma.organizationAvatar.delete({ where: { orgId: owner.id } });
     } else if (owner.kind === "orgBanner") {
         await prisma.organizationBanner.delete({ where: { orgId: owner.id } });
     } else if (owner.kind === "space") {
         await prisma.chatSpaceAvatar.delete({ where: { spaceId: owner.id } });
+    } else if (owner.kind === "webhook") {
+        await prisma.chatWebhookAvatar.delete({ where: { webhookId: owner.id } });
     } else {
         await prisma.chatChannelAvatar.delete({ where: { channelId: owner.id } });
     }
@@ -291,7 +320,7 @@ export async function deleteAvatar(owner: AvatarOwner): Promise<void> {
 
 /** The kinds of thing that have a photo and can themselves be deleted. An
  *  account is one subject with two pictures; everything else has one. */
-export type AvatarSubject = "user" | "org" | "space" | "channel";
+export type AvatarSubject = "user" | "org" | "space" | "channel" | "webhook";
 
 /**
  * Take a subject's photos with it, before the rows saying where they are go.
@@ -327,6 +356,13 @@ export async function discardAvatars(subject: AvatarSubject, id: string): Promis
                     { kind: "orgBanner", id }
                 ]
               : [{ kind: subject, id }];
+    // A channel's webhooks cascade with it, and their pictures with them.
+    if (subject === "channel") {
+        const hooks = await prisma.chatWebhookAvatar
+            .findMany({ where: { webhook: { channelId: id } }, select: { webhookId: true } })
+            .catch(() => []);
+        for (const hook of hooks) owners.push({ kind: "webhook", id: hook.webhookId });
+    }
 
     const left: string[] = [];
     for (const owner of owners) {
@@ -360,7 +396,7 @@ async function removeFile(connectionId: string | null, path: string): Promise<bo
     }
 }
 
-interface AvatarImage {
+export interface AvatarImage {
     readonly bytes: Uint8Array;
     readonly mime: string;
     /** Changes whenever the picture does, so a browser can be told to keep the
@@ -465,6 +501,13 @@ interface GravatarMemo {
 /** Remembered per address, misses included - "this address has no Gravatar" is
  *  the answer worth caching hardest, since it is the common one. */
 const gravatarCache = new Map<string, GravatarMemo>();
+/** Every address anybody's mail names is a key, so the oldest answers go past
+ *  these. A Gravatar is a 200px image, rarely more than a few dozen KB. */
+const GRAVATAR_LIMITS = {
+    maxEntries: 5_000,
+    maxBytes: 32 * 1024 * 1024,
+    sizeOf: (memo: GravatarMemo) => memo.image?.bytes.byteLength ?? 0
+};
 
 /**
  * What Gravatar has for an address, or null.
@@ -473,7 +516,7 @@ const gravatarCache = new Map<string, GravatarMemo>();
  * "nobody" instead of handing back a generated pattern, so an account with no
  * picture anywhere can still fall through to its initials.
  */
-async function gravatarImage(email: string): Promise<GravatarAnswer> {
+export async function gravatarImage(email: string): Promise<GravatarAnswer> {
     const hash = gravatarHash(email);
     const cached = gravatarCache.get(hash);
     if (cached && Date.now() < cached.until) {
@@ -483,9 +526,12 @@ async function gravatarImage(email: string): Promise<GravatarAnswer> {
     let image: AvatarImage | null = null;
     let answered = false;
     try {
-        const response = await fetch(`https://gravatar.com/avatar/${hash}?d=404&s=${GRAVATAR_SIZE}`, {
-            signal: AbortSignal.timeout(GRAVATAR_TIMEOUT_MS)
-        });
+        const response = await fetch(
+            `https://gravatar.com/avatar/${hash}?d=404&s=${GRAVATAR_SIZE}`,
+            {
+                signal: AbortSignal.timeout(GRAVATAR_TIMEOUT_MS)
+            }
+        );
         // A picture and a 404 are both Gravatar telling us about the address.
         // A 429 or a 502 is Gravatar telling us about Gravatar, so it is worth
         // asking again shortly rather than standing in for an answer all day.
@@ -499,7 +545,11 @@ async function gravatarImage(email: string): Promise<GravatarAnswer> {
             // changes, so tagging by it would pin the first Gravatar somebody
             // had into every browser that ever loaded it.
             if (mime && bytes.length <= MAX_AVATAR_BYTES) {
-                image = { bytes, mime, etag: `"g${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}"` };
+                image = {
+                    bytes,
+                    mime,
+                    etag: `"g${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}"`
+                };
             }
         }
     } catch (error) {
@@ -516,18 +566,23 @@ async function gravatarImage(email: string): Promise<GravatarAnswer> {
     // one slow moment blanks a face, the browser caches the blank for five
     // minutes, and the picture appears to come and go.
     const kept = answered ? image : (cached?.image ?? null);
-    gravatarCache.set(hash, {
-        until: Date.now() + (answered ? GRAVATAR_TTL_MS : GRAVATAR_RETRY_MS),
-        image: kept,
-        failed: !answered
-    });
+    setBounded(
+        gravatarCache,
+        hash,
+        {
+            until: Date.now() + (answered ? GRAVATAR_TTL_MS : GRAVATAR_RETRY_MS),
+            image: kept,
+            failed: !answered
+        },
+        GRAVATAR_LIMITS
+    );
     return { image: kept, certain: answered };
 }
 
 /** A Gravatar answer, and whether it is one. `certain` is false when the lookup
  *  failed: the caller may still have a picture to serve - the last one - but
  *  must not let a browser cache "there is none" on the strength of it. */
-interface GravatarAnswer {
+export interface GravatarAnswer {
     readonly image: AvatarImage | null;
     readonly certain: boolean;
 }
@@ -550,7 +605,8 @@ interface GravatarAnswer {
 async function linkedImage(url: string): Promise<GravatarAnswer> {
     const key = `linked:${url}`;
     const cached = gravatarCache.get(key);
-    if (cached && Date.now() < cached.until) return { image: cached.image, certain: !cached.failed };
+    if (cached && Date.now() < cached.until)
+        return { image: cached.image, certain: !cached.failed };
 
     let image: AvatarImage | null = null;
     let answered = false;
@@ -639,14 +695,19 @@ export async function resolveAvatar(userId: string): Promise<AvatarAnswer> {
     if (user.image) {
         const { image, certain } = await linkedImage(user.image);
         if (image) {
-            return { picture: { etag: image.etag, mime: image.mime, load: async () => image.bytes }, certain };
+            return {
+                picture: { etag: image.etag, mime: image.mime, load: async () => image.bytes },
+                certain
+            };
         }
     }
 
     if (!(await gravatarEnabled())) return { picture: null, certain: true };
     const { image, certain } = await gravatarImage(user.email);
     return {
-        picture: image ? { etag: image.etag, mime: image.mime, load: async () => image.bytes } : null,
+        picture: image
+            ? { etag: image.etag, mime: image.mime, load: async () => image.bytes }
+            : null,
         certain
     };
 }
@@ -655,7 +716,7 @@ export async function resolveAvatar(userId: string): Promise<AvatarAnswer> {
  * The banner on somebody's profile, or null when they have not put one up.
  *
  * Null is the ordinary answer rather than a failure, and it is most accounts:
- * what the profile draws instead is a colour taken from the face above it, which
+ * what the profile draws instead is a color taken from the face above it, which
  * is a banner nobody had to choose. There is nothing to fall through to here -
  * Gravatar has no banner - so this is the row or nothing.
  */
@@ -676,7 +737,7 @@ export async function resolveOrgAvatar(orgId: string): Promise<AvatarRef | null>
 }
 
 /** The band across the top of an organization's page, or null when it has none.
- *  Like a person's, the colour drawn underneath is the answer when it does. */
+ *  Like a person's, the color drawn underneath is the answer when it does. */
 export async function resolveOrgBanner(orgId: string): Promise<AvatarRef | null> {
     return uploadedAvatar({ kind: "orgBanner", id: orgId });
 }
@@ -689,12 +750,11 @@ export async function resolveOrgBanner(orgId: string): Promise<AvatarRef | null>
  * better than a photo would be for a group of three.
  */
 export async function resolveChatAvatar(
-    kind: "space" | "channel",
+    kind: "space" | "channel" | "webhook",
     id: string
 ): Promise<AvatarRef | null> {
     return uploadedAvatar({ kind, id });
 }
-
 
 async function drain(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
     const chunks: Uint8Array[] = [];

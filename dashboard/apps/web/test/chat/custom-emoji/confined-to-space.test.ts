@@ -69,6 +69,8 @@ vi.mock("@polaris/db", () => {
     const client = {
         userBlock: { findMany: async () => [] },
         chatChannel: {
+            // Nobody here joined too late to read: the history-visibility lookup finds no closed room.
+            findMany: async () => [],
             findUnique: async () => ({
                 id: "channel-1",
                 spaceId: channelSpace,
@@ -86,6 +88,7 @@ vi.mock("@polaris/db", () => {
         chatSpaceMember: { findUnique: async () => null },
         chatChannelMember: {
             findUnique: async () => ({ role: "member" }),
+            updateMany: async () => ({ count: 0 }),
             findMany: async () => [],
             upsert: async () => undefined
         },
@@ -93,6 +96,8 @@ vi.mock("@polaris/db", () => {
             findMany: async ({ where }: { where: { spaceId: string; id: { in: string[] } } }) =>
                 EMOJI.filter((one) => one.spaceId === where.spaceId && where.id.in.includes(one.id))
         },
+        // The disappearing-messages mode, read on every send: never set here.
+        setting: { findUnique: async () => null },
         chatMessage: {
             findUnique: async () => ({
                 id: "message-1",
@@ -104,7 +109,13 @@ vi.mock("@polaris/db", () => {
                 deletedAt: null,
                 createdAt: SENT
             }),
-            findFirst: async () => null,
+            // The readable check looks the message up by id; nothing else asked
+            // here finds one.
+            findFirst(args: { where?: { id?: unknown } } = {}) {
+                return typeof args.where?.id === "string"
+                    ? this.findUnique(args as never)
+                    : Promise.resolve(null);
+            },
             findMany: async () => [],
             count: async () => 0,
             create: async ({ data }: { data: { body: string } }) => {
@@ -137,7 +148,7 @@ vi.mock("@polaris/db", () => {
         user: { findMany: async () => [], findUnique: async () => null },
         $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(client)
     };
-    return { prisma: client };
+    return { prisma: client, Prisma: { DbNull: null } };
 });
 
 const { send, edit, react } = await import("@/lib/chat/messages");
@@ -210,6 +221,16 @@ describe("reacting with a space's emoji", () => {
     it("is one reaction by id, so pressing it under an old name takes it back", async () => {
         await press(`<:wave:${WAVE}>`);
         await expect(press(`<:old_name:${WAVE}>`)).resolves.toBe(false);
+        expect(reactions).toEqual([]);
+    });
+
+    it("asked as a state (an outbox sending it again), lands once however often it arrives", async () => {
+        const set = (on: boolean) => react(ada, { messageId: "message-1", emoji: `<:wave:${WAVE}>`, on });
+        await expect(set(true)).resolves.toBe(true);
+        await expect(set(true)).resolves.toBe(true);
+        expect(reactions).toHaveLength(1);
+        await expect(set(false)).resolves.toBe(false);
+        await expect(set(false)).resolves.toBe(false);
         expect(reactions).toEqual([]);
     });
 

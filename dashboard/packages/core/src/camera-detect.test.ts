@@ -68,7 +68,7 @@ describe("decoding a row", () => {
         const decoded = detect.decodeDetections(tensorWith(SIZE, 8, filled), SIZE, 0.5);
         expect(decoded).toHaveLength(1);
         const box = decoded[0]!;
-        // Centre: (0.5 + 0) * 8 = 4 across, (0.25 + 1) * 8 = 10 down.
+        // Center: (0.5 + 0) * 8 = 4 across, (0.25 + 1) * 8 = 10 down.
         // Size: e^log2 * 8 = 16 wide, e^log4 * 8 = 32 tall.
         expect(box.x1).toBeCloseTo(-4);
         expect(box.y1).toBeCloseTo(-6);
@@ -91,7 +91,7 @@ describe("decoding a row", () => {
         });
         const decoded = detect.decodeDetections(tensorWith(SIZE, 65, filled), SIZE, 0.5);
         expect(decoded).toHaveLength(1);
-        // Centre (1, 0) at stride 16 is 16 across, 0 down; size e^0 * 16 = 16.
+        // Center (1, 0) at stride 16 is 16 across, 0 down; size e^0 * 16 = 16.
         expect(decoded[0]!.x1).toBeCloseTo(8);
         expect(decoded[0]!.y1).toBeCloseTo(-8);
         expect(decoded[0]!.classIndex).toBe(2);
@@ -195,7 +195,7 @@ describe("what a house calls it", () => {
         expect(detect.houseClassOf("toothbrush")).toBeNull();
     });
 
-    it("keeps person at index zero, which the whole labelling rests on", () => {
+    it("keeps person at index zero, which the whole labeling rests on", () => {
         expect(detect.COCO_LABELS[0]).toBe("person");
         expect(detect.COCO_LABELS).toHaveLength(80);
     });
@@ -229,7 +229,7 @@ describe("the whole way through", () => {
     const SIZE = 64;
 
     it("reports a person the camera asked about, in frame coordinates", () => {
-        // A box around the middle of a square frame: centre (32, 32), 8 wide,
+        // A box around the middle of a square frame: center (32, 32), 8 wide,
         // 24 tall - a person-shaped thing covering a fortieth of the picture.
         const filled = row({
             offsetX: 0,
@@ -240,7 +240,7 @@ describe("the whole way through", () => {
             classIndex: 0,
             classScore: 0.9
         });
-        // Stride 8, cell (4, 4) is row 4 * 8 + 4 = 36, centre (32, 32).
+        // Stride 8, cell (4, 4) is row 4 * 8 + 4 = 36, center (32, 32).
         const found = detect.readDetections({
             output: tensorWith(SIZE, 36, filled),
             modelSize: SIZE,

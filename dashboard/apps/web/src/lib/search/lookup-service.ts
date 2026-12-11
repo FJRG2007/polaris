@@ -16,6 +16,8 @@
 import * as core from "@polaris/core";
 import * as mentions from "@/lib/rich-text/mention-service";
 import { chatLookup } from "@/lib/search/chat-lookup";
+import { fileToHit, type FileHit } from "@/lib/search/file-hits";
+import { appRecordHits } from "@/lib/app-extensions/registry";
 import { userHasManage, type SessionUser } from "@/lib/session";
 import { referenceHref, type ReferenceKind } from "@/components/rich-text/references";
 
@@ -32,6 +34,8 @@ export interface SearchHit {
     readonly status?: { readonly name: string; readonly color: string } | null;
     /** An avatar, for the scopes that have one. */
     readonly image?: string | null;
+    /** A Drive file, for the detail panel and the file actions. */
+    readonly file?: FileHit;
 }
 
 /** Rows one scope returns. A panel can show more than a popup, and the arrow
@@ -40,7 +44,7 @@ const PER_SCOPE = 12;
 
 /** The scopes answered from what somebody can mention; the Chat ones are
  *  answered by `chat-lookup`. */
-type MentionScope = Exclude<core.RemoteSearchScope, core.ChatSearchScope>;
+type MentionScope = Exclude<core.RemoteSearchScope, core.ChatSearchScope | "records" | "files">;
 
 const SCOPE_KINDS: Record<MentionScope, ReferenceKind> = {
     tasks: "task",
@@ -64,6 +68,7 @@ export async function canSearchScope(
     if (scope === "tasks" || scope === "docs") return userHasManage(user, "tasks.read");
     // The same grant the Chat screens are behind.
     if (core.isChatSearchScope(scope)) return userHasManage(user, "chat.use");
+    if (scope === "files") return userHasManage(user, "drive.read");
     return true;
 }
 
@@ -80,6 +85,17 @@ export async function lookup(
 ): Promise<SearchHit[]> {
     if (!(await canSearchScope(user, input.scope))) return [];
     if (core.isChatSearchScope(input.scope)) return chatLookup(user, input.scope, input.query);
+    if (input.scope === "records") {
+        // Each app checks its own grant and what this account may open in it.
+        const hits = await appRecordHits(user.id, input.query, PER_SCOPE);
+        return hits.map((hit) => ({ ...hit, scope: "records" }));
+    }
+    if (input.scope === "files") {
+        // The drive stack is loaded only for somebody who searches files.
+        const { searchFiles } = await import("@/lib/search/file-search");
+        const page = await searchFiles(user, input.query);
+        return page.hits.map(fileToHit);
+    }
     const scope = input.scope;
     const candidates = await mentions.searchMentions(
         { id: user.id, isAdmin: user.isAdmin },

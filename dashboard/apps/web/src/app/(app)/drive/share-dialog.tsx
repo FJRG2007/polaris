@@ -14,7 +14,15 @@
 
 import { Check, Copy, Link2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { GeoPicker } from "@/components/geo-picker";
+import {
+    LinkAdvancedFields,
+    EMPTY_LINK_ADVANCED,
+    linkHoursIncomplete,
+    linkExpiry,
+    linkPeopleLimits,
+    type LinkAdvancedValue
+} from "@/components/link-advanced-fields";
+import { ItemLinks } from "./item-links";
 import { createShareAction } from "./share-actions";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -24,8 +32,11 @@ import {
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    Input
+    Input,
+    Checkbox,
+    useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface ShareTarget {
     connectionId: string;
@@ -54,10 +65,14 @@ export function ShareDialog({
     const [error, setError] = useState<string | null>(null);
     const [results, setResults] = useState<ShareResult[] | null>(null);
     const [copied, setCopied] = useState<string | null>(null);
-    const [geoCountries, setGeoCountries] = useState<string[]>([]);
-    const [geoContinents, setGeoContinents] = useState<string[]>([]);
+    const [advanced, setAdvanced] = useState<LinkAdvancedValue>(EMPTY_LINK_ADVANCED);
 
     const items = targets ?? [];
+    useResetOnOpen(items.length > 0, () => {
+        setError(null);
+        setResults(null);
+        setAdvanced(EMPTY_LINK_ADVANCED);
+    });
     const many = items.length > 1;
     // Folder-only permissions are offered whenever the selection holds a folder;
     // they are ignored for the files in it, which have nothing to drop into.
@@ -72,8 +87,7 @@ export function ShareDialog({
         setError(null);
         setResults(null);
         setCopied(null);
-        setGeoCountries([]);
-        setGeoContinents([]);
+        setAdvanced(EMPTY_LINK_ADVANCED);
     }, [targetKey]);
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -82,18 +96,11 @@ export function ShareDialog({
         setPending(true);
         setError(null);
         const form = new FormData(event.currentTarget);
-        const maxDownloads = form.get("maxDownloads");
-        const expiresAt = form.get("expiresAt");
-        const password = String(form.get("password") ?? "");
-        const allowedCidrs = String(form.get("allowedCidrs") ?? "")
-            .split(/[\s,]+/)
-            .map((value) => value.trim())
-            .filter(Boolean);
         const guardrails = {
             kind: "public" as const,
-            password: password || undefined,
-            maxDownloads: maxDownloads ? Number(maxDownloads) : undefined,
-            expiresAt: expiresAt ? String(expiresAt) : undefined,
+            password: advanced.password || undefined,
+            maxDownloads: advanced.maxUses ? Number(advanced.maxUses) : undefined,
+            expiresAt: linkExpiry(advanced.expiresAt)?.toISOString(),
             allowUpload: form.get("allowUpload") === "on",
             allowRename: form.get("allowRename") === "on",
             allowDelete: form.get("allowDelete") === "on",
@@ -101,9 +108,10 @@ export function ShareDialog({
             allowOverwrite: form.get("allowOverwrite") === "on",
             allowDownload: form.get("allowDownload") === "on",
             allowPreview: form.get("allowPreview") === "on",
-            allowedCidrs,
-            allowedCountries: geoCountries,
-            allowedContinents: geoContinents
+            allowedCidrs: advanced.allowedCidrs,
+            allowedCountries: advanced.allowedCountries,
+            allowedContinents: advanced.allowedContinents,
+            ...linkPeopleLimits(advanced)
         };
 
         // One at a time: each link is its own row, and a target that fails should
@@ -131,7 +139,7 @@ export function ShareDialog({
     }
 
     async function onCopy(key: string, value: string) {
-        await navigator.clipboard.writeText(value);
+        await writeClipboardText(value);
         setCopied(key);
     }
 
@@ -150,6 +158,15 @@ export function ShareDialog({
                         {many ? items.map((target) => target.name).join(", ") : items[0]?.name}
                     </DialogDescription>
                 </DialogHeader>
+
+                {/* What already exists for this item, before a new link is made. */}
+                {!many && items[0] ? (
+                    <ItemLinks
+                        connectionId={items[0].connectionId}
+                        path={items[0].path}
+                        revision={results ? 1 : 0}
+                    />
+                ) : null}
 
                 {results ? (
                     <div className="flex flex-col gap-3">
@@ -179,7 +196,9 @@ export function ShareDialog({
                                                     onCopy(result.path, result.url ?? "")
                                                 }
                                                 title={t("share.copyLink", { name: result.name })}
-                                                aria-label={t("share.copyLink", { name: result.name })}
+                                                aria-label={t("share.copyLink", {
+                                                    name: result.name
+                                                })}
                                             >
                                                 {copied === result.path ? (
                                                     <Check className="size-4 text-success" />
@@ -219,113 +238,45 @@ export function ShareDialog({
                 ) : (
                     <form onSubmit={onSubmit} className="flex flex-col gap-3">
                         {many ? (
-                            <p className="text-sm text-muted-foreground">
-                                {t("share.eachItem")}
-                            </p>
+                            <p className="text-sm text-muted-foreground">{t("share.eachItem")}</p>
                         ) : null}
-                        <label className="flex flex-col gap-1 text-sm">
-                            {t("share.password")}
-                            <Input
-                                name="password"
-                                type="password"
-                                placeholder={t("share.noPassword")}
-                                autoComplete="off"
-                            />
-                        </label>
-                        <div className="grid grid-cols-2 gap-3">
-                            <label className="flex flex-col gap-1 text-sm">
-                                {t("sharedLinks.maxDownloads")}
-                                <Input
-                                    name="maxDownloads"
-                                    type="number"
-                                    min="1"
-                                    placeholder={t("sharedLinks.unlimited")}
-                                />
-                            </label>
-                            <label className="flex flex-col gap-1 text-sm">
-                                {t("sharedLinks.expiresField")}
-                                <Input name="expiresAt" type="date" />
-                            </label>
-                        </div>
-                        <label className="flex flex-col gap-1 text-sm">
-                            {t("share.cidrs")}
-                            <Input
-                                name="allowedCidrs"
-                                placeholder={t("sharedLinks.cidrsPlaceholder")}
-                                autoComplete="off"
-                            />
-                            <span className="text-xs text-muted-foreground">
-                                {t("share.cidrsHint")}
-                            </span>
-                        </label>
-                        <div className="flex flex-col gap-1 text-sm">
-                            {t("share.location")}
-                            <GeoPicker
-                                countries={geoCountries}
-                                continents={geoContinents}
-                                onCountries={setGeoCountries}
-                                onContinents={setGeoContinents}
-                            />
-                        </div>
+                        <LinkAdvancedFields
+                            value={advanced}
+                            onChange={setAdvanced}
+                            usesLabel={t("sharedLinks.maxDownloads")}
+                            idPrefix="drive-share"
+                        />
                         <div className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
                             <label className="flex items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    name="allowDownload"
-                                    defaultChecked
-                                    className="size-4"
-                                />
+                                <Checkbox name="allowDownload" defaultChecked />
                                 {t("sharedLinks.allowDownload")}
                             </label>
                             <label className="flex items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    name="allowPreview"
-                                    defaultChecked
-                                    className="size-4"
-                                />
+                                <Checkbox name="allowPreview" defaultChecked />
                                 {t("share.allowPreview")}
                             </label>
                             {anyDir ? (
                                 <>
                                     <label className="flex items-center gap-2">
-                                        <input
-                                            type="checkbox"
-                                            name="allowUpload"
-                                            className="size-4"
-                                        />
-                                        {many ? t("share.allowUploadMany") : t("share.allowUploadOne")}
+                                        <Checkbox name="allowUpload" />
+                                        {many
+                                            ? t("share.allowUploadMany")
+                                            : t("share.allowUploadOne")}
                                     </label>
                                     <label className="flex items-center gap-2">
-                                        <input
-                                            type="checkbox"
-                                            name="allowOverwrite"
-                                            className="size-4"
-                                        />
+                                        <Checkbox name="allowOverwrite" />
                                         {t("sharedLinks.allowOverwrite")}
                                     </label>
                                     <label className="flex items-center gap-2">
-                                        <input
-                                            type="checkbox"
-                                            name="allowCreateFolder"
-                                            className="size-4"
-                                        />
+                                        <Checkbox name="allowCreateFolder" />
                                         {t("sharedLinks.allowMkdir")}
                                     </label>
                                     <label className="flex items-center gap-2">
-                                        <input
-                                            type="checkbox"
-                                            name="allowRename"
-                                            className="size-4"
-                                        />
+                                        <Checkbox name="allowRename" />
                                         {t("sharedLinks.allowRename")}
                                     </label>
                                     <label className="flex items-center gap-2">
-                                        <input
-                                            type="checkbox"
-                                            name="allowDelete"
-                                            className="size-4"
-                                        />
+                                        <Checkbox name="allowDelete" />
                                         {t("sharedLinks.allowDelete")}
                                     </label>
                                 </>
@@ -333,7 +284,10 @@ export function ShareDialog({
                         </div>
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         <div className="mt-1 flex justify-end gap-2">
-                            <Button type="submit" disabled={pending}>
+                            <Button
+                                type="submit"
+                                disabled={pending || linkHoursIncomplete(advanced)}
+                            >
                                 <Link2 className="size-4" />
                                 {pending
                                     ? t("share.creating")

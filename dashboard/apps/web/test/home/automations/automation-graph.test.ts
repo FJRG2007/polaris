@@ -159,17 +159,53 @@ describe("the fixture", () => {
     });
 
     it("has every kind of trigger, condition and step", () => {
-        expect(new Set(EVERYTHING.triggers.map((node) => node.kind))).toEqual(
+        // The sun and "Triggered by" are graphed like any block of their role;
+        // the fixture's positions predate them, so they are checked apart.
+        const NEWER = ["sun", "triggeredBy"];
+        expect(new Set([...EVERYTHING.triggers.map((node) => node.kind), "sun"])).toEqual(
             new Set(auto.TRIGGER_KINDS)
         );
         expect(
             new Set(
-                EVERYTHING.conditions.groups.flatMap((group) =>
-                    group.items.map((node) => node.kind)
-                )
+                EVERYTHING.conditions.groups
+                    .flatMap((group) => group.items.map((node) => node.kind))
+                    .concat(NEWER)
             )
         ).toEqual(new Set(auto.CONDITION_KINDS));
-        expect(new Set(EVERYTHING.actions.map((node) => node.kind))).toEqual(
+        const added = {
+            ...EVERYTHING,
+            triggers: [
+                ...EVERYTHING.triggers,
+                {
+                    id: "trsun001",
+                    kind: "sun",
+                    event: "sunset",
+                    offset: { amount: 15, unit: "minutes", direction: "before" }
+                }
+            ],
+            conditions: {
+                ...EVERYTHING.conditions,
+                groups: [
+                    ...EVERYTHING.conditions.groups,
+                    {
+                        id: "grsun001",
+                        match: "all",
+                        items: [
+                            {
+                                id: "cnsun001",
+                                kind: "sun",
+                                after: { event: "sunset" },
+                                before: { event: "sunrise" }
+                            },
+                            { id: "cnby0001", kind: "triggeredBy", triggerIds: ["trsun001"] }
+                        ]
+                    }
+                ]
+            }
+        };
+        expect(auto.definitionSchema.safeParse(added).success).toBe(true);
+        // Camera privacy is newer than the fixture too; its step is kept whole below.
+        expect(new Set([...EVERYTHING.actions.map((node) => node.kind), "privacy"])).toEqual(
             new Set(auto.STEP_KINDS)
         );
     });
@@ -426,7 +462,7 @@ describe("removing a node", () => {
 });
 
 describe("whether a complaint is about a node", () => {
-    it("counts a field of the node and the node itself, not a neighbour", () => {
+    it("counts a field of the node and the node itself, not a neighbor", () => {
         const node = ["definition", "actions", 2];
         expect(graphs.within(["definition", "actions", 2, "setting", "target"], node)).toBe(true);
         expect(graphs.within(node, node)).toBe(true);

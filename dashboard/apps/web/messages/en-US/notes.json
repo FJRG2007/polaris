@@ -32,7 +32,10 @@
         "moveTo": "Move to...",
         "shareLink": "Share by link...",
         "archive": "Archive",
-        "delete": "Delete"
+        "delete": "Delete",
+        "templates": "Templates",
+        "waiting": "Waiting to send",
+        "notSent": "Not sent"
     },
     "notebook": {
         "roles": {
@@ -69,11 +72,28 @@
         "linked": "{count, plural, one {One note's links} other {# notes' links}} now point at the notes they name.",
         "skipped": "{count, plural, one {One file was} other {# files were}} left alone: only Markdown and plain text are read.",
         "filesLabel": "The files to bring in",
+        "chooseFiles": "Choose files",
         "keepFolders": "Keep the folders the files are in",
         "wikiLinks": "Links written as [[another note]] are connected once everything is in.",
         "bringIn": "Bring them in"
     },
+    "offline": {
+        "waiting": "Saved on this device. Sends when Polaris is back.",
+        "notSaved": "This note could not be saved. Your text is still here.",
+        "conflict": "This note changed somewhere else while yours waited to be sent.",
+        "keepMine": "Keep mine",
+        "retry": "Try again",
+        "discard": "Discard mine",
+        "keptCopy": "This note changed somewhere else while yours waited. Your version was kept as <link>a separate note</link>.",
+        "conflictTitle": "{title} (offline copy)",
+        "notMade": "This note could not be added to Polaris.",
+        "notMoved": "This note could not be moved.",
+        "notDeleted": "This note could not be deleted.",
+        "notChanged": "This change to the note could not be saved."
+    },
     "view": {
+        "sharedWithYou": "Shared with you",
+        "publicLink": "Public link",
         "emptyTitle": "Pick a note, or write a new one.",
         "emptyDescription": "Your own notes are yours alone. A notebook is shared with the people on it.",
         "breadcrumb": "Where this note sits",
@@ -95,7 +115,10 @@
         "deleteTitle": "Delete note",
         "deleteQuestion": "Delete <strong>{name}</strong>?",
         "deleteChildren": "{count, plural, one {One note sits} other {# notes sit}} under this one. They are kept, and move up to where this note was.",
-        "deleteAlone": "Nothing else links to it."
+        "deleteAlone": "Nothing else links to it.",
+        "backlinksTitle": "{count, plural, =0 {Linked from} one {Linked from # note} other {Linked from # notes}}",
+        "backlinksEmpty": "No note links here yet. Mention this note in another one to connect them.",
+        "needsPolaris": "Available once this note reaches Polaris"
     },
     "errors": {
         "linkUnavailable": "This link is not available.",
@@ -131,7 +154,8 @@
         "settingsRead": "Those settings could not be read",
         "linkRead": "That link could not be read",
         "linkShow": "That link could not be shown",
-        "linkDown": "That link could not be taken down"
+        "linkDown": "That link could not be taken down",
+        "templateSave": "The template could not be saved."
     },
     "share": {
         "title": "Share this note",
@@ -169,5 +193,26 @@
         "description": "Notes you have put away. Nothing here is deleted. Putting one back returns it where it sat, or to the top level if that note is still archived.",
         "notesTitle": "Notes",
         "notesDescription": "Yours alone unless you put it in a notebook. Mention people and tasks the way you would anywhere else in Polaris."
+    },
+    "templates": {
+        "blank": "Blank note",
+        "pickTitle": "Start from a template",
+        "pickDescription": "The new note copies the template's title and text.",
+        "default": "Default",
+        "cancel": "Cancel",
+        "create": "Create note",
+        "saveTitle": "Use as template",
+        "saveDescription": "New notes in this notebook can start from this note's title and text.",
+        "name": "Template name",
+        "save": "Save template",
+        "useAsTemplate": "Use as template",
+        "manageTitle": "Templates in {name}",
+        "manageDescription": "The default is preselected when someone creates a note here.",
+        "empty": "No templates yet. Open a note and choose Use as template.",
+        "setDefault": "Make default",
+        "unsetDefault": "Stop being the default",
+        "delete": "Delete template",
+        "confirmDelete": "Delete",
+        "done": "Done"
     }
 }

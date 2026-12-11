@@ -59,6 +59,8 @@ export interface AgentDefaultsView {
     issues: boolean | null;
     gate: AgentGateMode | null;
     enigma: core.EnigmaSettings;
+    /** Which pull requests are reviewed on their own at this tier. */
+    review: core.ReviewSettings;
 }
 
 /** The GitHub account a repository belongs to, which is the scope key its
@@ -66,6 +68,24 @@ export interface AgentDefaultsView {
  *  case-insensitive and two rows for one account would silently disagree. */
 export function scopeOf(repoFullName: string): string {
     return (repoFullName.split("/")[0] ?? "").toLowerCase();
+}
+
+/** The most accounts a tier picker offers. */
+const SCOPE_LIMIT = 500;
+
+/**
+ * The accounts a person has repositories in, as `scopeOf` names them -
+ * worked out in the database, so the screen reads the distinct accounts
+ * rather than every repository to find them.
+ */
+export async function repoScopes(ownerId: string): Promise<string[]> {
+    const rows = await prisma.$queryRaw<{ scope: string }[]>`
+        SELECT DISTINCT lower(split_part("repoFullName", '/', 1)) AS scope
+        FROM "AgentRepo"
+        WHERE "ownerId" = ${ownerId}::uuid
+        ORDER BY scope
+        LIMIT ${SCOPE_LIMIT}`;
+    return rows.map((row) => row.scope).filter(Boolean);
 }
 
 const SELECT = {
@@ -83,6 +103,7 @@ const SELECT = {
     issues: true,
     gate: true,
     enigma: true,
+    review: true,
     pool: { select: { name: true } }
 } as const;
 
@@ -101,6 +122,7 @@ type Row = {
     issues: boolean | null;
     gate: string | null;
     enigma: string | null;
+    review: string | null;
     pool: { name: string } | null;
 };
 
@@ -122,7 +144,8 @@ function toView(row: Row): AgentDefaultsView {
         gate: row.gate as AgentGateMode | null,
         // Read through the parser rather than handed over raw: a column written by
         // a newer build can name a scope this one does not have.
-        enigma: core.parseEnigmaSettings(row.enigma)
+        enigma: core.parseEnigmaSettings(row.enigma),
+        review: core.parseReviewSettings(row.review)
     };
 }
 
@@ -158,6 +181,8 @@ export async function getAgentDefaults(
  */
 export async function saveAgentDefaults(ownerId: string, input: AgentDefaultsInput): Promise<void> {
     const { scope, ...values } = input;
+    // A review block of nothing but nulls decides nothing, same as no block.
+    if (core.reviewSettingsEmpty(values.review)) values.review = null;
     const empty = Object.values(values).every((value) => value === null);
     if (empty) {
         await prisma.agentDefaults.deleteMany({ where: { ownerId, scope } });
@@ -175,12 +200,63 @@ export async function saveAgentDefaults(ownerId: string, input: AgentDefaultsInp
         fallback: values.fallback === null ? null : JSON.stringify(values.fallback),
         // Null clears the tier rather than storing an empty object, so "nothing
         // set here" and "everything set here to its default" stay different.
-        enigma: values.enigma ? JSON.stringify(values.enigma) : null
+        enigma: values.enigma ? JSON.stringify(values.enigma) : null,
+        review: values.review ? JSON.stringify(values.review) : null
     };
     await prisma.agentDefaults.upsert({
         where: { ownerId_scope: { ownerId, scope } },
         create: { ownerId, scope, ...data },
         update: data
+    });
+}
+
+/**
+ * A tier's Enigma settings with its older `gate` column folded in. `gate`
+ * predates the settings column and is still its own field on a tier, so it
+ * counts only where the settings say nothing about the gate.
+ */
+export function withTierGate(
+    settings: core.EnigmaSettings,
+    gate: string | null | undefined
+): core.EnigmaSettings {
+    return settings.gate === null && gate && core.isEnigmaGateMode(gate)
+        ? { ...settings, gate }
+        : settings;
+}
+
+/**
+ * A person's own Enigma settings - their general tier, its `gate` column folded
+ * in - what the instance's tier beneath it resolves to on its own, and what the
+ * two resolve to together. One row and one setting read.
+ */
+export async function ownEnigma(ownerId: string): Promise<{
+    own: core.EnigmaSettings;
+    inherited: core.ResolvedEnigma;
+    resolved: core.ResolvedEnigma;
+}> {
+    const [row, platform] = await Promise.all([
+        prisma.agentDefaults.findUnique({
+            where: { ownerId_scope: { ownerId, scope: GENERAL_SCOPE } },
+            select: { enigma: true, gate: true }
+        }),
+        getPlatformAgentDefaults()
+    ]);
+    const own = withTierGate(core.parseEnigmaSettings(row?.enigma ?? null), row?.gate);
+    const beneath = withTierGate(platform.enigma, platform.gate);
+    return {
+        own,
+        inherited: core.resolveEnigma(beneath),
+        resolved: core.resolveEnigma(own, beneath)
+    };
+}
+
+/** Store a person's own Enigma settings, leaving the rest of their tier as it is. */
+export async function saveOwnEnigma(ownerId: string, enigma: core.EnigmaSettings): Promise<void> {
+    const value = JSON.stringify(enigma);
+    await prisma.agentDefaults.upsert({
+        where: { ownerId_scope: { ownerId, scope: GENERAL_SCOPE } },
+        create: { ownerId, scope: GENERAL_SCOPE, enigma: value },
+        update: { enigma: value }
     });
 }
 
@@ -211,13 +287,15 @@ export async function getPlatformAgentDefaults(): Promise<AgentDefaultsView> {
         ...values,
         scope: GENERAL_SCOPE,
         poolName: null,
-        enigma: values.enigma ?? core.INHERIT_ENIGMA
+        enigma: values.enigma ?? core.INHERIT_ENIGMA,
+        review: values.review ?? core.INHERIT_REVIEW
     };
 }
 
 /** Store it, or forget the key when it decides nothing. */
 export async function savePlatformAgentDefaults(input: AgentDefaultsInput): Promise<void> {
     const { scope: _scope, ...values } = input;
+    if (core.reviewSettingsEmpty(values.review)) values.review = null;
     const empty = Object.values(values).every((value) => value === null);
     if (empty) {
         await setSetting(PLATFORM_KEY, null);
@@ -283,6 +361,28 @@ export async function policyForRepo(
         overrideOf(general ? toView(general) : null),
         overrideOf(platform)
     );
+}
+
+/**
+ * The review settings saved for one repository, over all four tiers, nearest
+ * first. The repository's own file, when a tier points at it, is laid over this
+ * by the caller - it needs GitHub, and this needs only the database.
+ */
+export async function savedReviewTiers(
+    ownerId: string,
+    repo: { repoFullName: string; review: string | null }
+): Promise<core.ReviewSettings[]> {
+    const scope = scopeOf(repo.repoFullName);
+    const [rows, platform] = await Promise.all([
+        prisma.agentDefaults.findMany({
+            where: { ownerId, scope: { in: [scope, GENERAL_SCOPE] } },
+            select: { scope: true, review: true }
+        }),
+        getPlatformAgentDefaults()
+    ]);
+    const tier = (name: string) =>
+        core.parseReviewSettings(rows.find((row) => row.scope === name)?.review ?? null);
+    return [core.parseReviewSettings(repo.review), tier(scope), tier(GENERAL_SCOPE), platform.review];
 }
 
 /**

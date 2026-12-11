@@ -47,10 +47,11 @@ export const placesExtension: AppExtension = {
         {
             key: "home-warm",
             // A minute. It only tops up and lets go - a relay already holding
-            // the right cameras is asked one question and told nothing.
+            // the right cameras is asked one question and told nothing - and it
+            // is also what restarts a relay whose camera connection stalled.
             everyMs: Number(process.env.POLARIS_HOME_WARM_MS) || MINUTE,
             // Leased: two runners telling the same relay to warm the same camera
-            // is the camera dropped and dialled twice.
+            // is the camera dropped and dialed twice.
             leaseMs: 5 * MINUTE,
             run: async () => (await import("./warm")).sweepWarmCameras()
         },
@@ -67,6 +68,16 @@ export const placesExtension: AppExtension = {
             run: async () => (await sweeps()).sweepHomeRetention()
         },
         {
+            key: "home-readings",
+            // Folds a week-old hour of readings into one row and drops what is
+            // past the retention. Hourly: it only ever has an hour to fold.
+            everyMs: Number(process.env.POLARIS_HOME_READINGS_MS) || 60 * MINUTE,
+            // Leased past the hour it runs on: two passes folding the same hour
+            // would count it twice.
+            leaseMs: 90 * MINUTE,
+            run: async () => (await import("./readings")).sweepReadings()
+        },
+        {
             key: "home-automations",
             // A minute, which is the finest time of day an automation can name.
             // A shorter delay inside a run sets its own timer as well; this is
@@ -80,6 +91,16 @@ export const placesExtension: AppExtension = {
         }
     ],
 
+    // Its triggers, conditions and steps in the central automations engine. The
+    // triggers fire through the Places engine's own rules (automation-central).
+    automationNodes: async () => (await import("./automation-central")).placesAutomationNodes(),
+    // What a moved automation ran before the move, read from the Places tables.
+    automationHistory: async (legacyRef) =>
+        (await import("./automation-move")).legacyRuns(legacyRef),
+    // The central list narrowed to its automations: the chips' names, its New
+    // menu and what has not moved yet.
+    automationsFilter: async (ref) => (await import("./automation-filter")).automationsFilter(ref),
+
     // The Overview's cards: the devices somebody picks, at a glance, and the
     // controls they reach for. Loaded when a card is drawn or pressed; see
     // `overview-widgets`.
@@ -91,15 +112,16 @@ export const placesExtension: AppExtension = {
             targets: async () => (await overviewCards()).deviceTargets(mode),
             read: async (targets: readonly string[]) =>
                 (await overviewCards()).readDevices(targets, mode),
-            ...(mode === "controls"
-                ? {
-                      act: async (
-                          targets: readonly string[],
-                          input: { item: string; control: string; value: boolean | number }
-                      ) => (await overviewCards()).operate(targets, input)
-                  }
-                : {})
+            act: async (
+                targets: readonly string[],
+                input: { item: string; control: string; value: boolean | number | string }
+            ) => (await overviewCards()).operate(targets, input, mode)
         })),
+
+    // Uninstalling with the data deletes the footage files too, not only the
+    // rows that point at them.
+    purgeInstallFiles: async (installedAppId) =>
+        (await import("./recording")).deleteInstallFootage(installedAppId),
 
     onBoot: () => {
         // Bring Places' own containers - the camera relay, the vision worker, the
@@ -136,9 +158,12 @@ export const placesExtension: AppExtension = {
     // same rules as the screens.
     mcpTools: async () => (await import("./mcp-tools")).placesMcpTools(),
 
+    // Bound to the tools above, so a deck reaches what an assistant does.
+    deckActions: async () => (await import("./deck-actions")).placesDeckActions(),
+
     // What a person reads for each of those tools, in their language.
     mcpToolLabels: async (locale) =>
-        (await import("../../messages")).placesCatalogs.catalogs[locale].mcpTools,
+        (await import("../../messages")).placesCatalogs.pick(locale, ["mcpTools"]).mcpTools as Readonly<Record<string, string>>,
 
     // How `polaris_search` finds its devices, cameras, places, rooms and
     // routines, by the same rules.

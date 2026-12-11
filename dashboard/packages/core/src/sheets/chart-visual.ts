@@ -2,7 +2,7 @@
  * Ported from GenOffice (github.com/genspark-ai/genoffice), Apache-2.0.
  * Copyright 2026 Mainfunc, Inc.
  *
- * Behaviour unchanged; formatting follows this repository's conventions.
+ * Behavior unchanged; formatting follows this repository's conventions.
  */
 
 
@@ -259,7 +259,7 @@ function niceCeiling(value: number): number {
 }
 
 /// Excel inserts charts with value labels off; opened single-series
-/// bar/column charts upgrade to labelled by default (product decision —
+/// bar/column charts upgrade to labeled by default (product decision —
 /// diverges from source-file fidelity until the user removes the labels).
 export function withDefaultBarLabels(chart: ChartVisualState): ChartVisualState {
   const upgradable =
@@ -529,7 +529,7 @@ export function chartDataFromValues(
   const toNumber = (v: unknown): number =>
     typeof v === 'number' ? v : isNumeric(v) ? Number(String(v).trim()) : 0
   const width = firstRow.length
-  // A header row is signalled by non-numeric labels, or by the cross-tab
+  // A header row is signaled by non-numeric labels, or by the cross-tab
   // fingerprint Excel also uses: blank corner cell with filled cells across
   // the rest of the first row (numeric headers — years, months — are data
   // otherwise).

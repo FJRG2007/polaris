@@ -22,7 +22,11 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const VIEW = readFileSync(join(process.cwd(), "src/app/(app)/chat/channel-view.tsx"), "utf8");
+/** The conversation and the sender it hands a message with files to. */
+const VIEW = ["channel-view.tsx", "send-with-files.ts"]
+    .map((name) => readFileSync(join(process.cwd(), "src/app/(app)/chat", name), "utf8"))
+    .join("\n");
+const THREAD = readFileSync(join(process.cwd(), "src/app/(app)/chat/thread-panel.tsx"), "utf8");
 const ROUTE = readFileSync(
     join(process.cwd(), "src/app/api/chat/channels/[channelId]/messages/route.ts"),
     "utf8"
@@ -33,6 +37,17 @@ const UPLOADS = readFileSync(
 );
 
 describe("the composer", () => {
+    it("sends a thread reply's files the same way, each with a ring, drawn under the replies", () => {
+        expect(THREAD).toContain("await sendWithFiles({");
+        expect(THREAD).toContain("fields: { parentId: root.id }");
+        expect(THREAD).not.toContain('form.append("files", file)');
+        // Drawn as rows of the thread itself, in place - see `outgoingMessage`.
+        expect(THREAD).toContain("unlandedOutgoing(outgoing, messages).map((one) =>");
+        expect(THREAD).toContain("outgoing={outgoing}");
+        expect(THREAD).toContain("useOutgoing(threadDraftKey(root.id))");
+        expect(THREAD).toMatch(/<Composer[\s\S]*?outgoingInConversation/);
+    });
+
     it("sends each file to the streaming route, through the shared sender", () => {
         expect(VIEW).toMatch(/import \{ sendFile[ ,]/);
         expect(VIEW).toContain("/api/chat/channels/${channelId}/uploads?");
@@ -54,7 +69,10 @@ describe("the composer", () => {
 
     it("still sends the stills and the sound measurements with the message", () => {
         expect(VIEW).toContain('form.append("posters"');
-        expect(VIEW).toContain('form.set("sounds", JSON.stringify(sounds))');
+        expect(VIEW).toContain('form.set("sounds", JSON.stringify(left.sounds))');
+        // And the size and blur of each picture, for the bubble to have its
+        // final shape before the bytes arrive.
+        expect(VIEW).toContain('form.set("media", JSON.stringify(keptShapes.map(writeMediaShape)))');
     });
 });
 

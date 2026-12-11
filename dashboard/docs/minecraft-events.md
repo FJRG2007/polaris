@@ -97,7 +97,7 @@ the same change.
    itself cannot fail to save. Saving once writes the new `DEFAULTS_VERSION`
    down, so a backfilled kind the operator deletes afterwards stays deleted.
 3. **Pure and service code are kept apart**: `kinds/<kind>.ts` builds the
-   commands and does the maths with no I/O, so it can be asserted in
+   commands and does the math with no I/O, so it can be asserted in
    `minecraft-events-commands.test.ts`. `kinds/<kind>-service.ts` (or
    `events-service.ts`) runs them, tested in `minecraft-events-run.test.ts`
    against the fake server.
@@ -175,6 +175,7 @@ Rare catch, Bingo rush, Boss fishing) leave the world alone.
 | Impostor                                                       | day   | clear   |
 | Glass bridge                                                   | day   | clear   |
 | Tug of war                                                     | day   | clear   |
+| Knockback brawl                                                | day   | clear   |
 | TNT run, Dropper, Nether maze                                  | day   | clear   |
 | Elytra race, Downhill boat race                                | day   | clear   |
 | Acid rain                                                      | day   | -       |
@@ -224,13 +225,17 @@ left out.
   so it is used again and taken back. Silk touch is spelled with `levels` up
   to 1.21.4 and as a plain map from 1.21.5: the brush is given in the first
   spelling, then in the second and plain only to whoever still has none.
-- **Meteor shower** meteors are worth finding. From 1.16 each one has a heart
-  in the middle of its heap (`meteor-shower.HEART`: ancient debris, or diamond
-  ore where the mix has no diamond) that counts `HEART_POINTS` (5) blocks, and
-  a scorched rim of blackstone, basalt and some gilded blackstone round the
-  heap's foot (`crustCells`): only on the ground beside the heap, never on an
-  ore, a second layer only on rim, each block put into air over something
-  solid and taken back at the end only while it is still exactly that block.
+- **Meteor shower** meteors are worth finding. From 1.16 a shower has one
+  heart (`meteor-shower.HEART`: ancient debris, or diamond ore where the mix
+  has no diamond), in the middle of the last meteor's heap (`heartAt`) - or,
+  when that one is let go or its middle is not open, swapped for an ore of the
+  newest meteor still standing (`heartIntoStanding`) - that counts
+  `HEART_POINTS` (5) blocks. One a meteor made every shower a netherite farm.
+  Each meteor has a scorched rim of blackstone, basalt and some gilded
+  blackstone round the heap's foot (`crustCells`): only on the ground beside
+  the heap, never on an ore, a second layer only on rim, each block put into
+  air over something solid and taken back at the end only while it is still
+  exactly that block.
   A rim block a player breaks is forgotten like an ore. Older servers keep the
   plain heap, with a diamond-ore heart where the mix allows. Finding one: every
   look, the beam, smoke and embers over each meteor still to mine; for each
@@ -260,7 +265,10 @@ left out.
   lowest. Each run is played one way, drawn among those switched on in the
   editor (`variants`, all three by default): shovels (break the snow), a
   vanishing floor (the snow underfoot turns red, then goes on the next look),
-  or snowballs (each one breaks the snow it hits).
+  or snowballs (each one breaks the snow it hits). From `SHRINK_AFTER_MS` the
+  floors close in from their walls one at a time, the top one first
+  (`spleef.floorRings`): whoever is left drops to the next floor, and the game
+  lasts until the last floor is gone.
 - **TNT run** is spleef's arena with TNT for snow and no tool: `layers` floors
   (2-4) `LAYER_GAP` apart, one wall round all of them - a colored concrete rim
   at each floor's height, lit at the corners, clear glass between - so the only
@@ -363,7 +371,11 @@ left out.
   over the climb is left open, and every step keeps four blocks of air over
   it. Whoever is burned on an upper floor goes back to the top of its stair,
   not to the start (the pack's `#up1`/`#up2` heights and a stand on each
-  landing). The same design sets traps: jets of fire across doorways that the
+  landing). From design 4 (`nether-maze.GOAL_ANY_FLOOR_SINCE`) the goal is in
+  the middle of a floor drawn among them all, the ground one included; the
+  stairs still climb to every floor, so finding it means searching them, and
+  a racer's progress counts rooms to that floor - down again from any floor
+  over it (`routeOf`). A run built on design 3 keeps its goal on top. The same design 3 sets traps: jets of fire across doorways that the
   pack lights and puts out on a three-second beat (`JET_PERIOD`), sparking for
   the last part of the dark half, and patches of soul sand that slow a racer
   down. A jet counts as passable for the reachability rule - it is timed, not
@@ -636,8 +648,9 @@ left out.
   (`RECENT_KEPT`) come after all the others.
 - **Parkour** is laid out from the run's id, so every run is a new course,
   30 jumps by default (10 to 60). It takes one of five shapes, drawn among
-  those switched on (`shapes`; every one on a new event, rows and tower on
-  one saved before the others existed): rows climbing back and forth, a tower
+  those switched on (`shapes`; every one by default, and on one saved while
+  rows and tower were the default and still on exactly those two, since
+  `shapesRevision` marks a choice made after): rows climbing back and forth, a tower
   climbed round its four sides (`parkour-layout.TOWER_SIDE`), a line of long
   rows (`LINE_ROW`), a snake winding across its way and on
   (`SNAKE_WIDTH`, `SNAKE_STEP`), or a spiral winding outward, each lap
@@ -839,12 +852,29 @@ left out.
   hidden while on the server, counted only once the seekers are out
   (`hs.scoresOf`: the time to hide is everybody's); finds only break a tie
   (`hs.tiebreakOf`). The chat's results and the podium are the same ranking.
-- **Impostor** (`impostor`) is a station of rooms built in the sky: three
-  columns of rooms, 11 by 11 inside, three rows up to eight players and four
-  past, joined by corridors three wide, round a meeting room in the middle of
-  the second row with a table and a stone button on it (`impostor.layoutFor`,
-  `planOf`; the room names, which room is which and which console is where are
-  drawn from the run's id). At least four play (`IMPOSTOR_FLOOR`,
+- **Impostor** (`impostor`) is a ship built in the sky, laid out the way the
+  game it is modeled on lays out its own (`DESIGN` 3, `SHIP_SINCE`,
+  `impostor-ship.ts`): a cafeteria at the top with the emergency table, long
+  corridors and halls off it, and themed rooms round it drawn by hand for what
+  each is - reactor, both engines, security, medbay, electrical, admin,
+  storage, weapons, O2, navigation (its far wall one window of glass on black
+  space and stars), shields and communications. Up to eight players it is the
+  five columns to the east; past eight the engine wing (reactor, both engines,
+  security) is added to the west. Each room is floored in its own block and
+  furnished for what it is, with its tasks where they make sense and a vent, an
+  iron trapdoor that takes an impostor to the vent it is paired with, where one
+  can go (`impostor.layoutFor`). Laid out from the run's id, so a restart lays
+  out the same. A run built on an older design keeps its own, block for block:
+  design 2 (`FURNISHED_SINCE`) is a grid of rooms three wide, 15 by 15 inside
+  and five blocks high, three rows up to eight players and four past, joined by
+  corridors, round a meeting room in the middle of the second row with a table
+  and a stone button on it (`planOf`; the room names, which room is which and
+  which console is where are drawn from the run's id); the top middle room is
+  the bridge, its far wall one window of glass on black space and stars, one
+  other room dark with no light in its roof, every room but the meeting room
+  furnished for what it is (`FURNISHING`), never in front of a console, a vent
+  or a way through; design 1 is rooms 11 across, four high, with nothing in
+  them. At least four play (`IMPOSTOR_FLOOR`,
   `catalog.playersFloor`): the editor refuses fewer, the preset schema too,
   and fewer joined by the end of the countdown calls it off. The impostors
   (`impostors`, 1 by default, never more than three and never more than one
@@ -932,6 +962,20 @@ left out.
   podium is the winning team by effort. Anybody out of their pen is put back
   and counts nothing that look. No PvP: the pens are more than ten blocks
   apart.
+- **Knockback brawl** (`knockback-brawl`) is everybody on one quartz octagon
+  in the sky, a gold heart in the middle and a red rim at the edge, sized for
+  who joined (`layoutFor`, up to `MOST`). Each entrant gets a marked stick
+  named "Knockback Stick" ("Palo con Empuje" in Spanish) with Knockback at the
+  event's `knockback` level (1 to 255, default 5): an SNBT name and a plain
+  enchantment map from 1.21.5, JSON and `levels` from 1.20.5, a `display` tag
+  and an `Enchantments` list before (`stickItem`). It goes out in one `give`
+  line for everybody standing who holds none, at "Go!" and every tick, so a
+  stick thrown away comes back. Regeneration outheals any blow, so only
+  falling puts a player out: under the platform or past the play area, played
+  out by `last-standing-service` like SkyWars and Pillars, with whoever hit
+  them in the last ten seconds credited a knock-off. The last one left wins;
+  at the time those still standing share the top and the knock-offs break the
+  tie. Needs PvP on.
 - **SkyWars** needs 1.17 (`catalog.stashesFirst`): its loot is fought over,
   so it must never sit beside what a player brought, and only from 1.17 is
   that put away first; an older server is refused before anything starts.
@@ -1217,8 +1261,9 @@ new map:
           with a ladder up to the bell, a hatch to a cellar at its foot, and
           a secret door high up its wall into a chamber only it
           reaches, opened by a key across the room and by a button inside;
-        - a **village** under one roof: a house hung with a banner curtain
-          and a cellar under a hatch, a house with a door, and a well whose
+        - a **village** under one roof: a house whose way in is a painting
+          over banners (up to design 8 a banner curtain alone, and a cellar
+          under a hatch), a house with a door, and a well whose
           water comes up to the top of its rim - so whoever swims up steps
           out onto the rim - and goes down a shaft and along a tunnel two
           high into a dry cave.
@@ -1228,6 +1273,16 @@ new map:
         known from 1.13), and a wall panel can be at any height
         (`Canvas.wallPanel`). A run built by design 6 or earlier draws none of
         them and is the same house it was.
+
+        From design 9 (`seek-rooms.PAINTED_SINCE`) every little house a room
+        draws - the village's, the aquarium's diving bell, the witch's hut,
+        the toy stall - is entered through a painting hung over banners in a
+        one-wide gap (`Canvas.painting`), as a nook's painting is, and is one
+        hiding place with no cellar under it. A wall banner hangs on the
+        gap's side, edge-on to whoever looks in, so a gap hung with banners
+        alone stood visibly open; and a hatch inside a house nobody could see
+        into was a hiding place inside a hiding place. Every banner-hung gap
+        in a house has its painting (`minecraft-events-hide-and-seek-manor.test.ts`).
 
     Every hiding place is proven to have a way out
     (`minecraft-events-hide-and-seek-escape.test.ts`, every design-7 house
@@ -1297,13 +1352,13 @@ teardown, before the blocks they hang on.
 | Fireflies                     | A firefly bush shows fireflies wherever its light level is 13 or lower, covered or not, day or night.                                                                                                                                                                                                                                                                                                                                                                                                                   | 1.21.5 |
 | Hidden light                  | The light block is invisible and has no hitbox (it is placed by command, `level` 0-15, waterloggable): light without a lamp in sight. Light 0 is air.                                                                                                                                                                                                                                                                                                                                                                   | 1.17   |
 | Props with no collision       | `block_display`/`item_display` entities draw any block or item, scaled and turned, with no hitbox and no collision. They are entities, not blocks: summoned with a tag and killed by that tag at teardown.                                                                                                                                                                                                                                                                                                              | 1.19.4 |
-| Curtain                       | A wall banner hangs two blocks tall but has no collision: a doorway hung with one looks closed and is walked through.                                                                                                                                                                                                                                                                                                                                                                                                   | all    |
+| Curtain                       | A wall banner hangs two blocks tall with no collision, on the side of a gap and edge-on to it: it holds up a painting over the gap, not a curtain on its own.                                                                                                                                                                                                                                                                                                                                                           | all    |
 | Painting door                 | A painting has no collision but cannot hang over air: backed by a sign (or an open door) it is a secret doorway. It is an entity: summoned with a tag after its support is built, and killed by that tag before the support is taken, since one whose support goes first drops as an item.                                                                                                                                                                                                                              | all    |
 
-Hiding spots that follow from those: behind a banner curtain, through a
-painting door, under a hay-and-campfire mist, in a bubble column's corner with
+Hiding spots that follow from those: through a painting door on banners or
+a sign, under a hay-and-campfire mist, in a bubble column's corner with
 a way out. Hide and seek's themed rooms (design 7) use the
-curtain (the village), display props (the deep dark's false wall), floating
+painting door on banners (the village, from design 9 with its painting), display props (the deep dark's false wall), floating
 dust and dripping ceilings (the deep dark). Every one still keeps the hiding rules in "Building a map": a way out, nothing
 that traps or hurts.
 
@@ -1312,28 +1367,105 @@ that traps or hurts.
 Everything below is part of the arena's own boxes: built into air with
 `keep`, and taken out with the rest.
 
-| Arena            | Look                                                                                                                                                                                                                                                                                                                                                       |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spleef           | each floor walled in its own color, a sea lantern on every corner post                                                                                                                                                                                                                                                                                     |
-| TNT run          | TNT floors, a rim in its own color at each one, glass walls, corner lanterns                                                                                                                                                                                                                                                                               |
-| Dropper          | light walls (one of five stones a run) banded by each floor's color in an order of its own, a ring of light round every hole, blocks of color hanging between floors                                                                                                                                                                                       |
-| Ice boat race    | packed ice, white walls with a glass rail and lights, an arch over each gate                                                                                                                                                                                                                                                                               |
-| Nether maze      | netherrack walls and roof, glowstone over every other room, a nether-brick starting room, nether-brick stairs round a lit post between floors, and a finish booth at the goal: gold and black chequer underfoot, chequered walls, sea lanterns over it and over the way in                                                                                 |
-| Acid rain        | mossy stone floor with a sea lantern in each corner, glass walls, an invisible roof, cobblestone huts                                                                                                                                                                                                                                                      |
-| Elytra race      | orange concrete rings, a white start ring lit at its corners, yellow glass boosters, magenta pillars                                                                                                                                                                                                                                                       |
-| Downhill race    | the boat race's ice, walls and arches, stepping down a block at a time; a finish gantry two chequers high with lit posts between chequered walls; a white glass net under the finish                                                                                                                                                                       |
-| Parkour          | the course's theme, a light under every checkpoint                                                                                                                                                                                                                                                                                                         |
-| King of the ring | polished stone edge, sea lanterns at the corners, the circle drawn in yellow                                                                                                                                                                                                                                                                               |
-| Build battle     | a stone curb between plots and glowstone where the lines meet, at floor level                                                                                                                                                                                                                                                                              |
-| Team duel        | a stone rim round the floor and a post of light at each corner                                                                                                                                                                                                                                                                                             |
-| Hot potato       | a floor in orange and white stripes or rings, hay bales and lit spruce posts, glass walls on a stone rim, sea lanterns up the corners, a spruce gallery                                                                                                                                                                                                    |
-| Hide and seek    | a stone brick house under a dark oak roof, spruce walls between nine rooms, oak closets, spruce hatches, birch lofts on log posts, bookcases in spruce alcoves, barrel steps up oak wardrobes, birch crow's nests, spruce beams; from design 5 a hall of stone brick posts up to spruce nests, a slime block pad under a spruce ledge, levers on the walls |
-| Glass bridge     | plain glass panels, a light gray start with a cyan rim, a finish in black and white squares, quartz arches over both ends with hanging lanterns, quartz posts with lanterns at the outer corners, a spruce gallery behind white glass under a barrier roof, a prismarine pool lit by sea lanterns                                                          |
-| Impostor         | each room floored in its own drawn stone, wood or concrete, light gray concrete walls under a quartz roof lit by sea lanterns, gray concrete corridors, a polished andesite meeting room with a dark oak table, a red middle and a stone button, polished diorite consoles with a lever, a button or a weighted plate, iron trapdoor vents                 |
-| Tug of war       | a smooth stone field with a white middle line and a red and a blue line, an oak fence rope with a yellow wool marker, red and blue stained glass pens floored in spruce over pools of water, chiseled pillars topped with sea lanterns                                                                                                                     |
-| SkyWars          | grass, dirt and flecked stone islands with oaks, boulders and flowers, invisible cages and gallery over the middle, barrier walls                                                                                                                                                                                                                          |
-| Capture the flag | the duel's rim and posts, bases in red and blue, banners on sea lanterns, cover of stone brick, spruce and chiseled stone                                                                                                                                                                                                                                  |
-| Boss sky arena   | glass, with a pillar of sea lantern at each corner                                                                                                                                                                                                                                                                                                         |
+| Arena            | Look                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spleef           | each floor walled in its own color, a sea lantern on every corner post                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| TNT run          | TNT floors, a rim in its own color at each one, glass walls, corner lanterns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Dropper          | light walls (one of five stones a run) banded by each floor's color in an order of its own, a ring of light round every hole, blocks of color hanging between floors                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Ice boat race    | packed ice, white walls with a glass rail and lights, an arch over each gate                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Nether maze      | netherrack walls and roof, glowstone over every other room, a nether-brick starting room, nether-brick stairs round a lit post between floors, and a finish booth at the goal: gold and black chequer underfoot, chequered walls, sea lanterns over it and over the way in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Acid rain        | mossy stone floor with a sea lantern in each corner, glass walls, an invisible roof, cobblestone huts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Elytra race      | orange concrete rings, a white start ring lit at its corners, yellow glass boosters, magenta pillars                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Downhill race    | the boat race's ice, walls and arches, stepping down a block at a time; a finish gantry two chequers high with lit posts between chequered walls; a white glass net under the finish                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Parkour          | the course's theme, a light under every checkpoint                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| King of the ring | polished stone edge, sea lanterns at the corners, the circle drawn in yellow                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Build battle     | a stone curb between plots and glowstone where the lines meet, at floor level                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Team duel        | a stone rim round the floor and a post of light at each corner                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Hot potato       | a floor in orange and white stripes or rings, hay bales and lit spruce posts, glass walls on a stone rim, sea lanterns up the corners, a spruce gallery                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Hide and seek    | a stone brick house under a dark oak roof, spruce walls between nine rooms, oak closets, spruce hatches, birch lofts on log posts, bookcases in spruce alcoves, barrel steps up oak wardrobes, birch crow's nests, spruce beams; from design 5 a hall of stone brick posts up to spruce nests, a slime block pad under a spruce ledge, levers on the walls                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Glass bridge     | plain glass panels, a light gray start with a cyan rim, a finish in black and white squares, quartz arches over both ends with hanging lanterns, quartz posts with lanterns at the outer corners, a spruce gallery behind white glass under a barrier roof, a prismarine pool lit by sea lanterns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Impostor         | from design 3 a ship of its own themed rooms - cafeteria, reactor, both engines, security, medbay, electrical, admin, storage, weapons, O2, navigation (a window on black space and stars), shields, communications - each floored and furnished by hand for what it is, with an engine wing added past eight players; a run on an older design keeps each room floored in its own drawn stone, wood or concrete and furnished for what it is, a bridge with a window on black space and stars, one dark room, light gray concrete walls under a quartz roof lit by sea lanterns, gray concrete corridors, a polished andesite meeting room with a dark oak table, a red middle and a stone button, polished diorite consoles with a lever, a button or a weighted plate, iron trapdoor vents |
+| Tug of war       | a smooth stone field with a white middle line and a red and a blue line, an oak fence rope with a yellow wool marker, red and blue stained glass pens floored in spruce over pools of water, chiseled pillars topped with sea lanterns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| SkyWars          | grass, dirt and flecked stone islands with oaks, boulders and flowers, invisible cages and gallery over the middle, barrier walls                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Capture the flag | the duel's rim and posts, bases in red and blue, banners on sea lanterns, cover of stone brick, spruce and chiseled stone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Boss sky arena   | glass, with a pillar of sea lantern at each corner                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+## Season ambience and trim
+
+Through Halloween and the winter holidays, spleef, TNT run, glass bridge, sky
+wars and Pillars are built in the season's colors and play in its mood. Out of
+season, or where the season could not be read, every line is exactly what it
+was before.
+
+- **Trim** (`kinds/arena-decor.ts` `SEASON_TRIM`, each kind's own `TRIM`):
+  only the blocks that frame the game are swapped - a floor's walls, a rim, a
+  post, a light, an island's tree or boulder, a pillar's shaft - in the same
+  boxes, in the same order. Nothing played on is ever named: the snow, the
+  TNT, the glass panels, an island's ground and chests, a pillar's top. Every
+  swap is a full block (a lantern only for a lantern), so nothing falls, melts
+  or is less solid than before. Soul blocks only from 1.16, with an older
+  block in their place.
+- **Teardown.** A stage writes the trimmed boxes down before it builds them
+  (each trim block is in `stage.ARENA_BLOCKS`); an arena lists the trim in its
+  own blocks, lanterns first. The run records the dressing (`run.season`).
+- **Ambience** (`season-ambience.ts`, commands only): particles round at most
+  `MOST_SHOWN` players in the event (by the tag their kind gives them), seen
+  only by them, once every two seconds (souls from 1.16, snowflakes from 1.17,
+  an older particle before); the season's sounds as it starts and as somebody
+  goes out; a purple boss bar, or red and green by turns; and for the winner
+  at most `MOST_ROCKETS` rockets over the arena, written with item components
+  from 1.20.5. No block, weather or time of day is changed.
+
+Asserted in `test/apps/minecraft-events-season-ambience.test.ts`.
+
+## Biome scenery round the sky events
+
+Separate from the season's dressing (`kinds/arena-decor.ts`), which sits on the
+structure itself: `kinds/scenery.ts` draws a world round it, so the event looks
+as if it is played inside a biome. Each run draws one theme from its id:
+
+| Theme  | Pieces                                                                                                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Jungle | jungle trees on moss islands (mossy cobblestone before 1.17) with a light in the crown, ruined mossy columns, melon islands                                        |
+| Nether | huge crimson or warped fungi on netherrack and blackstone islands, basalt columns with magma, lavafalls and lava basins of magma sealed in glass (never the fluid) |
+| End    | end stone islands with chorus plants, purpur pillars with end rods, obsidian spires                                                                                |
+| Frost  | packed ice spikes with blue tips, snow islands with a sea lantern                                                                                                  |
+| Mesa   | banded terracotta hoodoos, red sandstone islands                                                                                                                   |
+
+Which kinds get it (`stage-service.sceneryOf`): parkour (its course's own theme
+for jungle, nether and frost; end or mesa round a classic course), spleef, TNT
+run (no jungle, no lava), boat race, downhill race, elytra race (both races
+beside the track only, nothing under it). Not acid rain (its weather and
+lightning reach round the arena), not the dropper (its shaft is too tall to
+prove a ring round it cheaply), not the nether maze (roofed and walled on
+every side, so a ring round it would be blocks nobody inside would ever see),
+and not the arena kinds (`arena-service`: sky wars, glass bridge and the rest
+prove a single box, which is also the play box).
+
+Rules it keeps, all asserted in `test/apps/minecraft-events-scenery.test.ts`:
+
+- **Off the play space.** Every block is in a ring `BAND` wide round the play
+  volume, at least `GAP` (8) blocks of air from it on every side and never
+  over or under it: nothing a player can jump or fall onto, no parkour
+  shortcut, nothing in an elytra's way, nothing inside a fall's catch box.
+- **Proved air.** The ring and the play volume are proved empty together, as
+  one volume, and that is the volume swept at the end. When the ring is not
+  empty air the site is given up for another with room for the scenery too;
+  only on the last site the search may try (`StageTools.lastSite`) does the
+  run turn its scenery off (`stage.scenery`) and prove the structure bare
+  rather than fail. A volume over `MOST_VOLUME`, or
+  more than `MOST_GROWTH` times the bare one, is built bare.
+- **Nothing that moves.** No gravity block, no vines, grass, saplings, bamboo,
+  coral or plain ice; leaves persistent. Lava only as a source sealed on every
+  side by its shell, built after it and taken out before it, only in the Nether
+  theme, which has nothing that burns.
+- **Version-aware.** `scenery.Era`: Nether-update blocks from 1.16, moss from
+  1.17; everything else since 1.13.
+- **Bounded.** At most `MOST_BOXES` boxes and `MOST_BLOCKS` blocks a run.
+- **Taken down.** Every piece is a box in the stage's state, written with the
+  rest, built first (one batch, `keep`) and taken out latest first by its own
+  block; none of its blocks is one of the season's, so the two never share a
+  cell.
 
 ## In-server work (the Polaris mod)
 
@@ -1411,9 +1543,9 @@ rather than ever failing a tick.
 
 **Impostor ghosts** (`EventGhosts.java`, in the mod and in the Paper
 plugin). A player tagged `pe_im_ghost` - dead in an impostor game - talks only
-to other ghosts: their chat is cancelled and sent to the tagged players alone
+to other ghosts: their chat is canceled and sent to the tagged players alone
 (NeoForge), or its recipients narrowed to them (Paper; a plugin that fixed the
-list gets the line cancelled instead), and `/msg`, `/tell`, `/w`, `/me`,
+list gets the line canceled instead), and `/msg`, `/tell`, `/w`, `/me`,
 `/teammsg`, `/tm` and `/say` are refused while the tag lasts. Chat moderation
 runs first. It needs no capability: the tag is the switch, and the event takes
 it off at the end. A jar older than this lets a ghost's chat through; the game
@@ -1674,7 +1806,7 @@ A new kind follows all of them. A change to an old kind must not undo one.
   allowed, spectating and a riptide are exempt - and the kick comes after 80
   of them, scaled only by the `gravity` attribute. Slow Falling lowers the
   fall, not that attribute, so a player let down slowly from a stage, a roof
-  or a finish line was kicked for flying on the way (lirio-0, 1.21.4,
+  or a finish line was kicked for flying on the way (seen on 1.21.4 with
   `allow-flight=false`). A teleport does not start the count over either.
   Resistance V (`stage.fallProof`) keeps a player unhurt by a fall instead -
   fall damage does not bypass resistance - and Slow Falling is kept for
@@ -1746,6 +1878,12 @@ A new kind follows all of them. A change to an old kind must not undo one.
   the time of day, not a sunrise (`f7b2a8a6b`, `6aa49c493`).
 - **Summoned mobs get their weapon by hand.** A summon with data skips the
   game's own equipping, and nothing they hold may drop (`aa3924bf5`).
+- **Taking a hostile out leaves nothing behind.** `kill` drops a skeleton's
+  bones and arrows where it stood, so the minute sweep and a wave or horde's
+  own cleanup filled a dark maze with them run after run. `hostilesOut` and
+  every cleanup now send the creature under the world first
+  (`commands.underTheWorld`) and only kill it there, so a cleared hostile
+  drops nothing a player can see (`9445a2ada`).
 - **Refuse what cannot work.** Hostile kinds refuse Peaceful, and PvP kinds
   refuse a server with PvP off, each saying how to fix it (`f7b2a8a6b`).
 - **Chunks**: force-load only what the event needs, and never unload a chunk
@@ -1892,6 +2030,13 @@ A new kind follows all of them. A change to an old kind must not undo one.
   preset is read with `asBegun` (`state.ts`) instead, which only fills in
   the fields a run from before shapes was missing and leaves its length as
   it was (`30036f9f8`).
+- **The scenery was missing from most runs, with nothing saying why.** A
+  ring that was not empty air dropped the scenery on the spot, and at a
+  parkour's 30 blocks the ring reaches down to the treetops and hillsides
+  of ordinary ground, so the operator saw the season's few corner pieces and
+  no world round the course. Anything a feature shows players is found room
+  for - another site - and only given up when the alternative is not
+  playing at all (`b56bb2208`).
 
 ### The Events screen
 
@@ -1928,6 +2073,13 @@ A new kind follows all of them. A change to an old kind must not undo one.
   in is on (`catalog.joinsWhileOn`); an arena's sides, a spleef's and an acid
   rain's are made once at the start. Who brought whom is kept on the run
   (`run.forced`), shown under it, and audited (`games.events.force-join`).
+- **A new default reaches events already saved, not only new ones.** New
+  parkour shapes were switched on for new events, while every saved parkour
+    - including the default one each server is seeded with - kept the old two,
+      written back explicitly on its first save so it looked like a choice. A
+      default that changes is migrated in `migratePreset` for presets still on
+      the old default, with a marker (`shapesRevision`) so a later choice of the
+      same values is kept (`b56bb2208`).
 - **Done on a new event saves it as it opens.** The same guard that holds
   Done disabled until a saved event is changed also held it disabled for
   one just added, where nothing has to change first - its defaults are a
@@ -2096,7 +2248,7 @@ One entry per bug: what a player saw, why, and the rule that keeps it gone.
   server, the game answers 200 commands in 15 ms; the time went on the trip
   into the container (about 60 ms from the host, more through hostd) and on
   the event loop's tick of 2 s, one step a tick: the join closed, then a tick
-  later the start, a tick later the enrolment, the place, the site, the build,
+  later the start, a tick later the enrollment, the place, the site, the build,
   everybody brought in, the first look - 18 s from the join closing to the
   countdown for a two-player duel, 19 s for a dropper that also built its
   shaft one box a trip. The rules (`kinds/pace.ts`):

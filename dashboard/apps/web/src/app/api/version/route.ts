@@ -14,6 +14,9 @@
 
 import { NextResponse } from "next/server";
 import { buildStamp } from "@/lib/build-stamp";
+import { dataSaverActive } from "@/lib/backup-access";
+import { internetOffline } from "@/lib/offline/outbound-lookup";
+import { updateUnderwayNow } from "@/lib/update-timing-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +24,16 @@ export const dynamic = "force-dynamic";
 /** During a no-downtime rollover the old and the new container both serve for a
  *  few seconds, so this answers with whichever one took the request - which is
  *  what lets a tab learn about the update at all. */
-export function GET(): Response {
-    return NextResponse.json({ build: buildStamp() }, { headers: { "cache-control": "no-store" } });
+export async function GET(): Promise<Response> {
+    // `dataSaver`: the domain is on backup access, so tabs keep calls light.
+    // `updating`: an update was accepted and has not landed yet, so a tab that loses
+    // the server next says "updating" instead of "can't reach Polaris".
+    const [dataSaver, updating] = await Promise.all([
+        dataSaverActive().catch(() => false),
+        updateUnderwayNow()
+    ]);
+    return NextResponse.json(
+        { build: buildStamp(), internet: !internetOffline(), dataSaver, updating },
+        { headers: { "cache-control": "no-store" } }
+    );
 }

@@ -7,14 +7,23 @@
  */
 
 import { useCrmT } from "./i18n";
+import { useCustomFields, fieldLabel as labelOf, optionLabel } from "./custom-fields";
 import { currencyName } from "./format";
-import { RefChip } from "./cell-display";
+import { RefChip, RefChips } from "./cell-display";
 import { CellPicker } from "./cell-picker";
-import { CURRENCIES } from "@polaris/core";
+import { CURRENCIES, toE164 } from "@polaris/core";
 import { hostUi } from "@polaris/app-host/client";
 import { useMemo, useState, type FormEvent } from "react";
 import { normalizeInput, parseAmount, typedCount, type InputValue } from "../model/values";
-import { FIELDS, type CrmObject, type FieldDef, type FieldValue, type Ref } from "../model/objects";
+import {
+    fieldsOf,
+    isLinkList,
+    linksOf,
+    type CrmObject,
+    type FieldDef,
+    type FieldValue,
+    type Ref
+} from "../model/objects";
 import {
     Button,
     Dialog,
@@ -24,6 +33,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    PhoneInput,
     Select
 } from "@polaris/ui";
 
@@ -34,6 +44,8 @@ interface Draft {
     readonly text: string;
     readonly currency: string;
     readonly ref: Ref | null;
+    /** The records a relation somebody added is given. */
+    readonly refs: readonly Ref[];
 }
 
 /** What a field's value starts as in the dialog: its first choice, or nothing. */
@@ -56,21 +68,26 @@ function settle(
         raw = { amount, currency: draft.currency };
     } else if (field.kind === "boolean") {
         raw = draft.text === "yes";
+    } else if (isLinkList(field)) {
+        raw = draft.refs.map((ref) => ref.id);
     } else if (field.kind === "relation") {
         raw = draft.ref?.id ?? null;
     } else if (field.kind === "member" || field.kind === "select") {
         raw = draft.text === NONE ? null : draft.text;
-    } else if (field.kind === "number") {
+    } else if (field.kind === "number" || field.kind === "money") {
         raw = typedCount(draft.text);
+    } else if (field.kind === "phone" && draft.text !== "" && toE164(draft.text) === null) {
+        return { error: "phone" };
     }
     const result = normalizeInput(field, raw);
     if (!result.ok) return { error: result.reason };
-    const shown: FieldValue =
-        field.kind === "relation"
-            ? draft.ref
-            : field.kind === "member"
-              ? null
-              : (result.value as FieldValue);
+    const shown: FieldValue = isLinkList(field)
+        ? draft.refs
+        : field.kind === "relation"
+          ? draft.ref
+          : field.kind === "member"
+            ? null
+            : (result.value as FieldValue);
     return { stored: result.value, shown };
 }
 
@@ -92,9 +109,10 @@ export function BulkEditDialog({
     onClose: () => void;
 }) {
     const t = useCrmT();
+    const custom = useCustomFields();
     const locale = hostUi.i18nProvider.useLocale();
     const editable = useMemo(
-        () => FIELDS[object].filter((field) => !field.primary && !field.readOnly),
+        () => fieldsOf(object, custom).filter((field) => !field.primary && !field.readOnly),
         [object]
     );
     const [key, setKey] = useState(editable[0]!.key);
@@ -102,22 +120,23 @@ export function BulkEditDialog({
     const [draft, setDraft] = useState<Draft>(() => ({
         text: startText(editable[0]),
         currency: defaultCurrency,
-        ref: null
+        ref: null,
+        refs: []
     }));
     const [touched, setTouched] = useState(false);
     const [picking, setPicking] = useState(false);
     const result = settle(field, draft);
     const error =
         "error" in result ? t(`invalid.${result.error}` as Parameters<typeof t>[0]) : null;
-    const fieldLabel = (one: FieldDef) =>
-        t(`fields.${object}.${one.key}` as Parameters<typeof t>[0]);
+    const fieldLabel = (one: FieldDef) => labelOf(t, object, one);
 
     const choose = (next: string) => {
         setKey(next);
         setDraft({
             text: startText(editable.find((one) => one.key === next)),
             currency: defaultCurrency,
-            ref: null
+            ref: null,
+            refs: []
         });
         setTouched(false);
     };
@@ -158,11 +177,7 @@ export function BulkEditDialog({
                         onValueChange={(text) => setDraft({ ...draft, text })}
                         options={(field.options ?? []).map((option) => ({
                             value: option,
-                            label: t(
-                                `options.${object}.${field.key}.${option}` as Parameters<
-                                    typeof t
-                                >[0]
-                            )
+                            label: optionLabel(t, object, field, option)
                         }))}
                     />
                 );
@@ -200,7 +215,9 @@ export function BulkEditDialog({
                             className="w-full justify-start"
                             onClick={() => setPicking(true)}
                         >
-                            {draft.ref && field.target ? (
+                            {isLinkList(field) && draft.refs.length > 0 ? (
+                                <RefChips target={field.target!} value={draft.refs} />
+                            ) : draft.ref && field.target ? (
                                 <RefChip target={field.target} value={draft.ref} />
                             ) : (
                                 <span className="text-muted-foreground">{t("picker.none")}</span>
@@ -210,12 +227,16 @@ export function BulkEditDialog({
                             <CellPicker
                                 object={object}
                                 field={field}
-                                value={draft.ref}
+                                value={isLinkList(field) ? draft.refs : draft.ref}
                                 people={people}
                                 onClose={() => setPicking(false)}
                                 onPick={(_, shown) => {
                                     setPicking(false);
-                                    setDraft({ ...draft, ref: (shown as Ref | null) ?? null });
+                                    setDraft(
+                                        isLinkList(field)
+                                            ? { ...draft, refs: linksOf(shown) }
+                                            : { ...draft, ref: (shown as Ref | null) ?? null }
+                                    );
                                 }}
                             />
                         ) : null}
@@ -241,10 +262,21 @@ export function BulkEditDialog({
                 return textInput("date");
             case "number":
                 return textInput("text", "numeric");
+            case "money":
+                return textInput("text", "decimal");
             case "email":
                 return textInput("email", "email");
             case "phone":
-                return textInput("tel", "tel");
+                return (
+                    <PhoneInput
+                        id="crm-bulk-value"
+                        value={draft.text}
+                        onChange={(text) => {
+                            setDraft({ ...draft, text });
+                            setTouched(true);
+                        }}
+                    />
+                );
             default:
                 return textInput("text");
         }

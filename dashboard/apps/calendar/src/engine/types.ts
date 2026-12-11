@@ -161,7 +161,7 @@ export interface CalendarEvent {
     readonly transparency: Transparency;
     readonly classification: Classification;
     readonly categories: readonly string[];
-    /** A CSS colour (RFC 7986 COLOR), or null for the calendar's. */
+    /** A CSS color (RFC 7986 COLOR), or null for the calendar's. */
     readonly color: string | null;
     readonly url: string;
     readonly organizer: Person | null;

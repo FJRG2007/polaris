@@ -27,18 +27,14 @@
         }
     },
     "agents": {
-        "page": {
-            "title": "Agent defaults",
-            "description": "What agent runs do across the whole deployment. Each account can narrow it under Apps > Agents, and a repository can override it again."
-        },
         "defaults": {
             "title": "Every repository on this deployment",
             "inheritedFrom": "the built-in defaults"
         },
         "keySharing": {
             "label": "Share this deployment's provider keys",
-            "on": "Anybody without a key of their own runs on the keys stored under Integrations, and those accounts are billed to you.",
-            "off": "Runs only use keys people add themselves, under Account > AI provider keys. Nobody spends this deployment's providers.",
+            "on": "Anybody without a key of their own runs on the keys above, and those accounts are billed to you.",
+            "off": "Runs only use keys people add themselves, under Polar > AI providers. Nobody spends this deployment's providers.",
             "switch": "Share provider keys"
         },
         "sharedMachine": {
@@ -53,11 +49,13 @@
             "empty": "Nothing downloaded yet, so the model pickers offer only what you type. It refreshes itself once a day.",
             "count": "{count, plural, one {{shown} model} other {{shown} models}} across the providers Polaris supports. Refreshes itself once a day.",
             "refresh": "Refresh",
-            "lastRead": "Last read <time>{when}</time>."
+            "lastRead": "Last read <time>{when}</time>.",
+            "indexRead": "Provider list: {count, plural, one {{shown} provider} other {{shown} providers}}, read <time>{when}</time>.",
+            "indexFailed": "The last provider list read failed, so the one shown is older: {error}"
         },
         "limits": {
             "title": "Usage limits",
-            "intro": "A run that would cross any limit that applies to it is refused before it starts, with the reason. Nothing is limited until you add one.",
+            "intro": "A run that would cross any limit that applies to it is refused before it starts, with the reason. Nothing is limited until you add one. Token limits on everyone, a person, a role or a group also cap Polar chats on the shared keys.",
             "add": "Add",
             "remove": "Remove",
             "removeLabel": "Remove this limit",
@@ -108,8 +106,36 @@
             "pickLimit": "Pick a limit",
             "catalogUnread": "The catalog could not be read.",
             "checkSettings": "Check the settings",
-            "providerNotConnected": "Connect {provider} under Integrations before defaulting to this model.",
+            "providerNotConnected": "Connect {provider} under AI providers before defaulting to this model.",
             "poolGone": "That runner pool no longer exists."
+        },
+        "polarAccess": {
+            "web": {
+                "label": "Polar on the web",
+                "hint": "Lets Polar search the web and read public pages. Searches run on the key the chat uses."
+            },
+            "connectors": {
+                "label": "Who may connect MCP servers",
+                "hint": "People add their own servers to Polar under Polar permissions. Their tools run only for them.",
+                "who": {
+                    "everyone": "Everyone using Polar",
+                    "admins": "Administrators",
+                    "off": "Nobody"
+                },
+                "hosts": "Allowed hosts",
+                "hostsPlaceholder": "Any host, e.g. mcp.linear.app",
+                "hostsHint": "Separate hosts with commas. Each one allows the names under it. Empty allows any public host.",
+                "privateNetwork": "Allow servers on this network"
+            },
+            "freeModels": {
+                "label": "Free models with no account",
+                "hint": "People with no key of their own chat on OpenCode Zen's free models, which may keep prompts to improve the model."
+            },
+            "zenStandInEveryone": {
+                "label": "Free stand-in for everyone",
+                "hint": "When every model refuses a turn, a free model answers it, also for people with keys of their own.",
+                "off": "Turn on free models with no account first."
+            }
         }
     },
     "billing": {
@@ -294,7 +320,7 @@
             },
             "detail": {
                 "unprepared": "Calls have nowhere to run on this deployment yet. Nothing to do here: it repairs itself the next time Polaris starts, and this says so as soon as it has.",
-                "missing": "Its container was never created here, which is why this said it was starting and never finished. Updating again brings it up - <link>Settings</link>, Update.",
+                "missing": "Its container was never created here, which is why this said it was starting and never finished. Updating again brings it up - <link>Updates</link>, Update.",
                 "stopped": "Its container exists and is not running. Start it from <link>Containers</link>, on the row named {container}.",
                 "running": "Calls between devices on this network work now. For calls from outside, two ports have to reach this machine - <link>Domains</link> lists them and reports when they answer.",
                 "waited": "It has had a couple of minutes and has not come up. It keeps trying, and calls come back on their own the moment it answers.",
@@ -320,6 +346,99 @@
             },
             "saved": "Saved",
             "ownServer": "I already run my own"
+        },
+        "linkSafety": {
+            "label": "Check links in messages",
+            "hint": "After a message is sent, its links are looked up with the services below. A flagged link shows a warning and asks before it opens. Links are sent to those services, so this stays off until you turn it on.",
+            "dymo": "Checks the page itself for known fraud",
+            "virustotal": "Checks the website a link points to",
+            "notSetUp": "Not set up. Add its key in Integrations to use it.",
+            "nothingSetUp": "No link checking service is set up yet, so nothing is checked.",
+            "openIntegrations": "Open Integrations"
+        },
+        "directRules": {
+            "title": "Direct message rules",
+            "invalid": "That choice is not available",
+            "open": {
+                "label": "Open",
+                "hint": "Either person changes disappearing messages, read receipts and typing at once, with a line in the chat. Groups: owner and admins only."
+            },
+            "agreement": {
+                "label": "Agreement",
+                "hint": "A direct message's change is a proposal the other person accepts. Groups: owner and admins, at once."
+            },
+            "line": {
+                "label": "Show a line when someone deletes a chat for both",
+                "hint": "Off: the chat is emptied with no line left in it."
+            },
+            "threads": {
+                "label": "Threads in direct messages and groups",
+                "hint": "Off: no new threads there. Existing ones stay open."
+            },
+            "starting": {
+                "title": "New chats start with",
+                "hint": "What a new direct message or group starts with. People in the chat can change it later.",
+                "receipts": "Read receipts",
+                "typing": "Typing indicator",
+                "timer": "Disappearing messages",
+                "follow": "Follow each person's settings",
+                "on": "On",
+                "off": "Off",
+                "timerAccount": "Each person's own default"
+            }
+        },
+        "moderation": {
+            "title": "Moderation policy",
+            "description": "Applies to every conversation. People and group owners choose within it.",
+            "keep": "Allow keeping disappearing messages",
+            "keepHint": "Off, nobody can keep a message. Ones already kept stay.",
+            "restriction": "Restrict accounts many people block or report",
+            "restrictionHint": "They cannot start chats, create groups or add people for a while. Existing chats keep working.",
+            "threshold": "Different people",
+            "windowDays": "Within days",
+            "hours": "Restricted for hours",
+            "autoDownload": "Images that load on their own",
+            "autoDownloadHint": "For anybody who has not chosen. Others wait behind a button.",
+            "autoDownloadChoice": {
+                "all": "From everyone",
+                "contacts": "From friends and colleagues",
+                "none": "From nobody"
+            }
+        },
+        "e2ee": {
+            "title": "End-to-end encrypted chat",
+            "hint": "Try it in a few chats before it reaches everyone. Every other chat stays exactly as it is.",
+            "off": "Off",
+            "pilot": "Test in chosen chats",
+            "pilotTitle": "Test end-to-end encrypted chat?",
+            "pilotBody": "Nothing changes in any chat yet. Open a chat, then its details, and choose Encrypt this chat end-to-end (test). People's devices get ready for encryption the next time they open chat.",
+            "pilotConfirm": "Start testing",
+            "offTitle": "Stop testing end-to-end encrypted chat?",
+            "offBody": "No new chat is encrypted. Chats already encrypted stay encrypted and keep working, since their messages have no plain copy to go back to.",
+            "offConfirm": "Stop testing",
+            "heldNote": "Paused. Chats already encrypted keep working; nothing new is encrypted.",
+            "fixedOn": "On for every chat on this install.",
+            "fixedHeld": "Paused for every chat on this install. Chats already encrypted keep working.",
+            "howToChoose": "To add a chat, open it, then its details, and choose Encrypt this chat end-to-end (test).",
+            "waitingOnBackup": "Earlier messages in these chats are encrypted once a backup of Polaris's database from the last day exists. Until then only new messages are.",
+            "empty": "No chat is being tested yet.",
+            "direct": "Direct or group message",
+            "stateSealed": "Encrypted",
+            "stateWaiting": "Chosen, not encrypted yet",
+            "stateFailed": "Earlier messages could not be encrypted and stay as they were; tried again on the next pass",
+            "stateRolledBack": "Earlier messages put back as they were",
+            "remove": "Remove",
+            "rollBackTitle": "Put this chat's earlier messages back?",
+            "rollBackBody": "Messages encrypted when the chat joined the test get their plain text back from the copy kept for 30 days. Messages written encrypted since then stay encrypted, and new ones keep being encrypted.",
+            "errors": {
+                "notPilot": "Turn on Test in chosen chats first.",
+                "notFound": "That chat no longer exists.",
+                "openChannel": "Public channels are not end-to-end encrypted.",
+                "full": "Up to 50 chats can be tested at once.",
+                "sealedAlready": "This chat is already encrypted, so it stays in the test. Its earlier messages can still be put back from Polaris apps > Chat > Settings.",
+                "envSet": "Encryption on this install is fixed by an internal flag, so it cannot be changed here.",
+                "failed": "That did not save. Try again."
+            }
         }
     },
     "consumption": {
@@ -349,7 +468,7 @@
             "memory": "Memory"
         },
         "empty": {
-            "apps": "Nothing installed from the marketplace yet.",
+            "apps": "No app runs anything on this machine yet.",
             "services": "Nothing deployed here yet.",
             "leftover": "Nothing has been left behind.",
             "other": "Nothing else is running on this machine."
@@ -366,8 +485,8 @@
                 "description": "The control plane: the dashboard, the database, the edge, and the rest of the stack."
             },
             "apps": {
-                "label": "Marketplace apps",
-                "description": "Everything installed from the marketplace, game servers included."
+                "label": "Apps",
+                "description": "What each app runs, by app: Game servers, VPN, Places and the rest."
             },
             "services": {
                 "label": "Deployed services",
@@ -381,6 +500,26 @@
                 "label": "Everything else",
                 "description": "Containers on this machine that Polaris did not start."
             }
+        },
+        "polar": {
+            "title": "Polar on the shared AI keys",
+            "description": "What chats with Polar spent this month on the keys this Polaris shares.",
+            "totals": "{tokens} tokens - about {cost} - {answers} answers",
+            "failed": "Polar's spend could not be loaded.",
+            "empty": "Nobody has used the shared keys this month.",
+            "person": "Person",
+            "answers": "Answers",
+            "tokens": "Tokens",
+            "cost": "Est. cost",
+            "unpriced": "{count} answers were on models with no published price and count tokens only."
+        },
+        "polarFeedback": {
+            "title": "How Polar's answers were rated",
+            "description": "Good and bad marks people gave answers in the last 30 days, and the latest bad ones.",
+            "good": "Marked good",
+            "bad": "Marked bad",
+            "failed": "Answer ratings could not be loaded.",
+            "empty": "No answer has been marked bad yet."
         }
     },
     "display": {
@@ -393,12 +532,33 @@
         "errors": {
             "unsupportedChoice": "Unsupported choice.",
             "notABoolean": "That is not a yes or a no."
-        }
+        },
+        "loadFailed": "The display defaults could not be read.",
+        "retry": "Try again"
     },
     "domains": {
         "page": {
             "title": "Domains",
             "description": "Choose the domains Polaris uses for the dashboard and for the links it hands out."
+        },
+        "pages": {
+            "remoteAccess": {
+                "title": "Remote access",
+                "description": "Ways in from outside when your router can't take incoming connections."
+            },
+            "ports": {
+                "title": "Ports",
+                "description": "The ports calls need open on your router, and whether they answer.",
+                "empty": "Nothing on this server needs an open port right now. Calls show their ports here when they do."
+            },
+            "certificates": {
+                "title": "Certificates",
+                "description": "Trust Polaris on your local network, and set the address the certificate authority writes to."
+            },
+            "security": {
+                "title": "Domain security",
+                "description": "Every domain Polaris knows, checked for spoofing, DNS, registration and HTTPS problems."
+            }
         },
         "tryAgain": "Try again",
         "saved": "Saved.",
@@ -419,8 +579,11 @@
             "title": "Polaris's own addresses",
             "appDomain": "App domain",
             "appDomainHint": "The dashboard's stable address. Leave empty to use the deployment default ({url}).",
+            "noDomain": "No domain of your own?",
+            "getCloudName": "Get a free name on onpolaris.app",
             "sharingDomain": "Sharing domain",
             "sharingDomainHint": "Used for the links Polaris hands out (share links and drop points). Point a throwaway free subdomain (e.g. a dokploy / traefik.me one) here for disposable links. Falls back to the app domain.",
+            "invalidAddress": "Use an address like polaris.example.com, with no path.",
             "saveFailed": "Could not save the domains",
             "use": "Use {suggestion}"
         },
@@ -431,11 +594,35 @@
             "addHint": "Point the name at this server first. Polaris then routes it, orders a certificate for it, and accepts sign-ins on it.",
             "notADomain": "That is not a domain name.",
             "known": "Already on the list.",
-            "addFailed": "Could not add the domain"
+            "addFailed": "Could not add the domain",
+            "domain": "Domain",
+            "cancel": "Cancel"
+        },
+        "api": {
+            "title": "Developer API address",
+            "description": "A hostname of its own for the public API, like api.example.com. Only API calls answer there.",
+            "field": "API hostname",
+            "hint": "Leave empty to serve the API only on the dashboard's address. That address keeps working either way.",
+            "remove": "Remove",
+            "invalid": "Use a public name like api.example.com, with no path.",
+            "taken": "The dashboard already answers on that name. Pick another one.",
+            "saveFailed": "Could not save the API address",
+            "readFailed": "Could not check the API address",
+            "recordTitle": "DNS record",
+            "check": "Check again",
+            "noAddress": "This server's public address is not known yet",
+            "propagating": "Propagating",
+            "done": "{host} points here. Its certificate is issued on the first request.",
+            "conflict": "The name answers with {answers}, not this server. Change the record at your DNS provider.",
+            "propagatingHint": "The record is right. Public resolvers catch up within {minutes} min.",
+            "waiting": "Create this record at your DNS provider. This card checks it every 30 seconds.",
+            "created": "Polaris created the record in Cloudflare.",
+            "notOverwritten": "A record for this name already points elsewhere, so Polaris left it alone.",
+            "reference": "Open the API reference"
         },
         "certificate": {
-            "title": "Trust this device (polaris.local)",
-            "body": "LAN hostnames can't get a public certificate, so Polaris signs its own. Install this root certificate on your devices once to make <code>https://polaris.local</code> trusted with no browser warning. macOS/iOS: open it and trust it in Keychain / Profiles. Windows: import into \"Trusted Root Certification Authorities\". Firefox: import under Authorities.",
+            "title": "Trust this device ({name})",
+            "body": "LAN hostnames can't get a public certificate, so Polaris signs its own. Install this root certificate on your devices once to make <code>https://{name}</code> trusted with no browser warning. macOS/iOS: open it and trust it in Keychain / Profiles. Windows: import into \"Trusted Root Certification Authorities\". Firefox: import under Authorities.",
             "download": "Download root certificate"
         },
         "duckdns": {
@@ -487,6 +674,7 @@
             "homeAdvice": "Recommended for a home/local server: set up <b>DuckDNS</b> below (free) and use <code>{base}</code> as the wildcard base - Polaris then serves public subdomains with Let's Encrypt and keeps the IP updated automatically.",
             "exposureMode": "Exposure mode",
             "wildcardBase": "Wildcard base domain",
+            "invalidWildcard": "Use a domain like apps.example.com.",
             "wildcardManaged": "Taken from your zone layout. Change it in the guided setup above.",
             "wildcardNotReady": "Not in use yet: the wildcard has not been seen resolving to this server. New services keep a free subdomain until the DNS check in the guided setup passes.",
             "saveExposure": "Save exposure"
@@ -502,6 +690,84 @@
             "wildcardNoDomain": "No domain? Use a free <b>DuckDNS</b> subdomain (<code>{base}</code>) as the base - Polaris keeps its IP updated automatically. Set the token in the DuckDNS card below.",
             "tunnel": "Public access runs through a Cloudflare/ngrok tunnel - no open ports or public IP needed. Set one up in <link>Integrations</link>, or use the per-service <b>Public tunnel</b> button. Auto subdomains stay LAN-only.",
             "lan": "Free subdomains resolve to your LAN IP ({ip}) and work only on your local network, served with the internal CA (a one-time browser warning). Pick a wildcard domain or a tunnel to expose services publicly."
+        },
+        "lanSignIn": {
+            "title": "Sign in by local IP",
+            "description": "Lets people sign in on this machine's own address on your network, for devices where its .local name does not open. Only this machine's private addresses are accepted.",
+            "toggle": "Allow sign-in by local IP",
+            "onHint": "Sign-in works on these addresses:",
+            "offHint": "Turn it on to sign in on these addresses:",
+            "noAddress": "This machine has not reported an address on your network yet. It appears here within a few minutes of starting."
+        },
+        "publicIp": {
+            "title": "Public IP access",
+            "description": "Who can open Polaris on this server's public IP address, before it has a domain or beside one.",
+            "toggle": "Keep public IP access with a domain",
+            "noDomain": "Polaris has no domain yet, so its public IP stays open to the clients the policy below lets in. Add a domain above to get a trusted certificate.",
+            "closed": "Closed. The public IP now sends people to {domain}.",
+            "kept": "Open beside {domain}. The IP only has a self-signed certificate, so browsers warn on it. Use {domain} when you can.",
+            "modes": {
+                "label": "Who it answers to",
+                "link": {
+                    "name": "Access link only",
+                    "hint": "Only browsers and apps that opened the setup link or an access link."
+                },
+                "open": {
+                    "name": "Everybody",
+                    "hint": "Anyone who reaches the IP sees the sign-in page."
+                },
+                "rules": {
+                    "name": "By rules",
+                    "hint": "Only the addresses, countries and clients you allow, plus access links."
+                }
+            },
+            "openWarning": "Anyone scanning internet addresses will find this sign-in page. Sign-in keeps its rate limits and two-factor check.",
+            "rules": {
+                "title": "Rules",
+                "needOne": "Add at least one address, country, continent or client to let in."
+            },
+            "save": "Save",
+            "links": {
+                "title": "Access links for the IP",
+                "hint": "Open the IP in another browser, a private window or another device. Paste one as the address in the Polaris apps.",
+                "label": "Name (optional)",
+                "labelPlaceholder": "Laptop",
+                "lifetime": "Can be opened for",
+                "lifetimes": {
+                    "h1": "1 hour",
+                    "h24": "1 day",
+                    "h168": "7 days",
+                    "h720": "30 days"
+                },
+                "create": "Create link",
+                "created": "Copy this link now. It is not shown again.",
+                "copy": "Copy",
+                "done": "Done",
+                "empty": "No access links yet.",
+                "untitled": "Unnamed access link",
+                "status": {
+                    "active": "Can be opened",
+                    "expired": "Expired",
+                    "revoked": "Revoked"
+                },
+                "revoke": "Revoke",
+                "revokeTitle": "Revoke this access link?",
+                "revokeBody": "Browsers and apps that opened it lose access to the public IP.",
+                "noAddress": "Polaris could not tell this server's public IP. Open this page on the IP and try again.",
+                "gone": "That link is no longer on the list.",
+                "closed": "The IP is closed by the domain, so links send people there. Keep the IP open to use them."
+            }
+        },
+        "lanNameCheck": {
+            "title": "Check this device",
+            "description": "Whether this device keeps working on your network when the domain stops answering.",
+            "run": "Check now",
+            "running": "Checking...",
+            "works": "This device reaches {host}. If the domain stops answering, it moves there by itself and stays signed in.",
+            "none": "This Polaris has no local name yet. It gets one once a deploy domain with a Cloudflare token is set up.",
+            "blocked": "This device could not reach {host}. If it is on the same network as Polaris, your router is refusing the name. In the router's DNS settings, do one of these, then check again:",
+            "rebind": "Add {base} as an exception to DNS rebinding protection (also called rebind protection or private domains).",
+            "record": "Or add a local DNS record: name {host}, address {ip}."
         },
         "owner": {
             "title": "Domains of their own",
@@ -530,7 +796,33 @@
             "readFailed": "Could not read the zones",
             "emptyTitle": "No zone to edit",
             "emptyDescription": "Connect a Cloudflare token that can edit DNS, and its zones appear here.",
-            "openIntegrations": "Open Integrations"
+            "openIntegrations": "Open Integrations",
+            "zonePlaceholder": "Pick a zone",
+            "zoneSearch": "Search zones",
+            "zoneNone": "No zone matches"
+        },
+        "follow": {
+            "title": "Public address",
+            "description": "Polaris keeps its own records on this server's public address, and repoints them when it changes.",
+            "check": "Check now",
+            "checking": "Checking",
+            "current": "Answers on",
+            "published": "Records point at",
+            "checked": "Checked",
+            "updated": "Last repointed",
+            "updatedCount": "{count, plural, one {# record} other {# records}}",
+            "never": "Not checked yet. The first check runs a few minutes after Polaris starts.",
+            "ok": "The records point at this server.",
+            "propagating": "The records were repointed. Public resolvers may show the old address until their cached answer expires.",
+            "problem": {
+                "noToken": "There is no Cloudflare token to update the records with. Connect one under <link>Integrations</link>.",
+                "api": "Cloudflare could not be read: {detail}",
+                "conflict": "These names point at an address Polaris did not write, so they were left alone: {detail}",
+                "failed": "Some records could not be updated: {detail}",
+                "unreached": "Public resolvers still answer another address after the record's TTL. Check the records below.",
+                "cgnat": "The DNS records were not pointed at {ip}: this line takes no visitors (carrier-grade NAT). <link>Choose a way in under Backup access</link>.",
+                "notPublic": "The DNS records were not pointed at {ip}: it is not a public address, so nobody outside can reach it. <link>Choose a way in under Backup access</link>."
+            }
         },
         "acme": {
             "title": "Certificate contact",
@@ -553,6 +845,317 @@
                 "outdated": "The edge on this machine predates this setting and still uses the address it was installed with. <link>Install the latest update</link> and it uses this one.",
                 "unknown": "The edge reads this when it starts, and this machine does not let Polaris restart it, so a change applies the next time the machine restarts."
             }
+        },
+        "wildcard": {
+            "title": "Deploy addresses certificate",
+            "description": "One certificate for every address under your deploy domain, so a new or unused one opens without a security warning.",
+            "covered": "Every address under {base} has a trusted certificate, valid until {when}.",
+            "problem": {
+                "noDnsAccess": "Addresses under {base} with nothing deployed show a security warning. Covering them takes DNS access to the domain: connect a Cloudflare token that can edit its DNS.",
+                "orderFailed": "The certificate for {base} could not be issued. Check that the Cloudflare token can edit this domain's DNS, then try again.",
+                "pending": "The certificate for {base} has not been issued yet."
+            },
+            "connect": "Connect Cloudflare",
+            "issue": "Issue now",
+            "issuing": "Issuing..."
+        },
+        "backup": {
+            "title": "Backup access",
+            "description": "Keeps your domain reachable from outside when the home line stops taking visitors. The direct path is used while it works, so normal use adds no delay.",
+            "now": "Serving",
+            "lastFlip": "Last switch",
+            "checked": "Checked",
+            "never": "Never",
+            "path": "Backup path",
+            "server": "Relay server",
+            "mode": "Mode",
+            "paths": {
+                "off": "Off",
+                "direct": "Direct",
+                "tunnel": "Cloudflare tunnel",
+                "relay": "Own relay",
+                "tailscale": "Tailscale",
+                "ipv6": "IPv6"
+            },
+            "modes": {
+                "automatic": "Automatic",
+                "always": "Always on",
+                "manual": "Manual"
+            },
+            "freePorts": "Free the ports",
+            "freePortsTitle": "Stop what is using ports 80 and 443?",
+            "freePortsBody": "Polaris will stop {holders} on the relay server, and every site it serves there goes down. The server then runs Polaris' edge, which carries the relay and can host apps too.",
+            "portsHeldStuck": "Ports 80 and 443 on the relay server are in use by {detail}. Pick another server.",
+            "portsHeldUnnamed": "Another program is using ports 80 and 443 on the relay server. Pick another server.",
+            "updateEdge": "Update the edge",
+            "updateEdgeTitle": "Update the edge on the relay server?",
+            "updateEdgeBody": "Everything that server serves stops for a moment while its edge restarts.",
+            "repairFailed": {
+                "no-server": "The relay server is gone. Pick another one.",
+                "not-web-server": "Polaris can only stop web servers. Pick another server.",
+                "refused": "The relay server would not do it. Try again or pick another server."
+            },
+            "useBackup": "Switch to backup",
+            "useDirect": "Back to direct",
+            "needsToken": "Connect a Cloudflare token first",
+            "needsServer": "Add a cloud server first",
+            "connectCloudflare": "The tunnel and every switch need a Cloudflare token. <link>Connect one under Integrations</link>.",
+            "dataSaver": "Save data on the backup connection",
+            "dataSaverHint": "While the domain runs on its backup connection, image pulls, update checks, auto-deploys and scheduled backups wait for the direct path, and calls lower their quality only when the connection cannot carry more.",
+            "state": {
+                "direct": "Direct",
+                "backup": "On backup since",
+                "noUplink": "No uplink: nothing gets out of the house, so no path can help yet."
+            },
+            "reasons": {
+                "outage": "the direct path stopped answering",
+                "recovered": "the direct path answered again",
+                "always": "always on",
+                "manual": "switched by hand",
+                "unconfigured": "the backup path was turned off"
+            },
+            "latency": "Time to connect",
+            "notSet": "Not set up",
+            "noAnswer": "No answer",
+            "ms": "{ms} ms",
+            "insideOnly": "Checked from inside only: this router does not loop back to its own public address, so a carrier-NAT line can go unnoticed. Add a cloud server to check from outside.",
+            "udpCarried": "The relay carries UDP {ports}.",
+            "firewall": {
+                "blocked": "{count, plural, one {# port still blocked} other {# ports still blocked}}",
+                "noneBlocked": "No port shows as blocked",
+                "recheck": "Check again",
+                "rechecking": "Checking...",
+                "show": "Show which ports to open at this server's provider",
+                "hide": "Hide the steps",
+                "provider": "Provider",
+                "otherCloud": "Other provider",
+                "open": "Open {provider}",
+                "purposes": {
+                    "link": "The link back to this server. Nothing works without it",
+                    "web": "Websites and the dashboard",
+                    "calls": "Calls",
+                    "tunnels": "Tunnels that end at this server",
+                    "games": "Games"
+                },
+                "states": {
+                    "open": "Open",
+                    "closed": "Blocked",
+                    "unknown": "Cannot be checked"
+                },
+                "after": "Add these rules to the ones already there, and leave those in place. Polaris checks the link and the TCP ports every minute, so those turn to Open by themselves. Other UDP ports cannot be checked from here and keep saying so.",
+                "clouds": {
+                    "ionos": {
+                        "step1": "Sign in to IONOS and open <b>Menu > Server & Cloud</b>.",
+                        "step2": "Go to <b>Network > Firewall policies</b> and open the policy of the server at {address}.",
+                        "step3": "Under <b>Configuration</b>, fill in the last row of the table once per rule below, with <b>Allowed IP</b> open to everyone, and save each one with its save icon."
+                    },
+                    "hetzner": {
+                        "step1": "Open your project in the Hetzner Console and click <b>Firewalls</b>.",
+                        "step2": "Open the firewall applied to the server at {address}.",
+                        "step3": "Add one inbound rule per row below, from any IPv4 and IPv6 address, then save."
+                    },
+                    "digitalocean": {
+                        "step1": "Open <b>Networking > Firewalls</b>, then the firewall of the server at {address}, then its <b>Rules</b> tab.",
+                        "step2": "For each row below, click <b>Add inbound rule</b> and set <b>Type</b> to <b>Custom</b>.",
+                        "step3": "Fill in <b>Protocol</b> and <b>Port</b>, leave <b>Sources</b> on All IPv4 and All IPv6, and click <b>Add inbound rule</b>."
+                    },
+                    "aws": {
+                        "step1": "In the EC2 console, open <b>Security Groups</b> and select the group of the server at {address}.",
+                        "step2": "Choose <b>Edit inbound rules</b>, then <b>Add rule</b> once per row below.",
+                        "step3": "Use <b>Custom TCP</b> or <b>Custom UDP</b>, the port as shown, and <b>Anywhere-IPv4</b> as the source. Finish with <b>Save rules</b>."
+                    },
+                    "other": {
+                        "step1": "In your provider's panel, find the firewall or security group of the server at {address}.",
+                        "step2": "Add one inbound rule per row below, from any address, and save."
+                    }
+                }
+            },
+            "physics": "Both paths dial out from here. They help when the router fails over to a mobile line or inbound is blocked, not when nothing gets out at all.",
+            "conflicts": "Left alone because someone changed them while on backup: {names}.",
+            "problems": {
+                "no-token": "Connect a Cloudflare token under Integrations to use this path.",
+                "no-domain": "No hostnames are set up on this domain yet.",
+                "no-daemon": "This edition cannot run the connector. The full edition can.",
+                "no-server": "The relay server is gone. Pick another one.",
+                "no-address": "The relay server has no public address.",
+                "ports-busy": "Something on the relay server already uses one of the ports it has to carry. Pick another server or free them there.",
+                "ports-held": "Ports 80 and 443 on the relay server are in use by {detail}.",
+                "edge-outdated": "The edge on the relay server is too old to carry the relay.",
+                "relay-unreachable": "Visitors cannot get through the relay to this server. If the server's provider has a firewall, check that UDP {detail} and the ports listed below are open.",
+                "setting-up": "Preparing the relay server. This can take a few minutes.",
+                "failed": "The last pass failed: {detail}"
+            },
+            "tcpCarried": "The relay carries TCP {ports}.",
+            "fromOutside": "from {server}",
+            "fromInside": "from this server",
+            "cgnat": {
+                "title": "This line takes no visitors from the internet: {ip} is shared by the provider (carrier-grade NAT).",
+                "titleSuspected": "This line takes no visitors from the internet at {ip}.",
+                "reasons": {
+                    "carrier-address": "This server has a carrier address.",
+                    "router-wan": "The router's own address is not the one the internet sees.",
+                    "starlink": "It is a Starlink address, and nothing from outside has reached it.",
+                    "no-inbound": "A check from your cloud server could not get in.",
+                    "address-mismatch": "The line answers from more than one address."
+                },
+                "covered": "The domain is kept on the path chosen below.",
+                "pick": {
+                    "relay": "Choose Own relay below to keep the domain, calls and games reachable.",
+                    "tunnel": "Choose Cloudflare tunnel below to keep the websites reachable.",
+                    "tailscale": "Set up Tailscale to reach Polaris from your own devices.",
+                    "direct": "Choose a path below to keep the domain reachable.",
+                    "ipv6": "Visitors with IPv6 can still reach the domain; choose a path below for everyone else."
+                }
+            },
+            "starlink": {
+                "title": "This line is Starlink, and it restarts to install its updates.",
+                "why": "The dish and the Starlink router each drop the line for about a minute. Only the Starlink app can choose when.",
+                "show": "Keep the restarts out of the day",
+                "hide": "Hide the steps",
+                "steps": {
+                    "open": "In the Starlink app, open Settings, then Software updates.",
+                    "window": "Choose the block that contains {time}, the hour this server is least used, and save."
+                }
+            },
+            "works": {
+                "on": "Working now through {path}",
+                "none": "Nothing reaches this server from outside right now",
+                "yes": "Works",
+                "no": "Off",
+                "callsLocal": "Calls work inside the house only: no path carries call audio for people outside. Own relay carries it."
+            },
+            "features": {
+                "web": "Dashboard and websites",
+                "ownDomain": "Your own domain",
+                "calls": "Calls with people outside",
+                "games": "Game servers",
+                "mail": "Incoming mail"
+            },
+            "compare": {
+                "title": "Ways in when the line takes no visitors",
+                "recommended": "Recommended",
+                "relay": "Carries everything: your domain, calls, game servers and mail. Needs one of your cloud servers; grows with its size.",
+                "tunnel": "Free. Websites on your domain only - no calls, game servers or mail. Needs the domain's DNS on Cloudflare.",
+                "tailscale": "Free. Your own devices reach Polaris privately; websites only on a .ts.net name, never on your domain.",
+                "tailscaleOpen": "Open Tailscale",
+                "tailscaleSetUp": "Set up Tailscale",
+                "ipv6": "Free. Reaches only visitors whose own connection has IPv6.",
+                "direct": "Your own line, when it takes visitors: everything works."
+            },
+            "ipv6": {
+                "published": "IPv6 visitors reach this server directly at {address}.",
+                "checking": "This server has the IPv6 address {address}. It is published once a check from outside gets in.",
+                "blocked": "This server has the IPv6 address {address}, but a check from outside could not get in, so it is not published. The router may block incoming IPv6.",
+                "noCloudflare": "This server has the IPv6 address {address}. Polaris publishes it only for domains managed in Cloudflare; connect Cloudflare under Integrations.",
+                "failed": "Cloudflare refused the IPv6 records for {address}. Polaris tries again on the next check."
+            }
+        },
+        "cloud": {
+            "title": "Polaris Cloud",
+            "description": "A free address at onpolaris.app that follows this server's public address, with HTTPS for every app under it.",
+            "unlinkedHint": "Link this server to your Dymo account to get its own name.onpolaris.app. Names are given out by whoever runs Polaris Cloud: you pick one of yours when you approve. Apps get names under it, Minecraft servers an address without a port.",
+            "link": "Link",
+            "linkAgain": "Link again",
+            "linking": "Opening...",
+            "forget": "Forget the old link",
+            "revoked": "This server was unlinked from your account. Link it again to get its address back.",
+            "pendingPaste": "Approve the link in the page that opened, then type the code it shows here. The request expires",
+            "pendingAuto": "Approve the link in the page that opened. This finishes by itself once you do. The request expires",
+            "waiting": "Waiting for your approval...",
+            "haveCode": "Have a code?",
+            "openApproval": "Open the approval page again",
+            "codeLabel": "Code",
+            "codeHint": "The code has 12 letters and digits.",
+            "codeInvalid": "Enter the code shown after approving.",
+            "finish": "Finish linking",
+            "cancel": "Cancel",
+            "address": "Address",
+            "appsHint": "Apps can use names like app.{host}. Pick Polaris Cloud as the zone when you add a domain to a service.",
+            "now": "Status",
+            "pointsAt": "Points at",
+            "noAddress": "Not published yet",
+            "lastSeen": "Last check-in",
+            "never": "Not yet",
+            "certificate": "Certificate",
+            "certValid": "Valid, expires",
+            "certPending": "Being issued",
+            "certFailed": "Not issued",
+            "certError": "The certificate could not be issued: {reason}",
+            "retry": "Tried again",
+            "plan": "Plan",
+            "states": {
+                "active": "Active",
+                "starting": "Connecting",
+                "suspended": "Suspended",
+                "problem": "Not reachable"
+            },
+            "suspended": "This address is suspended: {reason}. Open your Dymo account to see what to do.",
+            "gamesTitle": "Game servers",
+            "gamesHint": "Minecraft Java servers on this machine get an address players type without a port. Forward each server's port on your router.",
+            "gamesEmpty": "No Minecraft Java servers on this machine yet.",
+            "refresh": "Check now",
+            "unlink": "Unlink server",
+            "unlinkTitle": "Unlink from Polaris Cloud?",
+            "unlinkBody": "The address stops pointing here and its certificate is removed. The name stays with your account, so linking again gets it back.",
+            "failed": "Polaris Cloud did not answer as expected. Try again in a moment.",
+            "noAssignedName": "Your account has no Polaris Cloud name yet. Names are given out by whoever runs Polaris Cloud: ask them to assign one to the email you sign in to Dymo with, then press Link again.",
+            "returned": {
+                "linked": "Linked. The address is set up within a few minutes.",
+                "denied": "The link was not approved.",
+                "failed": "The link could not be finished. Start again with Link."
+            }
+        },
+        "tailscale": {
+            "title": "Remote access with Tailscale",
+            "description": "Open Polaris from your phone or laptop anywhere, through your Tailscale account. No ports to forward.",
+            "limited": "Remote access needs the full edition of Polaris, which can start extra components on this machine.",
+            "failed": "Tailscale could not be started. Try again in a minute.",
+            "badKey": "That is not a Tailscale auth key. Keys start with tskey-.",
+            "withLink": "Polaris signs in with a link you open here.",
+            "keyAdd": "Use an auth key instead",
+            "withKey": "Polaris signs in with the auth key saved in Integrations.",
+            "keyChange": "Change it",
+            "connect": "Connect with Tailscale",
+            "connecting": "Connecting...",
+            "now": "Status",
+            "states": {
+                "off": "Not running",
+                "starting": "Starting",
+                "needs-login": "Waiting for sign-in",
+                "connected": "Connected",
+                "stopped": "Stopped"
+            },
+            "loginHint": "Open this link and sign in to add Polaris to your tailnet:",
+            "waitingLink": "Waiting for the sign-in link...",
+            "tailnet": "Tailnet",
+            "devices": "Devices",
+            "peers": "{count, plural, =0 {No other devices yet. Install Tailscale on your phone or laptop and sign in with the same account.} one {# other device} other {# other devices}}",
+            "address": "Address",
+            "addressTailnet": "Opens on any device signed in to your tailnet.",
+            "addressPublic": "Opens from anywhere on the internet.",
+            "httpsOff": "HTTPS certificates are off for your tailnet. Turn on MagicDNS and HTTPS Certificates in the DNS page of the Tailscale admin console.",
+            "serve": "Serve",
+            "serveHint": "Only devices in your tailnet can open Polaris.",
+            "funnel": "Funnel",
+            "funnelHint": "Anyone on the internet can open the address.",
+            "funnelNeedsServe": "Turn on Serve first.",
+            "funnelWarning": "Funnel makes Polaris public. Anyone with the address reaches the sign-in page, and all of them appear to come from this machine.",
+            "funnelNotAllowed": "Your tailnet policy does not allow Funnel for this machine yet. Add the funnel attribute in the Access controls page of the Tailscale admin console.",
+            "disconnect": "Disconnect",
+            "disconnectTitle": "Disconnect Tailscale?",
+            "disconnectBody": "Polaris leaves your tailnet and its ts.net address stops working. The auth key stays in Integrations.",
+            "appsTitle": "Apps on your tailnet",
+            "appsHint": "Each app with a domain also answers on its own port here, behind its guard. Apps that need sign-in or filter by IP stay off the tailnet: here every visitor appears to come from this machine.",
+            "appsEmpty": "No app is on your tailnet yet. Apps with a domain show up here, unless they need sign-in or filter by IP.",
+            "appsWaiting": "The addresses appear once Polaris is signed in to your tailnet.",
+            "appOpen": "Open {name}",
+            "appSettings": "Settings of {name}",
+            "appPublic": "Public",
+            "appPublicHint": "Anyone on the internet can open this address.",
+            "appPublicMoves": "Turning this on moves the app to port 8443 or 10000, the ones Funnel allows, so its address changes once.",
+            "appPublicFull": "Funnel allows two public apps. Make another one private first.",
+            "appPublicUnknown": "That app is no longer routed. Reload the page.",
+            "appPublicWarning": "This app is public. Anyone with the address reaches it, and all of them appear to come from this machine."
         }
     },
     "domainsPorts": {
@@ -560,6 +1163,8 @@
         "lastAnswered": "Last answered from outside on {time}",
         "reached": "Reached from outside",
         "notConfirmed": "Not confirmed",
+        "readFailed": "These ports could not be read just now.",
+        "retry": "Try again",
         "errors": {
             "invalid": "Invalid port settings",
             "range": "The {protocol} range has to read like 25565-25664, stay above 1024, and leave 80 and 443 alone."
@@ -567,7 +1172,7 @@
         "call": {
             "title": "Call ports",
             "description": "Setting a call up goes through 443 with everything else. The sound does not: it arrives on the two ports below. Most calls need neither forwarded: the call server reaches out first and the reply comes back the way it went. Forward them for the networks where that does not hold.",
-            "checking": "Checked while this page is open: the TCP port is ticked as soon as it answers from outside.",
+            "checking": "Checked while this page is open: the TCP port gets a check mark as soon as it answers from outside.",
             "notAnswering": "The call server is not answering, so nothing here can be checked yet.",
             "unprobeableTitle": "Nothing answers an unsolicited packet on this port, so it cannot be tested from here. Calls do not depend on it: the call server reaches out first, and forwarding it only helps on networks where that does not work",
             "unprobeable": "Cannot be checked",
@@ -576,20 +1181,23 @@
             "stoppedNote": "The call server is not answering, so these ports carry nothing yet and cannot be checked. Chat settings says what it is doing.",
             "onlyLocal": "Calls only reach this network so far",
             "nothingArrived": "Nothing has arrived on the call ports from outside yet. Forwarding them in the router fixes it, and this ticks itself the moment they work.",
+            "nothingArrivedRelay": "Nothing has arrived on the call ports through the relay yet. Allow {ports} in the firewall of the relay's provider. Your router plays no part in this, and this ticks itself the moment they work.",
             "addressStale": "The call server is handing out an old address",
             "address": "The address callers are sent to",
             "addressStaleBody": "This line's public address has changed since the call server last started, so the sound is being sent to an address that is no longer this one. The port forwarding is not the problem. Restarting it is.",
             "addressBody": "The call server asks for it once, when it starts, and hands it out until it restarts. If this line's address changes, calls from outside go quiet while everything here stays green.",
+            "addressRelayBody": "Callers are sent to the relay, so a change in this line's address does not touch them.",
             "askedAt": "It last asked on {time}.",
             "repairFailed": "That could not be done from here.",
             "restarting": "Restarting...",
-            "repair": "Ask for this network's address again"
+            "repair": "Ask for this network's address again",
+            "otherMachine": "Something answers on the call ports from outside, but not this Polaris: the router sends them to another machine. Point the rules below at {lanIp}."
         },
         "game": {
             "title": "Game server ports",
             "description": "Ports 80 and 443 carry every website Polaris serves and not one game client. Each server below answers on its own port, on its own transport, and nothing above this opens them.",
             "range": "Polaris keeps them inside <tcp>TCP {tcpRange}</tcp> and <udp>UDP {udpRange}</udp>, so forwarding those two ranges covers the servers you have and the ones you have not created yet.",
-            "checking": "Checked while this page is open, on the servers that are running: a port is ticked as soon as it answers from outside, or as soon as somebody joins on it.",
+            "checking": "Checked while this page is open, on the servers that are running: a port gets a check mark as soon as it answers from outside, or as soon as somebody joins on it.",
             "stoppedTitle": "A stopped server answers nothing, so its port cannot be checked from here",
             "stopped": "Checked once it starts",
             "outside": "{count, plural, one {One server answers} other {# servers answer}} outside those ranges - {names} - so {count, plural, one {it keeps} other {they keep}} a rule of their own above. Widening a range does not move a server that is already running; recreating it does."
@@ -614,6 +1222,36 @@
         "callLabel": {
             "udp": "Call media",
             "tcp": "Call media over TCP"
+        },
+        "list": {
+            "search": "Search servers by name",
+            "statusAria": "Show servers by state",
+            "sortAria": "Order servers by",
+            "status": {
+                "all": "All servers",
+                "running": "Running",
+                "stopped": "Stopped"
+            },
+            "sort": {
+                "name": "By name",
+                "newest": "Newest first"
+            },
+            "noMatch": "No server matches this search.",
+            "previous": "Previous",
+            "next": "Next",
+            "page": "Page {page}"
+        },
+        "hosts": {
+            "host": "Host ranges",
+            "pick": "Choose a host",
+            "tcpAria": "TCP ranges for this host",
+            "udpAria": "UDP ranges for this host",
+            "reset": "Use shared block",
+            "own": "This host allocates only from these ranges, up to {max} per protocol.",
+            "shared": "This host uses the shared block. Add up to {max} ranges per protocol to give it its own.",
+            "invalidHint": "Write ranges like 25565-25664, 30000-30999: above 1024, no overlap, up to {max}.",
+            "invalid": "The {protocol} ranges overlap, are out of bounds, or are too many.",
+            "missing": "That host no longer exists."
         }
     },
     "domainsRouter": {
@@ -651,7 +1289,8 @@
             "switchOn": "Switch {count, plural, one {the rule} other {each rule}} on.",
             "checkAgain": "Save, then run the DNS check again - it reports the moment the ports reach Polaris.",
             "remote": "Only if the router still answers after that: it is keeping the ports for its own admin page. Go to <b>{path}</b> and turn off management from the internet (WAN), or move it to a port such as 8443.",
-            "remoteGeneric": "Only if the router still answers after that: it is keeping the ports for its own admin page. Go to the remote-management settings and turn off management from the internet (WAN), or move it to a port such as 8443."
+            "remoteGeneric": "Only if the router still answers after that: it is keeping the ports for its own admin page. Go to the remote-management settings and turn off management from the internet (WAN), or move it to a port such as 8443.",
+            "openApp": "Open the {app} app - this router has no admin page."
         },
         "brands": {
             "zte": {
@@ -679,7 +1318,7 @@
             "fritzbox": {
                 "signIn": "The FRITZ!Box password on the label or on the card that came with it. There is no user name.",
                 "reserve": {
-                    "action": "open this server with the pencil button and tick \"Always assign this network device the same IPv4 address\""
+                    "action": "open this server with the pencil button and check \"Always assign this network device the same IPv4 address\""
                 },
                 "caution": "It shares ports per device: pick this server, then add one sharing for 80 and one for 443. Turn on the advanced view if the menu is not there."
             },
@@ -710,6 +1349,179 @@
                 "forwardPath": "Look for Port forwarding, Virtual server, NAT/PAT or Applications & Gaming - the same form under four different names.",
                 "forwardEnable": "If the rule has an Enable or Status switch, turn it on - some firmware saves a new rule switched off.",
                 "remotePath": "Look for Remote management, Web access from WAN or Remote administration."
+            },
+            "unifi": {
+                "signIn": "The user and password on the label underneath the router - on most boxes this is not the WiFi password. If it was changed and is lost, a factory reset is the only way back in.",
+                "forwardPath": "UniFi Network > Settings > Policy Engine > Port Forwarding (Settings > Routing > Port Forwarding before Network 9.4)",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "caution": "A rule does nothing while the gateway's own WAN address is a private one (10.x, 192.168.x or 100.64.x): another router or the provider's CGNAT sits in front of it, and that is where the ports have to be opened.",
+                "reserve": {
+                    "action": "open its settings and turn on \"Fixed IP Address\", keeping the address it has now"
+                }
+            },
+            "openwrt": {
+                "signIn": "The user and password on the label underneath the router - on most boxes this is not the WiFi password. If it was changed and is lost, a factory reset is the only way back in.",
+                "caution": "Leave External zone on wan and Internal zone on lan.",
+                "reserve": {
+                    "fields": {
+                        "1": "MAC address"
+                    }
+                }
+            },
+            "movistar": {
+                "signIn": "The password on the sticker underneath the router, which is not the WiFi key.",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "caution": "The portal is only in Spanish. If Puertos is missing on a newer unit, the Smart WiFi app opens ports too. A firmware update from Movistar can undo changes made in the advanced menu, so check the rules again if the ports close.",
+                "reserve": {
+                    "path": "the advanced settings (Configuración avanzada) > Advanced Setup > LAN > Static IP Lease List",
+                    "save": "the save button at the bottom of the page",
+                    "fields": {
+                        "0": "MAC address",
+                        "1": "IP address"
+                    }
+                }
+            },
+            "livebox": {
+                "signIn": "`admin`, with the password on the sticker on the back of the Livebox.",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "caution": "The interface is only in Spanish. Forwarded ports stay closed while the Livebox firewall is on a medium or high level - set it to the lowest one. It takes one port per rule, not a range. Its DNS server cannot be changed, so the network filter has to be set on each device instead.",
+                "reserve": {
+                    "path": "the DHCP or LAN settings, under a name like Address Reservation, DHCP Binding or Static Lease",
+                    "add": "the button that adds an entry",
+                    "save": "Save",
+                    "fields": {
+                        "0": "MAC address",
+                        "1": "IP address"
+                    }
+                }
+            },
+            "vodafone": {
+                "signIn": "The user and password printed underneath the router.",
+                "forwardPath": "Internet > Redirección de puertos > +, with Modo Experto selected",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "caution": "Switch the menu at the top from Modo Básico to Modo Experto, or the section is not there. Aplicar is at the bottom of the page: leaving without it drops the rule.",
+                "reserve": {
+                    "path": "Configuración > LAN, with Modo Experto selected",
+                    "add": "the button that adds an entry",
+                    "fields": {
+                        "0": "MAC address",
+                        "1": "IP address"
+                    }
+                }
+            },
+            "sagemcom": {
+                "signIn": "The user and password on the label underneath the router - on most boxes this is not the WiFi password. If it was changed and is lost, a factory reset is the only way back in.",
+                "forwardPath": "Access Control > Port Forwarding (Advanced Setup > NAT on some provider builds)",
+                "forwardEnable": "If the rule has an Enable or Status switch, turn it on - some firmware saves a new rule switched off.",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "caution": "Menus differ with each provider's firmware. An Orange or Jazztel Livebox 6 is a Sagemcom: pick Orange / Jazztel Livebox instead.",
+                "reserve": {
+                    "path": "the DHCP or LAN settings, under a name like Address Reservation, DHCP Binding or Static Lease",
+                    "add": "the button that adds an entry",
+                    "save": "Save",
+                    "fields": {
+                        "0": "MAC address",
+                        "1": "IP address"
+                    }
+                }
+            },
+            "nokia": {
+                "label": "Nokia (fiber ONT)",
+                "signIn": "The user and password on the label underneath the router - on most boxes this is not the WiFi password. If it was changed and is lost, a factory reset is the only way back in.",
+                "forwardEnable": "If the rule has an Enable or Status switch, turn it on - some firmware saves a new rule switched off.",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "reserve": {
+                    "path": "the DHCP or LAN settings, under a name like Address Reservation, DHCP Binding or Static Lease",
+                    "add": "the button that adds an entry",
+                    "save": "Save",
+                    "fields": {
+                        "0": "MAC address",
+                        "1": "IP address"
+                    }
+                }
+            },
+            "xiaomi": {
+                "signIn": "The admin password chosen when the router was first set up.",
+                "forwardEnable": "Restart the router from the menu under its name once the rules are listed - they take effect after the restart.",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "caution": "A run of ports goes in the Range forwarding section, below the single-port one.",
+                "reserve": {
+                    "path": "the DHCP or LAN settings, under a name like Address Reservation, DHCP Binding or Static Lease",
+                    "add": "the button that adds an entry",
+                    "save": "Save",
+                    "fields": {
+                        "0": "MAC address",
+                        "1": "IP address"
+                    }
+                }
+            },
+            "linksys": {
+                "signIn": "The user and password on the label underneath the router - on most boxes this is not the WiFi password. If it was changed and is lost, a factory reset is the only way back in.",
+                "forwardEnable": "Check \"Enabled\" on each rule, then press Apply - Save alone does not put it in force.",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "reserve": {
+                    "path": "the DHCP or LAN settings, under a name like Address Reservation, DHCP Binding or Static Lease",
+                    "add": "the button that adds an entry",
+                    "save": "Save",
+                    "fields": {
+                        "0": "MAC address",
+                        "1": "IP address"
+                    }
+                }
+            },
+            "dlink": {
+                "signIn": "The Admin password you set. On a router never set up, leave it blank.",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "caution": "The form has a TCP Port and a UDP Port box: put the port in the one matching the rule and leave the other empty. Leave Schedule on Always Enable.",
+                "reserve": {
+                    "path": "the DHCP or LAN settings, under a name like Address Reservation, DHCP Binding or Static Lease",
+                    "add": "the button that adds an entry",
+                    "save": "Save",
+                    "fields": {
+                        "0": "MAC address",
+                        "1": "IP address"
+                    }
+                }
+            },
+            "mercusys": {
+                "signIn": "The password you created on first setup.",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "reserve": {
+                    "save": "Save",
+                    "fields": {
+                        "0": "MAC address",
+                        "1": "IP address"
+                    }
+                }
+            },
+            "tenda": {
+                "signIn": "The password you set, or `admin` on a router never set up.",
+                "forwardEnable": "Check \"Enable\" on the rule, then press Apply or OK.",
+                "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
+                "reserve": {
+                    "path": "the DHCP or LAN settings, under a name like Address Reservation, DHCP Binding or Static Lease",
+                    "add": "the button that adds an entry",
+                    "save": "Save",
+                    "fields": {
+                        "0": "MAC address",
+                        "1": "IP address"
+                    }
+                }
+            },
+            "googlewifi": {
+                "signIn": "The Google account that owns the network, in the app.",
+                "caution": "There is no admin page: everything is in the app. If Port management is missing, turn on cloud services in the app's privacy settings.",
+                "reserve": {
+                    "action": "add a reservation for it, keeping the address it has now"
+                }
+            },
+            "eero": {
+                "signIn": "The eero account that owns the network, in the app.",
+                "forwardPath": "eero app > Settings > Advanced networking > Reservations & port forwarding, on this server's reservation",
+                "caution": "There is no admin page: everything is in the app. A port is opened on a reservation, so reserve this server's address first.",
+                "reserve": {
+                    "action": "reserve the address it has now"
+                }
             }
         }
     },
@@ -729,6 +1541,7 @@
             "domainMissing": "Enter the domain you want to use",
             "saveFailed": "Could not save the domain setup",
             "createFailed": "Could not create the DNS records",
+            "noWayIn": "A backup tunnel is serving and this line takes no visitors, so there is no address to write. Choose a relay in Backup access.",
             "readFailed": "Could not read your setup",
             "rereadFailed": "Could not re-read your setup",
             "checkFailed": "Could not check the DNS records",
@@ -774,6 +1587,8 @@
             "token": "Token",
             "baseDomain": "Base domain",
             "baseDomainHint": "Any domain or subdomain you control - example.com, plr.com, or plr.example.com.",
+            "invalidZoneLabel": "Letters, digits and dashes only, like plr.",
+            "invalidBaseDomain": "Use a domain like example.com.",
             "zones": "Zones",
             "addZone": "Add zone",
             "scopePolaris": "Polaris itself",
@@ -928,17 +1743,183 @@
         "certificateContactLink": "Check the certificate contact"
     },
     "email": {
-        "title": "Account mail",
-        "description": "The email channel Polaris sends account messages through.",
+        "title": "Email & SMS",
+        "description": "The senders Polaris sends mail and texts through, and the one that carries account mail.",
         "none": "Do not send account mail",
         "channel": "{name} - {provider}",
         "channelBroken": "{name} - {provider} (not working)",
         "saved": "Saved.",
-        "empty": "No email channel has been set up yet. Add one under <link>Inbox > Channels</link>, then come back and pick it here.",
+        "empty": "No email sender has been added yet. Add one above, then pick it here.",
         "sendThrough": "Send through",
         "hint": "Address verification, password resets and emailed sign-in codes all go through this channel. With none chosen, Polaris sends no mail and those are unavailable.",
         "errors": {
             "unknownChannel": "Unknown channel."
+        },
+        "readOnly": "Only members who manage channels can add or change senders.",
+        "senders": {
+            "title": "Email senders",
+            "hint": "The accounts Polaris sends its mail through. Send a test message after adding one.",
+            "add": "Add email sender",
+            "empty": "No email senders yet. Add one to let Polaris send mail."
+        },
+        "accountMail": {
+            "title": "Account mail",
+            "hint": "Which sender carries address checks, password resets and sign-in codes."
+        },
+        "providers": {
+            "smtp": {
+                "label": "SMTP server",
+                "summary": "Any mail server you already have, including a provider's SMTP endpoint."
+            },
+            "resend": {
+                "summary": "Developer-first API. 3,000 mails a month free."
+            },
+            "brevo": {
+                "summary": "300 mails a day free, and no domain needed."
+            },
+            "mailjet": {
+                "summary": "200 mails a day free, and no domain needed."
+            },
+            "ses": {
+                "summary": "AWS Simple Email Service. Cheapest at volume."
+            },
+            "polarisMail": {
+                "label": "Polaris mail server",
+                "summary": "Mail from your own domain, on a server Polaris runs for you. It sets up its own sender."
+            }
+        },
+        "polarisMail": {
+            "forbidden": "Setting up a mail server needs permission to manage mail servers. Ask an administrator for it.",
+            "notInstalled": "The Mail server app is off. Turn it on, then set up a server at one of your domains.",
+            "notInstalledAsk": "The Mail server app is off. Ask an administrator to turn it on.",
+            "enable": "Turn on Mail server",
+            "noServer": "No mail server is set up yet. Set one up at one of your domains and it adds its sender here when it is done.",
+            "setUp": "Set up a mail server",
+            "settingUp": "{host} is still being set up. It adds its sender here when it is done.",
+            "failed": "Setup of {host} stopped before it finished. Open it to repair it.",
+            "ready": "{host} is ready. Polaris can create a mailbox on it and send through it.",
+            "use": "Send through {host}",
+            "starting": "Creating the sender on {host}. It appears in your senders in a moment.",
+            "sending": "{host} already sends through {name}.",
+            "open": "Open mail server",
+            "loadFailed": "Could not check the mail server.",
+            "retry": "Try again"
+        }
+    },
+    "messaging": {
+        "title": "Messaging",
+        "description": "WhatsApp, Telegram, Discord and Slack channels, and which ones send verification codes.",
+        "channels": {
+            "title": "Channels",
+            "add": "Add channel",
+            "empty": "No channels yet. Add one to send alerts, notices and codes.",
+            "ready": "Ready to send"
+        },
+        "status": {
+            "connected": "Connected",
+            "connecting": "Connecting",
+            "error": "Error",
+            "disconnected": "Disconnected"
+        },
+        "providers": {
+            "banRiskName": "{name} (unofficial, may be banned)",
+            "banRisk": "Unofficial: WhatsApp may ban a number driven through WhatsApp Web. Prefer an official API option."
+        },
+        "add": {
+            "title": "Add a channel",
+            "description": "Pick the service, then paste what it gives you.",
+            "provider": "Service",
+            "name": "Name",
+            "optional": "(optional)",
+            "keepSecret": "Leave empty to keep the current one",
+            "connect": "Connect",
+            "close": "Close",
+            "templateHint": "WhatsApp only lets a business start a chat with an approved template, so codes need an authentication template's name and language.",
+            "twilioTemplateHint": "WhatsApp only lets a business start a chat with an approved template, so codes need your authentication template's Content SID.",
+            "nameHint": "Only shown in Polaris. The bot's Telegram name is set in Bot profile."
+        },
+        "secret": {
+            "botToken": "Bot token",
+            "webhookUrl": "Webhook URL",
+            "accessToken": "Access token",
+            "authToken": "Auth token",
+            "apiKey": "API key"
+        },
+        "fields": {
+            "phoneNumberId": "Phone number ID",
+            "accountSid": "Account SID",
+            "from": "WhatsApp number",
+            "contentSid": "Code template Content SID",
+            "codeTemplate": "Code template name",
+            "codeTemplateLanguage": "Template language"
+        },
+        "manage": {
+            "title": "Manage {name}",
+            "remove": "Remove channel",
+            "reconnect": "Reconnect",
+            "removeTitle": "Remove {name}?",
+            "removeDescription": "Alerts and codes sent through it stop."
+        },
+        "botProfile": {
+            "title": "Bot profile",
+            "description": "What people see on Telegram.",
+            "username": "Username",
+            "name": "Name on Telegram",
+            "botDescription": "Description",
+            "descriptionHint": "Shown in an empty chat with the bot.",
+            "shortDescription": "Short description",
+            "shortDescriptionHint": "Shown on the bot's profile and in shared links.",
+            "picture": "Image",
+            "pictureSet": "Set",
+            "pictureNone": "None",
+            "usePolaris": "Use Polaris branding",
+            "usePolarisHint": "Sets the Polaris name and photo, and descriptions in English and Spanish.",
+            "save": "Save to Telegram",
+            "updated": "Changed",
+            "offerTitle": "Brand your bot",
+            "offerDescription": "Give the bot the Polaris name and photo on Telegram. You can change them later.",
+            "done": "Done",
+            "retry": "Try again",
+            "errors": {
+                "waitSeconds": "{count, plural, one {Telegram asks to wait # second before changing this again.} other {Telegram asks to wait # seconds before changing this again.}}",
+                "waitMinutes": "{count, plural, one {Telegram asks to wait # minute before changing this again.} other {Telegram asks to wait # minutes before changing this again.}}",
+                "waitHours": "{count, plural, one {Telegram asks to wait # hour before changing this again.} other {Telegram asks to wait # hours before changing this again.}}",
+                "tokenRefused": "Telegram refused the bot token. Paste a new one and save.",
+                "unreachable": "Telegram did not answer. Try again in a moment.",
+                "refused": "Telegram said: {reason}",
+                "noToken": "This channel has no bot token saved."
+            }
+        },
+        "qr": {
+            "title": "Link WhatsApp Web",
+            "steps": "On the phone, open WhatsApp > Linked devices > Link a device, and scan this code.",
+            "alt": "WhatsApp link code",
+            "waiting": "Waiting for the scan...",
+            "connected": "Linked.",
+            "failed": "Linking failed. Close and try again."
+        },
+        "codes": {
+            "title": "Verification codes",
+            "hint": "The channel that sends sign-in and confirmation codes. People only add their number or link Telegram.",
+            "none": "Not sent",
+            "notConnected": "{name} (not connected)",
+            "whatsapp": "WhatsApp codes",
+            "telegram": "Telegram codes",
+            "whatsappEmpty": "Add a WhatsApp channel to send codes there.",
+            "telegramEmpty": "Add a Telegram bot to send codes there.",
+            "sms": "SMS codes",
+            "smsEmpty": "Add an SMS sender before turning this on.",
+            "smsAdd": "Add SMS sender",
+            "smsStopped": "The SMS sender for codes is not connected, so nobody is offered SMS codes.",
+            "smsFix": "Fix sender",
+            "smsOn": "Accounts with a confirmed number can use a text message as a second factor.",
+            "smsOff": "Off. Nobody is offered SMS as a second factor."
+        },
+        "errors": {
+            "checkForm": "Check the form and try again.",
+            "connectFailed": "Could not connect the channel.",
+            "removeFailed": "Could not remove the channel.",
+            "unknownChannel": "That channel is not one of this platform's."
         }
     },
     "evidence": {
@@ -1024,231 +2005,20 @@
         }
     },
     "inbox": {
-        "view": {
-            "title": "Inbox",
-            "newChat": "New chat",
-            "connectChannel": "Connect channel",
-            "empty": "No conversations yet. Start one, or wait for an incoming message.",
-            "selectConversation": "Select a conversation"
-        },
-        "thread": {
-            "back": "Back to conversations",
-            "unassigned": "Unassigned",
-            "assign": "Assign agent",
-            "reopen": "Reopen",
-            "close": "Close",
-            "delete": "Delete conversation",
-            "deleteDescription": "This removes the conversation and its messages from Polaris. The chat on {platform} itself is not affected.",
-            "deleteConfirm": "Delete",
-            "chooseOption": "Choose an option",
-            "optionsPlaceholder": "One option per line",
-            "promptPlaceholder": "Prompt shown above the options",
-            "messagePlaceholder": "Type a message",
-            "optionsTitle": "Send selectable options",
-            "options": "Options",
-            "chose": "chose: {selection}",
-            "sending": "sending...",
-            "failed": "failed to send"
-        },
-        "newChat": {
-            "description": "Message someone on a connected channel to start a conversation.",
-            "contact": "Contact",
-            "contactPlaceholder": "Pick a saved contact (optional)",
-            "handle": "Handle",
-            "channel": "Channel",
-            "to": "To",
-            "enterManually": "Enter manually",
-            "recipientPlaceholder": "Recipient id",
-            "noChannel": "No {platform} channel is connected. Connect one to message this handle.",
-            "mismatch": "This handle is on {platform}. Pick a {platform} channel to send it.",
-            "telegramNote": "Telegram bots can't start a chat. Ask the person to open your bot and send <code>/start</code> - the conversation appears in your inbox and you reply there.",
-            "telegramInvalid": "Enter a numeric chat id, not a @username.",
-            "name": "Name (optional)",
-            "namePlaceholder": "Display name",
-            "message": "Message",
-            "messagePlaceholder": "First message",
-            "saveContact": "Save as contact",
-            "send": "Send"
-        },
         "connect": {
-            "connected": "{name} is connected",
-            "connectedDescription": "The token works. Finish the setup so the bot can reach people.",
-            "done": "Done",
             "close": "Close",
-            "qrTitle": "Scan to link WhatsApp",
-            "qrConnected": "Connected.",
-            "qrFailed": "Connection failed - try again.",
-            "qrWaiting": "Waiting for the scan...",
-            "addTitle": "Add a channel",
-            "addDescription": "Pick a platform, then how to connect it. Add as many as you like and handle them all from one inbox.",
-            "bridgeMissing": "The messaging bridge is not installed yet. Install it from the <link>marketplace</link> to enable channels.",
-            "connectTitle": "Connect {name}",
-            "variantDescription": "Pick how to connect {name}.",
-            "back": "Back",
             "name": "Name",
-            "namePlaceholder": "Support bot",
-            "phoneNumberId": "Phone number id",
-            "phoneNumberIdPlaceholder": "From the WhatsApp > API setup page",
-            "showQr": "Show QR",
             "connect": "Connect"
-        },
-        "qr": {
-            "steps": "On your phone: WhatsApp > Linked devices > Link a device, then scan this code.",
-            "alt": "WhatsApp QR code"
-        },
-        "catalog": {
-            "badges": {
-                "free": "Free",
-                "official": "Official",
-                "sendOnly": "Send-only"
-            },
-            "tokens": {
-                "accessToken": "Access token",
-                "botToken": "Bot token",
-                "webhookUrl": "Webhook URL"
-            },
-            "whatsappWeb": {
-                "name": "WhatsApp (QR)",
-                "tagline": "Free. Links your phone by QR - unofficial, carries a ban risk.",
-                "help": "Scan a QR with your phone to link it. Free but unofficial - use a spare number, not your main one."
-            },
-            "whatsappCloud": {
-                "name": "WhatsApp Cloud",
-                "tagline": "Official Meta API. Native buttons and templates, paid.",
-                "help": "Meta access token + phone-number id from the WhatsApp API setup page. Point its webhook at this Polaris."
-            },
-            "telegram": {
-                "tagline": "A @BotFather bot. Buttons and inline menus.",
-                "help": "Create a bot with @BotFather in Telegram and paste the token it gives you."
-            },
-            "discord": {
-                "tagline": "A bot application. Buttons and select menus.",
-                "tokenPlaceholder": "Bot token from the Developer Portal",
-                "help": "Create an app and bot in the Discord Developer Portal and paste the bot token. Polaris then shows you what is left to switch on."
-            },
-            "discordWebhook": {
-                "name": "Discord webhook",
-                "tagline": "One-way alerts to a channel, no bot needed.",
-                "help": "In Discord: the channel's Edit > Integrations > Webhooks > New Webhook > Copy Webhook URL."
-            },
-            "slack": {
-                "tagline": "A workspace app. Blocks and interactive actions.",
-                "help": "Install a Slack app to your workspace and paste its Bot User OAuth token (starts with xoxb-)."
-            },
-            "slackWebhook": {
-                "name": "Slack webhook",
-                "tagline": "One-way alerts to a channel, no app token.",
-                "help": "Create an Incoming Webhook in your Slack app and paste its URL."
-            },
-            "groups": {
-                "whatsapp": "Your number by QR, or the official Cloud API.",
-                "telegram": "A @BotFather bot with buttons and menus.",
-                "discord": "A bot for two-way chat, or a webhook for alerts.",
-                "slack": "A workspace bot, or a webhook for alerts."
-            }
-        },
-        "platforms": {
-            "email": "Email"
-        },
-        "peerHints": {
-            "whatsapp": "Phone number with country code, e.g. 34600111222",
-            "telegram": "Numeric chat id, not a @username. The person must have messaged the bot first (Telegram bots can't start a chat).",
-            "discord": "A server channel id the bot can post to, or a user id to DM (prefix a DM with user:)",
-            "slack": "A channel or user id"
-        },
-        "discordPeer": {
-            "serverChannel": "Server channel",
-            "directMessage": "Direct message",
-            "userPlaceholder": "User id or username to DM",
-            "pickChannel": "Pick a channel",
-            "channelPlaceholder": "Channel id the bot can post to",
-            "userHint": "DM by numeric User ID (most reliable: developer mode on, right-click a user > Copy User ID), or a username if the bot shares a server and the Server Members intent is on.",
-            "pickHint": "Pick a server and a channel the bot can post to.",
-            "channelHint": "A text channel id the bot can post to (right-click the channel > Copy Channel ID)."
-        },
-        "discordSetup": {
-            "checking": "Checking what the bot can reach...",
-            "notRunning": "The bridge is not running this bot right now, so there is nothing to check.",
-            "noServer": "The bot is in no server yet",
-            "inServers": "{count, plural, one {In # server} other {In # servers}}",
-            "noServerHint": "It can only send once somebody adds it to one.",
-            "serversHint": "Server channels are pickable when you write a message.",
-            "checkAgain": "Check again",
-            "addBot": "Add the bot to a server",
-            "addBotHint": "Discord asks which of your servers, then to confirm: {permissions}.",
-            "noAppId": "The bot has not reported its application id, so there is no invite link to build. Reconnect it and check again.",
-            "intents": "Privileged intents",
-            "intentsOn": "Both are on.",
-            "intentOff": "{intent} is off. {effect}",
-            "effects": {
-                "serverMembers": "Needed to reach someone by username. Their numeric User ID works without it.",
-                "messageContent": "Without it, messages the bot receives in server channels arrive empty."
-            },
-            "switchOn": "Switch them on under Bot > Privileged Gateway Intents",
-            "reconnectAfter": "Reconnect the channel afterward - the intents are chosen when the bot logs in.",
-            "botPermissions": "view channels, send messages, embed links, attach files, read message history"
-        },
-        "errors": {
-            "checkForm": "Check the form",
-            "connectFailed": "Could not connect the channel",
-            "stateFailed": "Could not read channel state",
-            "removeChannelFailed": "Could not remove the channel",
-            "nothingToUpdate": "Nothing to update",
-            "updateChannelFailed": "Could not update the channel",
-            "reconnectFailed": "Could not reconnect the channel",
-            "invalidRequest": "Invalid request",
-            "deleteConversationFailed": "Could not delete the conversation",
-            "updateConversationFailed": "Could not update the conversation",
-            "nothingToSend": "Nothing to send",
-            "typeMessage": "Type a message first",
-            "sendFailed": "Could not send the message",
-            "startFailed": "Could not start the chat",
-            "saveContactFailed": "Could not save the contact",
-            "updateContactFailed": "Could not update the contact",
-            "addHandleFailed": "Could not add the handle",
-            "updateHandleFailed": "Could not update the handle",
-            "removeHandleFailed": "Could not remove the handle",
-            "removeContactFailed": "Could not remove the contact"
         }
     },
     "inboxChannels": {
-        "title": "Channels",
-        "intro": "Everything Polaris talks through: the messaging channels the Inbox and Watch alerts send over, and the senders that carry its mail.",
-        "connect": "Connect a channel",
-        "bridgeMissing": "The messaging bridge is not running yet. Install it from the <link>Apps marketplace</link> to connect messaging channels. Email senders work without it.",
-        "empty": "Nothing connected yet. Connect a messaging channel to start chatting, or an email sender so Polaris can send sign-in mail.",
         "status": "{status, select, connected {connected} connecting {connecting} qr {qr} error {error} disconnected {disconnected} ready {ready} other {{status}}}",
-        "connected": "Connected",
         "readyToSend": "Ready to send",
-        "edit": {
-            "telegram": "From @BotFather. Leave the token blank to keep the current one.",
-            "discord": "From the Discord Developer Portal (Bot > Token). Leave blank to keep the current one.",
-            "slack": "The Bot User OAuth token (xoxb-...). Leave blank to keep the current one.",
-            "whatsappCloud": "Meta access token and phone-number id. Leave a field blank to keep it.",
-            "whatsappWeb": "Linked by QR. Use Re-link to show a QR and scan again if the session dropped; remove and re-add to link a different number."
-        },
         "manage": {
             "button": "Manage",
             "title": "Manage {name}",
-            "status": "Status: <tone>{status}</tone>",
-            "relink": "Re-link",
-            "reconnect": "Reconnect",
-            "linkFailed": "Connection failed - try Re-link again.",
-            "tokenPlaceholder": "Saved - enter a new token to replace it",
-            "keepCurrent": "Leave blank to keep the current one",
             "remove": "Remove",
-            "removeTitle": "Remove {name}?",
-            "removeDescription": "This disconnects the channel and deletes its conversations and messages. It cannot be undone."
-        },
-        "connectPage": {
-            "intro": "Pick what to connect. Add as many as you like and handle them all from one inbox.",
-            "messaging": "Messaging",
-            "messagingHint": "Two-way chat in the Inbox, and where Watch sends its alerts.",
-            "messagingHintNoBridge": "Two-way chat in the Inbox, and where Watch sends its alerts. Needs the messaging bridge, which installs from the <link>Apps marketplace</link>.",
-            "email": "Email",
-            "emailHint": "How Polaris sends its own mail: address verification, password resets, sign-in links and codes.",
-            "docs": "Docs",
-            "setUp": "Set up"
+            "removeTitle": "Remove {name}?"
         },
         "email": {
             "saveFailed": "Could not save the channel.",
@@ -1292,39 +2062,10 @@
             "tooManyTests": "{minutes, plural, one {Too many test messages. Try again in # minute.} other {Too many test messages. Try again in # minutes.}}"
         }
     },
-    "inboxContacts": {
-        "title": "Contacts",
-        "intro": "One entry per person, unified across every platform they use. Pick them when starting a chat.",
-        "newContact": "New contact",
-        "fullName": "Full name",
-        "add": "Add",
-        "createFailed": "Could not create the contact",
-        "search": "Search people",
-        "noContacts": "No contacts yet.",
-        "noMatches": "No matches.",
-        "noHandles": "No handles",
-        "selectPrompt": "Select a contact, or add one.",
-        "handleCount": "{count, plural, one {# handle} other {# handles}}",
-        "delete": "Delete",
-        "note": "Note",
-        "optional": "Optional",
-        "saveDetails": "Save details",
-        "handles": "Handles",
-        "noHandlesYet": "No handles yet. Add one below to start chats.",
-        "peerPlaceholder": "Number or id",
-        "removeHandle": "Remove handle"
-    },
-    "inboxLogs": {
-        "title": "Logs",
-        "intro": "Recent messages across every channel - inbound, outbound, and delivery state. Updates live.",
-        "empty": "No messaging activity yet.",
-        "noText": "(no text)",
-        "ack": "{ack, select, pending {pending} sending {sending} sent {sent} delivered {delivered} read {read} failed {failed} other {{ack}}}"
-    },
     "integrations": {
         "page": {
             "title": "Integrations",
-            "intro": "The outside services Polaris can use, grouped by the job connecting one does. Whatever is set up here works everywhere at once - there is nothing to switch on per screen. The model providers agents run on have their own list under <link>AI providers</link>."
+            "intro": "The outside services Polaris can use, grouped by the job connecting one does. Whatever is set up here works everywhere at once - there is nothing to switch on per screen."
         },
         "grid": {
             "search": "Search integrations",
@@ -1374,6 +2115,8 @@
         },
         "setupValue": {
             "label": {
+                "appName": "App name",
+                "appDescription": "App description",
                 "redirectUri": "Redirect URI",
                 "homeUrl": "Home page URL",
                 "privacyUrl": "Privacy policy URL",
@@ -1382,6 +2125,8 @@
                 "domain": "Domain"
             },
             "copy": {
+                "appName": "Copy the app name",
+                "appDescription": "Copy the app description",
                 "redirectUri": "Copy the redirect URI",
                 "homeUrl": "Copy the home page URL",
                 "privacyUrl": "Copy the privacy policy URL",
@@ -1392,9 +2137,20 @@
             "download": "Download"
         },
         "attention": {
+            "stoppedTitle": "{name} has stopped working",
+            "stoppedCredits": "{name} is out of credits, so Polaris stopped asking it and its checks are off.",
+            "stoppedKey": "{name} refused the key, so Polaris stopped asking it and its checks are off.",
+            "stoppedBudget": "{name} used up today's requests, so Polaris stopped asking it and its checks are off until midnight UTC.",
+            "stoppedClears": "Polaris tries once an hour and this goes away when it answers.",
             "title": "Somebody could not connect their account",
             "reason": "The last attempt was refused. {name} said: {reason}",
-            "clears": "It clears itself as soon as one authorization completes."
+            "clears": "It clears itself as soon as one authorization completes.",
+            "seen": "Mark as seen",
+            "seenNamed": "Mark {name} as seen",
+            "apiOffTitle": "An API {name} needs is turned off",
+            "apiOffReason": "The last request was turned away: {reason}",
+            "apiOffClears": "It clears itself as soon as Drive answers again.",
+            "alreadySeen": "Already marked as seen"
         },
         "signIn": {
             "label": "Allow signing in with {name}",
@@ -1451,6 +2207,18 @@
         "tenor": {
             "search": "Search for GIFs and stickers",
             "hint": "Adds the search to the picker in Chat. A chosen GIF is stored here like any other attachment, so nobody reading a conversation is announced to anyone."
+        },
+        "lastfm": {
+            "switch": "Show what people scrobble",
+            "hint": "Lets everybody type their Last.fm username under Connected accounts and shows their song beside their name."
+        },
+        "translation": {
+            "switch": "Use it in Translate",
+            "hint": "Off, Translate stops offering this service and keeps the key."
+        },
+        "tailscale": {
+            "switch": "Sign in with this key",
+            "hint": "Off, remote access signs in with a link you open instead."
         },
         "oauth": {
             "idLabel": {
@@ -1586,7 +2354,9 @@
             "unknownIntegration": "Unknown integration",
             "configureFirst": "Configure the integration before enabling it",
             "githubNotConnected": "Could not connect the GitHub App",
-            "installationsNotRefreshed": "Could not refresh installations"
+            "installationsNotRefreshed": "Could not refresh installations",
+            "applePushKey": "That is not the key file Apple hands out. Paste the whole .p8 file.",
+            "applePushIds": "The Key ID and Team ID are ten letters and digits each, and the app identifier looks like app.example.name."
         },
         "tunnelHint": {
             "ngrok": "That is not an ngrok authtoken. Copy the whole value from the ngrok dashboard.",
@@ -1612,6 +2382,10 @@
             "chat": {
                 "name": "Chat",
                 "hint": "What conversations and calls here can reach."
+            },
+            "translation": {
+                "name": "Translation",
+                "hint": "The services the Translate app can send text to."
             }
         },
         "catalog": {
@@ -1749,7 +2523,7 @@
                     },
                     "1": {
                         "label": "Create a client, and register the redirect URI on it",
-                        "help": "Product settings -> Clients -> New client. Policy type Custom with 'User required' ticked, which is what a client that signs a person in needs; leave every feature disabled, since Polaris only reads who authorized. Paste this into its redirect URLs."
+                        "help": "Product settings -> Clients -> New client. Policy type Custom with 'User required' checked, which is what a client that signs a person in needs; leave every feature disabled, since Polaris only reads who authorized. Paste this into its redirect URLs."
                     },
                     "2": {
                         "label": "Create the application and link the client to it",
@@ -1793,7 +2567,7 @@
                 "links": {
                     "0": {
                         "label": "Create an application",
-                        "help": "New Application, then a name. Nothing else on the first screen matters here - Polaris does not use a bot, and a bot connected for the inbox is a different application from this one."
+                        "help": "New Application, then a name. Nothing else on the first screen matters here - Polaris does not use a bot, and a bot connected as a channel is a different application from this one."
                     },
                     "1": {
                         "label": "Register the redirect URI on it",
@@ -1807,21 +2581,33 @@
             },
             "spotify": {
                 "summary": "Let people show what they are listening to, and listen along with each other.",
-                "description": "Create an app in Spotify's developer dashboard and everyone here gets a Connect button for their own Spotify. Beside their name, people who share it then see the song they are playing, and can press Listen along to hear it on their own Spotify. Spotify only lets an app control playback for a Premium account, so Listen along says so to anybody without one; showing the song works for everybody. Spotify also requires a secure (https) address for this Polaris, and keeps an app in development mode unless it is approved: in that mode the app's owner needs Premium and only the accounts added under User Management - five at most - can link.",
+                "description": "Create an app in Spotify's developer dashboard and everyone here gets a Connect button for their own Spotify. Beside their name, people who share it then see the song they are playing, and can press Listen along to hear it on their own Spotify. Spotify only lets an app control playback for a Premium account, so Listen along says so to anybody without one; showing the song works for everybody. Spotify also requires a secure (https) address for this Polaris, and keeps an app in development mode unless it is approved: in that mode the app's owner needs Premium and only the accounts added under User Management - five at most - can link. Past that, Last.fm shows the song for everybody with no limit.",
                 "apiKeyLabel": "Client secret",
                 "apiKeyHelp": "On the app's Basic Information page, under View client secret.",
                 "links": {
                     "0": {
                         "label": "Create an app",
-                        "help": "Any name and description. Paste the redirect URI below into Redirect URIs, and tick Web API where it asks which APIs the app uses."
+                        "help": "Copy each value below into the field of the same name - the home page URL goes in Website - and check Web API where it asks which APIs the app uses."
                     },
                     "1": {
                         "label": "Add the people who will link",
-                        "help": "The app -> Settings -> User Management: each person's name and the address of their Spotify account. In development mode nobody else can link, and they are told so by Spotify rather than by Polaris."
+                        "help": "The app -> Settings -> User Management: each person's name and the address of their Spotify account. There is no way around this list for most deployments: Spotify only lifts it (extended quota) for registered businesses with at least 250,000 monthly users, applied for from the app's Quota extension Request tab. Anybody not on it is refused by Spotify rather than by Polaris."
                     },
                     "2": {
                         "label": "Copy the client id and secret",
                         "help": "The app -> Settings -> Basic Information. View client secret shows it."
+                    }
+                }
+            },
+            "lastfm": {
+                "summary": "Show what people are listening to, for everybody, through Last.fm.",
+                "description": "Paste a Last.fm API key and anyone here can type their Last.fm username under Connected accounts. Beside their name, people who share it then see the song they are scrobbling - from Spotify or any other player connected to Last.fm. Unlike a Spotify app, it has no five-person limit and needs no Premium. Listen along opens the song in Spotify from the beginning rather than in step.",
+                "apiKeyLabel": "API key",
+                "apiKeyHelp": "The API key Last.fm shows for the application. The shared secret is not needed.",
+                "links": {
+                    "0": {
+                        "label": "Create an API account",
+                        "help": "Any application name and description; the callback URL can stay empty. Last.fm shows the API key straight after."
                     }
                 }
             },
@@ -1839,7 +2625,7 @@
             },
             "tenor": {
                 "summary": "Search GIFs and stickers from the chat composer.",
-                "description": "Adds a GIF and sticker search to the picker in Chat. Without it the picker still works - emoji, the pictures each person has kept, and anything sent by pasting its address - and only the search tab is missing. A chosen GIF is fetched once and stored here like any other attachment, so a conversation never asks Tenor for anything and nobody is told who read what.",
+                "description": "Adds a GIF and sticker search to the picker in Chat. Without it the picker still works - emoji, the images each person has kept, and anything sent by pasting its address - and only the search tab is missing. A chosen GIF is fetched once and stored here like any other attachment, so a conversation never asks Tenor for anything and nobody is told who read what.",
                 "apiKeyLabel": "API key",
                 "apiKeyHelp": "A Google Cloud API key with the Tenor API enabled on its project.",
                 "links": {
@@ -1877,6 +2663,17 @@
                     }
                 }
             },
+            "tailscale": {
+                "summary": "Sign Polaris in to your tailnet with an auth key instead of a link.",
+                "description": "Remote access through Tailscale signs in with a link you open. Save an auth key here and Polaris signs in with it instead, with nothing to open.",
+                "apiKeyLabel": "Auth key",
+                "apiKeyHelp": "Starts with tskey-auth-. A reusable key keeps working if Polaris has to sign in again.",
+                "links": {
+                    "0": {
+                        "label": "Generate an auth key"
+                    }
+                }
+            },
             "duckdns": {
                 "summary": "Free dynamic DNS - keep a subdomain pointed at your changing IP.",
                 "description": "Points a free '<name>'.duckdns.org subdomain at this server's public IP and keeps it updated as your ISP address changes, so a home box stays reachable. DuckDNS also resolves *.'<name>'.duckdns.org, so it works as a wildcard base for app subdomains.",
@@ -1887,30 +2684,113 @@
                         "label": "Get your token"
                     }
                 }
+            },
+            "deepl": {
+                "summary": "Translate text with DeepL.",
+                "description": "Lets the Translate app send text to DeepL with your key. Free and Pro keys both work. The key stays on this server; usage is billed by DeepL.",
+                "apiKeyLabel": "Authentication key",
+                "apiKeyHelp": "From your DeepL account -> API keys. A key ending in :fx is a Free key.",
+                "links": {
+                    "0": {
+                        "label": "Get your API key"
+                    }
+                }
+            },
+            "googleTranslate": {
+                "summary": "Translate text with Google Cloud Translation.",
+                "description": "Lets the Translate app send text to Google Cloud Translation with your API key. The key stays on this server; usage is billed by Google Cloud.",
+                "apiKeyLabel": "API key",
+                "apiKeyHelp": "Enable the Cloud Translation API on the project, then restrict the key to it.",
+                "links": {
+                    "0": {
+                        "label": "Create an API key"
+                    }
+                }
+            },
+            "applePush": {
+                "summary": "Ring iPhones like a phone call, with the app closed.",
+                "description": "Calls already ring on Android with the app closed, and on an iPhone while the app is open. With the app closed, iOS only wakes it for a push sent through Apple, which needs a key from a paid Apple Developer account. Paste it here and a call to anybody with the iPhone app rings it like a phone call: the system's own call screen, over the lock screen, with Answer and Decline.",
+                "apiKeyLabel": "Key file (.p8)",
+                "apiKeyHelp": "The whole .p8 file as downloaded, first and last lines included. Apple lets you download it once.",
+                "links": {
+                    "0": {
+                        "label": "Create the key",
+                        "help": "Certificates, Identifiers & Profiles > Keys > +, with Apple Push Notifications service (APNs) checked. Note its Key ID and download the .p8 file."
+                    },
+                    "1": {
+                        "label": "Find your Team ID",
+                        "help": "Shown under Membership details in your Apple Developer account."
+                    }
+                }
+            },
+            "satelliteImagery": {
+                "summary": "Sharper satellite and hybrid maps for shared locations.",
+                "description": "Shared locations use free Sentinel-2 imagery, which turns soft at street level. With a MapTiler or Esri key the satellite and hybrid maps stay sharp much closer in. Tiles still come through Polaris, so the provider never sees who is looking or where, and the key never reaches a browser.",
+                "apiKeyLabel": "API key",
+                "apiKeyHelp": "Checked with a test tile before it is saved. Stored encrypted.",
+                "links": {
+                    "0": {
+                        "label": "Create a MapTiler key",
+                        "help": "The free plan is enough for a small team, and asks for the MapTiler logo beside the map. Leave the key without allowed origins: tiles are requested by this server, not by a browser."
+                    },
+                    "1": {
+                        "label": "Or create an ArcGIS API key",
+                        "help": "An ArcGIS Location Platform account, and an API key with the basemaps privilege. The first 2 million tiles a month are free."
+                    }
+                }
+            },
+            "myinstants": {
+                "summary": "A higher search allowance for the soundboard's MyInstants tab.",
+                "description": "The soundboard's MyInstants search works without a key, on an allowance of 100 searches a day for this server. A key raises it to 100 an hour. Searches go from this server, never from a browser, and a chosen sound is stored here like any upload.",
+                "apiKeyLabel": "API key",
+                "apiKeyHelp": "The production key MyInstants sent you.",
+                "links": {
+                    "0": {
+                        "label": "Ask for a key",
+                        "help": "MyInstants hands out production keys on request; the API page says how to ask."
+                    }
+                }
             }
-        }
-    },
-    "integrationsModels": {
-        "title": "AI providers",
-        "intro": "This deployment's own accounts with the model providers. A key is handed to a run over an authenticated call and never written into a repository, so replacing it here takes effect everywhere at once. Every provider bills you directly - Polaris adds nothing.",
-        "keys": {
-            "title": "The deployment's provider keys",
-            "hint": "Tried from the top. The first key whose provider serves the model is the one a run uses.",
-            "empty": "No keys yet. Without one, only people who bring their own can run anything.",
-            "adding": "The provider account this deployment's runs bill to."
         },
-        "accounts": {
-            "title": "The deployment's agent accounts",
-            "action": "Add account",
-            "hint": "Signs an agent in for anybody whose own account does not. Each account's own is tried first.",
-            "empty": "None yet. Without one, only people who bring their own can start a session here.",
-            "adding": "The account this deployment's sessions sign an agent in with."
+        "applePush": {
+            "keyId": "Key ID",
+            "keyIdHint": "Ten letters and digits, shown beside the key in your Apple Developer account.",
+            "teamId": "Team ID",
+            "teamIdHint": "Ten letters and digits, under Membership details.",
+            "bundleId": "App identifier",
+            "bundleIdHint": "The bundle identifier the iPhone app is signed with. Leave it as it is unless you signed your own build under another one.",
+            "sandbox": "Development build",
+            "sandboxHint": "On for an app run from Xcode; off for TestFlight and the App Store.",
+            "use": "Ring iPhones",
+            "useHint": "Off keeps the key and stops the pushes; iPhones then ring only while the app is open."
         },
-        "elsewhere": "Everything else Polaris connects to lives under <link>Integrations</link>.",
-        "sharing": {
-            "title": "Who these keys run for",
-            "shared": "Anybody whose own keys do not cover a provider runs on these, and the bill is yours. Each account's own keys are used first. <link>Change this under Agent defaults</link>.",
-            "private": "Nobody but you. Runs use only the keys people add themselves, so a provider nobody has a key for cannot be reached. <link>Change this under Agent defaults</link>."
+        "satelliteImagery": {
+            "provider": "Imagery",
+            "default": "Free (Sentinel-2)",
+            "hint": {
+                "default": "No key needed. Clear down to neighbourhoods, soft at street level.",
+                "maptiler": "Sharp to street level. Needs a MapTiler key.",
+                "esri": "Sharp to street level in most places. Needs an ArcGIS key."
+            },
+            "badKey": "That does not look like an API key. Paste it without spaces.",
+            "envOverride": "This server sets its own imagery address, which takes the place of the choice below until it is removed.",
+            "failure": {
+                "refused": "{provider} refused this key. Check it was copied whole and allows map tiles.",
+                "limit": "{provider} accepted the key but its quota is used up. Nothing was changed.",
+                "unreachable": "{provider} did not answer. Nothing was changed; try again in a moment."
+            },
+            "fellBack": {
+                "refused": "Maps are showing the free imagery: {provider} refused the key",
+                "limit": "Maps are showing the free imagery: the {provider} quota ran out",
+                "unreachable": "Maps are showing the free imagery: {provider} did not answer"
+            },
+            "works": "{provider} drew a test tile. Maps use it from now on.",
+            "testAndSave": "Test and save",
+            "done": "Done"
+        },
+        "myinstants": {
+            "switch": "Use the key for MyInstants searches",
+            "hint": "Searches still work without a key, on 100 a day. With one, the soundboard gets 100 an hour."
         }
     },
     "organizations": {
@@ -2021,17 +2901,17 @@
                 "title": "Evidence",
                 "description": "The controls in force, for an audit, as a dated report you can export."
             },
-            "inbox": {
-                "title": "Inbox",
-                "description": "Conversations, the channels they arrive on, and who they are with."
-            },
             "chat": {
                 "title": "Chat",
                 "description": "Message and file limits, how long one stays editable, and what a deleted one leaves."
             },
             "email": {
-                "title": "Email",
-                "description": "Who Polaris sends mail as, and the channel that carries sign-in messages."
+                "title": "Email & SMS",
+                "description": "The senders for mail and texts, and the one that carries sign-in messages."
+            },
+            "messaging": {
+                "title": "Messaging",
+                "description": "WhatsApp, Telegram, Discord and Slack channels, and codes."
             },
             "domains": {
                 "title": "Domains",
@@ -2053,9 +2933,9 @@
                 "title": "Display defaults",
                 "description": "The units, dates and number formats new accounts start on."
             },
-            "agents": {
-                "title": "Agent defaults",
-                "description": "Where coding agents may run, and what they may open on their own."
+            "badges": {
+                "title": "Badges",
+                "description": "Badges of your own to give people, beside the ones they earn."
             },
             "uploads": {
                 "title": "Uploads",
@@ -2065,14 +2945,67 @@
                 "title": "Integrations",
                 "description": "Third-party services (label printing, file scanning)."
             },
-            "integrationsModels": {
-                "title": "AI providers",
-                "description": "The model providers agents run on, and the keys this deployment holds."
-            },
             "settings": {
-                "title": "Updates & settings",
-                "description": "Version, in-band self-update, and deployment settings."
+                "title": "General settings",
+                "description": "Addresses, public pages, terminal sessions and transfer."
+            },
+            "sso": {
+                "title": "Single sign-on",
+                "description": "SAML identity providers and the email domains that sign in through them."
+            },
+            "images": {
+                "title": "Security scans",
+                "description": "Vulnerabilities in Polaris's own images."
+            },
+            "updates": {
+                "title": "Updates",
+                "description": "Polaris version, update schedule and app builds."
+            },
+            "seasonalThemes": {
+                "title": "Seasonal themes",
+                "description": "Halloween, Christmas and other dates the interface dresses up for."
+            },
+            "privacy": {
+                "title": "Privacy",
+                "description": "Public profiles, privacy defaults and how people find each other."
+            },
+            "storage": {
+                "title": "Storage locations",
+                "description": "Where Polaris keeps its data, and moving it to another disk or share."
+            },
+            "retention": {
+                "title": "Keeping records",
+                "description": "How long notifications, activity, audit entries and mail bodies are kept."
+            },
+            "announcements": {
+                "title": "Announcements",
+                "description": "Banners and notices shown to everybody."
+            },
+            "safety": {
+                "title": "Safety queue",
+                "description": "Reported accounts and messages, and locked-down accounts."
+            },
+            "diagnostics": {
+                "title": "Diagnostics",
+                "description": "Health checks, a speed test and a support bundle."
+            },
+            "apps": {
+                "title": "Polaris apps",
+                "description": "Install and configure Polaris apps."
+            },
+            "channels": {
+                "title": "Channels",
+                "description": "WhatsApp, Telegram, Slack and other channels alerts go out through."
             }
+        },
+        "groups": {
+            "audit": "Oversight",
+            "people": "People & access",
+            "communication": "Communication",
+            "platform": "Platform",
+            "integrations": "Integrations",
+            "storage": "Storage & data",
+            "usage": "Usage & health"
         }
     },
     "policies": {
@@ -2087,6 +3020,7 @@
         "errors": {
             "invalidJson": "The policy document is not valid JSON",
             "createFailed": "Could not create the policy",
+            "reservedName": "Policy names cannot start with \"polaris:\"",
             "updateFailed": "Could not update the policy"
         },
         "summary": {
@@ -2094,6 +3028,8 @@
             "invalid": "Invalid document"
         },
         "create": {
+            "startFrom": "Start from...",
+            "blank": "A blank policy",
             "title": "New policy",
             "name": "Policy name",
             "description": "Description (optional)",
@@ -2102,7 +3038,13 @@
             "submit": "Create policy"
         },
         "empty": "No policies yet.",
+        "sections": {
+            "own": "Your policies",
+            "ready": "Ready-made",
+            "readyHint": "Kept up to date by Polaris. Attach one as it is, or start a policy of your own from it."
+        },
         "card": {
+            "managed": "Polaris",
             "system": "system",
             "toggle": "Toggle details",
             "delete": "Delete policy {name}",
@@ -2115,6 +3057,48 @@
             "description": "Description",
             "document": "{name} document",
             "save": "Save changes"
+        },
+        "templates": {
+            "drive-user": {
+                "name": "Drive user",
+                "description": "Their own files, sharing them and asking for files. Cannot add a NAS or a cloud account."
+            },
+            "drive-viewer": {
+                "name": "Drive viewer",
+                "description": "Opens and downloads files. Changes nothing."
+            },
+            "no-new-connections": {
+                "name": "No new connections",
+                "description": "Cannot add storage, cameras or mail servers for Polaris to connect to."
+            },
+            "workspace-user": {
+                "name": "Office user",
+                "description": "Mail, calendar, documents, notes, chat, tasks and files, like a work account."
+            },
+            "read-only": {
+                "name": "Read-only",
+                "description": "Sees everything their role allows and changes nothing."
+            },
+            "no-administration": {
+                "name": "No administration",
+                "description": "Cannot manage people, settings or the system, whatever their role says."
+            },
+            "deploy-viewer": {
+                "name": "Deploy viewer",
+                "description": "Sees projects, deployments and logs. Cannot deploy or change them."
+            },
+            "developer": {
+                "name": "Developer",
+                "description": "Deploys projects, runs coding agents and builds automations."
+            },
+            "game-moderator": {
+                "name": "Game moderator",
+                "description": "Moderates players and uses the console. Cannot create or remove servers."
+            },
+            "home-resident": {
+                "name": "Resident",
+                "description": "Watches the cameras and uses the devices. Cannot add new ones."
+            }
         }
     },
     "reports": {
@@ -2138,6 +3122,8 @@
         "reportedBy": "reported by {name}",
         "noText": "No text",
         "noTextSeeBelow": "No text - see below",
+        "recentMessages": "{count, plural, one {The last message} other {The last # messages}} the reporter could see",
+        "unknownAuthor": "Somebody",
         "writtenBy": "Written by {name}{live, select, true {} other { - the message is no longer there}}",
         "writtenByGone": "Written by an account that is gone{live, select, true {} other { - the message is no longer there}}",
         "remove": "Remove the message",
@@ -2190,7 +3176,10 @@
         "counts": {
             "forever": "{total} {count, plural, one {record} other {records}} kept. Nothing is ever removed.",
             "noneDue": "{total} {count, plural, one {record} other {records}} kept. None of them is older than {period}.",
-            "due": "{total} {count, plural, one {record} other {records}} kept. {due} older than {period}, waiting for the next pass."
+            "due": "{total} {count, plural, one {record} other {records}} kept. {due} older than {period}, waiting for the next pass.",
+            "loadFailed": "The record counts could not be read.",
+            "stale": "These counts are from an earlier reading; the latest could not be read.",
+            "retry": "Try again"
         },
         "sweep": {
             "nothingDue": "Nothing was due.",
@@ -2256,7 +3245,7 @@
         },
         "create": {
             "title": "New role",
-            "description": "A role with nothing ticked is still useful: the account exists and can sign in, but reaches no app.",
+            "description": "A role with nothing checked is still useful: the account exists and can sign in, but reaches no app.",
             "name": "Name",
             "namePlaceholder": "contractor",
             "submit": "Create role",
@@ -2264,8 +3253,6 @@
         },
         "areas": {
             "drive": "Drive",
-            "sharing": "Sharing",
-            "snippets": "Snippets",
             "vault": "Vault",
             "notes": "Notes",
             "office": "Office",
@@ -2277,9 +3264,19 @@
             "home": "Home",
             "tools": "Tools",
             "tasks": "Tasks",
-            "inbox": "Inbox",
+            "inbox": "Email & SMS",
+            "family": "Family",
             "management": "Management",
-            "crm": "CRM"
+            "crm": "CRM",
+            "automations": "Automations",
+            "statusPages": "Status pages",
+            "games": "Games",
+            "translate": "Translate",
+            "polar": "Polar",
+            "terminal": "Terminal",
+            "alerts": "Alerts",
+            "hospitality": "Hospitality",
+            "remoteDesktops": "Remote desktops"
         },
         "permissions": {
             "drive": {
@@ -2340,7 +3337,8 @@
             },
             "agents": {
                 "read": "See coding-agent repositories and runs",
-                "manage": "Enable repositories and start agent runs"
+                "manage": "Enable repositories and start agent runs",
+                "environments": "Keep the organization's Code environments"
             },
             "home": {
                 "read": "Watch the cameras and read what they saw",
@@ -2356,8 +3354,11 @@
                 "manage": "Create and change tasks"
             },
             "inbox": {
-                "read": "Read conversations",
-                "manage": "Reply and manage channels"
+                "read": "See senders and channels",
+                "manage": "Manage channels"
+            },
+            "family": {
+                "manage": "Create and look after children's accounts"
             },
             "users": {
                 "manage": "Invite people and change accounts"
@@ -2368,8 +3369,41 @@
             "system": {
                 "manage": "Updates, backups and maintenance"
             },
+            "status": {
+                "manage": "Run status pages and their checks"
+            },
             "crm": {
                 "use": "Keep companies, people and deals"
+            },
+            "automations": {
+                "use": "Make automations that act for you",
+                "secrets": "Store secrets automations send"
+            },
+            "arcade": {
+                "open": "Open Games",
+                "calls": "Play games in calls"
+            },
+            "translate": {
+                "use": "Translate text"
+            },
+            "polar": {
+                "use": "Talk to Polar",
+                "spend": "Run Polar on this deployment's keys",
+                "servers": "Use the models on this deployment's servers"
+            },
+            "terminal": {
+                "control": "Control your terminals from another device"
+            },
+            "alerts": {
+                "topics": "Receive alerts from other systems"
+            },
+            "hospitality": {
+                "use": "Take orders and use the register",
+                "manage": "Run the menu, the floor and the reports"
+            },
+            "remote-desktops": {
+                "use": "Use the computers given to them",
+                "manage": "Add computers and choose who uses them"
             }
         }
     },
@@ -2432,13 +3466,21 @@
         "require": {
             "title": "Require a second step to sign in",
             "hint": "Every account adds one before it can use Polaris. Accounts that already exist are asked the next time they sign in.",
-            "off": "With this off, a password is all an account needs. People can still turn on a second step for themselves under their own security settings."
+            "off": "With this off, a password is all an account needs. People can still turn on a second step for themselves under their own security settings.",
+            "risk": {
+                "title": "Let accounts in with only a password?",
+                "description": "Accounts without a second step are very dangerous: a leaked or reused password is enough for anyone to take the account and everything it can reach here.",
+                "accept": "I accept the risk of accounts that a password alone can open.",
+                "keep": "Keep requiring it",
+                "confirm": "Accept and save"
+            },
+            "riskStanding": "Accounts here can sign in with only a password. An administrator accepted that risk."
         },
         "factors": {
             "title": "What counts as a second step",
             "hint": "People pick from whichever of these works on this deployment.",
             "fixed": "Always accepted. It needs nothing from this deployment, so it is what people can still use when everything else is unreachable.",
-            "noMail": "No email channel carries account mail yet, so nobody can pick this. Connect a sender under Inbox > Channels, then nominate it under Management > Email.",
+            "noMail": "No email channel carries account mail yet, so nobody can pick this. Add a sender under Management > Integrations > Email & SMS, then nominate it there.",
             "totp": {
                 "label": "Authenticator app",
                 "description": "A code the phone generates on its own, with no network involved."
@@ -2448,19 +3490,167 @@
                 "description": "A code sent to the address on the account, which confirms the address as it goes."
             }
         },
+        "approval": {
+            "title": "Require sign-in approval on every account",
+            "hint": "Every new sign-in waits until another open session of the account allows it with the quick unlock PIN, even with an authenticator app. Accounts without a PIN, or with no other open session, are not held.",
+            "off": "With this off, people can still turn it on for themselves under their own security settings."
+        },
         "connection": {
             "title": "Ask again after a connected account",
             "hint": "Signing in with GitHub or Google answers that service first. With this on, Polaris asks for the second step afterward as well.",
             "off": "With this off, the service that signed them in is the whole sign-in. Anyone who wants the extra step can still turn it on for their own account."
         },
-        "playerAddresses": {
-            "title": "Show player addresses to game server managers",
-            "hint": "When someone managing a game server looks up a Polaris account to add it as a player, they see the addresses that account signs in from. Turned off, only administrators see them."
+        "passwordMigration": {
+            "title": "Passwords that never leave the browser",
+            "summary": "{total, plural, =0 {No account signs in with a password yet.} other {{moved} of {shown} accounts with a password sign in without sending it. The rest move at their next sign-in, with nothing to do.}}"
+        },
+        "chatMigration": {
+            "title": "Existing chats, sealed",
+            "summary": "{total, plural, =0 {No conversation has history from before sealed chat.} other {{cut} of {shown} conversations with earlier history are sealed. The rest move by themselves, a few every ten minutes.}}",
+            "waitingOnBackup": "Waiting for a backup of Polaris's database from the last day before any history is moved.",
+            "failed": "{count, plural, one {{shown} conversation could not be checked and stays as it was; it is tried again on the next pass.} other {{shown} conversations could not be checked and stay as they were; they are tried again on the next pass.}}",
+            "direct": "Direct message",
+            "cutAt": "Sealed {when}",
+            "stateFailed": "Could not be checked, kept as it was",
+            "stateRolledBack": "Put back as it was",
+            "rollBack": "Put back",
+            "rollBackTitle": "Put this conversation back as it was?",
+            "rollBackDescription": "Its history from before sealed chat goes back to how it was stored before, and is not moved again until you say so. Messages sent since stay sealed.",
+            "rolledBack": "{count, plural, one {{shown} message put back.} other {{shown} messages put back.}}",
+            "migrateAgain": "Seal it again",
+            "queued": "It is sealed again on the next pass.",
+            "errors": {
+                "notFound": "That conversation is not being moved.",
+                "notCut": "That conversation is not sealed yet, so there is nothing to put back.",
+                "expired": "Its copy was kept for {days} days and is gone, so it stays sealed.",
+                "notRolledBack": "That conversation was not put back, so there is nothing to seal again.",
+                "failed": "It could not be put back. Nothing was changed; try again."
+            }
         },
         "errors": {
             "checkForm": "Check the form.",
-            "onOrOff": "Choose on or off.",
-            "saveFailed": "Could not save that. Try again."
+            "saveFailed": "Could not save that. Try again.",
+            "riskNotAccepted": "Turning this off needs the risk accepted first."
+        },
+        "phishing": {
+            "title": "Require passkeys or security keys",
+            "hint": "The covered accounts must sign in with a passkey or a security key, which a look-alike site cannot replay. Sessions opened with a password are held until the person signs in again with a key.",
+            "off": "Nobody",
+            "admins": "Administrators",
+            "everyone": "Everyone",
+            "needOwnKey": "Add a passkey or security key to your own account before requiring them, so you can still sign in."
+        },
+        "phone": {
+            "title": "Require a phone number on every account",
+            "hint": "Accounts without a confirmed number add and confirm one the next time they sign in. Accounts no code can reach are not held, and administrators never are.",
+            "noChannel": "The number is confirmed with a WhatsApp or SMS code, and neither is set up under Integrations > Messaging.",
+            "fix": "Set up WhatsApp codes"
+        },
+        "integrity": {
+            "title": "Code integrity",
+            "hint": "Whether the code this server sends to browsers is what Polaris published for its version. Checked after every start and update.",
+            "verified": "Verified",
+            "changed": "Changed",
+            "unverifiable": "Cannot verify",
+            "verifiedDetail": "{count, plural, one {The one file of code matches} other {All # files of code match}} the signed build.",
+            "changedDetail": "{count, plural, one {One file of code differs} other {# files of code differ}} from the signed build. Someone may have modified this server. Ask people not to sign in here until it is reinstalled from a clean image.",
+            "more": "and {count} more",
+            "checked": "Checked",
+            "again": "Check again",
+            "failed": "Could not check. Try again in a moment.",
+            "reason": {
+                "no-stamp": "This server was built from source, so there is no signed build to compare with.",
+                "no-manifest": "No signed record exists for this version, or GitHub could not be reached. Versions from before records were published cannot be checked.",
+                "nothing-loaded": "No files of code were found to check."
+            }
+        },
+        "captcha": {
+            "title": "Sign-in check",
+            "hint": "Asked before a password, sign-up, password reset or emailed link is processed. Passkeys, QR approvals and single sign-on skip it.",
+            "providers": {
+                "pow": {
+                    "title": "Built in (proof of work)",
+                    "summary": "Default. Nothing leaves this server and it works offline, but a bot with spare CPU can still pay the cost."
+                },
+                "hcaptcha": {
+                    "title": "hCaptcha",
+                    "summary": "Stronger bot detection with a privacy focus. Browsers contact hCaptcha and some people get a puzzle."
+                },
+                "recaptcha": {
+                    "title": "reCAPTCHA Enterprise",
+                    "summary": "Google's risk score, usually invisible. Sends visitor signals to Google and needs a Google Cloud project."
+                },
+                "turnstile": {
+                    "title": "Cloudflare Turnstile",
+                    "summary": "Free and usually invisible. Browsers contact Cloudflare, and it leans on its view of the visitor's network."
+                }
+            },
+            "siteKey": "Site key",
+            "secret": "Secret key",
+            "apiKey": "API key",
+            "projectId": "Google Cloud project ID",
+            "secretKept": "Saved. Leave empty to keep it.",
+            "fallback": "If the provider can't be reached or its widget doesn't load, the built-in check is asked instead, at a higher difficulty.",
+            "test": "Test keys",
+            "testing": "Testing...",
+            "testPassed": "The provider accepted these keys.",
+            "save": "Save",
+            "saving": "Saving...",
+            "errors": {
+                "checkForm": "Fill in every key for this provider.",
+                "keyCharacters": "Keys only use letters, digits, '-', '_', '.' and ':'.",
+                "secretRequired": "Enter the secret for this provider.",
+                "badSecret": "The provider refused these keys. Check the secret and project, then test again.",
+                "unreachable": "The provider couldn't be reached from this server. Nothing was saved; try again shortly."
+            }
+        },
+        "breach": {
+            "title": "Respond to a breach",
+            "intro": "If this server, its database or a backup may be in someone else's hands, cut off what they could use and tell everyone.",
+            "open": "Respond to a breach",
+            "dialogIntro": "Choose what to do. Everything runs at once and is recorded in the audit log.",
+            "options": {
+                "sessions": {
+                    "label": "Sign everyone out",
+                    "hint": "Every browser session and extension connection ends, except your own session. App sign-ins and API keys keep working; the database holds only their hashes."
+                },
+                "trusted": {
+                    "label": "Forget every remembered browser",
+                    "hint": "The next sign-in on any account asks for its second step again."
+                },
+                "notify": {
+                    "label": "Tell every account",
+                    "hint": "Each account gets a security notice in Polaris asking them to review their sign-ins and change their password."
+                }
+            },
+            "messageLabel": "Your message to everyone",
+            "messagePlaceholder": "Optional. Say what happened and what people should do. Leave it empty to send the standard notice.",
+            "messageCount": "{count} of {limit} characters",
+            "limit": "This does not change the server's own sign-in secret or master key, and messages already copied cannot be taken back. See the incident response plan for the rest.",
+            "pickOne": "Choose at least one step",
+            "confirm": "Run now",
+            "running": "Running",
+            "cancel": "Cancel",
+            "failed": "It could not be completed. Nothing was undone; run it again to finish the rest.",
+            "doneTitle": "Done",
+            "doneIntro": "Here is what was done.",
+            "result": {
+                "sessions": "{count, plural, =0 {No other sessions to end} one {1 session ended} other {# sessions ended}}",
+                "connections": "{count, plural, =0 {No extension connections to end} one {1 extension connection ended} other {# extension connections ended}}",
+                "trusted": "{count, plural, =0 {No remembered browsers to forget} one {1 remembered browser forgotten} other {# remembered browsers forgotten}}",
+                "notified": "{count, plural, =0 {Nobody was notified} one {1 account notified} other {# accounts notified}}"
+            },
+            "next": "Next, review the audit log for what happened before this, and rotate any webhook, deploy hook or connection secret the server held.",
+            "close": "Close"
+        },
+        "lower": {
+            "risk": {
+                "title": "Lower the instance's security?",
+                "description": "This turns off or weakens a protection every account relies on. You stay responsible for the instance's security while it is lowered.",
+                "accept": "I accept the risk",
+                "keep": "Keep it",
+                "confirm": "Lower it"
+            }
         }
     },
     "uploads": {
@@ -2509,7 +3699,7 @@
         },
         "photos": {
             "title": "Profile photos",
-            "intro": "The picture on somebody’s account. Capped at 2 MB and squared by the browser before it is sent, so these stay small wherever they go.",
+            "intro": "The photo on somebody’s account. Capped at 2 MB and squared by the browser before it is sent, so these stay small wherever they go.",
             "hint": "Photos already uploaded stay where they were written; this decides where the next ones go.",
             "gravatar": "Use Gravatar",
             "gravatarHint": "For accounts with no photo of their own, show the one their email address has on Gravatar. Polaris asks for it, not the browser, so no address leaves this server and nobody is told who is looking. Off means initials until somebody uploads a photo."
@@ -2535,7 +3725,7 @@
         },
         "footage": {
             "title": "Camera footage",
-            "intro": "Recordings and the pictures that go with what the cameras notice. A NAS is the right answer if you have one: this is the only thing here that grows whether or not anybody uses it.",
+            "intro": "Recordings and the images that go with what the cameras notice. A NAS is the right answer if you have one: this is the only thing here that grows whether or not anybody uses it.",
             "where": "Where to keep it",
             "hint": "Footage already recorded stays where it was written. A camera can override this on its own settings."
         },
@@ -2551,6 +3741,7 @@
             "known": "Known as {device} ({mac}).",
             "knownAs": "Known as {device}.",
             "lastSeen": "Last seen",
+            "unreachableSince": "Not reachable since {since}",
             "unknown": "Not known yet: Polaris learns who it is the next time it answers.",
             "findAgain": "Find it again",
             "searching": "Looking for it on the network...",
@@ -2559,6 +3750,12 @@
             "followedNoMac": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for it in your router so it stays there.",
             "gone": "Not at {address} and not anywhere else on the network: it is off or disconnected.",
             "impostor": "A different device answers at {address} ({device}), so its password is not sent there, and it was not found anywhere else on the network.",
+            "thisIsMine": "This is my {device}",
+            "signInOk": "No sign-in problems.",
+            "signInIdentity": "Sign-in refused: {device} answers at {address}, and it is not the device Polaris knows.",
+            "signInUnverified": "Sign-in held: {device} answers at {address}, but Polaris could not check that it is the device it knows.",
+            "signInAuth": "Sign-in refused: it turned down the saved password. Change it in this storage's settings in Drive.",
+            "signInUnreachable": "Sign-in failed: nothing answered at {address}.",
             "unsupported": "It could not be looked for just now. Try again in a moment.",
             "candidates": "Polaris has no record of who this device is, so it cannot tell which of these it is. These SMB servers answer on the network:",
             "unnamed": "No name given",
@@ -2673,7 +3870,7 @@
         },
         "recovery": {
             "title": "Locked out",
-            "hint": "Approving lets them set a new password themselves and signs out everything already on the account. Make sure you know who is asking.",
+            "hint": "Approving lets them set a new password themselves and signs out everything already on the account. Their encrypted chats open only with their own recovery kit or a device that still has them. Make sure you know who is asking.",
             "verified": "answered their questions",
             "unverified": "nothing verified",
             "asked": "Asked {asked} - expires {expires}",
@@ -2713,19 +3910,6 @@
             "days": "Days.",
             "saved": "Saved."
         },
-        "profiles": {
-            "title": "Profiles without signing in",
-            "hint": "A person’s page lives at <code>/u/their-username</code> and can be handed out. With this off it is only readable by people signed in here, which is what a deployment for one company usually wants. With it on, a stranger still sees only what an account has set to “everybody” - and an account set to anything narrower stays invisible to them.",
-            "switchLabel": "Show profiles to people who are not signed in",
-            "followersLabel": "Who a new account's followers are shown to",
-            "followersSelectLabel": "Who a new account's followers are shown to",
-            "followersHint": "Who follows somebody and who they follow are one disclosure and one setting on their own privacy screen. This is what it says before anybody touches it - a directory for one company and a place where people follow each other want opposite answers, and only you can say which this is. Changing it never reaches back into an account that has already chosen.",
-            "audiences": {
-                "everyone": "Everybody",
-                "friends": "Friends",
-                "nobody": "Nobody"
-            }
-        },
         "errors": {
             "invalidInput": "Invalid input",
             "unknownAccount": "Unknown account.",
@@ -2735,7 +3919,6 @@
             "zeroForNoWait": "Use 0 for no wait at all.",
             "tooLong": "That is longer than {max} days.",
             "checkDays": "Check the number of days.",
-            "audience": "That is not an audience a default can be.",
             "checkSettings": "Check the settings and try again",
             "alreadyDecided": "That request has already been decided."
         }
@@ -2883,7 +4066,15 @@
             "allow": "On",
             "allowTitle": "Always on for this account",
             "deny": "Off",
-            "denyTitle": "Always off, whatever their role says"
+            "denyTitle": "Always off, whatever their role says",
+            "onlyOverridden": "Only overridden",
+            "overriddenCount": "{count} overridden",
+            "reset": {
+                "button": "Reset to role",
+                "title": "Reset {area} to role?",
+                "description": "{count, plural, one {# override goes} other {# overrides go}} back to following their role.",
+                "confirm": "Reset"
+            }
         },
         "errors": {
             "unknownAccount": "Unknown account.",
@@ -2891,7 +4082,69 @@
             "unknownGroup": "Unknown group.",
             "unknownPolicy": "Unknown policy.",
             "notCapability": "That is not a capability.",
-            "unknownAccess": "Unknown access."
+            "unknownAccess": "Unknown access.",
+            "confirmFirst": "Confirm it is you first.",
+            "credentialsSelf": "Change your own sign-in from your security page.",
+            "outranked": "This account is above yours.",
+            "tooMany": "Too many attempts. Try again in {minutes} min.",
+            "mailNoChannel": "Account email is not set up on this server.",
+            "mailUnverified": "Their address is not confirmed.",
+            "mailFailed": "The email could not be sent. Try again.",
+            "emailUnchanged": "That is already their address.",
+            "emailTaken": "Another account uses that address."
+        },
+        "nav": {
+            "label": "Account sections",
+            "overview": "Overview",
+            "security": "Sign-in & security",
+            "sessions": "Sessions",
+            "access": "Access",
+            "danger": "Danger zone"
+        },
+        "credentials": {
+            "self": "This is your account. Change your password and address from your security page.",
+            "title": "Password recovery",
+            "hint": "Help {name} back into the account.",
+            "link": {
+                "title": "One-time reset link",
+                "hint": "They open it and set a new password. It works once.",
+                "create": "Create link",
+                "copy": "Copy link",
+                "once": "Shown only now. Expires {time}."
+            },
+            "mail": {
+                "title": "Email a reset link",
+                "hint": "Sent to {email}.",
+                "send": "Send email",
+                "sent": "Reset link sent to {email}.",
+                "noChannel": "Account email is not set up on this server.",
+                "unverified": "Their address is not confirmed, so no link is sent."
+            },
+            "temporary": {
+                "title": "Temporary password",
+                "hint": "Tell them this password. They must change it when they next sign in, and every device is signed out.",
+                "label": "Temporary password",
+                "placeholder": "At least 10 characters",
+                "generate": "Generate password",
+                "copy": "Copy password",
+                "set": "Set password",
+                "done": "{name} must change it at next sign-in."
+            },
+            "email": {
+                "title": "Sign-in email",
+                "hint": "Now {email}.",
+                "label": "New email",
+                "placeholder": "name@example.com",
+                "save": "Change email",
+                "invalid": "Enter a valid email",
+                "verified": "I confirmed this address",
+                "keepOld": "Keep {email} as an extra address",
+                "done": "Email changed. They were told in their notifications."
+            },
+            "stepUp": {
+                "title": "Confirm it is you",
+                "description": "You are about to change how {name} signs in."
+            }
         }
     },
     "usersInvite": {
@@ -2946,8 +4199,8 @@
     },
     "settings": {
         "page": {
-            "title": "Settings",
-            "description": "General configuration for this Polaris deployment."
+            "title": "General settings",
+            "description": "Where this deployment answers, its public pages, terminal and transfer."
         },
         "source": {
             "label": "Update with",
@@ -2957,6 +4210,63 @@
             "imageHint": "Downloads the build GitHub already made. Fastest, and it is the build every other deployment runs.",
             "buildHint": "Advances the checkout on the host and builds the image there. Slower, and it needs room to build, but it installs the branch as it stands instead of waiting for a published build."
         },
+        "security": {
+            "title": "Security fixes",
+            "description": "An update that fixes a vulnerability installs itself on this schedule, whatever the setting above says.",
+            "ariaLabel": "When an update fixing a {severity} vulnerability installs",
+            "timeLabel": "Time a {severity} fix installs",
+            "severity": {
+                "critical": "Critical",
+                "high": "High",
+                "medium": "Medium",
+                "low": "Low"
+            },
+            "timing": {
+                "immediate": "Immediately",
+                "quiet": "At the quietest hour ({at})",
+                "daily": "Every day at",
+                "off": "Only tell me"
+            },
+            "riskStanding": "A critical or high fix can wait here. An administrator accepted that risk.",
+            "risk": {
+                "title": "Leave known vulnerabilities open?",
+                "description": "A critical or high vulnerability that a published build already fixes would stay open on this deployment until somebody installs the update, or until the quiet hour.",
+                "accept": "I accept the risk of running with a known vulnerability for longer.",
+                "keep": "Keep installing at once",
+                "confirm": "Accept and save"
+            },
+            "errors": {
+                "invalid": "That is not a schedule Polaris knows.",
+                "riskNotAccepted": "Accept the risk before letting a critical or high fix wait.",
+                "load": "Could not read the security update schedule. Reload the page.",
+                "save": "Could not save. Try again."
+            }
+        },
+        "changelog": {
+            "title": "What this update carries",
+            "installedTitle": "What the last update changed",
+            "installedLabel": "Installed",
+            "availableLabel": "Available",
+            "to": "to",
+            "availableHint": "Every commit listed is in the published build.",
+            "installedUnknown": "The build that ran before this one was not recorded, so what changed is unknown.",
+            "installedUnavailable": "GitHub could not be reached to read what this update changed.",
+            "kinds": {
+                "security": "Security",
+                "feature": "New",
+                "fix": "Fixed",
+                "performance": "Faster",
+                "other": "Other changes",
+                "maintenance": "Maintenance"
+            },
+            "showAll": "Show all {count}",
+            "showLess": "Show less",
+            "openCommit": "Open this commit on GitHub",
+            "plugins": "{count, plural, one {# change ships with a device plugin update.} other {# changes ship with device plugin updates.}}",
+            "rest": "{more, plural, =0 {} one {# more change, } other {# more changes, }}{hidden, plural, =0 {} one {# internal commit not listed. } other {# internal commits not listed. }}<link>See everything on GitHub</link>",
+            "unavailable": "GitHub could not be reached to read what changed. The update can still be installed.",
+            "nothingVisible": "Only internal changes: tests, CI and tooling."
+        },
         "schedule": {
             "label": "Install updates",
             "ariaLabel": "When updates install themselves",
@@ -2964,6 +4274,9 @@
             "off": "Only tell me",
             "immediate": "As soon as one is published",
             "daily": "Every day at",
+            "quiet": "At the quietest hour ({at})",
+            "quietHint": "Installs at {at}, when Polaris is least used. If an install fails, it tries again the next night.",
+            "quietUnavailable": "This host cannot install updates on its own, so Polaris only tells you.",
             "offHint": "Everyone who can update Polaris is told when a build is ready. Nothing installs on its own.",
             "immediateHint": "A published build installs itself. The dashboard keeps serving while it rolls over.",
             "dailyHint": "Installs at the first {at} after a build appears. If Polaris is off then, it installs when it comes back."
@@ -2991,8 +4304,25 @@
             "blockedHere": "blocked on this host",
             "lastChecked": "Last checked",
             "never": "never",
+            "installedAt": "Installed",
+            "installedFrom": "<time></time>, from {build}",
+            "installedFromUnknown": "<time></time>, previous build not recorded",
+            "notRecorded": "not recorded",
+            "builtAt": "Built",
+            "buildPublished": "{build}, published <time></time>",
             "viewChanges": "<link>View changes</link> before installing, or update now - the dashboard stays up while it rolls over.",
-            "updateNow": "Update now"
+            "updateNow": "Update now",
+            "ownVulns": "The last scans of Polaris's own images ({images}) found {critical} critical and {high} high vulnerabilities.",
+            "ownVulnsNone": "The last scans of Polaris's own images ({images}) found nothing critical or high.",
+            "ownVulnsFailed": "{failed, plural, one {The last scan of one of Polaris's own images failed, so it is not counted.} other {The last scans of # of Polaris's own images failed, so they are not counted.}}",
+            "ownVulnsUpdate": "Updating installs freshly built images on patched base images.",
+            "ownVulnsLink": "See findings"
+        },
+        "progress": {
+            "label": "Update progress",
+            "left": "About {minutes, plural, one {# minute} other {# minutes}} left",
+            "almost": "Less than a minute left",
+            "longer": "Taking longer than usual"
         },
         "run": {
             "starting": "The update is starting; waiting for it to report.",
@@ -3010,6 +4340,7 @@
             "noLiveLog": "Updating - this host writes no live log. Reconnecting when Polaris is back...",
             "serving": "The new build is serving - reloading...",
             "complete": "Update complete - reloading...",
+            "doneInCall": "Update installed. You are in a call, so this page does not reload by itself: press Reload on the update notice when it suits you, and you stay in the call.",
             "failed": "Update failed (exit code {code}). See the log below.",
             "failedUnknown": "Update failed (exit code unknown). See the log below."
         },
@@ -3055,6 +4386,7 @@
             "differ": "The two passphrases differ",
             "exported": "Exported {count, plural, one {{shown} row} other {{shown} rows}}.{unreadable, plural, =0 {} other { {unreadableShown} saved secrets could not be opened here and will need entering again.}} Without the passphrase the file cannot be opened.",
             "importIntro": "On a fresh install: read an export in. It replaces every account and setting here, this one included.",
+            "chooseFile": "Choose an export",
             "itsPassphrase": "Its passphrase",
             "uploading": "Uploading",
             "checkFile": "Check file",
@@ -3075,13 +4407,54 @@
             "confirmReplace": "Confirm that everything here is replaced",
             "uploadExpired": "That upload has expired. Upload the file again."
         },
+        "terminal": {
+            "title": "SSH terminals",
+            "body": "Terminals keep running after their tab is closed, until they are left unused for too long. This is how many each person can keep open across all servers.",
+            "label": "Terminals per person",
+            "hint": "From 1 to {max}.",
+            "invalid": "Enter a whole number from 1 to {max}.",
+            "saved": "Saved.",
+            "notSaved": "The change could not be saved. Try again in a moment."
+        },
         "seasonal": {
             "title": "Seasonal themes",
-            "body": "Decorations and a sound pack around Halloween, the winter holidays, New Year and the Lunar New Year, on the same dates as Discord. Each person can turn off the sound pack in force.",
+            "body": "Decorations and a sound pack around Halloween, Christmas, New Year and the Lunar New Year, on the dates below. Each person can turn off the sound pack in force.",
             "label": "Seasonal themes for everyone",
             "on": "On. The sound pack can be turned off in each person's Preferences.",
             "off": "Off for everyone.",
-            "notSaved": "The change could not be saved. Try again in a moment."
+            "notSaved": "The change could not be saved. Try again in a moment.",
+            "calendarTitle": "Seasons and dates",
+            "calendarBody": "Each season runs every year between these dates on each person's own calendar. The Lunar New Year is set in months of the lunar year.",
+            "from": "Starts",
+            "to": "Ends",
+            "month": "Month",
+            "day": "Day",
+            "lunarMonth": "Lunar month {month}",
+            "lunarDay": "Lunar month {month}, day {day}",
+            "window": "{from} to {to}",
+            "crossesYear": "Crosses the year end",
+            "custom": "Custom dates",
+            "seasonOn": "Runs this season",
+            "seasonOff": "Off. It does not show on its dates.",
+            "save": "Save dates",
+            "reset": "Reset to default",
+            "defaultWindow": "Default: {window}",
+            "preview": "Preview",
+            "stopPreview": "Stop preview",
+            "previewHint": "Shows this season's look and sounds to you alone, whatever the date.",
+            "previewFailed": "The preview could not start. Try again in a moment.",
+            "dayOutOfMonth": "That month does not have that many days.",
+            "overlaps": "These dates share days with {season}. Move one so they do not overlap."
+        },
+        "autoUpdate": {
+            "risk": {
+                "title": "Turn off automatic updates?",
+                "description": "Fixes, security fixes included, will wait until someone presses Update. You become responsible for keeping this instance up to date.",
+                "accept": "I accept the risk",
+                "keep": "Keep them on",
+                "confirm": "Turn them off"
+            },
+            "riskNotAccepted": "Accept the risk before turning automatic updates off."
         }
     },
     "storage": {
@@ -3150,7 +4523,8 @@
             "busy": "A move of this service is in progress.",
             "notDeployed": "Deploy this service first; there is nothing to move yet.",
             "nowhere": "Add a NAS share owned by this service's owner to move it.",
-            "swarm": "Services on a swarm cannot be moved from here yet."
+            "swarm": "Services on a swarm cannot be moved from here yet.",
+            "parked": "On the NAS while stopped"
         },
         "move": {
             "title": "Move {volume} of {app}",
@@ -3165,7 +4539,12 @@
                 "sameLocation": "The volume is already there.",
                 "notOffered": "That location is not available for this service.",
                 "swarm": "Services on a swarm cannot be moved from here yet."
-            }
+            },
+            "keepLabel": "How long it stays there",
+            "keepAlways": "Always",
+            "keepStopped": "Only while stopped",
+            "keepAlwaysHint": "It runs from there. Slower than this server's disk.",
+            "keepStoppedHint": "It runs from this server's disk. After 30 minutes stopped it moves there and frees the disk; starting it brings it back first."
         },
         "moves": {
             "title": "Data moves",
@@ -3204,6 +4583,8 @@
             "noSpace": "The destination does not have enough free space. Nothing was changed.",
             "noSpaceSized": "The destination has {free} free and the data needs {needed}. Nothing was changed.",
             "mismatch": "The copy did not match the original, so the service stayed on the original.",
+            "mismatchFile": "The copy of {file} did not match the original, so the service stayed on the original.",
+            "noLinks": "The destination could not store the link {file}, so nothing was copied. Try again: Polaris turns links on for the NAS first. If it still fails, links work there after the machine running Polaris restarts.",
             "unreadable": "Polaris could not read the original files. Nothing was changed.",
             "unwritable": "Polaris could not write to the destination. Check that the share's account can write there.",
             "mount": "Polaris could not mount the share. Test it under Locations.",
@@ -3216,6 +4597,200 @@
             "notRestarted": "The service could not be started again; start it from its page.",
             "notRestored": "Its volume could not be put back on the original and still points at the copy. Move it again under Service data.",
             "originShared": "Another volume still uses the original, so it can only be kept."
+        },
+        "policy": {
+            "refused": {
+                "missing": "This service no longer exists.",
+                "notDeployed": "Deploy this service first; there is nothing to keep yet.",
+                "busy": "A move of this service is already under way.",
+                "sameLocation": "It's already there.",
+                "notOffered": "That location isn't available for this service.",
+                "swarm": "Services on a swarm can't be moved from here yet.",
+                "locked": "Game servers follow the default set in the Game servers app while owners may not choose.",
+                "notParkable": "Only for services that keep their data in one volume.",
+                "noVolumes": "This service keeps no files of its own."
+            }
         }
+    },
+    "sso": {
+        "title": "Single sign-on",
+        "description": "Identity providers people sign in through, by email domain.",
+        "add": "Add provider",
+        "empty": "No identity provider yet. Add one to let people sign in with their work account.",
+        "form": {
+            "newTitle": "New identity provider",
+            "name": "Name",
+            "domains": "Email domains",
+            "source": "Provider details",
+            "sourceUrl": "Metadata URL",
+            "sourceXml": "Metadata XML",
+            "sourceManual": "Enter manually",
+            "sourceCurrent": "Keep current",
+            "replaceHint": "Saving replaces the provider's current details with these.",
+            "metadataUrl": "Metadata URL",
+            "metadataXml": "Metadata XML",
+            "entityId": "Entity ID",
+            "ssoUrl": "Sign-in URL",
+            "certificate": "Signing certificate",
+            "mapping": "Attributes",
+            "mapEmail": "Email attribute",
+            "mapName": "Name attribute",
+            "mapFirstName": "First name attribute",
+            "mapLastName": "Last name attribute",
+            "allowSignUp": "Create accounts on first sign-in",
+            "allowSignUpHint": "Someone from these domains without an account gets one the first time they sign in.",
+            "enforced": "Require single sign-on",
+            "enforcedHint": "Password sign-in is refused for these domains. Platform administrators keep their password.",
+            "cancel": "Cancel",
+            "save": "Save",
+            "saving": "Saving..."
+        },
+        "card": {
+            "verified": "Active",
+            "unverified": "Waiting for DNS",
+            "enforced": "Required",
+            "jit": "Creates accounts",
+            "spEntityId": "Entity ID (audience)",
+            "acsUrl": "ACS URL",
+            "spMetadata": "Service provider metadata",
+            "recordsIntro": "Add these TXT records at your DNS provider, then check. Nobody signs in through this provider until every domain has its record.",
+            "recordName": "Name",
+            "recordValue": "Value",
+            "check": "Check now",
+            "checking": "Checking...",
+            "edit": "Edit",
+            "remove": "Remove",
+            "kind": "identity provider",
+            "removeHint": "People from these domains go back to signing in with a password."
+        },
+        "checks": {
+            "certificate": "Signing certificate is valid",
+            "metadata": "Sign-in URL answers",
+            "domain": "DNS record found"
+        },
+        "problems": {
+            "metadata": "That metadata could not be read as a SAML identity provider.",
+            "certificate": "That signing certificate could not be read.",
+            "certificateExpired": "That signing certificate has expired.",
+            "ssoUrl": "The provider's sign-in URL has to use https://.",
+            "fetch": "The metadata URL did not answer with a document.",
+            "domainTaken": "Another provider already handles one of these domains.",
+            "notFound": "This provider no longer exists. Reload the page.",
+            "invalid": "Check the highlighted fields.",
+            "failed": "That did not go through. Try again in a moment."
+        }
+    },
+    "images": {
+        "title": "Security scans",
+        "description": "Known vulnerabilities in the images Polaris runs on this machine.",
+        "emptyTitle": "Not scanned yet",
+        "emptyBody": "Polaris scans its own images on its own within a few hours of starting or updating."
+    },
+    "updates": {
+        "page": {
+            "title": "Updates",
+            "description": "The Polaris version, when it updates, and app builds."
+        }
+    },
+    "seasonalThemes": {
+        "page": {
+            "title": "Seasonal themes",
+            "description": "What the interface wears on Halloween, Christmas and other dates."
+        }
+    },
+    "privacy": {
+        "page": {
+            "title": "Privacy",
+            "description": "What people outside an account's circle can see and find."
+        },
+        "profiles": {
+            "title": "Profiles",
+            "description": "Who can read a person's page.",
+            "publicLabel": "Public profiles",
+            "publicHint": "Pages at <code>/u/username</code> open without signing in. Visitors see only what an account shows to everybody."
+        },
+        "defaults": {
+            "title": "Defaults",
+            "description": "What each setting starts on for accounts that never changed it, existing ones included. A setting someone changed keeps their choice.",
+            "lock": "Lock",
+            "lockLabel": "Lock {field} to this default for everybody"
+        },
+        "discovery": {
+            "title": "Finding people",
+            "description": "What lets someone who is not a friend or colleague find an account. Each person's own setting and blocks still apply.",
+            "saved": "Saved.",
+            "rules": {
+                "usernameExact": {
+                    "label": "Whole username",
+                    "hint": "Typing @ada finds Ada."
+                },
+                "usernamePartial": {
+                    "label": "Part of a username",
+                    "hint": "A few letters list every match on this instance."
+                },
+                "namePartial": {
+                    "label": "Part of a name",
+                    "hint": "A few letters list every match on this instance."
+                },
+                "emailExact": {
+                    "label": "Whole email address",
+                    "hint": "Finds the account. The address is shown only if its owner allows it."
+                },
+                "phoneExact": {
+                    "label": "Whole phone number",
+                    "hint": "Finds the account by its confirmed number. Shown only if its owner allows it."
+                }
+            }
+        },
+        "errors": {
+            "audience": "That is not an audience a default can be.",
+            "checkSettings": "Check the settings and try again"
+        },
+        "previews": {
+            "title": "Link previews",
+            "description": "Whether Chat looks up posted links and shows them as cards.",
+            "label": "Allow link previews",
+            "hint": "Off, this server never fetches a posted address and no screen loads a card or embedded player. Accounts and conversations can also turn them off."
+        },
+        "devices": {
+            "title": "Sealed chat devices",
+            "description": "How long a browser or app may go unused before it stops receiving sealed conversations.",
+            "label": "Remove unused devices after",
+            "hint": "A device past this limit leaves every sealed conversation at the next message and rejoins on its own when opened again, with its history. Shorter is safer for lost devices.",
+            "days": "{count, plural, one {# day} other {# days}}"
+        }
+    },
+    "mailApp": {
+        "page": {
+            "title": "Mail",
+            "description": "Settings that apply to every mailbox connected to Polaris."
+        },
+        "dymoSpam": {
+            "label": "Spam check with Dymo API",
+            "hint": "Checks the sender of each newly received message and files the ones Dymo API lists as spam in Junk. Senders people have written to, trust, or rescued from Junk are never checked.",
+            "cost": "Needs Dymo API's paid plan. Uses one request per new sender, remembered for 30 days, up to the daily limit below.",
+            "notSetUp": "Dymo API is not set up. Add its key in Integrations to turn this on.",
+            "openIntegrations": "Open Integrations",
+            "today": "Requests today",
+            "month": "This month",
+            "ofCap": "{used} of {cap}",
+            "capped": "Today's {cap} requests are used. Checking resumes at midnight UTC.",
+            "stoppedUntil": "Checking resumes after {at}.",
+            "retry": "Try again now",
+            "stopped": {
+                "key": "Dymo API refused the key.",
+                "plan": "Dymo API refused: the spam check needs the paid plan.",
+                "busy": "Dymo API asked to slow down.",
+                "unavailable": "Dymo API is not answering."
+            }
+        },
+        "errors": {
+            "notSaved": "The setting could not be saved. Try again."
+        }
+    },
+    "responsibility": {
+        "title": "You are responsible for this instance",
+        "body": "Polaris ships with automatic updates and strong defaults, such as two-step sign-in for everyone, and needs nothing from you if you leave them as they are. Polaris keeps fixing vulnerabilities as they are found.",
+        "lowering": "Lowering a default - turning off two-step sign-in or updates, or staying on an old version - raises the risk. That risk is yours as the administrator, under this instance's terms."
     }
 }

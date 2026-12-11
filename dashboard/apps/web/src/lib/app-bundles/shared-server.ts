@@ -38,8 +38,13 @@ import * as appHost from "@polaris/app-host";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as nextNavigation from "next/navigation";
 import { markRevalidated } from "./action-context";
+import * as hostdClient from "@polaris/hostd-client";
 import * as linkPassword from "@polaris/core/link-password";
+import * as receiptPrint from "@polaris/core/receipt-print";
+import * as documentReader from "@polaris/core/document-reader";
 import * as catalogSearch from "@polaris/core/catalog-search";
+import * as moneyInput from "@polaris/core/money-input";
+import * as instanceFallback from "@polaris/core/instance-fallback";
 
 type Modules = Record<string, object>;
 type Table = { rsc?: Modules; any?: Modules };
@@ -70,9 +75,14 @@ const MODULES: Modules = {
     "@polaris/config": config,
     "@polaris/core": core,
     "@polaris/core/catalog-search": catalogSearch,
+    "@polaris/core/money-input": moneyInput,
+    "@polaris/core/document-reader": documentReader,
+    "@polaris/core/instance-fallback": instanceFallback,
     "@polaris/core/link-password": linkPassword,
+    "@polaris/core/receipt-print": receiptPrint,
     "@polaris/db": db,
     "@polaris/deploy": deploy,
+    "@polaris/hostd-client": hostdClient,
     "@polaris/ssh": ssh,
     "@polaris/storage": storage,
     "@polaris/ui": ui,

@@ -15,14 +15,14 @@ import { useRouter } from "next/navigation";
 import type { ConnectionSummary } from "./types";
 import { useFormChanged } from "@/lib/use-form-changed";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useConnectionsHref } from "@/components/use-connections-href";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { type ConnectionProviderSlug, type StorageProviderKind } from "@polaris/core";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
     AlertTriangle,
     ArrowLeft,
     CheckCircle2,
-    ChevronRight,
     Plus,
     Radar,
     XCircle
@@ -30,7 +30,6 @@ import {
 import {
     createConnectionAction,
     detectNasAction,
-    linkedAccountsAction,
     testUnasConnectionAction,
     updateConnectionAction,
     type LinkedAccountOption,
@@ -48,8 +47,13 @@ import {
     DialogHeader,
     DialogContent,
     DialogTrigger,
-    DialogDescription
+    DialogDescription,
+    Checkbox,
+    useResetOnOpen
 } from "@polaris/ui";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
+import * as polls from "./drive-reads";
+import { ProviderPicker } from "./provider-picker";
 
 interface FieldDef {
     name: string;
@@ -114,23 +118,6 @@ const PROVIDER_NAMES: Partial<Record<ConnectionProviderSlug, string>> = {
     dropbox: "Dropbox"
 };
 
-// Display order for the picker: UniFi first (the featured quick connect), then
-// the rest. Every kind must appear so nothing is unreachable.
-const PROVIDER_ORDER: StorageProviderKind[] = [
-    "unifi-unas",
-    "local",
-    "sftp",
-    "smb",
-    "nfs",
-    "webdav",
-    "s3",
-    "gdrive",
-    "onedrive",
-    "dropbox",
-    "synology",
-    "qnap",
-    "truenas"
-];
 
 /**
  * Pick which linked account a consumer drive is reached through.
@@ -144,13 +131,14 @@ const PROVIDER_ORDER: StorageProviderKind[] = [
  */
 function LinkedAccountField({ field }: { field: FieldDef }) {
     const t = useTranslations("drive");
+    const connectionsLink = useConnectionsHref(field.provider);
     const [accounts, setAccounts] = useState<LinkedAccountOption[] | null>(null);
     const [chosen, setChosen] = useState("");
 
     useEffect(() => {
         let live = true;
         if (!field.provider) return;
-        linkedAccountsAction(field.provider).then((rows) => {
+        polls.linkedAccounts(field.provider).then((rows) => {
             if (!live) return;
             setAccounts(rows);
             // One account is the common case; preselecting it saves a click and
@@ -171,7 +159,7 @@ function LinkedAccountField({ field }: { field: FieldDef }) {
                     link: (chunks) => (
                         <Link
                             key="link"
-                            href="/account/connections"
+                            href={connectionsLink}
                             className="text-primary hover:underline"
                         >
                             {chunks}
@@ -199,20 +187,26 @@ function LinkedAccountField({ field }: { field: FieldDef }) {
 function KeyFileField({ name, label }: { name: string; label: string }) {
     const t = useTranslations("drive");
     const ref = useRef<HTMLTextAreaElement>(null);
-    async function onFile(event: ChangeEvent<HTMLInputElement>) {
-        const file = event.target.files?.[0];
+    const [chooseFiles, chooser] = useChooseFiles();
+    const [fileError, setFileError] = useState<string | null>(null);
+    async function onFile() {
+        setFileError(null);
+        const [file] = await chooseFiles({ onFailed: setFileError });
         if (!file || !ref.current) return;
         ref.current.value = await file.text();
-        event.target.value = "";
     }
     return (
         <>
             <span className="flex items-center justify-between gap-2">
                 {label}
-                <label className="cursor-pointer text-xs text-primary hover:underline">
+                <button
+                    type="button"
+                    className="cursor-pointer text-xs text-primary hover:underline"
+                    onClick={() => void onFile()}
+                >
                     {t("connection.uploadKey")}
-                    <input type="file" hidden onChange={onFile} />
-                </label>
+                </button>
+                {chooser}
             </span>
             <Textarea
                 ref={ref}
@@ -222,6 +216,11 @@ function KeyFileField({ name, label }: { name: string; label: string }) {
                 placeholder={t("connection.keyPlaceholder")}
                 className="rounded-md border border-border bg-surface px-3 py-2 font-mono text-xs"
             />
+            {fileError ? (
+                <p role="alert" className="text-xs text-danger">
+                    {fileError}
+                </p>
+            ) : null}
         </>
     );
 }
@@ -531,11 +530,9 @@ export function EditConnectionDialog({
                             <label key={field.name} className="flex flex-col gap-1 text-sm">
                                 {field.type === "checkbox" ? (
                                     <span className="flex items-center gap-2">
-                                        <input
-                                            type="checkbox"
+                                        <Checkbox
                                             name={field.name}
                                             defaultChecked={Boolean(current)}
-                                            className="size-4"
                                         />
                                         {t(field.label)}
                                     </span>
@@ -590,7 +587,15 @@ export function EditConnectionDialog({
     );
 }
 
-export function ConnectionDialog() {
+/** Offered only to somebody who manages servers. */
+const SERVER_ONLY_KINDS = ["local"] as const;
+
+export function ConnectionDialog({
+    serverFolders = false
+}: {
+    /** Whether "Local folder" is offered (see `holdsServerFolders`). */
+    serverFolders?: boolean;
+} = {}) {
     const router = useRouter();
     const t = useTranslations("drive");
     const [open, setOpen] = useState(false);
@@ -604,6 +609,13 @@ export function ConnectionDialog() {
     const [detectMsg, setDetectMsg] = useState<string | null>(null);
     const [testing, setTesting] = useState(false);
     const [testResult, setTestResult] = useState<UnasTestResult | null>(null);
+    useResetOnOpen(open, () => {
+        setStep("provider");
+        setError(null);
+        setDetectIp("");
+        setDetectedHost("");
+        setTestResult(null);
+    });
 
     /** Reset the wizard to its first step whenever the dialog is (re)opened. */
     function onOpenChange(next: boolean) {
@@ -744,28 +756,12 @@ export function ConnectionDialog() {
                             ) : null}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2">
-                            {PROVIDER_ORDER.map((value) => (
-                                <button
-                                    key={value}
-                                    type="button"
-                                    onClick={() => chooseProvider(value)}
-                                    className={`flex flex-col gap-1 rounded-md border p-3 text-left transition-colors hover:border-primary hover:bg-primary/5 ${
-                                        value === "unifi-unas"
-                                            ? "border-primary/60 bg-primary/5"
-                                            : "border-border"
-                                    }`}
-                                >
-                                    <span className="flex items-center justify-between text-sm font-medium">
-                                        {t(LABELS[value])}
-                                        <ChevronRight className="size-4 text-muted-foreground" />
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {t(DESCRIPTIONS[value])}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
+                        <ProviderPicker
+                            label={(value) => t(LABELS[value])}
+                            description={(value) => t(DESCRIPTIONS[value])}
+                            onChoose={chooseProvider}
+                            hidden={serverFolders ? undefined : SERVER_ONLY_KINDS}
+                        />
                     </div>
                 ) : (
                     <form onSubmit={onSubmit} className="flex flex-col gap-3">
@@ -784,11 +780,7 @@ export function ConnectionDialog() {
                             >
                                 {field.type === "checkbox" ? (
                                     <span className="flex items-center gap-2">
-                                        <input
-                                            type="checkbox"
-                                            name={field.name}
-                                            className="size-4"
-                                        />
+                                        <Checkbox name={field.name} />
                                         {t(field.label)}
                                     </span>
                                 ) : field.type === "keyfile" ? (

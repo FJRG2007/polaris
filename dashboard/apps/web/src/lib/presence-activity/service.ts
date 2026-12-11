@@ -2,8 +2,10 @@
  * What somebody is doing, written by the things that observe it and read for the
  * faces that show it.
  *
- * Writers: the desktop app (a game running), the music service poll (a track
- * playing). Each owns one row per account, replaced as it changes. The game
+ * Writers: the desktop app (a game running, or the song its Spotify app is
+ * playing), the music service poll (a track playing). Each owns one row per
+ * account, replaced as it changes; a linked music account outranks the desktop
+ * app's reading of the same source. The game
  * servers app is a reader-side source instead - it already records who is on,
  * so a Minecraft session is looked up rather than copied here.
  *
@@ -22,8 +24,47 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { announceActivity } from "./live";
 import { allowedBy } from "@/lib/privacy-service";
-import { playingNowFor } from "@/lib/app-extensions/registry";
+import { can } from "@polaris/auth";
+import { callActivityGames, playingNowFor } from "@/lib/app-extensions/registry";
+import { getUserLocale } from "@/lib/i18n/locale-service";
+import { isAppInstalled } from "@/lib/apps/install-presence";
+import { sessionHref } from "@/lib/chat/activity-card";
+import { MAX_PLAYERS, PASS_TTL_MS } from "@/lib/chat/call-activity";
+import { isGameAway } from "@/lib/chat/game-away";
 import { activitySettingsFor, activitySettingsOf, rememberSeenGame } from "./settings";
+import { artRefOfReport, warmPicture } from "./game-art";
+import { activityKindOf, artRoute, refOfArtRoute } from "./game-art-sources";
+import { nameRefOf } from "./game-art-lookup";
+import { genericGameNameSql } from "./generic-games-sql";
+import { LOCAL_KEY_PREFIX, isLastfmKey, isLocalKey } from "@/lib/connections/spotify-search";
+import { findSpotifyCover } from "@/lib/connections/spotify";
+
+/**
+ * What each running game's store says it is, read from the picture cache that
+ * reporting it already filled: one query for every row, never a call to Steam.
+ */
+async function gameKindsOf(
+    rows: readonly { source: string; imageUrl: string | null }[]
+): Promise<Map<string, string | null>> {
+    const refs = [
+        ...new Set(
+            rows
+                .filter((row) => row.source === "game")
+                .map((row) => refOfArtRoute(row.imageUrl))
+                .filter((ref): ref is string => ref !== null)
+        )
+    ];
+    if (refs.length === 0) return new Map();
+    const kept = await prisma.gameArt
+        .findMany({ where: { ref: { in: refs } }, select: { ref: true, kind: true } })
+        .catch(() => []);
+    return new Map(kept.map((row) => [row.ref, row.kind]));
+}
+
+function kindOf(kinds: ReadonlyMap<string, string | null>, imageUrl: string | null) {
+    const ref = refOfArtRoute(imageUrl);
+    return activityKindOf(ref, ref ? kinds.get(ref) : null);
+}
 
 /** The sources that are stored here rather than looked up. */
 export type StoredSource = Extract<core.ActivitySource, "spotify" | "game">;
@@ -131,19 +172,32 @@ export async function putActivity(
     return news;
 }
 
-/** Stop showing one source. Announced only when there was something showing. */
+/**
+ * Stop showing one source. Announced only when there was something showing.
+ *
+ * `spare` leaves a row whose key starts with it alone: a linked account's poll
+ * that finds nothing playing must not wipe the song the desktop app is reading
+ * from the computer, which may be playing where the account cannot see it.
+ */
 export async function clearActivity(
     userId: string,
     source: StoredSource,
-    now: Date = new Date()
+    now: Date = new Date(),
+    spare?: string
 ): Promise<void> {
     const row = await prisma.userActivity.findUnique({
         where: { userId_source: { userId, source } },
-        select: { expiresAt: true }
+        select: { expiresAt: true, key: true }
     });
     if (!row) return;
+    if (spare && row.key.startsWith(spare)) return;
     const gone = await prisma.userActivity.deleteMany({
-        where: { userId, source, expiresAt: row.expiresAt }
+        where: {
+            userId,
+            source,
+            expiresAt: row.expiresAt,
+            ...(spare ? { NOT: { key: { startsWith: spare } } } : {})
+        }
     });
     // A row already past its lapse is tidied too, silently: no reader was being
     // shown it.
@@ -173,7 +227,9 @@ export async function reportGame(
     report: core.GameReport,
     now: Date = new Date()
 ): Promise<GameReportOutcome> {
-    const game = report.game;
+    // A folder's or a runtime's name ("bin") is nothing running; the schema
+    // already reads it so, and this holds for a caller that skipped it.
+    const game = report.game && !core.isGenericGameName(report.game.name) ? report.game : null;
     if (!game) {
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "none" };
@@ -192,14 +248,162 @@ export async function reportGame(
     const startedAt = new Date(
         Math.min(now.getTime(), Math.max(now.getTime() - OLDEST_START_MS, claimed))
     );
+    // The picture is the store's, fetched by this server: the report names the
+    // game's store id at most, never an image.
+    // A game with no store id this server asks is looked up by its name.
+    const art = (await artRefOfReport(game.key, game.store).catch(() => null)) ?? nameRefOf(game.name);
+    if (art) warmPicture(art);
+    await Promise.all([
+        putActivity(
+            userId,
+            "game",
+            { key: game.key, name: game.name, startedAt, imageUrl: art ? artRoute(art) : null },
+            new Date(now.getTime() + GAME_REPORT_TTL_MS),
+            now
+        ),
+        addPlaytime(userId, game.key, game.name, now)
+    ]);
+    return { shown: true };
+}
+
+/** What happened to a song the desktop app read from the computer. */
+export interface MusicReportOutcome {
+    readonly shown: boolean;
+    /** Why not: nothing playing, music sharing off, or a linked account
+     *  already showing what this person listens to. */
+    readonly reason?: "none" | "off" | "linked";
+}
+
+/** Clear the desktop app's song, leaving a linked account's alone. */
+async function clearLocalMusic(userId: string, now: Date): Promise<void> {
+    const row = await prisma.userActivity.findUnique({
+        where: { userId_source: { userId, source: "spotify" } },
+        select: { key: true }
+    });
+    if (row && isLocalKey(row.key)) await clearActivity(userId, "spotify", now);
+}
+
+/**
+ * A report from the desktop app: this song is playing in the Spotify app on the
+ * computer, or nothing is - the way Discord shows Spotify from the installed app
+ * with no account linked.
+ *
+ * It is stored as the same `spotify` row a linked account writes, under a
+ * `local:` key, so every reader applies the same Spotify switch and nothing is
+ * shown twice. A linked account wins: a live song from it is never replaced
+ * here, and its poll replaces this one (and spares it when it finds nothing).
+ */
+export async function reportLocalMusic(
+    userId: string,
+    report: core.MusicReport,
+    now: Date = new Date()
+): Promise<MusicReportOutcome> {
+    const track = report.track;
+    if (!track) {
+        await clearLocalMusic(userId, now);
+        return { shown: false, reason: "none" };
+    }
+    const { settings } = await activitySettingsOf(userId);
+    if (!core.activitySourceOn(settings, "spotify")) {
+        await clearLocalMusic(userId, now);
+        return { shown: false, reason: "off" };
+    }
+    const current = await prisma.userActivity.findUnique({
+        where: { userId_source: { userId, source: "spotify" } },
+        select: { key: true, expiresAt: true, endsAt: true, imageUrl: true }
+    });
+    // A song of the linked account is believed only until its own end: past it
+    // the account's poll has not yet caught the next song, and the computer is
+    // the fresher witness. Last.fm's rows (no end, lag behind) always yield.
+    if (
+        current &&
+        current.expiresAt > now &&
+        !isLocalKey(current.key) &&
+        !isLastfmKey(current.key) &&
+        (current.endsAt === null || current.endsAt > now)
+    )
+        return { shown: false, reason: "linked" };
+    const duration = track.durationMs;
+    // The computer's position is only believed inside the song it is in.
+    const position =
+        track.positionMs === undefined
+            ? 0
+            : duration === undefined
+              ? track.positionMs
+              : Math.min(track.positionMs, duration);
+    const startedAt = new Date(now.getTime() - position);
+    const key = `${LOCAL_KEY_PREFIX}${track.artist.toLowerCase()}|${track.title.toLowerCase()}`.slice(0, 500);
+    // The report carries no cover: keep the one stored for this same song, else
+    // look it up by title and artist.
+    const imageUrl =
+        current?.key === key && current.imageUrl
+            ? current.imageUrl
+            : await findSpotifyCover(track.title, track.artist, now.getTime());
     await putActivity(
         userId,
-        "game",
-        { key: game.key, name: game.name, startedAt },
+        "spotify",
+        {
+            key,
+            name: track.title,
+            details: track.artist,
+            state: track.album ?? "",
+            imageUrl,
+            linkUrl: null,
+            startedAt,
+            endsAt: duration === undefined ? null : new Date(startedAt.getTime() + duration)
+        },
         new Date(now.getTime() + GAME_REPORT_TTL_MS),
         now
     );
     return { shown: true };
+}
+
+/**
+ * Delete the live cards of games stored under a folder's or a runtime's name
+ * ("bin", "java", `core.isGenericGameName`), which older desktop apps reported
+ * before the name was checked. A card is transient - the next report replaces
+ * it - so nothing is lost. The playtime kept per game (`UserGameTime`) is never
+ * deleted: those rows are left out wherever they are read instead (Recent
+ * activity, the playtime badges), and a game that was misnamed takes its own
+ * name back the next time a fixed desktop app reports its program.
+ *
+ * Idempotent and run at every start, so an install that skipped versions is
+ * cleaned the same. Matched in the database on the same list and pattern the
+ * check uses (`genericGameNameSql`), so it reads only the rows it deletes.
+ */
+export async function purgeGenericGames(): Promise<{ activities: number }> {
+    const activities = await prisma.$executeRaw`
+        DELETE FROM "UserActivity" WHERE "source" = 'game' AND ${genericGameNameSql()}`;
+    return { activities };
+}
+
+/**
+ * Add the time since this game's last report to its playtime, in one statement
+ * so two reports racing each other cannot both count the same minutes.
+ *
+ * A gap longer than a report's lapse is the game having been closed and opened
+ * again - or the computer asleep - so it adds nothing; the first report of a
+ * session only starts the clock. A clock that went backwards adds nothing either.
+ */
+export async function addPlaytime(
+    userId: string,
+    key: string,
+    name: string,
+    now: Date = new Date()
+): Promise<void> {
+    const lapse = GAME_REPORT_TTL_MS / 1000;
+    await prisma.$executeRaw`
+        INSERT INTO "UserGameTime" ("userId", "key", "name", "seconds", "lastReportAt")
+        VALUES (${userId}::uuid, ${key}, ${name}, 0, ${now})
+        ON CONFLICT ("userId", "key") DO UPDATE SET
+            "seconds" = "UserGameTime"."seconds" + CASE
+                WHEN EXCLUDED."lastReportAt" > "UserGameTime"."lastReportAt"
+                 AND EXTRACT(EPOCH FROM (EXCLUDED."lastReportAt" - "UserGameTime"."lastReportAt")) <= ${lapse}
+                THEN FLOOR(EXTRACT(EPOCH FROM (EXCLUDED."lastReportAt" - "UserGameTime"."lastReportAt")))::int
+                ELSE 0
+            END,
+            "lastReportAt" = GREATEST(EXCLUDED."lastReportAt", "UserGameTime"."lastReportAt"),
+            "name" = EXCLUDED."name"`;
 }
 
 /** Which of these people let this reader see one source of theirs at all,
@@ -249,7 +453,7 @@ export async function activitiesFor(
         core.activitySourceOn(settings.get(id) ?? core.DEFAULT_ACTIVITY_SETTINGS, "minecraft")
     );
 
-    const [rows, playing] = await Promise.all([
+    const [rows, playing, together] = await Promise.all([
         prisma.userActivity.findMany({
             where: { userId: { in: sharing }, expiresAt: { gt: now } },
             select: {
@@ -265,8 +469,17 @@ export async function activitiesFor(
                 endsAt: true
             }
         }),
-        playingNowFor(onMinecraft).catch(() => new Map())
+        playingNowFor(onMinecraft).catch(() => new Map()),
+        playingTogetherFor(
+            viewer,
+            sharing.filter((id) =>
+                core.activitySourceOn(settings.get(id) ?? core.DEFAULT_ACTIVITY_SETTINGS, "game")
+            ),
+            now
+        ).catch(() => new Map<string, core.ActivityView>())
     ]);
+    for (const [userId, view] of together) push(answer, userId, view);
+    const kinds = await gameKindsOf(rows);
 
     for (const row of rows) {
         const source = row.source as core.ActivitySource;
@@ -274,6 +487,8 @@ export async function activitiesFor(
         const own = settings.get(row.userId) ?? core.DEFAULT_ACTIVITY_SETTINGS;
         if (!core.activitySourceOn(own, source)) continue;
         if (source === "game" && own.hiddenGames.includes(row.key)) continue;
+        // Stored by an older desktop app before such names were refused.
+        if (source === "game" && core.isGenericGameName(row.name)) continue;
         push(answer, row.userId, {
             source,
             key: row.key,
@@ -283,7 +498,8 @@ export async function activitiesFor(
             imageUrl: row.imageUrl,
             linkUrl: row.linkUrl,
             startedAt: row.startedAt.toISOString(),
-            endsAt: row.endsAt?.toISOString() ?? null
+            endsAt: row.endsAt?.toISOString() ?? null,
+            ...(source === "game" && kindOf(kinds, row.imageUrl) === "app" ? { kind: "app" as const } : {})
         });
     }
     for (const [userId, visit] of playing) {
@@ -316,6 +532,95 @@ export async function activitiesFor(
         answer.set(userId, kept);
     }
     return answer;
+}
+
+/**
+ * Games played together here (the Games app's sessions, in a lobby or a call):
+ * "Playing New York", with "Join game" for a reader who may join it - holding
+ * `arcade.calls`, in the session's conversation or invited to it, and while it
+ * has room. One query for the players, one for the reader's memberships.
+ */
+async function playingTogetherFor(
+    viewer: { id: string; isAdmin: boolean },
+    ids: readonly string[],
+    now: Date
+): Promise<Map<string, core.ActivityView>> {
+    const found = new Map<string, core.ActivityView>();
+    if (ids.length === 0 || !(await isAppInstalled("arcade"))) return found;
+    const since = new Date(now.getTime() - PASS_TTL_MS);
+    const rows = await prisma.arcadeSessionPlayer.findMany({
+        where: {
+            userId: { in: [...ids] },
+            leftAt: null,
+            seenAt: { gt: since },
+            session: { endedAt: null }
+        },
+        select: {
+            userId: true,
+            joinedAt: true,
+            session: {
+                select: {
+                    id: true,
+                    meetingId: true,
+                    channelId: true,
+                    isPublic: true,
+                    game: true,
+                    _count: {
+                        select: { players: { where: { leftAt: null, seenAt: { gt: since } } } }
+                    },
+                    invites: {
+                        where: { userId: viewer.id, declinedAt: null, expiresAt: { gt: now } },
+                        select: { userId: true },
+                        take: 1
+                    }
+                }
+            }
+        },
+        take: 200
+    });
+    if (rows.length === 0) return found;
+    const [games, mayPlay, memberships] = await Promise.all([
+        callActivityGames(await getUserLocale(viewer.id)),
+        can(viewer.id, "arcade.calls"),
+        prisma.chatChannelMember.findMany({
+            where: {
+                userId: viewer.id,
+                channelId: {
+                    in: [...new Set(rows.flatMap((row) => row.session.channelId ?? []))]
+                }
+            },
+            select: { channelId: true }
+        })
+    ]);
+    const member = new Set(memberships.map((row) => row.channelId));
+    for (const row of rows) {
+        const game = games.find((entry) => entry.id === row.session.game);
+        if (!game || found.has(row.userId)) continue;
+        const lobby = row.session.meetingId === null;
+        const channelId = row.session.channelId;
+        const reachable =
+            (channelId !== null && member.has(channelId)) ||
+            (lobby && (row.session.isPublic || row.session.invites.length > 0));
+        const joinable =
+            row.userId !== viewer.id &&
+            mayPlay &&
+            reachable &&
+            row.session._count.players < MAX_PLAYERS;
+        found.set(row.userId, {
+            source: "game",
+            key: `arcade:${row.session.id}`,
+            name: game.name,
+            details: "",
+            state: "",
+            imageUrl: null,
+            linkUrl: null,
+            startedAt: row.joinedAt.toISOString(),
+            endsAt: null,
+            joinUrl: joinable ? sessionHref(row.session) : null,
+            idle: isGameAway(row.userId, now.getTime())
+        });
+    }
+    return found;
 }
 
 function push(

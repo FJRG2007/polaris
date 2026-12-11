@@ -26,6 +26,7 @@
 
 import { BlockList, isIP } from "node:net";
 import { lookup as dnsLookup } from "node:dns/promises";
+import { offlineError, offlineFor } from "@/lib/offline/outbound-lookup";
 
 /** Who is asking, which decides how far in the address may point. */
 export type EgressScope = "instance" | "member";
@@ -48,9 +49,12 @@ export class EgressRefusal extends Error {
 /** How a name is turned into addresses. Swapped in tests. */
 export type Lookup = (host: string) => Promise<readonly { address: string; family: number }[]>;
 
-const realLookup: Lookup = (host) => dnsLookup(host, { all: true, verbatim: true });
+const realLookup: Lookup = (host) =>
+    offlineFor(host)
+        ? Promise.reject(offlineError(host))
+        : dnsLookup(host, { all: true, verbatim: true });
 
-/** Never dialled, by anybody. */
+/** Never dialed, by anybody. */
 const FORBIDDEN = new BlockList();
 FORBIDDEN.addSubnet("0.0.0.0", 8, "ipv4");
 FORBIDDEN.addSubnet("169.254.0.0", 16, "ipv4");
@@ -64,7 +68,7 @@ FORBIDDEN.addSubnet("ff00::", 8, "ipv6");
 // AWS's metadata service over IPv6.
 FORBIDDEN.addAddress("fd00:ec2::254", "ipv6");
 
-/** Dialled only by whoever runs the instance. */
+/** Dialed only by whoever runs the instance. */
 const INTERNAL = new BlockList();
 INTERNAL.addSubnet("127.0.0.0", 8, "ipv4");
 INTERNAL.addSubnet("10.0.0.0", 8, "ipv4");

@@ -139,6 +139,9 @@ interface World {
     modes: Record<string, number>;
     /** Something already stands in the air over every site. */
     skyTaken: boolean;
+    /** How many tries at a site, the first ones, find something in the ring
+     *  its scenery would stand in, but nothing where the structure goes. */
+    ringTaken: number;
     /** The server's settings file, or null when it cannot be read. */
     properties: string | null;
     /** Files written into the container, by path, and every write in order. */
@@ -305,6 +308,7 @@ const world: World = {
     stuck: [],
     modes: {},
     skyTaken: false,
+    ringTaken: 0,
     properties: "pvp=true\ndifficulty=normal\n",
     files: new Map(),
     writes: [],
@@ -381,7 +385,28 @@ function fillAnswer(line: string): string | null {
     if (fill[8]) return "Successfully filled 1 block(s)";
     if (fill[7] === "minecraft:structure_void" && world.skyTaken)
         return `Successfully filled ${volume - 7} block(s)`;
+    if (fill[7] === "minecraft:structure_void" && ringTaken(x1!, y1!, z1!, x2!, y2!, z2!))
+        return `Successfully filled ${volume - 3} block(s)`;
     return `Successfully filled ${volume} block(s)`;
+}
+
+/** Whether a probe reaches into a scenery ring `world.ringTaken` says is not
+ *  empty: outside the structure's own volume, on one of the first tries. */
+function ringTaken(
+    x1: number,
+    y1: number,
+    z1: number,
+    x2: number,
+    y2: number,
+    z2: number
+): boolean {
+    const run = world.ringTaken > 0 ? state().run : null;
+    const origin = run?.stage?.origin;
+    if (!run || !origin || run.placeTries >= world.ringTaken) return false;
+    const own = ringStage.stageLayout(run, origin).volume;
+    const inside = (x: number, y: number, z: number) =>
+        x >= own.x1 && x <= own.x2 && y >= own.y1 && y <= own.y2 && z >= own.z1 && z <= own.z2;
+    return !(inside(x1, y1, z1) && inside(x2, y2, z2));
 }
 
 /** A player's `Dimension` as the game writes it: a number up to 1.15, a name from 1.16. */
@@ -2055,6 +2080,19 @@ vi.mock("@polaris-app/game-servers/src/lib/minecraft/service", () => ({
     ) => work(server)
 }));
 
+/** The build a spleef or TNT run is drawn to be played on: none - the arena
+ *  Polaris generates - unless a test sets one (`world-builds/arenas`). */
+const arenaLayout = vi.hoisted(() => ({ id: null as string | null }));
+vi.mock(
+    "@polaris-app/game-servers/src/lib/minecraft/world-builds/arenas",
+    async (importOriginal) => ({
+        ...(await importOriginal<
+            typeof import("@polaris-app/game-servers/src/lib/minecraft/world-builds/arenas")
+        >()),
+        layoutIdFor: () => arenaLayout.id
+    })
+);
+
 vi.mock("@polaris-app/game-servers/src/lib/minecraft/live-display-service", () => ({
     holdSidebar: (id: string) => held.push(id),
     releaseSidebar: (_owner: string, id: string) => released.push(id)
@@ -2107,9 +2145,8 @@ const plan = await import("@polaris-app/game-servers/src/lib/minecraft/events/pl
 const build = await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/build-battle");
 const boss = await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/boss");
 const hill = await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/hill");
-const hillService = await import(
-    "@polaris-app/game-servers/src/lib/minecraft/events/kinds/hill-service"
-);
+const hillService =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/hill-service");
 const playing = await import("@polaris-app/game-servers/src/lib/minecraft/activity");
 const arrival = await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/arrival");
 const arenaKind = await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/arena");
@@ -2163,6 +2200,8 @@ function setUp(
 }
 
 const state = () => readEventState(config);
+const ringStage =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stage-service");
 
 /** Advance the clock, letting the loop's ticks run in between. */
 async function play(ms: number): Promise<void> {
@@ -2242,6 +2281,7 @@ beforeEach(() => {
     world.stuck = [];
     world.modes = {};
     world.skyTaken = false;
+    world.ringTaken = 0;
     world.properties = "pvp=true\ndifficulty=normal\n";
     world.files = new Map();
     world.writes = [];
@@ -2299,6 +2339,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+    arenaLayout.id = null;
     for (const id of events.runningEvents()) {
         await events.cancelEvent("owner", id).catch(() => undefined);
     }
@@ -5670,9 +5711,8 @@ describe("a horde defense", () => {
     });
 });
 
-const infectionKind = await import(
-    "@polaris-app/game-servers/src/lib/minecraft/events/kinds/meteor-infection"
-);
+const infectionKind =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/meteor-infection");
 
 describe("a meteor shower", () => {
     const start = () =>
@@ -5758,7 +5798,7 @@ describe("a meteor shower", () => {
         expect(world.sent).toContain("execute in minecraft:overworld run forceload remove 288 0");
     });
 
-    it("lands a heart and a scorched rim on solid ground, guides the way, and takes back only its rim", async () => {
+    it("lands a scorched rim on solid ground, guides the way, and takes back only its rim", async () => {
         world.ground = 70;
         setUp([shower()]);
         await start();
@@ -5766,7 +5806,13 @@ describe("a meteor shower", () => {
         await play(8_100);
         const first = state().run!.meteors[0]!;
         const key = (cell: { x: number; y: number; z: number }) => `${cell.x} ${cell.y} ${cell.z}`;
-        expect(first.blocks.map((block) => block.block)).toContain("minecraft:ancient_debris");
+        // The first of four down: no heart, and none announced (`heartAt`).
+        expect(first.blocks.map((block) => block.block)).not.toContain("minecraft:ancient_debris");
+        expect(
+            world.sent.some(
+                (line) => line.startsWith("tellraw @a") && visible(line).includes("Its heart is")
+            )
+        ).toBe(false);
         expect(first.crust.length).toBeGreaterThan(0);
         for (const cell of first.crust) {
             expect(world.blocks.get(key(cell))).toBe(cell.block);
@@ -5776,11 +5822,6 @@ describe("a meteor shower", () => {
                     first.crust.some((under) => key(under) === key({ ...cell, y: cell.y - 1 }))
                 ).toBe(true);
         }
-        expect(
-            world.sent.some(
-                (line) => line.startsWith("tellraw @a") && visible(line).includes("Its heart is")
-            )
-        ).toBe(true);
         // Far from it: a line of light only Ana sees, an arrow, and the bar's count.
         expect(
             world.sent.some(
@@ -5815,6 +5856,35 @@ describe("a meteor shower", () => {
         expect(world.blocks.get(key(broken))).toBe(broken.block);
         for (const cell of first.crust.slice(1)) expect(world.blocks.has(key(cell))).toBe(false);
         expect(world.sent).toContain("scoreboard objectives remove pe_mh");
+    });
+
+    it("gives the shower its one heart in a meteor still standing when the last one lands on nothing open", async () => {
+        world.ground = 70;
+        setUp([shower()]);
+        await start();
+        // Every meteor after the first comes down on the first's heap: none takes.
+        await play(4 * 60_000);
+        const run = state().run!;
+        expect(run.landings).toBe(4);
+        expect(run.meteors).toHaveLength(1);
+        const hearts = run.meteors[0]!.blocks.filter(
+            (block) => block.block === "minecraft:ancient_debris"
+        );
+        expect(hearts).toHaveLength(1);
+        expect(world.blocks.get(`${hearts[0]!.x} ${hearts[0]!.y} ${hearts[0]!.z}`)).toBe(
+            "minecraft:ancient_debris"
+        );
+        expect(
+            world.sent.filter(
+                (line) =>
+                    line.includes("setblock") && line.endsWith("minecraft:ancient_debris keep")
+            )
+        ).toHaveLength(1);
+        expect(
+            world.sent.filter(
+                (line) => line.startsWith("tellraw @a") && visible(line).includes("Its heart is")
+            )
+        ).toHaveLength(1);
     });
 
     it("guides by heading alone when it cannot tell which way a player looks", async () => {
@@ -6102,9 +6172,9 @@ describe("a meteor shower", () => {
 
 const parkour = await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/parkour");
 const spleef = await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/spleef");
-const snowballPack = await import(
-    "@polaris-app/game-servers/src/lib/minecraft/events/kinds/snowball-pack"
-);
+const arenaBuilds = await import("@polaris-app/game-servers/src/lib/minecraft/world-builds/arenas");
+const snowballPack =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/snowball-pack");
 
 /** Players typing in the chat, as the server log records it. */
 function chat(...said: [string, string][]): void {
@@ -6579,15 +6649,18 @@ describe("a parkour race", () => {
             state().run!.stage!.origin!,
             state().run!.stage!.origin!.y
         ).volume;
-        const kill = world.sent.find((line) => line.includes("kill @e[type=minecraft:phantom,"));
+        const kill = world.sent.find((line) => line.includes("as @e[type=minecraft:phantom,"));
         expect(kill).toBe(
-            `execute in minecraft:overworld run kill @e[type=minecraft:phantom,x=${volume.x1},y=${volume.y1},z=${volume.z1},dx=${volume.x2 - volume.x1},dy=${volume.y2 - volume.y1 + 16},dz=${volume.z2 - volume.z1},nbt=!{PersistenceRequired:1b}]`
+            `execute in minecraft:overworld as @e[type=minecraft:phantom,x=${volume.x1},y=${volume.y1},z=${volume.z1},dx=${volume.x2 - volume.x1},dy=${volume.y2 - volume.y1 + 16},dz=${volume.z2 - volume.z1},nbt=!{PersistenceRequired:1b}] at @s run tp @s ~ -1000 ~`
         );
-        // Only its own marks are killed any other way; every kill in the air
-        // names a hostile type and spares a named mob.
-        for (const line of world.sent.filter((one) => / kill @e\[.*dx=/.test(one)))
+        // Sent under the world, never killed where it stands: a killed skeleton
+        // leaves its bones and arrows on the course. Every one names a hostile
+        // type and spares a named mob.
+        for (const line of world.sent.filter((one) =>
+            / @e\[type=minecraft:[a-z_]+,.*dx=/.test(one)
+        ))
             expect(line).toMatch(
-                /kill @e\[type=minecraft:[a-z_]+,.*,nbt=!\{PersistenceRequired:1b\}\]$/
+                /as @e\[type=minecraft:[a-z_]+,.*,nbt=!\{PersistenceRequired:1b\}\] at @s run tp @s ~ -1000 ~$/
             );
         await events.cancelEvent("owner", SERVER);
         await play(2_100);
@@ -6739,6 +6812,39 @@ describe("an event built in the air", () => {
             difficulty: "medium" as const,
             height: 30
         }
+    });
+
+    it("looks for another site when its scenery's ring is not empty, and builds it there with its scenery", async () => {
+        world.ringTaken = 1;
+        world.online = ["Ana", "Ben"];
+        setUp([race()]);
+        await startArena("race");
+        await play(2_100);
+        chat(["Ana", "join"], ["Ben", "join"]);
+        await play(120_000);
+        const stage = state().run?.stage;
+        expect(stage?.built).toBe(true);
+        expect(stage?.scenery).toBe(true);
+        expect(state().run?.placeLog.filter((one) => one.why === "occupied")).toHaveLength(1);
+        expect(stage?.boxes.some((box) => box.scenery)).toBe(true);
+    });
+
+    it("is built bare only on the last site the search may try", async () => {
+        world.ringTaken = 1_000;
+        world.online = ["Ana", "Ben"];
+        setUp([race()]);
+        await startArena("race");
+        await play(2_100);
+        chat(["Ana", "join"], ["Ben", "join"]);
+        for (let step = 0; step < 300 && !state().run?.stage?.built; step++) await play(3_000);
+        const run = state().run;
+        expect(state().history[0]).toBeUndefined();
+        expect(run?.stage?.built).toBe(true);
+        expect(run?.stage?.scenery).toBe(false);
+        expect(run?.stage?.boxes.some((box) => box.scenery)).toBe(false);
+        // Every site before the last given up for one with room for its scenery.
+        expect(run!.placeLog.filter((one) => one.why === "occupied").length).toBe(run!.placeTries);
+        expect(run!.placeTries).toBeGreaterThan(1);
     });
 
     it("goes up over a densely built area: only the air it takes counts", async () => {
@@ -6905,6 +7011,132 @@ describe("spleef", () => {
         expect(after.stageLeftovers).toEqual([]);
     });
 
+    it("plays on a build when one is drawn: pasted into air over a catch net, started on its own spots, swept away after", async () => {
+        arenaLayout.id = "spleef-tower";
+        world.online = ["Ana", "Ben"];
+        setUp([floor()]);
+        await startArena("floor");
+        await play(2_100);
+        chat(["Ana", "join"], ["Ben", "join"]);
+        await play(44_000);
+        const run = state().run!;
+        expect(run.stage?.layout).toBe("spleef-tower");
+        expect(run.stage?.racers.map((one) => one.name)).toEqual(["Ana", "Ben"]);
+        const origin = run.stage!.origin!;
+        const entry = arenaBuilds.floorEntryOf("spleef", "spleef-tower")!;
+        const built = arenaBuilds.floorArena(entry, origin, origin.y);
+        // The net under the whole of it, at the bottom of the volume proved empty.
+        const [net] = built.arena.boxes;
+        expect(net!.block).toBe(arenaBuilds.NET_BLOCK);
+        expect(net!.y1).toBe(origin.y - arenaBuilds.NET_DROP);
+        expect(net!.y1).toBe(built.arena.volume.y1);
+        expect(world.sent).toContain(
+            `execute in minecraft:overworld run fill ${net!.x1} ${net!.y1} ${net!.z1} ${net!.x2} ${net!.y2} ${net!.z2} ${net!.block} keep`
+        );
+        // Every piece of the build pasted, into air only, inside what was proved.
+        for (const piece of built.paste) {
+            expect(world.sent).toContain(piece.line);
+            expect(piece.line.endsWith(" keep")).toBe(true);
+        }
+        const proved = run.stage!.proved!;
+        expect(proved).toEqual(built.arena.volume);
+        // Started on the build's own spots, on its top floor.
+        const starts = built.arena.starts!;
+        for (const name of ["Ana", "Ben"])
+            expect(
+                world.sent.some((line) => {
+                    const tp = new RegExp(` tp ${name} (\\S+) (\\S+) (\\S+) `).exec(line);
+                    return (
+                        tp !== null &&
+                        starts.some(
+                            (at) =>
+                                Number(tp[1]) === at.x + 0.5 &&
+                                Number(tp[2]) === at.y &&
+                                Number(tp[3]) === at.z + 0.5
+                        )
+                    );
+                }),
+                name
+            ).toBe(true);
+        await play(8_000);
+        // Off the side of the build, past its every block: still over the net,
+        // so caught there, out, and sent home like a fall through the floors.
+        const pasted = built.paste.map((piece) =>
+            / (?:setblock|fill) (-?\d+) /.exec(piece.line)!.slice(1).map(Number)
+        );
+        const westmost = Math.min(...pasted.map(([x]) => x!));
+        expect(net!.x1).toBe(
+            Math.min(westmost, built.arena.center.x - built.arena.size - 1) - arenaBuilds.NET_MARGIN
+        );
+        const homeFrom = world.sent.length;
+        world.at.Ben = [net!.x1 + 1, net!.y1 + 1, built.arena.center.z];
+        await play(2_100);
+        expect(world.inside.has("Ben")).toBe(false);
+        expect(
+            world.sent
+                .slice(homeFrom)
+                .some((line) => line.startsWith("execute in minecraft:overworld run tp Ben "))
+        ).toBe(true);
+        await play(2_100);
+        const after = state();
+        expect(after.run).toBeNull();
+        expect(after.history[0]?.note).toBe("Ana was the last one standing");
+        // The build taken down with the volume it was proved in: swept whole.
+        expect(world.sent.some((line) => sweptInProved(line))).toBe(true);
+        expect(world.inside.size).toBe(0);
+        expect(after.stageLeftovers).toEqual([]);
+    });
+
+    it("plays a TNT run on a build: its pack armed and switched off by the build's own marks, the build pasted and swept", async () => {
+        arenaLayout.id = "tnt-run-temple";
+        world.online = ["Ana", "Ben"];
+        setUp([
+            {
+                ...newPreset("tnt-run", "tnt"),
+                minutes: 5,
+                options: { place: { mode: "players" as const }, size: 6, layers: 3, height: 30 }
+            }
+        ]);
+        await startArena("tnt");
+        await play(2_100);
+        chat(["Ana", "join"], ["Ben", "join"]);
+        await play(44_000);
+        const run = state().run!;
+        expect(run.stage?.layout).toBe("tnt-run-temple");
+        expect(run.stage?.racers.map((one) => one.name)).toEqual(["Ana", "Ben"]);
+        const origin = run.stage!.origin!;
+        const entry = arenaBuilds.floorEntryOf("tnt-run", "tnt-run-temple")!;
+        const built = arenaBuilds.floorArena(entry, origin, origin.y);
+        // No generated TNT floor: the build's own, pasted into air over the net.
+        expect(
+            world.sent.some(
+                (line) =>
+                    / fill .* minecraft:tnt keep$/.test(line) &&
+                    !built.paste.some((piece) => piece.line === line)
+            )
+        ).toBe(false);
+        for (const piece of built.paste) expect(world.sent).toContain(piece.line);
+        await play(8_000);
+        for (const line of tntRun.armLines(built.arena)) expect(world.sent).toContain(line);
+        // A build's floors lie further apart than a generated one's: nobody
+        // inside takes the falls through them.
+        expect(world.sent).toContain(spleef.FALL_PROOF);
+        // Through the last floor is out, onto the net.
+        world.at.Ben = [built.arena.center.x, built.arena.floors.at(-1)! - 1, built.arena.center.z];
+        await play(4_100);
+        const after = state();
+        expect(after.run).toBeNull();
+        expect(after.history[0]?.note).toBe("Ana was the last one standing");
+        // Switched off by the marks it was armed with: the floors' low corner.
+        for (const line of tntRun.stopLines(built.marks)) expect(world.sent).toContain(line);
+        expect(tntRun.stopLines(built.marks)[0]).toContain(
+            `matches ${(built.arena.center.x - built.arena.size) * 64}`
+        );
+        expect(world.sent.some((line) => sweptInProved(line))).toBe(true);
+        expect(world.inside.size).toBe(0);
+        expect(after.stageLeftovers).toEqual([]);
+    });
+
     it("gives back experience the game says back a point under, and owes none of it", async () => {
         // Seen on a live server: 49 levels and 235 points taken for a spleef,
         // set back at the end - and read back as 234 points, so the history
@@ -6936,9 +7168,8 @@ describe("spleef", () => {
         expect(world.sent.slice(back).filter((line) => line.startsWith("xp set Ana"))).toHaveLength(
             2
         );
-        const stashService = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service"
-        );
+        const stashService =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service");
         expect(await stashService.failedStashes(SERVER)).toEqual([]);
         expect(stashRows.size).toBe(0);
     });
@@ -6981,6 +7212,7 @@ describe("spleef", () => {
         const run = state().run!;
         const arenaAt = spleef.arena(floor().options, run.stage!.origin!, run.stage!.origin!.y);
         expect(world.sent).toContain(spleef.GLOW);
+        expect(world.sent).not.toContain(spleef.FALL_PROOF);
         const closing = () =>
             world.sent.filter((line) => visible(line).includes("The floors are closing in"));
         expect(closing()).toHaveLength(0);
@@ -7604,9 +7836,8 @@ describe("a TNT run", () => {
     });
 });
 
-const dropperKind = await import(
-    "@polaris-app/game-servers/src/lib/minecraft/events/kinds/dropper"
-);
+const dropperKind =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/dropper");
 
 describe("a dropper", () => {
     const run = () => ({
@@ -8276,9 +8507,8 @@ describe("players' own things through an arena", () => {
         const kept = state().run!.entrants.find((one) => one.name === "Ana")!.stash!;
         // As if the slots were never emptied.
         world.inv.Ana = copyOf(ana);
-        const stashService = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service"
-        );
+        const stashService =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service");
         const how = await stashService.giveBack(
             fakeServer(),
             "Ana",
@@ -8335,9 +8565,8 @@ describe("players' own things through an arena", () => {
         setUp([duelOf()]);
         await joinAndStart("duel");
         const kept = state().run!.entrants.find((one) => one.name === "Ana")!.stash!;
-        const stashService = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service"
-        );
+        const stashService =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service");
         // The kit off first, as an end takes it before anything is given back.
         await fakeServer().say(["clear Ana *[minecraft:custom_data={polaris_event:1b}]"]);
         // A give-back that ran to the end once...
@@ -8365,9 +8594,8 @@ describe("players' own things through an arena", () => {
             [103, { ...ana.get(103)! }]
         ]);
         stashRows.get(kept.record!)!.writing = JSON.stringify(kept.kept.map((one) => one.slot));
-        const stashService = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service"
-        );
+        const stashService =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service");
         const from = world.sent.length;
         expect(await stashService.giveBack(fakeServer(), "Ana", kept, async () => undefined)).toBe(
             "done"
@@ -8391,9 +8619,8 @@ describe("players' own things through an arena", () => {
         // ever written there by a give-back.
         world.inv.Ana = new Map([[0, { ...ana.get(0)! }]]);
         world.pickUp = true;
-        const stashService = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service"
-        );
+        const stashService =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service");
         expect(await stashService.giveBack(fakeServer(), "Ana", kept, async () => undefined)).toBe(
             "done"
         );
@@ -8413,9 +8640,8 @@ describe("players' own things through an arena", () => {
         expect(kept.experience).toEqual({ levels: 12, points: 7 });
         // A prize delivered before the give-back.
         world.levels.Ana = 5;
-        const stashService = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service"
-        );
+        const stashService =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service");
         const from = world.sent.length;
         expect(await stashService.giveBack(fakeServer(), "Ana", kept, async () => undefined)).toBe(
             "done"
@@ -8434,9 +8660,8 @@ describe("players' own things through an arena", () => {
         setUp([duelOf()]);
         await joinAndStart("duel");
         const kept = state().run!.entrants.find((one) => one.name === "Ana")!.stash!;
-        const stashService = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service"
-        );
+        const stashService =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service");
         await fakeServer().say(["clear Ana *[minecraft:custom_data={polaris_event:1b}]"]);
         // Every stack back, then gone the moment her experience is asked for.
         world.onLine = (line) => {
@@ -8472,9 +8697,8 @@ describe("players' own things through an arena", () => {
         setUp([duelOf()]);
         await joinAndStart("duel");
         const kept = state().run!.entrants.find((one) => one.name === "Ana")!.stash!;
-        const stashService = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service"
-        );
+        const stashService =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service");
         await fakeServer().say(["clear Ana *[minecraft:custom_data={polaris_event:1b}]"]);
         expect(await stashService.giveBack(fakeServer(), "Ana", kept, async () => undefined)).toBe(
             "done"
@@ -8526,9 +8750,8 @@ describe("players' own things through an arena", () => {
         await joinAndStart("duel");
         const kept = state().run!.entrants.find((one) => one.name === "Ana")!.stash!;
         expect(kept.experience).toEqual({ levels: 0, points: 1 });
-        const stashService = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service"
-        );
+        const stashService =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service");
         await fakeServer().say(["clear Ana *[minecraft:custom_data={polaris_event:1b}]"]);
         // Earned since, so it is added; and the server refuses the add.
         world.levels.Ana = 3;
@@ -8762,9 +8985,8 @@ describe("players' own things through an arena", () => {
             dismissedAt: null,
             updatedAt: new Date()
         });
-        const stashService = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service"
-        );
+        const stashService =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stash-service");
         const failed = await stashService.failedStashes(SERVER);
         expect(failed[0]).toMatchObject({
             player: "Ana",
@@ -9340,9 +9562,8 @@ describe("a team duel", () => {
         expect(world.sent.filter((line) => /(^| run )spawnpoint /.test(line))).toEqual([]);
 
     it("brings a fallen duellist back to their side without touching anybody's spawn point", async () => {
-        const duel = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/team-duel"
-        );
+        const duel =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/team-duel");
         world.online = ["Ana", "Ben"];
         // Ana sleeps in a bed; Ben never has.
         world.homes = { Ana: [120, -40] };
@@ -9383,9 +9604,8 @@ describe("a team duel", () => {
     });
 
     it("keeps somebody not in it out of its arena, held in adventure mode near it, their own mode back further off", async () => {
-        const duel = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/team-duel"
-        );
+        const duel =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/team-duel");
         world.online = ["Ana", "Ben", "Mallory"];
         setUp([duelOf()]);
         await joinAndStart("duel");
@@ -9463,9 +9683,8 @@ describe("a team duel", () => {
     });
 
     it("has the Polaris plugin or mod respawn a fallen duellist on their side, the spot set again when forgotten", async () => {
-        const duel = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/team-duel"
-        );
+        const duel =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/team-duel");
         world.online = ["Ana", "Ben"];
         world.homes = { Ana: [120, -40] };
         world.respawnMod = true;
@@ -10284,7 +10503,7 @@ describe("a build battle", () => {
         expect(world.sent).toContain("gamerule doInsomnia false");
         const platform = run.arena!.box;
         expect(world.sent).toContain(
-            `execute in minecraft:overworld run kill @e[type=minecraft:phantom,x=${platform.x1},y=${platform.y1},z=${platform.z1},dx=${platform.x2 - platform.x1},dy=${platform.y2 - platform.y1 + 16},dz=${platform.z2 - platform.z1},nbt=!{PersistenceRequired:1b}]`
+            `execute in minecraft:overworld as @e[type=minecraft:phantom,x=${platform.x1},y=${platform.y1},z=${platform.z1},dx=${platform.x2 - platform.x1},dy=${platform.y2 - platform.y1 + 16},dz=${platform.z2 - platform.z1},nbt=!{PersistenceRequired:1b}] at @s run tp @s ~ -1000 ~`
         );
 
         // Building over: the kit comes back, none of it is left lying about,
@@ -12683,9 +12902,8 @@ describe("hide and seek", () => {
 
     it("hands one hider a freeze potion once, at a drawn moment of the seeking, and takes it back at the end", async () => {
         const hs = await kind();
-        const arena = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/arena"
-        );
+        const arena =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/arena");
         world.online = [...names];
         setUp([hideOf(15)]);
         await joinAndStart("hide", names);
@@ -12800,9 +13018,8 @@ describe("hide and seek", () => {
     it("builds a manor for the players, works its panels at Go, and takes them down first at the end", async () => {
         const hs = await kind();
         const manor = await manorKind();
-        const panels = await import(
-            "@polaris-app/game-servers/src/lib/minecraft/events/kinds/secret-panels"
-        );
+        const panels =
+            await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/secret-panels");
         world.online = [...names];
         setUp([hideOf(60)]);
         await joinAndStart("hide", names);
@@ -13236,6 +13453,198 @@ describe("SkyWars", () => {
     });
 });
 
+describe("Pillars", () => {
+    const pillarsOf = (minutes = 10) => ({ ...newPreset("pillars", "pil"), minutes });
+    const kind = () => import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/pillars");
+    const names = ["Ana", "Ben", "Cy"];
+    /** Where the ring stands for a run, as the arena worked it out. */
+    const placedOf = async (
+        run: { place: { x: number; y: number; z: number } | null },
+        count = 3
+    ) => {
+        const pi = await kind();
+        const layout = pi.layoutFor(count, true);
+        return {
+            layout,
+            at: { x: run.place!.x, y: pi.topOver(run.place!.y, 40), z: run.place!.z }
+        };
+    };
+    const packed = (path: string) =>
+        world.files.get(`/data/world/datapacks/${snowballPack.PACK_DIR}/${path}`);
+
+    it("builds the ring into air, puts everybody's things away, has the server hand out the items, and the last one left wins", async () => {
+        const pi = await kind();
+        world.online = [...names];
+        world.board = { pe_swt: { Ana: 0, Ben: 0, Cy: 0 }, pe_swb: { Ana: 0, Ben: 0, Cy: 0 } };
+        world.dealt = { Ana: 0, Ben: 0, Cy: 0 };
+        world.inv = { Ana: stuffed(), Ben: new Map([[4, { id: "minecraft:bread", count: 5 }]]) };
+        const ana = copyOf(world.inv.Ana!);
+        const ben = copyOf(world.inv.Ben!);
+        setUp([pillarsOf()]);
+        await joinAndStart("pil", names);
+        const run = state().run!;
+        expect(run.readyAt).not.toBeNull();
+        const { layout, at } = await placedOf(run);
+        expect(run.arena!.box).toEqual(pi.arenaBox(layout, at));
+        // Everything they brought put away whole before they play.
+        expect(ownStacks(world.inv.Ana!)).toBe(0);
+        expect(ownStacks(world.inv.Ben!)).toBe(0);
+        expect([...stashRows.values()].map((row) => row.player).sort()).toEqual(["Ana", "Ben"]);
+        // Built only into air: a pillar of bedrock for each, the barrier floor
+        // under the whole box, the platform in the middle.
+        expect(
+            fills().filter(
+                (line) =>
+                    !line.endsWith(" keep") &&
+                    !line.endsWith(" minecraft:air replace minecraft:barrier")
+            )
+        ).toEqual([]);
+        expect(fills().filter((line) => line.endsWith(" minecraft:bedrock keep"))).toHaveLength(
+            names.length
+        );
+        expect(fills().some((line) => line.endsWith(" minecraft:barrier keep"))).toBe(true);
+        // Built, not bare: a shaft and a light under each top, a floor round a
+        // gold block in the middle.
+        for (const block of ["stone_bricks", "sea_lantern", "polished_andesite", "gold_block"])
+            expect(fills().some((line) => line.endsWith(` minecraft:${block} keep`))).toBe(true);
+        // Each on top of their own pillar, in survival from "Go!".
+        for (const [index, name] of names.entries()) {
+            const spot = pi.startSpot(layout, at, index);
+            expect(
+                world.sent.some((line) =>
+                    line.includes(` tp ${name} ${spot.x + 0.5} ${spot.y} ${spot.z + 0.5}`)
+                )
+            ).toBe(true);
+            expect(world.sent).toContain(`tag ${name} add ${pi.IN_TAG}`);
+            expect(world.sent.indexOf(`gamemode survival ${name}`)).toBeGreaterThan(
+                world.sent.indexOf(`gamemode adventure ${name}`)
+            );
+        }
+        // The items come from the events pack, in the server: its loot tables
+        // written, its drops armed for this server's item data, nothing given
+        // over the console.
+        expect(world.packsOn.has(snowballPack.PACK_ID)).toBe(true);
+        expect(JSON.parse(packed("data/polaris/loot_table/pillars/balanced.json")!)).toEqual(
+            pi.lootTable("balanced", "components")
+        );
+        for (const line of pi.armLines(4, "balanced")) expect(world.sent).toContain(line);
+        expect(world.sent.some((line) => /^give (Ana|Ben|Cy) /.test(line))).toBe(false);
+        await play(2_100);
+
+        // Cy falls off: out, up to the gallery, the kit taken and only the kit.
+        const play0 = pi.playArea(layout, at);
+        world.at.Cy = [at.x + 0.5, play0.y1 - 3, at.z + 0.5];
+        await play(2_100);
+        const game = pi.stateOf(state().run!.game);
+        expect(game.out.map((one) => [one.name, one.why])).toEqual([["Cy", "fell"]]);
+        expect(world.sent).toContain(`tag Cy add ${pi.OUT_TAG}`);
+        expect(world.sent).toContain(
+            "clear Cy minecraft:oak_planks[minecraft:custom_data={polaris_event:1b}]"
+        );
+        expect(world.at.Cy![1]).toBe(pi.galleryFloor(layout, at).y1 + 1);
+        expect(world.sent.lastIndexOf("gamemode adventure Cy")).toBeGreaterThan(
+            world.sent.indexOf("gamemode survival Cy")
+        );
+        expect(saidToAll("Cy fell into the void")).toBe(true);
+
+        // Ana strikes Ben beside her, and Ben dies: Ana's elimination, and the end.
+        const anaAt = world.at.Ana!;
+        world.at.Ben = [anaAt[0] + 1.5, anaAt[1], anaAt[2]];
+        world.dealt.Ana = 30;
+        world.board.pe_swt!.Ben = 30;
+        world.attackers.Ben = "Ana";
+        world.died = { Ben: 1 };
+        await play(2_100);
+        const done = state();
+        expect(done.run).toBeNull();
+        expect(done.history[0]).toMatchObject({
+            outcome: "finished",
+            note: "Only one player was left",
+            podium: [
+                { place: 1, name: "Ana" },
+                { place: 2, name: "Ben" },
+                { place: 3, name: "Cy" }
+            ]
+        });
+        expect(saidToAll("Ben is out (Ana).")).toBe(true);
+        expect(saidToAll("Ana is the last one standing and wins.")).toBe(true);
+        // The drops off, the ring down by kind, everybody's own things back
+        // byte for byte, and nothing kept.
+        for (const line of pi.STOP_LINES) expect(world.sent).toContain(line);
+        for (const block of [
+            "minecraft:bedrock",
+            "minecraft:barrier",
+            "minecraft:stone_bricks",
+            "minecraft:sea_lantern",
+            "minecraft:polished_andesite",
+            "minecraft:gold_block"
+        ])
+            expect(fills().some((line) => line.endsWith(` minecraft:air replace ${block}`))).toBe(
+                true
+            );
+        expect(world.inv.Ana).toEqual(ana);
+        expect(world.inv.Ben).toEqual(ben);
+        expect(stashRows.size).toBe(0);
+        expect(done.arenaLeftovers).toEqual([]);
+        onlyOurBlocks();
+    });
+
+    it("where the pack cannot be put on, gives everybody's items in one batch and takes them back when called off", async () => {
+        const pi = await kind();
+        world.properties = "pvp=true\ndifficulty=normal\nlevel-name=../elsewhere\n";
+        world.online = ["Ana", "Ben"];
+        world.inv = { Ana: stuffed() };
+        const ana = copyOf(world.inv.Ana!);
+        setUp([pillarsOf()]);
+        await joinAndStart("pil");
+        const run = state().run!;
+        expect(world.packsOn.has(snowballPack.PACK_ID)).toBe(false);
+        expect(world.sent).not.toContain(`scoreboard players set #on ${pi.OBJECTIVE} 1`);
+        await play(2_100);
+        // The first drop at once, the same draw the pure function makes, and
+        // every item given marked as the kit.
+        for (const line of pi.dropLines(run.id, 0, ["Ana", "Ben"], "balanced", "components"))
+            expect(world.sent).toContain(line);
+        await play(7_100);
+        for (const line of pi.dropLines(run.id, 1, ["Ana", "Ben"], "balanced", "components"))
+            expect(world.sent).toContain(line);
+        const given = world.sent.filter((line) => /^give (Ana|Ben) /.test(line));
+        expect(given.length).toBeGreaterThanOrEqual(4);
+        expect(
+            given.every((line) => line.includes("[minecraft:custom_data={polaris_event:1b}"))
+        ).toBe(true);
+        expect(pi.stateOf(state().run!.game).drops).toBeGreaterThanOrEqual(2);
+        await events.cancelEvent("owner", SERVER);
+        await play(2_100);
+        expect(state().run).toBeNull();
+        expect(state().history[0]).toMatchObject({ outcome: "cancelled", podium: [] });
+        expect(world.sent).toContain(
+            "clear Ana minecraft:ender_pearl[minecraft:custom_data={polaris_event:1b}]"
+        );
+        expect(world.inv.Ana).toEqual(ana);
+        expect(stashRows.size).toBe(0);
+        expect(state().arenaLeftovers).toEqual([]);
+        onlyOurBlocks();
+    });
+
+    it("refuses a server older than 1.17, where the items would sit beside what players brought", async () => {
+        world.version = "1.16.5";
+        setUp([pillarsOf()]);
+        const why = await refusal(
+            events.startEvent({
+                ownerId: "owner",
+                installedAppId: SERVER,
+                presetId: "pil",
+                trigger: "manual",
+                startedBy: null
+            })
+        );
+        expect(why).toMatch(
+            /needs Minecraft 1\.17 or later, where what players carry is put away before they play/
+        );
+        expect(fills()).toEqual([]);
+    });
+});
 /**
  * The pace of an event between its steps, against a server that takes as long
  * to reach as a real one does from the dashboard: every trip into it - a
@@ -13407,9 +13816,8 @@ describe("the pace of an event", () => {
     });
 });
 
-const mazeKind = await import(
-    "@polaris-app/game-servers/src/lib/minecraft/events/kinds/nether-maze"
-);
+const mazeKind =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/nether-maze");
 const radarKit = await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/radar");
 
 describe("a deadly nether maze", () => {
@@ -13661,9 +14069,8 @@ describe("an acid rain", () => {
     });
 });
 
-const elytraKind = await import(
-    "@polaris-app/game-servers/src/lib/minecraft/events/kinds/elytra-race"
-);
+const elytraKind =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/elytra-race");
 
 describe("an elytra race", () => {
     const run = () => ({
@@ -13791,9 +14198,8 @@ describe("an elytra race", () => {
     });
 });
 
-const downhillKind = await import(
-    "@polaris-app/game-servers/src/lib/minecraft/events/kinds/downhill-race"
-);
+const downhillKind =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/downhill-race");
 
 describe("a downhill boat race", () => {
     const race = () => ({
@@ -14141,7 +14547,14 @@ describe("impostor", () => {
         expect((await stateNow()).done[impostor] ?? []).toEqual([]);
         // Somebody else's station counts nothing either.
         const crew = names.filter((name) => name !== impostor) as [string, string, string];
-        const theirs = first.tasks[crew[1]]!.find((id) => !first.tasks[crew[0]]!.includes(id))!;
+        // Tasks are drawn from the run's random id, so two players can share
+        // every station; any station that is not crew[0]'s will do then.
+        const theirs = [
+            ...first.tasks[crew[1]]!,
+            ...first.tasks[crew[2]]!,
+            ...layout.stations.map((one) => one.id)
+        ].find((id) => !first.tasks[crew[0]]!.includes(id))!;
+        expect(theirs).toBeDefined();
         await work(crew[0], theirs);
         expect((await stateNow()).done[crew[0]] ?? []).toEqual([]);
         // A press from across the station counts nothing: nobody was there.
@@ -14188,15 +14601,12 @@ describe("impostor", () => {
     });
 });
 
-const seasonDecor = await import(
-    "@polaris-app/game-servers/src/lib/minecraft/events/kinds/arena-decor"
-);
-const seasonStage = await import(
-    "@polaris-app/game-servers/src/lib/minecraft/events/kinds/stage-service"
-);
-const seasonDuel = await import(
-    "@polaris-app/game-servers/src/lib/minecraft/events/kinds/team-duel"
-);
+const seasonDecor =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/arena-decor");
+const seasonStage =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/stage-service");
+const seasonDuel =
+    await import("@polaris-app/game-servers/src/lib/minecraft/events/kinds/team-duel");
 describe("an arena dressed for the season", () => {
     const HALLOWEEN = Date.parse("2026-10-20T12:00:00Z");
     const dressing = {
@@ -14257,15 +14667,21 @@ describe("an arena dressed for the season", () => {
                     )
                 )
         );
+        const sceneryRemovals = new Set(
+            run.stage!.boxes.filter((box) => box.scenery).map(stageKit.removeLine)
+        );
         for (const [index, line] of seasonDecor.decorLines(pieces).entries()) {
             const at = world.sent.indexOf(line);
             expect(at, line).toBeGreaterThan(lastBuilt);
             // Taken out at the end, before any of the floors.
             const gone = world.sent.indexOf(removal(pieces[index]!, pieces[index]!.block), at);
             expect(gone, line).toBeGreaterThan(at);
+            // The spleef's own snow, not the snow islands of a frost scenery round it.
             const firstFloor = world.sent.findIndex(
                 (sent, where) =>
-                    where > at && sent.endsWith(" minecraft:air replace minecraft:snow_block")
+                    where > at &&
+                    sent.endsWith(" minecraft:air replace minecraft:snow_block") &&
+                    !sceneryRemovals.has(sent)
             );
             expect(gone).toBeLessThan(firstFloor);
         }

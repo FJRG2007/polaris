@@ -66,21 +66,59 @@
         "count": "{count, plural, =0 {en nada} one {en # mensaje} other {en # mensajes}}",
         "deleteNamed": "Eliminar la etiqueta {name}",
         "deleteHint": "Eliminar la etiqueta {name}. El correo que la lleva no se toca.",
-        "deleted": "{name} ya no está. El correo que la llevaba, sí."
+        "deleted": "{name} ya no está. El correo que la llevaba, sí.",
+        "addLabel": "Nueva etiqueta",
+        "addTitle": "Nueva etiqueta",
+        "addDescription": "Ponle nombre y color.",
+        "cancel": "Cancelar",
+        "columns": {
+            "name": "Etiqueta",
+            "messages": "Mensajes",
+            "actions": "Acciones"
+        }
     },
     "blocked": {
         "noMailboxTitle": "Aún no hay buzón",
         "noMailboxBody": "Conecta uno y podrás empezar a rechazar remitentes en él.",
-        "explain": "El correo no se puede rechazar antes de que llegue. El servidor que lo envía entrega el mensaje en tu buzón mucho antes de que Polaris lo vea, y ningún programa de correo puede impedirlo: solo tu proveedor puede. Así que bloquear aquí significa lo siguiente mejor: todo lo de esa dirección va directo a la papelera y nunca llega a Recibidos. Sigue llegando y sigue ocupando tu buzón, pero no lo ves, y va a un sitio de donde puedes recuperarlo en lugar de a uno de donde no.",
+        "explain": "El correo de estos remitentes no llega a Recibidos: va a la papelera o a spam, donde aún puedes recuperarlo.",
         "title": "Bloqueados",
-        "empty": "Nadie. Bloquear a alguien desde un mensaje lo añade aquí.",
+        "empty": "Nadie todavía. Bloquea a alguien aquí o desde cualquier mensaje.",
         "toSpam": "Directo a spam",
         "toTrash": "Directo a la papelera",
         "caught": "{count, plural, =0 { - nada todavía} one { - # mensaje hasta ahora} other { - # mensajes hasta ahora}}",
-        "off": " - desactivado",
         "unblocked": "{address} ya no está bloqueado.",
         "unblock": "Desbloquear",
-        "filters": "Cada uno es un filtro normal, así que puedes abrirlo en <link>Filtros</link> para cambiar lo que pasa en lugar de tirar el correo."
+        "count": "{count, plural, =0 {ninguno} one {# bloqueado} other {# bloqueados}}",
+        "search": "Buscar bloqueados",
+        "searchPlaceholder": "Busca por dirección, dominio o nombre",
+        "noMatches": "Nada empieza por \"{query}\".",
+        "selectAll": "Marcar los mostrados",
+        "selectOne": "Seleccionar {value}",
+        "selectHint": "Selecciona varios para desbloquearlos a la vez.",
+        "unblockSelected": "{count, plural, one {Desbloquear #} other {Desbloquear #}}",
+        "unblockOneTitle": "¿Desbloquear {value}?",
+        "unblockManyTitle": "{count, plural, one {¿Desbloquear # remitente?} other {¿Desbloquear # remitentes?}}",
+        "unblockBody": "Sus próximos mensajes llegan a Recibidos. Lo que ya está en la papelera se queda.",
+        "unblockedMany": "{count, plural, one {# remitente desbloqueado.} other {# remitentes desbloqueados.}}",
+        "more": "Ver más",
+        "loading": "Cargando...",
+        "retry": "Reintentar",
+        "unreachable": "No se pudo conectar con Polaris. Inténtalo de nuevo.",
+        "addLabel": "Bloquear dirección o dominio",
+        "addPlaceholder": "nombre@example.com o example.com",
+        "valueLabel": "Dirección o dominio",
+        "cancel": "Cancelar",
+        "actionLabel": "Adónde va su correo",
+        "add": "Bloquear",
+        "added": "{value} está bloqueado.",
+        "notBlockable": "Escribe un correo o un dominio como example.com.",
+        "domainValue": "Cualquiera de {domain}",
+        "export": "Exportar",
+        "import": "Importar",
+        "importing": "Importando...",
+        "imported": "Añadidos: {added}. Omitidos: {skipped}, ya bloqueados o no válidos.",
+        "importTooBig": "Ese archivo supera los 20 MB.",
+        "importFailed": "No se pudo leer ese archivo."
     },
     "shortcuts": {
         "saving": "Guardando...",
@@ -177,15 +215,18 @@
         "undoHint": "Cuánto espera un mensaje antes de salir de verdad. Desactivado significa que Enviar es definitivo.",
         "undoSeconds": "{seconds, plural, =0 {Enviar al momento} other {# segundos}}",
         "layout": "Diseño de lectura",
-        "layoutHint": "Se recuerda para este navegador y no para tu cuenta: un móvil y un escritorio no tienen la misma forma.",
+        "layoutHint": "{surface, select, app {Se recuerda para esta app y no para tu cuenta: un móvil y un escritorio no tienen la misma forma.} other {Se recuerda para este navegador y no para tu cuenta: un móvil y un escritorio no tienen la misma forma.}}",
         "layoutFull": "El mensaje ocupa la pantalla",
         "layoutSplit": "Una lista junto al mensaje",
         "mailto": "Enlaces mailto",
         "mailtoHint": "Abre aquí como mensaje nuevo cada enlace mailto en el que hagas clic, como un enlace de escríbenos en cualquier web. Tu navegador te pide confirmarlo y puede deshacerlo desde sus propios ajustes.",
-        "mailtoUnsupported": "Este navegador no puede pasar enlaces de correo a una web. Chrome, Edge y Firefox sí pueden.",
+        "mailtoUnsupported": "{surface, select, app {Esta app no puede encargarse de los enlaces de correo. Hazlo desde Polaris en Chrome, Edge o Firefox.} other {Este navegador no puede pasar enlaces de correo a una web. Chrome, Edge y Firefox sí pueden.}}",
         "mailtoConfirm": "Confírmalo en la barra que muestra tu navegador.",
-        "mailtoRefused": "Este navegador se negó. Solo lo permite en una página abierta por https.",
-        "mailtoButton": "Abrir enlaces de correo en Polaris"
+        "mailtoRefused": "{surface, select, app {Esta app se negó. Solo lo permite en una página abierta por https.} other {Este navegador se negó. Solo lo permite en una página abierta por https.}}",
+        "mailtoButton": "Abrir enlaces de correo en Polaris",
+        "mailtoWindowsHint": "Windows ya muestra Polaris entre las apps de correo. Elígelo para mailto en Apps predeterminadas y cada enlace abrirá un mensaje nuevo aquí.",
+        "mailtoWindowsButton": "Elegir Polaris en Windows",
+        "mailtoWindowsFailed": "No se abrió Configuración. Busca Apps predeterminadas en Inicio."
     },
     "privacy": {
         "keep": {
@@ -242,15 +283,16 @@
         "authorized": "Autorizado",
         "unifiedLabel": "Incluir este buzón en la bandeja compartida",
         "unified": "En la bandeja compartida",
-        "notifyHint": "Un aviso de tu sistema cuando llega correo nuevo aquí mientras Polaris está en otra pestaña o ventana",
+        "notifyHint": "{surface, select, app {Un aviso de tu sistema cuando llega correo nuevo aquí mientras Polaris está en otra ventana} other {Un aviso de tu sistema cuando llega correo nuevo aquí mientras Polaris está en otra pestaña o ventana}}",
         "notifyLabel": "Avisarme cuando llegue correo nuevo a este buzón",
         "notify": "Avisarme",
         "trashHint": "Los mensajes de la papelera de este buzón se eliminan en el servidor de correo cuando tienen esta antigüedad",
         "trash": "Vaciar la papelera",
         "trashLabel": "Cuándo se vacía la papelera de este buzón",
-        "trashKeep": "{days, plural, =0 {Hasta que la vacíe} other {Después de # días}}",
+        "trashKeep": "{days, plural, =0 {Hasta que la vacíe} =1 {Después de un día} other {Después de # días}}",
         "checkNow": "Revisar este buzón ahora",
         "edit": "Editar este buzón",
+        "share": "Compartir este buzón",
         "remove": "Quitar este buzón",
         "removeTitle": "¿Quitar {address}?",
         "removeBody": "Polaris deja de revisarlo y elimina lo que guarda de él: el correo en caché, sus filtros, plantillas, firma, direcciones para enviar como, borradores y lo que aprendió su filtro de spam. No se toca nada en el servidor de correo.{oauth, select, yes { Tu cuenta conectada sigue conectada: está en tu perfil y puede estar autorizando otras cosas.} other {}}",
@@ -266,7 +308,9 @@
             "never": "Esperando su primera revisión.",
             "recent": "Revisado hace poco.",
             "connected": "Conectado."
-        }
+        },
+        "delegateSendAs": "Delegados envían como yo",
+        "delegateSendAsHint": "Quien tenga este buzón compartido envía como esta dirección, sin rastro suyo. Desactivado, se ve quién lo envió en tu nombre."
     },
     "rules": {
         "fields": {
@@ -279,7 +323,16 @@
             "attachment": "los adjuntos (sí o no)",
             "size": "el tamaño en bytes",
             "cc": "la línea Cc",
-            "header": "cabecera"
+            "header": "cabecera",
+            "replyTo": "el Reply-To",
+            "addressed": "cómo te escribieron",
+            "anywhere": "el asunto o el mensaje",
+            "attachmentName": "el nombre de un adjunto",
+            "attachmentType": "el tipo de un adjunto",
+            "age": "su edad",
+            "read": "si se ha leído",
+            "starred": "si está destacado",
+            "spamScore": "nivel de spam"
         },
         "operators": {
             "contains": "contiene",
@@ -291,7 +344,9 @@
             "matches": "coincide con la expresión regular",
             "greaterThan": "es mayor que",
             "lessThan": "es menor que",
-            "similar": "es parecido a"
+            "similar": "es parecido a",
+            "exists": "está presente",
+            "notExists": "falta"
         },
         "title": "Filtros de {address}",
         "hint": "Se ejecutan al llegar, de arriba abajo. Una regla que detiene el resto es la última que ve un mensaje.",
@@ -317,7 +372,23 @@
             "largerThan": "ocupa más de {size}",
             "smallerThan": "ocupa menos de {size}",
             "stop": "y parar los filtros de debajo",
-            "caseSensitive": " (con mayúsculas)"
+            "caseSensitive": " (con mayúsculas)",
+            "isRead": "se ha leído",
+            "isUnread": "está sin leer",
+            "isStarred": "está destacado",
+            "notStarred": "no está destacado",
+            "olderThan": "tiene más de {days, plural, one {# día} other {# días}}",
+            "newerThan": "tiene menos de {days, plural, one {# día} other {# días}}",
+            "spamAbove": "su puntuación de spam supera {score}",
+            "spamBelow": "su puntuación de spam es menor que {score}",
+            "addressedTo": "estás en la línea Para",
+            "addressedCc": "solo estás en Cc",
+            "addressedBcc": "no estás ni en Para ni en Cc",
+            "notAddressedTo": "no estás en la línea Para",
+            "notAddressedCc": "no estás solo en Cc",
+            "notAddressedBcc": "estás en Para o en Cc",
+            "exists": "{field} está presente",
+            "notExists": "falta {field}"
         },
         "sentence": "Si {conditions}, {actions}.",
         "actions": {
@@ -330,7 +401,9 @@
             "trash": "enviarlo a la papelera",
             "pin": "fijarlo",
             "mute": "silenciar la conversación",
-            "forward": "reenviarlo a alguien"
+            "forward": "reenviarlo a alguien",
+            "important": "márcalo importante",
+            "neverSpam": "no lo envíes nunca a spam"
         },
         "name": "Nombre",
         "namePlaceholder": "Facturas a Contabilidad",
@@ -359,7 +432,19 @@
             "list": "Lista de correo",
             "header": "Cabecera",
             "attachment": "Adjuntos",
-            "size": "Tamaño"
+            "size": "Tamaño",
+            "replyTo": "Reply-To",
+            "addressed": "Enviado a mí",
+            "anywhere": "Asunto o texto",
+            "attachmentName": "Nombre del adjunto",
+            "attachmentType": "Tipo de adjunto",
+            "age": "Edad",
+            "read": "Leído",
+            "starred": "Destacado",
+            "spamScore": "Nivel spam",
+            "fromName": "Remitente: nombre",
+            "fromAddress": "Remitente: dirección",
+            "fromDomain": "Remitente: dominio"
         },
         "steps": {
             "move": "Mover a una carpeta",
@@ -372,7 +457,9 @@
             "pin": "Fijar",
             "mute": "Silenciar la conversación",
             "forward": "Reenviar",
-            "stop": "Parar aquí"
+            "stop": "Parar aquí",
+            "important": "Marcar como importante",
+            "neverSpam": "Nunca enviar a spam"
         },
         "trigger": {
             "arrival": "Llega un mensaje",
@@ -434,7 +521,29 @@
             "addNor": "Ni otro valor",
             "valueNumber": "Valor {number}",
             "removeValue": "Quitar valor {number}",
-            "caseSensitive": "Distinguir mayúsculas"
+            "caseSensitive": "Distinguir mayúsculas",
+            "part": "Qué parte",
+            "parts": {
+                "any": "Nombre o dirección",
+                "name": "Nombre",
+                "address": "Dirección",
+                "domain": "Dominio"
+            },
+            "addressedAs": "Cómo",
+            "addressed": {
+                "to": "En la línea Para",
+                "cc": "Solo en Cc",
+                "bcc": "En ninguna (CCO o lista)"
+            },
+            "days": "Días",
+            "score": "Valor",
+            "isRead": "Se ha leído",
+            "isUnread": "Sin leer",
+            "isStarred": "Destacado",
+            "notStarred": "No destacado",
+            "caseSensitiveHint": "Apagado, se ignoran mayúsculas y tildes: \"José\" coincide con \"jose\". Encendido, deben coincidir exactamente.",
+            "allOfHint": "Todas estas: cada condición del grupo tiene que cumplirse.",
+            "anyOfHint": "Cualquiera: basta con una condición del grupo."
         },
         "canvas": {
             "layout": "Vista",
@@ -486,6 +595,59 @@
             "notForwarded": "El correo que ya está aquí no se reenvía.",
             "unverified": "No se reenvía: {to} no es una dirección verificada de tu cuenta.",
             "unreachable": "No se ha podido conectar con Polaris. Inténtalo de nuevo."
+        },
+        "fieldParts": {
+            "name": "{field} (solo el nombre)",
+            "address": "{field} (solo la dirección)",
+            "domain": "{field} (solo el dominio)"
+        },
+        "kindHints": {
+            "from": "Quién lo envía: el nombre con el que firma y su dirección.",
+            "to": "Todos los de la línea Para, por nombre y dirección.",
+            "cc": "Todos los de la línea Cc, por nombre y dirección.",
+            "recipient": "Cualquiera de las líneas Para o Cc.",
+            "replyTo": "Adónde van las respuestas, si el remitente lo indicó aparte.",
+            "addressed": "Si este buzón está en Para, solo en Cc o en ninguna (copia oculta o una lista).",
+            "subject": "La línea del asunto.",
+            "body": "El texto del mensaje, sin su formato.",
+            "anywhere": "El asunto y el texto juntos.",
+            "list": "La lista de correo por la que llegó (su List-Id).",
+            "header": "Cualquier cabecera por su nombre, como X-GitHub-Reason.",
+            "attachment": "Si trae archivos.",
+            "attachmentName": "El nombre de archivo de un adjunto, como factura.pdf.",
+            "attachmentType": "El tipo de un adjunto, como application/pdf o image/.",
+            "size": "El mensaje entero, adjuntos incluidos.",
+            "age": "Días desde que se envió. Útil al aplicar el filtro al correo que ya está aquí.",
+            "read": "Si se ha abierto.",
+            "starred": "Si está destacado.",
+            "spamScore": "La puntuación que el filtro de spam de tu servidor le puso, si pone una."
+        },
+        "explain": {
+            "title": "Qué hace este filtro",
+            "noConditions": "Añade una condición para decir qué mensajes atrapa.",
+            "when": "Se aplica a cada mensaje que llega a la bandeja, empezando por el filtro de arriba.",
+            "inbox": "Ya en la bandeja",
+            "finish": "Completa las condiciones para ver qué mensajes atrapa.",
+            "unreachable": "No se pudo revisar la bandeja. Lo intentará de nuevo al cambiar el filtro.",
+            "emptyInbox": "La bandeja de entrada está vacía.",
+            "countAll": "{matched, plural, =0 {Ninguno de los {scanned} mensajes coincide.} one {# de {scanned} mensajes coincide.} other {# de {scanned} mensajes coinciden.}}",
+            "countNewest": "{matched, plural, =0 {Ninguno de los {scanned} mensajes más recientes coincide.} one {# de los {scanned} mensajes más recientes coincide.} other {# de los {scanned} mensajes más recientes coinciden.}}",
+            "noSubject": "(sin asunto)",
+            "more": "Ver más",
+            "loadingMore": "Cargando..."
+        },
+        "fromName": "Mensajes de {name}",
+        "apply": {
+            "label": "Aplicar también a lo que ya está en Recibidos",
+            "hint": "Completa las condiciones para ver cuántos coinciden.",
+            "count": "{count, plural, =0 {Ahora no coincide ningún mensaje.} one {Ahora coincide # mensaje.} other {Ahora coinciden # mensajes.}}",
+            "countAtLeast": "{count, plural, one {Coincide al menos # mensaje.} other {Coinciden al menos # mensajes.}}",
+            "confirmTitle": "{count, plural, one {¿Aplicar a # mensaje de Recibidos?} other {¿Aplicar a # mensajes de Recibidos?}}",
+            "confirmTitleAtLeast": "{count, plural, one {¿Aplicar a # o más mensajes de Recibidos?} other {¿Aplicar a # o más mensajes de Recibidos?}}",
+            "confirmTitleUnknown": "¿Aplicar a los mensajes de Recibidos que coinciden?",
+            "confirmBody": "Sus pasos se aplican ahora a cada uno, hasta los 5.000 más recientes.",
+            "confirm": "Aplicar",
+            "nothing": "Nada en Recibidos coincide con {name}."
         }
     }
 }

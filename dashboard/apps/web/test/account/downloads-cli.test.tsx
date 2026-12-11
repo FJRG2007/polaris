@@ -55,20 +55,25 @@ describe("the install line", () => {
 });
 
 describe("the CLI card", () => {
-    it("shows the official install line, then signs in to this Polaris's configured address", () => {
+    it("shows the official install line for the reader's system, then signs in to this Polaris", () => {
         render(<CliSection repo={REPO} serverUrl="https://polaris.example.com/" />, {
             wrapper: MessagesWrapper
         });
         expect(screen.getByText("Command line")).toBeTruthy();
-        // The reader's own system is picked first - which one depends on where
-        // this test runs, so the expected line is built the same way.
-        const platform = detectPlatform(navigator.userAgent);
-        expect(screen.getByText(cliInstallLine(platform, REPO).command)).toBeTruthy();
+        // One system at a time, starting on the reader's - which one depends on
+        // where this test runs, so it is worked out the same way.
+        const own = cliInstallLine(detectPlatform(navigator.userAgent), REPO);
+        const lines = [...document.querySelectorAll("code")].map((node) => node.textContent);
+        expect(lines[0]).toBe(own.command);
+        expect(screen.getByText(new RegExp(`Paste it into ${own.shell}`))).toBeTruthy();
+        // The picker that reaches the other systems' line.
+        expect(screen.getByRole("combobox", { name: "Which system you are installing on" })).toBeTruthy();
         expect(screen.getByText("Install")).toBeTruthy();
         expect(screen.getByText("Sign in")).toBeTruthy();
         expect(screen.getByText("Try")).toBeTruthy();
         expect(screen.getByText("plr login --url https://polaris.example.com")).toBeTruthy();
-        expect(screen.getByText("plr projects")).toBeTruthy();
+        // The drawing at the foot of the card shows it too, hidden from readers.
+        expect(screen.getByText("plr projects", { selector: "code" })).toBeTruthy();
         // Every line can be copied with one press.
         expect(screen.getAllByRole("button", { name: /copy/i })).toHaveLength(3);
     });
@@ -99,7 +104,15 @@ describe("the CLI card", () => {
     });
 
     it("is on the downloads page, and the CLI is no longer listed as coming later", async () => {
-        const page = await readFile(`${SRC}app/(app)/account/downloads/page.tsx`, "utf8");
+        const page =
+            await // The page and the shared layout it renders, which the public site draws too.
+            Promise.all([
+                readFile(`${SRC}app/(app)/account/downloads/page.tsx`, "utf8"),
+                readFile(
+                    `${SRC}../../../packages/ui/src/downloads/account/downloads-page.tsx`,
+                    "utf8"
+                )
+            ]).then((parts) => parts.join(" "));
         expect(page).toContain("<CliSection repo={repo} serverUrl={serverUrl} />");
         expect(page).not.toContain("downloads.later.cli");
     });
@@ -122,7 +135,7 @@ describe("the marks on the pickers", () => {
         );
         expect(linux).toContain("Linux");
         expect(linux).toContain("<svg");
-        // Apple's and Tux's marks follow the text colour, so they read on a
+        // Apple's and Tux's marks follow the text color, so they read on a
         // dark surface as well as a light one.
         expect(mac).toContain('fill="currentColor"');
         expect(linux).toContain('fill="currentColor"');

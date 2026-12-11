@@ -26,7 +26,7 @@ import { joinAccess } from "./minecraft/access";
 import { allocateArkPorts } from "./ark/create";
 import { allocateFivemPort } from "./fivem/create";
 import { allocateHytalePort } from "./hytale/create";
-import { setGameHostname } from "./minecraft/address";
+import { routeNewServer, setGameHostname } from "./minecraft/address";
 import * as memoryPlan from "./minecraft/memory-plan";
 import { normalizeIdentifier } from "./fivem/players";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -49,15 +49,25 @@ import { arkServerEnv, expectedArkMemoryMb } from "./ark/config";
 import { HYTALE_CATALOG_ID, HYTALE_PORT } from "./hytale/paths";
 import { mintConsolePassword, PENDING_SETUP_KEY } from "./fivem/service";
 import {
-    defaultModFor,
-    enableLogin,
     PROJECTS_KEY,
     SOFTWARE_KEY,
-    withJoinGuard
+    VERSION_KEY,
+    withJoinGuard,
+    withJoinGuardOn
 } from "./minecraft/join-guard";
 import { applyAllowList, ARK_CATALOG_ID, mintJoinPassword } from "./ark/service";
 import { ARK_PENDING_SETTINGS_KEY, RECOMMENDED_ARK_SETTINGS } from "./ark/settings";
-import { isMapResourcePack, mapFor, pinnedRelease, type WorldMap } from "./minecraft/maps";
+import { mapAddresses } from "./minecraft/world-address";
+import { warmMap } from "./minecraft/map-store";
+import {
+    findMap,
+    isMapResourcePack,
+    mapFor,
+    mapPackEnv,
+    worldUrl,
+    type MapAddresses,
+    type WorldMap
+} from "./minecraft/maps";
 import { formatSpigetList, parseSpigetList, SPIGET_KEY } from "./minecraft/spiget";
 import { commonVersions, knownUnsupported, wantsLatest } from "./minecraft/blueprint-version";
 import {
@@ -93,11 +103,16 @@ import {
     findBlueprint,
     formatMemory,
     GAME_BLUEPRINTS,
+    releaseFor,
     requiredProjects,
     type GameBlueprint
 } from "./minecraft/blueprints";
 import { host } from "@polaris/app-host";
 import type { AppHostTypes } from "@polaris/app-host";
+import { modToken } from "./minecraft/mod-token";
+import { loaderSpecOf } from "./minecraft/loader-pin";
+import { isModpackType } from "./minecraft/runtime";
+import { archiveUrl, readArchive, type ArchiveInfo } from "./minecraft/archives/store";
 
 const { availableHostPort } = host.appsPortRegistry;
 const { promptedEnvVars, findApp } = host.appsCatalog;
@@ -151,7 +166,7 @@ export const RELEASE_KEY = "mcRelease";
  * there is no map, or a server reset from a map to an ordinary world would fetch
  * the map again on its next restart.
  */
-const WORLD_KEY = "WORLD";
+export const WORLD_KEY = "WORLD";
 
 /** What decides the game a Minecraft server plays and the map it plays it on.
  *  The same answers whether the server is being created or being reset to them. */
@@ -175,6 +190,28 @@ export interface MinecraftShape {
     readonly concurrentPlayers: number;
     /** Whether Bedrock clients are meant to be able to join a Java server. */
     readonly crossplay: boolean;
+    /** A server pack somebody uploaded (`archives/store.ts`): it brings the
+     *  loader, the release and the mods. Java only. */
+    readonly packArchive?: string;
+    /** A world somebody uploaded, played instead of a map or a generated one. */
+    readonly worldArchive?: string;
+}
+
+/** An uploaded archive a shape names, refusing one that is gone or the wrong
+ *  kind - a day unused and it is swept, and the form has to send it again. */
+async function shapeArchive(id: string | undefined, kind: "pack" | "world"): Promise<ArchiveInfo | null> {
+    if (!id) return null;
+    const archive = await readArchive(id);
+    if (!archive || archive.kind !== kind)
+        throw new Error(gameMessage("games", kind === "pack" ? "lib.packGone" : "lib.worldGone"));
+    return archive;
+}
+
+/** What a pack's mods cost on top of the loader. Polaris's own estimate counts
+ *  projects on the list; a pack's jars are not on it. */
+export function packHeapMb(heapMb: number, pack: ArchiveInfo | null): number {
+    if (!pack || pack.mods === 0) return heapMb;
+    return Math.max(heapMb, 3072 + pack.mods * 20);
 }
 
 /**
@@ -203,22 +240,42 @@ export async function minecraftShapeEnv(
     edition: "java" | "bedrock",
     blueprint: GameBlueprint,
     shape: MinecraftShape,
-    current: ReadonlyMap<string, string>
+    current: ReadonlyMap<string, string>,
+    /** Where the map archives are served from; looked up when a map needs it. */
+    addresses?: MapAddresses
 ): Promise<Map<string, string>> {
     const env = new Map(current);
-    const map = mapFor(blueprint, shape.mapId);
-    const versions = await blueprintVersions(blueprint, shape.crossplay, shape.software, map).catch(
-        () => []
-    );
-    const pinned = pinnedRelease(map);
-    const asked = (shape.version ?? "").trim();
+    const pack = await shapeArchive(shape.packArchive, "pack");
+    const ownWorld = await shapeArchive(shape.worldArchive, "world");
+    if ((pack || ownWorld) && edition !== "java")
+        throw new Error(gameMessage("games", "lib.archiveJavaOnly"));
+    // A pack is a whole game of its own: a blueprint that installs plugins or
+    // insists on Paper would be a second one, on the wrong loader.
+    if (pack && (blueprint.software || blueprint.projects.length > 0))
+        throw new Error(gameMessage("games", "lib.packNeedsPlainBlueprint", { name: blueprint.name }));
+    // Geyser is a plugin, and a pack server runs mods.
+    if (pack && shape.crossplay) throw new Error(gameMessage("games", "lib.packNoCrossplay"));
+    const packSoftware = pack?.loader?.type ?? shape.software;
+    if (pack && !loaderSpecOf(packSoftware))
+        throw new Error(gameMessage("games", "lib.packNeedsLoader"));
+    // A world somebody brought replaces the map: there is one world to arrive.
+    const map = ownWorld ? undefined : mapFor(blueprint, shape.mapId);
+    const served =
+        map || pack || ownWorld ? (addresses ?? (await mapAddresses())) : undefined;
+    // A pack says which release it is for, and no blueprint plugin list has a
+    // say in it: there is none on a pack server.
+    const versions = pack
+        ? []
+        : await blueprintVersions(blueprint, shape.crossplay, shape.software, map).catch(() => []);
+    const pinned = releaseFor(blueprint, map);
+    const asked = (pack?.loader?.minecraft ?? shape.version ?? "").trim();
     // A map pinned to a release is not a preference that a picker can override:
     // its datapack declares the release it was written for and its command blocks
     // are that release's syntax, so the alternative to refusing here is a server
     // that boots, loads the world, and silently does none of what the map does.
     if (pinned && !wantsLatest(asked) && asked !== pinned) {
         throw new Error(
-            gameMessage("games", "lib.mapPinned", { name: map?.name ?? "", version: pinned })
+            gameMessage("games", "lib.mapPinned", { name: map?.name ?? blueprint.name, version: pinned })
         );
     }
     const wanted = pinned ?? (wantsLatest(asked) ? null : asked);
@@ -226,7 +283,7 @@ export async function minecraftShapeEnv(
         throw new Error(
             pinned
                 ? gameMessage("games", "lib.mapNeedsVersion", {
-                      name: map?.name ?? "",
+                      name: map?.name ?? blueprint.name,
                       version: pinned
                   })
                 : gameMessage("games", "lib.blueprintNoBuild", {
@@ -240,8 +297,16 @@ export async function minecraftShapeEnv(
 
     // The world the container fetches for itself, and the folder it lands in.
     // Blank for a generated world, so a server reset off a map stops fetching it.
-    env.set(WORLD_KEY, map?.url ?? "");
+    env.set(
+        WORLD_KEY,
+        ownWorld && served
+            ? archiveUrl(served, "world", ownWorld.id)
+            : map && served
+              ? worldUrl(served.world, map, served.key)
+              : ""
+    );
     if (map) env.set(levelEnvKey(edition), map.id);
+    if (ownWorld) env.set(levelEnvKey(edition), ownWorld.levelName ?? "world");
 
     // The seed and the shape of the world only ever apply to one that does not
     // exist yet, which is what a caller with no map is about to generate. Both are
@@ -266,7 +331,7 @@ export async function minecraftShapeEnv(
     // to every image: somewhere between unset, empty and zero, and zero is a
     // valid seed that generates the same world every time. Which is exactly what
     // people saw - every new server, the same map.
-    const generated = map === undefined;
+    const generated = map === undefined && ownWorld === null;
     const chosen = shape.seed?.trim() ?? "";
     env.set(seedEnvKey(edition), generated ? chosen || randomSeed() : "");
     for (const [key, value] of Object.entries(
@@ -290,18 +355,40 @@ export async function minecraftShapeEnv(
 
     // Only the Java image runs a JVM to give a heap to.
     if (edition === "java") {
-        javaSoftwareEnv(env, blueprint, shape, map);
+        javaSoftwareEnv(
+            env,
+            blueprint,
+            { ...shape, ...(packSoftware ? { software: packSoftware } : {}) },
+            map
+        );
+        // The pack itself, which the image unpacks over the data folder on the
+        // boot that first sees it, and the loader build it was made on. A loader
+        // version the pack does not name is left to the image, which takes the
+        // newest for that release - and the sweep holds it there after.
+        if (pack && served) {
+            env.set(GENERIC_PACK_KEY, archiveUrl(served, "pack", pack.id));
+            const spec = loaderSpecOf(packSoftware);
+            if (spec) {
+                env.set(spec.key, pack.loader?.version ?? "");
+                for (const key of spec.legacyKeys) env.set(key, "");
+            }
+        }
         // The heap last, because it is decided by the line above it: a mod
         // loader costs about a gigabyte before a single mod is installed on it,
         // and each mod on the list costs again. A server sized as if it were
         // vanilla is one that runs out of memory while generating the world.
-        env.set("MEMORY", formatMemory(shapeHeapMb(env, blueprint, shape.concurrentPlayers)));
+        env.set(
+            "MEMORY",
+            formatMemory(packHeapMb(shapeHeapMb(env, blueprint, shape.concurrentPlayers), pack))
+        );
     }
     for (const [key, value] of Object.entries(blueprint.env ?? {})) env.set(key, value);
     // Last, over the blueprint's own: where the two disagree the map is the one
     // that has to be right, because it is the thing people will be standing in.
     for (const [key, value] of Object.entries(map?.env ?? {})) env.set(key, value);
-    for (const [key, value] of Object.entries(resourcePackEnv(map, env.get("RESOURCE_PACK"))))
+    for (const [key, value] of Object.entries(
+        resourcePackEnv(map, served, env.get("RESOURCE_PACK"))
+    ))
         env.set(key, value);
     return env;
 }
@@ -319,10 +406,14 @@ export async function minecraftShapeEnv(
  */
 function resourcePackEnv(
     map: WorldMap | undefined,
+    addresses: MapAddresses | undefined,
     current: string | undefined
 ): Record<string, string> {
-    if (map?.resourcePack)
-        return { RESOURCE_PACK: map.resourcePack.url, RESOURCE_PACK_SHA1: map.resourcePack.sha1 };
+    // A pack with no address a client could reach is not written at all: a map's
+    // pack is how it looks, not whether it plays, and a pack nobody can fetch is
+    // a failed download on every join.
+    const own = map && addresses ? mapPackEnv(map, addresses) : null;
+    if (own?.RESOURCE_PACK) return own;
     return isMapResourcePack(current) ? { RESOURCE_PACK: "", RESOURCE_PACK_SHA1: "" } : {};
 }
 
@@ -337,8 +428,13 @@ function resourcePackEnv(
 const SOFTWARE_EXTRA_KEYS: Readonly<Record<string, string>> = {
     BUILD_FROM_SOURCE: "",
     MODRINTH_MODPACK: "",
-    CUSTOM_SERVER: ""
+    CUSTOM_SERVER: "",
+    // An uploaded server pack, which only a shape that names one puts back.
+    GENERIC_PACK: ""
 };
+
+/** Where the image is told which server pack to unpack. */
+export const GENERIC_PACK_KEY = "GENERIC_PACK";
 
 /** The software a Java server runs and the projects its list carries, written
  *  onto `env`. Shared by building a server and quoting its heap, so the two agree
@@ -362,12 +458,13 @@ function javaSoftwareEnv(
     for (const [key, value] of Object.entries(findSoftware(software)?.env ?? {}))
         env.set(key, value);
     for (const [key, value] of Object.entries(
-        softwareSourceEnv(software, shape.softwareSource ?? "")
+        softwareSourceEnv(software, blueprint.softwareSource ?? shape.softwareSource ?? "")
     ))
         env.set(key, value);
     // Polaris's login mod, on a server being reset that already runs it: kept
     // when it has a build for where the server is going, taken off when it
-    // does not - and then the project guard below takes its place.
+    // does not - and then the project guard below takes its place, where that
+    // release can load one. A server that never ran it is given neither.
     const mod = polarisLogin.modMovedTo(env, software, env.get("VERSION") ?? "");
     for (const [key, value] of mod ?? []) env.set(key, value);
     // Polaris's anti-cheat, the same way: off software it cannot run on.
@@ -404,7 +501,11 @@ function javaSoftwareEnv(
             "java",
             software,
             projectList(blueprint, env.get(PROJECTS_KEY), shape.crossplay, map),
-            polarisLogin.loginOn(env)
+            {
+                version: env.get(VERSION_KEY) ?? "",
+                modOn: polarisLogin.loginOn(env),
+                keepClosed: polarisLogin.loginOn(before) && !polarisLogin.loginOn(env)
+            }
         )
     );
 }
@@ -478,6 +579,8 @@ export async function expectedMinecraftHeapMb(
         readonly serverId?: string;
         /** The server being reset, whose list the new one starts from. */
         readonly installedAppId?: string;
+        /** An uploaded server pack, whose mods are not on the list. */
+        readonly packArchive?: string;
     }
 ): Promise<number | null> {
     if (input.edition !== "java") return null;
@@ -512,7 +615,8 @@ export async function expectedMinecraftHeapMb(
         },
         mapFor(blueprint, input.mapId)
     );
-    const heapMb = shapeHeapMb(env, blueprint, input.concurrentPlayers);
+    const pack = input.packArchive ? await readArchive(input.packArchive).catch(() => null) : null;
+    const heapMb = packHeapMb(shapeHeapMb(env, blueprint, input.concurrentPlayers), pack);
     if (!input.installedAppId) return heapForMachine(ownerId, input.serverId ?? "local", heapMb);
     const { resetHeapMb } = await import("./games-memory");
     return resetHeapMb(ownerId, input.installedAppId, heapMb);
@@ -527,15 +631,21 @@ export function blueprintFor(edition: "java" | "bedrock", blueprintId: string): 
     return blueprint;
 }
 
+/**
+ * Build a server. `orgId` is the organization shelf it is created on, or null for
+ * the owner's personal one: it is never read from the form, only from the shelf
+ * the caller has already checked the actor may manage.
+ */
 export async function createGameServer(
     ownerId: string,
     actorId: string,
-    input: CreateGameServerInput
+    input: CreateGameServerInput,
+    orgId: string | null = null
 ): Promise<CreatedGameServer> {
-    if (input.game === "ark") return createArkServer(ownerId, actorId, input);
-    if (input.game === "fivem") return createFivemServer(ownerId, actorId, input);
-    if (input.game === "hytale") return createHytaleServer(ownerId, actorId, input);
-    return createMinecraftServer(ownerId, actorId, input);
+    if (input.game === "ark") return createArkServer(ownerId, actorId, input, orgId);
+    if (input.game === "fivem") return createFivemServer(ownerId, actorId, input, orgId);
+    if (input.game === "hytale") return createHytaleServer(ownerId, actorId, input, orgId);
+    return createMinecraftServer(ownerId, actorId, input, orgId);
 }
 
 async function createMinecraftServer(
@@ -544,7 +654,8 @@ async function createMinecraftServer(
     input: CreateMinecraftServerInput & {
         /** The settings a saved template carries, already read and filtered. */
         readonly templateSettings?: Record<string, string>;
-    }
+    },
+    orgId: string | null
 ): Promise<CreatedGameServer> {
     const catalogId = TEMPLATE_BY_EDITION[input.edition];
     const manifest = findApp(catalogId);
@@ -565,13 +676,22 @@ async function createMinecraftServer(
             ...(input.levelType ? { levelType: input.levelType } : {}),
             ...(input.biome ? { biome: input.biome } : {}),
             concurrentPlayers: input.concurrentPlayers,
-            crossplay: input.crossplay
+            crossplay: input.crossplay,
+            ...(input.packArchive ? { packArchive: input.packArchive } : {}),
+            ...(input.worldArchive ? { worldArchive: input.worldArchive } : {})
         },
         new Map(base.env.map((entry) => [entry.key, entry.value]))
     );
+    const shaped = new Set(env.keys());
+    // On this disk before the container asks for it, if it is not already.
+    const map = findMap(input.mapId);
+    if (map) warmMap(map);
     env.set("MAX_PLAYERS", String(input.maxPlayers));
     if (input.edition === "java") {
-        const heapMb = shapeHeapMb(env, blueprint, input.concurrentPlayers);
+        const heapMb = packHeapMb(
+            shapeHeapMb(env, blueprint, input.concurrentPlayers),
+            await shapeArchive(input.packArchive, "pack")
+        );
         env.set("MEMORY", formatMemory(await heapForMachine(ownerId, input.serverId, heapMb)));
     }
 
@@ -588,11 +708,19 @@ async function createMinecraftServer(
         env.set(key, value);
     }
 
-    // Polaris login, wherever this software and release have a build. Last over
-    // the template for the same reason as the access above: a login is not a
-    // preference a saved server passes on, and the template may carry the project
-    // guard this replaces.
-    const seed = await anticheatSeed(env, await loginSeed(env));
+    // The join password is opt-in, so a new server gets neither Polaris login nor
+    // a password project. A template's list is taken as its owner left it, with
+    // one exception reconciled here, last over the template: a password project
+    // on a release it cannot load on comes off, since there it stops the server
+    // from starting rather than guarding it.
+    const listed = env.get(PROJECTS_KEY);
+    if (input.edition === "java" && listed !== undefined) {
+        env.set(
+            PROJECTS_KEY,
+            withJoinGuard(listed, env.get(SOFTWARE_KEY) ?? "", env.get(VERSION_KEY) ?? "")
+        );
+    }
+    const seed = withShapedEnv(manifest, env, shaped, await anticheatSeed(env, undefined));
 
     // Crossplay is Geyser listening on the Bedrock port inside the same container,
     // so that port has to be published as well - one service, two doors. Geyser's
@@ -616,7 +744,8 @@ async function createMinecraftServer(
             env: [...env.entries()].map(([key, value]) => ({ key, value }))
         },
         extra ? { extra } : undefined,
-        seed
+        seed,
+        orgId
     );
 
     // Which game this server was built to play and on what, so its own page can
@@ -645,43 +774,47 @@ async function createMinecraftServer(
     const hostname = await attachHostname(ownerId, install.installedAppId, input, {
         srv: input.edition === "java"
     });
+    // Java servers go on the shared port by default, so the address costs no DNS
+    // record of its own. The SRV record just written is the fallback, and stays
+    // whenever routing cannot be had (see `routeNewServer`).
+    if (hostname && input.edition === "java") void routeNewServer(ownerId, install.installedAppId);
     return { installedAppId: install.installedAppId, hostname };
 }
 
 /**
- * What a new server needs to run Polaris login from its first boot, or undefined
- * when it will not run it.
+ * The seed carrying what the shape decided that the app's form does not declare.
  *
- * The mod names its server by the install's id and proves it with a token, and
- * neither exists until the install does - so the id is chosen here and the
- * install is created with it. The project guard comes off the list in the same
- * step, since two logins would ask a player twice.
- *
- * Only where Polaris has a public address: the server fetches the mod from it and
- * does not start while it cannot reach it, and a LAN name such as
- * `polaris.local` does not resolve inside a container. Elsewhere the server keeps
- * the Modrinth guard, and the card offers the switch.
+ * `installApp` keeps only the keys its manifest declares, which is right for a
+ * form and wrong for this: the map's download (`WORLD`), the level it lands in
+ * (`LEVEL`) and the generator (`LEVEL_TYPE`, `GENERATOR_SETTINGS`) are worked out
+ * here and are not fields anybody fills in. Dropped there, a server built on a map
+ * booted into an ordinary generated world and spawned its first player inside the
+ * rock under the map's spawn point. A saved template's keys are not shaped and are
+ * still filtered as before.
  */
-async function loginSeed(env: Map<string, string>): Promise<InstallSeed | undefined> {
-    const file = defaultModFor(env);
-    if (file === null) return undefined;
-    const baseUrl = await publicAppUrl().catch(() => null);
-    if (baseUrl === null) return undefined;
-    const installedAppId = randomUUID();
-    const written = enableLogin({
-        current: env,
-        baseUrl,
-        installedAppId,
-        file,
-        token: randomBytes(32).toString("hex")
-    });
-    env.set(PROJECTS_KEY, written.get(PROJECTS_KEY) ?? "");
-    return { installedAppId, env: polarisLogin.envWrites(written) };
+function withShapedEnv(
+    manifest: { readonly template?: { readonly env?: readonly { readonly key: string }[] } },
+    env: ReadonlyMap<string, string>,
+    shaped: ReadonlySet<string>,
+    seed: InstallSeed | undefined
+): InstallSeed | undefined {
+    const declared = new Set((manifest.template?.env ?? []).map((field) => field.key));
+    const carried = new Set((seed?.env ?? []).map((entry) => entry.key));
+    const extra = [...shaped]
+        .filter((key) => !declared.has(key) && !carried.has(key))
+        .map((key) => ({ key, value: env.get(key) ?? "", isSecret: false }))
+        // A blank is what a new server already has without it.
+        .filter((entry) => entry.value.length > 0);
+    if (extra.length === 0) return seed;
+    return {
+        installedAppId: seed?.installedAppId ?? randomUUID(),
+        env: [...(seed?.env ?? []), ...extra]
+    };
 }
 
 /**
- * Polaris's anti-cheat on a new server wherever it runs, on top of the login's
- * seed when there is one: the same install id and the same token, since the two
+ * Polaris's anti-cheat on a new server wherever it runs, on top of a login seed
+ * when there is one: the same install id and the same token, since the two
  * plugins speak for the same server. Only where Polaris has a public address, which
  * the server downloads the plugin from; elsewhere the sweep that switches it on for
  * older servers does it once an address is set.
@@ -700,7 +833,12 @@ async function anticheatSeed(
     if (baseUrl === null || !(await anticheatBundled(build.file))) return seed;
     const installedAppId = seed?.installedAppId ?? randomUUID();
     const token = seeded.get(polarisLogin.TOKEN_KEY) || randomBytes(32).toString("hex");
-    const written = anticheatEnableEnv(seeded, { baseUrl, installedAppId, token });
+    const written = anticheatEnableEnv(seeded, {
+        baseUrl,
+        modKey: modToken(),
+        installedAppId,
+        token
+    });
     // The Modrinth list lives in the install's own settings, not the seed.
     const projects = written.get(PROJECTS_KEY);
     if (projects !== undefined) {
@@ -730,7 +868,8 @@ async function anticheatSeed(
 async function createArkServer(
     ownerId: string,
     actorId: string,
-    input: CreateArkServerInput
+    input: CreateArkServerInput,
+    orgId: string | null
 ): Promise<CreatedGameServer> {
     const manifest = findApp(ARK_CATALOG_ID);
     if (!manifest) throw new Error(gameMessage("games", "lib.arkUnavailable"));
@@ -764,7 +903,9 @@ async function createArkServer(
                 { host: ports.raw, container: ports.raw, protocol: "udp" },
                 { host: ports.query, container: ports.query, protocol: "udp" }
             ]
-        }
+        },
+        undefined,
+        orgId
     );
 
     await patchInstallConfig(install.installedAppId, {
@@ -815,7 +956,8 @@ async function createArkServer(
 async function createFivemServer(
     ownerId: string,
     actorId: string,
-    input: CreateFivemServerInput
+    input: CreateFivemServerInput,
+    orgId: string | null
 ): Promise<CreatedGameServer> {
     const manifest = findApp(FIVEM_CATALOG_ID);
     if (!manifest) throw new Error(gameMessage("games", "lib.fivemUnavailable"));
@@ -847,7 +989,9 @@ async function createFivemServer(
             // over UDP, on the same port, and an address carries only the one.
             primary: { host: port, container: FIVEM_CONTAINER_PORT, protocol: "tcp" },
             extra: [{ host: port, container: FIVEM_CONTAINER_PORT, protocol: "udp" }]
-        }
+        },
+        undefined,
+        orgId
     );
 
     const now = new Date().toISOString();
@@ -902,7 +1046,8 @@ async function createFivemServer(
 async function createHytaleServer(
     ownerId: string,
     actorId: string,
-    input: CreateHytaleServerInput
+    input: CreateHytaleServerInput,
+    orgId: string | null
 ): Promise<CreatedGameServer> {
     const manifest = findApp(HYTALE_CATALOG_ID);
     if (!manifest) throw new Error(gameMessage("games", "lib.hytaleUnavailable"));
@@ -922,7 +1067,9 @@ async function createHytaleServer(
         },
         // UDP alone. A Hytale client speaks QUIC and nothing else, and a TCP
         // publication here would be a port nobody ever connects to.
-        { primary: { host: port, container: HYTALE_PORT, protocol: "udp" } }
+        { primary: { host: port, container: HYTALE_PORT, protocol: "udp" } },
+        undefined,
+        orgId
     );
 
     await patchInstallConfig(install.installedAppId, {
@@ -1037,7 +1184,7 @@ function seededPlugins(edition: "java" | "bedrock"): Set<string> {
  * The protection a server actually gets, once its software is known.
  *
  * The manifest already says its protection seed is for servers that run plugins,
- * and an install assembled from manifest defaults honours that. This path is not
+ * and an install assembled from manifest defaults honors that. This path is not
  * assembled that way: it builds the environment itself and passes the mod list
  * explicitly, which downstream is indistinguishable from a value the operator
  * typed - and a typed value is kept, deliberately. So a modded server created
@@ -1045,27 +1192,49 @@ function seededPlugins(edition: "java" | "bedrock"): Set<string> {
  * it, and one jar it cannot boot on.
  *
  * Only what Polaris seeded is taken back, plus a password project meant for the
- * other loader (see `withJoinGuard`). Anything else on the list belongs to
- * whoever put it there, which on a modded server is every mod on it.
+ * other loader or one the release cannot load (see `withJoinGuard`). Anything
+ * else on the list belongs to whoever put it there, which on a modded server is
+ * every mod on it. No password project is added: the join password is opt-in,
+ * and a list that carries one keeps it.
  *
- * `modOn` is a server closed by Polaris's own login mod, which takes no password
- * project beside it.
+ * `version` is the release the server is going to. `modOn` is a server closed
+ * by Polaris's own login mod, which takes no password project beside it.
+ * `keepClosed` is a server whose login mod just came off, which takes the
+ * project guard in its place where the release can load one.
  */
 export function protectionFor(
     edition: "java" | "bedrock",
     software: string,
     current: string,
-    modOn = false
+    guard: { readonly version: string; readonly modOn?: boolean; readonly keepClosed?: boolean }
 ): string {
+    const guarded = (list: string): string =>
+        guard.keepClosed
+            ? withJoinGuardOn(list, software, guard.version)
+            : withJoinGuard(list, software, guard.version, guard.modOn ?? false);
     const loader = loaderForType(software);
-    if (loader && isPluginLoader(loader)) return withJoinGuard(current, software, modOn);
+    if (loader && isPluginLoader(loader)) return guarded(current);
     // Software nothing on Modrinth loads into gets nothing put on its list. A
     // modpack brings its own mods and its own versions of them, a custom jar is
     // whatever somebody built, and a lobby server has no world to protect - so
     // the modded protection below would be three downloads the server either
     // ignores or refuses to boot past. What is already on the list is left alone:
     // it is somebody else's decision, not this one.
-    if (!loader) return current;
+    //
+    // Except the plugin seed on a modpack: the pack's loader is a mod loader, and
+    // a LuckPerms left on the list resolves to its NeoForge build, which kicks
+    // every player on 1.21.1. Only the optional seeded entries go - a slug written
+    // without the "?" was added by somebody and stays.
+    if (!loader) {
+        if (!isModpackType(software)) return current;
+        const seeded = new Set([...seededPlugins(edition), ...RETIRED_PROJECTS]);
+        return formatProjectList(
+            parseProjectList(current).filter((entry) => {
+                const slug = projectSlug(entry)?.toLowerCase();
+                return !(slug && entry.trim().endsWith("?") && seeded.has(slug));
+            })
+        );
+    }
     // What the manifest seeds now and what Polaris used to: a modded server
     // carrying either was given a Bukkit plugin it cannot load.
     const seeded = new Set([...seededPlugins(edition), ...RETIRED_PROJECTS]);
@@ -1076,7 +1245,7 @@ export function protectionFor(
         // is dropped here rather than written twice with two different suffixes.
         return slug === undefined || slug === null || (!seeded.has(slug) && !modded.has(slug));
     });
-    return withJoinGuard(formatProjectList([...kept, ...MODDED_PROTECTION]), software, modOn);
+    return guarded(formatProjectList([...kept, ...MODDED_PROTECTION]));
 }
 
 /**

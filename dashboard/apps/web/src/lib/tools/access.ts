@@ -44,7 +44,7 @@ export class ToolsError extends Error {}
 /**
  * The install, refusing rather than answering when there is none.
  *
- * For the actions below the screens: converting a file has no useful behaviour
+ * For the actions below the screens: converting a file has no useful behavior
  * without an install, and answering null would have every caller invent its own
  * sentence for a state the screen above it already handles.
  */
@@ -72,6 +72,6 @@ export async function requireToolsReach(): Promise<{
         redirect(`${await homePathForUser(user)}?denied=1`);
     const install = await toolsInstall();
     if (!install)
-        redirect(user.isAdmin ? `/apps/marketplace?app=${TOOLS_APP}` : await homePathForUser(user));
+        redirect(user.isAdmin ? `/admin/apps?app=${TOOLS_APP}` : await homePathForUser(user));
     return { user, install, canManage: await sessionCanAny(user, "tools.manage") };
 }

@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { backgroundUser } from "@/lib/session";
 import { createFeedReader } from "@/lib/notifications/feed-reader";
 import {
+    chimingKind,
     closeLiveClient,
     liveClientChimes,
     openLiveClient,
@@ -27,6 +28,9 @@ import {
 } from "@/lib/notifications/live-clients";
 import { openShelfFor } from "@/lib/workspace-scope";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { doNotDisturbOf } from "@/lib/presence-service";
+import { adminWaiting, type AdminWaiting } from "@/lib/admin-waiting";
+import { untilShutdown } from "@/lib/shutdown";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,7 +38,17 @@ export const dynamic = "force-dynamic";
 /** How often the feed is checked for a change. Fast enough to read as live, cheap enough to hold open. */
 const POLL_MS = 5000;
 
-/** What kind of Polaris is asking. A value nobody recognises is not refused - the
+/** How often do not disturb is worked out again on an open stream. It costs a
+ *  presence read, and a few ticks late is far under anybody noticing. */
+const QUIET_EVERY_MS = 15_000;
+
+/** How often Management's count is worked out again for an administrator's
+ *  stream. Marking it seen in one window is not a notification, so without
+ *  this every other window - and the desktop app, which shares nothing with
+ *  the browser - kept the count until its five-minute sweep. */
+const WAITING_EVERY_MS = POLL_MS;
+
+/** What kind of Polaris is asking. A value nobody recognizes is not refused - the
  *  kind only decides which client makes a sound, and getting it wrong must never
  *  cost somebody their feed - it simply takes no part in the election. */
 const clientSchema = z.enum(["desktop", "browser"]);
@@ -48,7 +62,11 @@ export async function GET(request: Request): Promise<Response> {
     const session = await backgroundUser();
     // A non-200 makes EventSource give up instead of reconnecting every few
     // seconds against a session that is gone.
-    if (!session) return Response.json({ error: (await readerWords("api"))("errors.unauthorized") }, { status: 401 });
+    if (!session)
+        return Response.json(
+            { error: (await readerWords("api"))("errors.unauthorized") },
+            { status: 401 }
+        );
 
     const userId = session.id;
     // Nobody, where it was not said. Only a connection that declared itself is
@@ -72,6 +90,9 @@ export async function GET(request: Request): Promise<Response> {
     let timer: ReturnType<typeof setInterval> | null = null;
     let closed = false;
     let previous = "";
+    let quiet = { on: false, at: 0 };
+    let waiting: { value: AdminWaiting | null; at: number } = { value: null, at: 0 };
+    const isAdmin = session.isAdmin;
     const feed = createFeedReader(userId, shelf);
 
     function stop(): void {
@@ -91,6 +112,18 @@ export async function GET(request: Request): Promise<Response> {
                 // out from under itself for being quiet.
                 if (kind) touchLiveClient(userId, connection, kind, rings);
                 let payload: string;
+                if (Date.now() - quiet.at >= QUIET_EVERY_MS) {
+                    // A failed read keeps the last answer rather than unmuting.
+                    const on = await doNotDisturbOf(userId)
+                        .then((view) => view.on)
+                        .catch(() => quiet.on);
+                    quiet = { on, at: Date.now() };
+                }
+                if (isAdmin && Date.now() - waiting.at >= WAITING_EVERY_MS) {
+                    // A failed read keeps the last count rather than clearing it.
+                    const value = await adminWaiting(userId).catch(() => waiting.value);
+                    waiting = { value, at: Date.now() };
+                }
                 try {
                     payload = JSON.stringify({
                         items: await feed.read(),
@@ -100,7 +133,26 @@ export async function GET(request: Request): Promise<Response> {
                         // desktop app opening takes it off a browser tab - and the
                         // frame is the only thing the client is already listening
                         // to.
-                        chime: kind === null || liveClientChimes(userId, connection)
+                        chime: kind === null || liveClientChimes(userId, connection),
+                        // Which kind of client that is, for the sounds that are not
+                        // the chime - a message, a ring, the notice for either -
+                        // and that a browser and the desktop app would otherwise
+                        // both make. Null for a connection that did not declare
+                        // itself, which does not read it.
+                        sounder: kind === null ? null : chimingKind(userId),
+                        // This connection's name, so the client holding it can say
+                        // whether anybody is at its computer (`../attention`). Only
+                        // for a connection that takes part in the election.
+                        connection: kind === null ? null : connection,
+                        // Do not disturb, as the server works it out. The client
+                        // stays silent for anything but a critical arrival while
+                        // it is on, so a tab that missed the change cannot ring.
+                        quiet: quiet.on,
+                        // What is waiting in Management, for an administrator.
+                        // Riding the frame makes a change to it a frame of its
+                        // own, so every window follows the one where it was
+                        // marked seen. Null for everybody else.
+                        waiting: waiting.value
                     });
                 } catch {
                     return; // Transient database error: hold the connection and retry.
@@ -117,7 +169,7 @@ export async function GET(request: Request): Promise<Response> {
                 }
             }
 
-            request.signal.addEventListener("abort", () => {
+            untilShutdown(request.signal).addEventListener("abort", () => {
                 stop();
                 try {
                     controller.close();

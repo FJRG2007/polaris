@@ -5,7 +5,7 @@
  * written once (`arena-service.ts`) and every kind only fills in its own part.
  *
  * A kind lives in two files: `<kind>.ts`, pure, with its map, its commands and
- * its maths, and `<kind>-service.ts`, which runs a tick of it against the
+ * its math, and `<kind>-service.ts`, which runs a tick of it against the
  * server and hands the arena an `ArenaGame`. The registry is `arena-games.ts`.
  *
  * The team duel, the build battle and the king of the ring were written before
@@ -111,6 +111,10 @@ export interface ArenaGame {
     decorSpots?(run: stored.EventRun, box: stored.Box): decor.Spot[];
     /** What those pieces must not be (`arena-decor.Rules`). */
     readonly decorRules?: decor.Rules;
+    /** Which of its own blocks only frame the game - walls, rims, posts,
+     *  lights - and so wear the season's (`arena-decor.SEASON_TRIM`); nothing
+     *  played on. None recolored when absent. */
+    readonly trim?: decor.Trim;
     /** Lines run once the fills are in: what a chest holds, say. */
     decorate?(run: stored.EventRun, box: stored.Box, syntax: ItemSyntax): string[];
     /** Every item it hands out, marked, for taking back. */
@@ -139,6 +143,9 @@ export interface ArenaGame {
     goLines(ctx: KindContext, syntax: ItemSyntax): Promise<string[]>;
     /** One tick of play; a sentence when it is decided before its time is up. */
     tick(ctx: KindContext, lines: string[]): Promise<string | null>;
+    /** The boss bar's name while it plays, in place of the event's name and
+     *  clock (`events-service` showClock), redrawn every second. */
+    barName?(run: stored.EventRun, now: number, language: speech.Speech): string;
     /** Sent far oftener than the tick (`events-service` quick look), nothing read. */
     quickLines?(run: stored.EventRun): string[];
     /** The final scores, by name. */

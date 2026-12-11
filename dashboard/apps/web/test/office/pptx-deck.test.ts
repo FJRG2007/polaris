@@ -10,7 +10,7 @@ import { renderPptxDeck } from "@/lib/office/pptx-deck";
  * reads shapes and paragraphs and positions them absolutely. It has no theme
  * inheritance, no layout or master chain, no gradient or picture fills, no
  * charts and no tables - so a deck built from a template, which is every deck
- * anybody is handed, draws in the wrong colours at the wrong sizes with no sign
+ * anybody is handed, draws in the wrong colors at the wrong sizes with no sign
  * to the reader that it is doing so.
  *
  * This is the real engine instead, and what these pin is that it is genuinely

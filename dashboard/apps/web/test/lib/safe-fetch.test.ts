@@ -48,7 +48,7 @@ vi.mock("node:dns/promises", () => ({
     }
 }));
 
-const { configuredRequest, fetchImage, safeUrl, vettedAddresses } = await import(
+const { configuredFetch, configuredRequest, fetchImage, safeUrl, vettedAddresses } = await import(
     "@/lib/safe-fetch"
 );
 
@@ -84,6 +84,17 @@ describe("what comes back", () => {
     it("has a name for one whose address ends in a slash", async () => {
         responses.set("https://pictures.example/", picture());
         expect((await fetchImage("https://pictures.example/", CAP))?.name).toBe("picture");
+    });
+
+    it("follows a redirect to a signed download address longer than a pasted link", async () => {
+        // A GitHub release asset redirects to a signed address of about 900
+        // characters; held to a pasted link's 512, the hop was refused and the
+        // Enigma skill list read as unavailable.
+        const signed = `https://pictures.example/asset.gif?sig=${"a".repeat(900)}`;
+        responses.set("https://redirector.test/a.gif", { status: 302, headers: { location: signed }, body: "" });
+        responses.set(signed, picture());
+        expect((await fetchImage("https://redirector.test/a.gif", CAP))?.contentType).toBe("image/gif");
+        expect(fetched).toEqual(["https://redirector.test/a.gif", signed]);
     });
 });
 
@@ -158,6 +169,24 @@ describe("a request to an address somebody configured", () => {
     it("still refuses one that resolves inside the network", async () => {
         await expect(
             configuredRequest("https://inside.test/cal", {}, { allowPrivate: false })
+        ).rejects.toThrow("cannot be reached");
+        expect(fetched).toEqual([]);
+    });
+});
+
+describe("a client library's fetch on a configured endpoint", () => {
+    it("reaches a public endpoint with whatever the library sends", async () => {
+        const address = "https://pictures.example/v1/chat/completions";
+        responses.set(address, { status: 200, headers: {}, body: "{}" });
+        const fetchFor = configuredFetch(60_000);
+        const response = await fetchFor(new URL(address), { method: "POST", body: "{}" });
+        expect(response.status).toBe(200);
+        expect(fetched).toEqual([address]);
+    });
+
+    it("refuses an endpoint whose name resolves inside the network, at request time", async () => {
+        await expect(
+            configuredFetch(60_000)("https://inside.test/v1/models")
         ).rejects.toThrow("cannot be reached");
         expect(fetched).toEqual([]);
     });

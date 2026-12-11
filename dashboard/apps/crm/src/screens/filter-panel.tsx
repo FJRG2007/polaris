@@ -7,6 +7,7 @@
  */
 
 import { unwrap } from "./call";
+import { useCustomFields, fieldLabel, optionLabel as choiceLabel } from "./custom-fields";
 import { useCrmT } from "./i18n";
 import * as actions from "../actions/records";
 import { parseAmount } from "../model/values";
@@ -29,9 +30,10 @@ import {
     Input,
     MenuSearch,
     menuSearchMatches,
-    Select
+    Select,
+    DateInput
 } from "@polaris/ui";
-import { FIELDS, fieldOf, type CrmObject, type FieldDef, type Ref } from "../model/objects";
+import { fieldsOf, fieldOf, type CrmObject, type FieldDef, type Ref } from "../model/objects";
 import * as filters from "../model/filters";
 
 let made = 0;
@@ -43,7 +45,7 @@ function localId(): string {
 }
 
 function newRule(object: CrmObject): filters.FilterRule {
-    const field = FIELDS[object][0]!;
+    const field = fieldsOf(object)[0]!;
     return {
         id: localId(),
         key: field.key,
@@ -73,8 +75,9 @@ export function FilterButton({
     disabled?: boolean;
 }) {
     const t = useCrmT();
+    const custom = useCustomFields();
     const [open, setOpen] = useState(false);
-    const active = filters.activeRules(object, filter);
+    const active = filters.activeRules(object, filter, custom);
     return (
         <>
             <Button
@@ -108,7 +111,7 @@ export function FilterButton({
                         {filter.rules.length > 0 ? (
                             <Button
                                 variant="ghost"
-                                className="mr-auto"
+                                className="me-auto"
                                 onClick={() => onChange(filters.EMPTY_FILTER)}
                             >
                                 {t("filters.clearAll")}
@@ -257,7 +260,7 @@ function GroupEditor({
                 />
                 <button
                     type="button"
-                    className="ml-auto grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-card-hover hover:text-foreground"
+                    className="ms-auto grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-card-hover hover:text-foreground"
                     aria-label={t("filters.removeGroup")}
                     title={t("filters.removeGroup")}
                     onClick={() => onChange(null)}
@@ -310,9 +313,9 @@ function RuleEditor({
     onChange: (rule: filters.FilterRule | null) => void;
 }) {
     const t = useCrmT();
-    const field = fieldOf(object, rule.key)!;
-    const fieldName = (one: FieldDef) =>
-        t(`fields.${object}.${one.key}` as Parameters<typeof t>[0]);
+    const custom = useCustomFields();
+    const field = fieldOf(object, rule.key, custom)!;
+    const fieldName = (one: FieldDef) => fieldLabel(t, object, one);
     const operand = filters.operandOf(field.kind, rule.operator);
     return (
         <div className="flex flex-wrap items-center gap-2">
@@ -320,9 +323,12 @@ function RuleEditor({
                 value={rule.key}
                 aria-label={t("filters.field")}
                 className="h-8 w-40 min-w-0"
-                options={FIELDS[object].map((one) => ({ value: one.key, label: fieldName(one) }))}
+                options={fieldsOf(object, custom).map((one) => ({
+                    value: one.key,
+                    label: fieldName(one)
+                }))}
                 onValueChange={(key) => {
-                    const next = fieldOf(object, key);
+                    const next = fieldOf(object, key, custom);
                     if (!next || key === rule.key) return;
                     onChange({
                         ...rule,
@@ -444,8 +450,8 @@ function ValueEditor({
             );
         case "day":
             return (
-                <Input
-                    type="date"
+                <DateInput
+                    mode="date"
                     value={typeof rule.value === "string" ? rule.value : ""}
                     aria-label={label}
                     className="h-8"
@@ -492,7 +498,7 @@ function useChoices(
         };
     }, [target, search, open]);
     return useMemo(() => {
-        if (field.kind === "select") {
+        if (field.kind === "select" || field.kind === "multiSelect") {
             return (field.options ?? []).map((option) => ({
                 ...filters.optionChoice(option),
                 name: optionLabel(option)
@@ -521,12 +527,14 @@ function ChoicePicker({
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState("");
     const optionLabel = useCallback(
-        (option: string) =>
-            t(`options.${object}.${field.key}.${option}` as Parameters<typeof t>[0]),
-        [t, object, field.key]
+        (option: string) => choiceLabel(t, object, field, option),
+        [t, object, field]
     );
     const choices = useChoices(field, people, search, open, optionLabel);
-    const named = (choice: Ref) => (field.kind === "select" ? optionLabel(choice.id) : choice.name);
+    const named = (choice: Ref) =>
+        field.kind === "select" || field.kind === "multiSelect"
+            ? optionLabel(choice.id)
+            : choice.name;
     const isChosen = (id: string) => chosen.some((one) => one.id === id);
     const toggle = (choice: Ref) =>
         onChange(
@@ -534,14 +542,20 @@ function ChoicePicker({
                 ? chosen.filter((one) => one.id !== choice.id)
                 : [
                       ...chosen,
-                      { id: choice.id, name: field.kind === "select" ? "" : choice.name }
+                      {
+                          id: choice.id,
+                          name:
+                              field.kind === "select" || field.kind === "multiSelect"
+                                  ? ""
+                                  : choice.name
+                      }
                   ].slice(0, filters.MAX_CHOICES)
         );
     const summary = chosen.map(named).join(", ");
-    const searchable = field.kind !== "select";
+    const searchable = !(field.kind === "select" || field.kind === "multiSelect");
 
     const line = (choice: Ref) => {
-        if (field.kind === "select") {
+        if (field.kind === "select" || field.kind === "multiSelect") {
             return <OptionChip field={field} option={choice.id} label={optionLabel(choice.id)} />;
         }
         if (field.kind === "member") return <MemberLine value={choice} />;

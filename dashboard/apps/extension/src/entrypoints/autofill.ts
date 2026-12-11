@@ -46,11 +46,73 @@ import {
     readGeneratorOptions,
     type GeneratorOptions
 } from "@/lib/generator";
-import { readForm, type FieldFacts, type PageFields } from "@/lib/fields";
+import {
+    CONFIRM_WORDS,
+    dateForBox,
+    datePartForBox,
+    personSlot,
+    pickDatePart,
+    pickStatus
+} from "@/lib/person";
+import {
+    autocompleteToken,
+    emptyProfile,
+    placePart,
+    profilePart,
+    PROFILE_PARTS,
+    readForm,
+    STREET_TYPE_WORDS,
+    type PageFields,
+    type PlacePart
+} from "@/lib/fields";
+import {
+    identityRows,
+    NAME_SLOTS,
+    pickStreetType,
+    previewKey,
+    replacedSlots,
+    slotValue,
+    type FillSlot,
+    type StreetBoxes
+} from "@/lib/identity";
+import {
+    countryInput,
+    isPlaceholder,
+    pickCountry,
+    pickRegion,
+    placeLocales,
+    type PlaceOption
+} from "@/lib/place-match";
+import { fieldVisible } from "@/lib/field-visible";
+import { drawRow, type Face } from "@/lib/menu-row";
 import { enterSendsLogin } from "@/lib/enter-submit";
+import {
+    changeNeeds,
+    describeInput,
+    identifierIn,
+    describeSelect,
+    frameOffset,
+    isInput,
+    readsAsPassword,
+    scanInputs,
+    upFrom,
+    type Change,
+    type ShadowOpener
+} from "@/lib/page-scan";
+import { CLIPBOARD_CLEAR_MS } from "@/lib/generator";
+import {
+    GENERATED_HOOK,
+    finalPassword,
+    generatedPasswords,
+    onOrigin,
+    pressAfterTyping,
+    requestSendsForm,
+    stillHolds
+} from "@/lib/submit-signals";
 import {
     askBackground,
     speakRepliesIn,
+    type IdentityValues,
     type ItemSummary,
     type OfferedCapture
 } from "@/lib/messages";
@@ -62,16 +124,56 @@ import { ENGLISH, type Words } from "@/lib/words";
  *  fetched something - so one look at load would miss them. */
 const SETTLE_MS = 400;
 
+/** How long a page that keeps changing goes between whole walks at most. */
+const FULL_LOOK_MS = 5_000;
+
 /** How long after the last keystroke a password is asked about. Long enough that
  *  typing one does not make a request per character. */
 const BREACH_AFTER_MS = 800;
 
+/** How long after a button press a login box disappearing is read as the
+ *  login being sent. A sign-in that posts with `fetch` and swaps the page for
+ *  what comes back fires no submit and no navigation; the boxes going away is
+ *  all there is to see. Without a press just before it, a box going away is
+ *  somebody changing their mind. */
+const GONE_AFTER_PRESS_MS = 10_000;
+
+/** When the clipboard holding a password copied from a page is to be emptied:
+ *  a time, never the value, in storage a page's script can read, so the next
+ *  page this runs on finishes the job if this one is gone by then. */
+const CLIPBOARD_CLEAR_KEY = "local:inline.clipboardClearAt";
+/** How long past its deadline a clipboard is still worth emptying: a browser
+ *  that refuses every write without a press would otherwise be asked forever. */
+const CLIPBOARD_GIVE_UP_MS = 10 * 60_000;
+
+/** The closed shadow roots Chrome hands an extension; nothing elsewhere. */
+const opener: ShadowOpener | undefined = (() => {
+    const dom = (
+        globalThis as {
+            chrome?: { dom?: { openOrClosedShadowRoot?: (element: Element) => ShadowRoot | null } };
+        }
+    ).chrome?.dom;
+    const open = dom?.openOrClosedShadowRoot;
+    return open ? (element: Element) => open.call(dom, element) : undefined;
+})();
+
+/** The element an event really happened on: inside a shadow root, the event
+ *  seen at the document names the root's host instead. */
+function origin(event: Event): EventTarget | null {
+    return event.composedPath()[0] ?? event.target;
+}
+
 /** The mark's size, and the room it needs at the right edge of a field. */
 const MARK = 18;
 
-/** Polaris's own violet, which is what makes the mark recognisable as ours on a
+/** Polaris's own violet, which is what makes the mark recognizable as ours on a
  *  page that knows nothing about it. */
 const BRAND = "hsl(258 82% 62%)";
+
+/** How long a region dropdown is waited for to hold the identity's region after
+ *  the country was changed, and how often it is looked at meanwhile. */
+const REGION_WAIT_MS = 2_000;
+const REGION_POLL_MS = 100;
 
 /** The three things a mark can be for. */
 type Role = "login" | "generate" | "code";
@@ -111,7 +213,8 @@ async function start(): Promise<void> {
     // A login submitted on the page before this one. Asked for first, because the
     // navigation that submitting caused is what loaded this script, and the offer
     // is the whole reason anybody typed anything.
-    void offerHeld();
+    void offerHeld(() => recapture());
+    void finishClearing();
 
     const marks = new Map<Role, { field: HTMLInputElement; host: HTMLElement }>();
     let open = false;
@@ -127,16 +230,94 @@ async function start(): Promise<void> {
             oneTimeCodeBoxes: [],
             fullName: null,
             givenName: null,
+            middleName: null,
             familyName: null,
+            firstSurname: null,
+            secondSurname: null,
+            profile: emptyProfile(),
+            usernameAsks: null,
             purpose: "none"
         },
         inputs: []
     };
 
-    const look = (): void => {
-        const inputs = [...document.querySelectorAll("input")];
-        seen = { fields: readForm(inputs.map(describe)), inputs };
+    // The page keeps moving: a field can be replaced, revealed, or scrolled.
+    // One look per burst rather than one per mutation, because a login page
+    // renders hundreds of them at once - and scrolling only moves what is
+    // already there, so it never goes looking again.
+    //
+    // Revealed counts as much as added. A sign-in that has its password box in
+    // the page from the start and shows it on the next step changes a style or
+    // a class and adds nothing, and watching for new nodes alone slept straight
+    // through the step it was waiting for. And the look is taken a fixed time
+    // after the first change rather than after the last: a page with a spinner
+    // or a clock on it never stops changing, and a wait for quiet on one of
+    // those never ends.
+    //
+    // And only as much looking as the burst calls for (`changeNeeds`): a style
+    // or class changing re-reads the boxes already found instead of walking the
+    // whole page again, which on a video player is several walks a second. The
+    // whole walk still comes round now and then, for a component that grew its
+    // shadow root without anything around it changing.
+    let settling: number | null = null;
+    let pending: Change = "none";
+    let walkedAt = 0;
+    const again = (needs: Change = "rescan"): void => {
+        const stale = Date.now() - walkedAt > FULL_LOOK_MS;
+        if (needs === "none" && !stale) return;
+        if (needs !== "reread") pending = "rescan";
+        else if (pending === "none") pending = "reread";
+        if (settling !== null) return;
+        settling = window.setTimeout(() => {
+            settling = null;
+            const level = Date.now() - walkedAt > FULL_LOOK_MS ? "rescan" : pending;
+            pending = "none";
+            refresh(level);
+        }, SETTLE_MS);
     };
+    const rescan = (): void => again("rescan");
+    const observer = new MutationObserver((records) => {
+        again(changeNeeds(records, (node) => drawn.has(node), seen.inputs.length));
+    });
+    const WATCH: MutationObserverInit = {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["style", "class", "hidden", "aria-hidden", "disabled", "type"]
+    };
+
+    /** A shadow root or a frame met for the first time: watched for changes,
+     *  which the observer on the document never sees inside either, and listened
+     *  to for what does not cross into the document - a submit never leaves a
+     *  shadow root, and nothing at all leaves a frame. */
+    const trees = new WeakSet<Node>();
+    const watchTree = (tree: Document | ShadowRoot): void => {
+        if (trees.has(tree)) return;
+        trees.add(tree);
+        observer.observe(tree, WATCH);
+        tree.addEventListener("submit", submitted, true);
+        if (tree.nodeType === Node.DOCUMENT_NODE) listenIn(tree as Document);
+    };
+
+    const frames = new WeakSet<HTMLIFrameElement>();
+    const watchFrame = (frame: HTMLIFrameElement): void => {
+        if (frames.has(frame)) return;
+        frames.add(frame);
+        frame.addEventListener("load", rescan);
+    };
+
+    const look = (): void => {
+        walkedAt = Date.now();
+        const scan = scanInputs(document, opener);
+        seen = { fields: readForm(scan.inputs.map(describeInput)), inputs: scan.inputs };
+        for (const tree of scan.trees) watchTree(tree);
+        for (const frame of scan.frames) watchFrame(frame);
+    };
+
+    /** A box on the top page itself. A login is filled by the worker into the top
+     *  page only, so a box inside a frame is offered nothing that needs it. */
+    const onTop = (box: HTMLInputElement | null): HTMLInputElement | null =>
+        box && box.ownerDocument === document ? box : null;
 
     const at = (index: number | null): HTMLInputElement | null =>
         index === null ? null : (seen.inputs[index] ?? null);
@@ -146,24 +327,29 @@ async function start(): Promise<void> {
     const place = (): void => {
         for (const { field, host } of marks.values()) {
             const box = field.getBoundingClientRect();
+            const shift = frameOffset(field);
             // Fixed rather than absolute: a field inside a scrolling panel moves
             // without the document scrolling, and `position: absolute` would leave
             // the mark behind on the page.
-            host.style.top = `${box.top + (box.height - MARK) / 2}px`;
-            host.style.left = `${box.right - MARK - 6}px`;
-            host.style.display = box.width < 60 || box.height < 16 ? "none" : "block";
+            host.style.top = `${shift.y + box.top + (box.height - MARK) / 2}px`;
+            host.style.left = `${shift.x + box.right - MARK - 6}px`;
+            host.style.display = fieldVisible(field, box, (node) => drawn.has(node))
+                ? "block"
+                : "none";
         }
     };
 
     /** Look again at what the page is asking for, and put a mark on each box that
      *  Polaris has something to offer for. */
-    const refresh = (): void => {
-        look();
+    const refresh = (level: Change = "rescan"): void => {
+        if (level === "rescan") look();
+        else seen = { fields: readForm(seen.inputs.map(describeInput)), inputs: seen.inputs };
         const { fields } = seen;
+        noticeGone();
         // The login mark sits on the name where there is one and on the password
         // otherwise, because that is where somebody's eye already is.
         const wanted: Record<Role, HTMLInputElement | null> = {
-            login: at(fields.username) ?? at(fields.password),
+            login: onTop(at(fields.username) ?? at(fields.password)),
             generate: at(fields.newPassword),
             code: at(fields.oneTimeCode)
         };
@@ -198,7 +384,7 @@ async function start(): Promise<void> {
      */
     const passwordAsked = new WeakSet<HTMLInputElement>();
     const claimPassword = (): void => {
-        const box = at(seen.fields.password);
+        const box = onTop(at(seen.fields.password));
         if (!box || passwordAsked.has(box) || box.value !== "") return;
         passwordAsked.add(box);
         // The fill puts the cursor in the box as it types, and the list must not
@@ -227,7 +413,13 @@ async function start(): Promise<void> {
             .map((index) => at(index))
             .filter((box): box is HTMLInputElement => box !== null);
         const [first] = boxes;
-        if (!first || claimed.has(first) || boxes.some((box) => box.value !== "")) return;
+        if (
+            !onTop(first ?? null) ||
+            !first ||
+            claimed.has(first) ||
+            boxes.some((box) => box.value !== "")
+        )
+            return;
         claimed.add(first);
         const fresh = boxes.filter((box) => !offeredOn.has(box));
         for (const box of fresh) offeredOn.add(box);
@@ -253,13 +445,9 @@ async function start(): Promise<void> {
         open = true;
         try {
             if (role === "generate") {
-                offerGenerated(field, await savedOptions(), (value) => {
-                    put(field, value);
-                    // And the box beside it, which is the one somebody would
-                    // otherwise have to paste into from a password they cannot see.
-                    const confirm = at(seen.fields.confirmPassword);
-                    if (confirm && confirm !== field) put(confirm, value);
-                });
+                offerGenerated(field, await savedOptions(), made.inBox(field), (value) =>
+                    useGenerated(field, value)
+                );
                 return;
             }
             const before = field.value;
@@ -279,9 +467,14 @@ async function start(): Promise<void> {
                     list(
                         field,
                         [
-                            choice(t("inline.unlock"), reply.error, () => {
-                                void askBackground({ kind: "openUnlock" });
-                            })
+                            choice(
+                                t("inline.unlock"),
+                                reply.error,
+                                () => {
+                                    void askBackground({ kind: "openUnlock" });
+                                },
+                                { kind: "glyph", glyph: "lock" }
+                            )
                         ],
                         reply.error
                     );
@@ -340,8 +533,8 @@ async function start(): Promise<void> {
     document.addEventListener(
         "focusin",
         (event) => {
-            const field = event.target;
-            if (!(field instanceof HTMLInputElement) || offeredOn.has(field)) return;
+            const field = origin(event);
+            if (!isInput(field) || offeredOn.has(field)) return;
             for (const role of ["login", "code"] as const) {
                 const held = marks.get(role);
                 // The login is offered on the password box as well as the one the
@@ -354,99 +547,369 @@ async function start(): Promise<void> {
                 void show(role, field, true);
                 return;
             }
+            // A box of somebody's name, contact or address that no mark sits
+            // on - a checkout's address, a profile's phone - drops the
+            // identities down the way a browser offers its saved addresses.
+            // The username box is the login mark's, above.
+            const slot = slotOf(field);
+            if (slot === null || slot === "login") return;
+            offeredOn.add(field);
+            void showIdentities(field);
         },
         true
     );
 
+    /** What the box asks for, as an identity fills it, or null for a box that
+     *  is no part of one. */
+    const slotOf = (field: HTMLInputElement): FillSlot | null => {
+        const { fields } = seen;
+        if (field === at(fields.username)) return "login";
+        for (const slot of NAME_SLOTS) if (field === at(fields[slot])) return slot;
+        for (const part of PROFILE_PARTS) if (field === at(fields.profile[part])) return part;
+        return null;
+    };
+
+    /** The identities alone, dropped down under a box of one. Only when there
+     *  is one to offer, and not on a box that was filled or left meanwhile. */
+    const showIdentities = async (field: HTMLInputElement): Promise<void> => {
+        if (open) return;
+        open = true;
+        try {
+            const before = field.value;
+            const offered = await identityChoices(field);
+            if (offered.length === 0) return;
+            if (field.value !== before || field.ownerDocument.activeElement !== field) return;
+            list(field, offered, "");
+        } finally {
+            open = false;
+        }
+    };
+
+    /**
+     * One row per identity, leading with what it would type into this box:
+     * its email on an email box, its street on an address box, its whole name
+     * on a name box - so somebody with a home and a work identity picks the
+     * address rather than guessing which identity holds it. Identities that
+     * would type the same thing are one row. Only the cards travel to the
+     * page here; the identity itself crosses once it is picked.
+     */
+    const identityChoices = async (field: HTMLInputElement): Promise<Choice[]> => {
+        const reply = await askBackground({ kind: "identities" });
+        const cards = reply.ok && "identities" in reply ? reply.identities : [];
+        const key = previewKey(slotOf(field), seen.fields.usernameAsks);
+        return identityRows(cards, key, t("inline.identityDefault")).map((row) =>
+            choice(
+                row.label,
+                row.detail,
+                () => {
+                    void askBackground({ kind: "identity", id: row.card.id }).then((answer) => {
+                        if (answer.ok && "identity" in answer) {
+                            // A row for another of its emails or phones fills that one.
+                            const values = row.pick
+                                ? { ...answer.identity, [row.pick.key]: row.pick.value }
+                                : answer.identity;
+                            void fillIdentity(values, field);
+                        }
+                    });
+                },
+                { kind: "glyph", glyph: "identity" }
+            )
+        );
+    };
+
     /**
      * What to offer on a form for an account that is not in the vault yet.
      *
-     * Your own email and name, from the account this extension is signed in as,
-     * into the boxes that ask for them - and a password made here, into the new
-     * password box and its confirmation. Nothing is saved by this: the offer to
-     * save follows the form going, the same as for anything typed by hand.
+     * The identities of the open shelf, its default first - who you are, typed
+     * into the boxes that ask for it - and a password made here, into the new
+     * password box and its confirmation. Only the names travel to the page
+     * when the menu opens; the identity itself crosses once it is picked.
+     * Nothing is saved by this: the offer to save follows the form going.
      */
     const newAccount = async (field: HTMLInputElement): Promise<Choice[]> => {
         const { fields } = seen;
-        const offered: Choice[] = [];
-
-        const reply = await askBackground({ kind: "myDetails" });
-        const details = reply.ok && "details" in reply ? reply.details : null;
-        const userBox = at(fields.username) ?? (field.type === "password" ? null : field);
-        if (details?.email && userBox) {
-            const { email, name } = details;
-            offered.push(
-                choice(t("inline.useEmail"), email, () => {
-                    put(userBox, email);
-                    if (name) fillName(name);
-                })
-            );
-        } else if (details?.name && (fields.fullName !== null || fields.givenName !== null)) {
-            const { name } = details;
-            offered.push(choice(t("inline.useName"), name, () => fillName(name)));
-        }
+        const offered: Choice[] = await identityChoices(field);
 
         const passwordBox =
             at(fields.newPassword) ?? (fields.purpose === "signup" ? at(fields.password) : null);
         if (passwordBox) {
             const options = await savedOptions();
             offered.push(
-                choice(t("inline.makePassword"), t("inline.makePasswordDetail"), () =>
-                    offerGenerated(passwordBox, options, (value) => {
-                        put(passwordBox, value);
-                        const confirm = at(fields.confirmPassword);
-                        if (confirm && confirm !== passwordBox) put(confirm, value);
-                    })
+                choice(
+                    t("inline.makePassword"),
+                    t("inline.makePasswordDetail"),
+                    () =>
+                        offerGenerated(passwordBox, options, made.inBox(passwordBox), (value) =>
+                            useGenerated(passwordBox, value)
+                        ),
+                    { kind: "glyph", glyph: "key" }
                 )
             );
         }
         return offered;
     };
 
-    /** Somebody's name into the boxes that ask for it, whole or in halves. Only
-     *  into empty ones: what was typed by hand is theirs. */
-    const fillName = (name: string): void => {
+    /**
+     * An identity into the boxes that ask for it.
+     *
+     * Into the empty ones, which leaves what was typed by hand elsewhere alone;
+     * and always into the box the menu was opened on. Opened on a box of the
+     * address or of the name, that whole group is replaced as well, filled or
+     * not, so choosing the work address over the home one does not leave the
+     * street of one with the city of the other (`replacedSlots`).
+     */
+    const fillIdentity = async (values: IdentityValues, field: HTMLInputElement): Promise<void> => {
         const { fields } = seen;
-        const [given = "", ...rest] = name.trim().split(/\s+/);
-        const into = (box: HTMLInputElement | null, value: string): void => {
-            if (box && box.value === "" && value !== "") put(box, value);
+        const replace = replacedSlots(slotOf(field));
+        const locales = placeLocales(
+            field.ownerDocument.documentElement.lang || null,
+            navigator.languages ?? [navigator.language]
+        );
+        // The street parts this page asks for apart, so the street line box
+        // gets only what no other box does.
+        const typeSelect = [...(field.form?.elements ?? (fillScope(field) ?? field.ownerDocument).querySelectorAll("select"))].some(
+            (element) =>
+                element.nodeName === "SELECT" && STREET_TYPE_WORDS.test(describeSelect(element as HTMLSelectElement).words)
+        );
+        const boxes: StreetBoxes = {
+            streetType: fields.profile.streetType !== null || typeSelect,
+            streetName: fields.profile.streetName !== null,
+            houseNumber: fields.profile.houseNumber !== null,
+            floor: fields.profile.floor !== null,
+            door: fields.profile.door !== null
         };
-        into(at(fields.fullName), name.trim());
-        into(at(fields.givenName), given);
-        into(at(fields.familyName), rest.join(" "));
+        const into = (box: HTMLInputElement | null, slot: FillSlot): void => {
+            if (!box) return;
+            const stored = slotValue(values, slot, fields.usernameAsks, boxes);
+            // A country box that takes text gets the name in the page's own
+            // language, or the code where the box asks for one.
+            const value =
+                slot === "country"
+                    ? countryInput(stored, locales, {
+                          token: autocompleteToken(box.getAttribute("autocomplete") ?? ""),
+                          maxLength: box.maxLength > 0 ? box.maxLength : null
+                      })
+                    : stored;
+            if (box.value === value) return;
+            const forced = box === field || replace.has(slot);
+            // The rest of a replaced group is cleared where this identity has
+            // nothing for it; the box itself is never emptied by a pick.
+            if (value === "" ? !forced || box === field : !forced && box.value !== "") return;
+            // Typing moves the cursor through each box, and the menu must not
+            // drop down again on every one of them.
+            offeredOn.add(box);
+            put(box, value);
+        };
+        into(at(fields.username), "login");
+        for (const slot of NAME_SLOTS) into(at(fields[slot]), slot);
+        for (const part of PROFILE_PARTS) into(at(fields.profile[part]), part);
+        await fillPlaces(values, field, replace, locales);
+        fillPerson(values, field, locales);
     };
 
-    refresh();
-    // The page keeps moving: a field can be replaced, revealed, or scrolled.
-    // One look per burst rather than one per mutation, because a login page
-    // renders hundreds of them at once - and scrolling only moves what is
-    // already there, so it never goes looking again.
-    //
-    // Revealed counts as much as added. A sign-in that has its password box in
-    // the page from the start and shows it on the next step changes a style or
-    // a class and adds nothing, and watching for new nodes alone slept straight
-    // through the step it was waiting for. And the look is taken a fixed time
-    // after the first change rather than after the last: a page with a spinner
-    // or a clock on it never stops changing, and a wait for quiet on one of
-    // those never ends.
-    let settling: number | null = null;
-    const again = (): void => {
-        if (settling !== null) return;
-        settling = window.setTimeout(() => {
-            settling = null;
-            refresh();
-        }, SETTLE_MS);
+    /**
+     * The personal details - identity document, date of birth whole or in
+     * parts, country of birth, nationality, marital status - and the boxes that
+     * ask for an email or phone a second time.
+     *
+     * Read at fill time from the same place `fillPlaces` looks, because most of
+     * these are dropdowns and none of them carries a menu of its own. Only
+     * boxes still empty, and dropdowns still on their prompt, are touched:
+     * these are never what the menu was opened on, so nothing typed by hand is
+     * replaced.
+     */
+    const fillPerson = (values: IdentityValues, field: HTMLInputElement, locales: readonly string[]): void => {
+        const scope = field.form ?? fillScope(field) ?? field.ownerDocument;
+        const pool = field.form
+            ? [...field.form.elements]
+            : [...scope.querySelectorAll("input, select")];
+        const lang = field.ownerDocument.documentElement.lang || navigator.language || "";
+        const done = new Set<string>();
+        for (const element of pool) {
+            if (element.nodeName === "SELECT") {
+                const select = element as HTMLSelectElement;
+                const described = describeSelect(select);
+                if (STREET_TYPE_WORDS.test(described.words)) {
+                    if (done.has("streetType")) continue;
+                    done.add("streetType");
+                    const chosen = select.options[select.selectedIndex];
+                    if (chosen && !isPlaceholder(optionOf(chosen))) continue;
+                    const index = pickStreetType(optionsOf(select), values.streetType);
+                    if (index !== -1 && index !== select.selectedIndex) putSelect(select, index);
+                    continue;
+                }
+                const slot = personSlot(described, groupWords(select));
+                if (slot === null || done.has(slot)) continue;
+                done.add(slot);
+                const chosen = select.options[select.selectedIndex];
+                if (chosen && !isPlaceholder(optionOf(chosen))) continue;
+                const options = optionsOf(select);
+                const index =
+                    slot === "maritalStatus"
+                        ? pickStatus(options, values.maritalStatus)
+                        : slot === "birthCountry" || slot === "nationality"
+                          ? values[slot]
+                              ? pickCountry(options, values[slot], locales)
+                              : -1
+                          : slot === "birthDay" || slot === "birthMonth" || slot === "birthYear"
+                            ? pickDatePart(options, values.birthDate, slot, locales)
+                            : -1;
+                if (index !== -1 && index !== select.selectedIndex) putSelect(select, index);
+                continue;
+            }
+            if (!isInput(element) || element === field) continue;
+            const box = element;
+            const facts = describeInput(box);
+            if (!PERSON_BOX_TYPES.has(facts.type) || box.value.trim() !== "") continue;
+            const part = profilePart(facts);
+            if ((part === "email" || part === "phone") && CONFIRM_WORDS.test(facts.words)) {
+                if (values[part]) {
+                    offeredOn.add(box);
+                    put(box, values[part]);
+                }
+                continue;
+            }
+            const slot = personSlot(facts, groupWords(box));
+            if (slot === null || done.has(slot)) continue;
+            done.add(slot);
+            const value =
+                slot === "nationalId"
+                    ? values.nationalId
+                    : slot === "birthDate"
+                      ? dateForBox(values.birthDate, {
+                            type: facts.type,
+                            hint: `${box.placeholder} ${facts.words}`,
+                            lang
+                        })
+                      : slot === "birthDay" || slot === "birthMonth" || slot === "birthYear"
+                        ? datePartForBox(values.birthDate, slot, facts.maxLength ?? null)
+                        : slot === "birthCountry" || slot === "nationality"
+                          ? countryInput(values[slot], locales, {
+                                token: autocompleteToken(facts.autocomplete),
+                                maxLength: facts.maxLength ?? null
+                            })
+                          : "";
+            if (value === "") continue;
+            offeredOn.add(box);
+            put(box, value);
+        }
     };
-    new MutationObserver((records) => {
-        if (!onlyOurs(records)) again();
-    }).observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["style", "class", "hidden", "aria-hidden", "disabled", "type"]
-    });
+
+    /**
+     * The closest element holding the box the menu was opened on and every other
+     * box of the identity outside a form on the same page, or null when there is
+     * no such element short of the whole document.
+     */
+    const fillScope = (field: HTMLInputElement): Element | null => {
+        const { fields } = seen;
+        const boxes = [
+            at(fields.username),
+            ...NAME_SLOTS.map((slot) => at(fields[slot])),
+            ...PROFILE_PARTS.map((part) => at(fields.profile[part]))
+        ].filter(
+            (box): box is HTMLInputElement =>
+                box !== null &&
+                box !== field &&
+                box.ownerDocument === field.ownerDocument &&
+                box.form === null &&
+                box.getRootNode() === field.getRootNode()
+        );
+        const holdsAll = (element: Element): boolean => boxes.every((box) => element.contains(box));
+        let scope = field.parentElement;
+        while (scope && !holdsAll(scope)) scope = scope.parentElement;
+        const top = field.ownerDocument;
+        return scope === top.documentElement || scope === top.body ? null : scope;
+    };
+
+    /**
+     * The country and region where the page asks for them in a dropdown.
+     *
+     * Found here, at fill time, rather than by the scan: the scan's pipeline is
+     * the boxes a mark or a menu can sit on, which a `<select>` never is, and a
+     * dropdown read now has the options it holds now - which, for a region list
+     * the page fills in after the country changes, is the only reading worth
+     * having. Looked for in the form of the box the menu was opened on; with no
+     * form, in the closest container holding every box being filled, and only
+     * then in the rest of the document - where a select that already holds a
+     * choice (a site-wide country or language picker) is left as it is. A
+     * select inside another shadow root is not reached, and a dropdown drawn
+     * from `<div>`s by a script (one with no `<select>` behind it) cannot be
+     * filled generically and is left alone.
+     */
+    const fillPlaces = async (
+        values: IdentityValues,
+        field: HTMLInputElement,
+        replace: ReadonlySet<FillSlot>,
+        locales: readonly string[]
+    ): Promise<void> => {
+        const scope = field.form ? null : fillScope(field);
+        const near = new WeakSet<HTMLSelectElement>();
+        const match = (pool: Iterable<Element>, part: PlacePart): HTMLSelectElement | null => {
+            for (const element of pool) {
+                if (element.nodeName !== "SELECT") continue;
+                const select = element as HTMLSelectElement;
+                if (!field.form && select.form) continue;
+                if (placePart(describeSelect(select)) === part) return select;
+            }
+            return null;
+        };
+        const find = (part: PlacePart): HTMLSelectElement | null => {
+            if (field.form) {
+                const select = match(field.form.elements, part);
+                if (select) near.add(select);
+                return select;
+            }
+            const close = scope ? match(scope.querySelectorAll("select"), part) : null;
+            if (close) {
+                near.add(close);
+                return close;
+            }
+            return match(field.ownerDocument.querySelectorAll("select"), part);
+        };
+        const settable = (select: HTMLSelectElement, part: PlacePart): boolean => {
+            if (replace.has(part) && near.has(select)) return true;
+            const chosen = select.options[select.selectedIndex];
+            return !chosen || isPlaceholder(optionOf(chosen));
+        };
+
+        let countryChanged = false;
+        const country = find("country");
+        if (country && values.country.trim() !== "" && settable(country, "country")) {
+            const index = pickCountry(optionsOf(country), values.country, locales);
+            if (index !== -1 && index !== country.selectedIndex) {
+                putSelect(country, index);
+                countryChanged = true;
+            }
+        }
+
+        if (values.state.trim() === "") return;
+        // True when there is nothing more to do: set, already right, or not
+        // this pick's to change.
+        const region = (): boolean => {
+            const select = find("state");
+            if (!select) return false;
+            if (!settable(select, "state")) return true;
+            const index = pickRegion(optionsOf(select), values.state);
+            if (index === -1) return false;
+            if (index !== select.selectedIndex) putSelect(select, index);
+            return true;
+        };
+        // A region list that follows the country is emptied and refilled by
+        // the page once the country changes, often after a request. Looked at
+        // again for a moment, and then given up on: the rest is filled already.
+        const until = Date.now() + (countryChanged ? REGION_WAIT_MS : 0);
+        while (!region() && Date.now() < until) {
+            await new Promise((resolve) => setTimeout(resolve, REGION_POLL_MS));
+        }
+    };
+
+    observer.observe(document.documentElement, WATCH);
     window.addEventListener("scroll", place, { passive: true, capture: true });
     window.addEventListener("resize", place, { passive: true });
+    // A single-page app moving on changes the address without loading anything,
+    // which is often the only sign a sign-in went through.
+    window.addEventListener("popstate", rescan);
+    window.addEventListener("hashchange", rescan);
 
     /**
      * Hand the worker what was just typed, at the moment the form goes.
@@ -458,28 +921,216 @@ async function start(): Promise<void> {
      * The password that counts is the new one where the form has one - somebody
      * signing up or changing theirs - and the existing one otherwise.
      */
-    const submitted = (): void => {
-        const { fields } = seen;
-        const password = at(fields.newPassword) ?? at(fields.password);
-        const username = at(fields.username)?.value ?? "";
-        if (!password) {
-            // The first page of a sign-in that asks for the name alone: the
-            // worker keeps it for the page that asks for the password.
-            if (username.trim() !== "")
-                void askBackground({ kind: "captured", username, password: "" });
-            return;
-        }
-        if (password.value === "") return;
-        void askBackground({
-            kind: "captured",
-            username,
-            password: password.value
-        }).then((reply) => {
-            // Drawn here as well as on the next load, because a sign-in that never
-            // navigates - which is most of them now - has no next load.
-            if (reply.ok && "offer" in reply) bar(reply.offer);
+    /** The last pair handed over, so a form reported by its button, its submit
+     *  and its disappearance is offered once rather than three times. */
+    let sent = "";
+    /** The password in that pair, to tell a later, longer one typed after it. */
+    let sentPassword = "";
+    const send = (username: string, password: string, newAccount: boolean): void => {
+        const key = `${username}\u0000${password}`;
+        if (key === sent) return;
+        sent = key;
+        sentPassword = password;
+        void askBackground({ kind: "captured", username, password, newAccount }).then((reply) => {
+            // Drawn here as well as on the next load, because a sign-in that
+            // never navigates - which is most of them now - has no next load.
+            if (reply.ok && "offer" in reply) bar(reply.offer, () => recapture());
         });
     };
+
+    /** Whether the form in front of somebody is making an account. */
+    const makingAccount = (): boolean => seen.fields.purpose === "signup";
+
+    /**
+     * The name this login is for: the username box where the page has one, and
+     * otherwise the name the page still carries - the second page of a sign-in
+     * that took the email on the first keeps it in a read-only or hidden box.
+     */
+    const nameNow = (): string =>
+        (at(seen.fields.username)?.value ?? "").trim() || identifierIn(seen.inputs);
+
+    const submitted = (): void => {
+        // Looked at again first: the box read must be the one in the page now. A
+        // "show password" eye or a re-render swaps it, and the one remembered from
+        // the last look holds what was typed before the swap - a password cut short.
+        look();
+        const { fields } = seen;
+        const password = at(fields.newPassword) ?? at(fields.password);
+        const username = nameNow();
+        if (!password || password.value === "") {
+            // The first page of a sign-in that asks for the name alone - with the
+            // password box already in the page, hidden, as often as without it:
+            // the worker keeps the name for the page that asks for the password.
+            if (username !== "") void askBackground({ kind: "captured", username, password: "" });
+            return;
+        }
+        typed = null;
+        send(username, password.value, makingAccount());
+    };
+
+    /**
+     * A password generated on the page, offered for saving the moment it is used.
+     *
+     * Held by the worker for the tab, like a submitted login - so it is still on
+     * offer on the page the form lands on, and the form submitting later only
+     * brings the username up to date. Under the username already typed: the
+     * worker decides between a new login and the existing one for this site and
+     * that username.
+     */
+    const keep = (value: string): void => {
+        send(nameNow(), value, seen.fields.purpose !== "change");
+    };
+
+    /**
+     * The passwords made here, per box. Opening the generator again on a box
+     * that holds one shows that one: a fresh password there would be copied in
+     * place of the one the form is about to be sent with.
+     */
+    const made = generatedPasswords();
+
+    /** A password made here going into its box - and the confirmation beside
+     *  it, which is the one somebody would otherwise have to paste into from a
+     *  password they cannot see - and offered for saving straight away. */
+    const useGenerated = (field: HTMLInputElement, value: string): void => {
+        put(field, value);
+        made.remember(field, value);
+        const confirm = at(seen.fields.confirmPassword);
+        if (confirm && confirm !== field) {
+            put(confirm, value);
+            made.remember(confirm, value);
+        }
+        keep(value);
+    };
+
+    // The right-click menu's new password is made and typed by the worker, into
+    // whichever box was clicked. It tells this script here, in the extension's
+    // own world, so that password is the one the generator shows on that box and
+    // it is offered for saving like one made from the mark.
+    (globalThis as Record<string, unknown>)[GENERATED_HOOK] = (box: unknown, value: unknown) => {
+        if (!isInput(box) || typeof value !== "string" || box.value !== value) return;
+        look();
+        made.remember(box, value);
+        const confirm = at(seen.fields.confirmPassword);
+        if (confirm && confirm !== box && confirm.value === value) made.remember(confirm, value);
+        keep(value);
+    };
+
+    /** Before saving from the bar: what the form says now, which may have a
+     *  username typed after the password was generated. */
+    const recapture = async (): Promise<void> => {
+        if (sent === "") return;
+        const password = at(seen.fields.newPassword) ?? at(seen.fields.password);
+        if (!password || password.value === "" || !password.isConnected) return;
+        const username = nameNow();
+        const key = `${username}\u0000${password.value}`;
+        if (key === sent) return;
+        sent = key;
+        await askBackground({
+            kind: "captured",
+            username,
+            password: password.value,
+            newAccount: makingAccount()
+        });
+    };
+
+    /**
+     * The login somebody has typed so far, kept for the moment the form goes
+     * without saying so: a sign-in posted with `fetch` that swaps the boxes for
+     * what came back, or moves the address on, fires no submit at all.
+     */
+    let typed: { username: string; password: string; newAccount: boolean } | null = null;
+    /** When the login's boxes were last typed into. */
+    let typedAt = 0;
+    let pressedAt = 0;
+    /** The last press that belongs with the login's boxes, which is all a
+     *  request the page sends after it can be taken as the form going. */
+    let formPressedAt = 0;
+    const remember = (event: Event): void => {
+        const box = origin(event);
+        const { fields } = seen;
+        const user = at(fields.username);
+        // The box being typed into, when it is a password the last look has not
+        // caught up with yet: one swapped in by a "show password" eye or a
+        // re-render, between two looks.
+        const swapped = isInput(box) && box !== user && readsAsPassword(box) ? box : null;
+        const password = swapped ?? at(fields.newPassword) ?? at(fields.password);
+        if (!password || (box !== password && box !== user)) return;
+        typedAt = Date.now();
+        if (password.value === "") return;
+        typed = {
+            username: (user?.value ?? "").trim() || typed?.username || identifierIn(seen.inputs),
+            password: password.value,
+            newAccount: makingAccount()
+        };
+    };
+
+    /** What was typed, with the password as the box holds it now. */
+    const heldNow = (held: NonNullable<typeof typed>): NonNullable<typeof typed> => ({
+        ...held,
+        password: finalPassword(
+            held.password,
+            at(seen.fields.newPassword) ?? at(seen.fields.password)
+        )
+    });
+
+    /** The boxes gone, or the address moved on, right after a press: the login
+     *  was sent. Called on every look. */
+    const noticeGone = (): void => {
+        if (!typed) return;
+        const held = typed;
+        // Hidden is gone as well: the next step of a sign-up often keeps the
+        // finished one in the page, password and all, out of sight.
+        if (stillHolds([at(seen.fields.newPassword), at(seen.fields.password)], held.password))
+            return;
+        if (Date.now() - pressedAt > GONE_AFTER_PRESS_MS) return;
+        typed = null;
+        send(held.username, held.password, held.newAccount);
+    };
+
+    // The page going away right after a press - `location.assign` once a script
+    // has posted the login - is the last moment to hand it over. So is the page
+    // going away after the start of this password was handed over and the rest
+    // typed since: what the worker holds is then the cut one, and the whole one
+    // is what the site received.
+    const sendTyped = (): void => {
+        if (!typed) return;
+        const held = heldNow(typed);
+        const pressed = Date.now() - pressedAt <= GONE_AFTER_PRESS_MS;
+        const finishes =
+            sentPassword !== "" &&
+            held.password.length > sentPassword.length &&
+            held.password.startsWith(sentPassword);
+        if (!pressed && !finishes) return;
+        typed = null;
+        send(held.username, held.password, held.newAccount);
+    };
+    window.addEventListener("pagehide", sendTyped);
+
+    // A request the page sends by script right after the form's button is
+    // pressed, to the page's own origin, and that is not refused: a sign-up
+    // posted with `fetch` whose page keeps the boxes where they were. Only the
+    // request's kind, address, start and status are read - never what it carried.
+    try {
+        new PerformanceObserver((list) => {
+            // Only a press that came after the last keystroke: a request sent
+            // while somebody is still typing the password is not the form going.
+            if (!typed || !pressAfterTyping(formPressedAt, typedAt)) return;
+            for (const entry of list.getEntries() as PerformanceResourceTiming[]) {
+                const request = {
+                    initiatorType: entry.initiatorType,
+                    startedAt: performance.timeOrigin + entry.startTime,
+                    sameOrigin: onOrigin(entry.name, location.origin),
+                    responseStatus: (entry as { responseStatus?: number }).responseStatus
+                };
+                if (requestSendsForm(request, formPressedAt, GONE_AFTER_PRESS_MS)) {
+                    sendTyped();
+                    return;
+                }
+            }
+        }).observe({ type: "resource", buffered: false });
+    } catch {
+        // A browser without resource timing still has the other three signs.
+    }
 
     // A real form going, and a button pressed on a page that submits by script.
     // Both, because either one alone misses about half the web.
@@ -505,33 +1156,53 @@ async function start(): Promise<void> {
         },
         true
     );
-    document.addEventListener(
-        "click",
-        (event) => {
-            const pressed = (event.target as Element | null)?.closest?.(
-                "button, input[type=submit], input[type=button], [role=button]"
-            );
-            if (!pressed || !looksLikeSubmit(pressed)) return;
-            const box =
-                at(seen.fields.newPassword) ?? at(seen.fields.password) ?? at(seen.fields.username);
-            // Only a press that belongs with the login's boxes: a cookie banner's
-            // button is not somebody signing in.
-            if (!box || !sharesForm(pressed, box)) return;
-            submitted();
-        },
-        true
-    );
+    const onClick = (event: Event): void => {
+        const target = origin(event) as Element | null;
+        const pressed = target?.closest?.(PRESSABLE);
+        if (!pressed || !looksLikeSubmit(pressed) || !mayBeSubmit(pressed, target)) return;
+        const box =
+            at(seen.fields.newPassword) ?? at(seen.fields.password) ?? at(seen.fields.username);
+        if (!box) return;
+        // Remembered either way: a press the boxes then disappear after is a
+        // login sent from a button this could not tie to them.
+        pressedAt = Date.now();
+        // Only a press that belongs with the login's boxes: a cookie banner's
+        // button is not somebody signing in.
+        if (!sharesForm(pressed, box)) return;
+        formPressedAt = pressedAt;
+        if (pressed.nodeName === "A" || !pressed.matches(BUTTON)) return;
+        submitted();
+    };
     // Enter in a login box that no form submits, which neither of the two
     // above ever sees.
-    document.addEventListener(
-        "keydown",
-        (event) => {
-            const { fields } = seen;
-            const boxes = [fields.newPassword, fields.password, fields.username].map(at);
-            if (enterSendsLogin(event, boxes)) submitted();
-        },
-        true
-    );
+    const onKey = (event: KeyboardEvent): void => {
+        const { fields } = seen;
+        const boxes = [fields.newPassword, fields.password, fields.username].map(at);
+        const sending = {
+            key: event.key,
+            isComposing: event.isComposing,
+            repeat: event.repeat,
+            target: origin(event)
+        };
+        if (sending.key === "Enter" && boxes.includes(sending.target as HTMLInputElement)) {
+            pressedAt = Date.now();
+            formPressedAt = pressedAt;
+        }
+        if (enterSendsLogin(sending, boxes)) submitted();
+    };
+
+    /** Every listener a document needs: the top page's, and each same-origin
+     *  frame's, since no event leaves a frame. */
+    function listenIn(doc: Document): void {
+        doc.addEventListener("click", onClick, true);
+        doc.addEventListener("keydown", onKey, true);
+        doc.addEventListener("input", remember, true);
+        if (doc !== document)
+            doc.addEventListener("scroll", place, { passive: true, capture: true });
+    }
+    listenIn(document);
+
+    refresh();
 }
 
 /**
@@ -558,6 +1229,29 @@ const NEIGHBOURHOOD = 4;
 const NOT_A_SUBMIT =
     /show|hide|reveal|toggle|mostrar|ocultar|cancel|cancela|back|atr[aá]s|close|cerrar|forgot|olvid|help|ayuda/i;
 
+/** What submits a form: the only presses read as the login being sent. */
+const BUTTON = "button, input[type=submit], input[type=button], input[type=image], [role=button]";
+
+/** What a page submits from by script as well: a press on one of these only
+ *  arms the wait for the boxes to go. */
+const PRESSABLE = `${BUTTON}, a, [onclick], [tabindex]`;
+
+/** What is pressed to type into or to tick, never to send. */
+const CONTROL =
+    "input, select, textarea, label, [contenteditable]:not([contenteditable=false]), " +
+    "[role=checkbox], [role=radio], [role=switch], [role=textbox], [role=combobox], " +
+    "[role=searchbox], [role=listbox], [role=option], [role=tab], [role=slider], [role=spinbutton]";
+
+/** Whether a press is on something that could send a form at all: not a box,
+ *  a checkbox or a link that leaves for another page. */
+function mayBeSubmit(pressed: Element, target: Element | null): boolean {
+    const control = target?.closest?.(CONTROL);
+    if (control && pressed.contains(control) && !control.matches(BUTTON)) return false;
+    if (pressed.nodeName !== "A") return true;
+    const href = (pressed.getAttribute("href") ?? "").trim().toLowerCase();
+    return href === "" || href.startsWith("#") || href.startsWith("javascript:");
+}
+
 /** Whether pressing this could plausibly be somebody submitting the form. */
 function looksLikeSubmit(pressed: Element): boolean {
     // A button that holds a state is a switch, not a submit.
@@ -576,50 +1270,17 @@ function looksLikeSubmit(pressed: Element): boolean {
 
 function sharesForm(pressed: Element, field: HTMLInputElement): boolean {
     if (field.form) return pressed.closest("form") === field.form;
-    let around: Element | null = field;
+    // Up through shadow roots as well: a component's button and its input are
+    // often in different ones.
+    const above = new Set<Node>();
+    for (let node: Node | null = pressed; node; node = upFrom(node)) above.add(node);
+    let around: Node | null = field;
     for (let step = 0; step < NEIGHBOURHOOD && around; step += 1) {
-        around = around.parentElement;
-        if (around?.contains(pressed)) return true;
+        around = upFrom(around);
+        if (around && around.nodeType !== Node.DOCUMENT_FRAGMENT_NODE && above.has(around))
+            return true;
     }
     return false;
-}
-
-/** One input, as the rules read it. Everything the DOM knows, flattened. */
-function describe(field: HTMLInputElement): FieldFacts {
-    const box = field.getBoundingClientRect();
-    return {
-        type: (field.type || "text").toLowerCase(),
-        autocomplete: (field.autocomplete || "").toLowerCase(),
-        words: [
-            field.name,
-            field.id,
-            field.placeholder,
-            field.title,
-            field.getAttribute("aria-label") ?? "",
-            field.labels?.[0]?.textContent ?? ""
-        ]
-            .join(" ")
-            // `login_code` and `loginCode` are two words, and the rules match
-            // words: `\bcode\b` never matches either as written.
-            .replace(/([a-z])([A-Z])/g, "$1 $2")
-            .replace(/_/g, " ")
-            .toLowerCase(),
-        // The DOM answers -1 for a box with no limit.
-        maxLength: field.maxLength > 0 ? field.maxLength : null,
-        inputMode: (field.inputMode || "").toLowerCase(),
-        // The same test `typeIntoPage` puts a box to, including a box parked off
-        // the page, which is a step the site has not shown yet.
-        usable:
-            !field.disabled &&
-            !field.readOnly &&
-            field.getAttribute("aria-hidden") !== "true" &&
-            box.width >= 2 &&
-            box.height >= 2 &&
-            box.right + window.scrollX > 0 &&
-            box.bottom + window.scrollY > 0 &&
-            getComputedStyle(field).visibility !== "hidden",
-        form: field.form
-    };
 }
 
 /**
@@ -631,11 +1292,78 @@ function describe(field: HTMLInputElement): FieldFacts {
  * submit. The same reasoning, and the same lines, as `typeIntoPage` in the worker.
  */
 function put(field: HTMLInputElement, value: string): void {
-    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    // The setter of the box's own window: a box inside a frame belongs to that
+    // frame's copy of `HTMLInputElement`.
+    const kind =
+        (field.ownerDocument.defaultView as (Window & typeof globalThis) | null)
+            ?.HTMLInputElement ?? HTMLInputElement;
+    const descriptor = Object.getOwnPropertyDescriptor(kind.prototype, "value");
     field.focus();
     descriptor?.set?.call(field, value);
     field.dispatchEvent(new Event("input", { bubbles: true }));
     field.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/** The boxes a personal detail can be typed into. */
+const PERSON_BOX_TYPES = new Set(["text", "date", "tel", "number", "search", "email"]);
+
+/**
+ * The words of the group a box or dropdown sits in: its fieldset's legend, a
+ * labeled group around it, and the text of the nearest container that is
+ * still small enough to be about it. "Día" says nothing on its own; the group
+ * around it says "Fecha de nacimiento".
+ */
+function groupWords(element: Element): string {
+    const parts: string[] = [];
+    const legend = element.closest("fieldset")?.querySelector("legend")?.textContent ?? "";
+    if (legend.trim()) parts.push(legend);
+    const group = element.closest("[role=group], [role=radiogroup]");
+    if (group) {
+        parts.push(group.getAttribute("aria-label") ?? "");
+        const root = element.getRootNode() as Document | ShadowRoot;
+        for (const id of (group.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean)) {
+            parts.push(root.getElementById?.(id)?.textContent ?? "");
+        }
+    }
+    let up = element.parentElement;
+    for (let depth = 0; up && depth < 3; depth += 1, up = up.parentElement) {
+        const text = up.textContent ?? "";
+        if (text.length > 400) break;
+        if (depth === 2 || up.querySelectorAll("input, select").length > 1) {
+            parts.push(text);
+            break;
+        }
+    }
+    return parts.join(" ").replace(/\s+/g, " ").toLowerCase();
+}
+
+/** One `<option>`, as the place rules read it. */
+function optionOf(option: HTMLOptionElement): PlaceOption {
+    return { value: option.value, text: option.text, disabled: option.disabled };
+}
+
+/** Every option of a dropdown, in order, as the place rules read them. */
+function optionsOf(select: HTMLSelectElement): PlaceOption[] {
+    return [...select.options].map(optionOf);
+}
+
+/**
+ * Choose an option the way a person would: through the setter of the select's
+ * own window, then announced, for the reason `put` gives. The index is set
+ * after the value, because two options can share a value and the value alone
+ * chooses the first of them.
+ */
+function putSelect(select: HTMLSelectElement, index: number): void {
+    const option = select.options[index];
+    if (!option) return;
+    const kind =
+        (select.ownerDocument.defaultView as (Window & typeof globalThis) | null)
+            ?.HTMLSelectElement ?? HTMLSelectElement;
+    const descriptor = Object.getOwnPropertyDescriptor(kind.prototype, "value");
+    descriptor?.set?.call(select, option.value);
+    if (select.selectedIndex !== index) select.selectedIndex = index;
+    select.dispatchEvent(new Event("input", { bubbles: true }));
+    select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 /**
@@ -666,16 +1394,6 @@ function ourHost(): HTMLElement {
     const host = document.createElement("div");
     drawn.add(host);
     return host;
-}
-
-/** Whether a change the page made is only one of ours moving or appearing. */
-function onlyOurs(records: readonly MutationRecord[]): boolean {
-    return records.every(
-        (record) =>
-            drawn.has(record.target) ||
-            (record.type === "childList" &&
-                [...record.addedNodes, ...record.removedNodes].every((node) => drawn.has(node)))
-    );
 }
 
 /** The mark that sits in the corner of a box Polaris has something for. */
@@ -727,11 +1445,12 @@ function floating(field: HTMLInputElement): {
 } {
     const host = ourHost();
     const box = field.getBoundingClientRect();
+    const shift = frameOffset(field);
     host.style.cssText = `
         position: fixed;
         z-index: 2147483647;
-        top: ${box.bottom + 4}px;
-        left: ${box.left}px;
+        top: ${shift.y + box.bottom + 4}px;
+        left: ${shift.x + box.left}px;
         width: ${Math.max(240, Math.min(340, box.width))}px;
     `;
     const shadow = host.attachShadow({ mode: "closed" });
@@ -773,6 +1492,36 @@ function floating(field: HTMLInputElement): {
 }
 
 /** A button in one of our panels, drawn the same way everywhere. */
+/** A labeled box on the bar, with a line under it for a hint. */
+function field(
+    label: string,
+    type: "text" | "password",
+    value: string
+): { wrap: HTMLLabelElement; input: HTMLInputElement; hint: HTMLSpanElement } {
+    const wrap = document.createElement("label");
+    wrap.style.cssText = "display:flex;flex-direction:column;gap:2px;margin:0 0 6px;min-width:0;";
+    const caption = document.createElement("span");
+    caption.style.cssText = "font-size:12px;color:hsl(222 10% 66%);";
+    caption.textContent = label;
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    input.spellcheck = false;
+    input.style.cssText = `
+        min-width: 0;
+        border: 1px solid hsl(225 10% 20%);
+        border-radius: 6px;
+        padding: 5px 8px;
+        font: inherit;
+        color: hsl(220 14% 96%);
+        background: hsl(225 11% 7%);
+    `;
+    const hint = document.createElement("span");
+    hint.style.cssText = "font-size:11px;color:hsl(222 10% 60%);";
+    wrap.append(caption, input, hint);
+    return { wrap, input, hint };
+}
+
 function action(label: string, onPress: () => void, primary = false): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
@@ -790,6 +1539,10 @@ function action(label: string, onPress: () => void, primary = false): HTMLButton
         event.preventDefault();
         onPress();
     });
+    // Enter or Space on a focused button: a click with no pointer behind it.
+    button.addEventListener("click", (event) => {
+        if (event.detail === 0) onPress();
+    });
     return button;
 }
 
@@ -799,10 +1552,17 @@ interface Choice {
     readonly label: string;
     readonly detail: string;
     readonly pick: () => void;
+    /** What the row leads with: the initials of what it names, by default. */
+    readonly face: Face;
 }
 
-function choice(label: string, detail: string, pick: () => void): Choice {
-    return { label, detail, pick };
+function choice(
+    label: string,
+    detail: string,
+    pick: () => void,
+    face: Face = { kind: "initials", name: label }
+): Choice {
+    return { label, detail, pick, face };
 }
 
 function menu(
@@ -835,26 +1595,7 @@ function list(field: HTMLInputElement, items: readonly Choice[], empty: string):
     }
 
     for (const item of items) {
-        const row = document.createElement("button");
-        row.type = "button";
-        row.style.cssText = `
-            display: block;
-            width: 100%;
-            border: 0;
-            background: transparent;
-            color: inherit;
-            font: inherit;
-            text-align: left;
-            padding: 8px 12px;
-            cursor: pointer;
-        `;
-        const name = document.createElement("span");
-        name.textContent = item.label;
-        name.style.cssText = "display:block;";
-        const who = document.createElement("span");
-        who.textContent = item.detail;
-        who.style.cssText = "display:block;font-size:12px;color:hsl(222 10% 66%);";
-        row.append(name, who);
+        const row = drawRow(document, item.label, item.detail, item.face);
         row.addEventListener("mouseenter", () => {
             row.style.background = "hsl(225 12% 13%)";
         });
@@ -872,7 +1613,7 @@ function list(field: HTMLInputElement, items: readonly Choice[], empty: string):
 
 /**
  * What the popup's generator was last told to make, so a password made on the
- * page honours the same choices - a site that refuses symbols is told once.
+ * page honors the same choices - a site that refuses symbols is told once.
  *
  * Read straight from extension storage, which a script inside a page can do
  * without asking the worker for anything: these are choices, not a secret, and a
@@ -903,10 +1644,13 @@ async function savedOptions(): Promise<GeneratorOptions> {
 function offerGenerated(
     field: HTMLInputElement,
     options: GeneratorOptions,
+    current: string | null,
     use: (value: string) => void
 ): void {
     const { panel, close } = floating(field);
-    let value = generatePassword(options);
+    // The one already in the box, when it was made here: "copy" is then the
+    // password the form holds, not a new one nobody has used.
+    let value = current ?? generatePassword(options);
 
     const shown = document.createElement("code");
     shown.style.cssText = `
@@ -924,6 +1668,29 @@ function offerGenerated(
     };
     draw();
 
+    // What copying did, said under the buttons: a copy with no answer is one
+    // somebody presses three times to be sure.
+    const said = document.createElement("p");
+    said.setAttribute("role", "status");
+    said.style.cssText = "margin:0;padding:0 12px 10px;font-size:12px;color:hsl(222 10% 66%);";
+
+    const copy = action(t("generator.copy"), () => {
+        if (!value) return;
+        const copied = value;
+        void copyText(copied, panel).then((done) => {
+            if (!done) {
+                said.textContent = t("popup.clipboard.refused");
+                return;
+            }
+            copy.textContent = t("generator.copied");
+            said.textContent = t("inline.copiedClears", {
+                seconds: CLIPBOARD_CLEAR_MS / 1000
+            });
+            clearClipboardLater();
+        });
+    });
+    copy.title = t("generator.copyPassword");
+
     row.append(
         action(
             t("generator.use"),
@@ -934,12 +1701,97 @@ function offerGenerated(
             },
             true
         ),
+        copy,
         action(t("inline.again"), () => {
             value = generatePassword(options);
+            copy.textContent = t("generator.copy");
+            said.textContent = "";
             draw();
         })
     );
-    panel.append(shown, row);
+    panel.append(shown, row, said);
+}
+
+/**
+ * Put a password on the clipboard from a press inside our panel.
+ *
+ * The clipboard API first; where the page's own policy refuses it, the older
+ * copy command, from a box inside our closed shadow root - never one in the
+ * page, where the page's scripts could read the password out of it.
+ */
+async function copyText(value: string, inside: HTMLElement): Promise<boolean> {
+    try {
+        await navigator.clipboard.writeText(value);
+        return true;
+    } catch {
+        const box = document.createElement("textarea");
+        box.value = value;
+        box.setAttribute("readonly", "");
+        box.style.cssText = "position:fixed;opacity:0;pointer-events:none;";
+        inside.append(box);
+        box.select();
+        try {
+            return document.execCommand("copy");
+        } catch {
+            return false;
+        } finally {
+            box.remove();
+        }
+    }
+}
+
+/** The timer emptying the clipboard on this page, if one is waiting. */
+let clearing: number | null = null;
+
+/**
+ * Empty the clipboard a while after a password was copied to it, the way a
+ * password manager does - and from the next page this runs on when this one is
+ * gone first, which is the ordinary case after a sign-up.
+ */
+function clearClipboardLater(): void {
+    const due = Date.now() + CLIPBOARD_CLEAR_MS;
+    void storage.setItem(CLIPBOARD_CLEAR_KEY, due).catch(() => undefined);
+    armClearing(due);
+}
+
+function armClearing(due: number): void {
+    if (clearing !== null) window.clearTimeout(clearing);
+    clearing = window.setTimeout(() => void emptyClipboard(due), Math.max(0, due - Date.now()));
+}
+
+/** Empty it now - or once this page has the focus, which writing to the
+ *  clipboard needs - and forget the deadline it was for. */
+async function emptyClipboard(due: number): Promise<void> {
+    clearing = null;
+    try {
+        await navigator.clipboard.writeText("");
+    } catch {
+        if (Date.now() - due > CLIPBOARD_GIVE_UP_MS) await forgetClearing(due);
+        else window.addEventListener("focus", () => void emptyClipboard(due), { once: true });
+        return;
+    }
+    await forgetClearing(due);
+}
+
+async function forgetClearing(due: number): Promise<void> {
+    try {
+        if ((await storage.getItem<number>(CLIPBOARD_CLEAR_KEY)) === due)
+            await storage.removeItem(CLIPBOARD_CLEAR_KEY);
+    } catch {
+        // A deadline left behind empties an already empty clipboard once more.
+    }
+}
+
+/** A deadline a page before this one left unfinished. */
+async function finishClearing(): Promise<void> {
+    try {
+        const due = await storage.getItem<number>(CLIPBOARD_CLEAR_KEY);
+        if (typeof due !== "number") return;
+        if (Date.now() - due > CLIPBOARD_GIVE_UP_MS) await forgetClearing(due);
+        else armClearing(due);
+    } catch {
+        // Storage that will not answer has nothing to finish.
+    }
 }
 
 /**
@@ -985,12 +1837,13 @@ function watchForBreaches(field: HTMLInputElement | null): void {
 /** The line under a password box that has turned up in a breach. */
 function note(field: HTMLInputElement, count: number): HTMLElement {
     const box = field.getBoundingClientRect();
+    const shift = frameOffset(field);
     const host = ourHost();
     host.style.cssText = `
         position: fixed;
         z-index: 2147483645;
-        top: ${box.bottom + 4}px;
-        left: ${box.left}px;
+        top: ${shift.y + box.bottom + 4}px;
+        left: ${shift.x + box.left}px;
         width: ${Math.max(240, Math.min(360, box.width))}px;
     `;
     const shadow = host.attachShadow({ mode: "closed" });
@@ -1014,9 +1867,96 @@ function note(field: HTMLInputElement, count: number): HTMLElement {
 }
 
 /** Whatever the worker is still holding for this page, drawn if there is any. */
-async function offerHeld(): Promise<void> {
+async function offerHeld(before?: () => Promise<void>): Promise<void> {
     const reply = await askBackground({ kind: "pendingCapture" });
-    if (reply.ok && "offer" in reply) bar(reply.offer);
+    if (reply.ok && "offer" in reply) bar(reply.offer, before);
+}
+
+/** How often a bar waiting on the vault asks whether it has opened, and for how
+ *  long: the worker holds the login for five minutes. */
+const WAITING_LOOK_MS = 1500;
+const WAITING_FOR_MS = 5 * 60 * 1000;
+
+/**
+ * "Unlock Polaris to save this login", when the vault could not take it.
+ *
+ * Without this a sign-in on a locked or disconnected vault passed in silence, and
+ * a changed password was never saved anywhere. The worker holds the login; this
+ * opens the popup to unlock or connect, and once the vault is open it is offered
+ * as an ordinary save or update in its place.
+ */
+function waitingBar(offer: OfferedCapture, before?: () => Promise<void>): void {
+    barHost?.remove();
+    const host = ourHost();
+    barHost = host;
+    host.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;width:320px;";
+    const shadow = host.attachShadow({ mode: "closed" });
+    const panel = document.createElement("div");
+    panel.setAttribute("role", "group");
+    // i18n-ignore the product's name
+    panel.setAttribute("aria-label", "Polaris");
+    panel.style.cssText = `
+        border: 1px solid hsl(225 10% 16%);
+        border-radius: 10px;
+        padding: 12px;
+        background: hsl(225 11% 9%);
+        color: hsl(220 14% 96%);
+        font: 13px/1.45 ui-sans-serif, system-ui, sans-serif;
+        box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+    `;
+    let looking: ReturnType<typeof setInterval> | null = null;
+    const stop = (): void => {
+        if (looking !== null) clearInterval(looking);
+        looking = null;
+    };
+    const close = (): void => {
+        stop();
+        host.remove();
+        if (barHost === host) barHost = null;
+    };
+
+    const title = document.createElement("p");
+    title.style.cssText = "margin:0 0 2px;font-weight:600;";
+    title.textContent = t(offer.kind === "locked" ? "inline.unlockToCheck" : "inline.connectToSave");
+    const who = document.createElement("p");
+    who.style.cssText = "margin:0 0 10px;color:hsl(222 10% 66%);word-break:break-all;";
+    who.textContent = [offer.username, offer.name].filter(Boolean).join(" - ");
+
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+    row.append(
+        action(
+            t(offer.kind === "locked" ? "inline.unlock" : "inline.connect"),
+            () => {
+                void askBackground({ kind: "openUnlock" });
+                if (looking !== null) return;
+                const started = Date.now();
+                // The popup unlocks in its own window, so nothing tells this page
+                // it happened: it asks, briefly, until the answer changes.
+                looking = setInterval(() => {
+                    if (!host.isConnected || Date.now() - started > WAITING_FOR_MS) {
+                        stop();
+                        return;
+                    }
+                    void askBackground({ kind: "pendingCapture" }).then((reply) => {
+                        if (!reply.ok || !("offer" in reply) || !host.isConnected) return;
+                        const next = reply.offer;
+                        if (next.kind === "locked" || next.kind === "unlinked") return;
+                        close();
+                        bar(next, before);
+                    });
+                }, WAITING_LOOK_MS);
+            },
+            true
+        ),
+        action(t("inline.notNow"), () => {
+            void askBackground({ kind: "dismissCapture", never: false });
+            close();
+        })
+    );
+    panel.append(title, who, row);
+    shadow.append(panel);
+    document.body.append(host);
 }
 
 /** The bar in the corner is drawn once at a time, however many forms a page has. */
@@ -1033,8 +1973,12 @@ let barHost: HTMLElement | null = null;
  * Nothing about the login crosses back to say yes. The worker has been holding
  * the values since the form went, and this sends a word.
  */
-function bar(offer: OfferedCapture): void {
+function bar(offer: OfferedCapture, before?: () => Promise<void>): void {
     if (offer.kind === "none") return;
+    if (offer.kind === "locked" || offer.kind === "unlinked") {
+        waitingBar(offer, before);
+        return;
+    }
     barHost?.remove();
 
     const host = ourHost();
@@ -1076,18 +2020,44 @@ function bar(offer: OfferedCapture): void {
             : t("inline.saveThis");
 
     const who = document.createElement("p");
-    who.style.cssText = "margin:0 0 10px;color:hsl(222 10% 66%);word-break:break-all;";
-    who.textContent = [offer.username, offer.kind === "save" ? offer.name : null]
-        .filter(Boolean)
-        .join(" - ");
+    who.style.cssText = "margin:0 0 8px;color:hsl(222 10% 66%);word-break:break-all;";
+    who.textContent = offer.kind === "save" ? (offer.name ?? "") : "";
+
+    // Both values can be corrected before anything is saved: a capture can miss
+    // the name on a sign-in split over two pages, and the count beside the
+    // password shows one that was cut short. A new login is never saved without
+    // a name - Save waits for one.
+    const username = field(t("inline.usernameLabel"), "text", offer.username ?? "");
+    username.input.autocomplete = "off";
+    const password = field(t("inline.passwordLabel"), "password", "");
+    password.input.autocomplete = "new-password";
+    password.input.placeholder = t("inline.passwordReplace");
+    if (offer.passwordLength !== undefined) {
+        password.hint.textContent = t("inline.passwordKept", { count: offer.passwordLength });
+    }
+    const needsName = (): boolean => offer.kind === "save" && username.input.value.trim() === "";
 
     const row = document.createElement("div");
-    row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
-    row.append(
-        action(
-            offer.kind === "update" ? t("inline.update") : t("popup.save"),
-            () => {
-                void askBackground({ kind: "saveCaptured" }).then((reply) => {
+    row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;";
+    const saveButton = action(
+        offer.kind === "update" ? t("inline.update") : t("popup.save"),
+        () => {
+            if (needsName()) {
+                username.input.focus();
+                return;
+            }
+            const typedName = username.input.value.trim();
+            const edits = {
+                ...(typedName !== (offer.username ?? "") ? { username: typedName } : {}),
+                ...(password.input.value !== "" ? { password: password.input.value } : {})
+            };
+            // What the form says now goes in, not what it said when the bar
+            // appeared: a username typed after a password was generated. What
+            // was typed on the bar goes over both.
+            void (before?.() ?? Promise.resolve())
+                .catch(() => undefined)
+                .then(() => askBackground({ kind: "saveCaptured", ...edits }))
+                .then((reply) => {
                     if (reply.ok) {
                         close();
                         return;
@@ -1098,11 +2068,21 @@ function bar(offer: OfferedCapture): void {
                     // than the failure.
                     title.textContent = "error" in reply ? reply.error : t("errors.notSaved");
                     who.remove();
+                    username.wrap.remove();
+                    password.wrap.remove();
                     row.replaceChildren(action(t("generator.close"), close));
                 });
-            },
-            true
-        ),
+        },
+        true
+    );
+    const syncSave = (): void => {
+        saveButton.setAttribute("aria-disabled", String(needsName()));
+        saveButton.style.opacity = needsName() ? "0.5" : "1";
+    };
+    username.input.addEventListener("input", syncSave);
+    syncSave();
+    row.append(
+        saveButton,
         action(t("inline.notNow"), () => {
             void askBackground({ kind: "dismissCapture", never: false });
             close();
@@ -1113,7 +2093,7 @@ function bar(offer: OfferedCapture): void {
         })
     );
 
-    panel.append(title, who, row);
+    panel.append(title, who, username.wrap, password.wrap, row);
     shadow.append(panel);
     document.body.append(host);
 }

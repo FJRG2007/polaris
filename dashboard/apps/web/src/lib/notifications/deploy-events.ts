@@ -32,7 +32,12 @@ async function describeDeployable(type: string, id: string): Promise<Deployable 
     if (type === "application") {
         const app = await prisma.application.findUnique({
             where: { id },
-            select: { name: true, environment: { select: { project: { select: { id: true, name: true, orgId: true } } } } }
+            select: {
+                name: true,
+                environment: {
+                    select: { project: { select: { id: true, name: true, orgId: true } } }
+                }
+            }
         });
         if (!app) return null;
         const project = app.environment.project;
@@ -48,7 +53,12 @@ async function describeDeployable(type: string, id: string): Promise<Deployable 
     if (type === "database") {
         const database = await prisma.managedDatabase.findUnique({
             where: { id },
-            select: { name: true, environment: { select: { id: true, project: { select: { id: true, name: true, orgId: true } } } } }
+            select: {
+                name: true,
+                environment: {
+                    select: { id: true, project: { select: { id: true, name: true, orgId: true } } }
+                }
+            }
         });
         if (!database) return null;
         const project = database.environment.project;
@@ -67,7 +77,10 @@ async function describeDeployable(type: string, id: string): Promise<Deployable 
 /** The failure reason, trimmed to something a phone or a chat card can carry.
  *  The full log is a click away, and the first line is nearly always the cause. */
 function summarize(error: string | null): string {
-    const first = (error ?? "").split("\n").map((line) => line.trim()).find((line) => line.length > 0);
+    const first = (error ?? "")
+        .split("\n")
+        .map((line) => line.trim())
+        .find((line) => line.length > 0);
     if (!first) return "No reason was reported. Open the deploy log for the detail.";
     return first.length > 300 ? `${first.slice(0, 297)}...` : first;
 }
@@ -90,16 +103,22 @@ export async function notifyDeployFinished(input: {
                 deployableId: true,
                 error: true,
                 commitSha: true,
-                triggeredById: true
+                triggeredById: true,
+                trigger: true
             }
         });
         if (!deployment) return;
 
-        const deployable = await describeDeployable(deployment.deployableType, deployment.deployableId);
+        const deployable = await describeDeployable(
+            deployment.deployableType,
+            deployment.deployableId
+        );
         if (!deployable) return;
 
         const event = input.ok ? "deploy.succeeded" : "deploy.failed";
-        const title = input.ok ? `Deployed ${deployable.label}` : `Deploy failed: ${deployable.label}`;
+        const title = input.ok
+            ? `Deployed ${deployable.label}`
+            : `Deploy failed: ${deployable.label}`;
         const body = input.ok
             ? `${deployable.label} is serving the new release.`
             : summarize(deployment.error);
@@ -137,6 +156,27 @@ export async function notifyDeployFinished(input: {
             });
         }
 
+        // Automations listening for deploys, run as somebody this alert was for:
+        // the owner, whoever triggered it, a follower, or an administrator.
+        // Loaded when it runs: the automations engine pulls in session and auth.
+        const { emitAppEvent } = await import("../automations/app-events");
+        await emitAppEvent(
+            event,
+            {
+                deploymentId: input.deploymentId,
+                deployableType: deployment.deployableType,
+                deployableId: deployment.deployableId,
+                name: deployable.label.slice(0, 200),
+                commitSha: deployment.commitSha?.slice(0, 64) ?? null,
+                trigger: deployment.trigger?.slice(0, 32) ?? null,
+                error: input.ok ? null : summarize(deployment.error)
+            },
+            {
+                key: input.deploymentId,
+                mayReceive: async (runner) => runner.isAdmin || recipients.has(runner.id)
+            }
+        );
+
         // The project's own endpoints, alongside the people. These belong to the
         // project rather than to anyone's account, so they keep reporting when
         // whoever added them is gone - which is the point of having them.
@@ -148,6 +188,19 @@ export async function notifyDeployFinished(input: {
             url: deployable.href,
             level: input.ok ? "success" : "danger"
         });
+
+        // The project's automations that follow deploys. Not for a deploy one of
+        // them started: "redeploy when a deploy finishes" would otherwise answer
+        // itself every time its cool-off ran out, for ever.
+        if (deployment.trigger !== "automation") {
+            const { raiseAutomationEvent } = await import("@/lib/deploy/automations");
+            await raiseAutomationEvent({
+                projectId: deployable.projectId,
+                event,
+                applicationId:
+                    deployment.deployableType === "application" ? deployment.deployableId : null
+            });
+        }
     } catch (error) {
         console.error("polaris: could not raise the deploy notification:", error);
     }

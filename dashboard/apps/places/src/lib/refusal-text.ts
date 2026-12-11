@@ -30,11 +30,76 @@ import {
 const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["Home is not set up yet", "refusals.notSetUp"],
     ["You do not have access to that", "refusals.noAccess"],
+    [
+        "This can only be used near the place. Allow your location to go on",
+        "refusals.nearbyUnasked"
+    ],
+    ["This can only be used near the place, and you are not there", "refusals.nearbyFar"],
+    ["This link does not open anything right now", "refusals.linkClosed"],
+    ["Too many presses. Wait a minute and try again", "refusals.linkTooMany"],
+    ["This link does not allow that", "refusals.linkNotThat"],
+    [
+        "Your location is not precise enough to tell whether you are near the place",
+        "refusals.nearbyVague"
+    ],
+    [
+        "The place has no location yet, so this cannot check you are near it",
+        "refusals.nearbyUnplaced"
+    ],
     ["Give it a name", "refusals.giveName"],
+    ["Between 1 and 99", "refusals.batteryLine"],
     ["Choose what it should tell you about", "refusals.chooseKinds"],
     ["Choose who to tell", "refusals.chooseWho"],
     ["Alert not found", "refusals.alertGone"],
     ["Camera not found", "refusals.cameraGone"],
+    ["UPS not found", "refusals.upsGone"],
+    ["NAS not found", "refusals.nasGone"],
+    ["That device is no longer connected", "refusals.deviceDisconnected"],
+    ["The camera would not take the password Polaris has for it", "refusals.tapoPassword"],
+    ["The camera has paused sign-ins for a while. Try again later", "refusals.tapoLocked"],
+    ["Could not reach the camera", "refusals.tapoUnreachable"],
+    ["The camera would not do that", "refusals.tapoRefused"],
+    ["This camera does not offer that", "refusals.tapoNotOffered"],
+    ["Somebody else is talking through this camera", "refusals.talkElsewhere"],
+    ["Your talk through this camera is already starting", "refusals.talkStarting"],
+    ["This talk has ended", "refusals.talkEnded"],
+    ["This camera cannot play a voice from Polaris", "refusals.talkCannot"],
+    ["This camera is switched off", "refusals.cameraOff"],
+    ["This camera is private", "refusals.cameraPrivate"],
+    ["The camera relay is still starting", "refusals.relayStarting"],
+    ["The Matter bridge was installed but is not answering yet", "refusals.matterBridgeSilent"],
+    ["The Matter bridge is still starting", "refusals.matterBridgeStarting"],
+    ["Type the pairing code the camera's app shared", "refusals.matterCodeMissing"],
+    ["This Matter camera has not been added yet", "refusals.matterNotAdded"],
+    ["That pairing code is not one a Matter camera gives", "refusals.matterCodeInvalid"],
+    [
+        "The camera refused that pairing code. Share it again from the camera's app",
+        "refusals.matterCodeRefused"
+    ],
+    [
+        "The camera did not answer. Share it again from its app and add it within a few minutes",
+        "refusals.matterNoAnswer"
+    ],
+    ["The camera could not prove it is a certified Matter device", "refusals.matterNotCertified"],
+    [
+        "That pairing code belongs to a Matter device that is not a camera",
+        "refusals.matterNotCamera"
+    ],
+    [
+        "The camera could not be added. Share it again from its app and try once more",
+        "refusals.matterAddFailed"
+    ],
+    ["The camera relay is not answering", "refusals.relayNotAnswering"],
+    ["The camera relay would not take a voice", "refusals.relayNoVoice"],
+    [
+        "The camera relay is updating so it can carry your voice. Try again in a minute",
+        "refusals.relayUpdating"
+    ],
+    [
+        "The camera relay is out of date. Update Polaris in Settings to talk through cameras",
+        "refusals.relayOld"
+    ],
+    ["The camera would not play a voice", "refusals.talkNotPlayed"],
     ["An area on this camera is already called that.", "refusals.areaTaken"],
     ["Area not found", "refusals.areaGone"],
     [
@@ -94,17 +159,52 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["The recognizer would not take that photograph", "refusals.photoRefused"],
     ["The recognizer would not forget them, so nothing was removed", "refusals.forgetRefused"],
     ["Place not found", "refusals.placeGone"],
+    ["That is not a place on the Earth", "refusals.notOnEarth"],
+    ["Room not found", "refusals.roomGone"],
+    ["That room is at another place", "refusals.roomElsewhere"],
+    ["Floor not found", "refusals.floorGone"],
+    ["That floor is at another place", "refusals.floorElsewhere"],
+    ["Label not found", "refusals.labelGone"],
+    ["A label with that name is already here", "refusals.labelTaken"],
+    ["This place has all the labels it can", "refusals.labelsFull"],
+    ["That label is at another place", "refusals.labelElsewhere"],
+    ["Camera set not found", "refusals.setGone"],
+    ["That panel is not here", "refusals.panelGone"],
+    ["A place holds up to 20 panels", "refusals.panelsFull"],
+    ["A card on that panel is not at this place", "refusals.panelElsewhere"],
+    ["Give the panel a name", "refusals.panelName"],
+    ["That name is too long", "refusals.panelNameLong"],
+    ["A panel holds up to 48 cards", "refusals.panelCards"],
+    ["Two cards on that panel are the same card", "refusals.panelSame"],
+    ["Two cards on that panel overlap", "refusals.panelOverlap"],
+    ["A card runs past the panel's edge", "refusals.panelEdge"],
+    ["That card is smaller than it can be drawn", "refusals.panelSmall"],
+    ["A camera in that set is not at this place", "refusals.setElsewhere"],
+    ["Pick at least one camera", "refusals.pickCamera"],
+    ["That is more cameras than a set can hold", "refusals.setTooBig"],
+    ["Keep the name under 60 characters", "refusals.setNameLong"],
+    ["A floor with that name is already here", "refusals.floorTaken"],
     ["That automation is not here", "refusals.automationGone"],
     ["That automation was saved by a newer Polaris", "refusals.automationNewer"],
     ["That automation names something that is not here", "refusals.automationNames"],
     ["Move or remove its cameras first", "refusals.moveCameras"],
     ["There has to be somewhere for cameras to be", "refusals.lastPlace"],
     ["This camera does not move", "refusals.noPtz"],
+    ["This camera has its own privacy mode", "refusals.ownPrivacy"],
+    ["The camera would not save that position", "refusals.presetRefused"],
+    ["The camera did not take that move in time and was told to stop", "refusals.ptzLate"],
+    ["Could not reach the camera to move it", "refusals.ptzUnreachable"],
     ["Home is not installed", "refusals.notInstalled"],
     ["The recognizer was installed but cannot be found", "refusals.recognizerMissing"],
     ["Write the address as http://192.168.1.20:8000", "refusals.recognizerAddress"],
     ["Clip not found", "refusals.clipGone"],
     ["The camera relay was installed but is not answering yet", "refusals.relayQuiet"],
+    [
+        "The local broker was installed but has no address on this network yet",
+        "refusals.brokerQuiet"
+    ],
+    ["Only a Nuki account can be linked locally", "refusals.notNuki"],
+    ["This Nuki account has no local link", "refusals.noLocalLink"],
     ["The relay would not accept that camera", "refusals.relayRefused"],
     ["That camera is not shared with you", "refusals.cameraNotShared"],
     ["You cannot operate that from here", "refusals.cannotOperate"],
@@ -128,11 +228,51 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["Nuki answered with something unexpected.", "refusals.nukiOdd"],
     ["Tuya could not be reached. Try again in a moment.", "refusals.tuyaUnreachable"],
     ["Tuya answered with something unexpected.", "refusals.tuyaOdd"],
+    ["That connection is missing its email or password", "refusals.mideaMissing"],
+    [
+        "MSmartHome gave no key for this dehumidifier. Sync again in a minute.",
+        "refusals.mideaNoKey"
+    ],
+    ["This dehumidifier has no such mode.", "refusals.mideaNoMode"],
+    ["This dehumidifier has no such fan speed.", "refusals.mideaNoSpeed"],
+    ["A dehumidifier cannot do that.", "refusals.mideaCannot"],
+    [
+        "That MSmartHome account has no dehumidifier. Add it in the MSmartHome app first, then connect again.",
+        "refusals.mideaNone"
+    ],
+    ["That dehumidifier is no longer on the MSmartHome account.", "refusals.mideaGone"],
+    ["MSmartHome refused that email or password.", "refusals.mideaCloudPassword"],
+    ["MSmartHome ended the sign-in. Sign in again.", "refusals.mideaCloudEnded"],
+    [
+        "MSmartHome locked the account for about five minutes after too many tries. Try again then.",
+        "refusals.mideaCloudLocked"
+    ],
+    [
+        "Too many phones and apps are signed in to that MSmartHome account. Sign out of one and try again.",
+        "refusals.mideaCloudCrowded"
+    ],
+    ["That appliance belongs to another MSmartHome account.", "refusals.mideaCloudOtherAccount"],
+    ["MSmartHome could not be reached. Try again in a moment.", "refusals.mideaCloudUnreachable"],
+    ["MSmartHome does not know that email.", "refusals.mideaCloudUnknownEmail"],
+    [
+        "MSmartHome did not finish the sign-in. Try again in a moment.",
+        "refusals.mideaCloudUnfinished"
+    ],
     [
         "Tuya refused the keys. They may have been revoked, or the project may not cover these devices.",
         "refusals.tuyaKeys"
     ],
     ["Tuya refused the request.", "refusals.tuyaRefused"],
+    [
+        "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, and Polaris picks it up once Tuya approves it. The free trial is limited, so it has to be extended again each time it ends - or connect the Smart Life app instead, which needs no subscription.",
+        "refusals.tuyaLapsed"
+    ],
+    // The same refusal as it was worded before (`TUYA_LAPSED_BEFORE`), still
+    // stored on an account that lapsed under it until its next check.
+    [
+        "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period (the trial lasts about six months, so this comes back) - or connect the Smart Life app instead, which needs no subscription.",
+        "refusals.tuyaLapsed"
+    ],
     ["That connection is missing its sign-in", "refusals.noSignIn"],
     [
         "Tuya no longer accepts this sign-in. Scan a new code from the app.",
@@ -185,6 +325,7 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
         "refusals.shellyNothing"
     ],
     ["A Shelly cannot be told to do that", "refusals.shellyCannot"],
+    ["That Shelly light cannot be told to do that", "refusals.shellyLightCannot"],
     ["That device is no longer on this Shelly.", "refusals.shellyChannelGone"],
     [
         "The Hue bridge no longer accepts Polaris. Connect it again, pressing the button on the bridge first.",
@@ -259,6 +400,11 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["This device takes a range rather than one temperature", "refusals.climateRange"],
     ["That device does not humidify", "refusals.airNoHumidity"],
     ["That humidity is not one this device accepts", "refusals.airHumidity"],
+    ["That light has not said what it can be set to yet", "refusals.lightUnknown"],
+    ["That light does not dim", "refusals.lightNoDimming"],
+    ["That light has no color temperature to change", "refusals.lightNoTemperature"],
+    ["That color temperature is not one this light accepts", "refusals.lightTemperature"],
+    ["That light has no color to change", "refusals.lightNoColor"],
     ["The air conditioner did not answer.", "refusals.greeQuiet"],
     ["The air conditioner refused that.", "refusals.greeRefused"],
     [
@@ -338,7 +484,21 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
         "refusals.apkAmbiguous"
     ],
     ["That step took too long and has run out. Start connecting again.", "refusals.pairingRanOut"],
-    ["Upload the Philips Air+ app file to go on", "refusals.uploadToGoOn"]
+    ["Upload the Philips Air+ app file to go on", "refusals.uploadToGoOn"],
+    ["Too many commands to PETKIT in a minute; try again shortly", "refusals.petkitTooMany"],
+    ["PETKIT has no account with that email in that country", "refusals.petkitNoAccount"],
+    ["That connection has no such setting", "refusals.noSuchSetting"],
+    [
+        "PETKIT signed Polaris out because this account signed in somewhere else",
+        "refusals.petkitTakenOver"
+    ],
+    [
+        "The PETKIT sign-in has ended and Polaris is not to take the session back",
+        "refusals.petkitEndedWaiting"
+    ],
+    ["There is nothing running on it to pause or resume", "refusals.litterNothingRunning"],
+    ["This box's deodorizer cannot be reset from here", "refusals.litterNoDeodorizerReset"],
+    ["That device is not on this account", "refusals.notOnAccount"]
 ]);
 
 /** The words `devices.actOnDevice` builds its refusal from, back to their ids. */
@@ -457,6 +617,45 @@ const SHAPED: readonly {
         pattern: /^Tuya refused the User Code: (.+)\.$/s,
         key: "refusals.tuyaUserCodeBecause",
         params: ["detail"]
+    },
+    {
+        pattern: /^Type at most (\d+) addresses$/,
+        key: "refusals.mideaTooManyAddresses",
+        params: ["count"]
+    },
+    {
+        pattern:
+            /^The dehumidifier did not answer at (.+)\. Check it is switched on and on the same network as Polaris\.$/s,
+        key: "refusals.mideaUnreachableAt",
+        params: ["address"]
+    },
+    {
+        pattern:
+            /^(.+) shows as offline in the MSmartHome app\. Check it is plugged in and on Wi-Fi\.$/s,
+        key: "refusals.mideaOffline",
+        params: ["name"]
+    },
+    {
+        pattern:
+            /^(.+) did not answer the scan on this network\. Type its IP address in the connection: your router's list of devices shows it\.$/s,
+        key: "refusals.mideaNotFound",
+        params: ["name"]
+    },
+    {
+        pattern:
+            /^The dehumidifier at (.+) refused the key MSmartHome gave for it\. Remove it from the MSmartHome app, add it again, and sync\.$/s,
+        key: "refusals.mideaKeyRefused",
+        params: ["address"]
+    },
+    {
+        pattern: /^A dehumidifier takes (\d+) to (\d+)% humidity\.$/,
+        key: "refusals.mideaHumidityRange",
+        params: ["min", "max"]
+    },
+    {
+        pattern: /^MSmartHome answered with error (-?\d+|NaN)( \(.+\))?\.$/s,
+        key: "refusals.mideaCloudCode",
+        params: ["code", "said"]
     },
     {
         pattern: /^(.+) could not be reached$/s,

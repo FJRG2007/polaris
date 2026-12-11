@@ -16,6 +16,8 @@ import { Placeholder } from "@tiptap/extensions";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { EditorCodeBlock } from "./editor-code-block";
 import { ComposedShortcuts } from "./composed-shortcuts";
+import { FillIn } from "./fill-in";
+import { InlineMath, TableOfContents } from "./document-nodes";
 import { MARKDOWN_BLOCK, REFERENCE } from "./markdown";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 
@@ -114,7 +116,7 @@ export function baseExtensions(
         // carries, so a heading is the same size here as it is once saved.
         // Links come from `BoundedLink` instead, and code blocks from
         // `EditorCodeBlock` - which is StarterKit's with a language picker and
-        // colour on it - so StarterKit's own copies are turned off rather than
+        // color on it - so StarterKit's own copies are turned off rather than
         // registered twice.
         StarterKit.configure({
             heading: { levels: [1, 2, 3] },
@@ -142,6 +144,9 @@ export function baseExtensions(
         Image,
         Reference,
         MarkdownBlock,
-        ComposedShortcuts
+        InlineMath,
+        TableOfContents,
+        ComposedShortcuts,
+        FillIn
     ];
 }

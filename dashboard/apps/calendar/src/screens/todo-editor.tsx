@@ -27,7 +27,9 @@ import {
     Input,
     Select,
     Skeleton,
-    useToast
+    isDirty,
+    useToast,
+    DateInput
 } from "@polaris/ui";
 
 interface TodoForm {
@@ -125,8 +127,7 @@ export function TodoEditor({
         () =>
             form !== null &&
             initial !== null &&
-            JSON.stringify({ ...form, due: dueOf(form, zone) }) !==
-                JSON.stringify({ ...initial, due: dueOf(initial, zone) }),
+            isDirty({ ...initial, due: dueOf(initial, zone) }, { ...form, due: dueOf(form, zone) }),
         [form, initial, zone]
     );
     const blocked = !dirty ? t("editor.noChanges") : incomplete ? t("editor.incomplete") : null;
@@ -167,7 +168,7 @@ export function TodoEditor({
     return (
         <Dialog open={objectId !== null} onOpenChange={(open) => !open && !busy && onClose()}>
             <DialogContent className="max-w-md" aria-describedby={undefined}>
-                <DialogHeader className="pr-8">
+                <DialogHeader className="pe-8">
                     <DialogTitle>
                         {writable ? t("todo.editTitle") : t("todo.viewTitle")}
                     </DialogTitle>
@@ -221,8 +222,8 @@ export function TodoEditor({
                                     }))}
                                 />
                                 {form.dueKind !== "none" ? (
-                                    <Input
-                                        type="date"
+                                    <DateInput
+                                        mode="date"
                                         aria-label={t("todo.dueDate")}
                                         className="w-40 tabular-nums"
                                         disabled={!writable}
@@ -231,8 +232,8 @@ export function TodoEditor({
                                     />
                                 ) : null}
                                 {form.dueKind === "time" ? (
-                                    <Input
-                                        type="time"
+                                    <DateInput
+                                        mode="time"
                                         aria-label={t("todo.dueTime")}
                                         className="w-28 tabular-nums"
                                         disabled={!writable}

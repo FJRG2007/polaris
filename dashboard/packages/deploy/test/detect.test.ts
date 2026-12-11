@@ -321,7 +321,7 @@ describe("the runtime the project asks for", () => {
         expect(astro()?.image?.buildImage).toBe("node:22-slim");
     });
 
-    it("ignores a declared version too old to be worth honouring", () => {
+    it("ignores a declared version too old to be worth honoring", () => {
         expect(astro(">=14")?.image?.buildImage).toBe("node:22-slim");
     });
 
@@ -388,7 +388,7 @@ describe("an install that cannot be refused over the lockfile", () => {
      * is the right answer on a workstation and the wrong one here: it stops a
      * deployment over a file, and the person deploying is often not the person who
      * can regenerate it. The strict install is still what is tried first - the
-     * platforms this is modelled on do not even attempt it - and the fallback only
+     * platforms this is modeled on do not even attempt it - and the fallback only
      * ever runs where the build was going to fail anyway.
      */
     const installFor = (files: string[], lockAware = {}) =>

@@ -16,7 +16,7 @@ export function avatarUrl(userId: string): string {
 
 /** The wide picture across the top of somebody's profile. Answers a transparent
  *  pixel when they have none, like every other picture route here, so what is
- *  drawn underneath - a colour taken from their face - shows through. */
+ *  drawn underneath - a color taken from their face - shows through. */
 export function bannerUrl(userId: string): string {
     return `/api/banner/${userId}`;
 }
@@ -38,6 +38,6 @@ export function orgBannerUrl(orgId: string): string {
 /** The picture on a space or a conversation. Answers a transparent pixel when
  *  there is none, and the same pixel when the reader is not in it - so what is
  *  drawn underneath shows through either way. */
-export function chatAvatarUrl(kind: "space" | "channel", id: string): string {
+export function chatAvatarUrl(kind: "space" | "channel" | "webhook", id: string): string {
     return `/api/avatar/chat/${kind}/${id}`;
 }

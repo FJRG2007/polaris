@@ -150,7 +150,7 @@
         "notOrganizer": "You are not the organizer: changes stay in your copy and are not sent to the others.",
         "openAttachment": "Open {name}",
         "openLink": "Open",
-        "openLinkBody": "This opens {host} in a new tab.",
+        "openLinkBody": "{surface, select, app {This opens {host} in your browser.} other {This opens {host} in a new tab.}}",
         "openLinkTitle": "Open this link?",
         "pending": "Not synced yet",
         "pendingHint": "Waiting to be written to the linked account. It is retried on its own.",
@@ -478,7 +478,7 @@
         "defaultView": "Open on",
         "defaultViewHint": "Changes when you switch views.",
         "description": "How your calendar looks and what new events start with.",
-        "dimPast": "Dim past days and events",
+        "fadePast": "Dim past days and events",
         "display": "Display",
         "endAfterStart": "The end must be after the start.",
         "eventLimit": "Events per day in a month",
@@ -538,7 +538,6 @@
     },
     "sidebar": {
         "add": "Add a calendar",
-        "addElsewhere": "From elsewhere",
         "calendars": "Calendars",
         "color": "Color",
         "colorFailed": "The color was not changed",
@@ -694,11 +693,30 @@
         "list": "List",
         "month": "Month",
         "week": "Week",
-        "year": "Year"
+        "year": "Year",
+        "schedule": "Schedule"
     },
     "zonePicker": {
         "floating": "No time zone (floating)",
         "none": "No time zone matches.",
         "search": "Search time zones"
+    },
+    "offline": {
+        "title": "Waiting to be saved",
+        "create": "New: {title}",
+        "save": "Changed: {title}",
+        "move": "Moved: {title}",
+        "delete": "Deleted: {title}",
+        "waiting": "Waits for Polaris",
+        "notMade": "Not made",
+        "keepMine": "Keep mine",
+        "drop": "Drop",
+        "kept": "Saved on this device. Made when Polaris is back."
+    },
+    "phone": {
+        "dayCell": "{day}, {count, plural, =0 {nothing planned} one {# event} other {# events}}",
+        "emptyRange": "Nothing planned for these days.",
+        "from": "From {time}",
+        "until": "Until {time}"
     }
 }

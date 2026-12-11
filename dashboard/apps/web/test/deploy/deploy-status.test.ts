@@ -78,7 +78,7 @@ describe("still moving", () => {
 
     it("lets it stop once the state is one a deployment stays in", () => {
         for (const status of TERMINAL_DEPLOY_STATUSES) expect(isInFlightStatus(status)).toBe(false);
-        // Unknown and absent alike: a state nobody here recognises must not leave a
+        // Unknown and absent alike: a state nobody here recognizes must not leave a
         // screen refreshing itself forever.
         expect(isInFlightStatus("something-else")).toBe(false);
         expect(isInFlightStatus(null)).toBe(false);

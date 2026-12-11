@@ -6,7 +6,7 @@
  * drawn by the browser from the file itself: the server would need a decoder to
  * open one and would have to read the whole thing into memory to produce four
  * kilobytes, while the browser already holds a decoder and the download route
- * honours Range - so a four-gigabyte film costs the first chunk of itself.
+ * honors Range - so a four-gigabyte film costs the first chunk of itself.
  */
 
 import { describe, expect, it } from "vitest";

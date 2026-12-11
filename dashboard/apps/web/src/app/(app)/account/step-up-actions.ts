@@ -7,7 +7,7 @@
  *
  * Deliberately separate from the action being confirmed. Every destructive act
  * asks the same two questions and the dialog that asks them is one component, so
- * a screen that adds a confirmation gets the same behaviour rather than its own
+ * a screen that adds a confirmation gets the same behavior rather than its own
  * near-copy of it - and the proof itself never travels through here. It goes
  * straight to the action it belongs to, which is the only place that knows what
  * it authorizes.
@@ -17,10 +17,10 @@ import { z } from "zod";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { localized } from "./security/action-messages";
-import { proveStepUp, sendStepUpCode, stepUpOptions, type StepUpChoice } from "@/lib/step-up";
+import { anyStepUpProofSchema, proveStepUp, sendStepUpCode, stepUpOptions, type StepUpChoice } from "@/lib/step-up";
+import { canNameSuccessor, NAME_SUCCESSOR_PURPOSE } from "@/lib/successor-service";
 import { grantStepUp, stepUpRemainingMs, STEP_UP_PURPOSES } from "@/lib/step-up-grant";
 import {
-    stepUpProofSchema,
     TWO_FACTOR_DELIVERY_METHODS,
     type TwoFactorDeliveryMethod
 } from "@polaris/core";
@@ -56,6 +56,15 @@ export async function sendStepUpCodeAction(purpose: unknown, method: unknown): P
     if (!parsedPurpose.success || !parsedMethod.success) {
         return { error: (await getTranslations("accountSecurity"))("errors.codeNotSent") };
     }
+    // A code to name a successor is only sent for somebody else: the add it
+    // unlocks would be refused, so nothing goes out for it.
+    const purposeValue = parsedPurpose.data;
+    if (purposeValue.startsWith(NAME_SUCCESSOR_PURPOSE)) {
+        const candidate = purposeValue.slice(NAME_SUCCESSOR_PURPOSE.length);
+        if (!(await canNameSuccessor(user.id, candidate))) {
+            return { error: (await getTranslations("accountSecurity"))("errors.codeNotSent") };
+        }
+    }
     return localized(await sendStepUpCode(user.id, parsedPurpose.data, parsedMethod.data as TwoFactorDeliveryMethod));
 }
 
@@ -75,7 +84,7 @@ export async function sendStepUpCodeAction(purpose: unknown, method: unknown): P
 export async function proveStepUpAction(purpose: unknown, proof: unknown): Promise<{ error?: string }> {
     const user = await requireUser();
     const scope = z.enum(STEP_UP_PURPOSES).safeParse(purpose);
-    const parsed = stepUpProofSchema.safeParse(proof);
+    const parsed = anyStepUpProofSchema.safeParse(proof);
     if (!scope.success || !parsed.success) return { error: (await getTranslations("accountSecurity"))("errors.unreadable") };
 
     const result = await proveStepUp(user.id, scope.data, parsed.data);

@@ -17,8 +17,11 @@
 
 import { useWords } from "./words";
 import { BinMark, PencilMark } from "./marks";
+import { HostTransfer } from "./host-transfer";
 import { useEffect, useRef, useState } from "react";
-import { looksLikeAddress, readOrigin } from "@/lib/address";
+import { readOrigin } from "@/lib/address";
+import { domainOffer } from "@/lib/access-link";
+import { addable, AddressNote, useAddressCheck, useSameInstance } from "./server-check";
 import { askBackground, type Request, type VaultStatus } from "@/lib/messages";
 import {
     describeServer,
@@ -92,9 +95,24 @@ export function ServersPanel({
         if (!done) setRenaming(server.origin);
     };
 
+    const active = status.servers.find((server) => server.active) ?? null;
+
+    /** The server in use, moved to its domain: added under its name, switched to, and the address removed. */
+    const moveToDomain = async (target: string): Promise<void> => {
+        if (!active || busy) return;
+        if (!(await grant(target))) {
+            setRefused(t("errors.noPermission"));
+            return;
+        }
+        if (!(await act({ kind: "addServer", typed: target, name: active.name ?? "" }))) return;
+        if (!(await act({ kind: "switchServer", origin: target }))) return;
+        await act({ kind: "removeServer", origin: active.origin });
+    };
+
     return (
         <>
-            <ul className="servers" aria-label={t("servers.listLabel")}>
+            {active ? <DomainOffer origin={active.origin} busy={busy} onMove={(target) => void moveToDomain(target)} /> : null}
+            <ul aria-label={t("servers.listLabel")}>
                 {shown.map((server) => (
                     <li key={server.origin} className="server-row">
                         {renaming === server.origin ? (
@@ -168,9 +186,10 @@ export function ServersPanel({
             <AddServer
                 known={status.servers}
                 busy={busy}
-                onAdd={async (typed) => act({ kind: "addServer", typed })}
+                onAdd={async (typed, name) => act({ kind: "addServer", typed, name })}
                 onRefused={setRefused}
             />
+            <HostTransfer servers={status.servers} onChange={onChange} />
             {removing ? (
                 <ConfirmRemove
                     server={removing}
@@ -183,6 +202,34 @@ export function ServersPanel({
                 />
             ) : null}
         </>
+    );
+}
+
+/**
+ * The server in use is reached on its bare public IP and has a domain now
+ * (`lib/access-link`): one button moves it there.
+ */
+function DomainOffer({ origin, busy, onMove }: { origin: string; busy: boolean; onMove: (target: string) => void }) {
+    const t = useWords();
+    const [target, setTarget] = useState<string | null>(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        setTarget(null);
+        void domainOffer(origin, controller.signal)
+            .then((found) => {
+                if (!controller.signal.aborted) setTarget(found);
+            })
+            .catch(() => undefined);
+        return () => controller.abort();
+    }, [origin]);
+    if (!target) return null;
+    return (
+        <div className="domain-offer" role="status">
+            <p className="small">{t("servers.domainOffer.title", { domain: new URL(target).host })}</p>
+            <button type="button" disabled={busy} onClick={() => onMove(target)}>
+                {t("servers.domainOffer.switch")}
+            </button>
+        </div>
     );
 }
 
@@ -257,15 +304,28 @@ function AddServer({
 }: {
     known: readonly ServerRef[];
     busy: boolean;
-    onAdd: (typed: string) => Promise<boolean>;
+    onAdd: (typed: string, name: string) => Promise<boolean>;
     onRefused: (error: string | null) => void;
 }): React.JSX.Element {
     const t = useWords();
     const [open, setOpen] = useState(false);
     const [typed, setTyped] = useState("");
+    const [typedName, setTypedName] = useState("");
+    const name = normalizeServerName(typedName);
+    const nameProblem = serverNameProblem(name);
     const origin = readOrigin(typed);
-    const already = origin !== null && known.some((one) => one.origin === origin);
-    const usable = looksLikeAddress(typed) && !already && !busy;
+    const already = origin === null ? undefined : known.find((one) => one.origin === origin);
+    // Asked live, so an address that is not a Polaris never reaches the
+    // permission prompt: the button stays off and the line says why.
+    const check = useAddressCheck(typed);
+    // The same Polaris under another name, proved by its signature: said in
+    // place of whatever else the check found, its certificate included.
+    const sameAs = useSameInstance(
+        check,
+        known.map((one) => one.origin)
+    );
+    const twin = sameAs === null ? undefined : known.find((one) => one.origin === sameAs);
+    const usable = addable(check) && !already && !twin && nameProblem === null && !busy;
 
     const add = async (): Promise<void> => {
         if (!usable || !origin) return;
@@ -274,8 +334,9 @@ function AddServer({
             onRefused(t("errors.noPermission"));
             return;
         }
-        if (await onAdd(typed)) {
+        if (await onAdd(typed, name ?? "")) {
             setTyped("");
+            setTypedName("");
             setOpen(false);
         }
     };
@@ -301,14 +362,49 @@ function AddServer({
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                aria-invalid={already}
+                aria-invalid={
+                    Boolean(already) ||
+                    Boolean(twin) ||
+                    (check.kind !== "incomplete" && check.kind !== "checking" && !addable(check))
+                }
                 onChange={(event) => setTyped(event.target.value)}
                 onKeyDown={(event) => {
                     if (event.key === "Enter") void add();
                     if (event.key === "Escape") setOpen(false);
                 }}
             />
-            {already ? <p className="problem inline">{t("servers.already")}</p> : null}
+            {already ? (
+                <p className="problem inline">
+                    {t("servers.already", { name: describeServer(already) })}
+                </p>
+            ) : twin ? (
+                <p className="problem inline">
+                    {t("servers.sameInstance", { name: describeServer(twin) })}
+                </p>
+            ) : (
+                <AddressNote check={check} />
+            )}
+            <label className="add-name">
+                <span className="muted small">{t("servers.newName")}</span>
+                <input
+                    value={typedName}
+                    aria-invalid={nameProblem !== null}
+                    autoCapitalize="words"
+                    spellCheck={false}
+                    onChange={(event) => setTypedName(event.target.value)}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter") void add();
+                        if (event.key === "Escape") setOpen(false);
+                    }}
+                />
+            </label>
+            {nameProblem ? (
+                <p className="problem inline">
+                    {t("errors.serverNameTooLong", { max: SERVER_NAME_MAX })}
+                </p>
+            ) : (
+                <p className="muted small">{t("servers.newNameHint")}</p>
+            )}
             <div className="rename-acts">
                 <button className="ghost" onClick={() => setOpen(false)}>
                     {t("popup.cancel")}

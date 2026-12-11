@@ -14,13 +14,13 @@
  * whom either of these is a question.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Avatar } from "@/components/avatar";
 import { runAction } from "@/lib/run-action";
 import { PersonName, PersonRow, PlainNames } from "@/components/person-name";
 import type { ChatChannelView, ChatMemberView } from "@/lib/chat/chat-service";
-import { listMembersAction, setGroupOptionsAction, transferGroupAction } from "./actions";
+import { setGroupOptionsAction, transferGroupAction } from "./actions";
 import {
     Button,
     Dialog,
@@ -31,23 +31,30 @@ import {
     DialogTitle,
     Switch
 } from "@polaris/ui";
+import * as polls from "./chat-reads";
 
 interface GroupOptions {
     membersMayEdit?: boolean;
     membersMayInvite?: boolean;
+    newcomersReadHistory?: boolean;
     membersMayMention?: boolean;
+    membersMaySend?: boolean;
+    membersMayKeep?: boolean;
 }
 
 export function GroupSettingsDialog({
     channel,
     open,
     onOpenChange,
-    onChanged
+    onChanged,
+    privacy
 }: {
     channel: ChatChannelView;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onChanged: () => void;
+    /** The group's read receipts, typing and timer, as its profile draws them. */
+    privacy?: ReactNode;
 }) {
     const t = useTranslations("chat");
     const [members, setMembers] = useState<readonly ChatMemberView[]>([]);
@@ -59,7 +66,7 @@ export function GroupSettingsDialog({
         if (!open) return;
         setHandingTo(null);
         setError("");
-        void listMembersAction(channel.id).then((result) => setMembers(result.members ?? []));
+        void polls.chatMembers(channel.id).then((result) => setMembers(result.members ?? []));
     }, [open, channel.id]);
 
     const others = members.filter((member) => member.userId !== channel.ownerId);
@@ -68,12 +75,22 @@ export function GroupSettingsDialog({
     const [pending, setPending] = useState<GroupOptions>({});
     useEffect(
         () => setPending({}),
-        [channel.membersMayEdit, channel.membersMayInvite, channel.membersMayMention]
+        [
+            channel.membersMayEdit,
+            channel.membersMayInvite,
+            channel.membersMayMention,
+            channel.membersMaySend,
+            channel.membersMayKeep,
+            channel.newcomerHistory
+        ]
     );
     const shown = {
         membersMayEdit: pending.membersMayEdit ?? channel.membersMayEdit,
         membersMayInvite: pending.membersMayInvite ?? channel.membersMayInvite,
-        membersMayMention: pending.membersMayMention ?? channel.membersMayMention
+        membersMayMention: pending.membersMayMention ?? channel.membersMayMention,
+        membersMaySend: pending.membersMaySend ?? channel.membersMaySend,
+        membersMayKeep: pending.membersMayKeep ?? channel.membersMayKeep !== false,
+        newcomersReadHistory: pending.newcomersReadHistory ?? channel.newcomerHistory !== "off"
     };
 
     const setSwitch = async (change: GroupOptions) => {
@@ -133,7 +150,9 @@ export function GroupSettingsDialog({
 
                     <label className="flex items-start justify-between gap-3">
                         <span className="flex min-w-0 flex-col">
-                            <span className="text-sm font-medium">{t("groupSettings.letAnybodyAddPeople")}</span>
+                            <span className="text-sm font-medium">
+                                {t("groupSettings.letAnybodyAddPeople")}
+                            </span>
                             <span className="text-xs text-muted-foreground">
                                 {t("groupSettings.offOnlyYouCanAdd")}
                             </span>
@@ -165,8 +184,63 @@ export function GroupSettingsDialog({
                         />
                     </label>
 
+                    <label className="flex items-start justify-between gap-3">
+                        <span className="flex min-w-0 flex-col">
+                            <span className="text-sm font-medium">
+                                {t("groupSettings.letAnybodySend")}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                                {t("groupSettings.offOnlyYouCanSend")}
+                            </span>
+                        </span>
+                        <Switch
+                            checked={shown.membersMaySend}
+                            disabled={busy}
+                            onChange={(next: boolean) => void setSwitch({ membersMaySend: next })}
+                            aria-label={t("groupSettings.letAnybodySend")}
+                        />
+                    </label>
+
+                    <label className="flex items-start justify-between gap-3">
+                        <span className="flex min-w-0 flex-col">
+                            <span className="text-sm font-medium">
+                                {t("groupSettings.letAnybodyKeep")}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                                {t("groupSettings.letAnybodyKeepHint")}
+                            </span>
+                        </span>
+                        <Switch
+                            checked={shown.membersMayKeep}
+                            disabled={busy}
+                            onChange={(next: boolean) => void setSwitch({ membersMayKeep: next })}
+                            aria-label={t("groupSettings.letAnybodyKeep")}
+                        />
+                    </label>
+
+                    <label className="flex items-start justify-between gap-3">
+                        <span className="flex min-w-0 flex-col">
+                            <span className="text-sm font-medium">
+                                {t("groupSettings.newcomersReadHistory")}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                                {t("groupSettings.newcomersReadHistoryHint")}
+                            </span>
+                        </span>
+                        <Switch
+                            checked={shown.newcomersReadHistory}
+                            disabled={busy}
+                            onChange={(next: boolean) =>
+                                void setSwitch({ newcomersReadHistory: next })
+                            }
+                            aria-label={t("groupSettings.newcomersReadHistory")}
+                        />
+                    </label>
+
                     <div className="flex flex-col gap-2">
-                        <span className="text-sm font-medium">{t("groupSettings.handTheGroupOver")}</span>
+                        <span className="text-sm font-medium">
+                            {t("groupSettings.handTheGroupOver")}
+                        </span>
                         <span className="text-xs text-muted-foreground">
                             {t("groupSettings.theyRunItFromThen")}
                         </span>
@@ -176,7 +250,7 @@ export function GroupSettingsDialog({
                             </p>
                         ) : (
                             // Plain: this is where somebody is chosen to own the
-                            // group, and a plate or a coloured name is not what
+                            // group, and a plate or a colored name is not what
                             // tells two members apart - the name they go by is.
                             <PlainNames>
                                 <ul className="flex flex-col gap-1">
@@ -233,6 +307,8 @@ export function GroupSettingsDialog({
                             </PlainNames>
                         )}
                     </div>
+
+                    {privacy}
 
                     {error && (
                         <p role="alert" className="text-sm text-danger">

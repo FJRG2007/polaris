@@ -6,7 +6,7 @@
  * A list of ids and slot numbers is a faithful report and a useless picture: an
  * operator asked to check whether somebody is carrying a beacon reads thirty
  * rows, and "Slot 27" tells them nothing about where it is. The game already
- * solved this - armour down the side, three rows of nine, the hotbar under them -
+ * solved this - armor down the side, three rows of nine, the hotbar under them -
  * and an operator who plays the game reads that layout without being taught it,
  * so the panel borrows it rather than inventing a table.
  *
@@ -30,7 +30,13 @@ import { cn } from "@polaris/ui";
 import { ItemIcon } from "./minecraft-item-icon";
 import { itemLabel } from "../../lib/minecraft/items";
 import { isMovable, replaceSlot } from "../../lib/minecraft/item-argument";
-import { enchantmentText, itemDetails, type ItemDetails } from "../../lib/minecraft/item-details";
+import {
+    enchantmentText,
+    itemDetails,
+    potionEffectText,
+    potionLabel,
+    type ItemDetails
+} from "../../lib/minecraft/item-details";
 import {
     ARMOUR_SLOTS,
     HOTBAR_SLOTS,
@@ -42,7 +48,7 @@ import {
     type InventoryItem
 } from "../../lib/minecraft/inventory";
 
-/** A stack count sits on the item, so it is outlined in the slot's own colour to
+/** A stack count sits on the item, so it is outlined in the slot's own color to
  *  stay readable over whatever texture is under it - the game's own trick. */
 const COUNT_OUTLINE = {
     textShadow: [
@@ -204,7 +210,7 @@ export function InventoryGrid({
     );
 }
 
-/** A labelled block of slots. Nine to a row even on a phone: a bag that reflows
+/** A labeled block of slots. Nine to a row even on a phone: a bag that reflows
  *  to four columns is not the bag the operator is looking at in game. */
 function Section({
     label,
@@ -229,7 +235,11 @@ function Section({
     onInspect: (slot: number) => void;
     onCancelPending?: (id: string) => void;
 }) {
-    const template = { gridTemplateColumns: `repeat(${columns}, minmax(${SLOT_MIN}, 1fr))` };
+    // The nine-wide rows have no floor: on a phone the cells shrink with the
+    // dialog rather than pushing the ninth column out of it.
+    const template = {
+        gridTemplateColumns: `repeat(${columns}, minmax(${grow ? "0" : SLOT_MIN}, 1fr))`
+    };
 
     return (
         <div className={grow ? "flex min-w-0 flex-col gap-1" : "flex shrink-0 flex-col gap-1"}>
@@ -318,7 +328,7 @@ function Slot({
                 {pending.count > 1 && (
                     <span
                         style={COUNT_OUTLINE}
-                        className="pointer-events-none absolute bottom-0 right-0.5 text-[0.625rem] font-bold leading-none tabular-nums"
+                        className="pointer-events-none absolute bottom-0 end-0.5 text-[0.625rem] font-bold leading-none tabular-nums"
                     >
                         {pending.count}
                     </span>
@@ -332,7 +342,7 @@ function Slot({
                         title={t("inventory.callBack", { what })}
                         aria-label={t("inventory.callBackFrom", { what, where })}
                         onClick={() => onCancelPending(pending.id)}
-                        className="absolute -right-1 -top-1 rounded-full border border-border bg-surface p-0.5 text-muted-foreground transition-colors hover:text-danger"
+                        className="absolute -end-1 -top-1 rounded-full border border-border bg-surface p-0.5 text-muted-foreground transition-colors hover:text-danger"
                     >
                         <X className="size-2.5" />
                     </button>
@@ -399,7 +409,7 @@ function Slot({
                 handlers && !canDrag && "cursor-not-allowed"
             )}
         >
-            <ItemIcon id={item.id} className="size-full" />
+            <ItemIcon id={item.id} tag={item.data?.snbt} className="size-full" />
             {enchanted && (
                 <span
                     aria-hidden
@@ -409,7 +419,7 @@ function Slot({
             {item.count > 1 && (
                 <span
                     style={COUNT_OUTLINE}
-                    className="pointer-events-none absolute bottom-0 right-0.5 text-[0.625rem] font-bold leading-none tabular-nums"
+                    className="pointer-events-none absolute bottom-0 end-0.5 text-[0.625rem] font-bold leading-none tabular-nums"
                 >
                     {item.count}
                 </span>
@@ -426,6 +436,14 @@ function describe(t: GameText<"minecraft">, details: ItemDetails): string[] {
     if (details.stored.length > 0)
         lines.push(
             t("inventory.details.stored", { list: details.stored.map(enchantmentText).join(", ") })
+        );
+    if (details.potion)
+        lines.push(t("inventory.details.potion", { name: potionLabel(details.potion) }));
+    if (details.effects.length > 0)
+        lines.push(
+            t("inventory.details.effects", {
+                list: details.effects.map(potionEffectText).join(", ")
+            })
         );
     if (details.unbreakable) lines.push(t("inventory.details.unbreakable"));
     else if (details.damage !== null)
@@ -473,7 +491,7 @@ function StackDetails({
     return (
         <div className={shell}>
             <span className="relative size-8 shrink-0">
-                <ItemIcon id={item.id} className="size-full" />
+                <ItemIcon id={item.id} tag={item.data?.snbt} className="size-full" />
                 {enchanted && (
                     <span
                         aria-hidden
@@ -485,7 +503,7 @@ function StackDetails({
                 <span
                     className={cn(
                         "truncate font-medium",
-                        // A named or enchanted item's name is coloured in game.
+                        // A named or enchanted item's name is colored in game.
                         enchanted
                             ? "text-violet-500 dark:text-violet-300"
                             : details.name && "italic"

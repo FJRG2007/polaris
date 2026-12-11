@@ -1,5 +1,5 @@
 /**
- * The ARK item catalogue, and the command that hands one over.
+ * The ARK item catalog, and the command that hands one over.
  *
  * The command is the part worth testing hard: it is built from a path that comes
  * out of a generated file and a player id that comes out of a binary one, and it
@@ -49,7 +49,7 @@ describe("readArkItemCatalog", () => {
         ).toEqual([]);
     });
 
-    it("is an empty catalogue for anything that is not a list", () => {
+    it("is an empty catalog for anything that is not a list", () => {
         expect(readArkItemCatalog({ items: [] })).toEqual([]);
         expect(readArkItemCatalog(null)).toEqual([]);
     });
@@ -208,7 +208,7 @@ describe("arkGiveCommand", () => {
     });
 });
 
-describe("the vendored catalogue", () => {
+describe("the vendored catalog", () => {
     it("knows the item every ARK server is made of", () => {
         const wood = findArkItem("PrimalItemResource_Wood");
         expect(wood?.name).toBe("Wood");

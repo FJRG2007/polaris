@@ -286,7 +286,7 @@ Tasks (work management):
 
 Agents (coding sessions):
 
-- [x] A catalogue of the CLI agents Polaris can be helpful about (Claude Code,
+- [x] A catalog of the CLI agents Polaris can be helpful about (Claude Code,
       Codex, OpenCode, Gemini CLI, GitHub Copilot CLI, Cursor CLI, Amp, Goose,
       Aider, Droid, OpenClaw), detected on a machine by probing for their
       binary; a tool Polaris was never told about still runs, as a custom entry
@@ -331,7 +331,7 @@ Agents (coding sessions):
       repository's owner, and its working directory lives inside the persistent
       home so files survive between sessions, unlike a checkout
 - [x] A machine everybody shares, off unless an administrator turns it on under
-      `/admin/agents`: one shared home rather than one per account, so anybody
+      `/admin/apps/polar/settings`: one shared home rather than one per account, so anybody
       opening it is signed in with what the last person signed in there, and
       finds what the last person left. The toggle and the session form both
       warn that a personal Claude or ChatGPT subscription is licensed to one
@@ -404,7 +404,7 @@ Notes (personal writing):
       opens, and the address allowlists - so it behaves like a shared file rather
       than like a second idea of what sharing means. Read-only, and an archived
       note stops being served whatever the link says
-- [x] A code block says which language it is, and is coloured while it is being
+- [x] A code block says which language it is, and is colored while it is being
       written rather than only once it is read back. The grammar arrives as its
       own chunk when a block asks for it, and the colour is decorations over the
       text rather than markup replacing it
@@ -507,7 +507,7 @@ Code (pull requests and issues):
 
 Telemetry (what breaks):
 
-- [x] `/apps/telemetry`, beside Analytics and the firewall because it answers the
+- [x] `/telemetry` (an app of its own since 2026-11-10; it was `/apps/telemetry`), beside Analytics and the firewall because it answers the
       third question about the same things: who came, who was turned away, and
       what fell over
 - [x] Speaks the ingest protocol Sentry's clients speak, so an application points

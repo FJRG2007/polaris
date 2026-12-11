@@ -1,5 +1,8 @@
 {
     "hosts": {
+        "find": "Find a host",
+        "search": "Search hosts",
+        "noMatch": "No host matches",
         "noAnswer": "No answer",
         "title": "Docker hosts",
         "none": "No hosts yet.",
@@ -67,7 +70,9 @@
         "console": "Console",
         "restart": "Restart",
         "stop": "Stop",
-        "start": "Start"
+        "start": "Start",
+        "places": "Open in Places",
+        "open": "Open"
     },
     "overview": {
         "containers": "Containers",
@@ -169,7 +174,8 @@
     "files": {
         "breadcrumb": "Breadcrumb",
         "empty": "This directory is empty.",
-        "download": "Download {name}"
+        "download": "Download {name}",
+        "openInDrive": "Open in Drive"
     },
     "console": {
         "start": "Start this container to open a console in it.",
@@ -186,5 +192,31 @@
     },
     "page": {
         "description": "Monitor and manage Docker across your hosts - usage, state, and lifecycle."
+    },
+    "queued": {
+        "title": "Waiting for the server",
+        "body": "The server is not answering. This goes out as soon as it is back; you can cancel it from Rollouts."
+    },
+    "list": {
+        "search": "Search containers",
+        "ownerLabel": "Whose containers",
+        "owner": {
+            "all": "All",
+            "polaris": "Polaris",
+            "other": "Others"
+        },
+        "stateLabel": "State",
+        "state": {
+            "all": "Any state",
+            "running": "Running",
+            "stopped": "Stopped",
+            "paused": "Paused"
+        },
+        "showing": "{shown} of {matched}",
+        "more": "Show more",
+        "noMatch": "No containers match these filters.",
+        "clear": "Clear filters",
+        "badge": "Polaris",
+        "menu": "Actions for {name}"
     }
 }

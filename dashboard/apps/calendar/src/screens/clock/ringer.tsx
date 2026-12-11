@@ -10,6 +10,16 @@
  * stopped it first, in which case it says nothing. A ring found more than a
  * minute late (the computer slept) is left to the server, which already told
  * the person.
+ *
+ * Every open Polaris shows the ring - each tab of each browser, the desktop
+ * app, a phone - so it can be stopped from wherever somebody is. Only one of
+ * them makes the sound: the client the server elected (`thisClientRings`), and
+ * within it one tab (`claim`). The election is read again while it rings, so
+ * the sound moves if that client closes or somebody sits down at another one.
+ * Stopping it anywhere has to reach every other: the stop is written on the row
+ * (`stoppedDue`), and while something shows here the snapshot is read again
+ * every few seconds so the ring goes wherever it was answered. Tabs of this
+ * browser hear sooner, over the clock's broadcast channel.
  */
 
 import { useCalendarT } from "../i18n";
@@ -27,6 +37,8 @@ const LATE_MS = 60_000;
 /** The longest one wait is set for; longer ones are worked out again then. */
 const LONGEST_WAIT_MS = 6 * 60 * 60_000;
 const RANG_KEY = "polaris.clock.rang";
+/** How often a ringing screen asks whether it was answered somewhere else. */
+const ANSWERED_POLL_MS = 4_000;
 
 export interface Ring {
     readonly key: string;
@@ -72,8 +84,63 @@ export function ringsOf(snapshot: model.ClockSnapshot): Ring[] {
     return rings.sort((a, b) => new Date(a.due).getTime() - new Date(b.due).getTime());
 }
 
-/** Claim a ring for this tab: false when another tab of this browser has it. */
-async function claim(key: string): Promise<boolean> {
+/**
+ * Whether a ring was answered somewhere - stopped or snoozed on another tab or
+ * device, or its alarm or timer deleted. The scheduler moving a ring on is not
+ * an answer: it does that whether or not anybody heard it.
+ */
+export function answered(ring: Ring, snapshot: model.ClockSnapshot): boolean {
+    const rows: readonly { id: string; stoppedDue: string | null }[] =
+        ring.kind === "alarm" ? snapshot.alarms : snapshot.timers;
+    const row = rows.find((entry) => entry.id === ring.id);
+    if (!row) return true;
+    return (
+        row.stoppedDue !== null &&
+        new Date(row.stoppedDue).getTime() === new Date(ring.due).getTime()
+    );
+}
+
+/**
+ * Whether a ring is still owed according to the server, read now. The snapshot
+ * a tab holds can be a minute old - a window in the background reads again only
+ * that often - and a timer deleted or stopped on another device in that minute
+ * must not ring here. A read that fails rings anyway: an alarm that stays quiet
+ * because the network blinked is the worse mistake.
+ */
+export async function stillOwed(ring: Ring, read: () => Promise<Response> = fresh): Promise<boolean> {
+    try {
+        const response = await read();
+        if (!response.ok) return true;
+        const snapshot = (await response.json()) as model.ClockSnapshot;
+        return ringsOf(snapshot).some((entry) => entry.key === ring.key) && !answered(ring, snapshot);
+    } catch {
+        return true;
+    }
+}
+
+function fresh(): Promise<Response> {
+    return fetch("/api/calendar/time", { cache: "no-store" });
+}
+
+/** How often a ringing screen asks again whether it is the one to sound. */
+const ELECTION_POLL_MS = 2_000;
+
+/**
+ * Whether this client is the one the server elected to make the account's
+ * sounds. A dashboard that does not offer the answer rings: an alarm rung
+ * twice is better than one rung nowhere.
+ */
+export function soundsHere(): boolean {
+    try {
+        return hostUi.soundingClient.thisClientRings();
+    } catch {
+        return true;
+    }
+}
+
+/** Claim the sound of a ring for this tab: false when another tab of this
+ *  browser has it. Which client sounds at all is `soundsHere`. */
+export async function claim(key: string): Promise<boolean> {
     const take = (): boolean => {
         try {
             const raw = window.localStorage.getItem(RANG_KEY);
@@ -108,8 +175,11 @@ export function useRinger(clock: ClockRead): Ringer {
     const [rings, setRings] = useState<Ring[]>([]);
     const [turn, setTurn] = useState(0);
     const heard = useRef(new Set<string>());
+    const claimed = useRef(new Set<string>());
+    const [elected, setElected] = useState(soundsHere);
     const snapshot = clock.snapshot;
     const skew = clock.skew;
+    const refreshClock = clock.refresh;
 
     // Wait for the next ring, ring what is due, and wait again.
     useEffect(() => {
@@ -121,15 +191,23 @@ export function useRinger(clock: ClockRead): Ringer {
             const local = new Date(ring.due).getTime() - skew;
             if (local <= now) {
                 heard.current.add(ring.key);
-                if (now - local > LATE_MS) continue;
-                void claim(ring.key).then((mine) => {
-                    if (mine)
-                        setRings((current) =>
-                            current.some((entry) => entry.key === ring.key)
-                                ? current
-                                : [...current, ring]
-                        );
-                });
+                if (now - local > LATE_MS || answered(ring, snapshot)) continue;
+                void (async () => {
+                    if (!(await stillOwed(ring))) {
+                        // Changed somewhere else since this tab last read:
+                        // read again, so what it shows catches up as well.
+                        refreshClock();
+                        return;
+                    }
+                    // Shown in every tab; the sound is this tab's only if it
+                    // claims it first among the tabs of this browser.
+                    if (await claim(ring.key)) claimed.current.add(ring.key);
+                    setRings((current) =>
+                        current.some((entry) => entry.key === ring.key)
+                            ? current
+                            : [...current, ring]
+                    );
+                })();
             } else soonest = Math.min(soonest, local);
         }
         if (soonest === Infinity) return;
@@ -138,7 +216,7 @@ export function useRinger(clock: ClockRead): Ringer {
             Math.min(soonest - now, LONGEST_WAIT_MS)
         );
         return () => window.clearTimeout(timer);
-    }, [snapshot, skew, turn, clock.allowed]);
+    }, [snapshot, skew, turn, clock.allowed, refreshClock]);
 
     // A tab that was behind others catches up the moment it is looked at.
     useEffect(() => {
@@ -147,12 +225,41 @@ export function useRinger(clock: ClockRead): Ringer {
         return () => document.removeEventListener("visibilitychange", wake);
     }, []);
 
-    // One sound at a time: the first ring's.
-    const first = rings[0];
+    // A ring answered on another tab or device stops here too.
     useEffect(() => {
-        if (!first) return;
+        if (!snapshot) return;
+        setRings((current) => {
+            const left = current.filter((ring) => !answered(ring, snapshot));
+            return left.length === current.length ? current : left;
+        });
+    }, [snapshot]);
+
+    // While something rings, keep asking whether it was answered elsewhere.
+    const ringing = rings.length > 0;
+    const refresh = clock.refresh;
+    useEffect(() => {
+        if (!ringing) return;
+        const timer = window.setInterval(refresh, ANSWERED_POLL_MS);
+        return () => window.clearInterval(timer);
+    }, [ringing, refresh]);
+
+    // Whether this client is still the one to sound, asked again while it
+    // rings so the sound follows the election.
+    useEffect(() => {
+        if (!ringing) return;
+        setElected(soundsHere());
+        const timer = window.setInterval(() => setElected(soundsHere()), ELECTION_POLL_MS);
+        return () => window.clearInterval(timer);
+    }, [ringing]);
+
+    // One sound at a time: the first ring's, in the one tab of the one client
+    // that sounds.
+    const first = rings[0];
+    const loud = !!first && elected && claimed.current.has(first.key);
+    useEffect(() => {
+        if (!first || !loud) return;
         return playRing(first.sound);
-    }, [first]);
+    }, [first, loud]);
 
     const done = useCallback(
         (ring: Ring) => setRings((current) => current.filter((entry) => entry.key !== ring.key)),
@@ -176,7 +283,11 @@ export function useRinger(clock: ClockRead): Ringer {
                               change: "dismiss",
                               due: ring.due
                           })
-                        : clockActions.changeTimerAction({ id: ring.id, change: "dismiss" }),
+                        : clockActions.changeTimerAction({
+                              id: ring.id,
+                              change: "dismiss",
+                              due: ring.due
+                          }),
                 null,
                 failed
             );
@@ -189,7 +300,12 @@ export function useRinger(clock: ClockRead): Ringer {
             done(ring);
             void mutate(
                 clock,
-                () => clockActions.changeAlarmAction({ id: ring.id, change: "snooze" }),
+                () =>
+                    clockActions.changeAlarmAction({
+                        id: ring.id,
+                        change: "snooze",
+                        due: ring.due
+                    }),
                 null,
                 failed
             );
@@ -203,7 +319,12 @@ export function useRinger(clock: ClockRead): Ringer {
             void (async () => {
                 const stopped = await mutate(
                     clock,
-                    () => clockActions.changeTimerAction({ id: ring.id, change: "dismiss" }),
+                    () =>
+                        clockActions.changeTimerAction({
+                            id: ring.id,
+                            change: "dismiss",
+                            due: ring.due
+                        }),
                     null,
                     failed
                 );

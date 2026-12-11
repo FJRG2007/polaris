@@ -58,6 +58,25 @@ function textRule(columns: readonly string[], rule: FilterRule): Where {
     }
 }
 
+/**
+ * A multi-select's rule. Its column holds a JSON list, so a choice is in it
+ * when its quoted name is: quotes inside a choice are escaped, so one choice
+ * never matches inside another.
+ */
+function choicesRule(column: string, rule: FilterRule, ids: readonly string[]): Where {
+    const holds = ids.map((id) => ({ [column]: { contains: JSON.stringify(id) } }));
+    switch (rule.operator) {
+        case "isAnyOf":
+            return { OR: holds };
+        case "isNoneOf":
+            return { NOT: { OR: holds } };
+        case "isEmpty":
+            return { [column]: "" };
+        default:
+            return { NOT: { [column]: "" } };
+    }
+}
+
 /** A number, an amount or a day compared, on a column that may be null. */
 function compareRule(column: string, field: FieldDef, rule: FilterRule): Where {
     const day = field.kind === "date" || field.kind === "dateTime";
@@ -92,9 +111,13 @@ function compareRule(column: string, field: FieldDef, rule: FilterRule): Where {
 }
 
 /** One whole rule as a `where`. */
-export function ruleWhere(object: CrmObject, rule: FilterRule): Where | null {
-    const field = fieldOf(object, rule.key);
-    if (!field || !ruleComplete(object, rule)) return null;
+export function ruleWhere(
+    object: CrmObject,
+    rule: FilterRule,
+    custom: readonly FieldDef[] = []
+): Where | null {
+    const field = fieldOf(object, rule.key, custom);
+    if (!field || !ruleComplete(object, rule, custom)) return null;
     const spec = columnOf(object, field.key);
     const ids = Array.isArray(rule.value) ? rule.value.map((choice) => choice.id) : [];
     switch (spec.type) {
@@ -116,6 +139,18 @@ export function ruleWhere(object: CrmObject, rule: FilterRule): Where | null {
                 default:
                     return { [spec.column]: { not: null } };
             }
+        case "refs":
+            // A list of linked records: any of them, none of them, or none at all.
+            switch (rule.operator) {
+                case "isAnyOf":
+                    return { [spec.column]: { hasSome: ids } };
+                case "isNoneOf":
+                    return { NOT: { [spec.column]: { hasSome: ids } } };
+                case "isEmpty":
+                    return { [spec.column]: { isEmpty: true } };
+                default:
+                    return { [spec.column]: { isEmpty: false } };
+            }
         case "scalar":
             switch (field.kind) {
                 case "select":
@@ -128,14 +163,20 @@ export function ruleWhere(object: CrmObject, rule: FilterRule): Where | null {
                     // A count is a whole number: "over 2.5" is "over 2", and
                     // nothing is exactly 2.5.
                     const value = rule.value as number;
-                    if (Number.isInteger(value)) return compareRule(spec.column, field, rule);
+                    // A custom number is a decimal, compared as it is.
+                    if (field.custom || Number.isInteger(value))
+                        return compareRule(spec.column, field, rule);
                     if (rule.operator === "is") return { id: { in: [] } };
                     const whole =
                         rule.operator === "greaterThan" ? Math.floor(value) : Math.ceil(value);
                     return compareRule(spec.column, field, { ...rule, value: whole });
                 }
                 case "dateTime":
+                case "money":
+                case "rating":
                     return compareRule(spec.column, field, rule);
+                case "multiSelect":
+                    return choicesRule(spec.column, rule, ids);
                 default:
                     return textRule([spec.column], rule);
             }
@@ -149,17 +190,21 @@ function joined(conjunction: Conjunction, parts: Where[]): Where | null {
 }
 
 /** A whole filter as a `where`; an empty object when it narrows nothing. */
-export function filterWhere(object: CrmObject, filter: ViewFilter): Where {
+export function filterWhere(
+    object: CrmObject,
+    filter: ViewFilter,
+    custom: readonly FieldDef[] = []
+): Where {
     const parts: Where[] = [];
     for (const item of filter.rules) {
         if (isGroup(item)) {
             const inner = item.rules
-                .map((rule) => ruleWhere(object, rule))
+                .map((rule) => ruleWhere(object, rule, custom))
                 .filter((where): where is Where => where !== null);
             const group = joined(item.conjunction, inner);
             if (group) parts.push(group);
         } else {
-            const where = ruleWhere(object, item);
+            const where = ruleWhere(object, item, custom);
             if (where) parts.push(where);
         }
     }

@@ -21,16 +21,24 @@ export const PERMISSIONS = [
     "vault.use",
     "notes.use",
     "office.use",
+    "vpn.use",
     "mail.use",
     "mailserver.manage",
     "calendar.use",
     "crm.use",
+    "translate.use",
+    "automations.use",
+    "alerts.topics",
+    "automations.secrets",
+    "status.manage",
     "chat.use",
     "chat.spaces",
     "chat.groups",
     "chat.attach",
     "chat.call",
     "chat.meetings",
+    "arcade.open",
+    "arcade.calls",
     "deploy.read",
     "deploy.manage",
     "games.read",
@@ -39,6 +47,11 @@ export const PERMISSIONS = [
     "games.manage",
     "agents.read",
     "agents.manage",
+    "agents.environments",
+    "polar.use",
+    "polar.spend",
+    "polar.servers",
+    "terminal.control",
     "home.read",
     "home.control",
     "home.manage",
@@ -48,6 +61,7 @@ export const PERMISSIONS = [
     "tasks.manage",
     "inbox.read",
     "inbox.manage",
+    "family.manage",
     "users.manage",
     "settings.manage",
     "system.manage"
@@ -69,6 +83,16 @@ export const CHAT_CAPABILITIES = [
     "chat.groups",
     "chat.attach",
     "chat.call"
+] as const satisfies readonly Permission[];
+
+/**
+ * What the Games app adds, carried once to every role that already holds the
+ * chat (`seedDefaultRoles`), so an update does not leave existing members
+ * without a feature a fresh install grants them.
+ */
+export const GAMES_CAPABILITIES = [
+    "arcade.open",
+    "arcade.calls"
 ] as const satisfies readonly Permission[];
 
 /** A wildcard a role may hold to mean "all current and future permissions". */
@@ -100,14 +124,24 @@ export const DEFAULT_ROLES: Record<string, readonly GrantedPermission[]> = {
         "vault.use",
         "notes.use",
         "office.use",
+        // Deliberately not "vpn.use": the VPN is somebody's way into this
+        // network, given person by person under Management > Users, never to
+        // everybody signed in (the VPN's carry takes it off this role on an
+        // install that kept the VPN closed).
         "mail.use",
         "calendar.use",
         "crm.use",
+        "translate.use",
+        "automations.use",
+        "alerts.topics",
+        "automations.secrets",
         "chat.use",
         "chat.spaces",
         "chat.groups",
         "chat.attach",
         "chat.call",
+        "arcade.open",
+        "arcade.calls",
         "deploy.read",
         "deploy.manage",
         "games.read",
@@ -130,7 +164,17 @@ export const DEFAULT_ROLES: Record<string, readonly GrantedPermission[]> = {
         "tasks.read",
         "tasks.manage",
         "inbox.read",
-        "inbox.manage"
+        "inbox.manage",
+        // Polar on the person's own keys. Spending the deployment's keys is
+        // billed to its administrator, so no seeded role holds "polar.spend".
+        "polar.use",
+        // Reaching one's own Polaris Terminal from another device. It controls
+        // nothing but the terminals the account itself signed in.
+        "terminal.control",
+        // Creating and looking after a child's account. Every adult member by
+        // default (D3); a minor never holds it, whatever their role says
+        // (`MINOR_FLOOR` in minors.ts).
+        "family.manage"
     ],
     viewer: [
         "drive.read",
@@ -156,11 +200,16 @@ export const DEFAULT_ROLES: Record<string, readonly GrantedPermission[]> = {
         // What an organization's CRM lets somebody do is the organization's
         // roles, never this.
         "crm.use",
+        "translate.use",
+        "automations.use",
+        "alerts.topics",
         "chat.use",
         "chat.spaces",
         "chat.groups",
         "chat.attach",
         "chat.call",
+        "arcade.open",
+        "arcade.calls",
         "deploy.read",
         "games.read",
         "agents.read",
@@ -169,7 +218,9 @@ export const DEFAULT_ROLES: Record<string, readonly GrantedPermission[]> = {
         // live in the house, and a role nobody chose to give it to should not
         // arrive holding it. An operator who wants it ticks one box.
         "tasks.read",
-        "inbox.read"
+        "inbox.read",
+        // Every account but a guest had Polar before it was a permission.
+        "polar.use"
     ],
     guest: []
 };
@@ -186,22 +237,34 @@ export const UNEDITABLE_ROLE = "admin";
  *  entries, so they stay short and predictable. */
 export const MAX_ROLE_NAME_LENGTH = 32;
 
+/** What a permission is called, the area it is filed under, and - for one that
+ *  arrives with a marketplace app - that app's catalog id. */
+export interface PermissionMeta {
+    readonly area: string;
+    readonly label: string;
+    /** The sentence under it in a picker, for an app's own permission that declares one. */
+    readonly hint?: string;
+    /** The app whose install brings this permission. Absent: every Polaris has it. */
+    readonly app?: string;
+}
+
 /** What each permission is called, and the area it belongs to, so a role editor
  *  can group them the way the dashboard is grouped rather than listing keys. */
-export const PERMISSION_META: Readonly<Record<Permission, { area: string; label: string }>> = {
+export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     "drive.read": { area: "Drive", label: "See files and download them" },
     "drive.write": { area: "Drive", label: "Upload, rename and move files" },
     "drive.delete": { area: "Drive", label: "Delete files" },
     "connections.manage": { area: "Drive", label: "Add and configure storage connections" },
-    "shares.create": { area: "Sharing", label: "Create share links" },
-    "shares.manage": { area: "Sharing", label: "Manage everyone's share links" },
-    "requests.create": { area: "Sharing", label: "Create drop points" },
-    "requests.manage": { area: "Sharing", label: "Manage everyone's drop points" },
-    "snippets.read": { area: "Snippets", label: "See snippets and open shared ones" },
-    "snippets.write": { area: "Snippets", label: "Write snippets and share them by link" },
+    "shares.create": { area: "Drive", label: "Create share links" },
+    "shares.manage": { area: "Drive", label: "Manage everyone's share links" },
+    "requests.create": { area: "Drive", label: "Create drop points" },
+    "requests.manage": { area: "Drive", label: "Manage everyone's drop points" },
+    "snippets.read": { area: "Drive", label: "See snippets and open shared ones" },
+    "snippets.write": { area: "Drive", label: "Write snippets and share them by link" },
     "vault.use": { area: "Vault", label: "Keep a password vault and connect a client to it" },
     "notes.use": { area: "Notes", label: "Keep private notes" },
     "office.use": { area: "Office", label: "Write documents, spreadsheets, slides and diagrams" },
+    "vpn.use": { area: "VPN", app: "vpn", label: "Connect a device to the VPN through an API key" },
     "mail.use": { area: "Mail", label: "Link mailboxes and read mail here" },
     // Not granted to members by default, and not implied by deploying: a mail
     // server opens port 25 to the internet and sends as whole domains, and one
@@ -209,15 +272,34 @@ export const PERMISSION_META: Readonly<Record<Permission, { area: string; label:
     // is a decision about the instance, the way registering a server is.
     "mailserver.manage": {
         area: "Mail",
+        app: "mail-server",
         label: "Run a mail server, and manage its domains and mailboxes"
     },
     "calendar.use": {
         area: "Calendar",
+        app: "calendar",
         label: "Keep calendars, link outside ones and take bookings"
     },
     // Opening the CRM at all. A personal CRM is reached by this alone; an
     // organization's records are governed by that organization's roles.
-    "crm.use": { area: "CRM", label: "Keep companies, people and deals" },
+    "crm.use": { area: "CRM", app: "crm", label: "Keep companies, people and deals" },
+    // Opening Translate and its API. Paid engines spend the owner's keys, so a
+    // role can be kept off it.
+    "translate.use": { area: "Translate", app: "translate", label: "Translate text" },
+    // An automation acts as whoever published it and is re-checked on every run,
+    // so this grants nothing the account could not already do by hand.
+    "automations.use": { area: "Automations", label: "Make automations that act for you" },
+    "automations.secrets": { area: "Automations", label: "Store secrets automations send" },
+    // A topic is an address other systems post alerts to. An organization's
+    // topics also need an admin of that organization.
+    "alerts.topics": { area: "Alerts", label: "Receive alerts from other systems" },
+    // Status pages make Polaris dial addresses somebody typed, from inside the
+    // network, and publish what it finds. Admin only, like adding a camera.
+    "status.manage": {
+        area: "Status pages",
+        app: "status-pages",
+        label: "Run status pages and their checks"
+    },
     "chat.use": { area: "Chat", label: "Talk in channels and direct messages" },
     // The four things somebody with the chat can do beyond talking in it. Split
     // out because "has the chat" and "may start a server in it" are different
@@ -238,36 +320,240 @@ export const PERMISSION_META: Readonly<Record<Permission, { area: string; label:
         area: "Chat",
         label: "Create meeting links people outside Polaris can join"
     },
+    // The Games app (not Game servers). Two decisions, like a chat platform's:
+    // whether somebody may open games at all, and whether they may start or join
+    // one inside a call. Both granted with the chat by default.
+    "arcade.open": { area: "Games", app: "arcade", label: "Open Games" },
+    "arcade.calls": { area: "Games", app: "arcade", label: "Play games in calls" },
     "deploy.read": { area: "Apps", label: "See deployments, servers and containers" },
     "deploy.manage": { area: "Apps", label: "Deploy, restart and configure apps" },
-    "games.read": { area: "Game servers", label: "See game servers and who is playing" },
-    "games.moderate": { area: "Game servers", label: "Op, kick, ban and whitelist players" },
+    "games.read": {
+        area: "Game servers",
+        app: "game-servers",
+        label: "See game servers and who is playing"
+    },
+    "games.moderate": {
+        area: "Game servers",
+        app: "game-servers",
+        label: "Op, kick, ban and whitelist players"
+    },
     // Its own thing rather than part of managing, because the console is how every
     // other verb on this list can be done without going through the screen that
     // offers it. Somebody who should be able to run commands and not rebuild the
     // server had nowhere to sit before this.
-    "games.console": { area: "Game servers", label: "Run commands on the server console" },
-    "games.manage": { area: "Game servers", label: "Create servers, change settings and rebuild" },
+    "games.console": {
+        area: "Game servers",
+        app: "game-servers",
+        label: "Run commands on the server console"
+    },
+    "games.manage": {
+        area: "Game servers",
+        app: "game-servers",
+        label: "Create servers, change settings and rebuild"
+    },
     "agents.read": { area: "Apps", label: "See coding-agent repositories and runs" },
     "agents.manage": { area: "Apps", label: "Enable repositories and start agent runs" },
-    "home.read": { area: "Home", label: "Watch the cameras and read what they saw" },
+    // The organization's Code environments are used by everybody's sessions:
+    // what their containers reach and the secrets they carry. Keeping them is
+    // an administrative grant; a person's own environments need only Polar.
+    "agents.environments": { area: "Apps", label: "Keep the organization's Code environments" },
+    // Polar, the assistant. Decided by roles, group policies and overrides
+    // alone, like every other app; the built-in roles hold `polar.use`, and an
+    // install that predates that had its old audiences carried into them.
+    "polar.use": { area: "Polar", label: "Talk to Polar" },
+    // Every turn on the deployment's keys is billed to its administrator, which
+    // is why this is apart from using Polar at all.
+    "polar.spend": { area: "Polar", label: "Run Polar on this deployment's keys" },
+    // The models running on this deployment's own servers: free to call, but
+    // they share those machines' memory and cards, so they are granted apart.
+    "polar.servers": { area: "Polar", label: "Use the models on this deployment's servers" },
+    // Only the account's own terminals, or ones shared with it: a grant to
+    // control somebody else's is never implied by this.
+    "terminal.control": { area: "Terminal", label: "Control your terminals from another device" },
+    "home.read": { area: "Home", app: "home", label: "Watch the cameras and read what they saw" },
     // Pointing a camera somewhere is not the same decision as being allowed to
     // look at where it already points, and neither is silencing an alert.
-    "home.control": { area: "Home", label: "Move cameras and act on alerts" },
-    "home.manage": { area: "Home", label: "Add cameras, and set how they detect and record" },
-    "tools.use": { area: "Tools", label: "Use the tools: convert, resize, translate" },
+    "home.control": { area: "Home", app: "home", label: "Move cameras and act on alerts" },
+    "home.manage": {
+        area: "Home",
+        app: "home",
+        label: "Add cameras, and set how they detect and record"
+    },
+    "tools.use": {
+        area: "Tools",
+        app: "tools",
+        label: "Use the tools: convert, resize, translate"
+    },
     // A short link is a public address this Polaris answers, and it outlives the
     // person who made it. Using a converter is nobody's business but theirs;
     // publishing a link is.
-    "tools.manage": { area: "Tools", label: "Create short links and see who followed them" },
+    "tools.manage": {
+        area: "Tools",
+        app: "tools",
+        label: "Create short links and see who followed them"
+    },
     "tasks.read": { area: "Tasks", label: "See spaces, lists and tasks" },
     "tasks.manage": { area: "Tasks", label: "Create and change tasks" },
     "inbox.read": { area: "Inbox", label: "Read conversations" },
     "inbox.manage": { area: "Inbox", label: "Reply and manage channels" },
+    "family.manage": { area: "Family", label: "Create and look after children's accounts" },
     "users.manage": { area: "Management", label: "Invite people and change accounts" },
     "settings.manage": { area: "Management", label: "Change instance settings" },
     "system.manage": { area: "Management", label: "Updates, backups and maintenance" }
 };
+
+/**
+ * Permissions an app declares in its own manifest, registered when its manifest
+ * is read (the published app catalog, `docs/addons-delivery.md`). An app never
+ * edits this file: the lists above are the built-in defaults every install and
+ * stored role already relies on, and an app's own permissions join them here at
+ * runtime. Kept on the process (and the window) so every bundle layer and every
+ * copy of this module sees the same registry.
+ */
+export interface AppPermissionDefinition {
+    /** `<app id>.<action>`: an app may only declare permissions under its own id. */
+    readonly key: string;
+    readonly label: string;
+    /** What it lets the holder do, in a sentence: shown under it in the permission pickers. */
+    readonly hint?: string;
+    /** Other permissions of the same app this one carries with it. */
+    readonly implies?: readonly string[];
+    /** It changes something: the read-only policy template denies it. */
+    readonly writes?: boolean;
+    /**
+     * Older, broader permissions of the same app that already let their holder do
+     * this. Checked when the permission is asked for, so a role, key or grant
+     * stored before an app split a coarse permission into finer ones keeps exactly
+     * the reach it had - without rewriting a single stored row.
+     */
+    readonly grantedBy?: readonly string[];
+    /** Hidden from pickers: kept only so grants stored with it still resolve. */
+    readonly legacy?: boolean;
+    /** Moves money, removes records or changes how the app runs: pickers flag it. */
+    readonly dangerous?: boolean;
+}
+
+type AppPermissionRegistry = Map<string, { app: string; area: string; definitions: readonly AppPermissionDefinition[] }>;
+
+const appRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.permissions.apps")] ??=
+    new Map()) as AppPermissionRegistry;
+
+const BUILT_IN: ReadonlySet<string> = new Set(PERMISSIONS);
+const BUILT_IN_AREAS: ReadonlySet<string> = new Set(PERMISSIONS.map((permission) => permission.slice(0, permission.indexOf("."))));
+const APP_KEY = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,47}$/;
+
+/**
+ * Register (or replace) the permissions an app declares. A key outside the app's
+ * own id, or one a built-in permission already has, is ignored: an app can add
+ * permissions, never take over or widen one it does not own.
+ */
+export function registerAppPermissions(app: string, area: string, definitions: readonly AppPermissionDefinition[]): void {
+    const own = definitions.filter(
+        (definition) => definition.key.startsWith(`${app}.`) && isAppScopedPermission(definition.key)
+    );
+    const keys = new Set(own.map((definition) => definition.key));
+    const kept = own.map((definition) => ({
+        ...definition,
+        implies: (definition.implies ?? []).filter((implied) => keys.has(implied) && implied !== definition.key),
+        grantedBy: (definition.grantedBy ?? []).filter((broader) => keys.has(broader) && broader !== definition.key)
+    }));
+    if (kept.length === 0) appRegistry.delete(app);
+    else appRegistry.set(app, { app, area, definitions: kept });
+}
+
+/** Forget every app's registered permissions except those of `keep`. */
+export function retainAppPermissions(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    for (const app of [...appRegistry.keys()]) if (!kept.has(app)) appRegistry.delete(app);
+}
+
+function appDefinition(permission: string): { app: string; area: string; definition: AppPermissionDefinition } | null {
+    for (const entry of appRegistry.values()) {
+        const definition = entry.definitions.find((candidate) => candidate.key === permission);
+        if (definition) return { app: entry.app, area: entry.area, definition };
+    }
+    return null;
+}
+
+/** Every permission this Polaris knows: the built-in ones, then those apps registered. */
+export function knownPermissions(): Permission[] {
+    const registered = [...appRegistry.values()].flatMap((entry) => entry.definitions.map((definition) => definition.key));
+    return registered.length === 0 ? [...PERMISSIONS] : [...PERMISSIONS, ...(registered as Permission[])];
+}
+
+/**
+ * Whether `permission` has the shape of an app's own (`<app>.<action>`) and is no
+ * built-in one. A stored grant of such a permission is kept even when no app has
+ * registered it now (an app the catalog dropped, or one not read yet): saving
+ * never strips or refuses it, and it is inert - `hasPermission` grants nothing for
+ * a permission this Polaris does not know.
+ */
+export function isAppScopedPermission(permission: string): boolean {
+    // Under a built-in area (`drive.`, `chat.`) it is a typo or a forgery, not an app's.
+    return APP_KEY.test(permission) && !BUILT_IN_AREAS.has(permission.slice(0, permission.indexOf(".")));
+}
+
+/**
+ * Whether a registered app permission is kept only so grants stored with it
+ * still resolve: an app split it into finer ones, so nothing offers it anew.
+ */
+export function isLegacyPermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.legacy === true;
+}
+
+/**
+ * Whether a registered app permission moves money, removes records or changes
+ * how the app runs: pickers flag it, and no "all of it" shortcut picks it.
+ */
+export function isDangerousPermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.dangerous === true;
+}
+
+/** Whether a registered app permission changes something (`writes` in its manifest). */
+export function isAppWritePermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.writes === true;
+}
+
+/** The registered app permissions that change something, for the read-only template. */
+export function appWritePermissions(): Permission[] {
+    return [...appRegistry.values()].flatMap((entry) =>
+        entry.definitions.filter((definition) => definition.writes).map((definition) => definition.key as Permission)
+    );
+}
+
+/** Whether `permission` is one this Polaris knows, built in or registered by an app. */
+export function isKnownPermission(permission: string): permission is Permission {
+    return BUILT_IN.has(permission) || appDefinition(permission) !== null;
+}
+
+/** What a permission is called and where it is filed, built in or registered. */
+export function permissionMeta(permission: Permission): PermissionMeta {
+    const builtIn = (PERMISSION_META as Readonly<Record<string, PermissionMeta>>)[permission];
+    if (builtIn) return builtIn;
+    const found = appDefinition(permission);
+    if (!found) return { area: "Other", label: permission };
+    const { hint } = found.definition;
+    return { area: found.area, app: found.app, label: found.definition.label, ...(hint ? { hint } : {}) };
+}
+
+/** Every app some permission arrives with, each once. */
+export const PERMISSION_APPS: readonly string[] = [
+    ...new Set(Object.values(PERMISSION_META).flatMap((meta) => (meta.app ? [meta.app] : [])))
+];
+
+/**
+ * The permissions a list of them shows, given the apps this Polaris has installed:
+ * every one with no app, and those whose app is here. Only the listing narrows -
+ * a grant of an uninstalled app's permission is kept as it is and shows again
+ * when the app is reinstalled.
+ */
+export function listedPermissions(installed: Iterable<string>): Permission[] {
+    const present = new Set(installed);
+    return knownPermissions().filter((permission) => {
+        const app = permissionMeta(permission).app;
+        return !app || present.has(app);
+    });
+}
 
 /**
  * Permissions that another one cannot sensibly be held without. Writing a file
@@ -285,6 +571,9 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
     "shares.manage": ["shares.create"],
     "requests.manage": ["requests.create"],
     "snippets.write": ["snippets.read"],
+    // Spending the deployment's keys on Polar without being able to open it.
+    "polar.spend": ["polar.use"],
+    "polar.servers": ["polar.use"],
     // Whoever may deploy anything on this machine may already run a game server
     // on it, so the game-server grants ride along - which also means an operator
     // who set their roles up before these existed does not have to redo them.
@@ -302,6 +591,7 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
     // works today and nobody loses a screen they had.
     "games.manage": ["games.read", "games.moderate", "games.console"],
     "agents.manage": ["agents.read"],
+    "agents.environments": ["agents.read", "agents.manage"],
     "home.control": ["home.read"],
     "home.manage": ["home.read", "home.control"],
     "tasks.manage": ["tasks.read"],
@@ -310,7 +600,7 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
 
 /** The permissions one grant carries with it, itself excluded. */
 export function impliedBy(permission: Permission): readonly Permission[] {
-    return IMPLIED_PERMISSIONS[permission] ?? [];
+    return IMPLIED_PERMISSIONS[permission] ?? ((appDefinition(permission)?.definition.implies ?? []) as readonly Permission[]);
 }
 
 /**
@@ -324,7 +614,46 @@ export function expandPermissions(granted: Iterable<Permission>): Permission[] {
         expanded.add(permission);
         for (const implied of impliedBy(permission)) expanded.add(implied);
     }
-    return PERMISSIONS.filter((permission) => expanded.has(permission));
+    const known = knownPermissions();
+    const ordered = known.filter((permission) => expanded.has(permission));
+    // A grant this Polaris does not know now (a dropped app's) is kept, after the rest.
+    if (ordered.length === expanded.size) return ordered;
+    const listed = new Set<Permission>(known);
+    return [...ordered, ...[...expanded].filter((permission) => !listed.has(permission))];
+}
+
+/**
+ * The grants that satisfy a required permission: itself, then the broader ones
+ * its app declared as already covering it (`grantedBy`). A built-in permission is
+ * satisfied by itself alone.
+ */
+export function grantingPermissions(required: string): readonly string[] {
+    const broader = appDefinition(required)?.definition.grantedBy ?? [];
+    return broader.length === 0 ? [required] : [required, ...broader];
+}
+
+/**
+ * The grants that open what a broader permission gates as a whole (an app's
+ * entry, its rail): itself, then every finer permission its app declared as
+ * granted by it, or by a sibling that implies it (`manage` implying `use`). A
+ * role built only from the finer ones still reaches the app.
+ */
+export function openingPermissions(broader: string): readonly string[] {
+    const entry = appDefinition(broader);
+    if (!entry) return [broader];
+    const definitions = appRegistry.get(entry.app)?.definitions ?? [];
+    const coarse = new Set([broader]);
+    // Siblings that imply it, however far down the chain.
+    for (let grew = true; grew; ) {
+        grew = false;
+        for (const definition of definitions) {
+            if (coarse.has(definition.key) || !definition.implies?.some((implied) => coarse.has(implied))) continue;
+            coarse.add(definition.key);
+            grew = true;
+        }
+    }
+    const finer = definitions.filter((definition) => definition.grantedBy?.some((key) => coarse.has(key)));
+    return [...new Set([...coarse, ...finer.map((definition) => definition.key)])];
 }
 
 /**
@@ -333,8 +662,12 @@ export function expandPermissions(granted: Iterable<Permission>): Permission[] {
  * everything without enumerating each key.
  */
 export function hasPermission(granted: Iterable<GrantedPermission>, required: Permission): boolean {
+    // A permission nobody registered (a dropped app's) is granted to nobody, the
+    // wildcard included: a stored grant of it stays inert until the app is back.
+    if (!isKnownPermission(required)) return false;
+    const satisfying = grantingPermissions(required);
     for (const grant of granted) {
-        if (grant === ALL_PERMISSIONS || grant === required) return true;
+        if (grant === ALL_PERMISSIONS || satisfying.includes(grant)) return true;
     }
     return false;
 }

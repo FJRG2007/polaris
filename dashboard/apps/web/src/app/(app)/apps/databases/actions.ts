@@ -21,7 +21,7 @@ import { revalidatePath } from "next/cache";
 import { dataText } from "@/lib/data/words";
 import { closeSessions, withDriver } from "@/lib/data/open";
 import * as browser from "@/lib/data/browser";
-import { listHosts } from "@/lib/host-service";
+import { readServerOptions } from "@/lib/server-options";
 import { requirePermission } from "@/lib/session";
 import { guardData } from "@/lib/data/action-guard";
 import { DataRequestError } from "@/lib/data/driver";
@@ -177,7 +177,7 @@ export async function testDraftAction(
  * Read a private key the form was given, with ssh2's own parser, and say what
  * it is - or why it cannot be used: a public key, a locked one, a wrong
  * passphrase. Nothing is stored and the key is not sent back, only its type and
- * fingerprint. Counted separately from dialling, since it costs this server
+ * fingerprint. Counted separately from dialing, since it costs this server
  * CPU (an encrypted key's KDF) rather than anybody else a connection.
  */
 export async function inspectKeyAction(
@@ -298,7 +298,7 @@ export async function trustCertificateAction(
 /**
  * Which database a call is for, as the server will open it. Absent or null is
  * the connection's own; any other name is checked for shape here and then has
- * to be on the server's own list before it is dialled.
+ * to be on the server's own list before it is dialed.
  */
 function databaseOf(database: unknown): string | null {
     return parsed(databaseChoiceSchema, database);
@@ -489,7 +489,7 @@ export async function statsAction(id: string): Promise<{ stats?: DatabaseStats; 
  * What is in the database and what it spends its time on.
  *
  * Asked once when the panel opens rather than on the poll: both answers change
- * over hours, and putting them on a five-second timer would mean a catalogue scan
+ * over hours, and putting them on a five-second timer would mean a catalog scan
  * every five seconds for a chart nobody is watching change.
  */
 export async function insightsAction(
@@ -512,9 +512,11 @@ export async function listTunnelServersAction(): Promise<{
     servers: { id: string; name: string; address: string }[];
 }> {
     const me = await actor();
-    const hosts = await listHosts(me.id);
+    // A first page only: the form asks whether there is any server to tunnel
+    // through, and its picker reads the rest a page at a time.
+    const page = await readServerOptions(me.id, { query: "", cursor: null, limit: 20, filter: {} });
     return {
-        servers: hosts.map((host) => ({ id: host.id, name: host.name, address: host.address }))
+        servers: page.items.map((host) => ({ id: host.id, name: host.name, address: host.address }))
     };
 }
 

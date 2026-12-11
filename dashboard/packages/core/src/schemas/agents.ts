@@ -9,13 +9,14 @@
  *
  * The instructions field is the one worth being careful about. It is operator
  * prose that ends up inside the agent's prompt, so it is bounded but deliberately
- * not sanitised: an operator writing instructions for their own repository is
+ * not sanitized: an operator writing instructions for their own repository is
  * entitled to say anything a prompt can say. What must never join it is text from
  * an issue or a comment, which is a different trust level entirely and is handled
  * where those are read, not here.
  */
 
 import { z } from "zod";
+import { reviewSettingsSchema } from "../review.js";
 import { enigmaSettingsSchema } from "./agent-sessions.js";
 import { githubLoginSchema, githubRepoSchema } from "./runners.js";
 import {
@@ -82,6 +83,9 @@ export const agentModelSchema = z
  * chosen execution rather than left as a loose optional, so a repository cannot
  * be stored claiming to run on a pool it does not name.
  */
+/** The longest the agent's notes on one repository may grow, as the runtime caps them. */
+export const AGENT_LEARNINGS_MAX = 100_000;
+
 export const agentRepoConfigSchema = z
     .object({
         execution: agentExecutionSchema,
@@ -96,7 +100,12 @@ export const agentRepoConfigSchema = z
         // the tier above, which is the whole thing the tiers exist to avoid.
         pullRequests: z.boolean().nullable().default(null),
         issues: z.boolean().nullable().default(null),
-        gate: agentGateModeSchema.nullable().default(null)
+        gate: agentGateModeSchema.nullable().default(null),
+        /** Which pull requests are reviewed on their own; null inherits. */
+        review: reviewSettingsSchema.nullable().default(null),
+        /** What the agent has noted about the repository, as edited here. Null
+         *  leaves the stored notes alone; empty clears them. */
+        learnings: z.string().max(AGENT_LEARNINGS_MAX).nullable().default(null)
     })
     .refine((value) => value.execution !== "runners" || value.poolId !== null, {
         message: "Pick the runner pool this repository should use",
@@ -137,7 +146,9 @@ export const agentDefaultsSchema = z.object({
      *  is installed, which version, and any of its own settings the operator
      *  wants set. `gate` stays its own field above because the dispatch path has
      *  always read it there. */
-    enigma: enigmaSettingsSchema.nullable().default(null)
+    enigma: enigmaSettingsSchema.nullable().default(null),
+    /** Which pull requests are reviewed on their own, at this tier. */
+    review: reviewSettingsSchema.nullable().default(null)
 });
 
 export type AgentDefaultsInput = z.infer<typeof agentDefaultsSchema>;
@@ -180,7 +191,9 @@ export const agentAutomationSchema = z.object({
     condition: agentConditionSchema.default({ labels: [], branches: [], authors: [] }),
     mode: z.string().trim().max(40).nullable().default(null),
     instructions: z.string().trim().max(8000).default(""),
-    enabled: z.boolean().default(true)
+    enabled: z.boolean().default(true),
+    /** What it starts: a headless run, or a session somebody can steer. */
+    target: z.enum(["run", "session"]).default("run")
 });
 
 export type AgentAutomationInput = z.infer<typeof agentAutomationSchema>;
@@ -228,22 +241,61 @@ export const modelProviderSlugSchema = z
     .regex(/^[a-z0-9][a-z0-9-]*$/, "Pick a provider");
 
 /**
+ * How long a provider key may be, and how long an agent sign-in may be.
+ *
+ * Apart because a sign-in can be a whole credential file - Codex's auth.json,
+ * Gemini CLI's oauth_creds.json - kept as base64, and those run to kilobytes. A
+ * provider's key never does, so it keeps the short bound.
+ */
+export const PROVIDER_KEY_MAX = 500;
+const MODEL_KEY_SECRET_MAX = 12_000;
+
+/**
  * The secret itself.
  *
  * Providers do not agree on a shape, so this checks that something was pasted
  * rather than what it is. What proves a key works is the provider being asked,
  * which happens before it is stored, and after that a run.
  */
-export const modelKeySecretSchema = z.string().trim().min(8, "Paste the key").max(500);
+export const modelKeySecretSchema = z
+    .string()
+    .trim()
+    .min(8, "Paste the key")
+    .max(MODEL_KEY_SECRET_MAX, "That is longer than a key");
 
 /** A gateway needs more than a key: an endpoint, a model, and the two limits an
- *  OpenAI-compatible endpoint publishes no catalogue for. */
+ *  OpenAI-compatible endpoint publishes no catalog for. */
 export const gatewayKeyConfigSchema = z.object({
-    baseUrl: z.string().trim().url("Not a URL").max(500),
+    // http(s) only, and no user:password in it: the dashboard calls this address
+    // with the stored key, so anything else is not an endpoint it should talk to.
+    baseUrl: z
+        .string()
+        .trim()
+        .url("Not a URL")
+        .max(500)
+        .refine((value) => {
+            const url = new URL(value);
+            return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password;
+        }, "Use an http or https address"),
     model: z.string().trim().min(1, "Name the model your endpoint serves").max(200),
     context: z.number().int().min(0).max(100_000_000),
     maxOutput: z.number().int().min(0).max(100_000_000)
 });
+
+/**
+ * The Anthropic workspace a key acts in, for a key that is not tied to one.
+ *
+ * A personal or service account key can be granted several workspaces, and then
+ * every request has to name one in the `anthropic-workspace-id` header or the API
+ * answers 400. Workspace IDs carry the `wrkspc_` prefix, e.g.
+ * `wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ`.
+ * https://platform.claude.com/docs/en/manage-claude/authentication#select-a-workspace
+ * https://platform.claude.com/docs/en/manage-claude/workspaces
+ */
+export const anthropicWorkspaceIdSchema = z
+    .string()
+    .trim()
+    .regex(/^wrkspc_[A-Za-z0-9]{1,64}$/, "A workspace ID starts with wrkspc_");
 
 /**
  * The day the key stops working, as its owner set it at the provider.
@@ -266,6 +318,8 @@ export const createModelKeySchema = z.object({
     name: modelKeyNameSchema,
     secret: modelKeySecretSchema,
     config: gatewayKeyConfigSchema.optional(),
+    /** Anthropic only: the workspace a key not tied to one acts in. */
+    workspaceId: anthropicWorkspaceIdSchema.optional(),
     /**
      * Whose account a credential turned out to belong to.
      *
@@ -285,7 +339,10 @@ export const createModelKeySchema = z.object({
         })
         .optional(),
     expiresAt: modelKeyExpirySchema
-});
+}).refine(
+    (input) => input.provider.startsWith("agent-signin-") || input.secret.length <= PROVIDER_KEY_MAX,
+    { message: "That is longer than a key", path: ["secret"] }
+);
 
 export type CreateModelKeyInput = z.infer<typeof createModelKeySchema>;
 
@@ -297,6 +354,8 @@ export const updateModelKeySchema = z.object({
     name: modelKeyNameSchema,
     secret: modelKeySecretSchema.optional(),
     config: gatewayKeyConfigSchema.optional(),
+    /** Anthropic only. Absent leaves the stored one alone; null clears it. */
+    workspaceId: anthropicWorkspaceIdSchema.nullable().optional(),
     expiresAt: modelKeyExpirySchema
 });
 
@@ -324,9 +383,9 @@ export type AgentRunFilterInput = z.infer<typeof agentRunFilterSchema>;
  * The variable being signed in.
  *
  * Shaped like an environment variable and nothing else, because it is one: it
- * goes on to name a row in a catalogue, and a value shaped like a path or a flag
+ * goes on to name a row in a catalog, and a value shaped like a path or a flag
  * is a value that had no business arriving here. Which variables are real is
- * settled by the catalogue, not by this - it only rules out the shapes that
+ * settled by the catalog, not by this - it only rules out the shapes that
  * never are.
  */
 export const agentSigninEnvSchema = z

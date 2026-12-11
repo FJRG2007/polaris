@@ -16,7 +16,7 @@ import { useEffect, useState } from "react";
 import { useVaultSession } from "./vault-session";
 import { useVaultCollections } from "./use-vault-collections";
 import { PasswordGenerator, generate } from "@/components/password-generator";
-import { QrScanDialog } from "./qr-scan";
+import { QrScanPanel, useQrScanTitle } from "./qr-scan";
 import { RecoveryCodes } from "./recovery-codes";
 import { PasswordState } from "@/components/password-state";
 import {
@@ -37,13 +37,29 @@ import {
     QrCode,
     RefreshCw,
     Trash2,
+    UserRound,
     X
 } from "lucide-react";
-import { emptyItem, type VaultFolder, type VaultItem } from "./vault-model";
+import {
+    ITEM_API_KEY,
+    ITEM_KINDS,
+    emptyItem,
+    itemKind,
+    managedFieldNames,
+    type VaultFolder,
+    type VaultItem
+} from "./vault-model";
 import { IDENTITY_GROUPS, identityHintKey, identityLabelKey } from "./identity-fields";
+import { CountryField, RegionField } from "./identity-place-fields";
+import { IdentityPersonFields } from "./identity-person-fields";
+import { IdentityStreetFields } from "./identity-street-fields";
+import { contactProblem, IdentityContactList } from "./identity-contact-list";
+import { countryCodeOf } from "./identity-places";
 import { cipherTypeLabel, uriMatchLabel } from "./vault-labels";
+import { accountIdentityAction } from "./vault-actions";
+import type { AccountIdentity } from "@/lib/vault/account-identity";
 import type { NamespaceKey } from "@/lib/i18n/types";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import {
     Button,
     Dialog,
@@ -53,9 +69,11 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    newOption,
     Select,
     Textarea,
     cn,
+    isDirty,
     useDeferredFocus
 } from "@polaris/ui";
 
@@ -85,17 +103,46 @@ const PROBLEM_KEYS: Record<string, NamespaceKey<"vault">> = {
     "Those digits do not add up - one of them is probably wrong.": "item.problems.luhn"
 };
 
-/** The custom fields this form draws with an editor of its own. They are stored
- *  as custom fields for compatibility with every other Bitwarden client, not
- *  because anybody should be editing them as name-and-value pairs. */
-const MANAGED_FIELDS = new Set<string>([
-    core.RECOVERY_CODES_FIELD,
-    core.BANK_FIELD,
-    core.ICON_FIELD
-]);
-
 /** The folder picker's own entry for making one, rather than picking one. */
 const NEW_FOLDER = "__new-folder__";
+
+/** What the dialog holds the moment it opens on a stored item. */
+function openedAs(item: VaultItem) {
+    return {
+        // An API key is edited as its own kind and stored as the note it is.
+        draft: itemKind(item) === ITEM_API_KEY ? { ...item, type: ITEM_API_KEY } : item,
+        // The one-box expiry and the bank are drawn from what was stored: two
+        // fields the cipher model has, and one custom field it does not.
+        expiry:
+            item.card.expMonth || item.card.expYear
+                ? core.writeCardExpiry({ month: item.card.expMonth, year: item.card.expYear })
+                : "",
+        bank: core.fieldValue(item.fields, core.BANK_FIELD),
+        codes: core.fieldValue(item.fields, core.RECOVERY_CODES_FIELD),
+        email: core.fieldValue(item.fields, core.EMAIL_FIELD),
+        apiKey: core.readApiKey(item.fields),
+        // An identity's personal details, kept in custom fields - see `PERSON_FIELDS`.
+        person: core.readPerson(item.fields),
+        // The street in its parts: stored ones while they still make up the
+        // street line, else that line read again - see `streetParts`.
+        address: core.streetParts(
+            core.readAddress(item.fields),
+            item.identity.address1 ?? "",
+            item.identity.country ?? ""
+        ),
+        // The emails and phones beyond the main ones - see `contactField`.
+        contacts: core.readContacts(item.fields)
+    };
+}
+
+/** The extra emails and phones as they are compared and stored: empty rows,
+ *  which are only unfinished, left out. */
+function filledContacts(contacts: core.ExtraContacts): core.ExtraContacts {
+    return {
+        emails: contacts.emails.filter((one) => one.trim() !== ""),
+        phones: contacts.phones.filter((one) => one.trim() !== "")
+    };
+}
 
 export function ItemDialog({
     item,
@@ -116,6 +163,8 @@ export function ItemDialog({
 }) {
     const t = useTranslations("vault");
     const tc = useTranslations("common");
+    const scanTitle = useQrScanTitle();
+    const locale = useLocale();
     const problem = (said: string | null): string | null => {
         if (!said) return null;
         const key = PROBLEM_KEYS[said];
@@ -143,10 +192,25 @@ export function ItemDialog({
      *  hidden custom field, so they are encrypted like the password and read as
      *  a field by any other client. */
     const [codes, setCodes] = useState("");
+    /** A login's email, apart from its username - a custom field to every
+     *  other client (`EMAIL_FIELD`). */
+    const [email, setEmail] = useState("");
+    /** An API key's parts, kept in custom fields - see `API_KEY_FIELDS`. */
+    const [apiKey, setApiKey] = useState<core.ApiKeyParts>({ key: "", secret: "", endpoint: "" });
+    /** An identity's personal details, kept in custom fields - see `PERSON_FIELDS`. */
+    const [person, setPerson] = useState<core.PersonValues>(() => core.readPerson([]));
+    /** An identity's street in its parts, kept in custom fields - see `ADDRESS_FIELDS`. */
+    const [address, setAddress] = useState<core.AddressParts>(() => core.readAddress([]));
+    /** An identity's emails and phones beyond the main ones. */
+    const [contacts, setContacts] = useState<core.ExtraContacts>({ emails: [], phones: [] });
     const [newFolder, setNewFolder] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [collectionId, setCollectionId] = useState("");
+    /** The addresses on this account, once an identity has been started from
+     *  it, so the email can be picked from them as well as typed. */
+    const [accountEmails, setAccountEmails] = useState<string[]>([]);
+    const [fromAccount, setFromAccount] = useState<"idle" | "loading" | "failed">("idle");
     // Only a new item chooses: moving one that exists re-encrypts it, which is
     // the move dialog's job and not something a Save button should do quietly.
     const choosable = draft.id
@@ -159,21 +223,33 @@ export function ItemDialog({
 
     useEffect(() => {
         if (!item) return;
-        setDraft(item);
+        const opened = openedAs(item);
+        setDraft(opened.draft);
         setGenerator(false);
         setScanning(false);
         setNewFolder(null);
         setError(null);
-        // The one-box expiry and the bank are drawn from what was stored: two
-        // fields the cipher model has, and one custom field it does not.
-        setExpiry(
-            item.card.expMonth || item.card.expYear
-                ? core.writeCardExpiry({ month: item.card.expMonth, year: item.card.expYear })
-                : ""
-        );
-        setBank(core.fieldValue(item.fields, core.BANK_FIELD));
-        setCodes(core.fieldValue(item.fields, core.RECOVERY_CODES_FIELD));
+        setAccountEmails([]);
+        setFromAccount("idle");
+        setExpiry(opened.expiry);
+        setBank(opened.bank);
+        setCodes(opened.codes);
+        setEmail(opened.email);
+        setApiKey(opened.apiKey);
+        setPerson(opened.person);
+        setAddress(opened.address);
+        setContacts(opened.contacts);
     }, [item]);
+    // An item that exists, edited back to what it holds, has nothing to save.
+    // Compared exactly: a space in a password is part of the password.
+    const unchanged =
+        item !== null &&
+        Boolean(item.id) &&
+        !isDirty(
+            { ...openedAs(item), contacts: filledContacts(openedAs(item).contacts) },
+            { draft, expiry, bank, codes, email, apiKey, person, address, contacts: filledContacts(contacts) },
+            (value) => JSON.stringify(value)
+        );
 
     /**
      * What to say about the expiry, or nothing.
@@ -226,7 +302,7 @@ export function ItemDialog({
     // an id belonging to the vault chosen before it.
     useEffect(() => {
         setCollectionId(collections[0]?.id ?? "");
-    }, [collections]);
+    }, [collections, item]);
 
     /** Make the folder that was just typed and file this item in it. */
     async function createFolder(): Promise<void> {
@@ -247,7 +323,78 @@ export function ItemDialog({
         setDraft((prev) => ({ ...prev, ...changes }));
     }
 
+    /**
+     * Start the identity from what the account already says: the name, the
+     * company, the phone and the first email. Only into boxes still empty -
+     * what somebody typed before pressing it is theirs.
+     */
+    async function fillFromAccount(): Promise<void> {
+        setFromAccount("loading");
+        const known: AccountIdentity | null = await accountIdentityAction().catch(() => null);
+        if (!known) {
+            setFromAccount("failed");
+            return;
+        }
+        setFromAccount("idle");
+        setAccountEmails(known.emails);
+        setDraft((prev) => {
+            const offered: Record<string, string> = {
+                firstName: known.firstName,
+                lastName: known.lastName,
+                company: known.company,
+                phone: known.phone,
+                username: known.username,
+                email: known.emails[0] ?? ""
+            };
+            const identity = { ...prev.identity };
+            for (const [field, value] of Object.entries(offered)) {
+                if (!identity[field] && value) identity[field] = value;
+            }
+            const whole = [identity.firstName, identity.lastName].filter(Boolean).join(" ");
+            return { ...prev, name: prev.name || whole, identity };
+        });
+    }
+
+    /** The email as it is stored: trimmed and lowercased. One that was only
+     *  opened keeps the spelling it was saved with. */
+    const storedEmail = core.fieldValue(draft.fields, core.EMAIL_FIELD);
+    const typedEmail = email.trim().toLowerCase();
+    const emailEdited = typedEmail !== storedEmail.trim().toLowerCase();
+    const emailInvalid =
+        draft.type === core.CIPHER_LOGIN &&
+        emailEdited &&
+        typedEmail !== "" &&
+        !core.looksLikeEmail(typedEmail);
+
+    /** An identity's email or phone row that is not one; empty rows are only unfinished. */
+    const contactInvalid =
+        draft.type === core.CIPHER_IDENTITY &&
+        ([draft.identity.email ?? "", ...contacts.emails].some((one) => contactProblem("email", one) !== null) ||
+            [draft.identity.phone ?? "", ...contacts.phones].some((one) => contactProblem("phone", one) !== null));
+
+    /** The street parts changed from what the identity opened with: only then
+     *  is the street line rewritten, so an identity opened and saved again
+     *  keeps the line it was stored with. */
+    const addressEdited =
+        item !== null &&
+        draft.type === core.CIPHER_IDENTITY &&
+        JSON.stringify(core.normalizeAddress(address)) !== JSON.stringify(core.normalizeAddress(openedAs(item).address));
+
+    /** The identity as it is stored: the street line composed from its parts
+     *  where they changed, the main email and phone normalized. */
+    function identityToSave(from: VaultItem): VaultItem["identity"] {
+        if (from.type !== core.CIPHER_IDENTITY) return from.identity;
+        const parts = core.normalizeAddress(address);
+        return {
+            ...from.identity,
+            email: core.normalizeContactEmail(from.identity.email ?? ""),
+            phone: core.normalizeContactPhone(from.identity.phone ?? ""),
+            ...(addressEdited ? { address1: core.composeStreet(parts, countryCodeOf(from.identity.country ?? "", [locale]) ?? from.identity.country ?? "") } : {})
+        };
+    }
+
     async function onSubmit(): Promise<void> {
+        if (emailInvalid || contactInvalid) return;
         const intoVault = !draft.id && draft.organizationId !== null;
         if (intoVault && !collectionId) {
             setError(t("item.pickCollection"));
@@ -258,22 +405,16 @@ export function ItemDialog({
         // The conventions that live in custom fields are folded in here rather
         // than kept in the draft as it is edited: they are one value each, and
         // the field list is what actually gets stored.
-        const saving: VaultItem = {
-            ...draft,
-            fields:
-                draft.type === core.CIPHER_CARD
-                    ? core.withField(draft.fields, core.BANK_FIELD, bank, core.FIELD_TEXT)
-                    : draft.type === core.CIPHER_LOGIN
-                      ? core.withField(
-                            draft.fields,
-                            core.RECOVERY_CODES_FIELD,
-                            codes,
-                            // Hidden, because a recovery code is a password and
-                            // belongs behind the same press as one.
-                            core.FIELD_HIDDEN
-                        )
-                      : draft.fields
-        };
+        // Each one only when it changed, so an item opened and saved again
+        // keeps its field list exactly as it was.
+        const saving: VaultItem =
+            draft.type === ITEM_API_KEY
+                ? {
+                      ...draft,
+                      type: core.CIPHER_SECURE_NOTE,
+                      fields: core.writeApiKey(draft.fields, apiKey)
+                  }
+                : { ...draft, identity: identityToSave(draft), fields: foldFields(draft) };
         const failure = await onSave(saving, intoVault ? [collectionId] : []);
         setPending(false);
         if (failure) {
@@ -283,24 +424,81 @@ export function ItemDialog({
         onClose();
     }
 
+    /** The custom fields a card or a login keeps its extra boxes in. */
+    function foldFields(from: VaultItem): VaultItem["fields"] {
+        if (from.type === core.CIPHER_CARD) {
+            return core.withChangedField(from.fields, core.BANK_FIELD, bank, core.FIELD_TEXT);
+        }
+        if (from.type === core.CIPHER_IDENTITY) {
+            const extras = filledContacts(contacts);
+            const withPerson = core.writePerson(from.fields, core.normalizePerson(person));
+            const withContacts = core.writeContacts(withPerson, {
+                emails: extras.emails.map(core.normalizeContactEmail),
+                phones: extras.phones.map(core.normalizeContactPhone)
+            });
+            return addressEdited ? core.writeAddress(withContacts, core.normalizeAddress(address)) : withContacts;
+        }
+        if (from.type !== core.CIPHER_LOGIN) return from.fields;
+        // Hidden, because a recovery code is a password and belongs behind the
+        // same press as one.
+        const withCodes = core.withChangedField(
+            from.fields,
+            core.RECOVERY_CODES_FIELD,
+            codes,
+            core.FIELD_HIDDEN
+        );
+        return core.withChangedField(
+            withCodes,
+            core.EMAIL_FIELD,
+            emailEdited ? typedEmail : storedEmail,
+            core.FIELD_TEXT
+        );
+    }
+
+    /** The custom fields drawn as name and value: everything this form has no
+     *  box of its own for. */
+    const managed = managedFieldNames(draft);
+
     return (
-        <Dialog open={item !== null} onOpenChange={(open) => !open && onClose()}>
+        <Dialog open={item !== null} onOpenChange={(open) => !open && (scanning ? setScanning(false) : onClose())}>
             <DialogContent>
+                {/* The scanner takes this dialog's place while it runs: one modal at a time. */}
+                {scanning ? (
+                    <div className="flex flex-col gap-4">
+                        <DialogHeader>
+                            <DialogTitle>{scanTitle}</DialogTitle>
+                        </DialogHeader>
+                        <QrScanPanel
+                            onFound={(value) => {
+                                // Whatever the square said, as it said it. An otpauth link
+                                // carries the issuer, the digits and the period as well as
+                                // the secret, and throwing those away to keep the secret
+                                // alone would break a site that uses eight digits.
+                                patch({ login: { ...draft.login, totp: value.trim() } });
+                            }}
+                            onDone={() => setScanning(false)}
+                        />
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setScanning(false)}>
+                                {tc("actions.cancel")}
+                            </Button>
+                        </DialogFooter>
+                    </div>
+                ) : (
+                <>
                 <DialogHeader>
                     <DialogTitle>{draft.id ? t("item.editTitle") : t("item.newTitle")}</DialogTitle>
-                    <DialogDescription>
-                        {t("item.description")}
-                    </DialogDescription>
+                    <DialogDescription>{t("item.description")}</DialogDescription>
                 </DialogHeader>
 
-                <div className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
-                    <div className="grid grid-cols-2 gap-3">
-                        <label className="flex flex-col gap-1 text-sm">
+                <div className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto overscroll-contain pe-1">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label className="flex min-w-0 flex-col gap-1 text-sm">
                             {t("item.kind")}
                             <Select
                                 value={String(draft.type)}
                                 onValueChange={(value) => patch({ type: Number(value) })}
-                                options={core.CIPHER_TYPES.map((type) => ({
+                                options={ITEM_KINDS.map((type) => ({
                                     value: String(type),
                                     label: cipherTypeLabel(t, type)
                                 }))}
@@ -308,7 +506,7 @@ export function ItemDialog({
                                 disabled={Boolean(draft.id)}
                             />
                         </label>
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className="flex min-w-0 flex-col gap-1 text-sm">
                             {t("item.folder")}
                             <Select
                                 value={draft.folderId ?? ""}
@@ -326,7 +524,7 @@ export function ItemDialog({
                                         value: folder.id,
                                         label: folder.name || t("labels.untitled")
                                     })),
-                                    { value: NEW_FOLDER, label: t("item.newFolder") }
+                                    newOption(NEW_FOLDER, t("item.newFolder"))
                                 ]}
                                 aria-label={t("item.folder")}
                             />
@@ -337,8 +535,8 @@ export function ItemDialog({
                         item: moving one that exists re-encrypts it under another
                         key, which is what the move dialog is for. */}
                     {choosable.length > 0 ? (
-                        <div className="grid grid-cols-2 gap-3">
-                            <label className="flex flex-col gap-1 text-sm">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <label className="flex min-w-0 flex-col gap-1 text-sm">
                                 {t("item.vault")}
                                 <Select
                                     value={draft.organizationId ?? ""}
@@ -356,7 +554,7 @@ export function ItemDialog({
                                 />
                             </label>
                             {draft.organizationId ? (
-                                <label className="flex flex-col gap-1 text-sm">
+                                <label className="flex min-w-0 flex-col gap-1 text-sm">
                                     {t("item.collection")}
                                     <Select
                                         value={collectionId}
@@ -379,6 +577,7 @@ export function ItemDialog({
                     {newFolder !== null ? (
                         <div className="flex items-center gap-2">
                             <Input
+                                className="min-w-0 flex-1"
                                 ref={folderNameField}
                                 value={newFolder}
                                 onChange={(event) => setNewFolder(event.target.value)}
@@ -395,6 +594,7 @@ export function ItemDialog({
                             <Button
                                 type="button"
                                 size="sm"
+                                className="shrink-0"
                                 disabled={pending || newFolder.trim().length === 0}
                                 onClick={() => void createFolder()}
                             >
@@ -405,6 +605,7 @@ export function ItemDialog({
                                 type="button"
                                 size="icon"
                                 variant="ghost"
+                                className="shrink-0"
                                 title={tc("actions.cancel")}
                                 aria-label={t("item.cancelFolder")}
                                 onClick={() => setNewFolder(null)}
@@ -436,13 +637,41 @@ export function ItemDialog({
                                         })
                                     }
                                     autoComplete="off"
+                                    spellCheck={false}
                                 />
+                            </label>
+                            {/* Apart from the username: a site that signs you in
+                                by handle still writes to an address, and which
+                                one is worth keeping with the login. */}
+                            <label className="flex flex-col gap-1 text-sm">
+                                {t("item.email")}
+                                <Input
+                                    type="email"
+                                    inputMode="email"
+                                    value={email}
+                                    onChange={(event) => setEmail(event.target.value)}
+                                    placeholder={t("item.emailPlaceholder")}
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    aria-invalid={emailInvalid || undefined}
+                                    aria-describedby={
+                                        emailInvalid ? "vault-item-email-hint" : undefined
+                                    }
+                                />
+                                {emailInvalid ? (
+                                    <span
+                                        id="vault-item-email-hint"
+                                        className="text-xs text-danger"
+                                    >
+                                        {t("item.emailInvalid")}
+                                    </span>
+                                ) : null}
                             </label>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("item.password")}
                                 <div className="flex items-center gap-2">
                                     {/* The Input carries its own show/hide eye. */}
-                                    <div className="flex-1">
+                                    <div className="min-w-0 flex-1">
                                         <Input
                                             type="password"
                                             value={draft.login.password}
@@ -462,6 +691,7 @@ export function ItemDialog({
                                         type="button"
                                         size="icon"
                                         variant="secondary"
+                                        className="shrink-0"
                                         title={t("item.generateOne")}
                                         aria-label={t("item.generatePassword")}
                                         onClick={() => {
@@ -510,7 +740,7 @@ export function ItemDialog({
                                 <span>{t("item.totp")}</span>
                                 <div className="flex items-center gap-2">
                                     <Input
-                                        className="flex-1 font-mono text-xs"
+                                        className="min-w-0 flex-1 font-mono text-xs"
                                         value={draft.login.totp}
                                         onChange={(event) =>
                                             patch({
@@ -530,6 +760,7 @@ export function ItemDialog({
                                         type="button"
                                         variant="outline"
                                         size="sm"
+                                        className="shrink-0"
                                         onClick={() => setScanning(true)}
                                     >
                                         <QrCode className="size-4 shrink-0" />
@@ -572,7 +803,7 @@ export function ItemDialog({
                                         <div key={index} className="flex flex-col gap-1">
                                             <div className="flex items-center gap-2">
                                                 <Input
-                                                    className="flex-1"
+                                                    className="min-w-0 flex-1"
                                                     value={entry.uri}
                                                     onChange={(event) =>
                                                         patch({
@@ -596,6 +827,7 @@ export function ItemDialog({
                                                     type="button"
                                                     size="icon-sm"
                                                     variant="ghost"
+                                                    className="shrink-0"
                                                     aria-label={t("item.removeWebsite")}
                                                     title={t("item.removeWebsite")}
                                                     disabled={draft.login.uris.length === 0}
@@ -622,7 +854,9 @@ export function ItemDialog({
                                                 moment. */}
                                             {core.uriProblem(entry.uri, entry.match) ? (
                                                 <span className="text-xs text-danger">
-                                                    {problem(core.uriProblem(entry.uri, entry.match))}
+                                                    {problem(
+                                                        core.uriProblem(entry.uri, entry.match)
+                                                    )}
                                                 </span>
                                             ) : null}
                                             {/* The rule is only worth a line once
@@ -721,12 +955,12 @@ export function ItemDialog({
                                                 }
                                             })
                                         }
-                                        className="pr-12 font-mono"
+                                        className="pe-12 font-mono"
                                         autoComplete="off"
                                         placeholder="4111 1111 1111 1111"
                                     />
                                     {cardMark ? (
-                                        <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center">
+                                        <span className="pointer-events-none absolute inset-y-0 end-2 flex items-center">
                                             {cardMark}
                                         </span>
                                     ) : null}
@@ -745,8 +979,8 @@ export function ItemDialog({
                                     </span>
                                 ) : null}
                             </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="flex flex-col gap-1 text-sm">
+                            <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
+                                <div className="flex min-w-0 flex-col gap-1 text-sm">
                                     {/* One box, because a card prints one. People
                                         type 0830, 08/30 or 08 / 2030 and all of
                                         them mean the same August. */}
@@ -780,7 +1014,7 @@ export function ItemDialog({
                                         </span>
                                     ) : null}
                                 </div>
-                                <label className="flex flex-col gap-1 text-sm">
+                                <label className="flex min-w-0 flex-col gap-1 text-sm">
                                     {t("item.securityCode")}
                                     <Input
                                         type="password"
@@ -819,42 +1053,160 @@ export function ItemDialog({
                         // the shape an address has: the street lines full width,
                         // the town, county and postcode on one row.
                         <div className="flex flex-col gap-4">
+                            {draft.id ? null : (
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={fromAccount === "loading"}
+                                        onClick={() => void fillFromAccount()}
+                                    >
+                                        {fromAccount === "loading" ? (
+                                            <Loader2 className="size-4 animate-spin" />
+                                        ) : (
+                                            <UserRound className="size-4" />
+                                        )}
+                                        {t("identity.fromAccount")}
+                                    </Button>
+                                    {fromAccount === "failed" ? (
+                                        <p role="alert" className="text-xs text-danger">
+                                            {t("identity.fromAccountFailed")}
+                                        </p>
+                                    ) : null}
+                                </div>
+                            )}
                             {IDENTITY_GROUPS.map((group) => (
                                 <fieldset key={group.id} className="flex flex-col gap-2">
                                     <legend className="text-xs font-medium text-muted-foreground">
                                         {t(`identity.groups.${group.id}`)}
                                     </legend>
-                                    <div className="grid grid-cols-2 gap-3">
-                                        {group.fields.map(({ field, span }) => (
+                                    <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
+                                        {group.fields.map(({ field, span }) =>
+                                            field === "email" || field === "phone" ? (
+                                                <div
+                                                    key={field}
+                                                    className="flex min-w-0 flex-col gap-1 text-sm min-[400px]:col-span-2"
+                                                >
+                                                    {t(identityLabelKey(field))}
+                                                    <IdentityContactList
+                                                        kind={field}
+                                                        label={t(identityLabelKey(field))}
+                                                        values={[
+                                                            draft.identity[field] ?? "",
+                                                            ...(field === "email" ? contacts.emails : contacts.phones)
+                                                        ]}
+                                                        onChange={(rows) => {
+                                                            patch({
+                                                                identity: { ...draft.identity, [field]: rows[0] ?? "" }
+                                                            });
+                                                            setContacts({
+                                                                ...contacts,
+                                                                [field === "email" ? "emails" : "phones"]: rows.slice(1)
+                                                            });
+                                                        }}
+                                                    />
+                                                    {field === "email" && accountEmails.length > 1 ? (
+                                                        <Select
+                                                            value={
+                                                                accountEmails.includes(draft.identity.email ?? "")
+                                                                    ? (draft.identity.email ?? "")
+                                                                    : ""
+                                                            }
+                                                            onValueChange={(picked) =>
+                                                                patch({ identity: { ...draft.identity, email: picked } })
+                                                            }
+                                                            options={accountEmails.map((one) => ({
+                                                                value: one,
+                                                                label: one
+                                                            }))}
+                                                            placeholder={t("identity.pickEmail")}
+                                                            aria-label={t("identity.pickEmail")}
+                                                        />
+                                                    ) : null}
+                                                </div>
+                                            ) : field === "address1" ? (
+                                                <div key={field} className="min-w-0 min-[400px]:col-span-2">
+                                                    <IdentityStreetFields
+                                                        value={address}
+                                                        country={
+                                                            countryCodeOf(draft.identity.country ?? "", [locale]) ??
+                                                            draft.identity.country ??
+                                                            ""
+                                                        }
+                                                        onChange={setAddress}
+                                                    />
+                                                </div>
+                                            ) : (
                                             <label
                                                 key={field}
                                                 className={cn(
-                                                    "flex flex-col gap-1 text-sm",
-                                                    span === "full" && "col-span-2"
+                                                    "flex min-w-0 flex-col gap-1 text-sm",
+                                                    span === "full" && "min-[400px]:col-span-2"
                                                 )}
                                             >
                                                 {t(identityLabelKey(field))}
-                                                <Input
-                                                    value={draft.identity[field] ?? ""}
-                                                    onChange={(event) =>
-                                                        patch({
-                                                            identity: {
-                                                                ...draft.identity,
-                                                                [field]: event.target.value
-                                                            }
-                                                        })
-                                                    }
-                                                    placeholder={(() => {
-                                                        const hint = identityHintKey(field);
-                                                        return hint ? t(hint) : undefined;
-                                                    })()}
-                                                    autoComplete="off"
-                                                />
+                                                {field === "country" ? (
+                                                    <CountryField
+                                                        value={draft.identity.country ?? ""}
+                                                        onChange={(country) =>
+                                                            patch({
+                                                                identity: {
+                                                                    ...draft.identity,
+                                                                    country,
+                                                                    // A region of the old country is not one of the new.
+                                                                    state:
+                                                                        country ===
+                                                                        (countryCodeOf(
+                                                                            draft.identity
+                                                                                .country ?? "",
+                                                                            [locale]
+                                                                        ) ?? draft.identity.country)
+                                                                            ? (draft.identity
+                                                                                  .state ?? "")
+                                                                            : ""
+                                                                }
+                                                            })
+                                                        }
+                                                    />
+                                                ) : field === "state" ? (
+                                                    <RegionField
+                                                        value={draft.identity.state ?? ""}
+                                                        country={draft.identity.country ?? ""}
+                                                        onChange={(state) =>
+                                                            patch({
+                                                                identity: {
+                                                                    ...draft.identity,
+                                                                    state
+                                                                }
+                                                            })
+                                                        }
+                                                    />
+                                                ) : (
+                                                    <Input
+                                                        value={draft.identity[field] ?? ""}
+                                                        onChange={(event) =>
+                                                            patch({
+                                                                identity: {
+                                                                    ...draft.identity,
+                                                                    [field]: event.target.value
+                                                                }
+                                                            })
+                                                        }
+                                                        placeholder={(() => {
+                                                            const hint = identityHintKey(field);
+                                                            return hint ? t(hint) : undefined;
+                                                        })()}
+                                                        autoComplete="off"
+                                                    />
+                                                )}
                                             </label>
-                                        ))}
+                                            )
+                                        )}
                                     </div>
                                 </fieldset>
                             ))}
+                            <IdentityPersonFields value={person} onChange={setPerson} />
                         </div>
                     ) : null}
 
@@ -892,6 +1244,58 @@ export function ItemDialog({
                                     }
                                     spellCheck={false}
                                     className="font-mono text-xs"
+                                />
+                            </label>
+                        </>
+                    ) : null}
+
+                    {draft.type === ITEM_API_KEY ? (
+                        // Stored as a secure note with these as custom fields, so
+                        // any Bitwarden client still has the key, the secret and
+                        // where it is used - see `API_KEY_FIELDS`.
+                        <>
+                            <label className="flex flex-col gap-1 text-sm">
+                                {t("item.apiKey")}
+                                <Input
+                                    value={apiKey.key}
+                                    onChange={(event) =>
+                                        setApiKey((prev) => ({ ...prev, key: event.target.value }))
+                                    }
+                                    className="font-mono"
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                />
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm">
+                                {t("item.apiSecret")}
+                                <Input
+                                    type="password"
+                                    value={apiKey.secret}
+                                    onChange={(event) =>
+                                        setApiKey((prev) => ({
+                                            ...prev,
+                                            secret: event.target.value
+                                        }))
+                                    }
+                                    className="font-mono"
+                                    autoComplete="off"
+                                />
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm">
+                                {t("item.endpoint")}
+                                <Input
+                                    type="url"
+                                    inputMode="url"
+                                    value={apiKey.endpoint}
+                                    onChange={(event) =>
+                                        setApiKey((prev) => ({
+                                            ...prev,
+                                            endpoint: event.target.value
+                                        }))
+                                    }
+                                    placeholder="https://api.example.com"
+                                    autoComplete="off"
+                                    spellCheck={false}
                                 />
                             </label>
                         </>
@@ -936,12 +1340,22 @@ export function ItemDialog({
                             what every edit below writes through. */}
                         {draft.fields
                             .map((field, index) => ({ field, index }))
-                            .filter(({ field }) => !MANAGED_FIELDS.has(field.name))
+                            .filter(({ field }) => !managed.has(field.name))
                             .map(({ field, index }) => (
-                                <div key={index} className="flex items-center gap-2">
+                                // Stacked on a phone, side by side from there up.
+                                // Each half may shrink (`min-w-0`) and the two
+                                // buttons never do: the name box used to keep its
+                                // full width and leave the value a sliver.
+                                <div
+                                    key={index}
+                                    data-custom-field=""
+                                    className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                                >
                                     <Input
+                                        className="min-w-0 sm:flex-1"
                                         value={field.name}
                                         placeholder={t("item.fieldName")}
+                                        aria-label={t("item.fieldName")}
                                         onChange={(event) =>
                                             patch({
                                                 fields: draft.fields.map((entry, at) =>
@@ -955,75 +1369,83 @@ export function ItemDialog({
                                     {/* A hidden field masks itself and carries the eye
                                     that shows it; the button beside it is the
                                     stored kind, not a second reveal. */}
-                                    <div className="flex-1">
-                                        <Input
-                                            value={field.value}
-                                            placeholder={t("item.fieldValue")}
-                                            type={
+                                    <div className="flex min-w-0 items-center gap-2 sm:flex-1">
+                                        <div className="min-w-0 flex-1">
+                                            <Input
+                                                value={field.value}
+                                                placeholder={t("item.fieldValue")}
+                                                aria-label={t("item.fieldValue")}
+                                                type={
+                                                    field.type === core.FIELD_HIDDEN
+                                                        ? "password"
+                                                        : "text"
+                                                }
+                                                onChange={(event) =>
+                                                    patch({
+                                                        fields: draft.fields.map((entry, at) =>
+                                                            at === index
+                                                                ? {
+                                                                      ...entry,
+                                                                      value: event.target.value
+                                                                  }
+                                                                : entry
+                                                        )
+                                                    })
+                                                }
+                                            />
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="ghost"
+                                            className="shrink-0"
+                                            title={
                                                 field.type === core.FIELD_HIDDEN
-                                                    ? "password"
-                                                    : "text"
+                                                    ? t("item.keepPlain")
+                                                    : t("item.keepHidden")
                                             }
-                                            onChange={(event) =>
+                                            aria-label={t("item.toggleHidden")}
+                                            onClick={() =>
                                                 patch({
                                                     fields: draft.fields.map((entry, at) =>
                                                         at === index
                                                             ? {
                                                                   ...entry,
-                                                                  value: event.target.value
+                                                                  type:
+                                                                      entry.type ===
+                                                                      core.FIELD_HIDDEN
+                                                                          ? core.FIELD_TEXT
+                                                                          : core.FIELD_HIDDEN
                                                               }
                                                             : entry
                                                     )
                                                 })
                                             }
-                                        />
+                                        >
+                                            {field.type === core.FIELD_HIDDEN ? (
+                                                <Lock className="size-4" />
+                                            ) : (
+                                                <LockOpen className="size-4" />
+                                            )}
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="ghost"
+                                            className="shrink-0"
+                                            title={t("item.removeField")}
+                                            aria-label={t("item.removeField")}
+                                            onClick={() =>
+                                                patch({
+                                                    fields: draft.fields.filter(
+                                                        (_, at) => at !== index
+                                                    )
+                                                })
+                                            }
+                                        >
+                                            <X className="size-4" />
+                                        </Button>
                                     </div>
-                                    <Button
-                                        type="button"
-                                        size="icon"
-                                        variant="ghost"
-                                        title={
-                                            field.type === core.FIELD_HIDDEN
-                                                ? t("item.keepPlain")
-                                                : t("item.keepHidden")
-                                        }
-                                        aria-label={t("item.toggleHidden")}
-                                        onClick={() =>
-                                            patch({
-                                                fields: draft.fields.map((entry, at) =>
-                                                    at === index
-                                                        ? {
-                                                              ...entry,
-                                                              type:
-                                                                  entry.type === core.FIELD_HIDDEN
-                                                                      ? core.FIELD_TEXT
-                                                                      : core.FIELD_HIDDEN
-                                                          }
-                                                        : entry
-                                                )
-                                            })
-                                        }
-                                    >
-                                        {field.type === core.FIELD_HIDDEN ? (
-                                            <Lock className="size-4" />
-                                        ) : (
-                                            <LockOpen className="size-4" />
-                                        )}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        size="icon"
-                                        variant="ghost"
-                                        title={t("item.removeField")}
-                                        aria-label={t("item.removeField")}
-                                        onClick={() =>
-                                            patch({
-                                                fields: draft.fields.filter((_, at) => at !== index)
-                                            })
-                                        }
-                                    >
-                                        <X className="size-4" />
-                                    </Button>
                                 </div>
                             ))}
                     </div>
@@ -1034,26 +1456,18 @@ export function ItemDialog({
                     <Button type="button" variant="secondary" onClick={onClose}>
                         {tc("actions.cancel")}
                     </Button>
-                    <Button type="button" onClick={onSubmit} disabled={pending}>
+                    <Button
+                        type="button"
+                        onClick={onSubmit}
+                        disabled={pending || emailInvalid || contactInvalid || unchanged}
+                    >
                         {pending ? <Loader2 className="size-4 animate-spin" /> : null}
                         {tc("actions.save")}
                     </Button>
                 </DialogFooter>
+                </>
+                )}
             </DialogContent>
-
-            {/* On top of this one rather than inside it: a camera preview in a
-                form that already scrolls is a camera nobody can aim. */}
-            <QrScanDialog
-                open={scanning}
-                onOpenChange={setScanning}
-                onFound={(value) => {
-                    // Whatever the square said, as it said it. An otpauth link
-                    // carries the issuer, the digits and the period as well as
-                    // the secret, and throwing those away to keep the secret
-                    // alone would break a site that uses eight digits.
-                    patch({ login: { ...draft.login, totp: value.trim() } });
-                }}
-            />
         </Dialog>
     );
 }

@@ -4,7 +4,7 @@
  * A word over a call control: the short warning when somebody talks into a
  * muted microphone.
  *
- * Drawn in a portal so the strip the controls sit in can never clip it, centred
+ * Drawn in a portal so the strip the controls sit in can never clip it, centered
  * over the button, kept inside the window, and flipped below the button where
  * there is no room above. It takes no clicks: it is a label, and the button
  * under it is the thing to press.
@@ -16,8 +16,10 @@ import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "
 
 export interface ControlHintText {
     readonly text: string;
-    /** `state` for a standing fact, `warn` for something to act on now. */
-    readonly tone: "state" | "warn";
+    /** `state` for a standing fact, `warn` for something to act on now,
+     *  `speaking` for a voice heard while muted - green, the way it reads in
+     *  every call client, since nothing is wrong yet. */
+    readonly tone: "state" | "warn" | "speaking";
 }
 
 /** Space kept between the hint and the button, and between it and the window. */
@@ -26,7 +28,7 @@ const EDGE = 8;
 
 /**
  * Where the hint goes, from the button's box, the hint's own size and the
- * window's. Null when the button is not on screen - a call minimised or
+ * window's. Null when the button is not on screen - a call minimized or
  * scrolled away - where a hint pointing at nothing is worse than none.
  */
 export function placeHint(
@@ -105,7 +107,9 @@ export function ControlHint({
                 !at && "invisible",
                 hint.tone === "warn"
                     ? "bg-danger-solid text-danger-foreground"
-                    : "border border-border-strong bg-elevated text-foreground"
+                    : hint.tone === "speaking"
+                      ? "bg-success-solid text-success-foreground"
+                      : "border border-border-strong bg-elevated text-foreground"
             )}
         >
             {hint.text}

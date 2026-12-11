@@ -18,7 +18,11 @@ export type GameText<N extends GameNamespace> = Translator<GameKey<N>>;
 
 /** One namespace's translator, in the page's language. */
 export function useGameText<N extends GameNamespace>(namespace: N): GameText<N> {
-    return gameCatalogs.translator(hostUi.i18nProvider.useLocale(), namespace);
+    return gameCatalogs.translator(
+        hostUi.i18nProvider.useLocale(),
+        namespace,
+        hostUi.i18nProvider.useClient()
+    );
 }
 
 /** The catalog key for each screen, by the name the dashboard's tab list gives it. */
@@ -32,6 +36,7 @@ const TAB_WORDS: Readonly<Record<string, GameKey<"games">>> = {
     Events: "tabs.events",
     Challenges: "tabs.challenges",
     Players: "tabs.players",
+    Ranks: "tabs.ranks",
     World: "tabs.world",
     Rules: "tabs.rules",
     Mods: "tabs.mods",
@@ -70,7 +75,7 @@ export function usePlayerWords(): PlayerWords {
     return playerWords(useGameText("games"));
 }
 
-/** A Minecraft colour code's name, in the reader's language - the code is the
+/** A Minecraft color code's name, in the reader's language - the code is the
  *  game's, the name is only a label for it. */
 export function colorName(t: GameText<"games">, code: string): string {
     return t(`motd.colors.${code}` as GameKey<"games">);

@@ -2,7 +2,7 @@
  * Chat, as tools an agent can call.
  *
  * An assistant that can read what was said in a conversation and answer in it
- * is the difference between "summarise what I missed" working and not. Every
+ * is the difference between "summarize what I missed" working and not. Every
  * one of these goes through the chat's own layer - `lib/chat/chat-service` for
  * the list of conversations, `lib/chat/messages` for reading and sending - so
  * the account reaches exactly the conversations it is in, a block it set still
@@ -22,7 +22,7 @@ import type { ChatChannelView } from "@/lib/chat/chat-service";
 import { defineMcpSearch, preferMatches } from "../search";
 
 /**
- * The chat services, loaded when a tool runs rather than when the catalogue
+ * The chat services, loaded when a tool runs rather than when the catalog
  * does: listing the tools should not start the messaging stack.
  */
 async function services() {
@@ -58,6 +58,21 @@ async function attempt<T>(run: () => Promise<T>): Promise<T> {
         if (caught instanceof ChatAccessError) throw new McpRefusal(caught.message);
         throw caught;
     }
+}
+
+/**
+ * Refuses a conversation the caller is not in, and one where Polar and apps
+ * are off - sealed, or advanced chat privacy on (`apps-off.ts`): no tool reads
+ * its messages or speaks in it (BUG-0079). Membership first, so the refusal
+ * says nothing about a conversation the caller cannot see.
+ */
+async function requireReachable(caller: McpCaller, channelId: string): Promise<void> {
+    const [{ channelAccess, ChatAccessError }, { requireAppsOn }] = await Promise.all([
+        import("@/lib/chat/access"),
+        import("@/lib/chat/apps-off")
+    ]);
+    if (!(await channelAccess(actorFor(caller), channelId))) throw new ChatAccessError();
+    await requireAppsOn(channelId);
 }
 
 const conversationId = z
@@ -176,6 +191,7 @@ const readMessagesTool: McpTool<z.infer<typeof readInput>> = {
     readOnly: true,
     async run(input, caller) {
         const { messages } = await services();
+        await attempt(() => requireReachable(caller, input.conversationId));
         const page = await attempt(() =>
             messages.readChannel(actorFor(caller), input.conversationId, input.before)
         );
@@ -251,6 +267,7 @@ const sendMessageTool: McpTool<z.infer<typeof sendInput>> = {
     destructive: false,
     async run(input, caller) {
         const { messages } = await services();
+        await attempt(() => requireReachable(caller, input.conversationId));
         const id = await attempt(() =>
             messages.send(
                 actorFor(caller),

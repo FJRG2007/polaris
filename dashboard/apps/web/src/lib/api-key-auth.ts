@@ -11,11 +11,14 @@
  */
 
 import { touchApiKey, verifyApiKey, type ApiKeyKind } from "@polaris/auth";
-import { cliAddressAllows } from "@/lib/cli/sessions";
+import { isDeviceBlocked } from "@/lib/device-sessions/device-key";
+import { deviceAddressAllows } from "@/lib/device-sessions/sessions";
+import { isDeviceSessionKind } from "@/lib/device-sessions/kinds";
 import { evaluateAccountAccess } from "@/lib/network-rules";
 import { userAgentAllowed, type Permission } from "@polaris/core";
 import { clientIp, clientUserAgent } from "@/lib/request-context";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { noteKeyCall } from "@/lib/api-usage/recorder";
 
 export interface ApiKeyPrincipal {
     keyId: string;
@@ -24,7 +27,7 @@ export interface ApiKeyPrincipal {
     /** Set on a token minted from a Deploy project's settings. The Deploy API and
      *  its MCP tools confine such a key to that project. */
     projectId: string | null;
-    /** What issued it; "cli" for the credential `plr login` holds. */
+    /** What issued it; a device kind (`lib/device-sessions/kinds`) for an app's sign-in. */
     kind: ApiKeyKind;
 }
 
@@ -41,15 +44,34 @@ function bearerToken(request: Request): string | null {
 /**
  * Resolve the caller from an API key, or null when there is no usable one. The
  * usage stamp is written on success and never blocks the request.
+ *
+ * A TV's key is no key here unless the caller is one of Polaris TV's own routes
+ * and says so: it promises its owner it opens nothing else.
  */
-export async function authenticateApiKey(request: Request): Promise<ApiKeyPrincipal | null> {
+export async function authenticateApiKey(
+    request: Request,
+    { tv = false }: { tv?: boolean } = {}
+): Promise<ApiKeyPrincipal | null> {
     const token = bearerToken(request);
     if (!token) return null;
-
-    const verified = await verifyApiKey(token);
-    if (!verified) return null;
-
     const [ip, userAgent] = await Promise.all([clientIp(), clientUserAgent()]);
+    return authenticateKeyToken(token, ip, userAgent, { tv });
+}
+
+/**
+ * The same checks as `authenticateApiKey`, for a key that did not arrive on this
+ * request - the WebSocket sidecar passing on what a socket presented, with the
+ * address and user-agent the socket came from.
+ */
+export async function authenticateKeyToken(
+    token: string,
+    ip: string | undefined,
+    userAgent: string | undefined,
+    { tv = false }: { tv?: boolean } = {}
+): Promise<ApiKeyPrincipal | null> {
+    const verified = await verifyApiKey(token);
+    if (!verified || (verified.kind === "tv" && !tv)) return null;
+
     // The key's own allowlist, and whatever an administrator imposed on the
     // account behind it: a key must not be a way around a limit set on its owner.
     const decision = await evaluateAccountAccess(verified.userId, ip, verified.rules);
@@ -60,15 +82,22 @@ export async function authenticateApiKey(request: Request): Promise<ApiKeyPrinci
     // credential that has already been proven; it never stands in for proving one.
     if (!userAgentAllowed(verified.clients, userAgent)) return null;
 
-    // A CLI sign-in is also a session, and answers to the address lock like
-    // one: used from somewhere other than where it was last seen while locked,
-    // it is signed out rather than let through.
-    if (verified.kind === "cli" && !(await cliAddressAllows(verified, ip))) return null;
+    // A device's sign-in is also a session, and answers to the address lock
+    // like one: used from somewhere other than where it was last seen while
+    // locked, it is signed out rather than let through.
+    if (isDeviceSessionKind(verified.kind) && !(await deviceAddressAllows(verified, ip)))
+        return null;
+    // And a device its owner blocked. Blocking revokes the key already; this is
+    // the check that still holds should a key on that device outlive the write.
+    if (await isDeviceBlocked(verified.userId, verified.clientDeviceKey)) return null;
 
     // Not waited for: a usage stamp is two or three writes that decide nothing
     // about this request, and every API call was paying for them before its
     // answer. touchApiKey never throws.
     void touchApiKey(verified.id, ip, userAgent);
+    // And which route it was, what it answered and how long it took, counted
+    // when the response is handed back - see withKeyUsage.
+    noteKeyCall(verified.id);
     return {
         keyId: verified.id,
         userId: verified.userId,

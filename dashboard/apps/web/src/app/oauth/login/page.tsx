@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { prisma } from "@polaris/db";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { hasAnyUser } from "@polaris/auth";
@@ -7,8 +8,14 @@ import { CONNECTION_PROVIDERS } from "@polaris/core";
 import { MAX_DEVICE_ACCOUNTS, deviceAccountRoom, listDeviceAccounts } from "@polaris/auth";
 import { safeRedirect } from "./post-login-target";
 import { LoginForm, type SignInProvider } from "./login-form";
+import { passwordLockEnabled, sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { connectionSignInOffered } from "@/lib/connections/oauth";
 import { pendingTwoFactorUserId } from "@/lib/two-factor-challenge";
+import { requestPhoneCountry } from "@/lib/phone-country";
+import type { SignedInHere } from "./signed-in-match";
+import type { DeviceAccount } from "@polaris/auth";
+import { stemmedHeaders } from "@/lib/host-cookies";
+import { endedAccounts, presentedDigests, type EndedAccount } from "@/lib/ended-sessions";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +40,58 @@ async function signInProviders(): Promise<SignInProvider[]> {
         )
     );
     return offered.filter((provider): provider is SignInProvider => provider !== null);
+}
+
+/**
+ * The accounts this browser holds, with what a typed identifier can name each
+ * by. Their verified phone numbers are read here, for these accounts only - the
+ * ones whose sessions the browser already carries - so nothing on the page says
+ * anything about an account it is not signed in to.
+ */
+async function signedInHere(accounts: readonly DeviceAccount[]): Promise<SignedInHere[]> {
+    if (accounts.length === 0) return [];
+    const phones = await prisma.userPhone
+        .findMany({
+            where: { userId: { in: accounts.map((account) => account.userId) }, verifiedAt: { not: null } },
+            select: { userId: true, phone: true, primary: true },
+            orderBy: [{ primary: "desc" }, { createdAt: "asc" }],
+            take: accounts.length * 10
+        })
+        .catch(() => []);
+    const phonesOf = new Map<string, string[]>();
+    for (const row of phones) phonesOf.set(row.userId, [...(phonesOf.get(row.userId) ?? []), row.phone]);
+    return accounts.map((account) => ({
+        id: account.sessionId,
+        userId: account.userId,
+        name: account.name,
+        email: account.email,
+        image: null,
+        active: account.active,
+        username: account.username,
+        phone: phonesOf.get(account.userId)?.[0] ?? null,
+        phones: phonesOf.get(account.userId) ?? []
+    }));
+}
+
+/**
+ * The accounts Polaris signed out of this browser, and why. The request that
+ * ended a session is often one whose redirect never reaches the address bar, so
+ * the reason is looked up by the dead session's token, which the browser still
+ * presents (lib/ended-sessions). Never fails the page: without it the screen is
+ * only missing an explanation.
+ */
+async function signedOutHere(onDevice: readonly DeviceAccount[]): Promise<EndedAccount[]> {
+    try {
+        const sessionCookie = (await auth.$context).authCookies.sessionToken.name;
+        const presented = presentedDigests(stemmedHeaders(await headers()).get("cookie"), sessionCookie);
+        return await endedAccounts(
+            presented,
+            onDevice.map((account) => account.userId)
+        );
+    } catch (error) {
+        console.error("polaris: could not read why this browser was signed out:", error);
+        return [];
+    }
 }
 
 export default async function LoginPage({
@@ -82,6 +141,11 @@ export default async function LoginPage({
               max: MAX_DEVICE_ACCOUNTS
           }
         : null;
+    const [signedIn, phoneCountry, ended] = await Promise.all([
+        signedInHere(onDevice),
+        requestPhoneCountry().catch(() => null),
+        session ? ([] as EndedAccount[]) : signedOutHere(onDevice)
+    ]);
     // The accounts still signed in here, offered when none of them is active.
     const chooser = session
         ? []
@@ -99,6 +163,11 @@ export default async function LoginPage({
             providers={providers}
             add={add}
             chooser={chooser}
+            ended={ended}
+            signedIn={signedIn}
+            phoneCountry={phoneCountry}
+            opaqueSignIn={passwordLockEnabled()}
+            chatKeys={(await sealedChatServed())}
         />
     );
 }

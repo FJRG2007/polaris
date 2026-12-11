@@ -37,10 +37,13 @@ vi.mock("@/lib/integration-service", () => ({
 }));
 
 vi.mock("@/lib/reputation", () => ({
-    knownReputation: async (kind: string, value: string) => remembered.get(`${kind}:${value}`) ?? null,
+    knownReputation: async (kind: string, value: string) =>
+        remembered.get(`${kind}:${value}`) ?? null,
     rememberReputation: (...args: unknown[]) => rememberReputation(...(args as [])),
     forgetReputation: async () => 0
 }));
+
+vi.mock("@/lib/setting-store", () => ({ getSetting: async () => null }));
 
 vi.mock("@/lib/integrations/virustotal", () => ({
     lookupDomain: async () => ({ kind: "unknown" as const })
@@ -135,7 +138,7 @@ describe("what is remembered", () => {
         expect(verifyDomain).not.toHaveBeenCalled();
     });
 
-    it("recognises a remembered fraud answer about an address for what it is", async () => {
+    it("recognizes a remembered fraud answer about an address for what it is", async () => {
         // The cache keeps what the provider said in the reader's words rather
         // than the rule name behind it, so a remembered fraud verdict has to
         // come back out as a verdict and not as the ordinary flagged weight.

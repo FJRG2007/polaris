@@ -5,7 +5,7 @@
  * answer about a service it builds and serves: what have you got, which of it am
  * I looking at, what state is it in, and do it again. Anything past that is one
  * vendor's idea - Vercel has previews and instant rollback, Railway has replicas
- * and volumes - and a control plane that modelled those would be a worse copy of
+ * and volumes - and a control plane that modeled those would be a worse copy of
  * each of their dashboards.
  *
  * Three more to move one, and they are there because a service moving between a

@@ -28,7 +28,10 @@
         "moveDown": "Move down",
         "width": "Width",
         "clearHistory": "Clear history",
-        "hide": "Hide card"
+        "hide": "Hide card",
+        "removeCard": "Remove card",
+        "removed": "{name} removed. Bring it back from Customize.",
+        "undo": "Put back"
     },
     "sizes": {
         "sm": "Narrow",
@@ -88,6 +91,18 @@
         "activity": {
             "label": "Recent activity",
             "description": "What was done with your account, and from where."
+        },
+        "dnsBlocker": {
+            "label": "Network filter",
+            "description": "The last 24 hours' lookups on your network, and how many were blocked."
+        },
+        "polar": {
+            "label": "Polar",
+            "description": "Ask a question from here without leaving the Overview."
+        },
+        "mail": {
+            "label": "Mail",
+            "description": "What is unread in your inboxes, newest first."
         }
     },
     "picker": {
@@ -159,7 +174,9 @@
         "count": "<big>{running}</big><rest> of {total, plural, one {# server} other {# servers}} up</rest>",
         "slots": "{count} slots",
         "up": "Up",
-        "stopped": "Stopped"
+        "stopped": "Stopped",
+        "playersTitle": "{online} of {max} players online",
+        "onlineTitle": "{online, plural, one {# player} other {# players}} online"
     },
     "calendar": {
         "unavailable": "Your calendars could not be read just now.",
@@ -176,6 +193,10 @@
         "overdue": " - {count} overdue",
         "dueToday": " - {count} due today"
     },
+    "polarCard": {
+        "placeholder": "Ask Polar anything",
+        "send": "Ask Polar"
+    },
     "appCards": {
         "section": "From your apps",
         "add": "Add",
@@ -189,10 +210,33 @@
         "remove": "Remove card",
         "gone": "The app this card is from is not available right now.",
         "readFailed": "This card could not be read just now. It will try again.",
+        "denied": "You no longer have access to what this card shows.",
         "cannotDo": "That could not be done.",
         "empty": "Nothing to show yet.",
         "pick": "Choose what to show",
-        "increase": "Raise {label} on {name}",
-        "decrease": "Lower {label} on {name}"
+        "setting": "{label} on {name}"
+    },
+    "dnsBlocker": {
+        "unavailable": "The network filter could not be read just now.",
+        "off": "Blocking is off, so nothing is filtered yet.",
+        "open": "Open Network filter",
+        "active": "Blocking",
+        "paused": "Paused",
+        "pausedFor": "Paused for {minutes} min",
+        "pause": "Pause 15 min",
+        "pauseHint": "Let every lookup through for 15 minutes",
+        "resume": "Resume",
+        "queries": "Queries, last 24 h",
+        "blocked": "Blocked",
+        "share": "Share blocked",
+        "permitted": "Permitted"
+    },
+    "mail": {
+        "unavailable": "Your mail could not be read just now.",
+        "empty": "Nothing unread in your inboxes.",
+        "open": "Open Mail",
+        "unread": "<big>{count}</big><rest> unread</rest>",
+        "noSubject": "(no subject)",
+        "unknownSender": "Unknown sender"
     }
 }

@@ -15,7 +15,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const INSTALL = "aaaaaaaa-1111-4111-8111-111111111111";
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const HALLOWEEN = new Date("2026-10-20T12:00:00Z");
-const NOVEMBER = new Date("2026-11-20T12:00:00Z");
+// Between Halloween and the winter pack (15 November).
+const NOVEMBER = new Date("2026-11-10T12:00:00Z");
 
 let config: Record<string, unknown> = {};
 let allowed = true;
@@ -93,12 +94,23 @@ vi.mock("@polaris-app/game-servers/src/lib/minecraft/events/in-server", () => ({
     forgetCapabilities: () => undefined
 }));
 
+vi.mock("@polaris-app/game-servers/src/lib/minecraft/world-builds/catalog", () => ({
+    WORLD_BUILDS: []
+}));
+
 vi.mock("@polaris-app/game-servers/src/lib/minecraft/speech-service", () => ({
     homeLanguage: async () => "en"
 }));
 
-vi.mock("@polaris-app/game-servers/src/lib/minecraft/events/state", () => ({
+vi.mock("@polaris-app/game-servers/src/lib/minecraft/events/state", async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
     readEventState: () => ({ run: eventRunning ? { id: "run" } : null })
+}));
+
+// The builds placed in the world have their own tests (minecraft-world-builds):
+// here the sweep is only asked about the season it tells the jar.
+vi.mock("@polaris-app/game-servers/src/lib/minecraft/world-builds/catalog", () => ({
+    WORLD_BUILDS: []
 }));
 
 /** A fresh copy of the service per test: it remembers what each server took. */

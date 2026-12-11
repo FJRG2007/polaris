@@ -20,16 +20,21 @@ import * as core from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChat } from "./chat-context";
 import { PersonName } from "@/components/person-name";
+import { PersonPressable } from "@/components/person-press";
 import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
-import { searchMessagesAction, searchPeopleAction } from "./actions";
-import { useEffect, useMemo, useState } from "react";
+import { searchPeopleAction } from "./actions";
+import { searchChat, stillMatches } from "./sealed-search";
+import { unlockProofFor } from "./lock-session";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useOpenedWithin } from "./opened-sealed";
+import { useChatStream } from "./use-chat-stream";
 import type { ChatSearchHit } from "@/lib/chat/search";
 import { MessageTime } from "@/components/message-time";
 import { referenced } from "./message-references";
 import { RichText } from "@/components/rich-text/rich-text";
 import { Hash, Loader2, Search, Users, X } from "lucide-react";
 import { SidePane } from "./side-pane";
-import { Button, Input, SegmentedControl, cn } from "@polaris/ui";
+import { Button, Input, SegmentedControl, cn, DateInput } from "@polaris/ui";
 
 /** Wide enough for a line of a message and its filters, narrow enough to leave
  *  the conversation it is searching beside it. */
@@ -38,6 +43,8 @@ const SEARCH_PANE = { min: 280, max: 520, fallback: 320 };
 export function SearchPanel({
     channelId,
     channelName,
+    initialTerm = "",
+    initialHas = "any",
     onClose,
     onOpen
 }: {
@@ -45,6 +52,12 @@ export function SearchPanel({
      *  first. */
     channelId: string;
     channelName: string;
+    /** What was typed into the header's box before the panel opened, searched
+     *  for straight away so Enter there is the search, not a second step. */
+    initialTerm?: string;
+    /** What the messages must carry, set before the panel opens - the info
+     *  page's photos, files and links - and searched for straight away. */
+    initialHas?: core.ChatSearchAttachment;
     onClose: () => void;
     /** Go to a hit. The panel stays open: somebody working through results
      *  wants the next one to still be there. */
@@ -52,14 +65,17 @@ export function SearchPanel({
 }) {
     const t = useTranslations("chat");
     const { viewerId } = useChat();
-    const [term, setTerm] = useState("");
+    const [term, setTerm] = useState(initialTerm);
     const [here, setHere] = useState(true);
     const [author, setAuthor] = useState<PickedPerson | null>(null);
-    const [has, setHas] = useState<core.ChatSearchAttachment>("any");
+    const [has, setHas] = useState<core.ChatSearchAttachment>(initialHas);
     const [after, setAfter] = useState("");
     const [before, setBefore] = useState("");
     const [hits, setHits] = useState<readonly ChatSearchHit[] | null>(null);
     const [busy, setBusy] = useState(false);
+    // A sealed hit shows what it opens to here; one found by its words that no longer holds them is left out.
+    const openedHits = useOpenedWithin(hits);
+    const shownHits = useMemo(() => openedHits?.filter((hit) => stillMatches(hit, term)) ?? null, [openedHits, term]);
 
     const query = useMemo(
         () => ({
@@ -80,16 +96,49 @@ export function SearchPanel({
     const run = async () => {
         if (empty) return;
         setBusy(true);
-        const result = await searchMessagesAction(query);
-        setBusy(false);
-        setHits(result.hits);
+        const found = await searchChat(query, unlockProofFor(channelId)).finally(() => setBusy(false));
+        setHits(found);
     };
+
+    // A result somebody edited or deleted after the search ran. Asked again
+    // rather than patched, so a deleted message leaves the list and an edited
+    // one is matched against its new words - the server already knows whether
+    // it still answers the question.
+    const asked = useRef(query);
+    asked.current = query;
+    useChatStream(
+        useCallback(
+            (frame) => {
+                if (frame.kind !== "posted" || !frame.changed || !hits?.length) return;
+                const stale = hits.some((hit) => {
+                    const named = frame.changed?.[hit.channelId];
+                    return (
+                        named !== undefined &&
+                        (named.length === 0 || named.includes(hit.message.id))
+                    );
+                });
+                if (!stale) return;
+                const query = asked.current;
+                void searchChat(query, unlockProofFor(channelId)).then((found) => {
+                    if (asked.current === query) setHits(found);
+                });
+            },
+            [hits]
+        )
+    );
 
     // A filter changed while results are on screen: they are now answering a
     // question nobody asked. Cleared rather than silently stale.
     useEffect(() => {
         setHits(null);
     }, [query]);
+
+    // Once, on opening with a term from the header. After the clear above, so
+    // the first answer is not wiped by it.
+    useEffect(() => {
+        if (initialTerm.trim() || initialHas !== "any") void run();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     return (
         <SidePane
@@ -98,7 +147,7 @@ export function SearchPanel({
             // The whole screen on a phone, where the conversation steps aside.
             beside="md"
             label={t("search.searchWidth")}
-            className="min-w-0 border-l border-border"
+            className="min-w-0 border-s border-border"
         >
             <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-3">
                 <Search className="size-4 shrink-0 text-muted-foreground" />
@@ -107,7 +156,7 @@ export function SearchPanel({
                     type="button"
                     aria-label={t("search.closeSearch")}
                     onClick={onClose}
-                    className="ml-auto rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="ms-auto rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                     <X className="size-4" />
                 </button>
@@ -167,8 +216,8 @@ export function SearchPanel({
                 <div className="flex items-center gap-2">
                     <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-muted-foreground">
                         {t("search.after")}
-                        <Input
-                            type="date"
+                        <DateInput
+                            mode="date"
                             value={after}
                             aria-label={t("search.onOrAfter")}
                             onChange={(event) => setAfter(event.target.value)}
@@ -176,8 +225,8 @@ export function SearchPanel({
                     </label>
                     <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-muted-foreground">
                         {t("search.before")}
-                        <Input
-                            type="date"
+                        <DateInput
+                            mode="date"
                             value={before}
                             aria-label={t("search.onOrBefore")}
                             onChange={(event) => setBefore(event.target.value)}
@@ -192,24 +241,37 @@ export function SearchPanel({
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                {hits === null ? (
+                {shownHits === null ? (
                     <p className="px-3 py-6 text-center text-xs text-muted-foreground">
                         {empty
                             ? t("search.typeSomethingOrPickWho")
                             : t("search.pressSearchWhenTheFilters")}
                     </p>
-                ) : hits.length === 0 ? (
+                ) : shownHits.length === 0 ? (
                     <p className="px-3 py-6 text-center text-xs text-muted-foreground">
                         {t("search.nothingMatchesThat")}
                     </p>
                 ) : (
                     <ol className="flex flex-col">
-                        {hits.map((hit) => (
-                            <li key={hit.message.id}>
+                        {shownHits.map((hit) => (
+                            // The whole row opens the hit, and the author's name
+                            // in it opens their card: a button cannot hold a
+                            // button, so the row's is laid over it and the name
+                            // is lifted above that.
+                            <li
+                                key={hit.message.id}
+                                onClick={() => onOpen(hit)}
+                                className="relative cursor-pointer border-b border-border transition-colors hover:bg-card-hover"
+                            >
                                 <button
                                     type="button"
-                                    onClick={() => onOpen(hit)}
-                                    className="flex w-full flex-col gap-0.5 border-b border-border px-3 py-2 text-left transition-colors hover:bg-card-hover"
+                                    aria-label={t("messageList.goToTheOriginalMessage")}
+                                    aria-describedby={`search-hit-${hit.message.id}`}
+                                    className="absolute inset-0 rounded-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                                />
+                                <div
+                                    id={`search-hit-${hit.message.id}`}
+                                    className="relative flex w-full flex-col gap-0.5 px-3 py-2 text-start"
                                 >
                                     <span className="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
                                         {hit.inSpace ? (
@@ -225,17 +287,29 @@ export function SearchPanel({
                                             className="shrink-0 whitespace-nowrap"
                                         />
                                     </span>
-                                    <span
-                                        className={cn(
-                                            "text-xs font-medium",
-                                            hit.message.authorId === viewerId && "text-primary"
-                                        )}
+                                    <PersonPressable
+                                        person={{
+                                            id: hit.message.authorId,
+                                            name: hit.message.authorName ?? t("messageList.somebodyWhoHasLeft2")
+                                        }}
+                                        channelId={hit.channelId}
+                                        className="self-start"
                                     >
-                                        <PersonName
-                                            id={hit.message.authorId}
-                                            name={hit.message.authorName ?? "Somebody who has left"}
-                                        />
-                                    </span>
+                                        <span
+                                            className={cn(
+                                                "text-xs font-medium",
+                                                hit.message.authorId === viewerId && "text-primary"
+                                            )}
+                                        >
+                                            <PersonName
+                                                id={hit.message.authorId}
+                                                name={
+                                                    hit.message.authorName ??
+                                                    t("messageList.somebodyWhoHasLeft2")
+                                                }
+                                            />
+                                        </span>
+                                    </PersonPressable>
                                     {/* Clamped rather than truncated: a hit is
                                         usually a paragraph, and one line of it
                                         is rarely the line that matched. */}
@@ -243,9 +317,10 @@ export function SearchPanel({
                                         <RichText
                                             value={hit.message.body}
                                             references={referenced(hit.message)}
+                                            flaggedLinks={hit.message.flaggedLinks}
                                         />
                                     </span>
-                                </button>
+                                </div>
                             </li>
                         ))}
                     </ol>

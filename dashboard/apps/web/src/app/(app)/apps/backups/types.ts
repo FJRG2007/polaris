@@ -22,6 +22,8 @@ export interface ResourceRow {
     sizeBytes: number;
     destinations: string[];
     canRestore: boolean;
+    /** What putting a copy back does, worded by the app whose kind it is. */
+    restoreNote?: string | null;
 }
 
 export interface PlanSummary {
@@ -35,6 +37,8 @@ export interface PlanSummary {
     destinationIds: string[];
     destinationNames: string[];
     usedBy: number;
+    /** Shared with this administrator by its owner: read, never changed or used. */
+    shared: boolean;
 }
 
 export interface DestinationSummary {
@@ -50,6 +54,8 @@ export interface DestinationSummary {
     via: string | null;
     viaKind: string | null;
     copyCount: number;
+    /** The copies that are there whole, which are the ones a move takes. */
+    movableCount: number;
     usedByPlans: number;
     storedBytes: number;
 }

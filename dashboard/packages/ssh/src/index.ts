@@ -8,6 +8,8 @@ export {
     openSshClient,
     testAndCaptureHostKey,
     hostKeyAccepted,
+    classifySshFailure,
+    type SshFailureKind,
     type SshAuth,
     type SshConnectOptions
 } from "./client.js";
@@ -16,12 +18,15 @@ export {
     openShell,
     openRootShell,
     openSftp,
+    openRootSftp,
+    ROOT_SFTP_COMMAND,
     forwardOut,
     clampDim,
     type ExecResult,
     type ExecOptions,
     type ShellOptions
 } from "./exec.js";
+export { openTunnel, forwardFailure, TunnelError, type TunnelFailure } from "./tunnel.js";
 export { listenForward, type ForwardOptions, type LocalForward } from "./forward.js";
 export { LeasePool, SshPool, type Lease, type SshLease } from "./pool.js";
 export { generateSshKeyPair, publicKeyBlob, type SshKeyPair } from "./keygen.js";

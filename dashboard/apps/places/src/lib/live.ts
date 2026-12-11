@@ -30,7 +30,9 @@
 
 import { getCamera } from "./cameras";
 import {
+    streamName,
     relayEndpoint,
+    publishedStreams,
     relayServerFor,
     snapshot,
     streamPath,
@@ -63,9 +65,28 @@ async function relayForCamera(
     const camera = await getCamera(installedAppId, cameraId);
     if (!camera) throw new CameraOfflineError("No such camera");
     if (!camera.enabled) throw new CameraOfflineError("This camera is switched off");
+    if (camera.privacy) throw new CameraOfflineError("This camera is private");
     const endpoint = await relayEndpoint(relayServerFor(camera.reachVia));
     if (!endpoint) throw new CameraOfflineError("The camera relay is still starting");
     return { endpoint, cameraId: camera.id };
+}
+
+/** Which of these cameras the relay is actually serving, so a tile can tell
+ *  "not started yet" from "started and the camera is down". */
+export async function servedCameraIds(
+    cameras: readonly { id: string; reachVia: string }[]
+): Promise<string[]> {
+    const servers = [...new Set(cameras.map((camera) => relayServerFor(camera.reachVia)))];
+    const names = await Promise.all(
+        servers.map(async (server) => {
+            const endpoint = await relayEndpoint(server);
+            return endpoint ? ((await publishedStreams(endpoint)) ?? []) : [];
+        })
+    );
+    const published = new Set(names.flat());
+    return cameras
+        .filter((camera) => published.has(streamName(camera.id, "main")))
+        .map((camera) => camera.id);
 }
 
 /** A still, for the wall and for an event's picture. The small stream on purpose:
@@ -107,7 +128,7 @@ export async function cameraStill(
     // Second call only on the cameras where the first found nothing, and their
     // sub stream is not going to start existing later.
     const image = (await ask("sub")) ?? (await ask("main"));
-    if (!image) throw new CameraOfflineError("The camera did not send a picture");
+    if (!image) throw new CameraOfflineError("The camera did not send an image");
     return image;
 }
 
@@ -191,7 +212,7 @@ export async function cameraHls(
     }
 
     // A player only ever asks for these with a session the relay gave it a moment
-    // ago. One that does not look like one is not worth dialling out for.
+    // ago. One that does not look like one is not worth dialing out for.
     if (!query.session || !SESSION.test(query.session))
         throw new CameraOfflineError("That stream has ended");
     if (query.sequence && !SEQUENCE.test(query.sequence))

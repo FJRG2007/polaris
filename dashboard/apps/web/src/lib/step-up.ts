@@ -19,15 +19,31 @@ import { headers } from "next/headers";
 import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { deliverCode, describeTwoFactorMethods } from "@/lib/two-factor-delivery";
+import { z } from "zod";
 import { issueStepUpCode, verifyAccountPassword, verifyStepUpCode, verifyTotpForSession } from "@polaris/auth";
 import {
     STEP_UP_PROOF_LABELS,
-    TWO_FACTOR_CODE_TTL_MINUTES,
+    stepUpProofSchema,
     type StepUpProof,
     type StepUpProofInput,
     type TwoFactorDeliveryMethod
 } from "@polaris/core";
+import { codeMessageFor } from "@/lib/code-message";
+import { TWO_FACTOR_RESEND_SECONDS } from "@/lib/two-factor-resend";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { opaqueFinish } from "@/lib/chat/e2ee/schemas";
+import { provesPassword } from "@/lib/chat/e2ee/opaque-password";
+
+/**
+ * The password proof made over OPAQUE (docs/chat-e2ee-phase1.md, "Password flows
+ * over OPAQUE"): the finish of a `proof-start` login instead of the password. It
+ * is the account's "password" choice, offered and refused exactly like it.
+ */
+export const opaquePasswordProofSchema = opaqueFinish.extend({ proof: z.literal("opaque-password") });
+export type AnyStepUpProof = StepUpProofInput | z.infer<typeof opaquePasswordProofSchema>;
+
+/** The proof a form sent, either shape. */
+export const anyStepUpProofSchema = z.union([stepUpProofSchema, opaquePasswordProofSchema]);
 
 /** Wrong proofs one account may offer, and over what span. Tighter than a
  *  sign-in: nobody reaches this screen by accident, and the person holding the
@@ -88,33 +104,36 @@ export async function stepUpOptions(userId: string): Promise<StepUpOptions> {
 export async function sendStepUpCode(
     userId: string,
     purpose: string,
-    method: TwoFactorDeliveryMethod
+    method: TwoFactorDeliveryMethod,
+    /**
+     * The sign-in risk check: any way the account can receive a code right now
+     * counts, set up as a second factor or not - an account with none is
+     * exactly the one being asked. The caller has already checked the method
+     * is one the session's own step-up state offered.
+     */
+    options: { anyReachable?: boolean } = {}
 ): Promise<{ error?: string }> {
-    const { choices } = await stepUpOptions(userId);
-    if (!choices.some((choice) => choice.proof === method)) {
+    const reachable = options.anyReachable
+        ? (await describeTwoFactorMethods(userId)).some((status) => status.method === method && status.available)
+        : (await stepUpOptions(userId)).choices.some((choice) => choice.proof === method);
+    if (!reachable) {
         return { error: (await readerWords("accountSecurity"))("known.notAWayToConfirm") };
     }
 
+    // One code per method per resend wait, checked before a code is issued so a
+    // refused press leaves the one already sent working.
+    const wait = await rateLimit(`step-up-wait:${userId}:${method}`, 1, TWO_FACTOR_RESEND_SECONDS * 1000);
+    if (!wait.ok) {
+        return { error: (await readerWords("auth"))("twoFactor.waitBeforeAnother", { seconds: Math.ceil(wait.retryAfterMs / 1000) }) };
+    }
     const throttle = await rateLimit(`step-up-send:${userId}`, PROOF_LIMIT, PROOF_WINDOW_MS);
     if (!throttle.ok) {
         return { error: (await readerWords("accountSecurity"))("errors.tooManyCodes", { minutes: minutes(throttle.retryAfterMs) }) };
     }
 
     const code = await issueStepUpCode(auth, userId, purpose);
-    const result = await deliverCode(userId, method, {
-        subject: "Your Polaris confirmation code",
-        text: [
-            `Your Polaris confirmation code is ${code}.`,
-            "",
-            `It expires in ${TWO_FACTOR_CODE_TTL_MINUTES} minutes and works once, for this one action.`,
-            "If you did not ask to confirm anything, somebody else is using your session - change your password."
-        ].join("\n"),
-        html: [
-            `<p>Your Polaris confirmation code is <strong>${code}</strong>.</p>`,
-            `<p>It expires in ${TWO_FACTOR_CODE_TTL_MINUTES} minutes and works once, for this one action.</p>`,
-            "<p>If you did not ask to confirm anything, somebody else is using your session - change your password.</p>"
-        ].join("")
-    });
+    const message = await codeMessageFor(userId, "stepUp", code);
+    const result = await deliverCode(userId, method, { ...message, code });
     await recordAudit({
         actorId: userId,
         action: result.error ? "account.step-up.code-failed" : "account.step-up.code-sent",
@@ -138,15 +157,21 @@ export async function sendStepUpCode(
 export async function proveStepUp(
     userId: string,
     purpose: string,
-    proof: StepUpProofInput
+    proof: AnyStepUpProof,
+    /** As for `sendStepUpCode`: the sign-in risk check accepts any reachable method. */
+    options: { anyReachable?: boolean } = {}
 ): Promise<{ error?: string }> {
     const throttle = await rateLimit(`step-up:${userId}`, PROOF_LIMIT, PROOF_WINDOW_MS);
     if (!throttle.ok) {
         return { error: (await readerWords("accountSecurity"))("errors.tooManyAttempts", { minutes: minutes(throttle.retryAfterMs) }) };
     }
 
-    const { choices } = await stepUpOptions(userId);
-    if (!choices.some((choice) => choice.proof === proof.proof)) {
+    // A password proven over OPAQUE is the same "password" choice.
+    const asked = proof.proof === "opaque-password" ? "password" : proof.proof;
+    const offered = options.anyReachable
+        ? (await describeTwoFactorMethods(userId)).some((status) => status.method === asked && status.available)
+        : (await stepUpOptions(userId)).choices.some((choice) => choice.proof === asked);
+    if (!offered) {
         return { error: (await readerWords("accountSecurity"))("known.notAWayToConfirm") };
     }
 
@@ -159,7 +184,12 @@ export async function proveStepUp(
     return result;
 }
 
-async function check(userId: string, purpose: string, proof: StepUpProofInput): Promise<{ error?: string }> {
+async function check(userId: string, purpose: string, proof: AnyStepUpProof): Promise<{ error?: string }> {
+    if (proof.proof === "opaque-password") {
+        return (await provesPassword(userId, proof))
+            ? {}
+            : { error: (await readerWords("accountSecurity"))("known.wrongStepUpPassword") };
+    }
     if (proof.proof === "password") {
         return (await verifyAccountPassword(auth, userId, proof.password))
             ? {}

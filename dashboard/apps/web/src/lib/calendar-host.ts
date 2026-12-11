@@ -31,6 +31,7 @@ import {
     microsoftAccessToken
 } from "@/lib/connections/microsoft";
 import { sendAuthEmail } from "@/lib/auth-mail";
+import { sendSms, smsAvailable } from "@/lib/notifications/sms-service";
 import { configuredRequest } from "@/lib/safe-fetch";
 import type { EmailMessage } from "@/lib/mail/types";
 import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
@@ -336,6 +337,22 @@ export async function sendCalendarEmail(message: EmailMessage): Promise<{ error?
     return sendAuthEmail(message);
 }
 
+/** Whether an account has a text-message sender that works, for a booking page
+ *  that offers reminders by text. */
+export async function calendarSmsAvailable(ownerId: string): Promise<boolean> {
+    return smsAvailable(ownerId);
+}
+
+/** Send one text through the account's own SMS sender: a booking page's
+ *  reminder goes out through its owner's. An error string when it did not go. */
+export async function sendCalendarSms(
+    ownerId: string,
+    to: string,
+    text: string
+): Promise<{ error?: string }> {
+    return sendSms(ownerId, to, text);
+}
+
 /** One Tasks task, as the calendar draws it. */
 export interface CalendarTask {
     readonly id: string;
@@ -369,21 +386,37 @@ export async function assignedTasks(
                 ? { dueDate: null, completedAt: null }
                 : { dueDate: { gte: window.from, lt: window.to } })
         },
-        select: {
-            id: true,
-            name: true,
-            number: true,
-            dueDate: true,
-            timed: true,
-            completedAt: true,
-            list: { select: { name: true } },
-            space: { select: { prefix: true } },
-            status: { select: { type: true, color: true, name: true } }
-        },
+        select: TASK_SELECT,
         orderBy: { dueDate: "asc" },
         take: limit
     });
-    return rows.map((row) => ({
+    return rows.map(toCalendarTask);
+}
+
+const TASK_SELECT = {
+    id: true,
+    name: true,
+    number: true,
+    dueDate: true,
+    timed: true,
+    completedAt: true,
+    list: { select: { name: true } },
+    space: { select: { prefix: true } },
+    status: { select: { type: true, color: true, name: true } }
+} as const;
+
+function toCalendarTask(row: {
+    id: string;
+    name: string;
+    number: number;
+    dueDate: Date | null;
+    timed: boolean;
+    completedAt: Date | null;
+    list: { name: string };
+    space: { prefix: string };
+    status: { type: string; color: string; name: string } | null;
+}): CalendarTask {
+    return {
         id: row.id,
         name: row.name,
         reference: `${row.space.prefix}-${row.number}`,
@@ -394,7 +427,31 @@ export async function assignedTasks(
         statusType: statusTypeOf(row.status?.type, row.completedAt !== null),
         statusColor: row.status?.color ?? DEFAULT_STATUS_COLOR,
         statusName: row.status?.name ?? ""
-    }));
+    };
+}
+
+/**
+ * Some tasks by id, as far as this account may read them in Tasks: one gone,
+ * archived or not theirs to see is left out. For another app that keeps a
+ * link to tasks (a CRM record's), in the order the ids were given.
+ */
+export async function tasksByIds(
+    actor: { id: string; isAdmin: boolean },
+    ids: readonly string[]
+): Promise<CalendarTask[]> {
+    if (ids.length === 0) return [];
+    const { userHasPermission } = await import("@polaris/auth");
+    if (!actor.isAdmin && !(await userHasPermission(actor.id, "tasks.read"))) return [];
+    const access = await import("@/lib/tasks/access");
+    const scope = await access.visibleScope(actor);
+    const rows = await prisma.task.findMany({
+        where: {
+            AND: [{ id: { in: ids.slice(0, 200) }, archived: false }, access.scopeTaskWhere(scope)]
+        },
+        select: TASK_SELECT
+    });
+    const found = new Map(rows.map((row) => [row.id, toCalendarTask(row)]));
+    return ids.flatMap((id) => found.get(id) ?? []);
 }
 
 /** A stored status kind, or - for a task with none, or one that does not read -
@@ -520,7 +577,7 @@ export async function taskListsFor(actor: {
  */
 export async function createDueTask(
     actor: { id: string; isAdmin: boolean },
-    input: { listId: string; name: string; due: { at: string; timed: boolean } }
+    input: { listId: string; name: string; due?: { at: string; timed: boolean } | null }
 ): Promise<{ id: string; reference: string } | { refused: string }> {
     const { userHasPermission } = await import("@polaris/auth");
     const access = await import("@/lib/tasks/access");
@@ -539,8 +596,8 @@ export async function createDueTask(
             core.taskCreateSchema.parse({
                 listId: input.listId,
                 name: input.name,
-                dueDate: input.due.at,
-                timed: input.due.timed,
+                dueDate: input.due?.at ?? null,
+                timed: input.due?.timed ?? false,
                 assigneeIds: [actor.id]
             })
         );
@@ -589,4 +646,40 @@ export async function createMeetingLink(
     );
     const { appBaseUrl } = await import("@/lib/domain-service");
     return { link: `${await appBaseUrl()}/m/${created.guestToken}` };
+}
+
+/**
+ * The photo of a booking page's host, for a page anybody may open: their
+ * avatar address when their privacy settings show it to somebody who is not
+ * signed in, else null - the page then draws their initials. Asked as the
+ * anonymous viewer, so a page never shows more than the profile would.
+ */
+export async function publicAvatar(userId: string): Promise<string | null> {
+    const { maySee } = await import("@/lib/privacy-service");
+    const { avatarUrl } = await import("@/lib/avatar-url");
+    return (await maySee(userId, "avatar", { id: "", isAdmin: false })) ? avatarUrl(userId) : null;
+}
+
+/** The Polaris account the caller is signed in with, or null: a public page
+ *  uses it to fill in who is booking and to warn about their own busy time. */
+export async function signedInPerson(): Promise<{ id: string; name: string; email: string } | null> {
+    const { guardedUser } = await import("@/lib/session");
+    const user = await guardedUser({ touch: false }).catch(() => null);
+    return user ? { id: user.id, name: user.name, email: user.email } : null;
+}
+
+/**
+ * Whether a visitor booking a page passes the instance's reputation checks:
+ * their address through Dymo's email verification and their IP through the
+ * same check every other public form makes. Allowed whenever a check cannot
+ * be made - no integration, no key, the provider unreachable.
+ */
+export async function bookerAllowed(
+    email: string,
+    ip: string | undefined
+): Promise<{ allowed: boolean; reason?: string }> {
+    const { dymoEmailAllowed, dymoIpAllowed } = await import("@/lib/dymo-service");
+    const [byIp, byEmail] = await Promise.all([dymoIpAllowed(ip), dymoEmailAllowed(email)]);
+    if (!byIp.allowed) return byIp;
+    return byEmail;
 }

@@ -13,11 +13,15 @@ import Link from "next/link";
 import * as core from "@polaris/core";
 import { RefreshCw } from "lucide-react";
 import { RatesCard } from "./rates-card";
-import { Button, PageHeader, Skeleton } from "@polaris/ui";
+import { paintRead } from "../paint-read";
+import { CardSkeleton } from "../region-skeletons";
+import { AfterPaint } from "@/components/after-paint";
+import { Button, cn, PageHeader, settingType, Skeleton } from "@polaris/ui";
 import * as parts from "@/components/billing/statement-parts";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
-export function BillingView({ rates }: { rates: core.BillingRates | null }) {
+/** `revision` is the page's render time: a saved rate asks for the rates again. */
+export function BillingView({ revision }: { revision: number }) {
     const t = useTranslations("admin");
     const { data, error, stale, refreshing, refresh, month, months } = parts.useStatement(
         "/api/admin/billing",
@@ -46,30 +50,42 @@ export function BillingView({ rates }: { rates: core.BillingRates | null }) {
                 }
             />
 
-            <RatesCard rates={rates} onChange={refresh} />
+            <div className="flex flex-col gap-4">
+                <AfterPaint
+                    cacheKey="admin.billing.rates"
+                    load={() => paintRead("billing.rates")}
+                    persist={false}
+                    revision={revision}
+                    skeleton={<CardSkeleton lines={3} />}
+                >
+                    {(data) => <RatesCard rates={data.rates} onChange={refresh} />}
+                </AfterPaint>
 
-            <section className="flex flex-col gap-4">
-                <parts.StatementToolbar
-                    month={month}
-                    months={months}
-                    exportEndpoint="/api/admin/billing/export"
-                />
-                {error ? <p className="text-danger text-sm">{error}</p> : null}
-                {stale ? (
-                    <p className="text-warning-ink text-sm">{t("billing.stale", { reason: stale })}</p>
-                ) : null}
-                <parts.StatementTotals view={data} />
-                <OwnersTable view={data} />
-                <div className="flex flex-col gap-2">
-                    <h2 className="text-sm font-medium">{t("billing.projects")}</h2>
-                    <parts.StatementTable
-                        view={data}
-                        showOwner
-                        emptyLabel={t("billing.noProjects")}
+                <section className="flex flex-col gap-4">
+                    <parts.StatementToolbar
+                        month={month}
+                        months={months}
+                        exportEndpoint="/api/admin/billing/export"
                     />
-                </div>
-                <parts.StatementNotes view={data} />
-            </section>
+                    {error ? <p className={settingType.error}>{error}</p> : null}
+                    {stale ? (
+                        <p className={cn(settingType.body, "text-warning-ink")}>
+                            {t("billing.stale", { reason: stale })}
+                        </p>
+                    ) : null}
+                    <parts.StatementTotals view={data} />
+                    <OwnersTable view={data} />
+                    <div className="flex flex-col gap-2">
+                        <h2 className="text-sm font-medium">{t("billing.projects")}</h2>
+                        <parts.StatementTable
+                            view={data}
+                            showOwner
+                            emptyLabel={t("billing.noProjects")}
+                        />
+                    </div>
+                    <parts.StatementNotes view={data} />
+                </section>
+            </div>
         </>
     );
 }
@@ -85,14 +101,24 @@ function OwnersTable({ view }: { view: parts.BillingResponse | null }) {
         <div className="flex flex-col gap-2">
             <h2 className="text-sm font-medium">{t("billing.owners.title")}</h2>
             <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full min-w-[32rem] text-sm">
-                    <thead className="bg-surface/60 text-left text-xs text-muted-foreground">
+                <table className={cn(settingType.body, "w-full min-w-[32rem]")}>
+                    <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
                         <tr>
-                            <th className="w-full max-w-0 px-3 py-2 font-medium">{t("billing.owners.owner")}</th>
-                            <th className="px-3 py-2 font-medium text-right">{t("billing.owners.projects")}</th>
-                            <th className="px-3 py-2 font-medium text-right">{t("billing.owners.cpu")}</th>
-                            <th className="px-3 py-2 font-medium text-right">{t("billing.owners.cost")}</th>
-                            <th className="px-3 py-2 font-medium text-right">{t("billing.owners.budget")}</th>
+                            <th className="w-full max-w-0 px-3 py-2 font-medium">
+                                {t("billing.owners.owner")}
+                            </th>
+                            <th className="px-3 py-2 font-medium text-end">
+                                {t("billing.owners.projects")}
+                            </th>
+                            <th className="px-3 py-2 font-medium text-end">
+                                {t("billing.owners.cpu")}
+                            </th>
+                            <th className="px-3 py-2 font-medium text-end">
+                                {t("billing.owners.cost")}
+                            </th>
+                            <th className="px-3 py-2 font-medium text-end">
+                                {t("billing.owners.budget")}
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -120,17 +146,19 @@ function OwnersTable({ view }: { view: parts.BillingResponse | null }) {
                                           <td className="w-full max-w-0 px-3 py-2">
                                               <OwnerName owner={entry.owner} />
                                           </td>
-                                          <td className="px-3 py-2 text-right tabular-nums">
+                                          <td className="px-3 py-2 text-end tabular-nums">
                                               {entry.projects}
                                           </td>
-                                          <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
-                                              {t("billing.owners.cpuHours", { hours: parts.quantity(entry.usage.cpuHours) })}
+                                          <td className="px-3 py-2 text-end tabular-nums whitespace-nowrap">
+                                              {t("billing.owners.cpuHours", {
+                                                  hours: parts.quantity(entry.usage.cpuHours)
+                                              })}
                                           </td>
-                                          <td className="px-3 py-2 text-right font-medium tabular-nums whitespace-nowrap">
+                                          <td className="px-3 py-2 text-end font-medium tabular-nums whitespace-nowrap">
                                               {entry.cost ? format.currency(entry.cost.total) : "-"}
                                           </td>
                                           <td
-                                              className={`px-3 py-2 text-right tabular-nums whitespace-nowrap ${
+                                              className={`px-3 py-2 text-end tabular-nums whitespace-nowrap ${
                                                   level >= 100
                                                       ? "text-danger"
                                                       : level >= 80
@@ -164,8 +192,10 @@ function OwnerName({ owner }: { owner: core.BillingOwner }) {
             <span className="truncate" title={owner.name}>
                 {owner.name}
             </span>
-            <span className="text-muted-foreground shrink-0 text-xs">
-                {owner.kind === "org" ? t("billing.owners.organization") : t("billing.owners.personal")}
+            <span className={cn(settingType.hint, "shrink-0")}>
+                {owner.kind === "org"
+                    ? t("billing.owners.organization")
+                    : t("billing.owners.personal")}
             </span>
         </>
     );

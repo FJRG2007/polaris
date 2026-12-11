@@ -48,7 +48,7 @@ describe("whether a login is for this page", () => {
         ).toBe(false);
     });
 
-    it("honours never, whatever else the item says", () => {
+    it("honors never, whatever else the item says", () => {
         // Somebody's only way of saying "not here, ever". It has to beat an
         // address that would otherwise match exactly.
         expect(matchesPage([saved("https://example.com", URI_MATCH_NEVER)], "https://example.com/")).toBe(
@@ -141,6 +141,15 @@ describe("what the list shows beside an item", () => {
         expect(displayHost([saved("https://accounts.example.com/x"), saved("https://example.com")])).toBe(
             "accounts.example.com"
         );
+    });
+
+    it("skips a bare address for the first site with a public name", () => {
+        expect(displayHost([saved("https://203.0.113.10/"), saved("https://example.com/")])).toBe("example.com");
+        expect(displayHost([saved("http://nas.lan:5000/"), saved("example.com")])).toBe("example.com");
+    });
+
+    it("still shows the first address when none has a public name", () => {
+        expect(displayHost([saved("https://203.0.113.10/"), saved("http://nas.lan/")])).toBe("203.0.113.10");
     });
 
     it("is nothing when it was saved for nowhere", () => {

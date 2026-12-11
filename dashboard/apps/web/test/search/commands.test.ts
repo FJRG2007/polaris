@@ -10,8 +10,9 @@
 
 import { describe, expect, it } from "vitest";
 import { SEARCH_SCOPES, isRemoteSearchScope } from "@polaris/core";
-import { SEARCH_SCOPE_LIST, searchScope } from "@/lib/search/scopes";
+import { SEARCH_SCOPE_LIST, scopeOffered, searchScope } from "@/lib/search/scopes";
 import { commandSuggestions, detectCommand } from "@/lib/search/parse";
+import { registerAppIntegrations } from "@/lib/apps/app-integrations";
 
 describe("detectCommand", () => {
     it("takes a slashed command as soon as the word is complete", () => {
@@ -138,5 +139,18 @@ describe("the scope registry", () => {
     it("answers to each keyword exactly once", () => {
         const keywords = SEARCH_SCOPE_LIST.flatMap((scope) => scope.keywords);
         expect(keywords.length).toBe(new Set(keywords).size);
+    });
+});
+
+describe("commands an app answers", () => {
+    it("offers records only to somebody who can open an app that answers them", () => {
+        registerAppIntegrations([
+            { app: "bakery", opens: [], screenKinds: [], references: [], searchesRecords: true, recordWords: [], launcherParsers: [] }
+        ]);
+        expect(scopeOffered(searchScope("records"), ["tasks"])).toBe(false);
+        expect(scopeOffered(searchScope("records"), ["tasks", "bakery"])).toBe(true);
+        expect(scopeOffered(searchScope("tasks"), [])).toBe(true);
+        registerAppIntegrations([]);
+        expect(scopeOffered(searchScope("records"), ["tasks", "bakery"])).toBe(false);
     });
 });

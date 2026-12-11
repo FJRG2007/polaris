@@ -36,7 +36,7 @@ describe("a message with nothing in it to act on", () => {
         }
     });
 
-    it("catches the acknowledgements", () => {
+    it("catches the acknowledgments", () => {
         for (const text of ["ok", "vale", "perfecto", "listo", "okay!"]) {
             expect(isPleasantry(text), text).toBe(true);
         }
@@ -56,7 +56,7 @@ describe("a message somebody may report", () => {
     });
 
     it("lets anything with an unfamiliar word through", () => {
-        for (const text of ["hola javier", "thanks Ada", "ok pero no", "buenas noches cabron"]) {
+        for (const text of ["hola aurora", "thanks Ada", "ok pero no", "buenas noches cabron"]) {
             expect(isPleasantry(text), text).toBe(false);
         }
     });

@@ -18,7 +18,9 @@
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { HomeError } from "./home-error";
+import { ATTENTION_STATUSES, tellConnectionFailed } from "./account-alerts";
 import * as registry from "./device-connections";
+import * as handover from "./device-handover";
 import { withAddresses } from "./driver-addresses";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { NUKI_WEB, nukiWebDriver } from "./drivers/nuki-web";
@@ -27,12 +29,14 @@ import { TUYA_APP, tuyaAppDriver } from "./drivers/tuya-app";
 import { TUYA_CLOUD, tuyaCloudDriver } from "./drivers/tuya-cloud";
 import { MQTT_DISCOVERY, mqttDiscoveryDriver } from "./drivers/mqtt-discovery";
 import { SWITCHBOT_CLOUD, switchBotCloudDriver } from "./drivers/switchbot-cloud";
+import { PETKIT_CLOUD, petkitCloudDriver } from "./drivers/petkit-cloud";
 import { HOME_ASSISTANT, homeAssistantDriver } from "./drivers/home-assistant";
 import { DIRIGERA_HUB, dirigeraHubDriver } from "./drivers/dirigera-hub";
 import { HUE_BRIDGE, hueBridgeDriver } from "./drivers/hue-bridge";
 import { PHILIPS_DYNALITE, philipsDynaliteDriver } from "./drivers/philips-dynalite";
 import { SHELLY_LOCAL, shellyLocalDriver } from "./drivers/shelly-local";
 import { GREE_LOCAL, greeLocalDriver } from "./drivers/gree-local";
+import { MIDEA_LAN, mideaLanDriver } from "./drivers/midea-lan";
 import { PHILIPS_COAP, philipsCoapDriver } from "./drivers/philips-coap";
 import { PHILIPS_CLOUD, philipsCloudDriver } from "./drivers/philips-cloud";
 import { KASA_LOCAL, TAPO_LOCAL, kasaLocalDriver, tapoLocalDriver } from "./drivers/tplink-local";
@@ -60,12 +64,14 @@ const BUILT: Readonly<Record<string, DeviceDriver>> = {
     [MQTT_DISCOVERY]: mqttDiscoveryDriver,
     [TAPO_LOCAL]: tapoLocalDriver,
     [KASA_LOCAL]: kasaLocalDriver,
+    [PETKIT_CLOUD]: petkitCloudDriver,
     [SHELLY_LOCAL]: shellyLocalDriver,
     [HUE_BRIDGE]: hueBridgeDriver,
     [DIRIGERA_HUB]: dirigeraHubDriver,
     [HOME_ASSISTANT]: homeAssistantDriver,
     [SWITCHBOT_CLOUD]: switchBotCloudDriver,
     [GREE_LOCAL]: greeLocalDriver,
+    [MIDEA_LAN]: mideaLanDriver,
     [PHILIPS_COAP]: philipsCoapDriver,
     [PHILIPS_CLOUD]: philipsCloudDriver,
     [PHILIPS_DYNALITE]: philipsDynaliteDriver
@@ -106,7 +112,7 @@ export interface DeviceAccountView {
      *  turn a stored id into words of its own. */
     readonly connectionLabel: string;
     readonly label: string;
-    /** ok | unauthorized | unreachable. */
+    /** ok | unauthorized | lapsed | unreachable. */
     readonly status: string;
     readonly statusNote: string;
     readonly lastSyncedAt: string | null;
@@ -114,7 +120,15 @@ export interface DeviceAccountView {
      *  address is not a credential, and "which bridge is this pointed at" has to
      *  be answerable without disconnecting it. */
     readonly settings: Readonly<Record<string, string>>;
+    /** Each of the connection's options (`ConnectionOption`), on or off. */
+    readonly options: Readonly<Record<string, boolean>>;
     readonly deviceCount: number;
+    /** Devices moved onto this connection from another of this house's in the
+     *  last two weeks, kept whole (`device-handover`), by where they came from. */
+    readonly movedIn?: readonly { readonly from: string; readonly count: number }[];
+    /** Set when this connection has nothing left because its devices moved to
+     *  another: removing it then takes nothing with it. */
+    readonly movedOut?: { readonly to: string; readonly count: number } | null;
 }
 
 type AccountRow = {
@@ -132,6 +146,7 @@ type AccountRow = {
 function toView(row: AccountRow): DeviceAccountView {
     const connection = registry.deviceConnection(row.connection);
     let settings: Record<string, string> = {};
+    const options: Record<string, boolean> = {};
     if (connection) {
         // A credential that cannot be read is not a reason for the row to vanish
         // off the screen: it is exactly the case somebody has to be told about,
@@ -141,6 +156,8 @@ function toView(row: AccountRow): DeviceAccountView {
             const value = fields?.[field.key];
             if (value !== undefined) settings[field.key] = value;
         }
+        for (const option of connection.options ?? [])
+            options[option.key] = registry.optionOn(option, fields);
     } else {
         settings = {};
     }
@@ -154,6 +171,7 @@ function toView(row: AccountRow): DeviceAccountView {
         statusNote: row.statusNote ?? "",
         lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
         settings,
+        options,
         deviceCount: row._count?.devices ?? 0
     };
 }
@@ -227,7 +245,23 @@ export async function listAccounts(installedAppId: string): Promise<DeviceAccoun
         orderBy: [{ createdAt: "asc" }],
         select: { ...ACCOUNT_FIELDS, _count: { select: { devices: true } } }
     });
-    return rows.map(toView);
+    const views = rows.map(toView);
+    const moves = views.length > 1 ? await handover.recentHandovers(installedAppId) : [];
+    if (moves.length === 0) return views;
+    const named = new Map(views.map((view) => [view.id, view.connectionLabel]));
+    return views.map((view) => {
+        const movedIn = moves.flatMap((move) => {
+            const from = named.get(move.from);
+            return move.to === view.id && from ? [{ from, count: move.count }] : [];
+        });
+        const out = view.deviceCount === 0 ? moves.find((move) => move.from === view.id) : undefined;
+        const to = out ? named.get(out.to) : undefined;
+        return {
+            ...view,
+            ...(movedIn.length > 0 ? { movedIn } : {}),
+            ...(out && to ? { movedOut: { to, count: out.count } } : {})
+        };
+    });
 }
 
 /** One account with what it is opened with, for the service that is about to use
@@ -272,21 +306,49 @@ async function renewed(
         next = await driver.renew(credentials);
     } catch (caught) {
         if (caught instanceof DriverError) {
-            await markAccount(
-                id,
-                caught.kind === "unauthorized" ? "unauthorized" : "unreachable",
-                caught.message
-            );
+            await accountFailed(id, caught);
             throw new HomeError(caught.message);
         }
         throw caught;
     }
     if (!next) return credentials;
-    await prisma.placeDeviceAccount.updateMany({
-        where: { id },
-        data: { secret: sealCredentials(next) }
-    });
-    return next;
+    const renewal = next;
+    const written = await rewriteSecret({ id }, (current) => ({
+        ...optionsOf(connection, current),
+        ...renewal
+    }));
+    return written ?? { ...optionsOf(connection, credentials), ...renewal };
+}
+
+/**
+ * Change an account's sealed fields from what is stored at the moment of the
+ * write, not from a copy read earlier: a renewal and a switch flipped during
+ * it would otherwise each put back what the other wrote.
+ *
+ * The write only lands on the secret it was worked out from, and is worked
+ * out again when something else wrote first. Null when the account is gone
+ * or its fields cannot be read.
+ */
+async function rewriteSecret(
+    where: { id: string; installedAppId?: string },
+    change: (fields: Record<string, string>) => Record<string, string>,
+    data: { status?: string; statusNote?: string | null } = {}
+): Promise<Record<string, string> | null> {
+    for (let attempt = 0; attempt < 5; attempt++) {
+        const row = await prisma.placeDeviceAccount.findFirst({
+            where,
+            select: { secret: true }
+        });
+        const fields = row ? readCredentials(row.secret) : null;
+        if (!row || !fields) return null;
+        const next = change(fields);
+        const { count } = await prisma.placeDeviceAccount.updateMany({
+            where: { ...where, secret: row.secret },
+            data: { ...data, secret: sealCredentials(next) }
+        });
+        if (count === 1) return next;
+    }
+    throw new Error("places: an account kept changing while its fields were written");
 }
 
 // ---------------------------------------------------------------------------
@@ -358,7 +420,11 @@ export async function reconnectAccount(
         where: { id: existing.id },
         data: {
             label: input.label.trim() || existing.label,
-            secret: sealCredentials(paired ?? input.fields),
+            secret: sealCredentials({
+                ...localLinkOf(readCredentials(existing.secret)),
+                ...optionsOf(existing.connection, readCredentials(existing.secret)),
+                ...(paired ?? input.fields)
+            }),
             status: "ok",
             statusNote: null
         },
@@ -372,11 +438,95 @@ export async function reconnectAccount(
     return toView(row);
 }
 
+/** The connection's options as they are set on these fields, which a
+ *  renewal or a sign-in typed again must not put back to their defaults. */
+function optionsOf(
+    connection: string,
+    fields: Readonly<Record<string, string>> | null
+): Record<string, string> {
+    const kept: Record<string, string> = {};
+    for (const option of registry.deviceConnection(connection)?.options ?? []) {
+        const value = fields?.[option.key];
+        if (value === "1" || value === "0") kept[option.key] = value;
+    }
+    return kept;
+}
+
+/**
+ * Turn one of an account's options on or off.
+ *
+ * Only the option is changed: the credential stays as it is, so nothing signs
+ * in for it. A key the connection does not declare is refused rather than
+ * stored, since the driver would never read it.
+ */
+export async function setAccountOption(
+    installedAppId: string,
+    id: string,
+    key: string,
+    on: boolean
+): Promise<DeviceAccountView> {
+    const row = await prisma.placeDeviceAccount.findFirst({
+        where: { id, installedAppId },
+        select: ACCOUNT_FIELDS
+    });
+    if (!row) throw new HomeError("That connection is not here");
+    const connection = registry.deviceConnection(row.connection);
+    if (!connection?.options?.some((option) => option.key === key))
+        throw new HomeError("That connection has no such setting");
+    // Turning a switch on is what an account refused for having it off was
+    // asked to do; the next use says whether anything else is still wrong.
+    const cleared = on && row.status === "unauthorized" ? { status: "ok", statusNote: null } : {};
+    const written = await rewriteSecret(
+        { id: row.id, installedAppId },
+        (fields) => ({ ...fields, [key]: on ? "1" : "0" }),
+        cleared
+    );
+    if (!written) throw new HomeError(`${row.label} has to be connected again`);
+    const updated = await prisma.placeDeviceAccount.findFirst({
+        where: { id: row.id, installedAppId },
+        select: { ...ACCOUNT_FIELDS, _count: { select: { devices: true } } }
+    });
+    if (!updated) throw new HomeError("That connection is not here");
+    return toView(updated);
+}
+
+/** The fields Polaris writes itself for a local link (`local*`), which a
+ *  new token typed over the account must not take away. */
+function localLinkOf(fields: Readonly<Record<string, string>> | null): Record<string, string> {
+    const link: Record<string, string> = {};
+    for (const [key, value] of Object.entries(fields ?? {}))
+        if (key.startsWith("local")) link[key] = value;
+    return link;
+}
+
+/**
+ * Link an account to a broker on this network, or unlink it with null. Only
+ * Polaris calls this, with the broker it runs: nothing here is typed.
+ */
+export async function linkLocal(
+    installedAppId: string,
+    id: string,
+    broker: Readonly<Record<string, string>> | null
+): Promise<void> {
+    const row = await prisma.placeDeviceAccount.findFirst({
+        where: { id, installedAppId },
+        select: { id: true }
+    });
+    if (!row) throw new HomeError("That connection is not here");
+    const written = await rewriteSecret({ id, installedAppId }, (fields) => ({
+        ...Object.fromEntries(Object.entries(fields).filter(([key]) => !key.startsWith("local"))),
+        ...(broker ?? {})
+    }));
+    if (!written) throw new HomeError("That connection has to be connected again");
+}
+
 /**
  * Take an account away.
  *
- * Its devices go with it, and their history with them. That is the honest
- * behaviour rather than the convenient one: a row nothing can reach is a lock
+ * Its devices go with it, and their history with them - the ones it still holds:
+ * a device moved to another connection (`device-handover`) is that one's row now
+ * and stays. That is the honest
+ * behavior rather than the convenient one: a row nothing can reach is a lock
  * somebody would still press, and keeping months of who-opened-what for an
  * account that has been disconnected is keeping a record of a building Polaris
  * has just been told it has no business with.
@@ -417,11 +567,39 @@ export async function markAccount(
     id: string,
     status: string,
     note: string | null = null
-): Promise<void> {
-    await prisma.placeDeviceAccount.updateMany({
-        where: { id },
+): Promise<boolean> {
+    // The status only where it is new, so the answer says whether this call is
+    // the one that changed it - which is what rings the bell once rather than on
+    // every failed press. Two racing callers cannot both see a change.
+    const changed = await prisma.placeDeviceAccount.updateMany({
+        where: { id, status: { not: status } },
         data: { status, statusNote: note }
     });
+    if (changed.count > 0) return true;
+    await prisma.placeDeviceAccount.updateMany({ where: { id }, data: { statusNote: note } });
+    return false;
+}
+
+/** The status a driver's failure leaves its account in. */
+export function statusForFailure(kind: DriverError["kind"]): string {
+    return kind === "unauthorized" || kind === "lapsed" ? kind : "unreachable";
+}
+
+/**
+ * A driver failure, written on its account - and, where it is the account's to
+ * fix and this is the moment it started, said to the house's owner once.
+ *
+ * `onlyAccountLevel` is for a command: a plug that did not answer one press says
+ * nothing about the account, but a revoked key or a lapsed plan does.
+ */
+export async function accountFailed(
+    id: string,
+    caught: DriverError,
+    onlyAccountLevel = false
+): Promise<void> {
+    const status = statusForFailure(caught.kind);
+    if (onlyAccountLevel && !ATTENTION_STATUSES.has(status)) return;
+    if (await markAccount(id, status, caught.message)) await tellConnectionFailed(id, status);
 }
 
 export async function markSynced(id: string): Promise<void> {

@@ -28,7 +28,7 @@ import { type GameText, useGameText, useSchemaText } from "../game-text";
 import { ItemPicker } from "./minecraft-item-picker";
 import { PlayerPicker } from "./player-picker";
 import { InventoryExportMenu, InventoryImportButton } from "./minecraft-inventory-transfer";
-import { Badge, Button, Input, Skeleton, cn } from "@polaris/ui";
+import { Badge, Button, Input, Skeleton, cn, pollWhileVisible } from "@polaris/ui";
 import { itemLabel, maxStackFor, stacksFor } from "../../lib/minecraft/items";
 import { InventoryGrid, type PendingStack } from "./minecraft-inventory";
 import { isMovable, writableSlots } from "../../lib/minecraft/item-argument";
@@ -85,10 +85,14 @@ export function InventoryEditor({
     player,
     editable,
     others = [],
+    online,
     onChanged
 }: {
     installedAppId: string;
     player: string;
+    /** Whether the screen behind sees them on the server now, from its own
+     *  presence. Undefined where it does not know. */
+    online?: boolean;
     /** Everybody else who is on the server right now: who a stack can be sent to. */
     others?: readonly string[];
     /** False on Bedrock, which answers no `data get`: nothing to read back and no
@@ -239,7 +243,7 @@ export function InventoryEditor({
     const slowRead = reading?.chunked === true;
     useEffect(() => {
         if (!live) return;
-        const timer = setInterval(
+        return pollWhileVisible(
             () => {
                 // Not while something is in the air: the grid moving under the cursor
                 // is how a drag ends on the slot next to the one somebody aimed at.
@@ -247,8 +251,21 @@ export function InventoryEditor({
             },
             slowRead ? SLOW_POLL_MS : POLL_MS
         );
-        return () => clearInterval(timer);
     }, [live, pending, reload, slowRead]);
+
+    /*
+     * Somebody looking at the last copy of an absent player's bag is switched to
+     * the live one when the screen behind sees them join, without reopening it.
+     * Their first moments on the server may not answer yet, so it asks again
+     * until the bag is live or they leave; no read happens while they are away.
+     */
+    useEffect(() => {
+        if (!online || live || loading) return;
+        void reload();
+        return pollWhileVisible(() => {
+            if (!dragging.current && !pending) void reload();
+        }, SLOW_POLL_MS);
+    }, [online, live, loading, pending, reload]);
 
     /** The stacks waiting on a slot, which the grid draws in it, and everything
      *  else that is waiting, which is a line under it. */
@@ -442,7 +459,7 @@ export function InventoryEditor({
                             {t("inventoryEditor.readingTheirBag")}
                         </span>
                     )}
-                    <div className="ml-auto flex items-center gap-2">
+                    <div className="ms-auto flex items-center gap-2">
                         {reading ? (
                             <InventoryExportMenu
                                 installedAppId={installedAppId}
@@ -484,9 +501,13 @@ export function InventoryEditor({
 
                 {!live && !loading && (
                     <p className="rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-xs">
-                        <span className="font-medium">
-                            {t("inventoryEditor.notOnServer", { name: player })}
-                        </span>{" "}
+                        {reading?.busy ? (
+                            <span className="font-medium">{t("inventoryEditor.busyNote")}</span>
+                        ) : (
+                            <span className="font-medium">
+                                {t("inventoryEditor.notOnServer", { name: player })}
+                            </span>
+                        )}{" "}
                         {reading?.takenAt
                             ? t("inventoryEditor.lastCopyNote")
                             : t("inventoryEditor.noCopyNote")}
@@ -652,7 +673,7 @@ export function InventoryEditor({
                     <button
                         type="button"
                         aria-expanded={enchantOpen}
-                        className="flex items-center justify-between gap-2 text-left text-xs"
+                        className="flex items-center justify-between gap-2 text-start text-xs"
                         onClick={() => setEnchantOpen((open) => !open)}
                     >
                         <span className="flex min-w-0 items-center gap-1.5">

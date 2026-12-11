@@ -101,7 +101,7 @@ async function open(
     });
 
     // The connection dying takes the listener with it, so the next request builds
-    // a fresh one rather than dialling a port that forwards nowhere.
+    // a fresh one rather than dialing a port that forwards nowhere.
     const key = keyFor(hostId, remoteHost, remotePort);
     client.on("error", () => void close(key));
     client.on("close", () => void close(key));

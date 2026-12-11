@@ -353,7 +353,7 @@ async function attachStill(
  * becomes one.
  *
  * Even so, this is not the bell any more by default. It goes through the
- * dispatcher as a catalogue event, so "a camera saw something" is a line in
+ * dispatcher as a catalog event, so "a camera saw something" is a line in
  * Settings > Notifications that starts off - a camera watching a room somebody
  * works in reports them all day, and every one of those is already written down
  * here. What is left on is a camera reporting that it was interfered with, which

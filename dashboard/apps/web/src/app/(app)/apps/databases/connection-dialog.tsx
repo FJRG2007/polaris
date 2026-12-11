@@ -28,7 +28,7 @@
  * plain words beside it, and a mode that checks nothing is only ever the
  * reader's choice. Typing a host that is not a tunnel and looks public
  * (`looksPublic`) turns SSL on at `verify-full`, since that is the one a reader
- * would want and the one easy to not think to pick; a private or tunnelled host
+ * would want and the one easy to not think to pick; a private or tunneled host
  * leaves it off. A self-signed server is trusted the way the SSH key is: its
  * certificate is read when the connection is saved and checked every time
  * after.
@@ -57,6 +57,7 @@ import { runAction } from "@/lib/run-action";
 import { parseConnectionUrl } from "@/lib/data/connection-url";
 import * as schema from "@/lib/data/connection-schema";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ServerPicker } from "@/components/server-picker";
 import { DbEngineSelect } from "@/components/db-engine-select";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { DataConnectionView, ManagedOption } from "@/lib/data/connections";
@@ -85,8 +86,11 @@ import {
     Skeleton,
     Switch,
     Textarea,
-    cn
+    cn,
+    isDirty
 } from "@polaris/ui";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
+import * as polls from "./databases-polls";
 
 interface Engine {
     id: string;
@@ -196,9 +200,9 @@ export function ConnectionDialog({
     const [error, setError] = useState("");
 
     useEffect(() => {
-        void actions.engineOptionsAction().then((result) => setEngines(result.engines));
-        void actions.listManagedAction().then((result) => setManaged(result.databases ?? []));
-        void actions.listTunnelServersAction().then((result) => {
+        void polls.engineOptions().then((result) => setEngines(result.engines));
+        void polls.managedDatabases().then((result) => setManaged(result.databases ?? []));
+        void polls.tunnelServers().then((result) => {
             setServers(result.servers);
             // Nothing to pick from: the login typed here is the only way in.
             if (result.servers.length === 0 && saved?.mode !== "server") setTunnelKind("manual");
@@ -296,6 +300,9 @@ export function ConnectionDialog({
         ]
     );
 
+    // The connection as it was opened: an edit that ends where it started saves nothing.
+    const loaded = useRef(draft).current;
+
     // The same schema the action parses. A field with nothing in it yet is
     // incomplete rather than wrong, so its message is held back until something
     // has been typed into it - see `shown`.
@@ -370,6 +377,9 @@ export function ConnectionDialog({
     // unanswered: a connection quietly becoming a direct one is nobody's choice.
     const jumpGone = saved?.mode === "manual" && saved.jumpMissing;
     const jumpUnpicked = ssh?.mode === "manual" && jumpGone && jumpId === JUMP_UNPICKED;
+    // A removed jump server is the exception: answering its picker repairs a
+    // reference the draft cannot show, even when the draft reads the same.
+    const unchanged = connection !== null && !jumpGone && !isDirty(loaded, draft);
 
     // The same for a tunnel through a registered server that was removed.
     const serverGone = saved?.mode === "server" && saved.hostId === null;
@@ -462,11 +472,6 @@ export function ConnectionDialog({
                 (schema.looksPublic(host) && !tunnelled ? "verify-full" : "require")
         );
     };
-
-    const serverOptions = servers.map((server) => ({
-        value: server.id,
-        label: `${server.name} - ${server.address}`
-    }));
 
     return (
         <Dialog open onOpenChange={(next) => !next && onClose()}>
@@ -700,12 +705,11 @@ export function ConnectionDialog({
                                                         : undefined
                                                 }
                                             >
-                                                <Select
-                                                    value={serverId}
-                                                    onValueChange={setServerId}
+                                                <ServerPicker
+                                                    value={serverId || null}
+                                                    onValueChange={(id) => setServerId(id)}
                                                     aria-label={t("dialog.tunnelServer")}
                                                     placeholder={t("dialog.pickOne")}
-                                                    options={serverOptions}
                                                 />
                                             </Field>
                                         )
@@ -879,17 +883,18 @@ export function ConnectionDialog({
                                                     }
                                                     hint={t("dialog.jumpHint")}
                                                 >
-                                                    <Select
-                                                        value={jumpId}
-                                                        onValueChange={setJumpId}
+                                                    <ServerPicker
+                                                        value={
+                                                            jumpId === JUMP_UNPICKED ? null : jumpId
+                                                        }
+                                                        onValueChange={(id) => setJumpId(id)}
                                                         aria-label={t("dialog.jumpServer")}
                                                         placeholder={t("dialog.pickOne")}
-                                                        options={[
+                                                        fixed={[
                                                             {
                                                                 value: NO_JUMP,
                                                                 label: t("dialog.straight")
-                                                            },
-                                                            ...serverOptions
+                                                            }
                                                         ]}
                                                     />
                                                 </Field>
@@ -1059,7 +1064,7 @@ export function ConnectionDialog({
                     {kind === "manual" && (
                         <Button
                             variant="outline"
-                            className="sm:mr-auto"
+                            className="sm:me-auto"
                             onClick={() => void test()}
                             disabled={!complete || testing}
                         >
@@ -1074,7 +1079,7 @@ export function ConnectionDialog({
                     <Button variant="ghost" onClick={onClose}>
                         {tcommon("actions.cancel")}
                     </Button>
-                    <Button onClick={() => void save()} disabled={!complete || saving}>
+                    <Button onClick={() => void save()} disabled={!complete || saving || unchanged}>
                         {saving && <Loader2 className="size-4 animate-spin" />}
                         <Plug className="size-4" />
                         {connection ? tcommon("actions.save") : t("dialog.add")}
@@ -1132,7 +1137,7 @@ function FileField({
     error?: string;
 }) {
     const t = useTranslations("databases");
-    const picker = useRef<HTMLInputElement>(null);
+    const [chooseFiles, chooser] = useChooseFiles();
     const [over, setOver] = useState(false);
     const [refused, setRefused] = useState("");
 
@@ -1154,22 +1159,19 @@ function FileField({
         <div className="flex flex-col gap-1 text-xs text-muted-foreground">
             <div className="flex items-center justify-between gap-2">
                 <span>{label}</span>
-                <Button variant="ghost" size="xs" onClick={() => picker.current?.click()}>
+                <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() =>
+                        void chooseFiles({ accept, onFailed: setRefused }).then((files) =>
+                            take(files[0])
+                        )
+                    }
+                >
                     <Upload />
                     {t("dialog.chooseFile")}
                 </Button>
-                <input
-                    ref={picker}
-                    type="file"
-                    accept={accept}
-                    className="hidden"
-                    aria-hidden
-                    tabIndex={-1}
-                    onChange={(event) => {
-                        take(event.target.files?.[0]);
-                        event.target.value = "";
-                    }}
-                />
+                {chooser}
             </div>
             <Textarea
                 rows={4}

@@ -74,6 +74,9 @@ const channel = () => ({
     membersMayInvite: true,
     mayInvite: true,
     membersMayMention: true,
+    membersMaySend: true,
+    maySend: true,
+    advancedPrivacy: false,
     mayMentionRoom: true,
     slowmode: 0,
     userLimit: 0,
@@ -126,6 +129,14 @@ describe("the page", () => {
         ]);
         expect(screen.getByRole("button", { name: "Delete channel" })).toBeTruthy();
         expect(screen.getByText("Text channel")).toBeTruthy();
+    });
+
+    it("does not refuse on the tab's kept list, nor open a channel it says is not theirs", () => {
+        mayAdminister = false;
+        chatState = { ...chatState, channels: [channel()], loaded: false, kept: true };
+        show();
+        expect(screen.queryByText("You cannot change this channel")).toBeNull();
+        expect(screen.queryByRole("textbox")).toBeNull();
     });
 
     it("shows nothing but a refusal to somebody who may not change it", () => {

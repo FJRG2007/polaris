@@ -8,7 +8,7 @@
  *
  * Both inputs are the caller's to write, so this is a label and never an input
  * to a decision. The reading is coarse for the same reason: a claim is worth
- * repeating at the resolution somebody can recognise their own device by, and no
+ * repeating at the resolution somebody can recognize their own device by, and no
  * finer.
  *
  * The user-agent on its own cannot name a Chromium browser that rebadges Chrome.
@@ -35,7 +35,7 @@ export interface ClientReading {
     browserVersion: string | null;
     os: string;
     /** The operating system's version, where the claim carries one. Null on
-     *  Linux, which names no version, and on anything unrecognised. */
+     *  Linux, which names no version, and on anything unrecognized. */
     osVersion: string | null;
     /** "Brave on Windows" - the single string a table cell or a card shows. */
     label: string;
@@ -90,7 +90,9 @@ const VENDOR_PREFIXED = new Map([
  * and only its first quoted token taken - reading every quoted string in the
  * header would name browsers after their version numbers.
  */
-function brandFromHints(brands: string | null | undefined): { name: string; version: string | null } | null {
+function brandFromHints(
+    brands: string | null | undefined
+): { name: string; version: string | null } | null {
     if (!brands) return null;
     for (const entry of brands.slice(0, MAX_BRANDS).split(",")) {
         const name = entry.match(/"([^"]{1,40})"/)?.[1]?.trim();
@@ -125,7 +127,11 @@ function brandFromHints(brands: string | null | undefined): { name: string; vers
  * hold on its own: a mobile string that later starts carrying the broad token
  * too would otherwise be read as whichever browser it merely embeds.
  */
-const BROWSERS: readonly { readonly test: RegExp; readonly name: string; readonly version: RegExp }[] = [
+const BROWSERS: readonly {
+    readonly test: RegExp;
+    readonly name: string;
+    readonly version: RegExp;
+}[] = [
     { test: /\bEdg\//, name: "Edge", version: /\bEdg\/(\d{1,4})/ },
     { test: /\bEdgA\//, name: "Edge", version: /\bEdgA\/(\d{1,4})/ },
     { test: /\bEdgiOS\//, name: "Edge", version: /\bEdgiOS\/(\d{1,4})/ },
@@ -133,7 +139,11 @@ const BROWSERS: readonly { readonly test: RegExp; readonly name: string; readonl
     { test: /\bOPT\//, name: "Opera", version: /\bOPT\/(\d{1,4})/ },
     { test: /\bOPiOS\//, name: "Opera", version: /\bOPiOS\/(\d{1,4})/ },
     { test: /\bVivaldi\//, name: "Vivaldi", version: /\bVivaldi\/(\d{1,4})/ },
-    { test: /\bSamsungBrowser\//, name: "Samsung Internet", version: /\bSamsungBrowser\/(\d{1,4})/ },
+    {
+        test: /\bSamsungBrowser\//,
+        name: "Samsung Internet",
+        version: /\bSamsungBrowser\/(\d{1,4})/
+    },
     { test: /\bFxiOS\//, name: "Firefox", version: /\bFxiOS\/(\d{1,4})/ },
     { test: /\bFirefox\//, name: "Firefox", version: /\bFirefox\/(\d{1,4})/ },
     { test: /\bCriOS\//, name: "Chrome", version: /\bCriOS\/(\d{1,4})/ },
@@ -141,7 +151,46 @@ const BROWSERS: readonly { readonly test: RegExp; readonly name: string; readonl
     { test: /\bSafari\//, name: "Safari", version: /\bVersion\/(\d{1,4})/ }
 ];
 
+/** What the Polaris desktop app is called wherever a device list names it. */
+export const POLARIS_DESKTOP = "Polaris Desktop";
+
+/**
+ * The Polaris desktop app's own claim. It is an Electron window, so its
+ * user-agent carries `Chrome/` like any Chromium - and without this a sign-in
+ * from the app reads as "Chrome on Windows", a browser its owner never opened.
+ * Electron writes the app's name and version (`Polaris/0.1.15`) and its own
+ * `Electron/` token; both are required, so a browser that merely mentions
+ * Polaris is not taken for the app. The version is the app's, in full: its
+ * major is 0 for now and says nothing on its own.
+ */
+const DESKTOP_APP = /\bPolaris\/(\d{1,4}(?:\.\d{1,4}){0,2})\b/;
+const ELECTRON = /\bElectron\/\d/;
+
+function desktopFromUserAgent(userAgent: string): { name: string; version: string | null } | null {
+    if (!ELECTRON.test(userAgent)) return null;
+    const version = userAgent.match(DESKTOP_APP)?.[1];
+    return version ? { name: POLARIS_DESKTOP, version } : null;
+}
+
+/** What the Polaris phone app is called wherever a device list names it. */
+export const POLARIS_MOBILE = "Polaris Mobile";
+
+/**
+ * The Polaris phone app's own claim: the system WebView's user-agent with
+ * `PolarisMobile/<version>` appended (`mobile/android` AppAgent). Without it a
+ * sign-in from the app reads as "Android WebView", which is the engine and not
+ * anything its owner installed.
+ */
+const MOBILE_APP = /\bPolarisMobile\/(\d{1,4}(?:\.\d{1,4}){0,2})\b/;
+
+function mobileFromUserAgent(userAgent: string): { name: string; version: string | null } | null {
+    const version = userAgent.match(MOBILE_APP)?.[1];
+    return version ? { name: POLARIS_MOBILE, version } : null;
+}
+
 function browserFromUserAgent(userAgent: string): { name: string; version: string | null } {
+    const app = desktopFromUserAgent(userAgent) ?? mobileFromUserAgent(userAgent);
+    if (app) return app;
     for (const entry of BROWSERS) {
         if (!entry.test.test(userAgent)) continue;
         return { name: entry.name, version: userAgent.match(entry.version)?.[1] ?? null };
@@ -161,7 +210,11 @@ function browserFromUserAgent(userAgent: string): { name: string; version: strin
  * guessed. Telling them apart needs `sec-ch-ua-platform-version`, which is a
  * high-entropy hint a site has to ask for and this deployment does not.
  */
-const OPERATING_SYSTEMS: readonly { readonly test: RegExp; readonly name: string; readonly version?: RegExp }[] = [
+const OPERATING_SYSTEMS: readonly {
+    readonly test: RegExp;
+    readonly name: string;
+    readonly version?: RegExp;
+}[] = [
     { test: /Windows/, name: "Windows" },
     { test: /Android/, name: "Android", version: /Android (\d{1,3}(?:\.\d{1,3})?)/ },
     { test: /iPhone|iPad|iPod|iOS/, name: "iOS", version: /OS (\d{1,3}(?:[._]\d{1,3})?)/ },
@@ -235,7 +288,11 @@ export function describeClient(
     }
 
     const claimed = browserFromUserAgent(userAgent);
-    const hinted = brandFromHints(brands);
+    // The apps' hints name only the engine they embed (Chromium, Android
+    // WebView), so their own token wins over them the way a rebadged browser's
+    // hints win elsewhere.
+    const hinted =
+        claimed.name === POLARIS_DESKTOP || claimed.name === POLARIS_MOBILE ? null : brandFromHints(brands);
     // The hints name the browser; the user-agent is the fallback. A rebadged
     // Chromium sends both, and its own `Brave/` token does not exist - so where
     // the hints named it and gave no number, the user-agent's Chrome version is
@@ -300,6 +357,63 @@ export function describeDevice(
     return describeClient(userAgent, brands, platform).label;
 }
 
+/**
+ * The program family behind an API call, for a usage table: "curl", "Python
+ * requests", "Chrome". A family and not the user-agent itself, so a version bump
+ * does not split one caller into many rows and the stored value says nothing a
+ * header did not already say in fewer words.
+ *
+ * Tools and libraries are read first - most of them write a single
+ * `name/version` token - and only then the browsers, which every library that
+ * imitates one also names. The order follows the HTTP-client tables of
+ * ua-parser-js and Cloudflare's user-agent breakdown.
+ */
+const CLIENT_FAMILIES: readonly { readonly test: RegExp; readonly name: string }[] = [
+    { test: /^curl\//i, name: "curl" },
+    { test: /^Wget\//i, name: "Wget" },
+    { test: /^HTTPie\//i, name: "HTTPie" },
+    { test: /^PostmanRuntime\//i, name: "Postman" },
+    { test: /^insomnia\//i, name: "Insomnia" },
+    { test: /^Bruno\//i, name: "Bruno" },
+    { test: /\bPowerShell\//i, name: "PowerShell" },
+    { test: /^python-requests\//i, name: "Python requests" },
+    { test: /^python-httpx\//i, name: "Python httpx" },
+    { test: /^Python\/[\d.]+ aiohttp\//i, name: "Python aiohttp" },
+    { test: /^Python-urllib\//i, name: "Python urllib" },
+    { test: /^(?:Anthropic|OpenAI)\/(?:Python|JS)\b/i, name: "AI SDK" },
+    { test: /^axios\//i, name: "axios" },
+    { test: /^node-fetch\b/i, name: "node-fetch" },
+    { test: /^got\b/i, name: "got" },
+    { test: /^(?:undici|node)\b/i, name: "Node.js" },
+    { test: /^Deno\//i, name: "Deno" },
+    { test: /^Bun\//i, name: "Bun" },
+    { test: /^Go-http-client\//i, name: "Go" },
+    { test: /^okhttp\//i, name: "OkHttp" },
+    { test: /^(?:Java|Apache-HttpClient)\//i, name: "Java" },
+    { test: /^Ruby\b|^Faraday\b/i, name: "Ruby" },
+    { test: /^reqwest\b|^hyper\//i, name: "Rust" },
+    { test: /^Dart\//i, name: "Dart" },
+    { test: /^GuzzleHttp\//i, name: "PHP Guzzle" },
+    { test: /^libwww-perl\//i, name: "Perl" },
+    { test: /^GitHub-Hookshot\//i, name: "GitHub" },
+    { test: /\bclaude-code\//i, name: "Claude Code" },
+    { test: /\bmcp-remote\b|\bModelContextProtocol\b/i, name: "MCP client" }
+];
+
+/** What `clientFamily` answers when the call sent no user-agent at all. */
+export const NO_CLIENT = "";
+/** What `clientFamily` answers for a user-agent it cannot place. */
+export const OTHER_CLIENT = "(other)";
+
+export function clientFamily(userAgent: string | null | undefined): string {
+    const agent = userAgent?.trim();
+    if (!agent) return NO_CLIENT;
+    for (const entry of CLIENT_FAMILIES) if (entry.test.test(agent)) return entry.name;
+    if (!/^Mozilla\//.test(agent)) return OTHER_CLIENT;
+    const browser = browserFromUserAgent(agent).name;
+    return browser === "Browser" ? OTHER_CLIENT : browser;
+}
+
 // ---------------------------------------------------------------------------
 // Restricting a credential to particular clients
 // ---------------------------------------------------------------------------
@@ -355,7 +469,10 @@ export function userAgentMatches(userAgent: string, pattern: string): boolean {
  * key is created with; a request with no user-agent at all cannot match a
  * pattern, so a key that named the clients it expects refuses it.
  */
-export function userAgentAllowed(rules: UserAgentRules, userAgent: string | null | undefined): boolean {
+export function userAgentAllowed(
+    rules: UserAgentRules,
+    userAgent: string | null | undefined
+): boolean {
     const client = userAgent ?? "";
     if (rules.deniedUserAgents.some((pattern) => userAgentMatches(client, pattern))) return false;
     if (rules.allowedUserAgents.length === 0) return true;

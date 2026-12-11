@@ -27,8 +27,21 @@
  */
 
 import { shellQuote } from "./session-hooks";
+import { POLICY_PATHS } from "@/lib/polar/agents/cli-policies";
+import { STATE_DIR_MARK, TOOLS_NO_NODE_FILE, TOOLS_SERVER_FILE } from "./session-tools-mcp";
+import { BROWSER_SERVER_FILE } from "./session-browser-protocol";
+import { INSTALL_GH, PREINSTALL_GH } from "./session-gh";
+import { GH_PROMPT, GIT_IDENTITY_MARK, GIT_PROMPT, SET_GIT_IDENTITY } from "./session-git-identity";
+import { DELIVERABLES_DIR } from "./artifacts/artifact-files";
 import {
     FIRST_RUN_WORKDIR,
+    HOOK_BLOCK_END,
+    HOOK_BLOCK_START,
+    HOOK_FILE_WORKDIR,
+    hasControlCharacter,
+    isAgentEffortLevel,
+    SAFE_MODEL_ID,
+    isVendorSessionId,
     promptSubmitDelayMs,
     sanitizeAgentPrompt,
     type AgentFirstRunAnswer
@@ -69,6 +82,21 @@ export const SIGNIN_ROWS = 30;
  * curl, and an image missing any of those turns into an apt-get on every session.
  */
 export const SESSION_IMAGE = "node:24";
+
+/**
+ * The machine a session runs on once the box has it: that same Node with a
+ * browser, its libraries, the usual toolchains and sudo already in it
+ * (`services/agent-session/Dockerfile`). Published by CI into the dashboard's
+ * own package, which is public, so a box pulls it with no sign-in.
+ *
+ * A box that has not pulled it yet starts on `SESSION_IMAGE` and fetches this
+ * one behind the session - see `upWithSessionImage` - so an install that just
+ * updated never waits on a download of the size of a browser.
+ */
+export const SESSION_MACHINE_IMAGE = "ghcr.io/fjrg2007/polaris-dashboard:latest-service-agent-session";
+
+/** Written by that image, so the boot knows it is on it. */
+export const MACHINE_MARKER = "/etc/polaris-agent-machine";
 
 /** The unprivileged account the agent runs as in that image, which ships it.
  *  Not root, because these tools refuse their skip-permissions flag as root -
@@ -136,9 +164,35 @@ export function agentHomeSource(ownerId: string): string {
  */
 export const SHARED_HOME_SOURCE = "agent-homes/shared";
 
+/**
+ * Where a local session's own directory lives on the box: its checkout and
+ * Polaris's files for it, mounted at `SESSION_ROOT`.
+ *
+ * On the box rather than in the container's own layer, so the work survives the
+ * container being recreated - by a restart of the machine, or by an update of
+ * the daemon. Removed when the session ends with its work saved. See
+ * `releaseCheckout` in session-work.ts.
+ */
+export function sessionCheckoutSource(sessionId: string): string {
+    const safe = sessionId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+    if (!safe) throw new Error("Polaris could not work out where to keep this session's checkout.");
+    return `agent-sessions/s-${safe}`;
+}
+
+/** Where that directory is mounted inside the container. */
+export const SESSION_ROOT = "/session";
+
 /** The compose project, and therefore the container, one session gets. */
 export function sessionContainerName(sessionId: string): string {
     return `polaris-session-${sessionId}`;
+}
+
+/** The egress proxy beside a session whose environment restricts its network
+ *  (`environments/egress-proxy.ts`): its service in the session's own compose
+ *  project, and the name the session dials it by. 59 characters, inside both
+ *  the daemon's 64 and a DNS label's 63. */
+export function egressServiceName(sessionId: string): string {
+    return `${sessionContainerName(sessionId)}-egress`;
 }
 
 // ---------------------------------------------------------------------------
@@ -158,6 +212,29 @@ const INSTALL_TMUX = [
  *  answer: Polaris does not reach for a package manager it was never given. */
 const REQUIRE_TMUX = [
     'command -v tmux >/dev/null 2>&1 || { echo "polaris: this machine has no tmux and one could not be installed"; exit 1; }'
+];
+
+/**
+ * The agent's home, npm prefix and PATH, as every script that starts the agent
+ * sets them. `su -p` keeps the environment it is given, so a script that skips
+ * this hands the agent root's HOME: npm then writes its cache under `/root`,
+ * which the agent cannot, and the agent reads root's sign-in instead of its own.
+ */
+export const AGENT_HOME_ENV: readonly string[] = [
+    // Empty on an enrolled server, where the home is the person's own and
+    // Polaris moves nothing into it.
+    'if [ -n "$POLARIS_HOME" ]; then',
+    '  mkdir -p "$POLARIS_HOME/.npm-global"',
+    '  HOME="$POLARIS_HOME"',
+    '  NPM_CONFIG_PREFIX="$POLARIS_HOME/.npm-global"',
+    '  PATH="$POLARIS_HOME/.npm-global/bin:$PATH"',
+    "  export HOME NPM_CONFIG_PREFIX PATH",
+    "fi",
+    // Where the vendors' own install scripts put their binary (Cursor, Kiro,
+    // fx and most of the curl installers in the catalog), so a tool installed
+    // that way is found by the check that follows rather than reported missing.
+    'PATH="$HOME/.local/bin:$PATH"',
+    "export PATH"
 ];
 
 /**
@@ -186,15 +263,7 @@ const AGENT_ACCOUNT: readonly string[] = [
     '    sh -c "$1"',
     "  fi",
     "}",
-    // Empty on an enrolled server, where the home is the person's own and
-    // Polaris moves nothing into it.
-    'if [ -n "$POLARIS_HOME" ]; then',
-    '  mkdir -p "$POLARIS_HOME/.npm-global"',
-    '  HOME="$POLARIS_HOME"',
-    '  NPM_CONFIG_PREFIX="$POLARIS_HOME/.npm-global"',
-    '  PATH="$POLARIS_HOME/.npm-global/bin:$PATH"',
-    "  export HOME NPM_CONFIG_PREFIX PATH",
-    "fi",
+    ...AGENT_HOME_ENV,
     'if [ "$POLARIS_AS_ROOT" = "yes" ]; then',
     "  command -v sudo >/dev/null 2>&1 || apt-get install -y -qq sudo >/dev/null 2>&1 || true",
     '  printf "%s ALL=(ALL) NOPASSWD:ALL\\n" "$POLARIS_RUNAS" > /etc/sudoers.d/polaris-agent 2>/dev/null || true',
@@ -235,6 +304,11 @@ export const AGENT_ACCOUNT_SETUP = AGENT_ACCOUNT.join("\n");
  * behind.
  */
 const PREPARE_WORKTREE = [
+    // A server's directories are stored as `$HOME/...` and arrive quoted, so the
+    // shell would otherwise make a directory literally named `$HOME`, while the
+    // hook command the agent runs expands it - two different places.
+    'case "$POLARIS_WORKDIR" in \x27$HOME\x27/*) POLARIS_WORKDIR="$HOME/$(printf %s "$POLARIS_WORKDIR" | cut -c7-)" ;; esac',
+    'case "$POLARIS_STATE_DIR" in \x27$HOME\x27/*) POLARIS_STATE_DIR="$HOME/$(printf %s "$POLARIS_STATE_DIR" | cut -c7-)" ;; esac',
     // Nothing in this session may ever stop to ask a person for a password.
     //
     // Not a tidying flag: the setup runs on a real terminal now, and a git that
@@ -249,12 +323,25 @@ const PREPARE_WORKTREE = [
     // workspace is only on the session that opens it for the first time, and
     // every one after that finds what the last one left. See the chown below.
     "POLARIS_WORKDIR_NEW=no",
+    "POLARIS_REOPENED=no",
+    // Polaris's own files for this session, outside the checkout. Private to the
+    // agent's account: two of them carry the session's token.
+    'mkdir -p "$POLARIS_STATE_DIR"',
+    'chmod 0700 "$POLARIS_STATE_DIR"',
     'if [ -z "$GITHUB_REPOSITORY" ]; then',
     '  echo "polaris: opening your workspace"',
     '  if [ ! -d "$POLARIS_WORKDIR" ]; then',
     '    mkdir -p "$POLARIS_WORKDIR"',
     "    POLARIS_WORKDIR_NEW=yes",
     "  fi",
+    '  cd "$POLARIS_WORKDIR"',
+    // A checkout that is already there is this session's own, kept across a
+    // restart of its machine: the branch, the commits and whatever the agent had
+    // not committed yet. Cloning over it would throw all of that away, so the
+    // session reopens on it instead.
+    'elif [ -d "$POLARIS_WORKDIR/.git" ]; then',
+    '  echo "polaris: reopening $GITHUB_REPOSITORY"',
+    "  POLARIS_REOPENED=yes",
     '  cd "$POLARIS_WORKDIR"',
     "else",
     'echo "polaris: fetching $GITHUB_REPOSITORY"',
@@ -272,19 +359,39 @@ const PREPARE_WORKTREE = [
     '  git clone --depth 50 -c http.extraHeader="$GIT_AUTH_HEADER" "https://github.com/$GITHUB_REPOSITORY.git" "$POLARIS_WORKDIR"',
     "fi",
     'cd "$POLARIS_WORKDIR"',
+    // `clone -c` writes the header into the new repository's own config, so the
+    // clone token would otherwise sit in .git/config for the agent to read.
+    "git config --unset-all http.extraHeader || true",
     'git checkout -b "$POLARIS_BRANCH"',
     "POLARIS_WORKDIR_NEW=yes",
     "fi",
+    // From here on git asks Polaris for a token scoped to this repository each
+    // time it needs one, rather than the agent holding one. See
+    // `gitCredentialScript`. Written on a reopen too: the helper carries the
+    // session's reporting token, and a reopened server session has a new one.
+    'if [ -n "$GITHUB_REPOSITORY" ] && [ -n "$POLARIS_GIT_CREDENTIAL" ]; then',
+    '  printf %s "$POLARIS_GIT_CREDENTIAL" | base64 -d > "$POLARIS_STATE_DIR/git-credential.sh"',
+    '  chmod 0700 "$POLARIS_STATE_DIR/git-credential.sh"',
+    "  git config --unset-all credential.helper || true",
+    "  git config --unset-all credential.username || true",
+    '  git config credential.https://github.com.helper "!sh \\"$POLARIS_STATE_DIR/git-credential.sh\\""',
+    "  git config credential.https://github.com.username x-access-token",
+    "fi",
     // The agent reports what it is doing through a script Polaris registers in
-    // the agent's own configuration. Written from the environment so neither the
-    // URL nor the token is ever an argument.
+    // the agent's own configuration, and gets the Polaris tools through an MCP
+    // registration. Written from the environment so neither the URL nor the
+    // token is ever an argument.
     //
-    // Into the WORKTREE rather than into the home directory, and that is the
-    // whole reason a session on somebody's own server is usable at all: the
-    // machine's `~/.claude` holds their login and their settings, and a Polaris
-    // that wrote its hooks there would be hijacking every agent that person ever
-    // starts. A project-local settings file applies to this worktree and to
-    // nothing else, and is excluded from git so the agent cannot commit it.
+    // BESIDE the checkout, never inside it. These files carry the session's own
+    // bearer token, and a file in the worktree is a file the agent can commit:
+    // `.git/info/exclude` hides nothing a repository already tracks, and plenty
+    // of repositories track `.mcp.json` - so writing ours over theirs both threw
+    // away the repository's own servers and put the token one `git add -A` away
+    // from a push. Outside the worktree there is nothing to exclude and nothing
+    // of the repository's to overwrite. The agent is pointed at them with its
+    // own flags instead (see START_AGENT), which also keeps them out of the
+    // home: on somebody's own server that home is theirs, and hooks written
+    // there would hijack every agent that person ever starts.
     //
     // Base64, and not for tidiness. The host daemon refuses any environment value
     // holding a control character - a deliberate rule, because these values are
@@ -293,19 +400,66 @@ const PREPARE_WORKTREE = [
     // this box was refused before it started with a message about a variable name
     // nobody had ever seen. Base64 has no character that rule objects to, so the
     // rule keeps doing its job and the files still arrive.
-    'mkdir -p "$POLARIS_WORKDIR/.claude"',
-    'printf %s "$POLARIS_HOOK_SCRIPT" | base64 -d > "$POLARIS_WORKDIR/.claude/polaris-hook.sh"',
-    'chmod +x "$POLARIS_WORKDIR/.claude/polaris-hook.sh"',
-    'printf %s "$POLARIS_HOOK_SETTINGS" | base64 -d > "$POLARIS_WORKDIR/.claude/settings.local.json"',
-    // The Polaris tools, registered in the worktree so the agent has them on its
-    // first turn without anybody configuring anything.
-    'printf %s "$POLARIS_MCP_CONFIG" | base64 -d > "$POLARIS_WORKDIR/.mcp.json"',
-    // Only where there is a checkout to exclude them from. A workspace has no
-    // git directory, and appending into one that is not there fails the whole
-    // setup under `set -e` - a session that dies on its way up for want of a
-    // file nobody asked for.
-    'if [ -d "$POLARIS_WORKDIR/.git" ]; then',
-    '  printf "%s\n%s\n" ".claude/" ".mcp.json" >> "$POLARIS_WORKDIR/.git/info/exclude"',
+    'printf %s "$POLARIS_HOOK_SCRIPT" | base64 -d > "$POLARIS_STATE_DIR/hook.sh"',
+    'chmod 0700 "$POLARIS_STATE_DIR/hook.sh"',
+    'printf %s "$POLARIS_HOOK_SETTINGS" | base64 -d > "$POLARIS_STATE_DIR/settings.json"',
+    // The custom tools' MCP server (session-tools-mcp.ts) is a Node script, and
+    // a server need not have Node. Registered only where it can start: an MCP
+    // server that cannot is an error in the agent's terminal on every launch,
+    // so without `node` the plain registration is written and a marker left
+    // for the tools screen to say why. The registration names the server by a
+    // mark the state folder replaces, since on a server that folder is under
+    // `$HOME` and the agent expands nothing there. The script holds no secret
+    // - the token travels in mcp.json - but nothing else writes it.
+    `rm -f "$POLARIS_STATE_DIR/${TOOLS_NO_NODE_FILE}"`,
+    'if [ -n "$POLARIS_TOOLS_MCP" ] && [ -n "$POLARIS_MCP_TOOLS_CONFIG" ] && command -v node >/dev/null 2>&1; then',
+    `  printf %s "$POLARIS_TOOLS_MCP" | base64 -d > "$POLARIS_STATE_DIR/${TOOLS_SERVER_FILE}"`,
+    `  chmod 0600 "$POLARIS_STATE_DIR/${TOOLS_SERVER_FILE}"`,
+    // The worker browser's server, beside the tools' one and under the same
+    // condition (it is a Node script too). Its registration is already in
+    // the tools configuration; the file is what it names.
+    '  if [ -n "$POLARIS_BROWSER_MCP" ]; then',
+    `    printf %s "$POLARIS_BROWSER_MCP" | base64 -d > "$POLARIS_STATE_DIR/${BROWSER_SERVER_FILE}"`,
+    `    chmod 0600 "$POLARIS_STATE_DIR/${BROWSER_SERVER_FILE}"`,
+    "  fi",
+    `  printf %s "$POLARIS_MCP_TOOLS_CONFIG" | base64 -d | sed "s|${STATE_DIR_MARK}|$POLARIS_STATE_DIR|g" > "$POLARIS_STATE_DIR/mcp.json"`,
+    "else",
+    '  printf %s "$POLARIS_MCP_CONFIG" | base64 -d > "$POLARIS_STATE_DIR/mcp.json"',
+    '  if [ -n "$POLARIS_TOOLS_MCP" ]; then',
+    `    : > "$POLARIS_STATE_DIR/${TOOLS_NO_NODE_FILE}"`,
+    "  fi",
+    "fi",
+    'chmod 0600 "$POLARIS_STATE_DIR/settings.json" "$POLARIS_STATE_DIR/mcp.json"',
+    // The script that carries the repository's memory between boxes (see
+    // `memorySyncScript`). It holds the session's token, so it is private like
+    // the hook script. Absent where no memory is carried.
+    'if [ -n "$POLARIS_MEMORY_SYNC" ]; then',
+    '  printf %s "$POLARIS_MEMORY_SYNC" | base64 -d > "$POLARIS_STATE_DIR/memory-sync.sh"',
+    '  chmod 0700 "$POLARIS_STATE_DIR/memory-sync.sh"',
+    "fi",
+    // The script that fetches the person's Polar skills (`skillsSyncScript`).
+    // It holds the session's token too. Absent where the home is not theirs.
+    'if [ -n "$POLARIS_SKILLS_SYNC" ]; then',
+    '  printf %s "$POLARIS_SKILLS_SYNC" | base64 -d > "$POLARIS_STATE_DIR/skills-sync.sh"',
+    '  chmod 0700 "$POLARIS_STATE_DIR/skills-sync.sh"',
+    "fi",
+    // A hook configuration of the session's own, for a tool pointed at one
+    // through a variable (`sessionHookConfig`). Private like the hook script:
+    // Codewhale's names the session's address, token and all. Only ever inside
+    // the state directory, whatever the path says.
+    'if [ -n "$POLARIS_AGENT_HOOK_FILE" ]; then',
+    '  case "$POLARIS_AGENT_HOOK_PATH" in',
+    '    "$POLARIS_STATE_DIR"/*/*|*..*) ;;',
+    '    "$POLARIS_STATE_DIR"/?*) printf %s "$POLARIS_AGENT_HOOK_FILE" | base64 -d > "$POLARIS_AGENT_HOOK_PATH" && chmod 0600 "$POLARIS_AGENT_HOOK_PATH" || true ;;',
+    "  esac",
+    "fi",
+    // The agent's permission rules as its tool's policy file (`cliPolicyFile`),
+    // kept beside the checkout until each start puts it in the home
+    // (AGENT_POLICY_INSTALL). A file that does not decode is a marker that
+    // stops the agent: rules it was meant to keep, gone, are not a default.
+    'rm -f "$POLARIS_STATE_DIR/agent-policy" "$POLARIS_STATE_DIR/agent-policy-failed"',
+    'if [ -n "$POLARIS_AGENT_POLICY" ]; then',
+    '  printf %s "$POLARIS_AGENT_POLICY" | base64 -d > "$POLARIS_STATE_DIR/agent-policy" || { rm -f "$POLARIS_STATE_DIR/agent-policy"; : > "$POLARIS_STATE_DIR/agent-policy-failed"; }',
     "fi",
     // Made as root because the image starts as root; owned by the agent, because
     // the agent is who edits it.
@@ -313,14 +467,12 @@ const PREPARE_WORKTREE = [
     // Recursively only the once, for the same reason the home's is: a checkout
     // is a fresh tree and cheap to walk, but a workspace is kept and fills with
     // node_modules and caches, so a walk of it on every boot is minutes of
-    // exactly the wait this whole thing exists to remove. On a workspace that is
-    // already there, only the files Polaris just wrote into it change hands.
+    // exactly the wait this whole thing exists to remove.
     'if [ "$POLARIS_AS_ROOT" = "yes" ]; then',
     '  if [ "$POLARIS_WORKDIR_NEW" = "yes" ]; then',
     '    chown -R "$POLARIS_RUNAS" "$POLARIS_WORKDIR" 2>/dev/null || true',
-    "  else",
-    '    chown "$POLARIS_RUNAS" "$POLARIS_WORKDIR/.claude" "$POLARIS_WORKDIR/.claude/polaris-hook.sh" "$POLARIS_WORKDIR/.claude/settings.local.json" "$POLARIS_WORKDIR/.mcp.json" 2>/dev/null || true',
     "  fi",
+    '  chown -R "$POLARIS_RUNAS" "$POLARIS_STATE_DIR" 2>/dev/null || true',
     "fi"
 ];
 
@@ -337,15 +489,90 @@ const INSTALL_ENIGMA = [
     // not find. Every `enigma config` line after it failed for the same reason,
     // silently, so an account's gate mode and its own settings reached nothing.
     //
-    // Skipped outright when it is already here, which after the first session it
-    // is: the npm prefix lives in the home that is kept.
-    'if [ -n "$POLARIS_ENIGMA_SETUP" ] && ! command -v enigma >/dev/null 2>&1; then',
-    '  echo "polaris: installing Enigma"',
+    // The script itself returns at once when the pinned version is already here,
+    // which after the first session it is: the install lives in the home that is
+    // kept. Testing only for `enigma` here is what kept every home on the first
+    // version it ever installed.
+    'if [ -n "$POLARIS_ENIGMA_SETUP" ]; then',
     // Not fatal. A session without Enigma works to weaker standards; one that
     // died because a registry was slow works to none.
-    '  printf %s "$POLARIS_ENIGMA_SETUP" | base64 -d > /tmp/polaris-enigma-setup.sh',
-    '  as_agent "sh /tmp/polaris-enigma-setup.sh" || echo "polaris: Enigma did not install"',
-    "  rm -f /tmp/polaris-enigma-setup.sh",
+    '  printf %s "$POLARIS_ENIGMA_SETUP" | base64 -d > $(printenv TMPDIR || echo /tmp)/polaris-enigma-setup.sh',
+    '  as_agent "sh $(printenv TMPDIR || echo /tmp)/polaris-enigma-setup.sh" || echo "polaris: Enigma did not install"',
+    "  rm -f $(printenv TMPDIR || echo /tmp)/polaris-enigma-setup.sh",
+    "fi"
+];
+
+/**
+ * A spare's installs, while they are still running: the file exists from the
+ * moment they start until they end. See `SPARE_PREINSTALL`.
+ *
+ * In the container's own `/tmp` rather than the kept home, because it is about
+ * this container's background job and nothing else: a second container on the
+ * same home has no job to wait for. A restart keeps `/tmp`, so the spare boot
+ * removes it first, and the wait below is bounded either way.
+ */
+export const PREINSTALL_PENDING = "/tmp/polaris-preinstall.pending";
+
+/** What those installs print, shown in the session's window while it waits. */
+export const PREINSTALL_LOG = "/tmp/polaris-preinstall.log";
+
+/** How long the session waits on a spare's installs before doing them itself,
+ *  in half seconds: ten minutes, well past the slowest install measured. */
+const PREINSTALL_WAIT_TICKS = 1200;
+
+/**
+ * What a spare installs before it has a session, so the person is not the one
+ * waiting for it: sudo, Enigma and the GitHub CLI, none of which depend on the
+ * session. Measured on a production boot: 41.6 s of Enigma after a version bump,
+ * 3.3 s of `gh` and 2 s of `apt-get install sudo`, all after the message was
+ * sent.
+ *
+ * The account preamble (and with it sudo and the once-only hand-over of the
+ * home) runs in front, because the session's own preamble would otherwise race
+ * it for the package manager's lock. Enigma and `gh` run behind, so a claim that
+ * arrives meanwhile starts fetching the repository at once; the session's setup
+ * waits for `PREINSTALL_PENDING` to go before its own Enigma step, which then
+ * finds the pinned version already installed and returns.
+ *
+ * Only when the spare was handed the account (`POLARIS_RUNAS`); a spare started
+ * without it waits exactly as it used to. Best effort throughout: anything that
+ * did not install here is installed after the claim, as it always was.
+ */
+export const SPARE_PREINSTALL: readonly string[] = [
+    `rm -f ${PREINSTALL_PENDING}`,
+    'if [ -n "$(printenv POLARIS_RUNAS)" ]; then',
+    "  (",
+    "    set +eu",
+    ...AGENT_ACCOUNT.map((line) => `    ${line}`),
+    "  ) || true",
+    `  : > ${PREINSTALL_PENDING}`,
+    "  (",
+    "    set +eu",
+    ...AGENT_ACCOUNT.map((line) => `    ${line}`),
+    ...INSTALL_ENIGMA.map((line) => `    ${line}`),
+    ...PREINSTALL_GH.map((line) => `    ${line}`),
+    `    rm -f ${PREINSTALL_PENDING}`,
+    `  ) > ${PREINSTALL_LOG} 2>&1 &`,
+    "fi"
+];
+
+/**
+ * The session's side of that: never a second install into the same folder
+ * while the spare's is still writing it. Shows what the spare's installs print
+ * while it waits, so the window (and the progress read off it) says "installing
+ * Enigma" rather than nothing. Returns at once on any container that is not a
+ * claimed spare, where the file never exists.
+ */
+export const AWAIT_PREINSTALL: readonly string[] = [
+    `if [ -f ${PREINSTALL_PENDING} ]; then`,
+    `  tail -n +1 -f ${PREINSTALL_LOG} 2>/dev/null &`,
+    "  polaris_tail=$!",
+    "  polaris_waited=0",
+    `  while [ -f ${PREINSTALL_PENDING} ] && [ "$polaris_waited" -lt ${PREINSTALL_WAIT_TICKS} ]; do`,
+    "    sleep 0.5",
+    "    polaris_waited=$((polaris_waited + 1))",
+    "  done",
+    '  kill "$polaris_tail" 2>/dev/null || true',
     "fi"
 ];
 
@@ -357,6 +584,49 @@ const INSTALL_AGENT = [
     '  as_agent "$POLARIS_AGENT_INSTALL" || echo "polaris: the install did not finish"',
     'elif [ -n "$POLARIS_AGENT_INSTALL" ]; then',
     '  echo "polaris: $POLARIS_AGENT_BINARY is already installed here"',
+    "fi"
+];
+
+/**
+ * Polaris's own agent (`polaris-agent`), fetched from this Polaris on every
+ * boot rather than installed once: the engine a session runs is always the
+ * one the dashboard was built with, and its digest header
+ * (`/api/agents/native/bundle`) is checked before it replaces anything. It
+ * lives in the session's state folder with a launcher in `bin`, which the
+ * launch script already puts first on the PATH; a fetch that fails keeps the
+ * copy an earlier boot of this session left. Inert for every other tool,
+ * whose `POLARIS_NATIVE_BUNDLE` is unset (the setup runs without `-u`).
+ * Exported for the shell test.
+ */
+export const INSTALL_NATIVE = [
+    'if [ -n "$POLARIS_NATIVE_BUNDLE" ]; then',
+    '  nb="$POLARIS_STATE_DIR/polaris-agent.mjs"',
+    '  mkdir -p "$POLARIS_STATE_DIR/bin"',
+    '  if ! command -v node >/dev/null 2>&1; then',
+    '    echo "polaris: the Polaris agent runs on Node.js, which this machine does not have"',
+    '  elif curl -fsS -m 120 -D "$nb.headers" -o "$nb.part" "$POLARIS_NATIVE_BUNDLE" >/dev/null 2>&1; then',
+    `    want="$(grep -i '^x-content-sha256:' "$nb.headers" | tail -n 1 | cut -d: -f2 | tr -d ' \\r')"`,
+    '    got="$(sha256sum "$nb.part" 2>/dev/null | cut -d " " -f 1)"',
+    '    if [ -n "$want" ] && [ "$want" = "$got" ]; then',
+    '      mv "$nb.part" "$nb"',
+    '      echo "polaris: the Polaris agent is ready"',
+    "    else",
+    '      rm -f "$nb.part"',
+    '      echo "polaris: the Polaris agent did not arrive whole"',
+    "    fi",
+    "  else",
+    '    rm -f "$nb.part"',
+    '    echo "polaris: could not fetch the Polaris agent from this Polaris"',
+    "  fi",
+    '  rm -f "$nb.headers"',
+    '  if [ -f "$nb" ]; then',
+    `    printf '#!/bin/sh\\nexec node "%s" "$@"\\n' "$nb" > "$POLARIS_STATE_DIR/bin/polaris-agent"`,
+    '    chmod 0755 "$POLARIS_STATE_DIR/bin/polaris-agent"',
+    '    chmod 0644 "$nb"',
+    '    [ "$POLARIS_AS_ROOT" != "yes" ] || chown -R "$POLARIS_RUNAS" "$POLARIS_STATE_DIR/bin" "$nb" 2>/dev/null || true',
+    "  fi",
+    '  PATH="$POLARIS_STATE_DIR/bin:$PATH"',
+    "  export PATH",
     "fi"
 ];
 
@@ -384,7 +654,7 @@ const REQUIRE_AGENT = [
  * seconds in which the flag says yes and there is nothing there to type into.
  * See `agentReadyCommand`.
  */
-export const AGENT_READY_FLAG = "/tmp/polaris-agent-started";
+export const AGENT_READY_FLAG = "$(printenv TMPDIR || echo /tmp)/polaris-agent-started";
 
 /**
  * A settled agent that never took the terminal, and the wait after which Polaris
@@ -394,7 +664,7 @@ export const AGENT_READY_FLAG = "/tmp/polaris-agent-started";
  * and the wrong one for an operator's own command, which may be a script that
  * reads a line at a time and is perfectly ready. So the flag being a minute old
  * is accepted as an answer too: a full-screen tool has taken the terminal long
- * before that, and anything that has not is something the test cannot recognise
+ * before that, and anything that has not is something the test cannot recognize
  * rather than something still starting.
  */
 const AGENT_SETTLED_MINUTES = 1;
@@ -429,6 +699,39 @@ export function agentReadyCommand(session = TMUX_SESSION): string {
 }
 
 /**
+ * Whether the agent has exited and its window is back at the shell.
+ *
+ * The inverse of the question `agentReadyCommand` asks: a full-screen tool
+ * takes the pane out of canonical mode, and the `sh` the window falls back to
+ * leaves it in. So a pane in canonical mode is a shell waiting for a line, which
+ * is the only moment typing a launch into it does what the button says.
+ */
+export function agentExitedCommand(session = TMUX_SESSION, stateDir?: string): string {
+    const tty = `$(tmux display-message -p -t ${shellQuote(session)} '#{pane_tty}' 2>/dev/null)`;
+    // A runner's window is a shell between turns, and it is not an agent that
+    // exited: there is nothing to type a launch into.
+    if (stateDir) return `! ${runnerIn(stateDir)} && ${agentExitedCommand(session)}`;
+    // The flag first: during the boot the pane is the setup script, which is in
+    // canonical mode too and is not an agent that has exited.
+    return `test -f ${AGENT_READY_FLAG} && stty -F "${tty}" -a 2>/dev/null | tr ' ' '\\n' | grep -qx icanon`;
+}
+
+/**
+ * The line typed into that shell to bring the agent back on a conversation.
+ *
+ * The id is checked here and again by the launch script, because it came from a
+ * hook payload - text the agent's machine sent - and it is about to be typed
+ * into a shell. Literal keys rather than a paste: a shell does not ask for
+ * bracketed paste, and the line has no newline to protect.
+ */
+export function resumeCommand(vendorSessionId: string, session = TMUX_SESSION): string {
+    if (!isVendorSessionId(vendorSessionId))
+        throw new Error("That is not a conversation Polaris can reopen.");
+    const line = `sh "$POLARIS_STATE_DIR/launch.sh" ${vendorSessionId}`;
+    return `tmux send-keys -t ${shellQuote(session)} -l ${shellQuote(line)}`;
+}
+
+/**
  * The program that writes the answers, on its own.
  *
  * Separate from the script around it so a test can RUN it rather than read it.
@@ -440,6 +743,7 @@ export function firstRunProgram(): string {
     return [
         'const fs = require("node:fs");',
         'const path = require("node:path");',
+        'const { execFileSync } = require("node:child_process");',
         "const home = process.env.HOME;",
         "if (!home) process.exit(0);",
         // The directory this session works in, for the answers that are about
@@ -454,12 +758,66 @@ export function firstRunProgram(): string {
         // and writing what is Polaris's to say - the wizard itself, which only
         // an agent on a screen nobody could reach can have answered already. See
         // `CLAUDE_WIZARD_ANSWER`.
+        // What marks a hook entry as one Polaris wrote: the relay names the
+        // session's state directory, and nothing a person writes does - or,
+        // for a tool that runs a hook by path, the path is one of Polaris's
+        // relay scripts.
+        'const ours = (value) => { const text = JSON.stringify(value); return text.includes("POLARIS_STATE_DIR") || text.includes("polaris-hooks"); };',
+        // A path inside the worktree, in a value: `{workdir}/` at the start of a
+        // string is the session's checkout (a hook script run by path).
+        `const inCheckout = (value) => JSON.parse(JSON.stringify(value), (key, leaf) => typeof leaf === "string" && leaf.startsWith(${JSON.stringify(HOOK_FILE_WORKDIR)}) ? path.join(workdir, leaf.slice(${HOOK_FILE_WORKDIR.length})) : leaf);`,
+        // The lines Polaris keeps inside a file it cannot parse (TOML), between
+        // two markers, replaced in place; what is around them stays as it was.
+        // Ported from replaceVibeManagedBlock / joinVibeTOML in Agent
+        // Orchestrator's adapters/agent/vibe/hooks.go.
+        `const BLOCK_START = ${JSON.stringify(HOOK_BLOCK_START)};`,
+        `const BLOCK_END = ${JSON.stringify(HOOK_BLOCK_END)};`,
+        "function withBlock(existing, body) {",
+        '    const block = BLOCK_START + "\\n\\n" + body.replace(/\\n*$/, "\\n") + BLOCK_END + "\\n";',
+        '    let prefix = existing, suffix = "";',
+        "    const start = existing.indexOf(BLOCK_START);",
+        "    if (start >= 0) {",
+        "        prefix = existing.slice(0, start);",
+        "        const end = existing.indexOf(BLOCK_END, start + BLOCK_START.length);",
+        "        if (end >= 0) suffix = existing.slice(end + BLOCK_END.length);",
+        "    }",
+        '    prefix = prefix.replace(/\\n+$/, "");',
+        '    suffix = suffix.replace(/^\\n+/, "");',
+        '    return (prefix ? prefix + "\\n\\n" : "") + block + (suffix ? "\\n" + suffix : "");',
+        "}",
+        // A hook file the tool reads from the checkout rather than the home:
+        // kept out of every commit the agent makes. Untracked, it goes into
+        // the clone's own exclude list; tracked (a repository that ships its
+        // own copy), git is told to leave our edit out of what it stages.
+        "function keepOutOfCommits(rel) {",
+        "    const git = (args) => execFileSync(\"git\", [\"-C\", workdir, ...args], { stdio: [\"ignore\", \"pipe\", \"ignore\"], windowsHide: true }).toString().trim();",
+        "    try {",
+        "        try { git([\"ls-files\", \"--error-unmatch\", \"--\", rel]); git([\"update-index\", \"--skip-worktree\", \"--\", rel]); return; } catch {}",
+        "        const exclude = path.resolve(workdir, git([\"rev-parse\", \"--git-path\", \"info/exclude\"]));",
+        '        let text = "";',
+        '        try { text = fs.readFileSync(exclude, "utf8"); } catch {}',
+        '        const line = "/" + rel;',
+        '        if (text.split("\\n").includes(line)) return;',
+        "        fs.mkdirSync(path.dirname(exclude), { recursive: true });",
+        '        fs.appendFileSync(exclude, (text && !text.endsWith("\\n") ? "\\n" : "") + line + "\\n");',
+        "    } catch {}",
+        "}",
         "function fill(target, source, assert) {",
         "    let wrote = false;",
         "    for (const [name, value] of Object.entries(source)) {",
         `        const key = name === ${JSON.stringify(FIRST_RUN_WORKDIR)} ? workdir : name;`,
         "        if (!key) continue;",
-        '        if (value && typeof value === "object") {',
+        // A list is a value like any other: a hook registration is replaced
+        // whole, never merged index by index into whatever list was there -
+        // except that an asserted list of Polaris's hooks keeps the entries
+        // Polaris did not write, so a repository's or a person's own hook for
+        // the same event still runs beside ours.
+        "        if (assert && Array.isArray(value) && ours(value) && Array.isArray(target[key])) {",
+        "            const merged = target[key].filter((entry) => !ours(entry)).concat(value);",
+        "            if (JSON.stringify(merged) !== JSON.stringify(target[key])) { target[key] = merged; wrote = true; }",
+        "            continue;",
+        "        }",
+        '        if (value && typeof value === "object" && !Array.isArray(value)) {',
         "            const branch = target[key];",
         '            if (branch && typeof branch === "object" && !Array.isArray(branch)) {',
         "                if (fill(branch, value, assert)) wrote = true;",
@@ -479,22 +837,51 @@ export function firstRunProgram(): string {
         // Written when the file is silent, or when it says something else and this
         // is an answer Polaris gives. Never when it already agrees, so a session
         // with nothing to do writes nothing and prints nothing.
-        "        } else if (target[key] === undefined || (assert && target[key] !== value)) {",
+        "        } else if (target[key] === undefined || (assert && JSON.stringify(target[key]) !== JSON.stringify(value))) {",
         "            target[key] = value; wrote = true;",
         "        }",
         "    }",
         "    return wrote;",
         "}",
         'for (const answer of JSON.parse(fs.readFileSync(process.argv[1], "utf8"))) {',
-        "    const file = path.join(home, answer.file);",
+        `    const inWorkdir = answer.file.startsWith(${JSON.stringify(HOOK_FILE_WORKDIR)});`,
+        // No worktree (a sign-in container): nothing to hook there.
+        "    if (inWorkdir && !workdir) continue;",
+        `    const rel = inWorkdir ? answer.file.slice(${HOOK_FILE_WORKDIR.length}) : answer.file;`,
+        "    const file = path.join(inWorkdir ? workdir : home, rel);",
+        // A file that is not JSON: one Polaris owns whole (a relay script, a
+        // plugin), or a block of lines in one that is somebody else's (TOML).
+        // A file of the same name that Polaris did not write is left alone and
+        // said so, never overwritten.
+        '    if (typeof answer.text === "string" || typeof answer.block === "string") {',
+        "        let existing = null;",
+        '        try { existing = fs.readFileSync(file, "utf8"); } catch {}',
+        '        if (typeof answer.text === "string" && existing !== null && !existing.includes("POLARIS_STATE_DIR")) {',
+        '            console.log("polaris: left " + file + " as it was; it is not one Polaris wrote");',
+        "            continue;",
+        "        }",
+        '        const next = typeof answer.text === "string" ? answer.text : withBlock(existing || "", answer.block);',
+        "        try {",
+        "            if (existing !== next) {",
+        "                fs.mkdirSync(path.dirname(file), { recursive: true });",
+        "                fs.writeFileSync(file, next);",
+        "                if (inWorkdir) keepOutOfCommits(rel);",
+        '                console.log("polaris: answered its first run in " + file);',
+        "            }",
+        "            if (answer.executable) fs.chmodSync(file, 0o755);",
+        "        } catch (error) {",
+        '            console.log("polaris: could not write " + file + " (" + error.message + ")");',
+        "        }",
+        "        continue;",
+        "    }",
         "    let current = {};",
         // A file that is not there, or is half-written, is answered the same way
         // as an empty one. The alternative is a session that will not start
         // because a cache file the tool owns had a byte out of place.
         '    try { current = JSON.parse(fs.readFileSync(file, "utf8")); } catch { current = {}; }',
         '    if (!current || typeof current !== "object" || Array.isArray(current)) current = {};',
-        "    let changed = answer.json ? fill(current, answer.json, false) : false;",
-        "    if (answer.assert && fill(current, answer.assert, true)) changed = true;",
+        "    let changed = answer.json ? fill(current, inCheckout(answer.json), false) : false;",
+        "    if (answer.assert && fill(current, inCheckout(answer.assert), true)) changed = true;",
         "    if (!changed) continue;",
         // Said out loud, on the screen somebody is watching - and said AFTER the
         // write rather than before it. Where a tool keeps its configuration is a
@@ -513,6 +900,7 @@ export function firstRunProgram(): string {
         "    try {",
         "        fs.mkdirSync(path.dirname(file), { recursive: true });",
         '        fs.writeFileSync(file, JSON.stringify(current, null, 2) + "\\n");',
+        "        if (inWorkdir) keepOutOfCommits(rel);",
         '        console.log("polaris: answered its first run in " + file);',
         "    } catch (error) {",
         '        console.log("polaris: could not write " + file + " (" + error.message + ")");',
@@ -565,9 +953,1021 @@ export function firstRunScript(answers: readonly AgentFirstRunAnswer[]): string 
     ].join("\n");
 }
 
+/**
+ * What Claude Code is told about the preview, appended to its system prompt
+ * where the session has one (`POLARIS_PREVIEW_BASE`). Without it the agent
+ * binds its servers to localhost, which nothing outside the container reaches,
+ * and starts a framework at the root, whose page then asks for its scripts at
+ * Polaris's root.
+ *
+ * Placed inside double quotes in the launch line and read again by `sh -c`, so
+ * it holds no double quote, dollar sign, backtick or backslash of its own; the
+ * one variable in it is expanded when the line is built.
+ */
+/**
+ * What the agent is told about its deliverables folder
+ * (`lib/agents/session-artifacts.ts`). Carried in the same argument as the
+ * preview's words, so it holds nothing the launch line reads as quoting.
+ */
+export const DELIVERABLES_PROMPT =
+    "Files meant for the person rather than the repository (a report, a plan, a diagram, an HTML page, " +
+    "a picture) go in .polaris/deliverables in the working directory: Polaris keeps a version of each " +
+    "every time it changes, shows it rendered beside the chat, and lets the person share it. " +
+    "That folder is never committed.";
+
+/**
+ * What the agent is told about the machine it is on, where that is the session
+ * image (`MACHINE_MARKER`). The agent otherwise assumes the worst of an
+ * unfamiliar Linux box - no root, no browser - and spends its turns, and the
+ * person's attention, narrating workarounds for limits that are not there.
+ *
+ * Carried inside one double-quoted argument on the launch line, so it holds no
+ * double quote, dollar sign, backtick or backslash.
+ */
+export const MACHINE_PROMPT =
+    "This is your own Linux computer (Debian 12), and you use it the way a developer uses their own machine. " +
+    "You have passwordless sudo: install whatever you need (sudo apt-get update, then sudo apt-get install, " +
+    "or npm, pip, pipx, uv) without asking first. Your home directory and the working directory are kept " +
+    "for the whole session. Git, Node 24, Python 3, a C toolchain, jq, ripgrep and tmux are installed. " +
+    "A headless Chromium is installed at the path in CHROME_PATH, with every library Playwright and " +
+    "Puppeteer need, so screenshots and render checks work: run it with --headless --no-sandbox " +
+    "--disable-dev-shm-usage, and add --use-angle=swiftshader --enable-unsafe-swiftshader when a page " +
+    "uses WebGL or 3D. Do not describe the environment to the person (root, containers, sandboxes, " +
+    "temporary folders); if something truly cannot be done here, say what you cannot do in terms of " +
+    "their task.";
+
+export const PREVIEW_PROMPT =
+    DELIVERABLES_PROMPT +
+    " " +
+    "Polaris shows the web servers this session runs in a Preview tab beside the chat. " +
+    "Bind a server to 0.0.0.0, not localhost, or the preview cannot reach it. " +
+    "Port N opens at the path ${POLARIS_PREVIEW_BASE}/N/ of the Polaris address. " +
+    "A plain server works as it is; when a framework dev server needs a base path to run under a path " +
+    "(Vite --base, Next.js basePath, Astro base), start it with that path. " +
+    "Hot reload does not reach the preview, which is reloaded from its tab.";
+
+/**
+ * The agent's credentials as Polaris resolved them for the coming turn, in the
+ * state directory beside the checkout.
+ *
+ * The boot environment is fixed the moment the machine starts, and every turn
+ * and every relaunch inherits it - so a session started before somebody linked
+ * their account again kept the old credential until it ended. Polaris rewrites
+ * this file before each prompt from the accounts as they are now, and the launch
+ * script reads it right before the agent starts. Shell, because the launch
+ * sources it: it clears every variable the tool reads first, so a credential
+ * that is gone is gone rather than inherited from the boot.
+ */
+export const CREDENTIALS_FILE = "credentials.env";
+
+/** The line the launch script reads that file with. Also what a launch script
+ *  written by an older build is taught, so its sessions refresh too. */
+export const READ_CREDENTIALS = `if [ -f "$POLARIS_STATE_DIR/${CREDENTIALS_FILE}" ]; then . "$POLARIS_STATE_DIR/${CREDENTIALS_FILE}"; fi`;
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * The credentials file's contents: every name in `cleared` and `env` unset,
+ * then `env` set and exported. Throws on a name that is not a variable or a
+ * value with a control character, the same rule the boot environment is held
+ * to, naming the variable and never the value.
+ */
+export function credentialsFileBody(
+    cleared: readonly string[],
+    env: Readonly<Record<string, string>>
+): string {
+    const names = [...new Set([...cleared, ...Object.keys(env)])];
+    for (const name of names) {
+        if (!ENV_NAME.test(name)) throw new Error(`Polaris will not write a credential named ${name}.`);
+    }
+    for (const [name, value] of Object.entries(env)) {
+        if (hasControlCharacter(value))
+            throw new Error(`Polaris built an unusable value for ${name} and kept the session's own.`);
+    }
+    const set = Object.keys(env);
+    return [
+        "# Written by Polaris before each turn: this session's agent credentials as they are now.",
+        ...(names.length > 0 ? [`unset ${names.join(" ")}`] : []),
+        ...Object.entries(env).map(([name, value]) => `${name}=${shellQuote(value)}`),
+        ...(set.length > 0 ? [`export ${set.join(" ")}`] : []),
+        ""
+    ].join("\n");
+}
+
+const PART_NAME = /^credentials\.[a-f0-9]{8,64}\.part$/;
+
+/**
+ * Put a credentials file written beside its final name (`part`) in place:
+ * private, owned like the state directory, and renamed so the launch never
+ * reads half of one. A launch script from an older build is taught to read it
+ * first. Carries no value, so it can travel as an argument. Exits 0 without
+ * doing anything where there is no launch script - a session still booting,
+ * or a state directory that is not there.
+ */
+export function installCredentialsCommand(stateDir: string, part: string): string {
+    if (!PART_NAME.test(part)) throw new Error("That is not a credentials file Polaris wrote.");
+    const read = Buffer.from(READ_CREDENTIALS, "utf8").toString("base64");
+    return [
+        `d="${stateDir}"`,
+        `p="$d/${part}"`,
+        'if [ ! -f "$d/launch.sh" ]; then rm -f "$p"; exit 0; fi',
+        `if ! grep -q ${CREDENTIALS_FILE} "$d/launch.sh"; then`,
+        `  if { head -n 1 "$d/launch.sh"; printf %s ${read} | base64 -d; echo; tail -n +2 "$d/launch.sh"; } > "$d/launch.sh.part" && chmod 0755 "$d/launch.sh.part"; then mv "$d/launch.sh.part" "$d/launch.sh"; else rm -f "$d/launch.sh.part"; fi`,
+        "fi",
+        'chmod 0600 "$p" || { rm -f "$p"; exit 1; }',
+        'chown "$(stat -c %u:%g "$d" 2>/dev/null)" "$p" 2>/dev/null || true',
+        `mv "$p" "$d/${CREDENTIALS_FILE}"`
+    ].join("\n");
+}
+
+/**
+ * Write a credentials file and put it in place, as one script for a machine
+ * reached over SSH, where the script travels on standard input and never on a
+ * command line. Nothing is written where there is no state directory.
+ */
+export function writeCredentialsCommand(stateDir: string, part: string, body: string): string {
+    const encoded = Buffer.from(body, "utf8").toString("base64");
+    return [
+        `[ -d "${stateDir}" ] || exit 0`,
+        "umask 077",
+        `printf %s ${encoded} | base64 -d > "${stateDir}/${part}" || exit 1`,
+        installCredentialsCommand(stateDir, part)
+    ].join("\n");
+}
+
+/**
+ * Starts the agent, or reopens one of its conversations.
+ *
+ * A file rather than lines in the setup, so anything that has to start the agent
+ * again later - from the shell the window falls back to once the agent has
+ * exited - starts the same agent the same way the boot did. There is one copy. Fixed text - every value arrives in the environment the
+ * boot exported, and the one argument is checked before it is used.
+ *
+ * Not as root. These tools refuse their own skip-permissions flag when they are
+ * running as root - deliberately, and they are right to - so an agent started as
+ * root refused, exited in the same second, and took the window with it. The
+ * container is root because installing packages needs it, so the installing
+ * happens as root and the agent does not. It keeps sudo: the point is not to
+ * take privileges away, it is to not BE root while holding them.
+ *
+ * Run rather than exec by its caller, with a shell afterwards: an agent that
+ * exited for any reason must not take the window, and every word explaining why,
+ * with it.
+ */
+/** Beside the checkout when the boot found the tool refuses its `hookArgs`. */
+export const HOOK_ARGS_REFUSED_FILE = "hook-args-refused";
+
+/**
+ * Puts the agent's policy file in its home on every start, or takes away one
+ * an earlier session left there. Codex and Gemini read theirs once, when they
+ * start, so another session of the same person rewriting it later does not
+ * change a running agent's rules. Only the tools' fixed paths, and only in a
+ * home Polaris made. Not in place is not started.
+ */
+export const AGENT_POLICY_INSTALL = [
+    'if [ -n "$POLARIS_HOME" ]; then',
+    '  case "$POLARIS_AGENT_POLICY_PATH" in',
+    `    ${Object.values(POLICY_PATHS).join("|")})`,
+    '      p="$POLARIS_HOME/$POLARIS_AGENT_POLICY_PATH"',
+    '      if [ -e "$POLARIS_STATE_DIR/agent-policy-failed" ]; then echo "polaris: the permission rules of this agent did not arrive, so it does not start"; exit 1; fi',
+    '      if [ -f "$POLARIS_STATE_DIR/agent-policy" ]; then',
+    '        if mkdir -p "$(dirname "$p")" && cp "$POLARIS_STATE_DIR/agent-policy" "$p.part" && mv "$p.part" "$p"; then',
+    '          if [ "$POLARIS_AS_ROOT" = "yes" ]; then chown "$POLARIS_RUNAS" "$(dirname "$p")" "$p" 2>/dev/null || true; fi',
+    "        else",
+    '          rm -f "$p.part"',
+    '          echo "polaris: the permission rules of this agent could not be put in place, so it does not start"',
+    "          exit 1",
+    "        fi",
+    '      else rm -f "$p"; fi ;;',
+    "  esac",
+    "fi"
+];
+
+export const LAUNCH_SCRIPT = [
+    "#!/bin/sh",
+    "# Written by Polaris. Starts this session's agent; an argument reopens that conversation.",
+    "# --turn <file> runs the prompt in that file without the agent's interface, on the conversation its hooks last named.",
+    READ_CREDENTIALS,
+    // The session's own tools first: its `gh`, which mints its token per run.
+    'if [ -d "$POLARIS_STATE_DIR/bin" ]; then PATH="$POLARIS_STATE_DIR/bin:$PATH"; export PATH; fi',
+    'turn=""',
+    'if [ "${1:-}" = "--turn" ]; then',
+    '  turn="${2:-}"',
+    '  id="$(head -c 128 "$POLARIS_STATE_DIR/agent-session-id" 2>/dev/null || true)"',
+    '  case "$id" in *[!A-Za-z0-9_-]*) id="" ;; esac',
+    "else",
+    '  id="${1:-}"',
+    "fi",
+    'case "$id" in *[!A-Za-z0-9_-]*) echo "polaris: that is not a conversation Polaris can reopen"; exit 1 ;; esac',
+    'line="$POLARIS_AGENT_COMMAND"',
+    'if [ -n "$turn" ]; then line="$line $POLARIS_AGENT_HEADLESS"; fi',
+    'if [ -n "$id" ]; then',
+    '  case "$POLARIS_AGENT_RESUME" in',
+    '    flag) line="$line --resume $id" ;;',
+    '    subcommand) line="$POLARIS_AGENT_BINARY resume $id${POLARIS_AGENT_COMMAND#"$POLARIS_AGENT_BINARY"}" ;;',
+    '    *) id="" ;;',
+    "  esac",
+    "fi",
+    // The extension or agent that reports this session's activity, unless the
+    // boot found this build refuses it (see the probe before the launch).
+    `if [ -n "$POLARIS_AGENT_HOOK_ARGS" ] && [ ! -e "$POLARIS_STATE_DIR/${HOOK_ARGS_REFUSED_FILE}" ]; then line="$line $POLARIS_AGENT_HOOK_ARGS"; fi`,
+    // A fork's first start reopens its parent's conversation as a new one of its
+    // own. Once: the marker is beside the checkout, so a later start - after the
+    // agent exited - is this session's own conversation rather than a second fork.
+    'if [ -z "$id" ] && [ -n "${POLARIS_AGENT_FORK:-}" ] && [ ! -e "$POLARIS_STATE_DIR/forked" ] && [ -f "$POLARIS_AGENT_FORK" ]; then',
+    '  case "$POLARIS_AGENT_FORK" in *[!A-Za-z0-9_./-]*) ;; *) line="$line --resume $POLARIS_AGENT_FORK --fork-session"; : > "$POLARIS_STATE_DIR/forked" ;; esac',
+    "fi",
+    // Through Enigma where Polaris asked for it AND Enigma is actually here: the
+    // install that put it there is best effort, and a launcher that did not
+    // arrive falls back to the tool itself.
+    'if [ -n "$POLARIS_AGENT_LAUNCHER" ] && command -v "$POLARIS_AGENT_LAUNCHER" >/dev/null 2>&1; then',
+    '  line="$POLARIS_AGENT_LAUNCHER $line"',
+    "fi",
+    // The hooks and the Polaris tools, from beside the checkout rather than from
+    // the repository's own .claude and .mcp.json. See PREPARE_WORKTREE.
+    'if [ "$POLARIS_AGENT_CONFIG" = "claude" ]; then',
+    // A mode changed mid-session (see permissionModeCommand): the next start
+    // takes it. Last on the line, so it outranks the one the boot gave.
+    '  m="$(head -c 40 "$POLARIS_STATE_DIR/permission-mode" 2>/dev/null || true)"',
+    '  case "$m" in default|acceptEdits|plan|bypassPermissions|auto) line="$line --permission-mode $m" ;; esac',
+    // A model changed mid-session (see modelCommand), last for the same reason.
+    // The flag outranks ANTHROPIC_MODEL, which is how the boot named one.
+    '  m="$(head -c 200 "$POLARIS_STATE_DIR/model" 2>/dev/null || true)"',
+    // Quoted on the line: an id like `sonnet[1m]` is otherwise a glob.
+    `  if printf %s "$m" | grep -Eq '^[A-Za-z0-9][][A-Za-z0-9._:/@-]{0,199}$'; then line="$line --model '$m'"; fi`,
+    // An effort changed mid-session (see effortCommand), last for the same
+    // reason: the later `--effort` outranks the one the boot gave.
+    '  m="$(head -c 10 "$POLARIS_STATE_DIR/effort" 2>/dev/null || true)"',
+    '  case "$m" in low|medium|high|xhigh|max) line="$line --effort $m" ;; esac',
+    '  line="$line --settings \\"$POLARIS_STATE_DIR/settings.json\\" --mcp-config \\"$POLARIS_STATE_DIR/mcp.json\\""',
+    // One argument for everything Polaris tells the agent: the machine it is
+    // on, where it is the session image, and the preview, where there is one.
+    '  ap=""',
+    `  if [ -f ${MACHINE_MARKER} ]; then ap="${MACHINE_PROMPT}"; fi`,
+    `  if [ -f "${GIT_IDENTITY_MARK}" ]; then ap="\${ap:+$ap }${GIT_PROMPT}"; fi`,
+    `  if [ -x "$POLARIS_STATE_DIR/bin/gh" ]; then ap="\${ap:+$ap }${GH_PROMPT}"; fi`,
+    `  if [ -n "\${POLARIS_PREVIEW_BASE:-}" ]; then ap="\${ap:+$ap }${PREVIEW_PROMPT}"; fi`,
+    '  if [ -n "$ap" ]; then line="$line --append-system-prompt \\"$ap\\""; fi',
+    "fi",
+    // Polaris's own agent takes Claude Code's flags for what changed
+    // mid-session, read the same way, and the same words about the machine
+    // as instructions of the session's (`--append-system-prompt`). Its MCP
+    // registration it reads from the state directory itself.
+    'if [ "$POLARIS_AGENT_CONFIG" = "native" ]; then',
+    '  m="$(head -c 40 "$POLARIS_STATE_DIR/permission-mode" 2>/dev/null || true)"',
+    '  case "$m" in default|acceptEdits|plan|bypassPermissions|auto) line="$line --permission-mode $m" ;; esac',
+    '  m="$(head -c 200 "$POLARIS_STATE_DIR/model" 2>/dev/null || true)"',
+    `  if printf %s "$m" | grep -Eq '^[A-Za-z0-9][][A-Za-z0-9._:/@-]{0,199}$'; then line="$line --model '$m'"; fi`,
+    '  m="$(head -c 10 "$POLARIS_STATE_DIR/effort" 2>/dev/null || true)"',
+    '  case "$m" in low|medium|high|xhigh|max) line="$line --effort $m" ;; esac',
+    '  ap=""',
+    `  if [ -f ${MACHINE_MARKER} ]; then ap="${MACHINE_PROMPT}"; fi`,
+    `  if [ -f "${GIT_IDENTITY_MARK}" ]; then ap="\${ap:+$ap }${GIT_PROMPT}"; fi`,
+    `  if [ -x "$POLARIS_STATE_DIR/bin/gh" ]; then ap="\${ap:+$ap }${GH_PROMPT}"; fi`,
+    `  if [ -n "\${POLARIS_PREVIEW_BASE:-}" ]; then ap="\${ap:+$ap }${PREVIEW_PROMPT}"; fi`,
+    '  if [ -n "$ap" ]; then line="$line --append-system-prompt \\"$ap\\""; fi',
+    "fi",
+    ...AGENT_POLICY_INSTALL,
+    'if [ -n "$turn" ]; then :; elif [ -n "$id" ]; then echo "polaris: starting $POLARIS_AGENT_COMMAND on conversation $id"; else echo "polaris: starting $POLARIS_AGENT_COMMAND"; fi',
+    // Written last, so anything holding a prompt knows the terminal it is about
+    // to type into belongs to the agent rather than to the installer.
+    `: > ${AGENT_READY_FLAG}`,
+    `chmod 0666 ${AGENT_READY_FLAG} 2>/dev/null || true`,
+    'cd "$POLARIS_WORKDIR"',
+    // The deliverables folder (DELIVERABLES_PROMPT), there before the agent
+    // looks, owned like the checkout, and kept out of git on this clone only.
+    `mkdir -p ${DELIVERABLES_DIR} 2>/dev/null && chown "$(stat -c %u:%g .)" .polaris ${DELIVERABLES_DIR} 2>/dev/null; [ ! -d .git ] || grep -qxF '${DELIVERABLES_DIR}/' .git/info/exclude 2>/dev/null || echo '${DELIVERABLES_DIR}/' >> .git/info/exclude 2>/dev/null || true`,
+    // A turn reads its prompt from the file, so no part of it is ever a shell
+    // word or a keystroke.
+    'if [ -n "$turn" ]; then line="$line < \\"$turn\\""; fi',
+    'if [ "$POLARIS_AS_ROOT" = "yes" ]; then',
+    '  su -p "$POLARIS_RUNAS" -c "cd \\"$POLARIS_WORKDIR\\" && $line"',
+    "else",
+    '  sh -c "cd \\"$POLARIS_WORKDIR\\" && $line"',
+    "fi",
+    ""
+].join("\n");
+
+/** The tmux window a person opens the agent's own interface in, beside the
+ *  runner. While it is open, prompts go to it rather than to the runner. */
+export const INTERFACE_WINDOW = "polaris-tui";
+
+/** The window the runner names itself, so an interrupt reaches it by name. */
+export const RUNNER_WINDOW = "polaris-runner";
+
+/** Written by the runner once it is taking prompts. Beside the checkout, so it
+ *  says which way this session's prompts go even after a container restart. */
+export const RUNNER_READY_FILE = "runner.ready";
+
+/**
+ * The runner: takes each prompt Polaris queues and runs it as one turn without
+ * the agent's interface, one at a time, in order.
+ *
+ * A prompt is a file in `prompts/`, written whole and renamed into place, so
+ * nothing is ever typed into a terminal and nothing has to look ready first.
+ * The turn's own hooks report what happens, as an interactive agent's do; the
+ * runner adds only what they cannot: a turn that exited on an error (the tool
+ * signed out, a refused key) and one stopped by Polaris, so neither leaves the
+ * session on "Working".
+ *
+ * Ctrl-C reaches the turn and not the runner, which traps it. While a person has
+ * the interface open (`INTERFACE_WINDOW`), it waits, so two processes never
+ * write the same conversation.
+ */
+export const RUNNER_SCRIPT = [
+    "#!/bin/sh",
+    "# Written by Polaris. Runs each prompt Polaris queues, one at a time, without the agent's interface.",
+    'd="$POLARIS_STATE_DIR"',
+    'q="$d/prompts"',
+    'mkdir -p "$q"',
+    // A turn a restart cut short is not picked up again half done.
+    'rm -f "$d/turn.txt" "$d/interrupted"',
+    "trap 'echo \"polaris: stopped\"' INT",
+    `tmux rename-window -t "\${TMUX_PANE:-}" ${RUNNER_WINDOW} 2>/dev/null || true`,
+    `: > "$d/${RUNNER_READY_FILE}"`,
+    `: > ${AGENT_READY_FLAG}`,
+    `chmod 0666 ${AGENT_READY_FLAG} 2>/dev/null || true`,
+    'echo "polaris: ready. Prompts from Polaris run here, one at a time."',
+    "while :; do",
+    `  if tmux list-windows -t "$POLARIS_TMUX" -F '#{window_name}' 2>/dev/null | grep -qx ${INTERFACE_WINDOW}; then sleep 1; continue; fi`,
+    '  next="$(ls "$q" 2>/dev/null | grep -v "^\\." | head -n 1)"',
+    // A fifth of a second: a whole second here was up to a second of every
+    // prompt spent waiting for the runner to look again.
+    '  if [ -z "$next" ]; then sleep 0.2; continue; fi',
+    '  mv "$q/$next" "$d/turn.txt" 2>/dev/null || { sleep 1; continue; }',
+    '  chmod 0644 "$d/turn.txt" 2>/dev/null || true',
+    '  rm -f "$d/turn.rc" "$d/interrupted"',
+    '  echo "polaris: working on a prompt"',
+    '  { sh "$d/launch.sh" --turn "$d/turn.txt" 2>&1; echo $? > "$d/turn.rc"; } | tee "$d/turn.log"',
+    '  rc="$(cat "$d/turn.rc" 2>/dev/null || echo 1)"',
+    '  if [ -f "$d/interrupted" ]; then',
+    `    printf '{"hook_event_name":"Stop"}' | sh "$d/hook.sh" >/dev/null 2>&1 || true`,
+    '  elif [ "$rc" != "0" ]; then',
+    // The last line the tool printed, as words for the session: no control
+    // characters, quotes or backslashes, so it is a JSON string as it stands.
+    `    said="$(tail -n 1 "$d/turn.log" 2>/dev/null | tr -d '\\000-\\037"\\\\' | cut -c1-300)"`,
+    `    printf '{"hook_event_name":"StopFailure","error":"%s"}' "\${said:-The agent exited with status $rc}" | sh "$d/hook.sh" >/dev/null 2>&1 || true`,
+    "  fi",
+    '  rm -f "$d/turn.txt" "$d/interrupted"',
+    "done",
+    ""
+].join("\n");
+
+const RUNNER_SCRIPT_BASE64 = Buffer.from(RUNNER_SCRIPT, "utf8").toString("base64");
+
+/**
+ * The environment's values that could not travel as themselves - a line break
+ * or a tab, which the daemon refuses in any variable - exported back from
+ * `POLARIS_ENV_FILES` (`NAME=<base64>` pairs; see `environments/apply.ts`).
+ * The names were checked when the environment was saved, so each is a plain
+ * identifier. `printf` is the shell's own, so no value is ever on a command
+ * line another process could list.
+ */
+export const ENVIRONMENT_EXPORT: readonly string[] = [
+    'for polaris_pair in $POLARIS_ENV_FILES; do',
+    '  polaris_name="$(printf %s "$polaris_pair" | cut -d= -f1)"',
+    '  case "$polaris_name" in ""|*[!A-Za-z0-9_]*|[0-9]*) continue ;; esac',
+    '  polaris_value="$(printf %s "$polaris_pair" | cut -d= -f2- | base64 -d)"',
+    '  export "$polaris_name=$polaris_value"',
+    "done",
+    "unset polaris_pair polaris_name polaris_value"
+];
+
+/**
+ * Trusting the session's egress proxy, for an environment with network
+ * secrets (`environments/egress-proxy.ts`). The proxy reads the requests to
+ * the hosts those secrets are bound to, so it answers for them with
+ * certificates of its own authority; the session fetches that authority's
+ * certificate from the proxy (public, unlike its key, which never leaves the
+ * proxy) and trusts it: in the system store where the boot is root, and
+ * through the variables each toolchain reads - a bundle of the system's
+ * authorities and the proxy's for OpenSSL, curl, git and Python, and the
+ * proxy's alone for Node, which adds it to its own.
+ *
+ * Fail closed: a proxy that does not answer, or an authority that cannot be
+ * put in place, stops the session here, said in the terminal and reported
+ * as the session's failure - an agent started without it would only meet a
+ * certificate error on its first call to the API it was given a key for.
+ */
+const EGRESS_TRUST_FAIL = [
+    "polaris_egress_fail() {",
+    '  echo "polaris: $1 The agent was not started. This terminal is yours."',
+    '  mkdir -p "$POLARIS_STATE_DIR"',
+    '  if [ ! -f "$POLARIS_STATE_DIR/hook.sh" ] && [ -n "$POLARIS_HOOK_SCRIPT" ]; then',
+    '    printf %s "$POLARIS_HOOK_SCRIPT" | base64 -d > "$POLARIS_STATE_DIR/hook.sh"',
+    '    chmod 0700 "$POLARIS_STATE_DIR/hook.sh"',
+    "  fi",
+    '  if [ -f "$POLARIS_STATE_DIR/hook.sh" ]; then',
+    `    printf '{"hook_event_name":"StopFailure","error":"%s"}' "$1" | sh "$POLARIS_STATE_DIR/hook.sh" >/dev/null 2>&1 || true`,
+    "  fi",
+    "  exec sh",
+    "}"
+];
+
+/** Where the proxy's authority is kept in the session, and the variables that
+ *  name it, exported from what an earlier step left. */
+const EGRESS_TRUST_VARIABLES = [
+    'NODE_EXTRA_CA_CERTS="$POLARIS_EGRESS_CA_DIR/ca.pem"',
+    "export NODE_EXTRA_CA_CERTS",
+    'if [ -s "$POLARIS_EGRESS_CA_DIR/bundle.pem" ]; then',
+    '  SSL_CERT_FILE="$POLARIS_EGRESS_CA_DIR/bundle.pem"',
+    '  REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"',
+    '  CURL_CA_BUNDLE="$SSL_CERT_FILE"',
+    '  GIT_SSL_CAINFO="$SSL_CERT_FILE"',
+    "  export SSL_CERT_FILE REQUESTS_CA_BUNDLE CURL_CA_BUNDLE GIT_SSL_CAINFO",
+    "fi"
+];
+
+export const EGRESS_TRUST: readonly string[] = [
+    'if [ -n "$POLARIS_EGRESS_CA_URL" ]; then',
+    ...EGRESS_TRUST_FAIL.map((line) => `  ${line}`),
+    '  if [ -z "$POLARIS_EGRESS_CA_DIR" ]; then',
+    '    POLARIS_EGRESS_CA_DIR="$HOME/.polaris-egress"',
+    '    if [ "$(id -u)" = "0" ]; then',
+    "      POLARIS_EGRESS_CA_DIR=/usr/local/share/polaris-egress",
+    "    fi",
+    "  fi",
+    '  polaris_tries="$POLARIS_EGRESS_CA_TRIES"',
+    '  [ -n "$polaris_tries" ] || polaris_tries=60',
+    '  mkdir -p "$POLARIS_EGRESS_CA_DIR"',
+    '  rm -f "$POLARIS_EGRESS_CA_DIR/ca.part"',
+    // The proxy starts beside the session and may not be listening yet.
+    "  polaris_try=0",
+    "  while :; do",
+    "    if command -v curl >/dev/null 2>&1; then",
+    `      curl -fsS -m 5 --noproxy '*' -o "$POLARIS_EGRESS_CA_DIR/ca.part" "$POLARIS_EGRESS_CA_URL" >/dev/null 2>&1 || true`,
+    "    elif command -v node >/dev/null 2>&1; then",
+    `      node -e 'require("http").get(process.argv[1], function (r) { if (r.statusCode !== 200) process.exit(1); r.pipe(process.stdout); }).on("error", function () { process.exit(1); })' "$POLARIS_EGRESS_CA_URL" > "$POLARIS_EGRESS_CA_DIR/ca.part" 2>/dev/null || true`,
+    "    fi",
+    '    if grep -q "BEGIN CERTIFICATE" "$POLARIS_EGRESS_CA_DIR/ca.part" 2>/dev/null; then',
+    "      break",
+    "    fi",
+    "    polaris_try=$((polaris_try + 1))",
+    '    if [ "$polaris_try" -ge "$polaris_tries" ]; then',
+    `      polaris_egress_fail "The network proxy of this session's environment did not answer, so its network secrets cannot be used."`,
+    "    fi",
+    "    sleep 1",
+    "  done",
+    '  mv "$POLARIS_EGRESS_CA_DIR/ca.part" "$POLARIS_EGRESS_CA_DIR/ca.pem"',
+    '  chmod 0644 "$POLARIS_EGRESS_CA_DIR/ca.pem"',
+    '  if [ "$(id -u)" = "0" ] && [ "$POLARIS_EGRESS_SYSTEM_TRUST" != "no" ] && command -v update-ca-certificates >/dev/null 2>&1; then',
+    "    mkdir -p /usr/local/share/ca-certificates",
+    '    cp "$POLARIS_EGRESS_CA_DIR/ca.pem" /usr/local/share/ca-certificates/polaris-egress.crt',
+    "    if ! update-ca-certificates >/dev/null 2>&1; then",
+    `      polaris_egress_fail "The certificate of this session's network proxy could not be added to its machine's trusted certificates, so its network secrets cannot be used."`,
+    "    fi",
+    "  fi",
+    // A bundle that REPLACES the system's for the tools that read one, so it
+    // starts from the system's own (or one an environment named). Without
+    // one there is nothing to add to: those tools keep their own, and only
+    // Node, which adds, is told.
+    '  polaris_ca_base=""',
+    '  for polaris_ca_file in "$SSL_CERT_FILE" /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do',
+    '    if [ -n "$polaris_ca_file" ] && [ -r "$polaris_ca_file" ] && [ "$polaris_ca_file" != "$POLARIS_EGRESS_CA_DIR/bundle.pem" ]; then',
+    '      polaris_ca_base="$polaris_ca_file"',
+    "      break",
+    "    fi",
+    "  done",
+    '  rm -f "$POLARIS_EGRESS_CA_DIR/bundle.pem"',
+    '  if [ -n "$polaris_ca_base" ]; then',
+    '    { cat "$polaris_ca_base"; echo; cat "$POLARIS_EGRESS_CA_DIR/ca.pem"; } > "$POLARIS_EGRESS_CA_DIR/bundle.part"',
+    '    mv "$POLARIS_EGRESS_CA_DIR/bundle.part" "$POLARIS_EGRESS_CA_DIR/bundle.pem"',
+    '    chmod 0644 "$POLARIS_EGRESS_CA_DIR/bundle.pem"',
+    "  fi",
+    ...EGRESS_TRUST_VARIABLES.map((line) => `  ${line}`),
+    "  export POLARIS_EGRESS_CA_DIR",
+    "  unset polaris_try polaris_tries polaris_ca_base polaris_ca_file",
+    "fi"
+];
+
+/** The same trust for anything started later from tmux's own environment,
+ *  which is the boot's: from what `EGRESS_TRUST` left, never fetched again. */
+export const EGRESS_TRUST_EXPORT: readonly string[] = [
+    'if [ -n "$POLARIS_EGRESS_CA_URL" ]; then',
+    '  for POLARIS_EGRESS_CA_DIR in "$POLARIS_EGRESS_CA_DIR" /usr/local/share/polaris-egress "$HOME/.polaris-egress"; do',
+    '    if [ -n "$POLARIS_EGRESS_CA_DIR" ] && [ -s "$POLARIS_EGRESS_CA_DIR/ca.pem" ]; then',
+    ...EGRESS_TRUST_VARIABLES.map((line) => `      ${line}`),
+    "      break",
+    "    fi",
+    "  done",
+    "fi"
+];
+
+/** What the setup cleared before the agent started, cleared again by anything
+ *  that starts it later from tmux's own environment, which is the boot's. */
+const CLEAR_BOOT_ENV: readonly string[] = [
+    ...ENVIRONMENT_EXPORT,
+    ...EGRESS_TRUST_EXPORT,
+    "unset GIT_AUTH_HEADER POLARIS_HOOK_SCRIPT POLARIS_HOOK_SETTINGS POLARIS_MCP_CONFIG POLARIS_MCP_TOOLS_CONFIG POLARIS_TOOLS_MCP POLARIS_BROWSER_MCP POLARIS_MEMORY_SYNC POLARIS_SKILLS_SYNC POLARIS_GIT_CREDENTIAL POLARIS_ENIGMA_SETUP POLARIS_ENIGMA_CONFIGURE POLARIS_FIRST_RUN POLARIS_REPO_SETUP POLARIS_REPO_AGENTS POLARIS_AGENT_HOOK_FILE POLARIS_AGENT_POLICY",
+    'for pair in $POLARIS_CREDENTIAL_FILES; do unset "$(printf %s "$pair" | cut -d= -f1)"; done'
+];
+
+/**
+ * What a window opened later clears before it starts an agent: what the setup
+ * cleared before the first one, since a later window starts from tmux's own
+ * environment, which is the boot's.
+ */
+export const AGENT_ENV_SCRUB: readonly string[] = CLEAR_BOOT_ENV;
+
+/**
+ * What the interface window runs: the agent on the conversation the runner was
+ * on. A window opened later starts from tmux's own environment, which is the
+ * boot's, so what the setup cleared before the agent started is cleared again.
+ */
+export const INTERFACE_SCRIPT = [
+    "#!/bin/sh",
+    "# Written by Polaris. Opens the agent's own interface on this session's conversation.",
+    ...CLEAR_BOOT_ENV,
+    'id="$(head -c 128 "$POLARIS_STATE_DIR/agent-session-id" 2>/dev/null || true)"',
+    'case "$id" in *[!A-Za-z0-9_-]*) id="" ;; esac',
+    'exec sh "$POLARIS_STATE_DIR/launch.sh" "$id"',
+    ""
+].join("\n");
+
+const INTERFACE_SCRIPT_BASE64 = Buffer.from(INTERFACE_SCRIPT, "utf8").toString("base64");
+
+/** Whether this session runs its prompts through the runner, as a test a
+ *  command can start with: a session booted before the runner existed has no
+ *  marker and keeps its interactive terminal. */
+function runnerIn(stateDir: string): string {
+    return `[ -f "${stateDir}/${RUNNER_READY_FILE}" ]`;
+}
+
+/** Whether the agent's own interface is open in its window. */
+function interfaceOpen(session = TMUX_SESSION): string {
+    return `tmux list-windows -t ${shellQuote(session)} -F '#{window_name}' 2>/dev/null | grep -qx ${INTERFACE_WINDOW}`;
+}
+
+/** Whether the runner is up and taking prompts: the readiness question for a
+ *  session that runs its turns without the interface. */
+export function runnerReadyCommand(stateDir: string): string {
+    return `${runnerIn(stateDir)} && test -f ${AGENT_READY_FLAG}`;
+}
+
+/** What `queuePromptCommand` exits with when the prompt is not queued. */
+export const NOT_QUEUED = { interactive: 3, interfaceOpen: 4 } as const;
+
+/** What `interruptTurnCommand` exits with when the runner had no turn to stop. */
+export const NOT_INTERRUPTED = { noTurn: 5 } as const;
+
+/**
+ * Hand the runner a prompt: written aside, then renamed into the queue, so the
+ * runner never reads half of one. Exits `NOT_QUEUED.interactive` for a session
+ * with no runner and `NOT_QUEUED.interfaceOpen` while the interface is open;
+ * both are typed into the terminal instead.
+ *
+ * The state directory is Polaris's own path (`$HOME` on a server, which the
+ * shell expands), never anything a person typed. The prompt travels as base64.
+ */
+export function queuePromptCommand(stateDir: string, text: string): string {
+    const encoded = Buffer.from(text, "utf8").toString("base64");
+    return [
+        `${runnerIn(stateDir)} || exit ${NOT_QUEUED.interactive}`,
+        `${interfaceOpen()} && exit ${NOT_QUEUED.interfaceOpen}`,
+        `q="${stateDir}/prompts"`,
+        'mkdir -p "$q"',
+        'n="$(date +%s%N 2>/dev/null)"',
+        'case "$n" in *N|"") n="$(date +%s)000000000" ;; esac',
+        'n="$n-$$"',
+        `printf %s ${encoded} | base64 -d > "$q/.$n"`,
+        'mv "$q/.$n" "$q/$n"'
+    ].join("\n");
+}
+
+/** The folder under the state dir Polaris's own agent reads steered messages
+ *  from (`native/main.ts`), one file each. */
+export const STEER_DIR = "steer";
+
+/**
+ * Hand Polaris's own agent a message for the turn it is running: written
+ * aside, then renamed into `STEER_DIR`, where the agent reads it before its
+ * next model call. Exits non-zero when no turn runs in the runner (no
+ * `turn.txt`), so the caller queues the message instead of leaving it unread.
+ */
+export function steerPromptCommand(stateDir: string, text: string): string {
+    const encoded = Buffer.from(text, "utf8").toString("base64");
+    return [
+        `${runnerIn(stateDir)} || exit ${NOT_QUEUED.interactive}`,
+        `[ -f "${stateDir}/turn.txt" ] || exit ${NOT_INTERRUPTED.noTurn}`,
+        `q="${stateDir}/${STEER_DIR}"`,
+        'mkdir -p "$q"',
+        'n="$(date +%s%N 2>/dev/null)"',
+        'case "$n" in *N|"") n="$(date +%s)000000000" ;; esac',
+        'n="$n-$$"',
+        `printf %s ${encoded} | base64 -d > "$q/.$n"`,
+        'mv "$q/.$n" "$q/$n"'
+    ].join("\n");
+}
+
+/**
+ * Claude Code's Shift+Tab cycle over the modes Polaris offers: `default`, then
+ * `acceptEdits`, then `plan`, then `bypassPermissions`, which is in the cycle
+ * because Polaris starts Claude Code with `--allow-dangerously-skip-permissions`
+ * (https://code.claude.com/docs/en/permission-modes). A mode the person
+ * enabled beyond these (`auto`) slots in after them, so a press count read off
+ * this can land there; the next hook reports the mode in force either way.
+ */
+export const CLAUDE_MODE_CYCLE = ["ask", "edits", "plan", "full"] as const;
+
+/** The cycle once `auto` is in it: last, after bypass. Only counted on when
+ *  one end of the move is auto, since a session that never had auto enabled
+ *  cycles over the four above. */
+const CLAUDE_AUTO_CYCLE = [...CLAUDE_MODE_CYCLE, "auto"] as const;
+
+/** How many Shift+Tab presses move the agent from one mode to another. */
+export function modePresses(from: string | null, to: string): number {
+    const cycle: readonly string[] = from === "auto" || to === "auto" ? CLAUDE_AUTO_CYCLE : CLAUDE_MODE_CYCLE;
+    const start = cycle.indexOf(from ?? "");
+    const end = cycle.indexOf(to);
+    if (start < 0 || end < 0) return 0;
+    return (end - start + cycle.length) % cycle.length;
+}
+
+/**
+ * Change a running Claude session's permission mode.
+ *
+ * The mode is written beside the checkout, where the launch script reads it,
+ * so a session that runs each prompt as its own turn takes it from the next
+ * one. One with the agent's interface open is switched where it stands, with
+ * the same Shift+Tab presses a person would make - only when it is idle at its
+ * prompt, which the caller checks, because at a plan approval Shift+Tab
+ * approves.
+ */
+export function permissionModeCommand(stateDir: string, claudeMode: string, presses: number): string {
+    if (!/^[A-Za-z]+$/.test(claudeMode)) throw new Error("not a permission mode");
+    const keys = Array.from({ length: Math.max(0, Math.min(presses, 6)) }, () => "BTab").join(" ");
+    return [
+        `printf %s ${claudeMode} > "${stateDir}/permission-mode"`,
+        `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
+        keys
+            ? `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(`${TMUX_SESSION}:${INTERFACE_WINDOW}`)}; fi; tmux send-keys -t "$t" ${keys}`
+            : ":"
+    ].join("\n");
+}
+
+/**
+ * Change a running Claude session's model.
+ *
+ * Like the mode, written beside the checkout for the launch script, so a session
+ * that runs each prompt as its own turn takes it from the next one. One with the
+ * agent's interface open is told where it stands with `/model <id>`, which
+ * Claude Code takes without opening its picker - only when it is idle at its
+ * prompt, which the caller checks. The id is held to SAFE_MODEL_ID here because
+ * it is about to be a word on a command line.
+ */
+export function modelCommand(stateDir: string, model: string): string {
+    if (!SAFE_MODEL_ID.test(model)) throw new Error("not a model id");
+    const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    return [
+        `printf %s ${shellQuote(model)} > "${stateDir}/model"`,
+        `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
+        `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
+        `tmux send-keys -t "$t" -l ${shellQuote(`/model ${model}`)}`,
+        'tmux send-keys -t "$t" Enter'
+    ].join("\n");
+}
+
+/**
+ * Change a running Claude session's effort, as `modelCommand` changes its
+ * model: kept in the state dir for the next start, and typed into the terminal
+ * now when nothing else holds it. `level` is held to the known levels here.
+ */
+export function effortCommand(stateDir: string, command: string, level: string): string {
+    if (!isAgentEffortLevel(level) || !/^\/[a-z-]+$/.test(command)) throw new Error("not an effort level");
+    const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    return [
+        `printf %s ${shellQuote(level)} > "${stateDir}/effort"`,
+        `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
+        `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
+        `tmux send-keys -t "$t" -l ${shellQuote(`${command} ${level}`)}`,
+        'tmux send-keys -t "$t" Enter'
+    ].join("\n");
+}
+
+/**
+ * Change a running native session's permission mode: written beside the
+ * checkout for the launch script, as for Claude Code, and switched at once in
+ * an open interface with the agent's own `/config mode=<mode>` (it has no
+ * Shift+Tab cycle). Only when it is idle at its prompt, which the caller
+ * checks.
+ */
+export function nativeModeCommand(stateDir: string, mode: string): string {
+    if (!/^[A-Za-z]+$/.test(mode)) throw new Error("not a permission mode");
+    const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    return [
+        `printf %s ${mode} > "${stateDir}/permission-mode"`,
+        `${interfaceOpen()} || exit 0`,
+        `tmux send-keys -t ${shellQuote(target)} -l ${shellQuote(`/config mode=${mode}`)}`,
+        `tmux send-keys -t ${shellQuote(target)} Enter`
+    ].join("\n");
+}
+
+/** How long a stopped turn gets to end on the interrupt, then on `TERM`, before
+ *  the next signal, in tenths of a second. Claude Code and the native engine
+ *  end a headless turn on `SIGINT` well inside the first. */
+export const INTERRUPT_GRACE_TENTHS = { int: 30, term: 20 } as const;
+
+/**
+ * Stop the turn the runner is on, leaving the runner and the session up.
+ * Exits `NOT_QUEUED.interactive` for a session with no runner and
+ * `NOT_INTERRUPTED.noTurn` when there was no turn to stop.
+ *
+ * The signal goes to the turn's processes themselves, not through the
+ * terminal: the launch drops to the agent's account with `su -c`, which starts
+ * a session of its own (util-linux `su` calls `setsid()` unless asked for
+ * `--session-command`), so a Ctrl-C typed into the runner's window never
+ * reached the agent, and what `su` passed on instead stopped only the shell in
+ * between. Everything under the turn's `launch.sh --turn` gets `INT`, the way
+ * Ctrl-C stops it in a terminal; a turn still running after the grace gets
+ * `TERM`, then `KILL`, so Stop always ends it. The runner itself is never
+ * signaled. Without `/proc` (a server that is not Linux) the window's Ctrl-C
+ * is all there is.
+ *
+ * With the agent's interface open, its own Escape stops the turn there. With
+ * no turn at all and nothing queued, the session is told the turn ended, the
+ * way the runner tells it: a turn whose end was lost would otherwise read as
+ * "Working" with nothing left to stop.
+ */
+export function interruptTurnCommand(stateDir: string, session = TMUX_SESSION): string {
+    const runner = shellQuote(`${session}:${RUNNER_WINDOW}`);
+    const wait = (tenths: number) =>
+        `i=0; while [ -f "${stateDir}/turn.txt" ] && [ "$i" -lt ${tenths} ]; do sleep 0.1; i=$((i + 1)); done`;
+    return [
+        `${runnerIn(stateDir)} || exit ${NOT_QUEUED.interactive}`,
+        `if ${interfaceOpen(session)}; then tmux send-keys -t ${shellQuote(`${session}:${INTERFACE_WINDOW}`)} Escape; exit 0; fi`,
+        `if [ ! -f "${stateDir}/turn.txt" ]; then`,
+        `  if [ -z "$(ls "${stateDir}/prompts" 2>/dev/null | grep -v '^\\.')" ]; then printf '{"hook_event_name":"Stop"}' | sh "${stateDir}/hook.sh" >/dev/null 2>&1 || true; fi`,
+        `  exit ${NOT_INTERRUPTED.noTurn}`,
+        "fi",
+        `: > "${stateDir}/interrupted"`,
+        // Parent before child, so a child is never re-parented out of reach.
+        'under() { for c in $(ps -o pid= --ppid "$1" 2>/dev/null); do echo "$c"; under "$c"; done; }',
+        `pane="$(tmux list-panes -t ${runner} -F '#{pane_pid}' 2>/dev/null | head -n 1)"`,
+        // The turn: the runner's `launch.sh --turn` and everything under it.
+        "turn() {",
+        '  case "$pane" in ""|*[!0-9]*) return 0 ;; esac',
+        '  for c in $(under "$pane"); do',
+        '    case "$(tr \'\\000\' \' \' < "/proc/$c/cmdline" 2>/dev/null)" in *"launch.sh --turn"*) echo "$c"; under "$c" ;; esac',
+        "  done",
+        "}",
+        'signal() { pids="$(turn)"; [ -n "$pids" ] || return 1; kill -"$1" $pids 2>/dev/null; return 0; }',
+        `signal INT || tmux send-keys -t ${runner} C-c`,
+        wait(INTERRUPT_GRACE_TENTHS.int),
+        `if [ -f "${stateDir}/turn.txt" ]; then signal TERM; ${wait(INTERRUPT_GRACE_TENTHS.term)}; fi`,
+        `if [ -f "${stateDir}/turn.txt" ]; then signal KILL; fi`,
+        "exit 0"
+    ].join("\n");
+}
+
+/** What `openInterfaceCommand` exits with when it opens nothing. */
+export const NOT_OPENED = { interactive: 3, turnRunning: 4 } as const;
+
+/**
+ * Open the agent's own interface in a window beside the runner, on the same
+ * conversation, or bring it forward when it is already open. Not while a turn
+ * is running: two processes on one conversation would each write over the
+ * other. The id is checked here because it is about to be part of a command.
+ */
+export function openInterfaceCommand(stateDir: string, session = TMUX_SESSION): string {
+    return [
+        `${runnerIn(stateDir)} || exit ${NOT_OPENED.interactive}`,
+        `if ${interfaceOpen(session)}; then tmux select-window -t ${shellQuote(`${session}:${INTERFACE_WINDOW}`)}; exit 0; fi`,
+        `[ -f "${stateDir}/turn.txt" ] && exit ${NOT_OPENED.turnRunning}`,
+        `tmux new-window -t ${shellQuote(session)} -n ${INTERFACE_WINDOW} "sh \\"${stateDir}/interface.sh\\""`
+    ].join("\n");
+}
+
+/**
+ * What a restarted agent's pane runs: the agent on its conversation, with the
+ * boot's environment cleared as the setup cleared it, and as the agent's own
+ * account where the setup would have dropped to it. `window` for the
+ * interface window, which closes when the agent exits so the runner carries
+ * on; otherwise the terminal is left at a shell, as the boot leaves it.
+ */
+export const RELAUNCH_SCRIPT = [
+    "#!/bin/sh",
+    "# Written by Polaris. Starts the agent again on its conversation, on the account its session moved to.",
+    ...CLEAR_BOOT_ENV,
+    ...AGENT_ACCOUNT.slice(0, 4),
+    "export POLARIS_AS_ROOT",
+    'id="${1:-}"',
+    'case "$id" in *[!A-Za-z0-9_-]*) id="" ;; esac',
+    'if [ "${2:-}" = "window" ]; then exec sh "$POLARIS_STATE_DIR/launch.sh" "$id"; fi',
+    'sh "$POLARIS_STATE_DIR/launch.sh" "$id" || true',
+    'echo "polaris: the agent exited. This terminal is still yours."',
+    "exec sh",
+    ""
+].join("\n");
+
+const RELAUNCH_SCRIPT_BASE64 = Buffer.from(RELAUNCH_SCRIPT, "utf8").toString("base64");
+
+/** What `relaunchAgentCommand` exits with when it restarts nothing. */
+export const NOT_RELAUNCHED = { nextTurn: 3 } as const;
+
+/** How long the agent is given to stop its turn after Esc, before its pane is
+ *  restarted. */
+export const RELAUNCH_SETTLE_SECONDS = 2;
+
+/**
+ * Restart the agent running in the session's terminal on its conversation, so
+ * it starts again from the credentials file and reads the account the session
+ * moved to: a running process keeps the variables it started with.
+ *
+ * The turn it is on ends first the way a person ends one, with Esc, which
+ * Codex, Claude Code and Gemini CLI each take as "stop this turn" and record
+ * in the conversation; only then is the pane restarted, on the same
+ * conversation, so nothing it said is lost. The ready flag goes first, so
+ * nothing types into the pane before the restarted agent holds it.
+ *
+ * Exits `NOT_RELAUNCHED.nextTurn` for a session whose runner starts every turn
+ * afresh and whose interface is closed: its next turn reads the account. The
+ * id is checked here because it is about to be part of a command.
+ */
+export function relaunchAgentCommand(stateDir: string, vendorSessionId: string, session = TMUX_SESSION): string {
+    if (!isVendorSessionId(vendorSessionId)) throw new Error("That is not a conversation Polaris can reopen.");
+    return [
+        `if ${interfaceOpen(session)}; then t=${shellQuote(`${session}:${INTERFACE_WINDOW}`)}; m=window`,
+        `elif ${runnerIn(stateDir)}; then exit ${NOT_RELAUNCHED.nextTurn}`,
+        `else t=${shellQuote(session)}; m=terminal; fi`,
+        `printf %s ${RELAUNCH_SCRIPT_BASE64} | base64 -d > "${stateDir}/relaunch.sh" || exit 1`,
+        'tmux send-keys -t "$t" Escape',
+        `sleep ${RELAUNCH_SETTLE_SECONDS}`,
+        `rm -f ${AGENT_READY_FLAG}`,
+        `tmux respawn-pane -k -t "$t" "sh \\"${stateDir}/relaunch.sh\\" ${vendorSessionId} $m"`
+    ].join("\n");
+}
+
+/**
+ * Whether a turn can be handed to an agent that was just moved, stopped or
+ * resumed: the runner when it takes the session's prompts (its turns start
+ * their own agent, so there is nothing to wait for), else the agent holding
+ * its pane again (`relaunchedReadyCommand`). Without the runner's case a
+ * runner session waited out the minute `agentReadyCommand` gives a pane that
+ * never leaves canonical mode before the turn was sent.
+ */
+export function movedAgentReadyCommand(stateDir: string, session = TMUX_SESSION): string {
+    return `if ! ${interfaceOpen(session)} && ${runnerReadyCommand(stateDir)}; then :; else ${relaunchedReadyCommand(session)}; fi`;
+}
+
+/** Clear the ready flag before typing a resume into the shell the agent left,
+ *  so a turn typed after it waits for the agent rather than the shell. */
+export function clearReadyCommand(): string {
+    return `rm -f ${AGENT_READY_FLAG}`;
+}
+
+/** Whether a restarted or resumed agent holds its pane again: the interface
+ *  window when it is open, else the terminal. */
+export function relaunchedReadyCommand(session = TMUX_SESSION): string {
+    return `if ${interfaceOpen(session)}; then ${agentReadyCommand(`${session}:${INTERFACE_WINDOW}`)}; else ${agentReadyCommand(session)}; fi`;
+}
+
+/** Left in the state directory of a container kept for its unsaved work, whose
+ *  session is over. A reboot of the box restarts that container too, and the
+ *  boot then opens a terminal on the work instead of starting the agent again. */
+export const SESSION_ENDED_FILE = "ended";
+
+const LAUNCH_SCRIPT_BASE64 = Buffer.from(LAUNCH_SCRIPT, "utf8").toString("base64");
+
 /** Where the answers land on the way in. Beside the other scripts the setup
  *  writes and removes, and holding nothing secret - the tool's own defaults. */
-const FIRST_RUN_FILE = "/tmp/polaris-first-run.json";
+const FIRST_RUN_FILE = "$(printenv TMPDIR || echo /tmp)/polaris-first-run.json";
+
+/**
+ * The repository's own `.polaris/agents`, handed to the coding tools as
+ * the agent files they read in a checkout (`sessionAgentFiles`):
+ * `.opencode/agent/` for OpenCode, `.claude/agents/` for Claude Code. A file
+ * the repository already has there is never written over, and what is added
+ * is listed in `.git/info/exclude`, so it is never committed. Also carries the
+ * per-task subagent definitions, which a workspace with no repository needs too,
+ * so it runs without one and only touches the exclude file of a real checkout.
+ */
+export const REPO_AGENTS_PROGRAM = [
+    "const fs = require(\"fs\"), path = require(\"path\");",
+    "const files = JSON.parse(fs.readFileSync(process.argv[2], \"utf8\"));",
+    "const added = [];",
+    "for (const [rel, text] of Object.entries(files)) {",
+    "  if (typeof text !== \"string\" || !/^[.](claude[/]agents|opencode[/]agent)[/][a-z0-9._-]+[.]md$/.test(rel)) continue;",
+    "  const target = path.join(process.cwd(), rel);",
+    "  if (fs.existsSync(target)) continue;",
+    "  fs.mkdirSync(path.dirname(target), { recursive: true });",
+    "  fs.writeFileSync(target, text, { flag: \"wx\" });",
+    "  added.push(\"/\" + rel);",
+    "}",
+    "if (added.length > 0 && fs.existsSync(path.join(process.cwd(), \".git\"))) {",
+    "  const exclude = path.join(process.cwd(), \".git\", \"info\", \"exclude\");",
+    "  fs.mkdirSync(path.dirname(exclude), { recursive: true });",
+    "  fs.appendFileSync(exclude, [\"\", ...added, \"\"].join(String.fromCharCode(10)));",
+    "}"
+].join("\n");
+
+export const REPO_AGENTS = [
+    'if [ -n "$POLARIS_REPO_AGENTS" ]; then',
+    '  printf %s "$POLARIS_REPO_AGENTS" | base64 -d > "$POLARIS_STATE_DIR/repo-agents.json"',
+    `  printf %s ${Buffer.from(REPO_AGENTS_PROGRAM, "utf8").toString("base64")} | base64 -d > "$POLARIS_STATE_DIR/repo-agents.js"`,
+    '  (cd "$POLARIS_WORKDIR" && as_agent "node \\"$POLARIS_STATE_DIR/repo-agents.js\\" \\"$POLARIS_STATE_DIR/repo-agents.json\\"") || echo "polaris: the agents in .polaris/agents could not be handed to the agent"',
+    "fi"
+];
+
+/**
+ * The environment's setup script, before the repository's: the environment
+ * prepares the machine (as root where Polaris owns it, as Claude Code on the
+ * web runs its own), the repository then prepares its checkout. Once per
+ * checkout and script - a marker holds the script's digest, so an edited
+ * script runs again on the next start and an unchanged one does not.
+ *
+ * A failure stops the session: whatever the agent would have needed was not
+ * installed, and starting it anyway is a session that fails later for a
+ * reason nobody is shown. It is said in the terminal and reported to Polaris
+ * as the session's failure, where the person reads it.
+ */
+export const ENVIRONMENT_SETUP: readonly string[] = [
+    'if [ -n "$POLARIS_ENV_SETUP" ]; then',
+    '  polaris_digest="$(printf %s "$POLARIS_ENV_SETUP" | sha256sum 2>/dev/null | cut -c1-64)"',
+    '  if [ "$(cat "$POLARIS_STATE_DIR/env-setup-done" 2>/dev/null)" != "$polaris_digest" ]; then',
+    '    echo "polaris: running the setup script of the environment $POLARIS_ENV_NAME"',
+    '    printf %s "$POLARIS_ENV_SETUP" | base64 -d > "$POLARIS_STATE_DIR/env-setup.sh"',
+    '    chmod 0700 "$POLARIS_STATE_DIR/env-setup.sh"',
+    '    if (unset GIT_AUTH_HEADER POLARIS_GIT_CREDENTIAL POLARIS_ENIGMA_SETUP POLARIS_ENIGMA_CONFIGURE POLARIS_REPO_SETUP POLARIS_ENV_SETUP POLARIS_HOOK_SCRIPT POLARIS_MCP_CONFIG POLARIS_MCP_TOOLS_CONFIG; cd "$POLARIS_WORKDIR" 2>/dev/null || cd "$POLARIS_STATE_DIR"; if command -v bash >/dev/null 2>&1; then bash "$POLARIS_STATE_DIR/env-setup.sh"; else sh "$POLARIS_STATE_DIR/env-setup.sh"; fi); then',
+    '      printf %s "$polaris_digest" > "$POLARIS_STATE_DIR/env-setup-done"',
+    '      echo "polaris: the environment setup script finished"',
+    "    else",
+    '      polaris_rc=$?',
+    '      echo "polaris: the environment setup script failed with status $polaris_rc. The agent was not started. This terminal is yours."',
+    '      if [ -f "$POLARIS_STATE_DIR/hook.sh" ]; then',
+    `        printf '{"hook_event_name":"StopFailure","error":"%s"}' "The setup script of the environment failed with status $polaris_rc, so the agent was not started. Its terminal shows what the script printed." | sh "$POLARIS_STATE_DIR/hook.sh" >/dev/null 2>&1 || true`,
+    "      fi",
+    "      exec sh",
+    "    fi",
+    "  fi",
+    "  unset polaris_digest",
+    "fi",
+    "unset POLARIS_ENV_SETUP"
+];
+
+/**
+ * The repository's own setup script - installing dependencies, seeding a
+ * database - run in the fresh checkout before the agent starts, in the window
+ * somebody watching the session sees.
+ *
+ * Once per checkout: a marker beside it says it passed, so a machine that
+ * restarts under a session does not install everything again, and one whose
+ * setup failed tries again. Run without the clone credential, which is still in
+ * the environment at this point and is not the repository's to read. A failure
+ * stops the session only where the repository asked for that; otherwise it is
+ * said and the agent starts anyway.
+ */
+export const REPO_SETUP = [
+    'if [ -n "$POLARIS_REPO_SETUP" ] && [ ! -f "$POLARIS_STATE_DIR/setup-done" ]; then',
+    '  echo "polaris: running the repository setup script"',
+    '  printf %s "$POLARIS_REPO_SETUP" | base64 -d > "$POLARIS_STATE_DIR/repo-setup.sh"',
+    '  chmod 0755 "$POLARIS_STATE_DIR/repo-setup.sh"',
+    '  if (unset GIT_AUTH_HEADER POLARIS_GIT_CREDENTIAL POLARIS_ENIGMA_SETUP POLARIS_ENIGMA_CONFIGURE POLARIS_REPO_SETUP; cd "$POLARIS_WORKDIR" && as_agent "sh \\"$POLARIS_STATE_DIR/repo-setup.sh\\""); then',
+    '    touch "$POLARIS_STATE_DIR/setup-done"',
+    '    echo "polaris: the setup script finished"',
+    '  elif [ "$POLARIS_REPO_SETUP_REQUIRED" = "yes" ]; then',
+    '    echo "polaris: the setup script failed, and this repository needs it to pass. The agent was not started. This terminal is yours."',
+    "    exec sh",
+    "  else",
+    '    echo "polaris: the setup script failed. The agent starts anyway."',
+    "  fi",
+    "fi"
+];
+
+/**
+ * The conversation a session started again on a new machine reopens
+ * (`claude --resume <id>`, `codex resume <id>`), written where the hooks keep
+ * it, so the runner's turns and a relaunch find it too. Exported for the shell
+ * test that runs it.
+ */
+export const SEED_RESUME_ID = [
+    'if [ "$POLARIS_REOPENED" != "yes" ] && [ -n "$POLARIS_AGENT_RESUME_ID" ]; then',
+    '  case "$POLARIS_AGENT_RESUME_ID" in *[!A-Za-z0-9_-]*) ;; *) printf %s "$POLARIS_AGENT_RESUME_ID" > "$POLARIS_STATE_DIR/agent-session-id" ;; esac',
+    "fi"
+];
+
+/**
+ * The agent's launch: the conversation it was in when the machine restarted,
+ * or the one a reopened session seeded. A tool that refuses that conversation
+ * (its transcript is not in this home) exits at once, and then starts on a new
+ * one rather than leaving the person at a shell. Exported for the shell test.
+ */
+export const LAUNCH_AGENT = [
+    'POLARIS_RESUME_ID=""',
+    'if [ "$POLARIS_REOPENED" = "yes" ] && [ -f "$POLARIS_STATE_DIR/agent-session-id" ]; then',
+    '  POLARIS_RESUME_ID="$(head -c 128 "$POLARIS_STATE_DIR/agent-session-id")"',
+    "fi",
+    "resumed_here=no",
+    'if [ -z "$POLARIS_RESUME_ID" ] && [ -n "$POLARIS_AGENT_RESUME_ID" ] && [ -f "$POLARIS_STATE_DIR/agent-session-id" ]; then',
+    '  POLARIS_RESUME_ID="$(head -c 128 "$POLARIS_STATE_DIR/agent-session-id")"',
+    "  resumed_here=yes",
+    "fi",
+    'resume_at="$(date +%s)"',
+    'if ! sh "$POLARIS_STATE_DIR/launch.sh" "$POLARIS_RESUME_ID" && [ "$resumed_here" = "yes" ] && [ $(( $(date +%s) - resume_at )) -lt 20 ]; then',
+    '  rm -f "$POLARIS_STATE_DIR/agent-session-id"',
+    '  echo "polaris: the agent could not reopen its conversation here, so it starts a new one"',
+    '  sh "$POLARIS_STATE_DIR/launch.sh" "" || true',
+    "fi"
+];
 
 const START_AGENT = [
     // Enigma's own settings, into the home the agent reads - the skills, the
@@ -577,24 +1977,59 @@ const START_AGENT = [
     // it ever ran: the variable was cleared two lines above the `if` that tested
     // it, so every session installed Enigma and then configured nothing.
     'if [ -n "$POLARIS_ENIGMA_CONFIGURE" ]; then',
-    '  printf %s "$POLARIS_ENIGMA_CONFIGURE" | base64 -d > /tmp/polaris-enigma.sh',
-    "  chmod 0755 /tmp/polaris-enigma.sh",
-    '  as_agent "sh /tmp/polaris-enigma.sh" || true',
-    "  rm -f /tmp/polaris-enigma.sh",
+    '  printf %s "$POLARIS_ENIGMA_CONFIGURE" | base64 -d > $(printenv TMPDIR || echo /tmp)/polaris-enigma.sh',
+    "  chmod 0755 $(printenv TMPDIR || echo /tmp)/polaris-enigma.sh",
+    '  as_agent "sh $(printenv TMPDIR || echo /tmp)/polaris-enigma.sh" || true',
+    "  rm -f $(printenv TMPDIR || echo /tmp)/polaris-enigma.sh",
     "fi",
+    // A login the tool keeps in a file of its own (Codex, Gemini CLI, Copilot
+    // CLI), put back from Polaris's copy when the home has none - and only
+    // then: these files hold refresh tokens the tool rotates, and an older copy
+    // written over a newer one is a login that stops working. Each value is
+    // base64 already, so it never carried a control character, and it leaves
+    // the environment here either way.
+    'for pair in $POLARIS_CREDENTIAL_FILES; do',
+    '  name=$(printf %s "$pair" | cut -d= -f1)',
+    '  rel=$(printf %s "$pair" | cut -d= -f2-)',
+    '  value=$(printenv "$name" 2>/dev/null || true)',
+    '  if [ -n "$value" ] && [ -n "$POLARIS_HOME" ] && [ ! -s "$POLARIS_HOME/$rel" ]; then',
+    '    mkdir -p "$(dirname "$POLARIS_HOME/$rel")"',
+    '    printf %s "$value" | base64 -d > "$POLARIS_HOME/$rel" 2>/dev/null || rm -f "$POLARIS_HOME/$rel"',
+    '    chmod 0600 "$POLARIS_HOME/$rel" 2>/dev/null || true',
+    '    if [ "$POLARIS_AS_ROOT" = "yes" ]; then',
+    '      chown -R "$POLARIS_RUNAS" "$(dirname "$POLARIS_HOME/$rel")" 2>/dev/null || true',
+    "    fi",
+    "  fi",
+    '  unset "$name"',
+    "done",
+    "unset value",
     // After Enigma, which writes into the same files, and before the launch,
     // which is the last moment anything can answer a question the tool is about
     // to ask on a screen nobody can reach. Only where Polaris owns the home.
     'if [ -n "$POLARIS_FIRST_RUN" ] && [ -n "$POLARIS_HOME" ]; then',
-    '  printf %s "$POLARIS_FIRST_RUN" | base64 -d > /tmp/polaris-first-run.sh',
-    "  chmod 0755 /tmp/polaris-first-run.sh",
+    '  printf %s "$POLARIS_FIRST_RUN" | base64 -d > $(printenv TMPDIR || echo /tmp)/polaris-first-run.sh',
+    "  chmod 0755 $(printenv TMPDIR || echo /tmp)/polaris-first-run.sh",
     // Best effort, like everything else that prepares the home: a session that
     // has to answer its own theme menu is worse than one that does not start.
-    '  as_agent "sh /tmp/polaris-first-run.sh" || true',
-    "  rm -f /tmp/polaris-first-run.sh",
+    '  as_agent "sh $(printenv TMPDIR || echo /tmp)/polaris-first-run.sh" || true',
+    "  rm -f $(printenv TMPDIR || echo /tmp)/polaris-first-run.sh",
+    "fi",
+    // What the agent remembers about this repository, from whichever box last
+    // ran a session of it, before the agent starts and reads it. After Enigma
+    // and the first run, which write into the same home. Best effort: a
+    // session that starts without its memory is better than one that does
+    // not start, and the script uploads nothing until a restore succeeded.
+    'if [ -f "$POLARIS_STATE_DIR/memory-sync.sh" ]; then',
+    '  as_agent "sh \\"$POLARIS_STATE_DIR/memory-sync.sh\\" restore" || true',
+    "fi",
+    // The person's skills as they set them up in Polar - their own, the
+    // built-ins they switched on, and their edits of Enigma's - written over
+    // what Enigma installed, so after it. Best effort, like the memory.
+    'if [ -f "$POLARIS_STATE_DIR/skills-sync.sh" ] && [ -n "$POLARIS_HOME" ]; then',
+    '  as_agent "sh \\"$POLARIS_STATE_DIR/skills-sync.sh\\" \\"$POLARIS_HOME\\"" || true',
     "fi",
     "unset GIT_AUTH_HEADER",
-    "unset POLARIS_HOOK_SCRIPT POLARIS_HOOK_SETTINGS POLARIS_MCP_CONFIG POLARIS_ENIGMA_SETUP POLARIS_ENIGMA_CONFIGURE POLARIS_FIRST_RUN",
+    "unset POLARIS_HOOK_SCRIPT POLARIS_HOOK_SETTINGS POLARIS_MCP_CONFIG POLARIS_MCP_TOOLS_CONFIG POLARIS_TOOLS_MCP POLARIS_BROWSER_MCP POLARIS_MEMORY_SYNC POLARIS_SKILLS_SYNC POLARIS_GIT_CREDENTIAL POLARIS_ENIGMA_SETUP POLARIS_ENIGMA_CONFIGURE POLARIS_FIRST_RUN POLARIS_REPO_SETUP POLARIS_REPO_AGENTS POLARIS_AGENT_HOOK_FILE POLARIS_AGENT_POLICY",
     // Said once, in the terminal the person is looking at, because on a machine
     // they cannot see "please sign in" with no way to and no reason given is the
     // whole of what was wrong with this. Only when Polaris is carrying no
@@ -608,37 +2043,52 @@ const START_AGENT = [
     // put it there is best effort - so a launcher that did not arrive falls back
     // to the tool itself rather than being a command not found in the same
     // second the session starts.
-    'POLARIS_LAUNCH="$POLARIS_AGENT_COMMAND"',
-    'if [ -n "$POLARIS_AGENT_LAUNCHER" ] && command -v "$POLARIS_AGENT_LAUNCHER" >/dev/null 2>&1; then',
-    '  POLARIS_LAUNCH="$POLARIS_AGENT_LAUNCHER $POLARIS_AGENT_COMMAND"',
     // Said where somebody will read it, because nothing else advertises this: a
     // machine that keeps its home can hold several logins, and one command makes
     // the next one.
+    'if [ -n "$POLARIS_AGENT_LAUNCHER" ] && command -v "$POLARIS_AGENT_LAUNCHER" >/dev/null 2>&1; then',
     "  echo \"polaris: this machine keeps its logins. 'enigma account add <name> --login' adds another, 'enigma account use <name>' picks it.\"",
     "fi",
-    'echo "polaris: starting $POLARIS_LAUNCH"',
-    // Written last, so anything holding a prompt knows the terminal it is about
-    // to type into belongs to the agent rather than to the installer.
-    `: > ${AGENT_READY_FLAG}`,
-    `chmod 0666 ${AGENT_READY_FLAG} 2>/dev/null || true`,
-    'cd "$POLARIS_WORKDIR"',
-    // Not as root, and this is what "no server running" actually was.
-    //
-    // These tools refuse their own skip-permissions flag when they are running
-    // as root - deliberately, and they are right to. So the agent started,
-    // refused, and exited in the same second; the window went with it and tmux
-    // took the session, which is why the terminal reported no server rather
-    // than reporting what had happened.
-    //
-    // The container is root because installing packages needs it, so the
-    // installing happens as root and the agent does not. It keeps sudo: the
-    // point is not to take privileges away, it is to not BE root while holding
-    // them.
-    //
-    // Run rather than exec, and a shell afterwards. `exec` replaced this shell,
-    // so an agent that exited for any reason took the window and the session
-    // with it - and every word explaining why went too.
-    'as_agent "cd \\"$POLARIS_WORKDIR\\" && $POLARIS_LAUNCH" || true',
+    // The launch is a script beside the checkout rather than a line here, so a
+    // later relaunch runs exactly what the boot ran. Exported, because the shell
+    // left in the window after the agent exits is the one that runs it then.
+    // A build that refuses the arguments loading the activity hook exits the
+    // moment it is handed them (Prime Agent 0.10 and `--extension`), so where
+    // the catalog names a flag to look for, its help is read first and a
+    // build that does not list it starts without them. Ported from
+    // `acceptsExtension` in Agent Orchestrator's primeagent adapter: an
+    // unreadable help keeps them. Bounded: ten seconds, 256 KiB.
+    `rm -f "$POLARIS_STATE_DIR/${HOOK_ARGS_REFUSED_FILE}"`,
+    'if [ -n "$POLARIS_AGENT_HOOK_ARGS" ] && [ -n "$POLARIS_AGENT_HOOK_PROBE" ] && command -v timeout >/dev/null 2>&1; then',
+    '  help="$(cd "$POLARIS_WORKDIR" && as_agent "timeout 10 \\"$POLARIS_AGENT_BINARY\\" --help" </dev/null 2>&1 | head -c 262144)"',
+    '  if [ -n "$help" ] && ! printf %s "$help" | grep -qF -e "$POLARIS_AGENT_HOOK_PROBE"; then',
+    `    : > "$POLARIS_STATE_DIR/${HOOK_ARGS_REFUSED_FILE}"`,
+    '    echo "polaris: this $POLARIS_AGENT_BINARY does not take $POLARIS_AGENT_HOOK_PROBE, so it starts without reporting what it is doing"',
+    "  fi",
+    "  unset help",
+    "fi",
+    "export POLARIS_AS_ROOT POLARIS_WORKDIR POLARIS_STATE_DIR",
+    `printf %s ${LAUNCH_SCRIPT_BASE64} | base64 -d > "$POLARIS_STATE_DIR/launch.sh"`,
+    'chmod 0755 "$POLARIS_STATE_DIR/launch.sh"',
+    // The runner and the interface window, for a tool that runs a turn without
+    // its interface. Written either way: a script nothing starts costs nothing.
+    `printf %s ${RUNNER_SCRIPT_BASE64} | base64 -d > "$POLARIS_STATE_DIR/runner.sh"`,
+    `printf %s ${INTERFACE_SCRIPT_BASE64} | base64 -d > "$POLARIS_STATE_DIR/interface.sh"`,
+    'chmod 0755 "$POLARIS_STATE_DIR/runner.sh" "$POLARIS_STATE_DIR/interface.sh"',
+    // A machine that restarted under a session comes back to the conversation
+    // it was in, not to a blank one. The id is the one the agent's own hooks
+    // last reported - see `hookScript` - and only a reopened checkout uses it.
+    `if [ -f "$POLARIS_STATE_DIR/${SESSION_ENDED_FILE}" ]; then`,
+    '  echo "polaris: this session has ended. Its work is kept here and the agent was not started again."',
+    "  exec sh",
+    "fi",
+    ...SEED_RESUME_ID,
+    // Every prompt as a turn of its own, without the interface: nothing is
+    // typed into a terminal, and no first-run screen can stand in the way.
+    'if [ -n "$POLARIS_AGENT_HEADLESS" ]; then',
+    '  exec sh "$POLARIS_STATE_DIR/runner.sh"',
+    "fi",
+    ...LAUNCH_AGENT,
     'echo "polaris: the agent exited. This terminal is still yours."',
     "exec sh"
 ];
@@ -661,10 +2111,19 @@ const START_AGENT = [
 export const SESSION_SETUP = [
     "set -e",
     ...AGENT_ACCOUNT,
+    ...ENVIRONMENT_EXPORT,
+    ...EGRESS_TRUST,
     ...PREPARE_WORKTREE,
+    ...SET_GIT_IDENTITY,
+    ...AWAIT_PREINSTALL,
     ...INSTALL_ENIGMA,
+    ...INSTALL_NATIVE,
     ...INSTALL_AGENT,
     ...REQUIRE_AGENT,
+    ...INSTALL_GH,
+    ...REPO_AGENTS,
+    ...ENVIRONMENT_SETUP,
+    ...REPO_SETUP,
     ...START_AGENT
 ].join("\n");
 
@@ -682,7 +2141,7 @@ export const SESSION_SETUP = [
  * end of file. A tool whose entire interface is a full-screen terminal cannot
  * come up like that: it drew nothing, no session-start ever reached Polaris, and
  * the first prompt was echoed onto the screen as plain text by a line discipline
- * with nobody behind it. That echoed prompt is the symptom to recognise - it
+ * with nobody behind it. That echoed prompt is the symptom to recognize - it
  * means the terminal reached a shell instead of an agent.
  *
  * The sign-in container never had this, and the difference is the whole
@@ -691,7 +2150,31 @@ export const SESSION_SETUP = [
  * pipe is confined to the substitution that decodes it, and the shell that then
  * runs it keeps the terminal on all three descriptors.
  */
-const SETUP_COMMAND = `sh -c 'eval "$(echo ${Buffer.from(SESSION_SETUP, "utf8").toString("base64")} | base64 -d)"'`;
+const SETUP_BASE64 = Buffer.from(SESSION_SETUP, "utf8").toString("base64");
+
+/**
+ * The setup written to a file before tmux is asked to run it, and tmux handed
+ * only the file's name.
+ *
+ * tmux sends a command from its client to its server as one message, and a
+ * message is capped near 16 KB. The setup grew past that (18 KB encoded) and
+ * every session after it sat on "Starting" with its container restarting in a
+ * loop on tmux's own `command too long`, which reached nobody. A path is a few
+ * dozen bytes however long the setup gets.
+ *
+ * Run as `sh <file>`, which keeps the pane's terminal on all three descriptors
+ * the way the `eval` this replaced did, and never as `... | sh`, whose pipe is
+ * what once left the agent with no terminal to read (see above). In a temporary
+ * file of its own so two sessions on one server never share it; the script is
+ * fixed text and holds no secret, which all arrive in the environment.
+ */
+const WRITE_SETUP = [
+    'POLARIS_SETUP_FILE="$(mktemp "${TMPDIR:-/tmp}/polaris-setup.XXXXXX")"',
+    `echo ${SETUP_BASE64} | base64 -d > "$POLARIS_SETUP_FILE"`
+];
+
+/** tmux's argument: the file's name, expanded by the shell that calls tmux. */
+export const SETUP_COMMAND = `"sh '$POLARIS_SETUP_FILE'"`;
 
 /**
  * What a `local` session's container does when it starts.
@@ -708,14 +2191,80 @@ const SETUP_COMMAND = `sh -c 'eval "$(echo ${Buffer.from(SESSION_SETUP, "utf8").
  */
 export const SESSION_BOOT = [
     "set -eu",
+    // A container that restarted keeps its /tmp, and with it the flag that said
+    // the last agent was up. Left there, a prompt would be typed into the setup.
+    `rm -f ${AGENT_READY_FLAG}`,
     ...INSTALL_TMUX,
     ...REQUIRE_TMUX,
     'mkdir -p "$(dirname "$POLARIS_WORKDIR")"',
     // Everything else happens in there, where it can be watched.
+    ...WRITE_SETUP,
     `tmux new-session -d -s "$POLARIS_TMUX" -x "$POLARIS_COLS" -y "$POLARIS_ROWS" ${SETUP_COMMAND}`,
     // Park. See above: the container outlives the agent inside it.
     "exec tail -f /dev/null"
 ].join("\n");
+
+/**
+ * Where a spare container finds the session it was given. See `SPARE_BOOT`.
+ *
+ * In the session's own directory on the machine rather than in the container's
+ * layer, so a claimed container that restarts (a reboot of its server) reads the
+ * same session again instead of waiting for a claim that already happened.
+ * Outside `SESSION_ROOT/polaris`, which is handed to the agent's account: this
+ * holds the session's whole environment, credentials included, and stays root's.
+ */
+export const CLAIM_FILE = `${SESSION_ROOT}/claim.env`;
+
+/**
+ * What a spare container does: the slow part of a boot first, then wait for a
+ * session.
+ *
+ * A spare is started while somebody is still typing (see `session-spares`), for
+ * a session that does not exist yet, so it can know nothing about it: no
+ * repository, no token, no credentials. What it can do is everything that does
+ * not depend on those - the container itself and tmux, which is a package
+ * install, then sudo, Enigma and the GitHub CLI into the account's kept home
+ * (`SPARE_PREINSTALL`) - and then wait. The claim writes the session's environment to
+ * `CLAIM_FILE`, and from there it is exactly the boot of `SESSION_BOOT`.
+ *
+ * Polling a file rather than any signal because a file is the one thing both
+ * engines can hand a container (`writeFile`), and a fifth of a second is not
+ * what anybody waits on here.
+ */
+export const SPARE_BOOT = [
+    "set -eu",
+    ...INSTALL_TMUX,
+    ...SPARE_PREINSTALL,
+    `while [ ! -s ${CLAIM_FILE} ]; do sleep 0.2; done`,
+    `set -a; . ${CLAIM_FILE}; set +a`,
+    ...SESSION_BOOT.split("\n").slice(1)
+].join("\n");
+
+/**
+ * What makes one session on an enrolled server its own, prepended to every
+ * script Polaris runs there for it.
+ *
+ * A container session has a machine to itself, so its tmux server, its tmux
+ * session name and its `/tmp` flags are its own by construction. A server
+ * session runs straight on somebody's machine, where all of those are shared:
+ * the second session to boot found `polaris-agent` already taken and failed,
+ * and its ready flag and setup files were the first one's. A tmux socket
+ * directory and a temporary directory per session (tmux reads `TMUX_TMPDIR`,
+ * and every path here goes through `TMPDIR`, read with `printenv` so the
+ * boot scripts stay free of `${...}`) separate them without renaming
+ * anything the steering commands address.
+ *
+ * Only exported where the directory exists, so a session that booted before
+ * this keeps finding its tmux on the default socket. `create` is the boot's.
+ */
+export function hostSessionScope(sessionId: string, create = false): string {
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(sessionId)) throw new Error("That is not a session id.");
+    return [
+        `POLARIS_SCOPE="$HOME/.polaris/sessions/${sessionId}/tmp"`,
+        ...(create ? ['mkdir -p "$POLARIS_SCOPE"', 'chmod 0700 "$POLARIS_SCOPE"'] : []),
+        'if [ -d "$POLARIS_SCOPE" ]; then TMUX_TMPDIR="$POLARIS_SCOPE"; TMPDIR="$POLARIS_SCOPE"; export TMUX_TMPDIR TMPDIR; fi'
+    ].join("\n");
+}
 
 /**
  * The same boot, on a machine that is not Polaris's.
@@ -733,12 +2282,14 @@ export const SESSION_BOOT = [
  */
 export const SESSION_BOOT_FOR_HOST = [
     "set -eu",
+    `rm -f ${AGENT_READY_FLAG}`,
     ...REQUIRE_TMUX,
     'mkdir -p "$(dirname "$POLARIS_WORKDIR")"',
     // Same shape as the container's, and for the same reason: a terminal
     // somebody opens has to show the setup rather than nothing until it
     // finishes. Polaris installs no agent here - a server is somebody's machine
     // - so the setup inside says what is missing instead.
+    ...WRITE_SETUP,
     `tmux new-session -d -s "$POLARIS_TMUX" -x "$POLARIS_COLS" -y "$POLARIS_ROWS" ${SETUP_COMMAND}`
 ].join("\n");
 
@@ -755,16 +2306,21 @@ export const SESSION_BOOT_FOR_HOST = [
  * Enter key - the difference between sending a paragraph and sending its first
  * line three times.
  *
- * The prompt is sanitised before it gets here and quoted on the way out. Both are
+ * The prompt is sanitized before it gets here and quoted on the way out. Both are
  * needed and neither is enough alone: quoting stops the shell interpreting it,
- * and sanitising stops the TERMINAL interpreting it, which is the one that
+ * and sanitizing stops the TERMINAL interpreting it, which is the one that
  * matters when the text came from an issue somebody else wrote.
  */
 export function pastePromptCommand(text: string, session = TMUX_SESSION): string {
     const safe = sanitizeAgentPrompt(text);
     const buffer = "polaris-prompt";
+    // Loaded from standard input rather than given to `set-buffer`: tmux sends a
+    // command's arguments to its server in one message of at most 16 KiB and
+    // answers "command too long" past it, so a long prompt never reached the
+    // terminal (BUG-0136). Base64 has nothing the shell reads.
+    const encoded = Buffer.from(safe, "utf8").toString("base64");
     return [
-        `tmux set-buffer -b ${buffer} -- ${shellQuote(safe)}`,
+        `printf %s ${encoded} | base64 -d | tmux load-buffer -b ${buffer} -`,
         `tmux paste-buffer -p -d -b ${buffer} -t ${shellQuote(session)}`
     ].join(" && ");
 }
@@ -845,6 +2401,60 @@ export function attachArgv(session = TMUX_SESSION): string[] {
 /** The argv that runs one of the commands above through a shell on the machine. */
 export function shellArgv(command: string): string[] {
     return ["sh", "-c", command];
+}
+
+/**
+ * The longest argument the host daemon's one-shot exec accepts, in bytes:
+ * `deploy_exec_run` (`crates/polaris-hostd/src/handlers.rs`) answers 400 to any
+ * argv element over 16384, and a command travels as one (`sh -c <command>`).
+ * Every hostd in the field has this cap, so the dashboard has to live with it.
+ */
+export const EXEC_ARG_MAX_BYTES = 16_384;
+
+/** Base64 characters per staging step: a multiple of four, so every piece
+ *  decodes on its own, with room for the line that appends it. */
+const STAGE_PIECE_CHARS = 15_360;
+
+/**
+ * A command as the steps that run it through the daemon's exec (BUG-0136).
+ *
+ * One that fits is itself. One that does not - a long prompt typed into the
+ * runner's queue or the terminal, a conversation file - is written into a
+ * temporary file a piece at a time, each piece small enough to be one
+ * argument, and the last step decodes and runs it, answering with the
+ * command's own exit code and output. Before this a prompt over about 12 KB
+ * was refused by the daemon before it ran, and the turn failed in 20 ms.
+ *
+ * `token` names the file, so two commands staged at once never share one. Pure.
+ */
+export function stagedCommands(command: string, token: string): string[] {
+    if (Buffer.byteLength(command, "utf8") <= EXEC_ARG_MAX_BYTES) return [command];
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(token)) throw new Error("A staged command needs a plain token.");
+    const encoded = Buffer.from(command, "utf8").toString("base64");
+    const file = `"\${TMPDIR:-/tmp}/polaris-cmd-${token}"`;
+    const steps: string[] = [];
+    for (let at = 0; at < encoded.length; at += STAGE_PIECE_CHARS) {
+        const piece = encoded.slice(at, at + STAGE_PIECE_CHARS);
+        steps.push(at === 0 ? `umask 077; printf %s ${piece} > ${file}` : `printf %s ${piece} >> ${file}`);
+    }
+    steps.push(
+        [
+            `f=${file}`,
+            'base64 -d "$f" > "$f.sh" || { rm -f "$f" "$f.sh"; exit 125; }',
+            'rm -f "$f"',
+            'sh "$f.sh"',
+            "rc=$?",
+            'rm -f "$f.sh"',
+            "exit $rc"
+        ].join("\n")
+    );
+    return steps;
+}
+
+/** What removes a staged command's files when it was not run to the end. */
+export function stagedCleanupCommand(token: string): string {
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(token)) throw new Error("A staged command needs a plain token.");
+    return `rm -f "\${TMPDIR:-/tmp}/polaris-cmd-${token}" "\${TMPDIR:-/tmp}/polaris-cmd-${token}.sh"`;
 }
 
 /**

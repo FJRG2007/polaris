@@ -9,12 +9,12 @@
 
 import { useGameText } from "../game-text";
 import type { GameKey } from "../../../messages";
-import { LevelSlider, soundUrl } from "./sounds-parts";
+import { LevelSlider, pitchText, volumeText, soundUrl } from "./sounds-parts";
 import { Plus, Play, Square, Trash2 } from "lucide-react";
 import { saveSoundSettingsAction } from "./sounds-actions";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import type { SoundEntry } from "../../lib/minecraft/sounds-service";
-import { Button, Card, CardBody, Input, Select, Switch } from "@polaris/ui";
+import { Button, Card, CardBody, Input, Select, Switch, isDirty } from "@polaris/ui";
 import * as rules from "../../lib/minecraft/sounds";
 
 type Moment = rules.Moment;
@@ -103,7 +103,7 @@ export function SoundSettingsEditor({
                 .map((entry) => ({ value: entry.key, label: entry.name })),
         [sounds]
     );
-    const dirty = !same(draft, settings);
+    const dirty = isDirty(settings, draft);
     const badPlayers = draft.players.some((one) => !PLAYER.test(one.player.trim()));
     const repeated = new Set<string>();
     const duplicate = draft.players.some((one) => {
@@ -262,6 +262,7 @@ export function SoundSettingsEditor({
                     <div className="grid grid-cols-2 gap-3">
                         <LevelSlider
                             label={t("sounds.moments.volume")}
+                            format={volumeText}
                             value={use.volume}
                             min={0}
                             max={1}
@@ -271,6 +272,7 @@ export function SoundSettingsEditor({
                         />
                         <LevelSlider
                             label={t("sounds.moments.pitch")}
+                            format={pitchText}
                             value={use.pitch}
                             min={rules.MIN_PITCH}
                             max={rules.MAX_PITCH}
@@ -286,9 +288,9 @@ export function SoundSettingsEditor({
 
     const saveBar = (
         <div className="flex flex-wrap items-center justify-end gap-3">
-            {note ? <p className="mr-auto text-xs text-muted-foreground">{note}</p> : null}
+            {note ? <p className="me-auto text-xs text-muted-foreground">{note}</p> : null}
             {error ? (
-                <p role="alert" className="mr-auto text-xs text-danger">
+                <p role="alert" className="me-auto text-xs text-danger">
                     {error}
                 </p>
             ) : null}
@@ -477,6 +479,7 @@ export function SoundSettingsEditor({
                                         <div className="grid grid-cols-2 gap-3">
                                             <LevelSlider
                                                 label={t("sounds.moments.volume")}
+                                                format={volumeText}
                                                 value={one.volume}
                                                 min={0}
                                                 max={1}
@@ -486,6 +489,7 @@ export function SoundSettingsEditor({
                                             />
                                             <LevelSlider
                                                 label={t("sounds.moments.pitch")}
+                                                format={pitchText}
                                                 value={one.pitch}
                                                 min={rules.MIN_PITCH}
                                                 max={rules.MAX_PITCH}

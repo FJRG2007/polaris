@@ -10,7 +10,7 @@
  * Muting looked like the easy one, because the server does know it: a publication
  * is muted or it is not. What it does not do is tell a browser that was not there
  * when it changed. Somebody who walks into a call muted publishes first and mutes
- * a moment after, and that mute rides on the signalling of a publication that
+ * a moment after, and that mute rides on the signaling of a publication that
  * already existed - so the people in the room hear about it and everybody who
  * arrives later is handed a track whose muted flag was settled at publish, which
  * said nothing of the kind. Join a call muted, have somebody join after you, and
@@ -28,7 +28,11 @@
 
 import type { PeerState } from "./call-state";
 import { AUDIO_GROUP } from "./call-combine";
+import { muteReasonOf } from "./mute-cause";
 import { handRaised, handRaisedAt } from "./call-signals";
+import { ACTIVITY_ATTRIBUTE } from "@/lib/chat/call-activity";
+import { annotatorsOf } from "@/lib/chat/call-annotate";
+import { sharePausedOf } from "./call-share-pause";
 
 /** The keys a browser writes about itself. */
 export const MUTED = "muted";
@@ -79,6 +83,7 @@ export function peerState(participant: PeerFacts): PeerState {
     return {
         mic,
         muted: mic === "muted",
+        muteReason: mic === "muted" ? muteReasonOf(participant.attributes) : null,
         deafened: participant.attributes?.[DEAFENED] === "1",
         recording: participant.attributes?.[RECORDING] === "1",
         // A hand stays up until it is put down, so it has to reach somebody who
@@ -89,6 +94,12 @@ export function peerState(participant: PeerFacts): PeerState {
         // An empty attribute is how a browser takes back something it said, so
         // it means "listening through nobody" rather than "through the seat
         // called nothing".
-        group: participant.attributes?.[AUDIO_GROUP] || null
+        group: participant.attributes?.[AUDIO_GROUP] || null,
+        // A game they are playing in this call, as they claim it - believed
+        // only once the server vouches for it. See `lib/chat/call-activity`.
+        activity: participant.attributes?.[ACTIVITY_ATTRIBUTE] ?? "",
+        annotators: annotatorsOf(participant.attributes),
+        // Their shared window has nothing to film - see `call-share-pause`.
+        sharePaused: sharePausedOf(participant.attributes)
     };
 }

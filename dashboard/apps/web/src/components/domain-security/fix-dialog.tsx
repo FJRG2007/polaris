@@ -6,13 +6,18 @@
  * Every change shows what is there now beside what would be there after, and
  * each can be left out. A stricter DMARC policy is never in the plan by itself:
  * it appears only once somebody picks one here, because moving to quarantine or
- * reject before every sender passes is how real mail gets lost.
+ * reject before every sender passes is how real mail gets lost. Polaris decides
+ * when that is from the reports it reads (see dmarc-advice), so the dialog
+ * preselects the stricter policy once it is safe and otherwise says what it is
+ * waiting for. With nothing to apply there is no primary button, only Close.
  */
 
 import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { READY_DAYS } from "@/lib/domain-security/dmarc-advice";
+import { normalizeReportTo, reportToSchema } from "@/lib/domain-security/report-to";
 import type { SecurityReport } from "@/lib/domain-security/types";
 import type { DomainSecurityView } from "@/lib/domain-security/service";
 import {
@@ -25,6 +30,7 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    Input,
     Select,
     Skeleton
 } from "@polaris/ui";
@@ -34,6 +40,7 @@ import {
     type PreviewChange,
     type SecurityRef
 } from "@/app/(app)/account/domains/security-actions";
+import * as polls from "../shared-polls";
 
 type Policy = "keep" | "quarantine" | "reject";
 
@@ -114,47 +121,76 @@ export function FixDialog({
     scope,
     domain,
     report,
+    view,
     onClose,
     onApplied
 }: {
     scope: SecurityRef;
     domain: string;
     report: SecurityReport;
+    /** Null until the panel has read the domain once. */
+    view: DomainSecurityView | null;
     onClose: () => void;
     onApplied: (view: DomainSecurityView) => void;
 }) {
     const t = useTranslations("domainSecurity");
     const tc = useTranslations("common");
-    const current = report.findings.some((finding) => finding.code === "dmarcNone")
-        ? "none"
-        : report.findings.some((finding) => finding.code === "dmarcQuarantine")
-          ? "quarantine"
-          : null;
-    const [policy, setPolicy] = useState<Policy>("keep");
+    const policyFinding = report.findings.find(
+        (finding) => finding.code === "dmarcNone" || finding.code === "dmarcQuarantine"
+    );
+    const current = policyFinding
+        ? policyFinding.code === "dmarcNone"
+            ? "none"
+            : "quarantine"
+        : null;
+    // What Polaris decided from the reports; an audit stored before it decided
+    // has no state and reads as still collecting.
+    const state = String(policyFinding?.params.state ?? "collecting");
+    const to = current === "none" ? "quarantine" : "reject";
+    const ready = state === "ready";
+    const recommended: Policy = ready ? to : "keep";
+    const [policy, setPolicy] = useState<Policy>(recommended);
     const [changes, setChanges] = useState<PreviewChange[] | null>(null);
     const [left, setLeft] = useState<Set<string>>(new Set());
     const [error, setError] = useState("");
     const [applying, setApplying] = useState(false);
     const [outcome, setOutcome] = useState("");
+    // Where reports go, for a domain nobody receives them for: the one fix the
+    // advice asks for, offered here so it can be applied like the others.
+    const asksForReports =
+        current !== null && state === "unread" && report.rua.length === 0 && !view?.reportAddress;
+    const [reportDraft, setReportDraft] = useState("");
+    const reportTyped = reportDraft.trim() !== "";
+    const reportValid = reportTyped && reportToSchema.safeParse(reportDraft).success;
+    const reportTo = asksForReports && reportValid ? normalizeReportTo(reportDraft) : null;
 
     useEffect(() => {
         let cancelled = false;
         setChanges(null);
-        void (async () => {
-            const result = await planDomainSecurityAction(
-                scope,
-                domain,
-                policy === "keep" ? null : policy
-            ).catch(() => null);
-            if (cancelled) return;
-            if (result?.changes) setChanges(result.changes);
-            else setError(result?.error ?? t("errors.failed"));
-        })();
+        // Typing is waited out, so the plan is not read again on every key.
+        const timer = window.setTimeout(
+            async () => {
+                const result = await polls
+                    .domainSecurityPlan(
+                        scope,
+                        domain,
+                        policy === "keep" ? null : policy,
+                        undefined,
+                        reportTo
+                    )
+                    .catch(() => null);
+                if (cancelled) return;
+                if (result?.changes) setChanges(result.changes);
+                else setError(result?.error ?? t("errors.failed"));
+            },
+            reportTo ? 400 : 0
+        );
         return () => {
             cancelled = true;
+            window.clearTimeout(timer);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- re-planned when the policy changes
-    }, [policy]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- re-planned when the policy or the report address changes
+    }, [policy, reportTo]);
 
     const chosen = (changes ?? []).filter((change) => !left.has(change.fingerprint));
 
@@ -168,7 +204,8 @@ export function FixDialog({
                     scope,
                     domain,
                     chosen.map((change) => change.fingerprint),
-                    policy === "keep" ? null : policy
+                    policy === "keep" ? null : policy,
+                    reportTo
                 ),
             setError
         );
@@ -198,16 +235,21 @@ export function FixDialog({
         const again = await planDomainSecurityAction(
             scope,
             domain,
-            policy === "keep" ? null : policy
+            policy === "keep" ? null : policy,
+            reportTo
         ).catch(() => null);
         if (again?.changes) setChanges(again.changes);
     }
 
-    const policyOptions = [
-        { value: "keep", label: t("fix.policy.keep") },
-        ...(current === "none" ? [{ value: "quarantine", label: t("fix.policy.quarantine") }] : []),
-        { value: "reject", label: t("fix.policy.reject") }
-    ];
+    const policyOptions = (
+        ["keep", ...(current === "none" ? (["quarantine"] as const) : []), "reject"] as const
+    ).map((value) => ({
+        value,
+        label:
+            value === recommended
+                ? t("fix.advice.option", { label: t(`fix.policy.${value}`) })
+                : t(`fix.policy.${value}`)
+    }));
 
     return (
         <Dialog open onOpenChange={(open) => !open && !applying && onClose()}>
@@ -232,9 +274,63 @@ export function FixDialog({
                                 className="w-44"
                             />
                         </label>
+                        <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-card px-3 py-2 sm:flex-row sm:items-start sm:justify-between">
+                            <p className="min-w-0 text-sm">
+                                <span className="font-medium">{t("fix.advice.title")}: </span>
+                                {t("fix.advice.state", {
+                                    state,
+                                    to,
+                                    domain,
+                                    days: READY_DAYS,
+                                    left: Number(policyFinding?.params.left ?? READY_DAYS)
+                                })}
+                            </p>
+                            {ready && policy !== to && (
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="shrink-0"
+                                    onClick={() => setPolicy(to)}
+                                >
+                                    {t("fix.advice.use")}
+                                </Button>
+                            )}
+                        </div>
                         <p className="text-muted-foreground text-xs">
                             {t("fix.policy.hint", { domain })}
                         </p>
+                        {asksForReports && (
+                            <div className="flex min-w-0 flex-col gap-1">
+                                <label
+                                    className="text-sm font-medium"
+                                    htmlFor={`dmarc-report-to-${domain}`}
+                                >
+                                    {t("fix.reportTo.label")}
+                                </label>
+                                <Input
+                                    id={`dmarc-report-to-${domain}`}
+                                    type="email"
+                                    autoComplete="email"
+                                    value={reportDraft}
+                                    placeholder={t("fix.reportTo.placeholder", { domain })}
+                                    aria-invalid={reportTyped && !reportValid}
+                                    aria-describedby={`dmarc-report-to-${domain}-hint`}
+                                    onChange={(event) => setReportDraft(event.target.value)}
+                                />
+                                <p
+                                    id={`dmarc-report-to-${domain}-hint`}
+                                    className={
+                                        reportTyped && !reportValid
+                                            ? "text-danger text-xs"
+                                            : "text-muted-foreground text-xs"
+                                    }
+                                >
+                                    {reportTyped && !reportValid
+                                        ? t("fix.reportTo.invalid")
+                                        : t("fix.reportTo.hint", { domain })}
+                                </p>
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -265,7 +361,13 @@ export function FixDialog({
                         <Skeleton className="h-12 w-full" />
                     </div>
                 ) : changes.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">{t("fix.none")}</p>
+                    <p className="text-muted-foreground text-sm">
+                        {current && policy === "keep"
+                            ? asksForReports
+                                ? t("fix.noneButReports")
+                                : t("fix.waiting", { state })
+                            : t("fix.none")}
+                    </p>
                 ) : (
                     <ul className="flex min-w-0 flex-col">
                         {changes.map((change) => (
@@ -287,16 +389,24 @@ export function FixDialog({
                 )}
 
                 <DialogFooter>
-                    <Button variant="ghost" disabled={applying} onClick={onClose}>
-                        {tc("actions.cancel")}
-                    </Button>
+                    {/* A primary button that does nothing is a dead end: with nothing to
+                        apply the dialog only closes. */}
                     <Button
-                        aria-disabled={applying || chosen.length === 0}
-                        disabled={applying || chosen.length === 0}
-                        onClick={() => void apply()}
+                        variant={chosen.length === 0 && changes !== null ? "secondary" : "ghost"}
+                        disabled={applying}
+                        onClick={onClose}
                     >
-                        {applying ? t("fix.applying") : t("fix.apply", { count: chosen.length })}
+                        {chosen.length === 0 && changes !== null
+                            ? t("fix.close")
+                            : tc("actions.cancel")}
                     </Button>
+                    {chosen.length > 0 && (
+                        <Button disabled={applying} onClick={() => void apply()}>
+                            {applying
+                                ? t("fix.applying")
+                                : t("fix.apply", { count: chosen.length })}
+                        </Button>
+                    )}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -31,8 +31,23 @@ const PERIOD_MS: Record<LimitPeriod, number> = {
 
 /** Counted as a rolling window rather than from a calendar boundary: a calendar
  *  month lets a month's budget be spent twice across a month end. */
-function since(period: LimitPeriod): Date {
-    return new Date(Date.now() - PERIOD_MS[period]);
+export function since(period: LimitPeriod, now = Date.now()): Date {
+    return new Date(now - (PERIOD_MS[period] ?? PERIOD_MS.month));
+}
+
+/** Whether a rule on everyone, a person, a role or a group covers this person. */
+export function appliesToPerson(
+    rule: { subjectType: string; subjectId: string },
+    userId: string,
+    member: { roles: readonly string[]; groups: readonly string[] }
+): boolean {
+    const subject = rule.subjectType as LimitSubject;
+    return (
+        subject === "everyone" ||
+        (subject === "user" && rule.subjectId === userId) ||
+        (subject === "role" && member.roles.includes(rule.subjectId)) ||
+        (subject === "group" && member.groups.includes(rule.subjectId))
+    );
 }
 
 export interface UsageLimitView {
@@ -97,23 +112,25 @@ export interface LimitVerdict {
 export async function checkUsageLimits(input: {
     ownerId: string;
     repoFullName: string;
+    /** What is about to start. A session is held to the token rules only: a
+     *  "runs" rule counts headless runs, and a session is not one. */
+    kind?: "run" | "session";
 }): Promise<LimitVerdict> {
     const rules = await prisma.agentUsageLimit.findMany();
     if (rules.length === 0) return { allowed: true };
 
-    const owner = (await roleAndGroupIds(input.ownerId)) ?? { roles: [], groups: [] };
+    const owner = await roleAndGroupIds(input.ownerId);
     const org = (input.repoFullName.split("/")[0] ?? "").toLowerCase();
 
     for (const rule of rules) {
         const subject = rule.subjectType as LimitSubject;
         const applies =
-            subject === "everyone" ||
-            (subject === "user" && rule.subjectId === input.ownerId) ||
-            (subject === "role" && owner.roles.includes(rule.subjectId)) ||
-            (subject === "group" && owner.groups.includes(rule.subjectId)) ||
-            (subject === "repo" && rule.subjectId.toLowerCase() === input.repoFullName.toLowerCase()) ||
+            appliesToPerson(rule, input.ownerId, owner) ||
+            (subject === "repo" &&
+                rule.subjectId.toLowerCase() === input.repoFullName.toLowerCase()) ||
             (subject === "org" && rule.subjectId.toLowerCase() === org);
         if (!applies) continue;
+        if (input.kind === "session" && rule.metric === "runs") continue;
 
         // Counted over whatever the rule is ABOUT, which for a role or a group is
         // the one person it is being applied to - see the note at the top.
@@ -124,7 +141,16 @@ export async function checkUsageLimits(input: {
                   ? { repo: { repoFullName: { startsWith: `${rule.subjectId}/` } } }
                   : { repo: { ownerId: input.ownerId } };
 
-        const used = await usageSince(scope, rule.metric as LimitMetric, since(rule.period as LimitPeriod));
+        // Sessions count by who started them for a person rule: a session spends
+        // its starter's account, whoever owns the repository.
+        const sessionScope =
+            subject === "repo" || subject === "org" ? scope : { startedById: input.ownerId };
+        const used = await usageSince(
+            scope,
+            sessionScope,
+            rule.metric as LimitMetric,
+            since(rule.period as LimitPeriod)
+        );
         if (used < rule.amount) continue;
 
         return {
@@ -145,17 +171,33 @@ export async function checkUsageLimits(input: {
 /** What has been spent under this rule's scope in its window. */
 async function usageSince(
     scope: Record<string, unknown>,
+    sessionScope: Record<string, unknown>,
     metric: LimitMetric,
     from: Date
 ): Promise<number> {
     const where = { ...scope, createdAt: { gte: from } };
     if (metric === "runs") return await prisma.agentRun.count({ where });
-    const totals = await prisma.agentRun.aggregate({ where, _sum: { tokensIn: true, tokensOut: true } });
-    return (totals._sum.tokensIn ?? 0) + (totals._sum.tokensOut ?? 0);
+    // Tokens are tokens whichever half spent them: a session's are read from
+    // its transcript, a run's reported by the runtime.
+    const [runs, sessions] = await Promise.all([
+        prisma.agentRun.aggregate({ where, _sum: { tokensIn: true, tokensOut: true } }),
+        prisma.agentSession.aggregate({
+            where: { ...sessionScope, createdAt: { gte: from } },
+            _sum: { tokensIn: true, tokensOut: true }
+        })
+    ]);
+    return (
+        (runs._sum.tokensIn ?? 0) +
+        (runs._sum.tokensOut ?? 0) +
+        (sessions._sum.tokensIn ?? 0) +
+        (sessions._sum.tokensOut ?? 0)
+    );
 }
 
 /** Which roles and groups this person is in, for matching rules against. */
-async function roleAndGroupIds(userId: string): Promise<{ roles: string[]; groups: string[] } | null> {
+export async function roleAndGroupIds(
+    userId: string
+): Promise<{ roles: string[]; groups: string[] }> {
     const [roles, groups] = await Promise.all([
         prisma.userRole.findMany({ where: { userId }, select: { roleId: true } }),
         prisma.groupMember.findMany({ where: { userId }, select: { groupId: true } })

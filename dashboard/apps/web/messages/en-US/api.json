@@ -1,6 +1,12 @@
 {
     "errors": {
         "unauthorized": "Unauthorized",
+        "browserGone": "This session is not running, so it has no browser.",
+        "browserClosed": "The agent has not started its browser tools yet.",
+        "browserAgentDriving": "The agent is using the browser. Try again when it finishes.",
+        "browserNoBrowser": "The browser opens the first time the agent uses it.",
+        "browserRefused": "That cannot be sent to the browser.",
+        "browserUnreachable": "The browser could not be reached. Try again in a moment.",
         "notASession": "Not a session",
         "invalidRequest": "Invalid request",
         "signIn": "Sign in to continue",
@@ -30,6 +36,7 @@
         "consumptionFailed": "Could not read what the machine is using",
         "callPortsFailed": "Could not read the call ports",
         "gamePortsFailed": "Could not read the game ports",
+        "gamePortsQuery": "That search or page cannot be read",
         "evidenceExportFailed": "The evidence could not be exported just now. Try again in a minute.",
         "evidenceReadFailed": "The evidence could not be read just now. Try again in a minute.",
         "noFileSent": "No file was sent",
@@ -53,6 +60,9 @@
         "invalidSearch": "Invalid search",
         "nameServices": "Name the services to follow.",
         "serverNotFound": "server not found",
+        "terminalSessionsUnavailable": "The terminal service is not answering. Reload the page in a moment.",
+        "terminalSessionInvalid": "That change to the terminal was not understood.",
+        "terminalSessionEnded": "That terminal has already ended.",
         "terminalTargetRequired": "applicationId, hostId or connectionId is required",
         "sessionNotFound": "session not found",
         "sessionOnServer": "That session runs on one of your servers. Open a shell on the server instead.",
@@ -94,7 +104,17 @@
         "notAnOrganization": "That is not an organization.",
         "fileOpenFailed": "That file could not be opened.",
         "rangeBackwards": "The start of the range is after its end.",
-        "fileLargerThan": "That file is larger than {megabytes} MB."
+        "fileLargerThan": "That file is larger than {megabytes} MB.",
+        "deckSignInAsk": "A device name is required, and only the scopes a Stream Deck uses can be asked for.",
+        "tvSignInAsk": "A device name is required.",
+        "tvUpdateUnavailable": "The TV update could not be fetched. Try again later.",
+        "tvUpdateMismatch": "The TV update did not match its published checksum, so it was not served.",
+        "tvUpdateMoved": "A newer TV update is available. Check for updates again.",
+        "tvCatalogMissing": "This theme or add-on is not in the newest TV release.",
+        "tvUpdateReport": "That is not an update report.",
+        "tvUpdateStale": "That update request is no longer current.",
+        "terminalSignInAsk": "Send the computer's name, and only scopes Polaris Terminal may ask for.",
+        "terminalNotASignIn": "This key was not handed to Polaris Terminal by its sign-in, so it cannot sign itself out here. Revoke it on the API keys screen."
     },
     "refusals": {
         "session": {
@@ -102,7 +122,10 @@
         },
         "apps": {
             "notAnApp": "That is not an app.",
-            "appMissing": "This version of Polaris does not have that app."
+            "appMissing": "This version of Polaris does not have that app.",
+            "native": "This is part of Servers and cannot be uninstalled.",
+            "dnsBlockerRunning": "Turn the network filter off on its screen first. Uninstalling it while it runs would leave every device pointed at it without DNS.",
+            "vpnKept": "Remove the VPN on its own screen first. Its control server still holds every device that was added to it."
         },
         "mail": {
             "channelGone": "That email channel no longer exists.",
@@ -126,7 +149,8 @@
         "qrSignIn": {
             "tooManyCodes": "Too many codes from here. Sign in with your password.",
             "codeInvalid": "That code is no longer valid. Ask for a new one on the sign-in screen.",
-            "pinFirst": "Set a quick unlock PIN in Account > Security before allowing a sign-in this way."
+            "pinFirst": "Set a quick unlock PIN in Account > Security before allowing a sign-in this way.",
+            "restricted": "Many people blocked or reported you, so you cannot link a device for {hours, plural, one {1 more hour} other {# more hours}}. Sign in there with your password."
         },
         "roles": {
             "nameTaken": "A role with that name already exists.",
@@ -145,7 +169,7 @@
             "tooManyCodes": "Too many codes asked for. Wait before asking for another.",
             "noWay": "This account has no way to be sent a code.",
             "noWhatsApp": "No WhatsApp channel to send through.",
-            "bridgeRefused": "The messaging bridge refused the message."
+            "channelRefused": "The channel could not send the message."
         },
         "users": {
             "banSelf": "You can't ban yourself.",
@@ -162,14 +186,31 @@
             "cannotPreview": "This session cannot preview a role."
         },
         "aiKeys": {
+            "cloudForm": "Add this connection from its own sign-in form, with the method and region it needs.",
             "catalogUnreachable": "The catalog could not be reached.",
             "catalogEmpty": "The catalog listed no usable models.",
             "checkKey": "Check the key",
             "notAProvider": "That is not a model provider.",
+            "signInHere": "Sign this account in from Add connection. There is nothing to paste.",
             "keyGone": "That key is gone.",
             "pickKey": "Pick a key",
             "orderUnreadable": "Could not read the new order.",
-            "catalogAnswered": "The catalog answered {status}."
+            "catalogAnswered": "The catalog answered {status}.",
+            "privateEndpoint": "That address is private or does not resolve. Use one reachable from the internet.",
+            "check": {
+                "ownEndpoint": "An endpoint of your own is proven by the first run, not from here.",
+                "noProbe": "Polaris has no way to check this provider's keys.",
+                "timedOut": "The provider did not answer in time, so the key could not be checked.",
+                "unreachable": "Could not reach the provider to check the key.",
+                "invalid": "The provider did not accept that key.",
+                "forbidden": "That key does not carry the access this provider needs.",
+                "rateLimited": "The provider is rate limiting this account, so the key could not be checked.",
+                "status": "The provider answered {status}, so the key could not be checked.",
+                "providerSaid": "The provider answered {status}: {message}",
+                "workspaceMissing": "This key needs the ID of the Anthropic workspace to use. Add it under Workspace ID.",
+                "workspaceMalformed": "That is not a workspace ID. Copy it from the Workspaces page of the Claude Console.",
+                "workspaceNotFound": "This key cannot use a workspace with that ID. Check the ID, or that the key has access to it."
+            }
         },
         "sharing": {
             "enterWho": "Enter an email address or a username",
@@ -219,5 +260,164 @@
     "words": {
         "theOwner": "The owner",
         "mintedToken": "Minted from this app's settings."
+    },
+    "deck": {
+        "errors": {
+            "throttled": "Too many presses from this deck. Wait a moment.",
+            "badRequest": "The plugin sent something Polaris could not read. Update the plugin.",
+            "unknownAction": "This key's action is not available any more. Pick another one.",
+            "notAllowed": "This deck cannot do that. Connect it again, or ask an administrator for access.",
+            "badOptions": "This key is not set up completely. Open its settings.",
+            "notRunnable": "This key only shows a value.",
+            "refused": "Polaris could not do that just now.",
+            "reconnect": "Reconnect this deck to allow: {what}."
+        },
+        "fields": {
+            "conversationId": "Conversation",
+            "body": "Message",
+            "choice": "Status",
+            "service": "Service",
+            "path": "Page",
+            "deviceId": "Device",
+            "routineId": "Routine",
+            "calendarId": "Calendar",
+            "sessionId": "Session",
+            "sound": "Sound"
+        },
+        "choice": {
+            "busy": "Do not disturb",
+            "away": "Away",
+            "invisible": "Invisible",
+            "yes": "Yes",
+            "no": "No"
+        },
+        "actions": {
+            "chat_send": "Send a message",
+            "chat_unread": "Unread messages",
+            "chat_open": "Open Chat",
+            "status_presence": "Set your status",
+            "watch_alarms": "Firing alarms",
+            "deploy_redeploy": "Deploy a service",
+            "deploy_restart": "Restart a service",
+            "polaris_notifications": "Notifications",
+            "polaris_open": "Open a Polaris page",
+            "deploy_status": "Last deployment",
+            "call_mic": "Mute your microphone",
+            "call_deafen": "Deafen yourself",
+            "call_camera": "Camera on or off",
+            "call_record": "Record the call",
+            "call_share": "Share your screen",
+            "call_hangup": "Hang up",
+            "call_sound": "Play a sound"
+        },
+        "status": {
+            "queued": "Queued",
+            "building": "Building",
+            "deploying": "Deploying",
+            "running": "Running",
+            "success": "Done",
+            "failed": "Failed",
+            "cancelled": "Canceled",
+            "rolled_back": "Rolled back",
+            "stopped": "Stopped",
+            "removed": "Removed",
+            "reconnect": "Reconnect"
+        },
+        "call": {
+            "none": "No call",
+            "inCall": "In a call",
+            "mic": {
+                "on": "Muted",
+                "off": "Mic on"
+            },
+            "deafen": {
+                "on": "Deafened",
+                "off": "Hearing"
+            },
+            "camera": {
+                "on": "Camera on",
+                "off": "Camera off"
+            },
+            "record": {
+                "on": "Recording",
+                "off": "Record"
+            },
+            "share": {
+                "on": "Live",
+                "off": "Share",
+                "asked": "Pick a screen"
+            },
+            "errors": {
+                "notInCall": "You are not in a call right now.",
+                "mayNotRecord": "Only the host can record this call."
+            }
+        }
+    },
+    "deviceSteps": {
+        "errors": {
+            "throttled": "Too many Polaris steps in a minute. Wait a moment.",
+            "badRequest": "This step could not be read. Open the action and save it again.",
+            "unknownAction": "This step's action is not available any more. Edit the action and pick another one.",
+            "notAllowed": "You cannot do this in Polaris. Ask an administrator for access.",
+            "badOptions": "This step is not set up completely. Edit the action.",
+            "notRunnable": "This action only shows a value and cannot be a step.",
+            "refused": "Polaris could not do that just now.",
+            "reconnect": "You need access to: {what}."
+        }
+    },
+    "mobile": {
+        "door": {
+            "opened": "Opened",
+            "sent": "Sent - not confirmed yet",
+            "failed": "It did not open. Try again, or open it from Places.",
+            "throttled": "Too many tries. Wait a moment.",
+            "noPlaces": "Places is not set up for you on this Polaris.",
+            "refused": {
+                "device": "This phone is not set up to open doors. Open the Polaris app once and try again.",
+                "challenge": "That took too long. Try again.",
+                "signature": "This phone could not prove it is yours. Try again."
+            }
+        },
+        "signIn": {
+            "approved": "Sign-in approved",
+            "denied": "Sign-in denied",
+            "gone": "This sign-in was already answered or has expired.",
+            "tooMany": "Too many answers. Wait a moment.",
+            "refused": {
+                "device": "This phone is not set up to approve sign-ins. Open the Polaris app once and try again.",
+                "challenge": "That took too long. Try again.",
+                "signature": "This phone could not prove it is yours. Try again."
+            },
+            "askTitle": "Is this you signing in?",
+            "askBody": "{device}, from {ip}",
+            "askBodyUnknown": "A new sign-in to your account",
+            "outdated": "Update the Polaris app to approve sign-ins. You can still deny them.",
+            "mismatch": "That was not the number on the sign-in screen. The sign-in was denied."
+        }
+    },
+    "codeMessage": {
+        "subject": {
+            "signIn": "{code} is your Polaris sign-in code",
+            "addAccount": "{code} is your Polaris code to add your account",
+            "stepUp": "{code} is your Polaris confirmation code",
+            "enableTwoFactor": "{code} is your Polaris code to turn on two-step verification"
+        },
+        "headline": {
+            "signIn": "{code} is your Polaris sign-in code for {host}.",
+            "addAccount": "{code} is your Polaris code to add your account to a browser on {host}.",
+            "stepUp": "{code} is your Polaris code to confirm an action on {host}.",
+            "enableTwoFactor": "{code} is your Polaris code to turn on two-step verification on {host}."
+        },
+        "headlineNoHost": {
+            "signIn": "{code} is your Polaris sign-in code.",
+            "addAccount": "{code} is your Polaris code to add your account to a browser.",
+            "stepUp": "{code} is your Polaris code to confirm an action.",
+            "enableTwoFactor": "{code} is your Polaris code to turn on two-step verification."
+        },
+        "requestedFrom": "Requested from {from}.",
+        "expires": "It expires in {minutes} minutes and works once.",
+        "neverShare": "Never share this code. Polaris will never ask you for it, and anyone who does is trying to get into your account.",
+        "notYou": "Not you? Ignore this message and change your password.",
+        "notYouSession": "Not you? Someone may be using your session: change your password and sign out other sessions."
     }
 }

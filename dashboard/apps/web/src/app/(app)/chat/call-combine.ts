@@ -3,7 +3,7 @@
  *
  * Two laptops in the same meeting room, each signed in as its owner, is the
  * oldest way to ruin a call: every speaker feeds every microphone in the room,
- * the echo cancellers fight each other over a delay they were never built for,
+ * the echo cancelers fight each other over a delay they were never built for,
  * and the people at the other end hear a howl. The usual answer is somebody
  * shouting "mute yourself" until it stops, which also mutes them for the rest of
  * the call - so they end up a face with no voice, sharing a laptop they are not

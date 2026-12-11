@@ -24,9 +24,11 @@ import { Button } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { LiveBadge, callBadgeOf } from "./call-roster";
 import { Avatar } from "@/components/avatar";
+import { PersonPressable } from "@/components/person-press";
 import { Mic, Video, X } from "lucide-react";
 import type { VoicePresence } from "@/lib/chat/meetings";
 import { PersonName, PersonRow } from "@/components/person-name";
+import { SeatMenu, type RosterModeration } from "./call-moderation-menu";
 
 /** How big a face is here. The same as a call drawn as faces, so joining does
  *  not resize everybody. */
@@ -44,7 +46,8 @@ export function CallPreview({
     canJoin,
     busy = false,
     onJoin,
-    onHide
+    onHide,
+    moderation
 }: {
     /** Who is sitting in it, with their microphone and headphones as they last
      *  reported them. */
@@ -56,6 +59,9 @@ export function CallPreview({
     onJoin: (withVideo: boolean) => void;
     /** Put it away. The line it leaves behind is what brings it back. */
     onHide: () => void;
+    /** A moderator's right-click on a face: mute, deafen or disconnect them
+     *  without joining. */
+    moderation?: RosterModeration;
 }) {
     const t = useTranslations("chat");
     return (
@@ -87,26 +93,32 @@ export function CallPreview({
                 takes the conversation this sits above. */}
             <ul className="flex max-h-44 flex-wrap items-start justify-center gap-x-4 gap-y-3 overflow-y-auto overscroll-contain">
                 {people.map((person) => (
-                    <PersonRow
-                        as="li"
-                        key={person.id}
-                        personId={person.userId}
-                        plate="never"
-                        className="flex w-20 shrink-0 flex-col items-center gap-1"
-                        title={person.name}
-                    >
-                        <Avatar
-                            size={AVATAR_SIZE}
-                            person={{ id: person.userId, name: person.name }}
-                            callBadge={callBadgeOf(person)}
-                        />
-                        <span className="flex w-full items-center justify-center gap-1 text-xs">
-                            <span className="min-w-0 truncate">
-                                <PersonName id={person.userId} name={person.name} />
-                            </span>
-                            {person.streaming && <LiveBadge />}
-                        </span>
-                    </PersonRow>
+                    <SeatMenu key={person.id} person={person} moderation={moderation}>
+                        <PersonRow
+                            as="li"
+                            personId={person.userId}
+                            plate="never"
+                            className="flex w-20 shrink-0 flex-col items-center gap-1"
+                            title={person.name}
+                        >
+                            <PersonPressable
+                                person={{ id: person.userId, name: person.name }}
+                                className="flex w-full flex-col items-center gap-1"
+                            >
+                                <Avatar
+                                    size={AVATAR_SIZE}
+                                    person={{ id: person.userId, name: person.name }}
+                                    callBadge={callBadgeOf(person)}
+                                />
+                                <span className="flex w-full items-center justify-center gap-1 text-xs">
+                                    <span className="min-w-0 truncate">
+                                        <PersonName id={person.userId} name={person.name} />
+                                    </span>
+                                    {person.streaming && <LiveBadge />}
+                                </span>
+                            </PersonPressable>
+                        </PersonRow>
+                    </SeatMenu>
                 ))}
             </ul>
 
@@ -154,8 +166,8 @@ export function CallPreviewLine({
     const t = useTranslations("chat");
     return (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-2">
-            <span className="min-w-0 flex-1 truncate text-sm">{callSummary(count)}</span>
-            <Button size="xs" variant="ghost" onClick={onShow}>
+            <span className="min-w-0 flex-[1_1_16rem] truncate text-sm">{callSummary(count)}</span>
+            <Button className="ms-auto" size="xs" variant="ghost" onClick={onShow}>
                 {t("callPreview.show")}
             </Button>
             {canJoin && (

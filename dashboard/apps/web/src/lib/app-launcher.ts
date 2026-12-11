@@ -5,7 +5,7 @@
  * One grid, the way Google's launcher is one grid: no shelves, no headings. The
  * order is the reader's if they arranged it themselves; otherwise their
  * favorites lead, then the apps they use most, then everything else in the
- * catalogue's order. "Use most" is a decayed count of opens - an open today
+ * catalog's order. "Use most" is a decayed count of opens - an open today
  * weighs more than one a month ago - so the order follows what somebody does
  * now rather than what they did once. Typing narrows all of it to what matches
  * instead (see the switcher).
@@ -43,19 +43,42 @@ const appListSchema = z
     .max(MAX_FAVORITE_APPS)
     .refine((ids) => new Set(ids).size === ids.length, "An app can only be pinned once.");
 
-/** What an account keeps about its app menu: the favorites, and the order it
- *  arranged the menu in - empty until it arranges it. */
+/** What an account keeps about its app menu: the favorites, the order it
+ *  arranged the menu in - empty until it arranges it - and the app it wants to
+ *  open when it enters Polaris, null for the usual landing. */
 export interface LauncherPrefs {
     readonly favorites: readonly string[];
     readonly order: readonly string[];
+    readonly home: string | null;
+    /** The apps somebody pinned to the tab bar at the bottom of their phone, in
+     *  the order they sit there. Left out until they pin one; the bar then
+     *  chooses for them (see `phoneTabApps`). */
+    readonly phoneTabs?: readonly string[];
 }
 
-export const NO_LAUNCHER_PREFS: LauncherPrefs = { favorites: [], order: [] };
+/** How many apps get a tab of their own on a phone, between Home and the
+ *  alerts: five tabs in all, as many as a phone's width holds with a readable
+ *  name under each - and so the most that can be pinned there. */
+export const MAX_PHONE_TABS = 2;
 
-/** A save: both lists. A bare list is the favorites alone, which is what a tab
- *  loaded before the menu could be arranged still sends. */
+export const NO_LAUNCHER_PREFS: LauncherPrefs = { favorites: [], order: [], home: null };
+
+/** A save: both lists, and the opening app. A tab loaded before there was one
+ *  leaves it out, and a bare list is the favorites alone, which is what a tab
+ *  loaded before the menu could be arranged still sends: neither says anything
+ *  about what they do not name, so both keep what is stored. */
 export const launcherPrefsSchema = z.union([
-    z.object({ favorites: appListSchema, order: appListSchema }),
+    z.object({
+        favorites: appListSchema,
+        order: appListSchema,
+        home: z
+            .string()
+            .trim()
+            .refine((id) => PINNABLE.has(id), "That app does not exist.")
+            .nullable()
+            .optional(),
+        phoneTabs: appListSchema.refine((ids) => ids.length <= MAX_PHONE_TABS, "Too many apps for the tab bar.").optional()
+    }),
     appListSchema
 ]);
 
@@ -78,22 +101,34 @@ export function parseLauncherPrefs(raw: string | null | undefined): LauncherPref
     if (!raw) return NO_LAUNCHER_PREFS;
     try {
         const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) return { favorites: keepApps(parsed), order: [] };
+        if (Array.isArray(parsed)) return { favorites: keepApps(parsed), order: [], home: null };
         if (!parsed || typeof parsed !== "object") return NO_LAUNCHER_PREFS;
-        const stored = parsed as { favorites?: unknown; order?: unknown };
-        return { favorites: keepApps(stored.favorites), order: keepApps(stored.order) };
+        const stored = parsed as { favorites?: unknown; order?: unknown; home?: unknown; phoneTabs?: unknown };
+        const phoneTabs = keepApps(stored.phoneTabs).slice(0, MAX_PHONE_TABS);
+        return {
+            favorites: keepApps(stored.favorites),
+            order: keepApps(stored.order),
+            home: keepApps([stored.home])[0] ?? null,
+            ...(phoneTabs.length > 0 ? { phoneTabs } : {})
+        };
     } catch {
         return NO_LAUNCHER_PREFS;
     }
 }
 
-/** The stored form: the old bare list while nothing has been arranged, so an
- *  account that never arranged its menu stores exactly what it always did, and
+/** The stored form: the old bare list while there is only that to keep, so an
+ *  account that changed nothing else stores exactly what it always did, and
  *  nothing at all when there is nothing to keep. */
 export function serializeLauncherPrefs(prefs: LauncherPrefs): string | null {
-    if (prefs.order.length === 0)
+    const phoneTabs = prefs.phoneTabs ?? [];
+    if (prefs.order.length === 0 && !prefs.home && phoneTabs.length === 0)
         return prefs.favorites.length > 0 ? JSON.stringify(prefs.favorites) : null;
-    return JSON.stringify({ favorites: prefs.favorites, order: prefs.order });
+    return JSON.stringify({
+        favorites: prefs.favorites,
+        order: prefs.order,
+        ...(prefs.home ? { home: prefs.home } : {}),
+        ...(phoneTabs.length > 0 ? { phoneTabs } : {})
+    });
 }
 
 /** How much one app has been used: a decayed count of opens as of `at`. */
@@ -129,7 +164,7 @@ export function usageScore(entry: AppUsageEntry | undefined, now: number): numbe
 }
 
 /** The history with one more open of `id` at `now`. Only listed apps are kept,
- *  so it never holds more entries than the catalogue has apps. */
+ *  so it never holds more entries than the catalog has apps. */
 export function recordAppOpen(usage: AppUsage, id: string, now: number): AppUsage {
     if (!PINNABLE.has(id)) return usage;
     return { ...usage, [id]: { score: usageScore(usage[id], now) + 1, at: now } };
@@ -251,20 +286,18 @@ export function arrangeApps(stored: readonly string[], visible: readonly string[
 /**
  * The preferences after somebody arranged the menu into `visible`.
  *
- * Arranging is the one way to say what comes first now that there is no star,
- * so the first arrangement folds the favorites into the order and retires them:
- * the order already drew them first, so nothing moves on screen. A favorite this
- * account cannot open today keeps its place in the stored order, and comes back
- * where it was. Until somebody arranges, favorites saved by an older menu are
- * kept exactly as they were - the menu and the Overview's rail read them the
- * same way they always did.
+ * The first arrangement folds the favorites into the order, which already drew
+ * them first, so nothing moves on screen. They stay favorites: arranging says
+ * what comes first in the menu, and being a favorite is what puts an app on the
+ * Overview's rail. A favorite this account cannot open today keeps its place in
+ * the stored order, and comes back where it was.
  */
 export function arrangedPrefs(stored: LauncherPrefs, visible: readonly string[]): LauncherPrefs {
     const kept = [...stored.order, ...stored.favorites.filter((id) => !stored.order.includes(id))];
     const order = arrangeApps(kept, visible);
     // Nothing moved: nothing to save, and nothing to retire either.
     if (stored.order.length > 0 && sameOrder(order, kept)) return stored;
-    return { favorites: [], order };
+    return { ...stored, order };
 }
 
 export function sameOrder(left: readonly string[], right: readonly string[]): boolean {

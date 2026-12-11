@@ -1,12 +1,14 @@
 import type { ServiceKind } from "./deploy-view";
+import { parseTags } from "@polaris/core";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import { isInFlightStatus } from "@/lib/deploy/status";
 import { capabilitiesFor } from "@/lib/host-capabilities";
 import { requirePermission, userHasManage } from "@/lib/session";
+import { mayCreateProjectIn } from "@/lib/deploy-project-access";
 import { getOrCreateLocalTarget } from "@/lib/deploy-target-service";
 import { ProjectsGrid, type ProjectCardData } from "./projects-grid";
+import { reviewNetworkIsolation } from "@/lib/deploy/network-isolation";
 import { getApplicationDeployStatuses, listProjects } from "@/lib/deploy-service";
-import { isManagedProject, polarisManagedApplications } from "@/lib/deploy/managed-projects";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +26,13 @@ export default async function DeployPage() {
     // The shelf that is open decides what is listed: your own services, or the
     // organization's. A project never appears on both. None of the three waits on
     // another.
-    const [, caps, projects] = await Promise.all([
+    const [, caps, projects, isolation] = await Promise.all([
         canManage ? getOrCreateLocalTarget(user.id) : null,
         canManage ? capabilitiesFor("deploy") : null,
-        listProjects(user.id, orgId)
+        listProjects(user.id, orgId),
+        // Only a pointer to Deploy settings, where the offer is made; a failed
+        // read simply shows none.
+        canManage ? reviewNetworkIsolation(user.id).catch(() => null) : null
     ]);
     const localReady = Boolean(caps?.deploy);
 
@@ -39,22 +44,16 @@ export default async function DeployPage() {
     }));
     // Live status per service, so a card counts what is actually up rather than what
     // has ever been deployed, and can say a build is running before it has a release.
-    // Every service in every environment, not only the default one: a project is
-    // Polaris's own only when all of it is.
-    const everyApplicationId = projects.flatMap((project) =>
-        project.environments.flatMap((environment) => environment.applications.map((app) => app.id))
+    // The projects Polaris runs for its own apps never reach here: `listProjects`
+    // leaves them out.
+    const statuses = await getApplicationDeployStatuses(
+        shown.flatMap(({ environment }) =>
+            (environment?.applications ?? []).map((app) => ({
+                id: app.id,
+                currentDeploymentId: app.currentDeploymentId
+            }))
+        )
     );
-    const [statuses, managed] = await Promise.all([
-        getApplicationDeployStatuses(
-            shown.flatMap(({ environment }) =>
-                (environment?.applications ?? []).map((app) => ({
-                    id: app.id,
-                    currentDeploymentId: app.currentDeploymentId
-                }))
-            )
-        ),
-        polarisManagedApplications(everyApplicationId)
-    ]);
     const cards: ProjectCardData[] = shown.map(({ project, environment }) => {
         const apps = environment?.applications ?? [];
         const databases = environment?.databases ?? [];
@@ -70,38 +69,34 @@ export default async function DeployPage() {
         return {
             id: project.id,
             name: project.name,
-            managed: isManagedProject(
-                {
-                    slug: project.slug,
-                    applicationIds: project.environments.flatMap((one) =>
-                        one.applications.map((app) => app.id)
-                    ),
-                    databaseCount: project.environments.reduce(
-                        (sum, one) => sum + one.databases.length,
-                        0
-                    )
-                },
-                managed
-            ),
             environmentName: environment?.name ?? "production",
             services,
             online,
             deploying:
                 apps.filter((app) => isInFlightStatus(statuses[app.id])).length +
                 databases.filter((database) => isInFlightStatus(database.status)).length,
-            total: apps.length + databases.length
+            total: apps.length + databases.length,
+            tags: parseTags(project.tags),
+            serviceTags: [
+                ...new Set(
+                    project.environments.flatMap((one) =>
+                        one.applications.flatMap((app) => parseTags(app.tags))
+                    )
+                )
+            ]
         };
     });
+
+    const canCreateHere =
+        canManage && (await mayCreateProjectIn({ id: user.id, isAdmin: user.isAdmin }, orgId));
 
     return (
         <ProjectsGrid
             projects={cards}
             canManage={canManage}
             localReady={localReady}
-            viewerId={user.id}
-            // The instance's administrator is who sees every install land here;
-            // for them the list opens on their own projects.
-            hideManagedByDefault={user.isAdmin}
+            canCreateHere={canCreateHere}
+            isolationOffered={isolation?.capable ? isolation.environments.length : 0}
         />
     );
 }

@@ -4,7 +4,7 @@
  * The same arrangement as the face beside it, for the same reasons: one URL
  * whatever the answer turns out to be, a transparent pixel rather than a 404 for
  * the accounts that have no banner - which is most of them - so a profile does
- * not fire a failed request every time it opens, and the colour drawn underneath
+ * not fire a failed request every time it opens, and the color drawn underneath
  * shows through either way.
  *
  * It answers to the same privacy setting the photo does. A banner is a picture
@@ -47,7 +47,10 @@ export async function GET(
           : null;
     if (!viewer) return new Response("Unauthorized", { status: 401 });
 
-    const visible = await maySee(userId, "avatar", viewer);
+    // The banner is part of the profile, not of the face beside a name, so a
+    // reader outside the profile audience gets none whatever the photo allows.
+    const visible =
+        (await maySee(userId, "avatar", viewer)) && (await maySee(userId, "profile", viewer));
     if (!visible) return blankAvatarResponse(CACHE);
 
     const picture = await resolveBanner(userId);
@@ -64,12 +67,15 @@ export async function GET(
     // Answered before the bytes are fetched: most requests for a picture are a
     // browser checking the one it already has.
     if (request.headers.get("if-none-match") === picture.etag) {
-        return new Response(null, { status: 304, headers: { ETag: picture.etag, "Cache-Control": CACHE } });
+        return new Response(null, {
+            status: 304,
+            headers: { ETag: picture.etag, "Cache-Control": CACHE }
+        });
     }
 
     const bytes = await picture.load();
     // The row said there was a picture and the bytes did not arrive - a storage
-    // that is not answering this second. The colour underneath stands in, and
+    // that is not answering this second. The color underneath stands in, and
     // nothing is cached: this is a failure to fetch, not a fact about the account.
     if (!bytes) return blankAvatarResponse(NO_CACHE);
 

@@ -40,7 +40,7 @@ describe("parseInventory", () => {
         expect(book?.data?.snbt).toContain("minecraft:stored_enchantments");
     });
 
-    it("reads the componentised shape, where a single item names no count", () => {
+    it("reads the componentized shape, where a single item names no count", () => {
         const reply = 'Bob has the following entity data: [{slot: 3, id: "minecraft:shield"}]';
         expect(parseInventory(reply)).toEqual([{ slot: 3, id: "minecraft:shield", count: 1, data: null }]);
     });
@@ -75,7 +75,7 @@ describe("parseInventory", () => {
     });
 
     it("keeps the older shape's tag compound, and says which era wrote it", () => {
-        // A server before the componentised items still answers, and its data has
+        // A server before the componentized items still answers, and its data has
         // to be written back with braces rather than brackets.
         const reply = [
             'Bob has the following entity data: [{Slot: 0b, id: "minecraft:diamond_sword", Count: 1b,',
@@ -141,7 +141,7 @@ describe("the drawn layout", () => {
         expect(MAIN_SLOT_ROWS.flat().at(-1)).toBe(35);
     });
 
-    it("wears armour head first, which is the order it is drawn in", () => {
+    it("wears armor head first, which is the order it is drawn in", () => {
         expect(ARMOUR_SLOTS.map(slotLabel)).toEqual(["Helmet", "Chestplate", "Leggings", "Boots"]);
         expect(slotLabel(OFFHAND_SLOT)).toBe("Offhand");
     });

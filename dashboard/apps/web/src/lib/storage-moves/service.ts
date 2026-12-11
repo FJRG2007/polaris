@@ -20,8 +20,9 @@
 
 import * as plan from "./plan";
 import { prisma } from "@polaris/db";
+import { storageHeld } from "./hold";
 import { parseContainerState } from "@polaris/deploy";
-import { currentReleaseRef } from "@/lib/deploy/releases";
+import { currentReleaseRef, serviceRef } from "@/lib/deploy/releases";
 import { restartFromKeptImage } from "@/lib/deploy-service";
 import { getPorts, type TargetRow } from "@/lib/deploy/runtime";
 import { getDriver, getDriverForConnection, resolveMountTarget } from "@/lib/storage-service";
@@ -59,6 +60,9 @@ export interface MoveError {
         | "cleanFailed"
         | "originShared";
     readonly detail?: string;
+    /** The file a failed copy is about, relative to the volume: the one that did
+     *  not match, or a link the destination could not store. */
+    readonly file?: string;
     readonly freeBytes?: number;
     readonly neededBytes?: number;
     /** The rollback could not start the app again. */
@@ -252,6 +256,10 @@ export interface VolumeLocationView {
     readonly destinations: DestinationView[];
     /** A move of this app that has not ended, if any. */
     readonly busy: boolean;
+    /** The app's storage mode (`placement.ts`), null when nobody chose one. */
+    readonly mode: string | null;
+    /** Whether the app has this one volume only, so `park` can be offered. */
+    readonly single: boolean;
 }
 
 /** The server a target names, or null for this one. */
@@ -279,6 +287,7 @@ export async function listVolumeLocations(): Promise<VolumeLocationView[]> {
                     id: true,
                     name: true,
                     currentDeploymentId: true,
+                    storageMode: true,
                     target: { select: { kind: true, hostId: true, runtime: true } },
                     environment: {
                         select: { project: { select: { id: true, name: true, ownerId: true } } }
@@ -290,6 +299,9 @@ export async function listVolumeLocations(): Promise<VolumeLocationView[]> {
         take: 1000
     });
     const appIds = [...new Set(volumes.map((volume) => volume.application!.id))];
+    const perApp = new Map<string, number>();
+    for (const volume of volumes)
+        perApp.set(volume.application!.id, (perApp.get(volume.application!.id) ?? 0) + 1);
     const ownerIds = [
         ...new Set(volumes.map((volume) => volume.application!.environment.project.ownerId))
     ];
@@ -361,7 +373,9 @@ export async function listVolumeLocations(): Promise<VolumeLocationView[]> {
                     ? server
                     : (connectionName.get(here.connectionId) ?? here.connectionId),
             destinations,
-            busy: moving.has(app.id)
+            busy: moving.has(app.id),
+            mode: app.storageMode,
+            single: perApp.get(app.id) === 1
         });
     }
     return views.sort((left, right) => Number(right.game) - Number(left.game));
@@ -421,9 +435,7 @@ export async function listMoves(): Promise<MoveView[]> {
                 rows
                     .filter((row) => row.state === "moved")
                     .map(async (row) =>
-                        (await originShared(row.volumeId, plan.parsePlacement(row.origin)))
-                            ? row.id
-                            : null
+                        (await originShared(row, plan.parsePlacement(row.origin))) ? row.id : null
                     )
             )
         ).filter((id): id is string => id !== null)
@@ -454,6 +466,106 @@ export async function listMoves(): Promise<MoveView[]> {
     });
 }
 
+/** A move still under way, or waiting for somebody to say what happens to the
+ *  original, as the servers screen and the disk warning show it. */
+export interface ActiveMoveView {
+    readonly id: string;
+    readonly phase: plan.MovePhase;
+    readonly volumeName: string;
+    readonly appName: string;
+    readonly targetLabel: string;
+    readonly totalBytes: number | null;
+    readonly copiedBytes: number | null;
+    readonly percent: number | null;
+    /** The machine whose disk the original is on, or null for one on a NAS. */
+    readonly machine: string | null;
+    /** The containers a move runs, as the volumes list names their holders. */
+    readonly containers: readonly string[];
+    /** The docker name of the original, once the copy found it. */
+    readonly dockerName: string | null;
+    /** Polaris started it, and empties the original itself once the app runs on
+     *  the copy; otherwise the original waits for a person. */
+    readonly auto: boolean;
+}
+
+/**
+ * Every move that is not over, newest first. A move that reached `moved` is here
+ * too: its original still holds every byte until somebody answers, so the disk
+ * it is on gets nothing back until then.
+ */
+export async function activeMoves(): Promise<ActiveMoveView[]> {
+    const rows = await prisma.storageMove.findMany({
+        where: { state: { in: [...plan.BLOCKING_STATES] } },
+        select: {
+            id: true,
+            state: true,
+            volumeId: true,
+            applicationId: true,
+            origin: true,
+            targetLabel: true,
+            auto: true,
+            totalBytes: true,
+            copiedBytes: true
+        },
+        orderBy: { createdAt: "desc" },
+        take: 20
+    });
+    if (rows.length === 0) return [];
+    const [apps, volumes] = await Promise.all([
+        prisma.application.findMany({
+            where: { id: { in: [...new Set(rows.map((row) => row.applicationId))] } },
+            select: { id: true, name: true, target: { select: { kind: true, hostId: true } } }
+        }),
+        prisma.volume.findMany({
+            where: { id: { in: [...new Set(rows.map((row) => row.volumeId))] } },
+            select: { id: true, name: true }
+        })
+    ]);
+    const appOf = new Map(apps.map((app) => [app.id, app]));
+    const volumeName = new Map(volumes.map((volume) => [volume.id, volume.name]));
+    return rows.flatMap((row) => {
+        const state = plan.isMoveState(row.state) ? row.state : null;
+        const total = row.totalBytes === null ? null : Number(row.totalBytes);
+        const copied = row.copiedBytes === null ? null : Number(row.copiedBytes);
+        const phase = state ? plan.movePhase(state, total, copied) : null;
+        if (!phase) return [];
+        let origin: plan.Placement | null = null;
+        try {
+            origin = plan.parsePlacement(row.origin);
+        } catch {
+            origin = null;
+        }
+        const app = appOf.get(row.applicationId);
+        const copier = plan.copierName(row.id);
+        return [
+            {
+                id: row.id,
+                phase,
+                volumeName: volumeName.get(row.volumeId) ?? "",
+                appName: app?.name ?? "",
+                targetLabel: row.targetLabel,
+                totalBytes: total,
+                copiedBytes: copied,
+                percent: phase === "copying" ? plan.progressPercent(copied, total) : null,
+                machine:
+                    origin && origin.kind !== "nas" && app?.target ? machineOf(app.target) : null,
+                containers: [copier, `${copier}-clean`],
+                dockerName: recordedDockerName(row.origin) ?? null,
+                auto: row.auto
+            }
+        ];
+    });
+}
+
+/** The app a volume belongs to, or null. */
+export async function volumeApplication(volumeId: string): Promise<string | null> {
+    const row = await prisma.volume.findUnique({
+        where: { id: volumeId },
+        select: { applicationId: true }
+    });
+    return row?.applicationId ?? null;
+}
+
 export type StartRefusal =
     | "missing"
     | "notDeployed"
@@ -469,9 +581,15 @@ export type StartRefusal =
 export async function startMove(input: {
     volumeId: string;
     destination: string;
-    actorId: string;
+    actorId: string | null;
     /** What the screen calls the machine Polaris runs on. */
     serverLabel: string;
+    /** Polaris following the app's storage mode, not a person: the original is
+     *  emptied without asking once the app is on the checked copy. */
+    auto?: boolean;
+    /** Start the app on the copy whatever state it was found in - a stopped app
+     *  somebody just started, whose data had to come home first. */
+    startAfter?: boolean;
 }): Promise<{ id: string } | { refused: StartRefusal }> {
     const volume = await prisma.volume.findUnique({
         where: { id: input.volumeId },
@@ -497,6 +615,7 @@ export async function startMove(input: {
     if (!volume || !app) return { refused: "missing" };
     if (!app.currentDeploymentId) return { refused: "notDeployed" };
     if (app.target.runtime === "swarm") return { refused: "swarm" };
+    if (storageHeld(app.id)) return { refused: "busy" };
     const origin = plan.placementOf(volume);
     if (!origin) return { refused: "missing" };
     const ownerId = app.environment.project.ownerId;
@@ -549,7 +668,9 @@ export async function startMove(input: {
                 origin: JSON.stringify(origin),
                 destination: JSON.stringify(destination),
                 originLabel,
-                targetLabel
+                targetLabel,
+                auto: input.auto ?? false,
+                ...(input.startAfter ? { wasRunning: true } : {})
             },
             select: { id: true }
         });
@@ -561,32 +682,38 @@ export async function startMove(input: {
     return { id: created.id };
 }
 
+/** The move a sharing question is asked for: whose volume, and where it was. */
+interface MoveScope {
+    readonly volumeId: string;
+    readonly applicationId: string;
+    /** The move's stored origin, which carries the docker name the copy found. */
+    readonly origin: string;
+}
+
 /**
- * Whether another volume still reaches the files at `origin`: the same named
+ * Whether another volume still reaches the files at `placement`: the same named
  * volume, or a folder that is, holds or sits inside it. Emptying the original
  * would take those files from it.
+ * Named volumes are scoped to their app (`plan.volumesReaching`).
  */
-async function originShared(volumeId: string, origin: plan.Placement): Promise<boolean> {
-    const names = plan.sourceAncestors(origin);
+async function originShared(move: MoveScope, placement: plan.Placement): Promise<boolean> {
     const candidates = await prisma.volume.findMany({
         where: {
-            id: { not: volumeId },
-            kind: origin.kind,
-            connectionId: origin.connectionId,
-            OR: [
-                { source: { in: names } },
-                { source: null, name: { in: names } },
-                ...(origin.kind === "volume"
-                    ? []
-                    : [{ source: { startsWith: `${names[names.length - 1]}/` } }])
-            ]
+            id: { not: move.volumeId },
+            ...plan.volumesReaching(placement, {
+                applicationId: move.applicationId,
+                dockerName: recordedDockerName(move.origin)
+            })
         },
         select: { kind: true, source: true, name: true, connectionId: true },
         take: 50
     });
+    // A named volume's filter is already exact - the same app's name, or the
+    // docker name itself, which the stored source never spells the same way.
+    if (placement.kind === "volume") return candidates.length > 0;
     return candidates.some((row) => {
-        const placement = plan.placementOf(row);
-        return placement !== null && plan.placementsOverlap(origin, placement);
+        const found = plan.placementOf(row);
+        return found !== null && plan.placementsOverlap(placement, found);
     });
 }
 
@@ -598,10 +725,10 @@ export async function answerMove(
     if (answer === "remove") {
         const row = await prisma.storageMove.findFirst({
             where: { id, state: "moved" },
-            select: { volumeId: true, origin: true }
+            select: { volumeId: true, applicationId: true, origin: true }
         });
         if (!row) return "gone";
-        if (await originShared(row.volumeId, plan.parsePlacement(row.origin))) return "shared";
+        if (await originShared(row, plan.parsePlacement(row.origin))) return "shared";
     }
     const next = plan.nextState("moved", answer);
     const updated = await prisma.storageMove.updateMany({
@@ -722,10 +849,20 @@ export async function runMove(id: string): Promise<void> {
             const state = row.state;
             try {
                 await step(row, state, lease);
+                let next = plan.nextState(state, "ok");
+                // A move Polaris made by itself does not wait for anybody: the app is
+                // on the checked copy, so the original is emptied - or kept, when
+                // another volume still reaches the same files.
+                let kept = false;
+                if (next === "moved" && row.auto) {
+                    kept = await originShared(row, plan.parsePlacement(row.origin));
+                    next = plan.nextState("moved", kept ? "keep" : "remove");
+                }
                 const advanced = await prisma.storageMove.updateMany({
                     where: held,
                     data: {
-                        state: plan.nextState(state, "ok"),
+                        state: next,
+                        ...(kept ? { originRemoved: false, finishedAt: new Date() } : {}),
                         ...(state === "cleaning"
                             ? { originRemoved: true, finishedAt: new Date() }
                             : {}),
@@ -843,6 +980,16 @@ async function dockerNameOf(
 ): Promise<string | undefined> {
     if (context.origin.kind !== "volume") return undefined;
     const inspect = await ports.inspect(await appContainer(context)).catch(() => null);
+    // A stopped app whose container was removed still has its volume: the one its
+    // project created, named after it. Should that guess be wrong the copy cannot
+    // start - the copier declares the volume external - so nothing is copied from
+    // a volume that is not the app's.
+    if (inspect === null)
+        return plan.projectVolumeName(
+            serviceRef(context.app.environment.project.slug, context.app.slug, context.app.id)
+                .project,
+            context.origin.source
+        );
     const mounts = (inspect as { Mounts?: unknown } | null)?.Mounts;
     if (Array.isArray(mounts)) {
         for (const mount of mounts) {
@@ -892,7 +1039,7 @@ async function logsOf(
 /** Run a one-off container to the end. Resumes one already running - a worker that
  *  died mid-copy left it going - instead of starting it over. */
 async function runOneShot(
-    context: MoveContext,
+    context: { readonly row: { readonly id: string }; readonly lease: string },
     ports: Awaited<ReturnType<typeof getPorts>>,
     spec: ReturnType<typeof plan.copySpec>,
     onTick?: (name: string) => Promise<void>
@@ -924,9 +1071,253 @@ async function runOneShot(
     }
 }
 
+/**
+ * Empty the copies earlier failed moves of this volume left behind. Each sits in
+ * a folder of its own move that the volume never pointed at (`switched` stayed
+ * false), so nothing reads it; a rollback that could not empty one (an SMB share
+ * skips files while a folder is deleted under it) left it holding NAS space, and
+ * trying again is the moment to finish that. Best effort: it never fails a move.
+ */
+async function clearEarlierCopies(
+    context: MoveContext,
+    ports: Awaited<ReturnType<typeof getPorts>>
+): Promise<void> {
+    const earlier = await prisma.storageMove.findMany({
+        where: {
+            volumeId: context.row.volumeId,
+            id: { not: context.row.id },
+            state: "failed",
+            switched: false,
+            copySettledAt: null
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, destination: true },
+        take: 5
+    });
+    for (const move of earlier) {
+        try {
+            const left = plan.parsePlacement(move.destination);
+            if (left.kind === "volume") continue;
+            if (plan.placementsOverlap(left, context.origin)) continue;
+            if (plan.placementsOverlap(left, context.destination)) continue;
+            if (await originShared(context.row, left)) continue;
+            await emptyCopy(context, ports, move.id, left, context.row.ownerId);
+        } catch (caught) {
+            console.error(`polaris: storage move ${move.id} still holds its copy:`, caught);
+        }
+    }
+}
+
+/**
+ * Empty the folder a move copied into, and record that it is gone. Throws when
+ * the share cannot be mounted or the folder could not be emptied, so the move
+ * stays on the list of copies to try again.
+ */
+async function emptyCopy(
+    held: { readonly row: { readonly id: string }; readonly lease: string },
+    ports: Awaited<ReturnType<typeof getPorts>>,
+    moveId: string,
+    copy: plan.Placement,
+    ownerId: string
+): Promise<void> {
+    if (copy.kind === "nas") {
+        const mount = await resolveMountTarget(copy.connectionId, ownerId);
+        if (!mount) throw new Error("the share is no longer set up");
+        await ports.ensureMount(mount);
+    }
+    const spec = plan.cleanupSpec(`${moveId}-copy`, copy);
+    const { exitCode, log } = await runOneShot(held, ports, spec);
+    if (exitCode !== 0) throw new Error(log.trim().slice(-300) || `exit ${exitCode}`);
+    await prisma.storageMove.update({ where: { id: moveId }, data: { copySettledAt: new Date() } });
+}
+
+/**
+ * Empty what failed moves left behind when nobody moves the same volume again,
+ * the only other time it is tried. A rollback that could not empty its copy (an
+ * SMB share skips files while a folder is deleted under it, or the share was
+ * away) would otherwise hold that space on the NAS for good, and it can be the
+ * size of the whole volume. Each move is worked under its own lease, so this
+ * never races the move itself or a second runner.
+ */
+export async function sweepLeftCopies(now: Date = new Date()): Promise<{ cleared: number }> {
+    const rows = await prisma.storageMove.findMany({
+        where: {
+            state: "failed",
+            switched: false,
+            copySettledAt: null,
+            OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }]
+        },
+        orderBy: { updatedAt: "asc" },
+        select: LEFT_COPY_FIELDS,
+        take: 5
+    });
+    let cleared = 0;
+    for (const row of rows) {
+        const lease = await takeLease(row.id);
+        if (!lease) continue;
+        try {
+            if (await clearLeftCopy(row, lease, now)) cleared += 1;
+        } catch (caught) {
+            console.error(`polaris: storage move ${row.id} still holds its copy:`, caught);
+        } finally {
+            await prisma.storageMove
+                .updateMany({
+                    where: { id: row.id, leaseToken: lease },
+                    data: { leaseUntil: null, leaseToken: null }
+                })
+                .catch(() => undefined);
+        }
+    }
+    return { cleared };
+}
+
+const LEFT_COPY_FIELDS = {
+    id: true,
+    volumeId: true,
+    applicationId: true,
+    ownerId: true,
+    origin: true,
+    destination: true,
+    copyTriedAt: true
+} as const;
+
+/** This machine, for work that belongs to no app any more. */
+const LOCAL_TARGET: TargetRow = {
+    id: "local",
+    kind: "local",
+    hostId: null,
+    runtime: "compose",
+    proxyNetwork: ""
+};
+
+/** One failed move's copy: emptied, left, or given up on. True when emptied. */
+async function clearLeftCopy(
+    row: {
+        id: string;
+        volumeId: string;
+        applicationId: string;
+        ownerId: string;
+        origin: string;
+        destination: string;
+        copyTriedAt: Date | null;
+    },
+    lease: string,
+    now: Date
+): Promise<boolean> {
+    const settle = () =>
+        prisma.storageMove.update({ where: { id: row.id }, data: { copySettledAt: now } });
+    // A volume being moved right now may be copying into the same folder again.
+    const busy = await prisma.storageMove.findFirst({
+        where: { volumeId: row.volumeId, state: { in: [...plan.BLOCKING_STATES] } },
+        select: { id: true }
+    });
+    if (busy) return false;
+    const [volume, app] = await Promise.all([
+        prisma.volume.findUnique({
+            where: { id: row.volumeId },
+            select: { kind: true, source: true, name: true, connectionId: true }
+        }),
+        prisma.application.findUnique({
+            where: { id: row.applicationId },
+            select: { target: true }
+        })
+    ]);
+    const copy = plan.parsePlacement(row.destination);
+    const action = plan.leftCopyAction({
+        copy,
+        origin: plan.parsePlacement(row.origin),
+        current: volume ? plan.placementOf(volume) : null,
+        firstTriedAt: row.copyTriedAt,
+        now
+    });
+    if (action === "keep" || (await originShared(row, copy))) {
+        await settle();
+        return false;
+    }
+    // A folder on a server is only reachable through the app's machine, and once
+    // the app is gone nothing says which machine that was. A share can be mounted
+    // from this one.
+    const target = app?.target
+        ? (app.target as TargetRow)
+        : copy.kind === "nas"
+          ? LOCAL_TARGET
+          : null;
+    if (action === "give-up" || !target) {
+        console.error(`polaris: storage move ${row.id} left a copy that cannot be emptied`);
+        await settle();
+        return false;
+    }
+    if (!row.copyTriedAt) {
+        await prisma.storageMove.update({ where: { id: row.id }, data: { copyTriedAt: now } });
+    }
+    const ports = await getPorts(target, row.ownerId);
+    try {
+        await emptyCopy({ row, lease }, ports, row.id, copy, row.ownerId);
+    } finally {
+        await ports.dispose().catch(() => undefined);
+    }
+    return true;
+}
+
+/**
+ * Forget moves that are long over. Nothing reads them past the Storage history,
+ * which shows the latest few, and the latest move of each app, which its storage
+ * card shows; without this every move ever made, including those of apps since
+ * deleted, stays a row for good.
+ */
+export async function pruneMoveHistory(now: Date = new Date()): Promise<{ forgotten: number }> {
+    const rows = await prisma.storageMove.findMany({
+        where: {
+            state: { in: ["finished", "failed"] },
+            finishedAt: { lt: new Date(now.getTime() - plan.MOVE_HISTORY_MS) }
+        },
+        orderBy: { finishedAt: "asc" },
+        select: {
+            id: true,
+            applicationId: true,
+            state: true,
+            finishedAt: true,
+            switched: true,
+            copySettledAt: true
+        },
+        take: 500
+    });
+    if (rows.length === 0) return { forgotten: 0 };
+    const appIds = [...new Set(rows.map((row) => row.applicationId))];
+    const [apps, latest] = await Promise.all([
+        prisma.application.findMany({ where: { id: { in: appIds } }, select: { id: true } }),
+        prisma.storageMove.findMany({
+            where: { applicationId: { in: appIds } },
+            orderBy: { createdAt: "desc" },
+            distinct: ["applicationId"],
+            select: { id: true }
+        })
+    ]);
+    const live = new Set(apps.map((app) => app.id));
+    const newest = new Set(latest.map((move) => move.id));
+    const ids = rows
+        .filter((row) =>
+            plan.moveForgettable({
+                state: row.state,
+                finishedAt: row.finishedAt,
+                copySettled: row.copySettledAt !== null,
+                switched: row.switched,
+                latestOfLiveApp: live.has(row.applicationId) && newest.has(row.id),
+                now
+            })
+        )
+        .map((row) => row.id);
+    if (ids.length === 0) return { forgotten: 0 };
+    const { count } = await prisma.storageMove.deleteMany({
+        where: { id: { in: ids }, state: { in: ["finished", "failed"] } }
+    });
+    return { forgotten: count };
+}
+
 async function copy(context: MoveContext): Promise<void> {
     await withPorts(context, async (ports) => {
         await mountShares(context, ports);
+        await clearEarlierCopies(context, ports);
         const dockerName = await dockerNameOf(context, ports);
         // Kept with the move: once the app is on the copy, nothing else knows
         // what the original volume was called, and emptying it needs the name.
@@ -938,7 +1329,11 @@ async function copy(context: MoveContext): Promise<void> {
         const spec = plan.copySpec(context.row.id, context.origin, context.destination, dockerName);
         const { exitCode, log } = await runOneShot(context, ports, spec, async (name) => {
             const report = plan.parseCopyLog(await logsOf(ports, name));
-            const copied = await ports.diskUsage(name, "/to");
+            // Once the copy printed its own figures there is nothing left to measure.
+            const copied = plan.copiedSoFar(
+                report.copiedBytes === undefined ? await ports.diskUsage(name, "/to") : null,
+                report
+            );
             await prisma.storageMove.update({
                 where: { id: context.row.id },
                 data: {
@@ -971,9 +1366,11 @@ async function copy(context: MoveContext): Promise<void> {
                 .slice(-3)
                 .join(" ")
                 .slice(0, 300);
+            const file = outcome.failure === "noLinks" ? report.noLinks : report.differ;
             throw new MoveFailure({
                 code: outcome.failure,
                 ...(said ? { detail: said } : {}),
+                ...(file ? { file } : {}),
                 ...(outcome.failure === "noSpace"
                     ? { freeBytes: report.freeBytes, neededBytes: report.sourceBytes }
                     : {})
@@ -1080,7 +1477,12 @@ async function rollBack(context: MoveContext): Promise<void> {
                     if (!mount) return;
                     await ports.ensureMount(mount);
                 }
-                await runOneShot(context, ports, spec);
+                const { exitCode, log } = await runOneShot(context, ports, spec);
+                if (exitCode !== 0) throw new Error(log.trim().slice(-300) || `exit ${exitCode}`);
+                await prisma.storageMove.update({
+                    where: { id: context.row.id },
+                    data: { copySettledAt: new Date() }
+                });
             }).catch((caught: unknown) =>
                 console.error(`polaris: storage move ${context.row.id} left its copy:`, caught)
             );
@@ -1107,7 +1509,7 @@ async function cleanOrigin(context: MoveContext): Promise<void> {
         const dockerName = recordedDockerName(context.row.origin);
         if (context.origin.kind === "volume" && !dockerName)
             throw new MoveFailure({ code: "cleanFailed" });
-        if (await originShared(context.row.volumeId, context.origin))
+        if (await originShared(context.row, context.origin))
             throw new MoveFailure({ code: "originShared" });
         const spec = plan.cleanupSpec(context.row.id, context.origin, dockerName);
         const { exitCode, log } = await runOneShot(context, ports, spec);

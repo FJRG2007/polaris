@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * The address of a message, written rather than travelled to.
+ * The address of a message, written rather than traveled to.
  *
  * Following a link to a message said in the conversation already open used to be
  * an ordinary navigation, and a navigation is what it cost: the screen unmounted,
@@ -53,6 +53,22 @@ const opened = [message("m1", "grace"), message("m2", "ada")];
 const pushed: string[] = [];
 const replaced: string[] = [];
 
+// The pages are read through a route now; here they answer from the actions' mock.
+vi.mock("@/app/(app)/chat/message-reads", async () => {
+    const actions = await import("@/app/(app)/chat/actions");
+    const read = actions as unknown as {
+        readChannelAction: (channelId: string, before?: string, proof?: string | null) => Promise<unknown>;
+        readSinceAction: (channelId: string, after: string | null, proof?: string | null) => Promise<unknown>;
+    };
+    return {
+        readNewestPage: (channelId: string, proof?: string | null) => read.readChannelAction(channelId, undefined, proof),
+        readOlderPage: (channelId: string, before: string, proof?: string | null) =>
+            read.readChannelAction(channelId, before, proof),
+        readSincePage: (channelId: string, after: string, proof?: string | null) =>
+            read.readSinceAction(channelId, after, proof)
+    };
+});
+
 vi.mock("next/navigation", () => ({
     useRouter: () => ({
         push: (to: string) => pushed.push(to),
@@ -65,7 +81,14 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/(app)/chat/emoji-actions", () => ({
     spaceEmojiAction: async () => ({ list: { emoji: [], manages: false } })
 }));
+// The chat lock reaches the server; nothing here is locked.
+vi.mock("@/app/(app)/chat/lock-actions", () => ({
+    lockStateAction: async () => ({ hasCode: false, hideLocked: false })
+}));
+vi.mock("@/components/step-up-dialog", () => ({ StepUpDialog: () => null }));
 vi.mock("@/app/(app)/chat/actions", () => ({
+    // Jumping to a message out of the window asks for the page around it.
+    readAroundAction: async () => ({ error: "" }),
     // The conversation asks what this reader has waiting the moment it
     // opens. Nothing, here - but the module is mocked, so it has to be
     // said rather than assumed.
@@ -75,6 +98,7 @@ vi.mock("@/app/(app)/chat/actions", () => ({
     }),
     readSinceAction: async () => ({ page: { messages: [] } }),
     markReadAction: async () => ({}),
+    markChannelsReadAction: async () => ({}),
     receiptsAction: async () => ({ receipts: {} }),
     readThreadAction: async () => ({ messages: [] }),
     profileAction: async () => ({}),
@@ -223,8 +247,8 @@ describe("a message quoted from this same conversation", () => {
 });
 
 describe("a jump to the newest message", () => {
-    it("opens at the bottom and stays there, rather than centring it", async () => {
-        // A message notice points at the newest line nearly every time. Centred,
+    it("opens at the bottom and stays there, rather than centering it", async () => {
+        // A message notice points at the newest line nearly every time. Centered,
         // the list stopped following the bottom, and a picture or a preview that
         // loaded under it afterwards left the reader scrolled up past it.
         const user = userEvent.setup();

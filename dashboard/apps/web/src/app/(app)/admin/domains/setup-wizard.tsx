@@ -15,6 +15,7 @@
  * where it can, and link straight to the right panel where it cannot.
  */
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RouterSteps } from "./router-steps";
 import { CERTIFICATE_CONTACT_ID } from "./certificate-contact-card";
@@ -27,9 +28,25 @@ import type { ZoneDnsProvisionResult, ZoneDnsReport } from "@/lib/domain-dns";
 import { CLOUDFLARE_DNS_TOKEN_URL } from "@/lib/integrations/cloudflare-token-link";
 import { connectCloudflareAccountAction } from "@/app/(app)/admin/integrations/actions";
 import { FORWARD_RULES, gameForwardRules, type RouterForwardRule } from "@/lib/router-guide";
-import { Badge, Button, Checkbox, DnsRecordTable, Input, Select, Skeleton } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Checkbox,
+    cn,
+    DnsRecordTable,
+    Input,
+    Select,
+    settingType,
+    Skeleton
+} from "@polaris/ui";
 import { ENVIRONMENT_CHOICES, environmentWords } from "@/app/(app)/apps/servers/environment-meta";
-import { clearSetupDraft, isUntouched, readSetupDraft, savedAnswers, writeSetupDraft } from "./setup-draft";
+import {
+    clearSetupDraft,
+    isUntouched,
+    readSetupDraft,
+    savedAnswers,
+    writeSetupDraft
+} from "./setup-draft";
 import {
     approachesFor,
     approachOf,
@@ -64,6 +81,27 @@ import {
     TriangleAlert
 } from "lucide-react";
 import { approachWords, strategyNote, strategyWords } from "./strategy-words";
+import { isDnsLabel } from "@polaris/core";
+import { baseDomainField, duckSubdomainField } from "@/lib/domain-fields";
+
+/** A zone label as the save reads it: "" is the base domain itself. */
+function zoneLabelOk(label: string): boolean {
+    const value = label.trim().toLowerCase();
+    return value === "" || isDnsLabel(value);
+}
+
+/** Whether the domain step's fields are ones the save would take, so the button
+ *  waits for them instead of the save refusing them. */
+function domainFieldsOk(
+    strategy: string,
+    baseDomain: string,
+    duckSub: string,
+    zones: readonly { label: string }[]
+): boolean {
+    const domainOk =
+        strategy === "duckdns" ? duckSubdomainField(duckSub).ok : baseDomainField(baseDomain).ok;
+    return domainOk && zones.every((zone) => zoneLabelOk(zone.label));
+}
 
 /** A zone row as the wizard edits it (the saved shape, plus a key for React). */
 interface ZoneRow {
@@ -111,7 +149,9 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
     // The domain the setup would actually use, which is what DNS is looked up for and
     // what the zone previews are built from - a DuckDNS subdomain is a domain too.
     const effectiveBase =
-        strategy === "duckdns" ? duckSub.trim() && `${duckSub.trim()}.duckdns.org` : baseDomain.trim();
+        strategy === "duckdns"
+            ? duckSub.trim() && `${duckSub.trim()}.duckdns.org`
+            : baseDomain.trim();
 
     // Every fresh read is handed on, not just the one after a save: opening the setup
     // re-checks the DNS, and a zone that has started answering moves the dashboard onto
@@ -150,7 +190,9 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
                 if (next.zones.baseDomain) setStep(3);
             })
             .catch((caught: unknown) => {
-                setLoadError(caught instanceof Error ? caught.message : t("domainsSetup.errors.readFailed"));
+                setLoadError(
+                    caught instanceof Error ? caught.message : t("domainsSetup.errors.readFailed")
+                );
             });
     }
 
@@ -202,21 +244,25 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
     if (!state) {
         return (
             // The section's own heading, because none of it waits on the read: the setup
-            // is recognisable and its place on the page is held while the state - which
+            // is recognizable and its place on the page is held while the state - which
             // re-checks DNS and looks up the public IP - is still on its way.
             <PageSection
                 title={t("domainsSetup.title")}
                 actions={
                     <div className="flex items-center gap-1.5">
                         {stepTitles(t).map((title) => (
-                            <span key={title} className="h-1.5 w-6 rounded-full bg-border" title={title} />
+                            <span
+                                key={title}
+                                className="h-1.5 w-6 rounded-full bg-border"
+                                title={title}
+                            />
                         ))}
                     </div>
                 }
             >
                 {loadError ? (
                     <>
-                        <p className="flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-xs text-danger-ink">
+                        <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
                             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> {loadError}
                         </p>
                         <Button size="sm" variant="secondary" className="w-fit" onClick={load}>
@@ -231,7 +277,7 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
                             <Skeleton className="h-4 w-56" />
                             <Skeleton className="h-3 w-4/5" />
                         </div>
-                        <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             {ENVIRONMENT_CHOICES.map((option) => (
                                 <Skeleton key={option} className="h-16" />
                             ))}
@@ -280,7 +326,9 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
         try {
             applyState(await domainSetupStateAction());
         } catch (caught) {
-            setError(caught instanceof Error ? caught.message : t("domainsSetup.errors.rereadFailed"));
+            setError(
+                caught instanceof Error ? caught.message : t("domainsSetup.errors.rereadFailed")
+            );
         }
     }
 
@@ -331,7 +379,9 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
                     {/* The domain in use, on every step: the answer to "what is this
                         box on" was two steps deep before, so reopening the setup read
                         as though the domain had never been saved. */}
-                    {state.zones.baseDomain && <Badge variant="neutral">{state.zones.baseDomain}</Badge>}
+                    {state.zones.baseDomain && (
+                        <Badge variant="neutral">{state.zones.baseDomain}</Badge>
+                    )}
                     {stepTitles(t).map((title, index) => (
                         <span
                             key={title}
@@ -343,7 +393,7 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
             }
         >
             {resumed && step <= 2 && (
-                <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-xs text-muted-foreground">
+                <div className={cn(settingType.small, "flex items-center justify-between gap-2 rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground")}>
                     <span>{t("domainsSetup.resumed")}</span>
                     <button
                         type="button"
@@ -371,7 +421,11 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
                     selected={strategy}
                     tunnelReady={state.cloudflareTunnelReady}
                     lanIp={state.lanIp}
-                    gameRules={gameForwardRules(state.gameServers, state.portPolicy, state.portBlocks)}
+                    gameRules={gameForwardRules(
+                        state.gameServers,
+                        state.portPolicy,
+                        state.portBlocks
+                    )}
                     onSelect={setStrategy}
                 />
             )}
@@ -406,7 +460,7 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
             )}
 
             {error && (
-                <p className="flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-xs text-danger-ink">
+                <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
                     <TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> {error}
                 </p>
             )}
@@ -435,13 +489,17 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
                     </Button>
                 )}
                 {step === 2 && (
-                    <Button size="sm" onClick={save} disabled={busy}>
+                    <Button
+                        size="sm"
+                        onClick={save}
+                        disabled={busy || !domainFieldsOk(strategy, baseDomain, duckSub, zones)}
+                    >
                         {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                         {busy ? tc("actions.saving") : t("domainsSetup.saveAndContinue")}
                     </Button>
                 )}
                 {step === 3 && (
-                    <span className="flex items-center gap-1.5 text-sm text-success">
+                    <span className={cn(settingType.body, "flex items-center gap-1.5 text-success")}>
                         <CheckCircle2 className="size-4" /> {t("domainsSetup.saved")}
                     </span>
                 )}
@@ -471,7 +529,7 @@ function EnvironmentStep({
                         : t("domainsSetup.environment.hint")
                 }
             />
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {ENVIRONMENT_CHOICES.map((option) => {
                     const meta = environmentWords(tc, option);
                     return (
@@ -479,20 +537,26 @@ function EnvironmentStep({
                             key={option}
                             type="button"
                             onClick={() => onSelect(option)}
-                            className={`flex flex-col gap-1 rounded-md border p-3 text-left transition-colors ${
-                                selected === option ? "border-primary bg-primary/5" : "border-border/60 hover:bg-muted/40"
+                            className={`flex flex-col gap-1 rounded-md border p-3 text-start transition-colors ${
+                                selected === option
+                                    ? "border-primary bg-primary/5"
+                                    : "border-border/60 hover:bg-muted/40"
                             }`}
                         >
-                            <span className="flex items-center gap-2 text-sm font-medium">
+                            <span className={cn(settingType.body, "flex items-center gap-2 font-medium")}>
                                 {meta.label}
-                                {detected === option && <Badge variant="neutral">{t("domainsSetup.environment.detected")}</Badge>}
+                                {detected === option && (
+                                    <Badge variant="neutral">
+                                        {t("domainsSetup.environment.detected")}
+                                    </Badge>
+                                )}
                             </span>
-                            <span className="text-xs text-muted-foreground">{meta.summary}</span>
+                            <span className={settingType.hint}>{meta.summary}</span>
                         </button>
                     );
                 })}
             </div>
-            <p className="rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-xs text-muted-foreground">
+            <p className={cn(settingType.small, "rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground")}>
                 {environmentWords(tc, selected).routing}
             </p>
         </div>
@@ -546,8 +610,11 @@ function StrategyStep({
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-3">
-                <StepTitle title={t("domainsSetup.strategy.title")} hint={t("domainsSetup.strategy.hint")} />
-                <div className="grid gap-2 sm:grid-cols-2">
+                <StepTitle
+                    title={t("domainsSetup.strategy.title")}
+                    hint={t("domainsSetup.strategy.hint")}
+                />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {approaches.options.map((option) => {
                         const active = approach === option.id;
                         return (
@@ -558,11 +625,13 @@ function StrategyStep({
                                 // strategy picked below it: the card is worth
                                 // re-reading, and doing so must not undo a choice.
                                 onClick={() => !active && onSelect(option.best)}
-                                className={`flex flex-col gap-2 rounded-md border p-3 text-left transition-colors ${
-                                    active ? "border-primary bg-primary/5" : "border-border/60 hover:bg-muted/40"
+                                className={`flex flex-col gap-2 rounded-md border p-3 text-start transition-colors ${
+                                    active
+                                        ? "border-primary bg-primary/5"
+                                        : "border-border/60 hover:bg-muted/40"
                                 }`}
                             >
-                                <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                                <span className={cn(settingType.body, "flex flex-wrap items-center gap-2 font-medium")}>
                                     {option.id === "tunnel" ? (
                                         <Cable className="size-4 text-primary" />
                                     ) : (
@@ -571,31 +640,48 @@ function StrategyStep({
                                     {approachWords(t, option.id).label}
                                     {option.id === approaches.recommended && (
                                         <Badge variant="success">
-                                            <Sparkles className="size-3" /> {t("domainsSetup.recommended")}
+                                            <Sparkles className="size-3" />{" "}
+                                            {t("domainsSetup.recommended")}
                                         </Badge>
                                     )}
                                 </span>
-                                <span className="text-xs text-muted-foreground">{approachWords(t, option.id).summary}</span>
-                                <span className="flex flex-col gap-1 text-xs">
+                                <span className={settingType.hint}>
+                                    {approachWords(t, option.id).summary}
+                                </span>
+                                <span className={cn(settingType.small, "flex flex-col gap-1")}>
                                     {approachWords(t, option.id).pros.map((line) => (
-                                        <span key={line} className="flex items-start gap-1.5 text-muted-foreground">
-                                            <Check className="mt-0.5 size-3 shrink-0 text-success" /> {line}
+                                        <span
+                                            key={line}
+                                            className="flex items-start gap-1.5 text-muted-foreground"
+                                        >
+                                            <Check className="mt-0.5 size-3 shrink-0 text-success" />{" "}
+                                            {line}
                                         </span>
                                     ))}
                                     {approachWords(t, option.id).cons.map((line) => (
-                                        <span key={line} className="flex items-start gap-1.5 text-muted-foreground">
-                                            <Minus className="mt-0.5 size-3 shrink-0 text-warning" /> {line}
+                                        <span
+                                            key={line}
+                                            className="flex items-start gap-1.5 text-muted-foreground"
+                                        >
+                                            <Minus className="mt-0.5 size-3 shrink-0 text-warning" />{" "}
+                                            {line}
                                         </span>
                                     ))}
                                 </span>
-                                {option.note && <span className="text-xs text-warning">{strategyNote(t, option)}</span>}
+                                {option.note && (
+                                    <span className={cn(settingType.small, "text-warning")}>
+                                        {strategyNote(t, option)}
+                                    </span>
+                                )}
                             </button>
                         );
                     })}
                 </div>
                 {approach === "ports" && forwardable && (
-                    <div className="flex flex-col gap-2 rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-xs text-muted-foreground">
-                        <p className="font-medium text-foreground">{t("domainsSetup.strategy.routerTitle")}</p>
+                    <div className={cn(settingType.small, "flex flex-col gap-2 rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground")}>
+                        <p className="font-medium text-foreground">
+                            {t("domainsSetup.strategy.routerTitle")}
+                        </p>
                         <p>
                             {t("domainsSetup.strategy.routerBody", {
                                 games:
@@ -608,7 +694,11 @@ function StrategyStep({
                                             : "ports"
                             })}
                         </p>
-                        <RouterSteps server={null} lanIp={lanIp} rules={[...FORWARD_RULES, ...gameRules]} />
+                        <RouterSteps
+                            server={null}
+                            lanIp={lanIp}
+                            rules={[...FORWARD_RULES, ...gameRules]}
+                        />
                     </div>
                 )}
             </div>
@@ -631,42 +721,59 @@ function StrategyStep({
                                 type="button"
                                 disabled={!option.available}
                                 onClick={() => onSelect(option.id)}
-                                className={`flex flex-col gap-1 rounded-md border p-3 text-left transition-colors ${
-                                    active ? "border-primary bg-primary/5" : "border-border/60 hover:bg-muted/40"
+                                className={`flex flex-col gap-1 rounded-md border p-3 text-start transition-colors ${
+                                    active
+                                        ? "border-primary bg-primary/5"
+                                        : "border-border/60 hover:bg-muted/40"
                                 } ${option.available ? "" : "cursor-not-allowed opacity-50"}`}
                             >
-                                <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                                <span className={cn(settingType.body, "flex flex-wrap items-center gap-2 font-medium")}>
                                     {strategyWords(t, option.id).label}
                                     {option.id === choice.recommended ? (
                                         <Badge variant="success">
-                                            <Sparkles className="size-3" /> {t("domainsSetup.recommended")}
+                                            <Sparkles className="size-3" />{" "}
+                                            {t("domainsSetup.recommended")}
                                         </Badge>
                                     ) : (
                                         // The best on this side, said as such: the overall
                                         // recommendation sits on the other one, and a list
                                         // with no cue at all reads as five equal options.
                                         option.id === picked?.best && (
-                                            <Badge variant="primary">{t("domainsSetup.strategy.best")}</Badge>
+                                            <Badge variant="primary">
+                                                {t("domainsSetup.strategy.best")}
+                                            </Badge>
                                         )
                                     )}
-                                    {option.meta.wildcard && <Badge variant="neutral">{t("domainsSetup.strategy.wildcard")}</Badge>}
+                                    {option.meta.wildcard && (
+                                        <Badge variant="neutral">
+                                            {t("domainsSetup.strategy.wildcard")}
+                                        </Badge>
+                                    )}
                                     {option.id === "cloudflare-tunnel" && tunnelReady && (
-                                        <Badge variant="neutral">{t("domainsSetup.strategy.tokenConnected")}</Badge>
+                                        <Badge variant="neutral">
+                                            {t("domainsSetup.strategy.tokenConnected")}
+                                        </Badge>
                                     )}
                                 </span>
-                                <span className="text-xs text-muted-foreground">{strategyWords(t, option.id).summary}</span>
-                                <span className="text-xs text-muted-foreground">
-                                    {t("domainsSetup.strategy.dependsOn", { value: strategyWords(t, option.id).dependency })}
+                                <span className={settingType.hint}>
+                                    {strategyWords(t, option.id).summary}
+                                </span>
+                                <span className={settingType.hint}>
+                                    {t("domainsSetup.strategy.dependsOn", {
+                                        value: strategyWords(t, option.id).dependency
+                                    })}
                                 </span>
                                 {option.meta.requires.length > 0 && (
-                                    <span className="text-xs text-muted-foreground">
+                                    <span className={settingType.hint}>
                                         {t("domainsSetup.strategy.needs", {
                                             value: strategyWords(t, option.id).requires.join(" - ")
                                         })}
                                     </span>
                                 )}
                                 {option.note && (
-                                    <span className={`text-xs ${option.available ? "text-primary" : "text-warning"}`}>
+                                    <span
+                                        className={cn(settingType.small, option.available ? "text-primary" : "text-warning")}
+                                    >
                                         {strategyNote(t, option)}
                                     </span>
                                 )}
@@ -722,7 +829,11 @@ function DomainStep({
     function makePrimary(index: number) {
         const scope = zones[index]?.scope;
         if (!scope) return;
-        onZones(zones.map((zone, position) => (zone.scope === scope ? { ...zone, primary: position === index } : zone)));
+        onZones(
+            zones.map((zone, position) =>
+                zone.scope === scope ? { ...zone, primary: position === index } : zone
+            )
+        );
     }
 
     // Only a wildcard strategy has zones to lay out. A tunnel publishes each service
@@ -738,18 +849,25 @@ function DomainStep({
                             : t("domainsSetup.domain.nothingTitle")
                     }
                     hint={
-                        meta.needsDomain ? t("domainsSetup.domain.integrationsHint") : t("domainsSetup.domain.nothingHint")
+                        meta.needsDomain
+                            ? t("domainsSetup.domain.integrationsHint")
+                            : t("domainsSetup.domain.nothingHint")
                     }
                 />
-                <p className="rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-xs text-muted-foreground">
+                <p className={cn(settingType.small, "rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground")}>
                     {strategyWords(t, strategy).summary}
                 </p>
                 {meta.needsDomain ? (
-                    <a href="/admin/integrations" className="w-fit text-xs text-primary hover:underline">
+                    <a
+                        href="/admin/integrations"
+                        className={cn(settingType.small, "w-fit text-primary hover:underline")}
+                    >
                         {t("domainsSetup.domain.openIntegrations")}
                     </a>
                 ) : (
-                    <p className="text-xs text-muted-foreground">{t("domainsSetup.domain.comeBack")}</p>
+                    <p className={settingType.hint}>
+                        {t("domainsSetup.domain.comeBack")}
+                    </p>
                 )}
             </div>
         );
@@ -757,90 +875,138 @@ function DomainStep({
 
     return (
         <div className="flex flex-col gap-4">
-            <StepTitle title={t("domainsSetup.domain.title")} hint={t("domainsSetup.domain.hint")} />
+            <StepTitle
+                title={t("domainsSetup.domain.title")}
+                hint={t("domainsSetup.domain.hint")}
+            />
 
             {strategy === "duckdns" ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="flex flex-col gap-1 text-sm">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("domainsSetup.domain.duckSubdomain")}
-                        <Input value={duckSub} onChange={(event) => onDuckSub(event.target.value)} placeholder="mypolaris" autoComplete="off" />
+                        <Input
+                            value={duckSub}
+                            onChange={(event) => onDuckSub(event.target.value)}
+                            placeholder="mypolaris"
+                            autoComplete="off"
+                            aria-invalid={!duckSubdomainField(duckSub).ok}
+                        />
+                        {!duckSubdomainField(duckSub).ok ? (
+                            <span className={settingType.error}>
+                                {t("domainsSetup.errors.subdomainOnly")}
+                            </span>
+                        ) : null}
                     </label>
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("domainsSetup.domain.token")}
                         <Input
                             type="password"
                             value={duckToken}
                             onChange={(event) => onDuckToken(event.target.value)}
-                            placeholder={hasDuckToken ? t("domains.duckdns.tokenSaved") : t("domains.duckdns.tokenPlaceholder")}
+                            placeholder={
+                                hasDuckToken
+                                    ? t("domains.duckdns.tokenSaved")
+                                    : t("domains.duckdns.tokenPlaceholder")
+                            }
                             autoComplete="off"
                         />
                     </label>
                 </div>
             ) : (
-                <label className="flex flex-col gap-1 text-sm">
+                <label className={cn(settingType.body, "flex flex-col gap-1")}>
                     {t("domainsSetup.domain.baseDomain")}
                     <Input
                         value={baseDomain}
                         onChange={(event) => onBaseDomain(event.target.value)}
                         placeholder="example.com"
                         autoComplete="off"
+                        aria-invalid={!baseDomainField(baseDomain).ok}
                     />
-                    <span className="text-xs text-muted-foreground">{t("domainsSetup.domain.baseDomainHint")}</span>
+                    {!baseDomainField(baseDomain).ok ? (
+                        <span className={settingType.error}>
+                            {t("domainsSetup.domain.invalidBaseDomain")}
+                        </span>
+                    ) : null}
+                    <span className={settingType.hint}>
+                        {t("domainsSetup.domain.baseDomainHint")}
+                    </span>
                 </label>
             )}
 
-            {provider && <ProviderHint provider={provider} cloudflareConnected={cloudflareConnected} />}
+            {provider && (
+                <ProviderHint provider={provider} cloudflareConnected={cloudflareConnected} />
+            )}
 
             <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium">{t("domainsSetup.domain.zones")}</span>
+                    <span className={cn(settingType.body, "font-medium")}>{t("domainsSetup.domain.zones")}</span>
                     <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => onZones([...zones, { label: "", scope: "deploy", primary: false }])}
+                        onClick={() =>
+                            onZones([...zones, { label: "", scope: "deploy", primary: false }])
+                        }
                     >
                         <Plus className="size-4" /> {t("domainsSetup.domain.addZone")}
                     </Button>
                 </div>
                 {zones.map((zone, index) => (
-                    <div key={index} className="flex flex-wrap items-center gap-2 rounded-md border border-border/60 p-2">
+                    <div
+                        key={index}
+                        className="flex flex-wrap items-center gap-2 rounded-md border border-border/60 p-2"
+                    >
                         <Input
                             value={zone.label}
                             onChange={(event) => updateZone(index, { label: event.target.value })}
                             placeholder="plr"
                             autoComplete="off"
                             className="w-28"
+                            aria-invalid={!zoneLabelOk(zone.label)}
+                            aria-label={t("domainsSetup.domain.zones")}
                         />
                         <Select
                             value={zone.scope}
-                            onValueChange={(value) => updateZone(index, { scope: value as ZoneRow["scope"] })}
+                            onValueChange={(value) =>
+                                updateZone(index, { scope: value as ZoneRow["scope"] })
+                            }
                             options={[
                                 { value: "polaris", label: t("domainsSetup.domain.scopePolaris") },
                                 { value: "deploy", label: t("domainsSetup.domain.scopeDeploy") }
                             ]}
                             className="w-44"
                         />
-                        <code className="flex-1 truncate text-xs text-muted-foreground">
-                            {effectiveBase ? `*.${zone.label ? `${zone.label}.` : ""}${effectiveBase}` : t("domainsSetup.domain.enterDomain")}
+                        <code className="min-w-0 flex-[1_1_16rem] truncate text-xs text-muted-foreground">
+                            {effectiveBase
+                                ? `*.${zone.label ? `${zone.label}.` : ""}${effectiveBase}`
+                                : t("domainsSetup.domain.enterDomain")}
                         </code>
                         {zone.primary ? (
                             <Badge variant="neutral">{t("domainsSetup.domain.default")}</Badge>
                         ) : (
-                            <Button size="sm" variant="ghost" onClick={() => makePrimary(index)}>
+                            <Button className="ms-auto" size="sm" variant="ghost" onClick={() => makePrimary(index)}>
                                 {t("domainsSetup.domain.makeDefault")}
                             </Button>
                         )}
                         <Button
                             size="sm"
                             variant="ghost"
-                            onClick={() => onZones(zones.filter((_, position) => position !== index))}
+                            onClick={() =>
+                                onZones(zones.filter((_, position) => position !== index))
+                            }
                             aria-label={t("domainsSetup.domain.removeZone")}
                         >
                             <Trash2 className="size-4" />
                         </Button>
+                        {!zoneLabelOk(zone.label) ? (
+                            <span className={cn(settingType.error, "basis-full")}>
+                                {t("domainsSetup.domain.invalidZoneLabel")}
+                            </span>
+                        ) : null}
                     </div>
                 ))}
-                <p className="text-xs text-muted-foreground">{t("domainsSetup.domain.zonesHint")}</p>
+                <p className={settingType.hint}>
+                    {t("domainsSetup.domain.zonesHint")}
+                </p>
             </div>
 
             {/* Only offered while there is a Polaris zone to move onto: with the zone
@@ -848,14 +1014,16 @@ function DomainStep({
                 nothing is worse than no checkbox. */}
             {effectiveBase && zones.some((zone) => zone.scope === "polaris") && (
                 <div className="flex flex-col gap-1">
-                    <label className="flex items-center gap-2 text-sm">
+                    <label className={cn(settingType.body, "flex items-center gap-2")}>
                         <Checkbox
                             checked={useForDashboard}
                             onChange={(event) => onUseForDashboard(event.target.checked)}
                         />
                         {t("domainsSetup.domain.useForDashboard")}
                     </label>
-                    <span className="text-xs text-muted-foreground">{t("domainsSetup.domain.useForDashboardHint")}</span>
+                    <span className={settingType.hint}>
+                        {t("domainsSetup.domain.useForDashboardHint")}
+                    </span>
                 </div>
             )}
         </div>
@@ -887,7 +1055,9 @@ function DnsStep({
         } catch (caught) {
             // Without this the buttons stay disabled forever on any failure, leaving
             // the operator on a dead final step with nothing said.
-            setMessage(caught instanceof Error ? caught.message : t("domainsSetup.errors.checkFailed"));
+            setMessage(
+                caught instanceof Error ? caught.message : t("domainsSetup.errors.checkFailed")
+            );
         }
     }
 
@@ -917,7 +1087,8 @@ function DnsStep({
                 unchanged: [],
                 conflicts: [],
                 failed: [],
-                error: caught instanceof Error ? caught.message : t("domainsSetup.errors.createFailed")
+                error:
+                    caught instanceof Error ? caught.message : t("domainsSetup.errors.createFailed")
             }));
             if (result.error) {
                 setMessage(result.error);
@@ -928,14 +1099,24 @@ function DnsStep({
             // failure: counting only what changed would report "0 created, 0 repointed"
             // and read like the button did nothing.
             const parts = [
-                ...(result.created.length > 0 ? [t("domainsSetup.dns.created", { count: result.created.length })] : []),
-                ...(result.replaced.length > 0 ? [t("domainsSetup.dns.repointed", { count: result.replaced.length })] : []),
+                ...(result.created.length > 0
+                    ? [t("domainsSetup.dns.created", { count: result.created.length })]
+                    : []),
+                ...(result.replaced.length > 0
+                    ? [t("domainsSetup.dns.repointed", { count: result.replaced.length })]
+                    : []),
                 ...(result.unchanged.length > 0
                     ? [t("domainsSetup.dns.alreadyCorrect", { count: result.unchanged.length })]
                     : []),
-                ...(result.conflicts.length > 0 ? [t("domainsSetup.dns.leftAlone", { count: result.conflicts.length })] : []),
+                ...(result.conflicts.length > 0
+                    ? [t("domainsSetup.dns.leftAlone", { count: result.conflicts.length })]
+                    : []),
                 ...(result.failed.length > 0
-                    ? [t("domainsSetup.dns.failed", { names: result.failed.map((entry) => entry.name).join(", ") })]
+                    ? [
+                          t("domainsSetup.dns.failed", {
+                              names: result.failed.map((entry) => entry.name).join(", ")
+                          })
+                      ]
                     : [])
             ];
             setMessage(
@@ -971,23 +1152,45 @@ function DnsStep({
             <div className="flex flex-col gap-3">
                 <StepTitle
                     title={t("domainsSetup.dns.doneTitle")}
-                    hint={duckdns ? t("domainsSetup.dns.duckdnsHint") : t("domainsSetup.dns.noRecordsHint")}
+                    hint={
+                        duckdns
+                            ? t("domainsSetup.dns.duckdnsHint")
+                            : t("domainsSetup.dns.noRecordsHint")
+                    }
                 />
-                <p className="rounded-md border border-success-edge bg-success-soft px-3 py-2 text-xs text-muted-foreground">
+                <p className={cn(settingType.small, "rounded-md border border-success-edge bg-success-soft px-3 py-2 text-muted-foreground")}>
                     {duckdns
                         ? t("domainsSetup.dns.duckdnsBody", { domain: state.zones.baseDomain })
                         : t("domainsSetup.dns.noRecordsBody")}
                 </p>
                 {duckdns && (
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button size="sm" variant="secondary" onClick={check} disabled={busy !== null}>
-                            <RefreshCw className={`size-4 ${busy === "check" ? "animate-spin" : ""}`} />{" "}
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={check}
+                            disabled={busy !== null}
+                        >
+                            <RefreshCw
+                                className={`size-4 ${busy === "check" ? "animate-spin" : ""}`}
+                            />{" "}
                             {t("domainsSetup.dns.check")}
                         </Button>
-                        {message && <span className="text-xs text-muted-foreground">{message}</span>}
+                        {message && (
+                            <span className={settingType.hint}>{message}</span>
+                        )}
                     </div>
                 )}
-                {duckdns && <ZoneResults report={report} gameRules={gameForwardRules(state.gameServers, state.portPolicy, state.portBlocks)} />}
+                {duckdns && (
+                    <ZoneResults
+                        report={report}
+                        gameRules={gameForwardRules(
+                            state.gameServers,
+                            state.portPolicy,
+                            state.portBlocks
+                        )}
+                    />
+                )}
             </div>
         );
     }
@@ -1000,13 +1203,17 @@ function DnsStep({
     // Proven, not assumed: a zone counts as done only once the check has seen both of
     // its names answer with this server's address.
     const done = new Map(
-        [...(report?.zones ?? []), ...(report?.gameZones ?? [])].map((zone) => [zone.wildcard, zone.ok])
+        [...(report?.zones ?? []), ...(report?.gameZones ?? [])].map((zone) => [
+            zone.wildcard,
+            zone.ok
+        ])
     );
     // The zones proper decide whether the layout is verified, exactly as before. A
     // game's wildcard is counted here only so the step keeps offering to create it -
     // it is not part of what makes the domain work, it is what keeps a zone from
     // filling up one record per game server.
-    const zonesVerified = report !== null && report.zones.length > 0 && report.zones.every((zone) => zone.ok);
+    const zonesVerified =
+        report !== null && report.zones.length > 0 && report.zones.every((zone) => zone.ok);
     const verified = zonesVerified && (report?.gameZones ?? []).every((zone) => zone.ok);
 
     return (
@@ -1029,7 +1236,10 @@ function DnsStep({
                             name,
                             value: publicIp,
                             valueFallback: t("domainsSetup.dns.yourPublicIp"),
-                            status: done.get(record.wildcard) === true ? ("done" as const) : ("waiting" as const)
+                            status:
+                                done.get(record.wildcard) === true
+                                    ? ("done" as const)
+                                    : ("waiting" as const)
                         }))
                     ),
                     // One per game, and said as such: an operator who has never deployed a
@@ -1041,13 +1251,18 @@ function DnsStep({
                         name: record.wildcard,
                         value: publicIp,
                         valueFallback: t("domainsSetup.dns.yourPublicIp"),
-                        status: done.get(record.wildcard) === true ? ("done" as const) : ("waiting" as const),
+                        status:
+                            done.get(record.wildcard) === true
+                                ? ("done" as const)
+                                : ("waiting" as const),
                         note: t("domainsSetup.dns.gameNote", { game: record.game })
                     }))
                 ]}
             />
 
-            {provider && <ProviderHint provider={provider} cloudflareConnected={state.cloudflareConnected} />}
+            {provider && (
+                <ProviderHint provider={provider} cloudflareConnected={state.cloudflareConnected} />
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="secondary" onClick={check} disabled={busy !== null}>
@@ -1091,18 +1306,19 @@ function DnsStep({
                 />
             )}
 
-            {message && <p className="text-xs text-muted-foreground">{message}</p>}
+            {message && <p className={settingType.hint}>{message}</p>}
 
             {conflicts.length > 0 && (
-                <div className="flex flex-col gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-xs">
+                <div className={cn(settingType.small, "flex flex-col gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2")}>
                     <span className="flex items-start gap-2 text-muted-foreground">
                         <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
                         {t("domainsSetup.dns.conflicts")}
                     </span>
-                    <ul className="flex flex-col gap-0.5 pl-5 text-muted-foreground">
+                    <ul className="flex flex-col gap-0.5 ps-5 text-muted-foreground">
                         {conflicts.map((conflict) => (
                             <li key={conflict.name}>
-                                <code>{conflict.name}</code> - {conflict.content || t("domainsSetup.dns.unknownAddress")}
+                                <code>{conflict.name}</code> -{" "}
+                                {conflict.content || t("domainsSetup.dns.unknownAddress")}
                             </li>
                         ))}
                     </ul>
@@ -1118,7 +1334,10 @@ function DnsStep({
                 </div>
             )}
 
-            <ZoneResults report={report} gameRules={gameForwardRules(state.gameServers, state.portPolicy, state.portBlocks)} />
+            <ZoneResults
+                report={report}
+                gameRules={gameForwardRules(state.gameServers, state.portPolicy, state.portBlocks)}
+            />
         </div>
     );
 }
@@ -1132,7 +1351,13 @@ function DnsStep({
  * The token is only ever sent to the server, which stores it encrypted; nothing here
  * keeps a copy once it has been accepted.
  */
-function CloudflareConnect({ zone, onConnected }: { zone: string; onConnected: () => Promise<void> }) {
+function CloudflareConnect({
+    zone,
+    onConnected
+}: {
+    zone: string;
+    onConnected: () => Promise<void>;
+}) {
     const t = useTranslations("admin");
     const [token, setToken] = useState("");
     const [accounts, setAccounts] = useState<Array<{ id: string; name: string }>>([]);
@@ -1151,7 +1376,8 @@ function CloudflareConnect({ zone, onConnected }: { zone: string; onConnected: (
             scope: "dns",
             ...(accountId ? { accountId } : {})
         }).catch((caught: unknown) => ({
-            error: caught instanceof Error ? caught.message : t("domainsSetup.errors.connectFailed"),
+            error:
+                caught instanceof Error ? caught.message : t("domainsSetup.errors.connectFailed"),
             connected: false,
             accounts: []
         }));
@@ -1181,10 +1407,14 @@ function CloudflareConnect({ zone, onConnected }: { zone: string; onConnected: (
     }
 
     return (
-        <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+        <div className={cn(settingType.small, "flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2")}>
             <span className="text-muted-foreground">
                 {t.rich("domainsSetup.cloudflare.intro", {
-                    zone: zone ? <code key="zone">{zone}</code> : t("domainsSetup.cloudflare.yourDomain")
+                    zone: zone ? (
+                        <code key="zone">{zone}</code>
+                    ) : (
+                        t("domainsSetup.cloudflare.yourDomain")
+                    )
                 })}
             </span>
             <a
@@ -1208,7 +1438,10 @@ function CloudflareConnect({ zone, onConnected }: { zone: string; onConnected: (
                     <Select
                         value={accountId}
                         onValueChange={setAccountId}
-                        options={accounts.map((account) => ({ value: account.id, label: account.name }))}
+                        options={accounts.map((account) => ({
+                            value: account.id,
+                            label: account.name
+                        }))}
                     />
                 </label>
             )}
@@ -1216,7 +1449,9 @@ function CloudflareConnect({ zone, onConnected }: { zone: string; onConnected: (
             <div className="flex justify-end">
                 <Button size="sm" onClick={connect} disabled={busy || !token.trim()}>
                     {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-                    {accounts.length > 0 ? t("domainsSetup.cloudflare.useAccount") : t("domainsSetup.cloudflare.connect")}
+                    {accounts.length > 0
+                        ? t("domainsSetup.cloudflare.useAccount")
+                        : t("domainsSetup.cloudflare.connect")}
                 </Button>
             </div>
         </div>
@@ -1230,17 +1465,27 @@ function CloudflareConnect({ zone, onConnected }: { zone: string; onConnected: (
  * A provider Polaris does not recognize still names its nameservers - that is usually
  * enough for the operator to recognize who they are with.
  */
-function ProviderHint({ provider, cloudflareConnected }: { provider: DnsProviderInfo; cloudflareConnected: boolean }) {
+function ProviderHint({
+    provider,
+    cloudflareConnected
+}: {
+    provider: DnsProviderInfo;
+    cloudflareConnected: boolean;
+}) {
     const t = useTranslations("admin");
     const automated = provider.automatable && cloudflareConnected;
     return (
         <div
-            className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs ${
+            className={cn(
+                settingType.small,
+                "flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2",
                 automated ? "border-success-edge bg-success-soft" : "border-border/60 bg-surface/40"
-            }`}
+            )}
         >
             <span className="flex items-center gap-2 text-muted-foreground">
-                <Globe className={`size-3.5 shrink-0 ${automated ? "text-success" : "text-muted-foreground"}`} />
+                <Globe
+                    className={`size-3.5 shrink-0 ${automated ? "text-success" : "text-muted-foreground"}`}
+                />
                 {provider.label ? (
                     <span>
                         {t.rich(
@@ -1300,9 +1545,13 @@ function ZoneResults({
             {[...(report?.zones ?? []), ...(report?.gameZones ?? [])].map((zone) => (
                 <p
                     key={zone.wildcard}
-                    className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${
-                        zone.ok ? "border-success-edge bg-success-soft text-muted-foreground" : "border-warning-edge bg-warning-soft text-muted-foreground"
-                    }`}
+                    className={cn(
+                        settingType.small,
+                        "flex items-start gap-2 rounded-md border px-3 py-2",
+                        zone.ok
+                            ? "border-success-edge bg-success-soft text-muted-foreground"
+                            : "border-warning-edge bg-warning-soft text-muted-foreground"
+                    )}
                 >
                     {zone.ok ? (
                         <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
@@ -1335,28 +1584,32 @@ function RouterAdviceNote({
     const danger = advice.level === "danger";
     return (
         <div
-            className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${
+            className={cn(
+                settingType.small,
+                "flex items-start gap-2 rounded-md border px-3 py-2",
                 danger ? "border-danger-edge bg-danger-soft" : "border-warning-edge bg-warning-soft"
-            }`}
+            )}
         >
-            <TriangleAlert className={`mt-0.5 size-3.5 shrink-0 ${danger ? "text-danger" : "text-warning"}`} />
+            <TriangleAlert
+                className={`mt-0.5 size-3.5 shrink-0 ${danger ? "text-danger" : "text-warning"}`}
+            />
             <div className="flex flex-col gap-1 text-muted-foreground">
                 <p className="font-medium text-foreground">{advice.title}</p>
                 <p>{advice.detail}</p>
                 {advice.steps.length > 0 && (
-                    <ol className="ml-4 list-decimal">
+                    <ol className="ms-4 list-decimal">
                         {advice.steps.map((step) => (
                             <li key={step}>{step}</li>
                         ))}
                     </ol>
                 )}
                 {advice.key === "cert:untrusted" ? (
-                    <a
-                        href={`#${CERTIFICATE_CONTACT_ID}`}
+                    <Link
+                        href={`/admin/domains/certificates#${CERTIFICATE_CONTACT_ID}`}
                         className="w-fit text-primary underline-offset-2 hover:underline"
                     >
                         {t("domainsSetup.certificateContactLink")}
-                    </a>
+                    </Link>
                 ) : null}
                 {advice.forward && (
                     <RouterSteps
@@ -1374,7 +1627,7 @@ function StepTitle({ title, hint }: { title: string; hint: string }) {
     return (
         <div className="flex flex-col gap-0.5">
             <h3 className="text-sm font-medium">{title}</h3>
-            <p className="text-xs text-muted-foreground">{hint}</p>
+            <p className={settingType.hint}>{hint}</p>
         </div>
     );
 }

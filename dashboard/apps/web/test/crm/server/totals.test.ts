@@ -12,11 +12,19 @@ const delegate = vi.hoisted(() => ({
 }));
 
 vi.mock("@polaris/db", () => ({
-    prisma: { crmCompany: delegate, crmPerson: delegate, crmOpportunity: delegate },
+    prisma: {
+        crmCompany: delegate,
+        crmPerson: delegate,
+        crmOpportunity: delegate,
+        crmField: { findMany: async () => [] }
+    },
     Prisma: { Decimal: class {} }
 }));
 vi.mock("@polaris/app-host", () => ({
-    host: { crmHost: {}, i18nRequest: { getLocale: async () => "en-US" } }
+    host: {
+        crmHost: {},
+        i18nRequest: { getClient: async () => "browser", getLocale: async () => "en-US" }
+    }
 }));
 
 import { computeTotals } from "@polaris-app/crm/src/lib/totals";

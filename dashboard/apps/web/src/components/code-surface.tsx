@@ -15,7 +15,7 @@
  * A find paints a third layer UNDER both, never into the painted code: what
  * highlight.js hands back is HTML, and wrapping a match inside it means cutting
  * up tags it wrote. The layer below carries the same text with the hits boxed
- * and everything else invisible, so the colours above it are the ones the
+ * and everything else invisible, so the colors above it are the ones the
  * grammar chose and the boxes line up because all three layers share one set of
  * metrics.
  */
@@ -127,7 +127,7 @@ function LineNumbers({ count }: { count: number }) {
     return (
         <pre
             aria-hidden
-            className="sticky left-0 select-none border-r border-border bg-surface py-4 pl-4 pr-3 text-right font-mono text-xs leading-relaxed text-muted-foreground"
+            className="sticky start-0 select-none border-e border-border bg-surface py-4 ps-4 pe-3 text-end font-mono text-xs leading-relaxed text-muted-foreground"
         >
             {numbers.join("\n")}
         </pre>

@@ -12,6 +12,7 @@
  * and a timestamp cursor would step over one of them.
  */
 
+import { inOrder, leading } from "./tuple-order";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Fifty is the page; these are ordered oldest first, as the channel is. */
@@ -33,40 +34,72 @@ const all = Array.from({ length: 130 }, (_, index) => ({
 
 const byId = new Map(all.map((row) => [row.id, row]));
 
+/** Rows outside the channel's own list: a reply, a message that disappeared. */
+const hidden = new Map([
+    ["reply", { ...all[10]!, id: "reply", parentId: "m010" }],
+    ["vanished", { ...all[10]!, id: "vanished", expiresAt: new Date(1) }]
+]);
+
 /** Just the parts of the query these two functions use. The decoration pass
  *  asks for quoted messages by id with no order and no limit, so both are
  *  optional here. */
 function findMany(args: {
-    where: { createdAt?: { lt?: Date; gt?: Date }; id?: { in: string[] } };
-    orderBy?: { createdAt: "asc" | "desc" };
+    where: { createdAt?: { lt?: Date; gt?: Date }; id?: { in: string[] }; AND?: unknown[] };
+    orderBy?: unknown;
     take?: number;
 }) {
     const from = args.where.createdAt;
     const wanted = args.where.id?.in;
     let rows = all.filter((row) => {
         if (wanted) return wanted.includes(row.id);
+        if (!(args.where.AND ?? []).every((clause) => inOrder(clause, row))) return false;
         if (from?.lt) return row.createdAt < from.lt;
         if (from?.gt) return row.createdAt > from.gt;
         return true;
     });
-    if (args.orderBy?.createdAt === "desc") rows = [...rows].reverse();
+    if (leading(args.orderBy) === "desc") rows = [...rows].reverse();
     return args.take === undefined ? rows : rows.slice(0, args.take);
 }
+
+// Every conversation here follows each person's own settings.
+vi.mock("@/lib/chat/vanish", () => ({
+    expiryForChannel: async () => null,
+    chatPrivacyOf: async () => ({ receipts: "follow", typing: "follow" }),
+    chatPrivacyIn: async () => new Map()
+}));
 
 vi.mock("@polaris/db", () => ({
     prisma: {
         chatMessage: {
             findMany: async (args: Parameters<typeof findMany>[0]) => findMany(args),
-            findFirst: async ({ where }: { where: { id: string } }) => byId.get(where.id) ?? null
+            findFirst: async ({ where }: { where: { id: string; channelId?: string; hiddenFor?: unknown } }) => {
+                // Nobody here has deleted anything for themselves.
+                if (where.hiddenFor) return null;
+                const row = byId.get(where.id) ?? hidden.get(where.id) ?? null;
+                return row && (!where.channelId || row.channelId === where.channelId) ? row : null;
+            },
+            findUnique: async ({ where }: { where: { id: string } }) => byId.get(where.id) ?? null
         },
-        chatReaction: { findMany: async () => [] },
+        chatReaction: { findMany: async () => [], groupBy: async () => [] },
         chatAttachment: { findMany: async () => [] },
         chatStar: { findMany: async () => [] },
         contactName: { findMany: async () => [] },
-        chatChannel: { findUnique: async () => ({ kind: "text" }) },
-        chatChannelMember: { findMany: async () => [], updateMany: async () => ({ count: 0 }) },
+        chatChannel: { findUnique: async () => ({ kind: "text" }), findMany: async () => [] },
+        chatChannelMember: {
+            findUnique: async () => null,
+            findMany: async () => [],
+            updateMany: async () => ({ count: 0 })
+        },
         user: { findMany: async () => [] }
     }
+}));
+
+/** The shape of the conversation read; a direct message is one with ticks to move. */
+let kind = "text";
+const markDelivered = vi.fn(async () => [] as string[]);
+vi.mock("@/lib/chat/delivered", () => ({
+    markDelivered,
+    deliverEverywhere: async () => undefined
 }));
 
 vi.mock("@/lib/chat/access", () => ({
@@ -76,7 +109,7 @@ vi.mock("@/lib/chat/access", () => ({
     requireChannel: async (_actor: unknown, channelId: string) => ({
         channelId,
         spaceId: null,
-        kind: "text",
+        kind,
         archived: false,
         member: true,
         mayPost: true,
@@ -107,12 +140,13 @@ vi.mock("@/lib/chat/link-preview", () => ({
     unfurl: async () => undefined
 }));
 
-const { readChannel, readSince } = await import("@/lib/chat/messages");
+const { readAround, readChannel, readSince } = await import("@/lib/chat/messages");
 
 const actor = { id: "ada" };
 
 beforeEach(() => {
     vi.clearAllMocks();
+    kind = "text";
 });
 
 describe("upwards, into the history", () => {
@@ -130,6 +164,15 @@ describe("upwards, into the history", () => {
         const older = await readChannel(actor, "c1", page.olderThan!);
         expect(older.messages[0]?.id).toBe("m030");
         expect(older.messages[49]?.id).toBe("m079");
+    });
+
+    it("moves the delivery mark for the newest page only, never for one above it", async () => {
+        kind = "dm";
+        const page = await readChannel(actor, "c1");
+        expect(markDelivered).toHaveBeenCalledTimes(1);
+
+        await readChannel(actor, "c1", page.olderThan!);
+        expect(markDelivered).toHaveBeenCalledTimes(1);
     });
 
     it("says nothing above once the last page is short of a full one", async () => {
@@ -161,5 +204,52 @@ describe("downwards, back out of it", () => {
         const page = await readSince(actor, "c1", "m129");
         expect(page.messages).toEqual([]);
         expect(page.newerThan).toBeNull();
+    });
+
+    it("answers nothing, not the start of the channel, after a message that is gone", async () => {
+        const page = await readSince(actor, "c1", "deleted");
+        expect(page.messages).toEqual([]);
+        expect(page.newerThan).toBe("deleted");
+    });
+});
+
+describe("around one message, for a link to it", () => {
+    it("centers the window on a message from long ago, in one read", async () => {
+        const page = await readAround(actor, "c1", "m040");
+        if (!page.found) throw new Error("expected a window");
+        expect(page.messages).toHaveLength(51);
+        expect(page.messages[0]?.id).toBe("m015");
+        expect(page.messages[25]?.id).toBe("m040");
+        expect(page.messages[50]?.id).toBe("m065");
+        // Cursors the list already scrolls by, in both directions.
+        expect(page.olderThan).toBe("m015");
+        expect(page.newerThan).toBe("m065");
+    });
+
+    it("reaches the live end without a cursor below", async () => {
+        const page = await readAround(actor, "c1", "m120");
+        if (!page.found) throw new Error("expected a window");
+        expect(page.messages[page.messages.length - 1]?.id).toBe("m129");
+        expect(page.newerThan).toBeNull();
+    });
+
+    it("reaches the top without a cursor above", async () => {
+        const page = await readAround(actor, "c1", "m003");
+        if (!page.found) throw new Error("expected a window");
+        expect(page.messages[0]?.id).toBe("m000");
+        expect(page.olderThan).toBeNull();
+    });
+
+    it("says a reply lives in its thread", async () => {
+        expect(await readAround(actor, "c1", "reply")).toEqual({ found: false, reason: "reply" });
+    });
+
+    it("says a message that disappeared was deleted", async () => {
+        expect(await readAround(actor, "c1", "vanished")).toEqual({ found: false, reason: "deleted" });
+    });
+
+    it("says a message that is not in this conversation is not there", async () => {
+        expect(await readAround(actor, "c1", "nowhere")).toEqual({ found: false, reason: "missing" });
+        expect(await readAround(actor, "c2", "m040")).toEqual({ found: false, reason: "missing" });
     });
 });

@@ -1,7 +1,7 @@
 /**
  * The ports a call's media arrives on.
  *
- * Signalling goes through the edge on 443 with everything else, so nothing about
+ * Signaling goes through the edge on 443 with everything else, so nothing about
  * setting a call up needs a port. The audio does not: it is not HTTP, no proxy
  * can carry it, and it arrives on the ports the media server listens on.
  *
@@ -84,4 +84,10 @@ export interface CallPortsReading {
     readonly askedAt: string | null;
     /** Whether what it is handing out predates the last change of address. */
     readonly addressStale: boolean;
+    /** Whether callers reach the media through the relay, which `publicIp` is
+     *  then the address of: its firewall decides, and no router here plays a part. */
+    readonly relayed: boolean;
+    /** Whether the call port answered from outside but the address led to a
+     *  machine that could not sign as this Polaris: the forward points elsewhere. */
+    readonly otherMachine: boolean;
 }

@@ -75,13 +75,11 @@ describe("the names networks", () => {
             names
         ]);
         expect(net.serviceNetworks({ ...base, mode: "environment", names: true })).toEqual([
-            PROXY,
             net.environmentNetwork("env-1"),
             names
         ]);
         const links = [{ source: "a", target: "b" }];
         expect(net.serviceNetworks({ ...base, mode: "links", links, names: true })).toEqual([
-            PROXY,
             net.serviceNetwork("a"),
             net.serviceNetwork("b"),
             net.serviceNamesNetwork("a"),
@@ -267,6 +265,15 @@ describe("the port-80 forwarder", () => {
         expect(wait).toBeGreaterThan(-1);
         expect(own80).toBeGreaterThan(wait);
         expect(script.indexOf("TCP4-LISTEN:80")).toBeGreaterThan(own80);
+    });
+
+    it("keeps the listener's pid in the shell, so its watch loop has something to watch", () => {
+        // Without a separator, `pid=$!` is an environment prefix on the next
+        // command: the shell's $pid stays empty, `kill -0` fails on the first
+        // check, and the forwarder restarts every fifteen seconds forever.
+        const script = forwarderScript(3000);
+        expect(script).toMatch(/& pid=\$!; /);
+        expect(script).toContain("kill -0 $pid");
     });
 
     it("renders as a shared namespace for a server reached over SSH", () => {

@@ -23,7 +23,7 @@
  * Not all of those are Polaris's to answer for. Somebody who closed their tab or
  * whose browser never let them share a microphone shows up under "what is
  * arriving", and is the other end's doing rather than a fault in this call - see
- * `CallAudioBlame`, and the calmer tone `call-diagnosis-panel` gives it.
+ * `CallAudioBlame`, and the calmer tone `call-notice-strip` gives it.
  *
  * Two of those are on the far side of the room and cannot be guessed at from a
  * track existing. A subscribed track is not a track carrying sound: the browser
@@ -201,6 +201,11 @@ export interface CallAudioReport {
      *  which is better than inventing a step. */
     readonly fix: string;
     readonly lines: readonly CallAudioLine[];
+    /** What the verdict was reached from, so a screen that says other things
+     *  about the call can tell which of them this one explains. Absent before
+     *  anything was checked. */
+    readonly link?: CallLink;
+    readonly mic?: MicSending;
 }
 
 /**
@@ -227,6 +232,38 @@ export interface CallAudioReport {
 export function settlingFor(everHeard: boolean, farEnd: boolean): number {
     if (!farEnd) return 10_000;
     return everHeard ? 10_000 : 45_000;
+}
+
+/**
+ * What the call says once the client has given up on the call server.
+ *
+ * Kept here, beside the verdicts, because the call screen has to recognize it:
+ * every other line about the microphone or the far end is a consequence of it.
+ */
+export const SERVER_LOST =
+    "This call lost the call server. Nothing more will be heard until it is back.";
+
+/**
+ * What a closed room means, from the reason the media client gave for it.
+ *
+ * - `ours`: this page let the room go itself - resting alone, leaving. The
+ *   media server logs it as the client asking to leave. Saying "lost the call
+ *   server" for it was the lie this exists to stop: a person alone in a call
+ *   was told the server had gone forty-five seconds after joining, every time.
+ * - `removed`: a moderator showed them out.
+ * - `elsewhere`: the same seat joined from another tab or device, which closes
+ *   this one.
+ * - `lost`: anything else, once the client has given up reconnecting.
+ *
+ * The reasons are the media server's `DisconnectReason` numbers.
+ */
+export type RoomClosed = "ours" | "removed" | "elsewhere" | "lost";
+
+export function roomClosed(reason: number | undefined, resting: boolean): RoomClosed {
+    if (resting || reason === 1) return "ours";
+    if (reason === 4) return "removed";
+    if (reason === 2) return "elsewhere";
+    return "lost";
 }
 
 /** Before anything has been measured. Not a verdict: a call that has been up for
@@ -284,8 +321,14 @@ function linkLine(link: CallLink): CallAudioLine {
 }
 
 /** This microphone, as a row. */
-function micLine(mic: MicSending): CallAudioLine {
+function micLine(mic: MicSending, link: CallLink): CallAudioLine {
     const label = "Your microphone";
+    // Alone, the room is let go of and the microphone goes with it - see
+    // `REST_AFTER_MS`. Open and not sent is then the call working as meant, and
+    // it is sent again the moment somebody joins.
+    if (mic === "unpublished" && link === "resting") {
+        return { label, value: "Ready, sent once somebody joins", state: "idle" };
+    }
     switch (mic) {
         case "sending":
             return { label, value: "Being sent", state: "good" };
@@ -367,7 +410,7 @@ function playbackLine(facts: CallAudioFacts): CallAudioLine {
 export function diagnoseCall(facts: CallAudioFacts): CallAudioReport {
     const lines: CallAudioLine[] = [
         linkLine(facts.link),
-        micLine(facts.mic),
+        micLine(facts.mic, facts.link),
         heardLine(facts.others),
         playbackLine(facts)
     ];
@@ -379,7 +422,9 @@ export function diagnoseCall(facts: CallAudioFacts): CallAudioReport {
         farEnd,
         headline,
         fix,
-        lines
+        lines,
+        link: facts.link,
+        mic: facts.mic
     });
     /** The same, for something that is happening at the other end. Nothing here
      *  is wrong, so it is drawn as a note rather than as an alarm. */
@@ -389,7 +434,9 @@ export function diagnoseCall(facts: CallAudioFacts): CallAudioReport {
         farEnd: true,
         headline,
         fix,
-        lines
+        lines,
+        link: facts.link,
+        mic: facts.mic
     });
 
     if (facts.link === "lost") {
@@ -423,7 +470,10 @@ export function diagnoseCall(facts: CallAudioFacts): CallAudioReport {
             "Check it is not muted on the machine itself, and that nothing else is holding it."
         );
     }
-    if (facts.mic === "unpublished") {
+    // Not while resting alone: nobody is there to send it to, and saying nobody
+    // can hear you to a person testing their microphone in an empty voice
+    // channel was a false alarm forty-five seconds after every join.
+    if (facts.mic === "unpublished" && facts.link !== "resting") {
         return said(
             "Your microphone is open but is not being sent, so nobody can hear you.",
             "Leave the call and join it again."
@@ -520,5 +570,14 @@ export function diagnoseCall(facts: CallAudioFacts): CallAudioReport {
         );
     }
 
-    return { ok: true, blame: "fault", farEnd: false, headline: "", fix: "", lines };
+    return {
+        ok: true,
+        blame: "fault",
+        farEnd: false,
+        headline: "",
+        fix: "",
+        lines,
+        link: facts.link,
+        mic: facts.mic
+    };
 }

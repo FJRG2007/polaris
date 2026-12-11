@@ -116,6 +116,8 @@
         "editTitle": "Editar regla propia",
         "name": "Nombre",
         "nameHint": "Da nombre a la regla en la lista y en el motivo con el que se rechaza una petición bloqueada.",
+        "message": "Mensaje a visitantes",
+        "messageHint": "Se muestra en la página de bloqueo en lugar de la frase genérica. Déjalo vacío para no decir nada de esta regla.",
         "when": "Cuando las peticiones coincidan con...",
         "whenHint": "Deben cumplirse todas las condiciones. Dentro de una condición, basta con cualquiera de sus valores. Une una fila con O para pedir una u otra.",
         "then": "Entonces...",
@@ -313,7 +315,9 @@
         "setByOperator": "Lo decide quien gestiona esta instancia.",
         "loginAboveWhy": "Un ámbito por encima de este exige iniciar sesión, y uno más estrecho no puede eximirlo.",
         "polarisNote": "Se aplica a los dominios públicos en los que responde Polaris. El nombre de la red local se sirve aparte y sigue accesible.",
-        "remoteNote": "El edge local aplica los cambios al momento; un servicio en un servidor remoto los recoge en su siguiente despliegue."
+        "remoteNote": "El edge local aplica los cambios al momento; un servicio en un servidor remoto los recoge en su siguiente despliegue.",
+        "loginBelow": "Activo en {count, plural, one {# servicio} other {# servicios}}",
+        "loginBelowMore": "{names} y {count} más"
     },
     "access": {
         "addressesTitle": "Acceso por IP",
@@ -351,9 +355,37 @@
         "allowed": "Sitios que pueden incrustar",
         "allowedHint": "Cada uno puede mostrar estas páginas en un marco. Vacío: solo este sitio.",
         "allowedAbove": "También permitidos por un ámbito superior: {sites}",
-        "placeholder": "https://example.com",
-        "invalid": "Usa una dirección como https://example.com o https://*.example.com",
-        "polaris": "Siempre activo en Polaris. Los calendarios publicados se incrustan en cualquier sitio."
+        "placeholder": "example.com o https://*.example.com",
+        "invalid": "Usa una dirección como example.com, https://example.com o *.example.com",
+        "polaris": "Siempre activo en Polaris. Los calendarios publicados se incrustan en cualquier sitio.",
+        "rules": {
+            "title": "Reglas condicionales",
+            "hint": "Los navegadores solo aceptan una lista de sitios, así que estas condiciones se comprueban en cada petición. Un sitio se reconoce por su dirección, nunca por quién ve la página que lo rodea.",
+            "count": "{count} de {max}",
+            "create": "Nueva regla",
+            "atMost": "Como máximo {max} reglas",
+            "empty": "Sin reglas condicionales. La lista de arriba vale para todas las peticiones.",
+            "allows": "permite {sites}",
+            "refuses": "rechaza todo marco",
+            "edit": "Editar {name}",
+            "remove": "Eliminar {name}",
+            "kind": "regla",
+            "deleteBody": "Sus peticiones vuelven a usar la lista de arriba.",
+            "newName": "Regla de marcos {number}",
+            "createTitle": "Crear regla de marcos",
+            "editTitle": "Editar regla",
+            "whenHint": "Deben cumplirse todas. Dirección, host, ruta y agente de usuario son los de la petición de esta página.",
+            "actions": {
+                "allow": "Permitir estos sitios",
+                "refuse": "Rechazar todo marco"
+            },
+            "effects": {
+                "allow": "Estos sitios pueden incrustar la página, además de la lista de arriba.",
+                "refuse": "Ningún sitio puede incrustar la página, la permita lo que la permita. Gana a todo permiso."
+            },
+            "sites": "Sitios",
+            "noSites": "Añade al menos un sitio."
+        }
     },
     "missing": {
         "text": "Esta regla no forma parte de esta versión de Polaris.",
@@ -413,7 +445,18 @@
         "notRequired": "No hace falta sesión",
         "aboveNote": "Un ámbito por encima de este exige iniciar sesión, y uno más estrecho no puede eximirlo. Las listas de abajo siguen aplicándose: cada ámbito que indica a quién admite tiene voz.",
         "admits": "A quién admite",
-        "admitsHint": "Sin nadie nombrado, entra cualquiera con cuenta en Polaris."
+        "admitsHint": "Sin nadie nombrado, entra cualquiera con cuenta en Polaris.",
+        "belowTitle": "Servicios que ya lo piden",
+        "belowHint": "Este ámbito no exige iniciar sesión, pero estos servicios ya lo hacen. Abre uno para ver dónde está activado.",
+        "belowMore": "Y {count} más",
+        "via": {
+            "application": "Su propia regla",
+            "environment": "Su entorno",
+            "project": "Su proyecto",
+            "server": "Su servidor",
+            "server-group": "Su grupo",
+            "private": "Una dirección privada"
+        }
     },
     "page": {
         "backToList": "Volver a la lista de reglas",
@@ -490,7 +533,9 @@
     "picker": {
         "scope": "Ámbito",
         "target": "Destino",
-        "none": "Aún no hay nada de ese tipo."
+        "none": "Aún no hay nada de ese tipo.",
+        "search": "Buscar",
+        "empty": "Sin coincidencias."
     },
     "describe": {
         "marketplace": "Se aplica solo a {label}. Es una app instalada, y estas son las reglas del servicio que ejecuta.",
@@ -563,6 +608,35 @@
         "assetMax": "Recursos pedidos",
         "variantMax": "Variantes"
     },
+    "lookup": {
+        "title": "Buscar un bloqueo",
+        "intro": "Pega la referencia de una página de bloqueo para ver qué la rechazó.",
+        "placeholder": "Referencia",
+        "submit": "Buscar",
+        "invalid": "Una referencia tiene esta forma: 3418858b-784f-463f-84ef-8b9013fbd592.",
+        "unknown": "El edge no tiene esta referencia. Guarda los últimos 5.000 bloqueos desde que arrancó.",
+        "outdated": "El edge es anterior a esta búsqueda. Actualiza Polaris desde Ajustes para usarla.",
+        "unreachable": "El edge no respondió. Inténtalo de nuevo en un momento.",
+        "reason": "Rechazado por",
+        "told": "Se le dijo",
+        "causes": {
+            "firewall": "Aviso genérico",
+            "tor": "Tor bloqueado",
+            "anonymizer": "VPN o proxy bloqueado",
+            "hosting": "Red de datacenter bloqueada",
+            "rate_limited": "Límite de peticiones",
+            "temporary_ban": "Bloqueo temporal",
+            "ip_banned": "Dirección bloqueada por ti",
+            "custom": "Mensaje de la regla",
+            "account_refused": "Cuenta bloqueada",
+            "account_not_admitted": "Cuenta sin acceso"
+        },
+        "address": "Dirección",
+        "site": "Sitio",
+        "request": "Petición",
+        "when": "Cuándo",
+        "browser": "Navegador"
+    },
     "bans": {
         "title": "Bloqueadas ahora",
         "none": "No hay nadie bloqueado. Las direcciones aparecen aquí cuando saltan un bloqueo automático de abajo o cuando las marca un proveedor de reputación.",
@@ -572,9 +646,13 @@
             "until": "Hasta"
         },
         "offences": "{count}x",
+        "challenge": "Verificación",
+        "challengeHint": "No se rechaza: un navegador pasa la verificación solo, un script no.",
         "untilLifted": "Hasta que lo levantes",
         "liftNamed": "Levantar el bloqueo de {ip}",
-        "lift": "Levantar bloqueo"
+        "lift": "Desbloquear",
+        "search": "Buscar dirección o motivo",
+        "noMatch": "Ningún bloqueo coincide con \"{query}\"."
     },
     "trusted": {
         "title": "Direcciones fiables",
@@ -609,5 +687,34 @@
             "path": "Ruta"
         },
         "truncated": "Se muestran las {shown} más recientes de {total}. Los recuentos de arriba las incluyen todas."
+    },
+    "direct": {
+        "title": "Accesibles sin el cortafuegos",
+        "description": "Estos servicios también responden en la dirección de la máquina y un puerto. Quien llegue a esa dirección se salta el inicio de sesión, las listas y las reglas de aquí.",
+        "service": "{name} en {address}",
+        "keptRelease": "Los despliegues anteriores siguen activos en puertos propios. Desactiva Conservar despliegues anteriores en el servicio para cerrarlos.",
+        "installed": "Una app instalada. Polaris llega a ella por este puerto, así que sigue abierto.",
+        "closingBadge": "Cerrando",
+        "close": "Cerrar puerto",
+        "closeNamed": "Cerrar el puerto de {name}",
+        "closeAll": "Cerrar todos",
+        "confirmTitle": "¿Cerrar {count, plural, one {este puerto} other {estos # puertos}}?",
+        "confirmBody": "Cada servicio arranca de nuevo sin el puerto y sigue respondiendo en sus dominios durante el cambio. Uno que no admite dos copias a la vez se reinicia y queda unos segundos sin servicio. Lo que llegaba por la dirección y el puerto deja de llegar.",
+        "confirm": "Cerrar puerto",
+        "closing": "Cerrando. Cada servicio cambia en segundo plano.",
+        "closeFailed": "No se pudo cerrar el puerto. El servicio sigue como estaba.",
+        "noPermission": "Solo quien administra esta instancia puede cerrarlos."
+    },
+    "decide": {
+        "title": "Decidir sobre esta dirección",
+        "scope": "Se aplica a",
+        "allow": "Permitir",
+        "deny": "Bloquear",
+        "lift": "Desbloquear",
+        "copy": "Copiar IP",
+        "allowed": "Permitida en {scope}, y levantado cualquier bloqueo.",
+        "denied": "En la lista de bloqueadas de {scope}.",
+        "lifted": "Bloqueo levantado.",
+        "denySelf": "Es la dirección desde la que lees esto. Bloquearla te dejaría fuera."
     }
 }

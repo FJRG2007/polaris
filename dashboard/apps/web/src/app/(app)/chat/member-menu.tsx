@@ -41,6 +41,7 @@ import { useChat } from "./chat-context";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import {
+    useRef,
     useState,
     type ComponentType,
     type KeyboardEvent as ReactKeyboardEvent,
@@ -51,10 +52,9 @@ import {
 import { PersonName } from "@/components/person-name";
 import { usePersonPress } from "@/components/person-press";
 import { setVolumeFor, volumeFor } from "./call-volumes";
-import { memberActions } from "./member-actions";
+import { memberActions, type MemberRoom } from "./member-actions";
 import { useOpenDirect } from "./use-open-direct";
 import { useRemoveFriend } from "./remove-friend";
-import type { ChatChannelView } from "@/lib/chat/chat-service";
 import { ReportPersonDialog } from "@/components/report-person-dialog";
 import { blockPersonAction, unblockPersonAction } from "@/app/(app)/account/privacy/actions";
 import {
@@ -200,22 +200,16 @@ const PRESS = {
     SubContent: DropdownMenuSubContent
 } as unknown as MenuParts;
 
-export function MemberMenu({
-    member,
-    channel,
-    viewerId,
-    onMention,
-    onNickname,
-    onChanged,
-    onError,
-    openWith = "right-click",
-    children
-}: {
+/** What the menu reads from the chat state: who is blocked or a friend, and the
+ *  spaces somebody could be invited to. */
+export type MemberMenuPeople = Pick<ReturnType<typeof useChat>, "spaces" | "blocked" | "friends" | "refresh">;
+
+type MemberMenuProps = {
     member: MenuPerson;
     /** The conversation their name was pressed in, which decides nearly
      *  everything below: whether there is a space to invite to or be banned
      *  from, whether this is a group with an owner, and who may moderate. */
-    channel: ChatChannelView;
+    channel: MemberRoom;
     viewerId: string;
     /** Put them in what is being written. The composer owns the box; this only
      *  says what to drop in it. Absent where there is no box under the list, and
@@ -228,8 +222,41 @@ export function MemberMenu({
      *  press on it - which is what a screen already about one person offers,
      *  since there is no list there to right-click along. */
     openWith?: "right-click" | "press";
+    /**
+     * The chat state, handed down by a screen that draws a menu per line. Read
+     * from the chat itself otherwise. A conversation draws one of these under
+     * every name in it, and each one reading the whole chat state for itself
+     * redrew every name whenever any conversation moved (BUG-0235).
+     */
+    people?: MemberMenuPeople;
     children: ReactNode;
-}) {
+};
+
+export function MemberMenu(props: MemberMenuProps) {
+    return props.people ? (
+        <PeopleMenu {...props} people={props.people} />
+    ) : (
+        <MemberMenuFromChat {...props} />
+    );
+}
+
+function MemberMenuFromChat(props: MemberMenuProps) {
+    const { spaces, blocked, friends, refresh } = useChat();
+    return <PeopleMenu {...props} people={{ spaces, blocked, friends, refresh }} />;
+}
+
+function PeopleMenu({
+    member,
+    channel,
+    viewerId,
+    onMention,
+    onNickname,
+    onChanged,
+    onError,
+    openWith = "right-click",
+    people,
+    children
+}: MemberMenuProps & { people: MemberMenuPeople }) {
     const t = useTranslations("chat");
     const menu = openWith === "press" ? PRESS : RIGHT_CLICK;
     const router = useRouter();
@@ -239,8 +266,13 @@ export function MemberMenu({
     // State rather than a ref: the menu's items are drawn from this render, and
     // a ref set by the right-click would not draw them again.
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const { spaces, blocked, friends, refresh } = useChat();
-    const [removeFriend, removeFriendDialog, removingFriend] = useRemoveFriend(onError);
+    /** The card to open once this menu is gone. Opened from the item itself, the
+     *  card mounted while the menu was still closing, and the menu's departure
+     *  - its focus trap and its dismissal - closed the card in the same moment:
+     *  "Profile" looked like it did nothing. */
+    const afterClose = useRef<(() => void) | null>(null);
+    const { spaces, blocked, friends, refresh } = people;
+    const [removeFriend, removeFriendDialog, removingFriend] = useRemoveFriend(onError, refresh);
     const [busy, setBusy] = useState(false);
     const direct = useOpenDirect(onError);
     // Read once, when the menu is built. A volume is not something that changes
@@ -337,7 +369,12 @@ export function MemberMenu({
                 // Only ever read by the pressed menu: a right-click menu is
                 // placed where the pointer was, and has nothing to align to.
                 align={openWith === "press" ? "end" : undefined}
-                onCloseAutoFocus={keepFocusOnClose}
+                onCloseAutoFocus={(event) => {
+                    keepFocusOnClose(event);
+                    const next = afterClose.current;
+                    afterClose.current = null;
+                    next?.();
+                }}
             >
                 <menu.Label className="truncate">
                     <PersonName id={member.userId} name={member.name} />
@@ -350,7 +387,8 @@ export function MemberMenu({
                 {press && anchor && (
                     <menu.Item
                         onSelect={() => {
-                            press({ id: member.userId, name: member.name }, anchor);
+                            afterClose.current = () =>
+                                press({ id: member.userId, name: member.name }, anchor);
                         }}
                     >
                         <UserRound className="size-3.5" />
@@ -503,7 +541,7 @@ export function MemberMenu({
                             disabled={working}
                             // Red for the half that shuts somebody out, and not
                             // for the half that lets them back in. Through the
-                            // menu's own variant rather than a colour painted on
+                            // menu's own variant rather than a color painted on
                             // the icon and the label: the row highlights with it,
                             // which is what makes it read as heavy while the
                             // pointer is on it.
@@ -650,6 +688,7 @@ export function MemberMenu({
             <ReportPersonDialog
                 open={reporting}
                 person={{ id: member.userId, name: member.name }}
+                channelId={channel.id}
                 onOpenChange={setReporting}
             />
             {removeFriendDialog}

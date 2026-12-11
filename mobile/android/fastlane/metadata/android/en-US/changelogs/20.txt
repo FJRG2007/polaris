@@ -1,0 +1,1 @@
+A call on a locked phone opens the answer screen (the app asks for the permission it needs), stops ringing the moment it is answered or declined anywhere, and tapping a notification no longer reloads the whole app.

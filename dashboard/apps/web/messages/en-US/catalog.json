@@ -78,59 +78,56 @@
         "World": "World",
         "World seed": "World seed",
         "Xbox Live authentication": "Xbox Live authentication",
-        "Yes": "Yes"
+        "Yes": "Yes",
+        "Allow flight": "Allow flight"
     },
     "categories": {
         "Messaging": "Messaging",
         "Productivity": "Productivity",
         "AI": "AI",
-        "Home": "Home"
+        "Home": "Home",
+        "Games": "Games"
     },
     "apps": {
-        "messaging-bridge": {
-            "name": "Messaging bridge",
-            "summary": "Unified inbox for WhatsApp, Telegram, Discord and Slack.",
-            "description": "Runs the Polaris messaging bridge so you can read and reply to WhatsApp, Telegram, Discord and Slack conversations from one inbox, and lets AI assistants answer through the same channels. Self-hosted: the only external dependency is each platform and a phone number for WhatsApp."
-        },
         "tools": {
             "summary": "Convert, resize, optimize, trim and translate - without leaving Polaris.",
-            "description": "The jobs people open a random website for, and hand somebody else's server their files to do: turning a PDF into a Word document, an image into another format, a spreadsheet into a CSV. Resize and optimize pictures, read what a file actually contains, trim and mute a video, shorten a link, translate a passage. The files stay on your own machine, and nothing is uploaded anywhere it was not already."
+            "description": "The jobs people open a random website for, and hand somebody else's server their files to do: turning a PDF into a Word document, an image into another format, a spreadsheet into a CSV. Resize and optimize images, read what a file actually contains, trim and mute a video, shorten a link, translate a passage. The files stay on your own machine, and nothing is uploaded anywhere it was not already."
         },
-        "calendar": {
-            "summary": "Your calendars and the ones you link, with invitations and booking pages.",
-            "description": "Keep calendars in Polaris and see Google, Outlook, iCloud and any CalDAV calendar beside them, synced both ways. Day, week, month, year and agenda views, repeating events, reminders, invitations people answer from their inbox, finding a time that suits everybody, sharing with people and teams, public links, and booking pages for anybody outside Polaris."
+        "analytics": {
+            "summary": "Who visits the sites you run here, without a cookie banner.",
+            "description": "Visitors, pages, referrers, countries, devices and events for every site deployed here and for Polaris itself, counted from the traffic that already reaches your edge and, if you want more, a small script. No cookies and nothing sent anywhere else. Compare periods, filter by anything, follow a visit page by page, build funnels and goals, and share a site with the people who need its numbers."
+        },
+        "telemetry": {
+            "summary": "What broke in your apps and in Polaris, with the stack trace.",
+            "description": "Point any Sentry SDK at Polaris and every exception lands here, grouped into issues with the stack trace, the release, the runtime, the operating system and the browser it happened on. Resolve, ignore and share a project with the people who fix it. The errors stay on your own server."
+        },
+        "dns-blocker": {
+            "summary": "Blocks ads, trackers and malware for every device on your network.",
+            "description": "A DNS server for your whole network that refuses to look up ad, tracker and malware domains, so phones, TVs and consoles are covered without installing anything on them. Pick blocklists by category, allow or block your own domains, choose an encrypted resolver, and name devices on your network. Installing downloads nothing: the filter starts on this machine, on port 53, when you turn it on."
         },
         "mail-server": {
             "summary": "Mail at your own domains, with its DNS written and checked for you.",
             "description": "Send and receive mail at your own domains. Polaris writes the SPF, DKIM and DMARC records, checks that they are published, and files the DMARC reports receivers send back. Create mailboxes, aliases and forwards from here. Installing downloads nothing: each mail server you set up runs as a container on the machine you choose, and publishes ports 25, 465, 587, 993 and 4190 there."
         },
-        "game-servers": {
-            "summary": "Create and run Minecraft, ARK and FiveM servers on your own machines.",
-            "description": "Install it once and create as many servers as you want, of any game Polaris knows: Minecraft for PC, phones and consoles, ARK: Survival Evolved, or FiveM for GTA V. Each server gets an address on your domain, a console, player moderation, its own schedule, and the memory it needs for the players you expect. Nothing is downloaded until you create a server, and only for the game that server plays."
-        },
-        "home": {
-            "summary": "Your places, and the cameras watching them, on your own machines.",
-            "description": "A house, an office, a workshop - each with its own cameras. Watch them live, keep what matters, and get told when something happens. Polaris pulls each camera once and shows it to everybody watching, so the camera never runs out of connections. Detection is yours to choose per camera - the camera's own alerts, movement, people, or faces - along with where it runs and how often, so a house full of cameras does not have to cost a machine."
-        },
         "openclaw": {
             "name": "OpenClaw assistant",
             "summary": "An AI assistant that answers your messaging channels.",
-            "description": "Deploys an OpenClaw AI assistant that connects to the messaging bridge and can auto-reply on any connected channel, with per-conversation handoff to a human agent."
+            "description": "Deploys an OpenClaw AI assistant that can auto-reply on any connected channel, with per-conversation handoff to a human agent."
         },
         "hermes": {
             "name": "Hermes assistant",
             "summary": "A Hermes AI agent for your messaging channels.",
-            "description": "Deploys a Hermes AI agent that reuses the messaging bridge to handle conversations autonomously, escalating to a human when needed."
+            "description": "Deploys a Hermes AI agent that handles conversations on your channels autonomously, escalating to a human when needed."
         },
-        "crm": {
-            "summary": "Companies, people and the deals you are working, in one pipeline.",
-            "description": "Keep the companies you work with, the people at them and every opportunity from first call to signed deal, in tables you edit in place, with totals under each column. A personal CRM for yourself, or a shared one for an organization with its own roles. Installing it runs nothing; uninstalling keeps every record for when it comes back."
+        "vpn": {
+            "summary": "A private VPN for your people, on your own servers.",
+            "description": "Connect from the Polaris app or browser extension and pick where your traffic comes out, on your own servers. No accounts with anybody else."
         }
     },
     "help": {
         "minecraft": {
             "TYPE": "Paper runs plugins and is faster than vanilla. Fabric, Forge and NeoForge run mods.",
-            "VERSION": "LATEST tracks the newest release. Pin one (1.21.4) to keep clients and mods matched.",
+            "VERSION": "LATEST tracks the latest release. Pin one (1.21.4) to keep clients and mods matched.",
             "PAUSE_WHEN_EMPTY_SECONDS": "Seconds with nobody on before the server stops ticking. It keeps its address and comes back the moment somebody joins, so nobody has to start it again. Zero never pauses. Minecraft 1.21.2 and later.",
             "MEMORY": "JVM heap, with a unit: 2G or 2048M. Leave the machine at least a gigabyte for itself.",
             "MOTD": "The line under the server name in the multiplayer list.",
@@ -146,10 +143,11 @@
             "ENABLE_WHITELIST": "On means only players you add can join. Add yourself from Players.",
             "ENABLE_COMMAND_BLOCK": "Off keeps players from running server commands from inside the world.",
             "ENFORCE_SECURE_PROFILE": "On rejects clients that cannot prove who they are.",
-            "SPAWN_PROTECTION": "Blocks in this radius of spawn can only be changed by operators. 0 disables it."
+            "SPAWN_PROTECTION": "Blocks in this radius of spawn can only be changed by operators. 0 disables it.",
+            "ALLOW_FLIGHT": "Off kicks anybody the game thinks is floating. Turn it on for modded servers: jetpacks, lag and mod blocks set it off."
         },
         "minecraft-bedrock": {
-            "VERSION": "LATEST tracks the newest release.",
+            "VERSION": "LATEST tracks the latest release.",
             "SERVER_NAME": "Shown in the friends and servers list.",
             "LEVEL_SEED": "Blank generates a random world. Only applies before the world is created.",
             "ALLOW_LIST": "On means only players on the allow list can join.",

@@ -1,15 +1,18 @@
 /**
  * One automation: its flow to read and change, and the log of what it did.
  *
- * `/places/devices/automations/new` is a new one, started from a template when
- * the address names one (`?template=autoOff&device=<id>`).
+ * `/places/devices/automations/new` starts a new one in the central editor, from a template when
+ * the address names one (`?template=autoOff&device=<id>`), at the place it
+ * names (`&place=<id>`) or else the one being looked at.
  */
 
 import { redirect } from "next/navigation";
 import { placesT } from "../../../../../lib/i18n";
+import { movedTo } from "../../../../../lib/automation-move";
 import { TEMPLATES } from "../../../../../lib/automation-kinds";
 import { requireHomeUser } from "../../../../../lib/access";
 import { AutomationEditor } from "../../../../../screens/automations/automation-editor";
+import { AutomationStarter } from "../../../../../screens/automations/automation-starter";
 
 export const dynamic = "force-dynamic";
 
@@ -32,25 +35,35 @@ export default async function AutomationPage({
     const raw = one(id);
     const automationId = raw === "new" ? null : raw;
     const template = one(query.template);
+    // Moved to the central engine: its screen is there now, under its new id.
+    const moved = automationId ? await movedTo(automationId) : null;
+    if (moved) redirect(`/automations/${moved}`);
     // Somebody who cannot write automations has nothing to start here.
     if (!automationId && !canManage) redirect("/places/devices/automations");
 
     return (
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-4">
             <h1 className="sr-only">{t("pages.automations.title")}</h1>
-            <AutomationEditor
-                key={automationId ?? "new"}
-                automationId={automationId}
-                template={
-                    template && (TEMPLATES as readonly string[]).includes(template)
-                        ? template
-                        : null
-                }
-                deviceId={one(query.device)}
-                canManage={canManage}
-                canControl={canControl}
-                initialTab={one(query.tab) === "runs" ? "runs" : "flow"}
-            />
+            {automationId ? (
+                <AutomationEditor
+                    key={automationId}
+                    automationId={automationId}
+                    canManage={canManage}
+                    canControl={canControl}
+                    initialTab={one(query.tab) === "runs" ? "runs" : "flow"}
+                />
+            ) : (
+                <AutomationStarter
+                    template={
+                        template && (TEMPLATES as readonly string[]).includes(template)
+                            ? template
+                            : null
+                    }
+                    deviceId={one(query.device)}
+                    cameraId={one(query.camera)}
+                    placeId={one(query.place)}
+                />
+            )}
         </div>
     );
 }

@@ -25,7 +25,6 @@ import { seeded } from "../trivia-bank";
 import {
     FINISH_BASE as RACE_FINISH,
     PARKOUR_SHAPES,
-    PARKOUR_SHAPES_BEFORE,
     PARKOUR_THEMES,
     type EventOptions
 } from "../catalog";
@@ -175,7 +174,7 @@ const ROLE_BLOCKS: Readonly<Record<"checkpoint" | "finish", Box["block"]>> = {
 
 /** A run's shape: drawn from its id among those the event allows. */
 export function shapeFor(options: EventOptions<"parkour">, seed: string): layout.Shape {
-    const allowed = options.shapes ?? PARKOUR_SHAPES_BEFORE;
+    const allowed = options.shapes ?? PARKOUR_SHAPES;
     const shapes = PARKOUR_SHAPES.filter((shape) => allowed.includes(shape));
     return shuffled(
         shapes.length > 0 ? shapes : PARKOUR_SHAPES,
@@ -614,7 +613,7 @@ export const SCORES_REMOVED = [
 ];
 
 /** A racer coming in: at their checkpoint, not finished, and on the racers'
- *  team - only if they are on none of the server's own, whose colour and
+ *  team - only if they are on none of the server's own, whose color and
  *  prefix are theirs to keep. */
 export function racerScores(name: string, checkpoint: number): string[] {
     return [
@@ -636,6 +635,16 @@ export const READ_FINISH_TICKS = `execute as @a[tag=${IN_ARENA},scores={${FINISH
 /** The game's own tick count now: `The time is 123456`. */
 export const READ_GAME_TIME = "time query gametime";
 
+/**
+ * How high over a checkpoint a racer still crosses it, in blocks above the
+ * one they stand in. A sprint over a checkpoint touches it for a tick or two,
+ * fewer than the quick look sees; missed, the next platforms past it read as a
+ * shortcut. A jump tops out a block and a quarter up, and nothing else is
+ * that close over a platform (`parkour-layout.HEAD_ROOM`). The finish is
+ * counted only stood on.
+ */
+const CROSSING_HEIGHT = 1;
+
 /** How far to each side of the course a fall is still caught. */
 const FALL_SIDE = 4;
 /** How far under the net a fall is still caught. */
@@ -648,8 +657,9 @@ const FALL_DEPTH = 64;
  *   checkpoint but the finish) - whoever with that checkpoint is under the
  *   lowest platform's top, with where they go;
  * - `reached`: one per checkpoint and the finish - whoever has the checkpoint
- *   right before it (the start for the first) and is standing over it. One
- *   further back has skipped part of the course, and it does not count.
+ *   right before it (the start for the first) and is standing over it, or for
+ *   a checkpoint anywhere in the air of a jump over it (`CROSSING_HEIGHT`).
+ *   One further back has skipped part of the course, and it does not count.
  * A racer standing on the lowest platforms has their feet a block over `floor`;
  * a box whose top is `floor` catches them only once they are under that.
  */
@@ -676,9 +686,10 @@ export function quickSelectors(course: Course): {
         reached: course.checkpoints.map((checkpoint, at) => {
             const one = course.platforms[checkpoint]!;
             const before = at === 0 ? 0 : course.checkpoints[at - 1]!;
+            const dy = checkpoint === finish ? 0 : CROSSING_HEIGHT;
             return {
                 checkpoint,
-                selector: `@a[tag=${IN_ARENA},scores={${CHECKPOINT_SCORE}=${before}},x=${one.x},y=${one.y + 1},z=${one.z},dx=${one.size - 1},dy=0,dz=${one.size - 1}]`,
+                selector: `@a[tag=${IN_ARENA},scores={${CHECKPOINT_SCORE}=${before}},x=${one.x},y=${one.y + 1},z=${one.z},dx=${one.size - 1},dy=${dy},dz=${one.size - 1}]`,
                 finish: checkpoint === finish
             };
         })

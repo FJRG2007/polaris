@@ -11,15 +11,26 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import * as core from "@polaris/core";
 import { formatBytes } from "@polaris/core";
 import { tokenList } from "@/lib/token-field";
 import { useNow } from "@/components/presence";
-import { GeoPicker } from "@/components/geo-picker";
+import {
+    LinkAdvancedFields,
+    EMPTY_LINK_ADVANCED,
+    NO_LINK_GUARDS,
+    linkGuardFields,
+    linkHoursIncomplete,
+    linkSchedule,
+    type LinkAdvancedValue
+} from "@/components/link-advanced-fields";
 import { useFormChanged } from "@/lib/use-form-changed";
 import { useConfirm } from "@/components/confirm-dialog";
 import { AccountInput } from "@/components/account-input";
 import { useDisplayFormat } from "@/components/display-format";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import type { LinkVisitor } from "@/lib/link-visitor";
+import { LinkVisitorCell, VisitOriginCell } from "../../link-visitor-cell";
 import { RequestDialog } from "@/app/(app)/drive/request-dialog";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { DeleteDropPointDialog } from "@/app/(app)/drive/drop-points/delete-drop-point-dialog";
@@ -48,7 +59,11 @@ import {
     DialogTitle,
     DialogHeader,
     DialogContent,
-    DialogDescription
+    DialogDescription,
+    Checkbox,
+    DateInput,
+    ScrollRow,
+    useResetOnOpen
 } from "@polaris/ui";
 import {
     deleteFileRequestAction,
@@ -78,6 +93,8 @@ export interface DropPointConfig {
     allowedContinents: string[];
     allowedUsers: string[];
     startsAt: string | null;
+    /** The weekdays and hours it accepts uploads in, or null for any time. */
+    schedule: core.LinkSchedule | null;
     allowUploaderDelete: boolean;
     allowOverwrite: boolean;
     uploaderDeleteWindowSeconds: number | null;
@@ -93,13 +110,14 @@ export interface SubmissionRow {
     size: string;
     status: string;
     at: string;
-    uploader: string | null;
+    uploader: LinkVisitor | null;
 }
 
 export interface VisitorRow {
     id: string;
     ip: string | null;
-    user: string | null;
+    country: string | null;
+    user: LinkVisitor | null;
     userAgent: string | null;
     uploads: number;
     firstSeenAt: string;
@@ -107,7 +125,12 @@ export interface VisitorRow {
 }
 
 function status(config: DropPointConfig): {
-    label: "detail.status.closed" | "detail.status.scheduled" | "detail.status.expired" | "detail.status.full" | "detail.status.open";
+    label:
+        | "detail.status.closed"
+        | "detail.status.scheduled"
+        | "detail.status.expired"
+        | "detail.status.full"
+        | "detail.status.open";
     variant: "success" | "neutral" | "warning";
 } {
     if (config.revokedAt) return { label: "detail.status.closed", variant: "neutral" };
@@ -269,13 +292,23 @@ export function DropPointDetail({
 
     const tabs = [
         { id: "overview" as const, label: t("detail.tabs.overview"), icon: Inbox, count: null },
-        { id: "files" as const, label: t("detail.tabs.files"), icon: FileText, count: files.length },
-        { id: "visitors" as const, label: t("detail.tabs.visitors"), icon: Users, count: visitors.length }
+        {
+            id: "files" as const,
+            label: t("detail.tabs.files"),
+            icon: FileText,
+            count: files.length
+        },
+        {
+            id: "visitors" as const,
+            label: t("detail.tabs.visitors"),
+            icon: Users,
+            count: visitors.length
+        }
     ];
 
     return (
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
-            <Link
+            <Link data-swipe-back
                 href="/drive/drop-points"
                 className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
@@ -346,14 +379,15 @@ export function DropPointDetail({
                 </div>
             </div>
 
-            <div className="flex gap-1 border-b border-border">
+            <ScrollRow className="no-scrollbar flex gap-1 border-b border-border">
                 {tabs.map((entry) => (
                     <button
                         key={entry.id}
                         type="button"
                         onClick={() => setTab(entry.id)}
+                        aria-current={tab === entry.id ? "page" : undefined}
                         className={cn(
-                            "-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors",
+                            "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors",
                             tab === entry.id
                                 ? "border-primary text-foreground"
                                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -366,7 +400,7 @@ export function DropPointDetail({
                         ) : null}
                     </button>
                 ))}
-            </div>
+            </ScrollRow>
 
             {tab === "overview" ? <OverviewTab config={config} /> : null}
             {tab === "files" ? (
@@ -424,31 +458,52 @@ function OverviewTab({ config }: { config: DropPointConfig }) {
         <Card>
             <CardBody className="flex flex-col gap-3">
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-                    <Field label={t("detail.fields.maxSize")}>{formatBytes(BigInt(config.maxSizeBytes))}</Field>
-                    <Field label={t("detail.fields.minSize")}>
-                        {config.minSizeBytes ? formatBytes(BigInt(config.minSizeBytes)) : t("detail.values.none")}
+                    <Field label={t("detail.fields.maxSize")}>
+                        {formatBytes(BigInt(config.maxSizeBytes))}
                     </Field>
-                    <Field label={t("detail.fields.maxFiles")}>{config.maxFiles ?? t("detail.values.noLimit")}</Field>
+                    <Field label={t("detail.fields.minSize")}>
+                        {config.minSizeBytes
+                            ? formatBytes(BigInt(config.minSizeBytes))
+                            : t("detail.values.none")}
+                    </Field>
+                    <Field label={t("detail.fields.maxFiles")}>
+                        {config.maxFiles ?? t("detail.values.noLimit")}
+                    </Field>
                     <Field label={t("detail.fields.collected")}>{config.submissionCount}</Field>
                     <Field label={t("detail.fields.starts")}>
-                        {config.startsAt ? format.dateTime(config.startsAt) : t("detail.values.immediately")}
+                        {config.startsAt
+                            ? format.dateTime(config.startsAt)
+                            : t("detail.values.immediately")}
+                    </Field>
+                    <Field label={t("detail.fields.hours")}>
+                        <ScheduleText schedule={config.schedule} />
                     </Field>
                     <Field label={t("detail.fields.expires")}>
-                        {config.expiresAt ? format.date(config.expiresAt) : t("detail.values.never")}
+                        {config.expiresAt
+                            ? format.date(config.expiresAt)
+                            : t("detail.values.never")}
                     </Field>
                     <Field label={t("detail.fields.signIn")}>
-                        {config.requireLogin ? t("detail.values.required") : t("detail.values.notRequired")}
+                        {config.requireLogin
+                            ? t("detail.values.required")
+                            : t("detail.values.notRequired")}
                     </Field>
-                    <Field label={t("detail.fields.pin")}>{config.hasPassword ? t("detail.values.set") : t("detail.values.none")}</Field>
+                    <Field label={t("detail.fields.pin")}>
+                        {config.hasPassword ? t("detail.values.set") : t("detail.values.none")}
+                    </Field>
                     <Field label={t("detail.fields.uploaderDelete")}>
                         {config.allowUploaderDelete
                             ? config.uploaderDeleteWindowSeconds
-                                ? t("detail.values.minutes", { count: Math.round(config.uploaderDeleteWindowSeconds / 60) })
+                                ? t("detail.values.minutes", {
+                                      count: Math.round(config.uploaderDeleteWindowSeconds / 60)
+                                  })
                                 : t("detail.values.anytime")
                             : t("detail.values.off")}
                     </Field>
                     <Field label={t("detail.fields.users")}>
-                        {config.allowedUsers.length > 0 ? config.allowedUsers.join(", ") : t("detail.values.anyone")}
+                        {config.allowedUsers.length > 0
+                            ? config.allowedUsers.join(", ")
+                            : t("detail.values.anyone")}
                     </Field>
                     <Field label={t("detail.fields.fileTypes")}>
                         {config.allowedExtensions.length > 0
@@ -461,7 +516,9 @@ function OverviewTab({ config }: { config: DropPointConfig }) {
                             : t("detail.values.none")}
                     </Field>
                     <Field label={t("detail.fields.ipAllowlist")}>
-                        {config.allowedCidrs.length > 0 ? config.allowedCidrs.join(", ") : t("detail.values.any")}
+                        {config.allowedCidrs.length > 0
+                            ? config.allowedCidrs.join(", ")
+                            : t("detail.values.any")}
                     </Field>
                     <Field label={t("detail.fields.locations")}>
                         {config.allowedContinents.length + config.allowedCountries.length > 0
@@ -504,13 +561,17 @@ function FilesTab({
             <CardBody className="p-0">
                 <div className="max-h-[55vh] overflow-auto overscroll-contain">
                     <table className="w-full min-w-[42rem] text-sm">
-                        <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+                        <thead className="sticky top-0 bg-card text-start text-xs text-muted-foreground">
                             <tr>
                                 <th className="px-4 py-2 font-medium">{t("detail.files.file")}</th>
                                 <th className="px-4 py-2 font-medium">{t("detail.files.size")}</th>
-                                <th className="px-4 py-2 font-medium">{t("detail.files.uploadedBy")}</th>
+                                <th className="px-4 py-2 font-medium">
+                                    {t("detail.files.uploadedBy")}
+                                </th>
                                 <th className="px-4 py-2 font-medium">{t("detail.files.when")}</th>
-                                <th className="px-4 py-2 font-medium">{t("detail.files.status")}</th>
+                                <th className="px-4 py-2 font-medium">
+                                    {t("detail.files.status")}
+                                </th>
                                 <th className="px-4 py-2" />
                             </tr>
                         </thead>
@@ -527,7 +588,7 @@ function FilesTab({
                                         {formatBytes(BigInt(row.size))}
                                     </td>
                                     <td className="px-4 py-2 text-muted-foreground">
-                                        {row.uploader ?? t("detail.anonymous")}
+                                        <LinkVisitorCell visitor={row.uploader} />
                                     </td>
                                     <td className="px-4 py-2 text-muted-foreground">
                                         {format.dateTime(row.at)}
@@ -537,7 +598,7 @@ function FilesTab({
                                     >
                                         {row.status}
                                     </td>
-                                    <td className="px-4 py-2 text-right">
+                                    <td className="px-4 py-2 text-end">
                                         <button
                                             type="button"
                                             onClick={() => onDelete(row)}
@@ -578,13 +639,21 @@ function VisitorsTab({ visitors }: { visitors: VisitorRow[] }) {
             <CardBody className="p-0">
                 <div className="max-h-[55vh] overflow-auto overscroll-contain">
                     <table className="w-full min-w-[42rem] text-sm">
-                        <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+                        <thead className="sticky top-0 bg-card text-start text-xs text-muted-foreground">
                             <tr>
                                 <th className="px-4 py-2 font-medium">{t("detail.visitors.ip")}</th>
-                                <th className="px-4 py-2 font-medium">{t("detail.visitors.user")}</th>
-                                <th className="px-4 py-2 font-medium">{t("detail.visitors.firstSeen")}</th>
-                                <th className="px-4 py-2 font-medium">{t("detail.visitors.connected")}</th>
-                                <th className="px-4 py-2 font-medium">{t("detail.visitors.uploaded")}</th>
+                                <th className="px-4 py-2 font-medium">
+                                    {t("detail.visitors.user")}
+                                </th>
+                                <th className="px-4 py-2 font-medium">
+                                    {t("detail.visitors.firstSeen")}
+                                </th>
+                                <th className="px-4 py-2 font-medium">
+                                    {t("detail.visitors.connected")}
+                                </th>
+                                <th className="px-4 py-2 font-medium">
+                                    {t("detail.visitors.uploaded")}
+                                </th>
                             </tr>
                         </thead>
                         <tbody>
@@ -599,11 +668,15 @@ function VisitorsTab({ visitors }: { visitors: VisitorRow[] }) {
                                         key={row.id}
                                         className="border-t border-border hover:bg-card-hover"
                                     >
-                                        <td className="px-4 py-2 font-mono text-xs">
-                                            {row.ip ?? t("detail.visitors.unknown")}
+                                        <td className="px-4 py-2 text-xs">
+                                            <VisitOriginCell
+                                                ip={row.ip}
+                                                country={row.country}
+                                                signedIn={row.user !== null}
+                                            />
                                         </td>
-                                        <td className="px-4 py-2 text-muted-foreground">
-                                            {row.user ?? t("detail.anonymous")}
+                                        <td className="px-4 py-2">
+                                            <LinkVisitorCell visitor={row.user} />
                                         </td>
                                         <td className="px-4 py-2 text-muted-foreground">
                                             {format.dateTime(row.firstSeenAt)}
@@ -620,12 +693,16 @@ function VisitorsTab({ visitors }: { visitors: VisitorRow[] }) {
                                                             : "text-muted-foreground"
                                                     }
                                                 >
-                                                    {live ? t("detail.visitors.activeNow") : duration}
+                                                    {live
+                                                        ? t("detail.visitors.activeNow")
+                                                        : duration}
                                                 </span>
                                             </span>
                                         </td>
                                         <td className="px-4 py-2 text-muted-foreground">
-                                            {row.uploads > 0 ? t("detail.visitors.files", { count: row.uploads }) : t("detail.visitors.none")}
+                                            {row.uploads > 0
+                                                ? t("detail.visitors.files", { count: row.uploads })
+                                                : t("detail.visitors.none")}
                                         </td>
                                     </tr>
                                 );
@@ -660,6 +737,10 @@ function SaveTemplateDialog({
     const [name, setName] = useState("");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setName("");
+        setError(null);
+    });
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -733,18 +814,55 @@ function EditDropPointDialog({
     const t = useTranslations("drivePoints");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [geoCountries, setGeoCountries] = useState<string[]>(config.allowedCountries);
-    const [geoContinents, setGeoContinents] = useState<string[]>(config.allowedContinents);
+    const initialExpiry = config.expiresAt ? config.expiresAt.slice(0, 10) : "";
+    // Only the days and hours come from the shared fields here: the start, the
+    // sign-in switch and the account list have their own fields in this form.
+    const { days, hoursFrom, hoursTo, timeZone } = linkGuardFields({
+        ...NO_LINK_GUARDS,
+        schedule: config.schedule
+    });
+    const [advanced, setAdvanced] = useState<LinkAdvancedValue>({
+        ...EMPTY_LINK_ADVANCED,
+        days,
+        hoursFrom,
+        hoursTo,
+        timeZone,
+        expiresAt: initialExpiry,
+        allowedCidrs: config.allowedCidrs,
+        allowedCountries: config.allowedCountries,
+        allowedContinents: config.allowedContinents
+    });
+    useResetOnOpen(open, () => {
+        setError(null);
+        setAdvanced({
+            ...EMPTY_LINK_ADVANCED,
+            days,
+            hoursFrom,
+            hoursTo,
+            timeZone,
+            expiresAt: initialExpiry,
+            allowedCidrs: config.allowedCidrs,
+            allowedCountries: config.allowedCountries,
+            allowedContinents: config.allowedContinents
+        });
+    });
     const { formProps, changed: fieldsChanged } = useFormChanged();
 
-    // The locations live outside the form, so they are compared separately;
+    // The Advanced section lives outside the form, so it is compared separately;
     // together they decide whether there is anything to save at all.
     const sameList = (a: string[], b: string[]) =>
         a.length === b.length && [...a].sort().join() === [...b].sort().join();
+    const expiryChanged = advanced.expiresAt !== initialExpiry;
     const changed =
         fieldsChanged ||
-        !sameList(geoCountries, config.allowedCountries) ||
-        !sameList(geoContinents, config.allowedContinents);
+        advanced.password !== "" ||
+        expiryChanged ||
+        advanced.days !== days ||
+        advanced.hoursFrom !== hoursFrom ||
+        advanced.hoursTo !== hoursTo ||
+        !sameList(advanced.allowedCidrs, config.allowedCidrs) ||
+        !sameList(advanced.allowedCountries, config.allowedCountries) ||
+        !sameList(advanced.allowedContinents, config.allowedContinents);
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -755,16 +873,12 @@ function EditDropPointDialog({
         const allowedExtensions = tokenList(String(form.get("extensions") ?? ""), /^\./);
         const deniedExtensions = tokenList(String(form.get("deniedExtensions") ?? ""), /^\./);
         const allowedUsers = tokenList(String(form.get("allowedUsers") ?? ""), /^@+/);
-        const allowedCidrs = String(form.get("allowedCidrs") ?? "")
-            .split(/[\s,]+/)
-            .map((value) => value.trim())
-            .filter(Boolean);
         const maxMb = Number(form.get("maxMb") ?? 0);
         const minMb = Number(form.get("minMb") ?? 0);
         const deleteWindowMin = Number(form.get("deleteWindowMin") ?? 0);
         const maxFiles = form.get("maxFiles");
         const removePin = form.get("removePin") === "on";
-        const pin = String(form.get("password") ?? "");
+        const pin = advanced.password;
         const startsRaw = String(form.get("startsAt") ?? "").trim();
 
         const result = await updateFileRequestAction(config.id, {
@@ -777,16 +891,18 @@ function EditDropPointDialog({
             maxFiles: maxFiles ? Number(maxFiles) : null,
             allowedExtensions,
             deniedExtensions,
-            allowedCidrs,
-            allowedCountries: geoCountries,
-            allowedContinents: geoContinents,
+            allowedCidrs: advanced.allowedCidrs,
+            allowedCountries: advanced.allowedCountries,
+            allowedContinents: advanced.allowedContinents,
             allowedUsers,
             startsAt: startsRaw ? new Date(startsRaw).toISOString() : null,
+            schedule: linkSchedule(advanced),
             allowUploaderDelete: form.get("allowUploaderDelete") === "on",
             allowOverwrite: form.get("allowOverwrite") === "on",
             uploaderDeleteWindowSeconds:
                 deleteWindowMin > 0 ? Math.floor(deleteWindowMin * 60) : null,
-            expiresAt: String(form.get("expiresAt") ?? "") || null
+            // An untouched expiry keeps its exact time; the field shows only the day.
+            expiresAt: expiryChanged ? advanced.expiresAt || null : undefined
         });
         setPending(false);
         if (result.error) {
@@ -802,7 +918,9 @@ function EditDropPointDialog({
                 <DialogHeader>
                     <DialogTitle>{t("edit.title")}</DialogTitle>
                     <DialogDescription className="truncate">
-                        {t("edit.description", { place: config.destinationPath || config.connectionName })}
+                        {t("edit.description", {
+                            place: config.destinationPath || config.connectionName
+                        })}
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={onSubmit} className="flex flex-col gap-3" {...formProps}>
@@ -892,79 +1010,42 @@ function EditDropPointDialog({
                         </label>
                         <label className="flex flex-col gap-1 text-sm">
                             {t("detail.fields.starts")}
-                            <Input
+                            <DateInput
+                                mode="datetime"
                                 name="startsAt"
-                                type="datetime-local"
                                 defaultValue={toLocalInput(config.startsAt)}
                             />
                         </label>
-                        <label className="flex flex-col gap-1 text-sm">
-                            {t("detail.fields.expires")}
-                            <Input
-                                name="expiresAt"
-                                type="date"
-                                defaultValue={config.expiresAt ? config.expiresAt.slice(0, 10) : ""}
-                            />
-                        </label>
                     </div>
-                    <label className="flex flex-col gap-1 text-sm">
-                        {t("form.cidrs")}
-                        <Input
-                            name="allowedCidrs"
-                            defaultValue={config.allowedCidrs.join(", ")}
-                            placeholder={t("form.cidrsPlaceholder")}
-                            autoComplete="off"
-                        />
-                    </label>
-                    <div className="flex flex-col gap-1 text-sm">
-                        {t("form.location")}
-                        <GeoPicker
-                            countries={geoCountries}
-                            continents={geoContinents}
-                            onCountries={setGeoCountries}
-                            onContinents={setGeoContinents}
-                        />
-                    </div>
-                    <label className="flex flex-col gap-1 text-sm">
-                        {t("form.pin")}
-                        <Input
-                            name="password"
-                            type="password"
-                            placeholder={config.hasPassword ? t("form.pinKeep") : t("form.noPin")}
-                            autoComplete="off"
-                        />
-                    </label>
+                    {/* No cap on uses: the file cap above is the drop point's own.
+                        Start, sign-in and people have their own fields in this
+                        form, so the shared section leaves them out. */}
+                    <LinkAdvancedFields
+                        value={advanced}
+                        onChange={setAdvanced}
+                        omit={["uses", "starts", "signin", "people"]}
+                        passwordSet={config.hasPassword}
+                        idPrefix="drop-point-edit"
+                    />
                     {config.hasPassword ? (
                         <label className="flex items-center gap-2 text-sm">
-                            <input type="checkbox" name="removePin" className="size-4" />
+                            <Checkbox name="removePin" />
                             {t("form.removePin")}
                         </label>
                     ) : null}
                     <label className="flex items-center gap-2 text-sm">
-                        <input
-                            type="checkbox"
-                            name="requireLogin"
-                            defaultChecked={config.requireLogin}
-                            className="size-4"
-                        />
+                        <Checkbox name="requireLogin" defaultChecked={config.requireLogin} />
                         {t("form.requireLogin")}
                     </label>
                     <label className="flex items-center gap-2 text-sm">
-                        <input
-                            type="checkbox"
-                            name="allowOverwrite"
-                            defaultChecked={config.allowOverwrite}
-                            className="size-4"
-                        />
+                        <Checkbox name="allowOverwrite" defaultChecked={config.allowOverwrite} />
                         {t("form.overwrite")}
                     </label>
                     <div className="flex flex-col gap-1.5 text-sm">
                         <label className="flex items-center gap-2">
-                            <input
-                                type="checkbox"
+                            <Checkbox
                                 name="allowUploaderDelete"
                                 defaultChecked={config.allowUploaderDelete}
-                                className="size-4"
                             />
                             {t("form.uploaderDelete")}
                         </label>
@@ -978,7 +1059,9 @@ function EditDropPointDialog({
                                         min="1"
                                         defaultValue={
                                             config.uploaderDeleteWindowSeconds
-                                                ? Math.round(config.uploaderDeleteWindowSeconds / 60)
+                                                ? Math.round(
+                                                      config.uploaderDeleteWindowSeconds / 60
+                                                  )
                                                 : ""
                                         }
                                         placeholder={t("form.anytime")}
@@ -997,18 +1080,40 @@ function EditDropPointDialog({
                             placeholder={t("form.usersPlaceholder")}
                             aria-label={t("form.usersLabel")}
                         />
-                        <span className="text-xs text-muted-foreground">
-                            {t("form.usersHint")}
-                        </span>
+                        <span className="text-xs text-muted-foreground">{t("form.usersHint")}</span>
                     </label>
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
                     <div className="flex justify-end">
-                        <Button type="submit" disabled={pending || !changed}>
+                        <Button
+                            type="submit"
+                            disabled={pending || !changed || linkHoursIncomplete(advanced)}
+                        >
                             {pending ? t("form.saving") : t("form.save")}
                         </Button>
                     </div>
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** A drop point's weekly hours in words, or "any time". */
+function ScheduleText({ schedule }: { schedule: core.LinkSchedule | null }) {
+    const t = useTranslations("drivePoints");
+    const locale = useLocale();
+    if (!schedule) return <>{t("detail.values.anyTime")}</>;
+    const names = core.weekdayNames(locale, "short");
+    const days = names.filter((_, day) => (schedule.days & (1 << day)) !== 0).join(", ");
+    const clock = (minute: number) =>
+        `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+    const hours =
+        schedule.startMinute !== null && schedule.endMinute !== null
+            ? ` ${clock(schedule.startMinute)}-${clock(schedule.endMinute)}`
+            : "";
+    return (
+        <span title={schedule.timeZone}>
+            {days}
+            {hours}
+        </span>
     );
 }

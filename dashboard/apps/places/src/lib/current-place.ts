@@ -17,6 +17,9 @@
 
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { HomeError } from "./home-error";
+import { openPlaceShelf } from "./shelf";
+import { host } from "@polaris/app-host";
 import { listPlaces, type PlaceView } from "./places";
 
 /** The cookie the switch writes. Not http-only: the switcher reads it to draw
@@ -38,9 +41,17 @@ export interface PlaceContext {
  * `cache` because several things on one screen ask - the header draws the
  * switcher, the page reads the id, the rail counts what is in it - and they must
  * agree as well as not repeat the query.
+ *
+ * Somebody who lives here sees the places of the workspace they have open; an
+ * organization they are no longer a member of is refused rather than shown as
+ * their personal one. A visitor is not cut by workspace: what they were lent is
+ * what they reach, wherever it is, and the caller narrows the list to that.
  */
 export const currentPlace = cache(async (installedAppId: string): Promise<PlaceContext> => {
-    const places = await listPlaces(installedAppId);
+    const user = await host.session.requireUser();
+    const shelf = (await host.session.sessionCan(user, "home.read")) ? await openPlaceShelf(user) : undefined;
+    if (shelf && !shelf.member) throw new HomeError("You do not have access to that");
+    const places = await listPlaces(installedAppId, shelf);
     const chosen = (await cookies()).get(PLACE_COOKIE)?.value ?? "";
     // places is never empty: listPlaces creates the first one.
     const current = places.find((place) => place.id === chosen) ?? places[0]!;

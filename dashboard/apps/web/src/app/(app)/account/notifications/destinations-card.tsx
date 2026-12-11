@@ -10,15 +10,23 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { cn, settingType, useOptimisticToggle } from "@polaris/ui";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Plus, Send, Smartphone, Trash2, Webhook } from "lucide-react";
 import type { DestinationView } from "@/lib/notifications/destinations";
-import { destinationInputSchema, WEBHOOK_FORMAT_LABEL, WEBHOOK_FORMATS } from "@polaris/core";
+import {
+    ALERT_MIN_LEVELS,
+    destinationInputSchema,
+    WEBHOOK_FORMAT_LABEL,
+    WEBHOOK_FORMATS,
+    type AlertMinLevel
+} from "@polaris/core";
 import {
     createDestinationAction,
     deleteDestinationAction,
     setDestinationEnabledAction,
+    setDestinationMinLevelAction,
     testDestinationAction
 } from "./actions";
 import {
@@ -34,6 +42,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    PhoneInput,
     Select,
     Switch
 } from "@polaris/ui";
@@ -50,6 +59,28 @@ export function DestinationsCard({
     const [adding, setAdding] = useState(false);
     const [testResult, setTestResult] = useState<{ id: string; error: string | null } | null>(null);
     const [pending, startTransition] = useTransition();
+    // The floor each row shows, changed here first and put back if the save fails.
+    const [floors, setFloors] = useState<Record<string, AlertMinLevel>>({});
+    const [floorError, setFloorError] = useState<{ id: string; error: string } | null>(null);
+    const levelOptions = ALERT_MIN_LEVELS.map((level) => ({
+        value: level,
+        label: t(`destinations.level.${level}`)
+    }));
+
+    function setFloor(id: string, previous: AlertMinLevel, next: AlertMinLevel) {
+        if (next === previous) return;
+        setFloorError(null);
+        setFloors((current) => ({ ...current, [id]: next }));
+        startTransition(async () => {
+            const result = await setDestinationMinLevelAction({ id, minLevel: next });
+            if (result.error) {
+                setFloors((current) => ({ ...current, [id]: previous }));
+                setFloorError({ id, error: result.error });
+                return;
+            }
+            router.refresh();
+        });
+    }
 
     function test(id: string) {
         setTestResult(null);
@@ -65,7 +96,7 @@ export function DestinationsCard({
             <CardHeader className="flex-row items-center justify-between gap-3">
                 <div>
                     <CardTitle>{t("destinations.title")}</CardTitle>
-                    <p className="text-xs text-muted-foreground">{t("destinations.description")}</p>
+                    <p className={settingType.hint}>{t("destinations.description")}</p>
                 </div>
                 <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
                     <Plus className="size-4" />
@@ -74,7 +105,7 @@ export function DestinationsCard({
             </CardHeader>
             <CardBody className="p-0">
                 {destinations.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+                    <p className={cn(settingType.body, "px-4 py-6 text-center text-muted-foreground")}>
                         {t("destinations.empty")}
                     </p>
                 ) : (
@@ -89,28 +120,43 @@ export function DestinationsCard({
                                             <Webhook className="size-4 shrink-0 text-muted-foreground" />
                                         )}
                                         <div className="min-w-0">
-                                            <p className="truncate text-sm font-medium">{destination.name}</p>
-                                            <p className="truncate text-xs text-muted-foreground">
+                                            <p className={cn(settingType.body, "truncate font-medium")}>
+                                                {destination.name}
+                                            </p>
+                                            <p className={cn(settingType.hint, "truncate")}>
                                                 {destination.targetHint}
-                                                {destination.format ? ` - ${destination.format}` : ""}
+                                                {destination.format
+                                                    ? ` - ${destination.format}`
+                                                    : ""}
                                             </p>
                                         </div>
                                     </div>
                                     <div className="flex shrink-0 items-center gap-1.5">
-                                        {destination.status === "error" ? (
-                                            <Badge variant="danger">{t("destinations.failing")}</Badge>
-                                        ) : destination.status === "ok" ? (
-                                            <Badge variant="success">{t("destinations.working")}</Badge>
-                                        ) : null}
-                                        <Switch
-                                            checked={destination.enabled}
-                                            onChange={(next) =>
-                                                startTransition(async () => {
-                                                    await setDestinationEnabledAction(destination.id, next);
-                                                    router.refresh();
-                                                })
+                                        <Select
+                                            className={cn(settingType.body, "h-8 w-36")}
+                                            aria-label={t("destinations.levelLabel")}
+                                            value={floors[destination.id] ?? destination.minLevel}
+                                            onValueChange={(value) =>
+                                                setFloor(
+                                                    destination.id,
+                                                    floors[destination.id] ?? destination.minLevel,
+                                                    value as AlertMinLevel
+                                                )
                                             }
-                                            aria-label={destination.enabled ? t("destinations.switchOff") : t("destinations.switchOn")}
+                                            options={levelOptions}
+                                        />
+                                        {destination.status === "error" ? (
+                                            <Badge variant="danger">
+                                                {t("destinations.failing")}
+                                            </Badge>
+                                        ) : destination.status === "ok" ? (
+                                            <Badge variant="success">
+                                                {t("destinations.working")}
+                                            </Badge>
+                                        ) : null}
+                                        <DestinationSwitch
+                                            id={destination.id}
+                                            enabled={destination.enabled}
                                         />
                                         <button
                                             type="button"
@@ -139,26 +185,44 @@ export function DestinationsCard({
                                     </div>
                                 </div>
                                 {destination.kind === "sms" && !smsReady ? (
-                                    <p className="text-xs text-warning">
+                                    <p className={cn(settingType.small, "text-warning")}>
                                         {t.rich("destinations.smsNotReady", {
                                             link: (chunks) => (
-                                                <Link key="link" href="/admin/inbox/channels" className="underline">
+                                                <Link
+                                                    key="link"
+                                                    href="/admin/integrations/email"
+                                                    className="underline"
+                                                >
                                                     {chunks}
                                                 </Link>
                                             )
                                         })}
                                     </p>
                                 ) : null}
+                                {floorError?.id === destination.id ? (
+                                    <p className={settingType.error}>{floorError.error}</p>
+                                ) : null}
                                 {testResult?.id === destination.id ? (
-                                    <p className={testResult.error ? "text-xs text-danger" : "text-xs text-success"}>
+                                    <p
+                                        className={
+                                            testResult.error
+                                                ? settingType.error
+                                                : cn(settingType.small, "text-success")
+                                        }
+                                    >
                                         {testResult.error ?? t("destinations.testSent")}
                                     </p>
                                 ) : destination.lastError ? (
-                                    <p className="text-xs text-danger">{destination.lastError}</p>
+                                    <p className={settingType.error}>{destination.lastError}</p>
                                 ) : destination.lastUsedAt ? (
-                                    <p className="text-xs text-muted-foreground">
+                                    <p className={settingType.hint}>
                                         {t.rich("destinations.lastUsed", {
-                                            time: <RelativeTime key="time" iso={destination.lastUsedAt} />
+                                            time: (
+                                                <RelativeTime
+                                                    key="time"
+                                                    iso={destination.lastUsedAt}
+                                                />
+                                            )
                                         })}
                                     </p>
                                 ) : null}
@@ -190,21 +254,31 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
     const [url, setUrl] = useState("");
     const [format, setFormat] = useState<string>("auto");
     const [phone, setPhone] = useState("");
+    const [phoneTouched, setPhoneTouched] = useState(false);
+    const [botToken, setBotToken] = useState("");
+    const [chatId, setChatId] = useState("");
+    const [minLevel, setMinLevel] = useState<AlertMinLevel>("info");
     const [error, setError] = useState<string | null>(null);
+    const telegram = kind === "webhook" && format === "telegram";
 
     /**
      * The form, as the schema wants it.
      *
      * Built here rather than inside `submit` so one thing decides both whether
      * the button works and what is sent. It was only built on the press, so an
-     * empty form had a live Add button whose entire behaviour was to turn itself
+     * empty form had a live Add button whose entire behavior was to turn itself
      * into a validation error - the reader was told to check a form they had not
      * filled in yet, about a field the message did not name.
      */
+    // Telegram is asked for as the bot token and the chat it posts to, and sent
+    // as the one URL the server already reads, checks and keeps encrypted.
+    const target = telegram
+        ? `https://api.telegram.org/bot${botToken.trim()}/sendMessage?chat_id=${encodeURIComponent(chatId.trim())}`
+        : url.trim();
     const input =
         kind === "webhook"
-            ? { kind, label: label.trim(), url: url.trim(), format }
-            : { kind, label: label.trim(), phone: phone.trim() };
+            ? { kind, label: label.trim(), url: target, format, minLevel }
+            : { kind, label: label.trim(), phone: phone.trim(), minLevel };
     const checked = destinationInputSchema.safeParse(input);
 
     function submit() {
@@ -232,7 +306,7 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
                     <DialogDescription>{t("destinations.dialog.description")}</DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">{t("destinations.dialog.kind")}</span>
                         <Select
                             value={kind}
@@ -243,31 +317,69 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
                             ]}
                         />
                     </label>
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         <span className="font-medium">{t("destinations.dialog.name")}</span>
                         <Input
                             value={label}
                             onChange={(event) => setLabel(event.target.value)}
-                            placeholder={kind === "sms" ? t("destinations.dialog.phonePlaceholder") : t("destinations.dialog.webhookPlaceholder")}
+                            placeholder={
+                                kind === "sms"
+                                    ? t("destinations.dialog.phonePlaceholder")
+                                    : t("destinations.dialog.webhookPlaceholder")
+                            }
                         />
                     </label>
                     {kind === "webhook" ? (
                         <>
-                            <label className="flex flex-col gap-1 text-sm">
-                                <span className="font-medium">{t("destinations.dialog.url")}</span>
-                                <Input
-                                    value={url}
-                                    onChange={(event) => setUrl(event.target.value)}
-                                    placeholder="https://discord.com/api/webhooks/..."
-                                />
-                                <span className="text-xs text-muted-foreground">
-                                    {t("destinations.dialog.urlHint", {
-                                        example: "https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat id>"
-                                    })}
+                            {telegram ? (
+                                <>
+                                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
+                                        <span className="font-medium">
+                                            {t("destinations.dialog.botToken")}
+                                        </span>
+                                        <Input
+                                            type="password"
+                                            autoComplete="off"
+                                            value={botToken}
+                                            onChange={(event) => setBotToken(event.target.value)}
+                                        />
+                                    </label>
+                                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
+                                        <span className="font-medium">
+                                            {t("destinations.dialog.chatId")}
+                                        </span>
+                                        <Input
+                                            value={chatId}
+                                            onChange={(event) => setChatId(event.target.value)}
+                                            placeholder="-1001234567890"
+                                        />
+                                        <span className={settingType.hint}>
+                                            {t("destinations.dialog.chatIdHint")}
+                                        </span>
+                                    </label>
+                                </>
+                            ) : (
+                                <label className={cn(settingType.body, "flex flex-col gap-1")}>
+                                    <span className="font-medium">
+                                        {t("destinations.dialog.url")}
+                                    </span>
+                                    <Input
+                                        value={url}
+                                        onChange={(event) => setUrl(event.target.value)}
+                                        placeholder="https://discord.com/api/webhooks/..."
+                                    />
+                                    <span className={settingType.hint}>
+                                        {t("destinations.dialog.urlHint", {
+                                            example:
+                                                "https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat id>"
+                                        })}
+                                    </span>
+                                </label>
+                            )}
+                            <label className={cn(settingType.body, "flex flex-col gap-1")}>
+                                <span className="font-medium">
+                                    {t("destinations.dialog.format")}
                                 </span>
-                            </label>
-                            <label className="flex flex-col gap-1 text-sm">
-                                <span className="font-medium">{t("destinations.dialog.format")}</span>
                                 <Select
                                     value={format}
                                     onValueChange={setFormat}
@@ -285,17 +397,31 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
                             </label>
                         </>
                     ) : (
-                        <label className="flex flex-col gap-1 text-sm">
-                            <span className="font-medium">{t("destinations.dialog.number")}</span>
-                            <Input
+                        <div className={cn(settingType.body, "flex flex-col gap-1")}>
+                            <label htmlFor="destination-phone" className="font-medium">
+                                {t("destinations.dialog.number")}
+                            </label>
+                            <PhoneInput
+                                id="destination-phone"
                                 value={phone}
-                                onChange={(event) => setPhone(event.target.value)}
-                                placeholder="+34600111222"
+                                onChange={setPhone}
+                                showError={phoneTouched}
+                                onBlur={() => setPhoneTouched(true)}
                             />
-                            <span className="text-xs text-muted-foreground">{t("destinations.dialog.numberHint")}</span>
-                        </label>
+                        </div>
                     )}
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
+                        <span className="font-medium">{t("destinations.levelLabel")}</span>
+                        <Select
+                            value={minLevel}
+                            onValueChange={(value) => setMinLevel(value as AlertMinLevel)}
+                            options={ALERT_MIN_LEVELS.map((level) => ({
+                                value: level,
+                                label: t(`destinations.level.${level}`)
+                            }))}
+                        />
+                    </label>
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                     <div className="flex justify-end gap-2">
                         <Button variant="ghost" onClick={onClose} disabled={pending}>
                             {tc("actions.cancel")}
@@ -311,5 +437,22 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
                 </div>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** On or off for one destination: moves at once, back if the save fails. */
+function DestinationSwitch({ id, enabled }: { id: string; enabled: boolean }) {
+    const t = useTranslations("accountNotifications");
+    const router = useRouter();
+    const [on, toggle] = useOptimisticToggle(enabled, async (next) => {
+        await setDestinationEnabledAction(id, next);
+        router.refresh();
+    });
+    return (
+        <Switch
+            checked={on}
+            onChange={toggle}
+            aria-label={on ? t("destinations.switchOff") : t("destinations.switchOn")}
+        />
     );
 }

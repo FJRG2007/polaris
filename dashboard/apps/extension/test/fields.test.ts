@@ -13,6 +13,7 @@ import {
     findFields,
     isOneTimeCode,
     isUsername,
+    loginIdentifier,
     readForm,
     type FieldFacts
 } from "../src/lib/fields";
@@ -224,7 +225,7 @@ describe("what the form is for", () => {
         expect(form.oneTimeCodeBoxes).toEqual([0]);
     });
 
-    it("does not read a box labelled 'login code' as the username", () => {
+    it("does not read a box labeled 'login code' as the username", () => {
         // It says "login", which is an identifier word; it is the code box.
         const form = readForm([field({ words: "login code", maxLength: 6 })]);
         expect(form).toMatchObject({ username: null, oneTimeCode: 0 });
@@ -320,5 +321,118 @@ describe("whether a box is for a username", () => {
     it("says no to a box with nothing to go on", () => {
         expect(isUsername(field({ words: "" }))).toBe(false);
         expect(isUsername(undefined)).toBe(false);
+    });
+});
+
+describe("the rest of a sign-up", () => {
+    it("reads each part from the page's own autocomplete token", () => {
+        const form = readForm([
+            field({ autocomplete: "email", type: "email" }),
+            field({ autocomplete: "given-name" }),
+            field({ autocomplete: "family-name" }),
+            field({ autocomplete: "shipping tel", type: "tel" }),
+            field({ autocomplete: "organization" }),
+            field({ autocomplete: "address-line1" }),
+            field({ autocomplete: "address-line2" }),
+            field({ autocomplete: "address-level2" }),
+            field({ autocomplete: "address-level1" }),
+            field({ autocomplete: "postal-code" }),
+            field({ autocomplete: "country-name" }),
+            field({ type: "password", autocomplete: "new-password" })
+        ]);
+        expect(form).toMatchObject({
+            username: 0,
+            usernameAsks: "email",
+            givenName: 1,
+            familyName: 2
+        });
+        expect(form.profile).toEqual({
+            email: null,
+            phone: 3,
+            username: null,
+            company: 4,
+            address1: 5,
+            address2: 6,
+            city: 7,
+            state: 8,
+            postalCode: 9,
+            country: 10,
+            streetType: null,
+            streetName: null,
+            houseNumber: null,
+            floor: null,
+            door: null
+        });
+    });
+
+    it("falls back to the words a box carries, in English and Spanish", () => {
+        const form = readForm([
+            field({ words: "nombre de usuario" }),
+            field({ words: "correo electrónico" }),
+            field({ words: "teléfono móvil" }),
+            field({ words: "empresa" }),
+            field({ words: "dirección" }),
+            field({ words: "piso, puerta" }),
+            field({ words: "ciudad" }),
+            field({ words: "provincia" }),
+            field({ words: "código postal" }),
+            field({ words: "país" }),
+            field({ type: "password", words: "contraseña" }),
+            field({ type: "password", words: "repite la contraseña" })
+        ]);
+        expect(form).toMatchObject({ username: 0, usernameAsks: "username", purpose: "signup" });
+        expect(form.profile).toMatchObject({
+            email: 1,
+            phone: 2,
+            company: 3,
+            address1: 4,
+            address2: 5,
+            city: 6,
+            state: 7,
+            postalCode: 8,
+            country: 9
+        });
+    });
+
+    it("never offers the username, a code, a name or a search box as a part", () => {
+        const form = readForm([
+            field({ words: "search addresses" }),
+            field({ words: "full name" }),
+            field({ type: "email", words: "email" }),
+            field({ type: "password", autocomplete: "new-password" })
+        ]);
+        expect(form.fullName).toBe(1);
+        expect(form.username).toBe(2);
+        expect(Object.values(form.profile).every((index) => index === null)).toBe(true);
+    });
+
+    it("believes a token that names something else", () => {
+        const form = readForm([field({ autocomplete: "cc-number", words: "phone" })]);
+        expect(form.profile.phone).toBeNull();
+    });
+
+    it("says a phone sign-in box asks for a phone", () => {
+        const form = readForm([
+            field({ type: "tel", words: "mobile number" }),
+            field({ type: "password" })
+        ]);
+        expect(form).toMatchObject({ username: 0, usernameAsks: "phone" });
+    });
+});
+
+describe("the username or the email, for the box that asks", () => {
+    it("types the email into a box that asks for one", () => {
+        expect(loginIdentifier("email", "ada_l", "ada@example.com")).toBe("ada@example.com");
+    });
+
+    it("types the username anywhere else", () => {
+        expect(loginIdentifier("username", "ada_l", "ada@example.com")).toBe("ada_l");
+        expect(loginIdentifier(null, "ada_l", "ada@example.com")).toBe("ada_l");
+    });
+
+    it("falls back to whichever one the login has", () => {
+        expect(loginIdentifier("email", "ada_l", null)).toBe("ada_l");
+        expect(loginIdentifier("username", null, "ada@example.com")).toBe("ada@example.com");
+        expect(loginIdentifier("email", null, null)).toBeNull();
     });
 });

@@ -18,6 +18,60 @@ import { bumpRevision } from "@/lib/vault/account";
 import { deleteVaultBlob } from "@/lib/vault/blobs";
 import { generateToken } from "@polaris/core/tokens";
 import { hashLinkPassword, verifyLinkPassword } from "@polaris/core/link-password";
+import {
+    checkLink,
+    LINK_GUARD_FIELDS,
+    readAddressRules,
+    readLinkGuards,
+    sessionLinkViewer,
+    storedAddressRules,
+    storedPeopleRules,
+    type LinkGuardsView,
+    type LinkSchedule,
+    type LinkViewerSource
+} from "@/lib/link-guards";
+
+/** The address rules a Send can carry. Polaris's own, outside the Send
+ *  protocol: set from the Sends screen, never from a client's request body. */
+export interface SendAddressRules {
+    readonly allowedCidrs: string[];
+    readonly allowedCountries: string[];
+    readonly allowedContinents: string[];
+}
+
+/**
+ * Everything Polaris adds to a Send beyond the protocol: where it opens, from
+ * when, in which hours, and for whom. The account rules can only be met on the
+ * /vs page - a Bitwarden client carries no Polaris session, so a Send that
+ * needs one refuses it rather than opening for it.
+ */
+export interface SendRules extends SendAddressRules {
+    readonly startsAt?: Date | null;
+    readonly schedule?: LinkSchedule | null;
+    readonly requireLogin?: boolean;
+    readonly allowedUsers?: readonly string[];
+}
+
+/** A Send's rules read back for the Sends screen. */
+export interface SendRulesView extends SendAddressRules {
+    guards: LinkGuardsView;
+}
+
+const RULE_SELECT = {
+    allowedCidrs: true,
+    allowedCountries: true,
+    allowedContinents: true,
+    ...LINK_GUARD_FIELDS
+} as const;
+
+/** Rules ready to store, as the columns they live in. */
+function storedSendRules(rules: SendRules) {
+    return {
+        ...storedAddressRules(rules),
+        startsAt: rules.startsAt ?? null,
+        ...storedPeopleRules(rules)
+    };
+}
 
 /** What lives inside a Send's encrypted document. */
 interface SendDocument {
@@ -145,7 +199,8 @@ export async function getSend(
  */
 export async function createSend(
     userId: string,
-    input: SendInput
+    input: SendInput,
+    rules?: SendRules
 ): Promise<Record<string, unknown>> {
     const row = await prisma.vaultSend.create({
         data: {
@@ -159,7 +214,8 @@ export async function createSend(
             deletionDate: input.deletionDate,
             disabled: input.disabled,
             hideEmail: input.hideEmail,
-            accessId: generateToken()
+            accessId: generateToken(),
+            ...(rules ? storedSendRules(rules) : {})
         },
         select: SEND_SELECT
     });
@@ -167,7 +223,9 @@ export async function createSend(
     return toSendResponse(row);
 }
 
-/** Rewrite a Send. Owner-scoped; a password of null leaves the old one alone. */
+/** Rewrite a Send. Owner-scoped; a password of null leaves the old one alone.
+ *  Only protocol fields are written, so the address rules a client cannot see
+ *  survive every client's update. */
 export async function updateSend(
     userId: string,
     sendId: string,
@@ -212,6 +270,32 @@ export async function removeSendPassword(
     return row ? toSendResponse(row) : null;
 }
 
+/** The rules of every Send this account has, by Send id. */
+export async function listSendRules(userId: string): Promise<Record<string, SendRulesView>> {
+    const rows = await prisma.vaultSend.findMany({
+        where: { userId },
+        select: { id: true, ...RULE_SELECT }
+    });
+    return Object.fromEntries(
+        rows.map((row) => [row.id, { ...readAddressRules(row), guards: readLinkGuards(row) }])
+    );
+}
+
+/** Replace one Send's rules. Owner-scoped; false when it is not theirs. */
+export async function setSendRules(
+    userId: string,
+    sendId: string,
+    rules: SendRules
+): Promise<boolean> {
+    const { count } = await prisma.vaultSend.updateMany({
+        where: { id: sendId, userId },
+        data: { ...storedSendRules(rules), revisionDate: new Date() }
+    });
+    if (count === 0) return false;
+    await bumpRevision(userId);
+    return true;
+}
+
 /** Delete a Send and whatever file it was holding. */
 export async function deleteSend(userId: string, sendId: string): Promise<boolean> {
     const row = await prisma.vaultSend.findFirst({
@@ -242,7 +326,20 @@ export async function attachSendFile(
 /** Why a Send cannot be served, or the Send. */
 export type SendAccess =
     | { ok: true; send: SendRow & { storedPath: string | null }; document: SendDocument }
-    | { ok: false; reason: "not_found" | "expired" | "exhausted" | "disabled" | "password" };
+    | {
+          ok: false;
+          reason:
+              | "not_found"
+              | "expired"
+              | "exhausted"
+              | "disabled"
+              | "address"
+              | "password"
+              | "scheduled"
+              | "outside_hours"
+              | "sign_in_required"
+              | "not_invited";
+      };
 
 /**
  * Open a Send from its public link.
@@ -252,18 +349,65 @@ export type SendAccess =
  * past its deletion date answers as if it were never there: it is about to be
  * swept, and telling a stranger that it existed says more than it should.
  */
-export async function accessSend(accessId: string, password?: string): Promise<SendAccess> {
-    const send = await prisma.vaultSend.findUnique({
+export async function accessSend(
+    accessId: string,
+    password?: string,
+    ip?: string,
+    viewer: LinkViewerSource = sessionLinkViewer
+): Promise<SendAccess> {
+    const found = await prisma.vaultSend.findUnique({
         where: { accessId },
-        select: { ...SEND_SELECT, storedPath: true }
+        select: { ...SEND_SELECT, ...RULE_SELECT, storedPath: true }
     });
-    if (!send) return { ok: false, reason: "not_found" };
+    if (!found) return { ok: false, reason: "not_found" };
+    const {
+        allowedCidrs,
+        allowedCountries,
+        allowedContinents,
+        startsAt,
+        requireLogin,
+        allowedUsers,
+        linkSchedule,
+        ...send
+    } = found;
 
-    const now = Date.now();
-    if (send.deletionDate.getTime() <= now) return { ok: false, reason: "not_found" };
+    const now = new Date();
+    if (send.deletionDate.getTime() <= now.getTime()) return { ok: false, reason: "not_found" };
     if (send.disabled) return { ok: false, reason: "disabled" };
-    if (send.expirationDate && send.expirationDate.getTime() <= now) {
-        return { ok: false, reason: "expired" };
+    // Before the password, so a refused caller cannot even guess at it, and
+    // before the count, so a refused open spends nothing. The cap is left to the
+    // counting statement below, which is the only place it is race-free.
+    const verdict = await checkLink(
+        {
+            limits: {
+                revokedAt: null,
+                expiresAt: send.expirationDate,
+                startsAt,
+                maxUses: null,
+                useCount: 0
+            },
+            rules: { allowedCidrs, allowedCountries, allowedContinents },
+            guards: { requireLogin, allowedUsers, linkSchedule }
+        },
+        ip,
+        now,
+        viewer
+    );
+    if (!verdict.ok) {
+        switch (verdict.reason) {
+            case "expired":
+            case "scheduled":
+            case "outside_hours":
+            case "sign_in_required":
+            case "not_invited":
+                return { ok: false, reason: verdict.reason };
+            case "ip_not_allowed":
+            case "country_not_allowed":
+            case "not_allowed":
+                return { ok: false, reason: "address" };
+            default:
+                return { ok: false, reason: "not_found" };
+        }
     }
     if (send.passwordHash) {
         if (!password) return { ok: false, reason: "password" };

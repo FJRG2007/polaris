@@ -18,13 +18,16 @@ import {
     withImageUse
 } from "@/lib/deploy/image-store-lock";
 import {
+    CONTAINER_ID,
     cutLinkNetworkScript,
     ensurePrivateNetworksScript,
     forCompose,
     isReleaseImage,
     parseReclaimedBytes,
     quoteArg,
+    releaseContainersFromPs,
     renderComposeYaml,
+    RELEASE_PS_FORMAT,
     type BuildRequest,
     type ComposeSpec,
     type ExecResult,
@@ -33,6 +36,7 @@ import {
     type LogOptions,
     type MountTarget,
     type OutputSink,
+    type ReleaseContainer,
     type RuntimePorts,
     type WorldTrimOptions
 } from "@polaris/deploy";
@@ -167,7 +171,16 @@ export class SshPorts implements RuntimePorts {
                       'tar -x -C "$d"',
                       `nixpacks build "$d"/${quoteArg(root || ".")} --name ${quoteArg(request.tag)}`
                   ].join("\n")
-                : `docker build -t ${quoteArg(request.tag)} -f ${quoteArg(dockerfile)} -`;
+                : [
+                      "docker build",
+                      `-t ${quoteArg(request.tag)}`,
+                      `-f ${quoteArg(dockerfile)}`,
+                      ...(request.target ? [`--target ${quoteArg(request.target)}`] : []),
+                      ...Object.entries(request.buildArgs ?? {}).map(
+                          ([key, value]) => `--build-arg ${quoteArg(`${key}=${value}`)}`
+                      ),
+                      "-"
+                  ].join(" ");
         const client = await this.connect();
         await this.holdImages(
             () =>
@@ -209,6 +222,14 @@ export class SshPorts implements RuntimePorts {
     public async removeImage(image: string): Promise<void> {
         if (!isReleaseImage(image)) throw new Error("only a kept release image can be removed");
         await this.run(`docker image rm ${quoteArg(image)}`);
+    }
+
+    /** A deleted app's emptied volume, once its containers are down. Only a name
+     *  in the app volume shape reaches the shell, quoted; not forced, so a volume
+     *  something still uses is refused by the engine. */
+    public async removeVolume(name: string): Promise<void> {
+        if (!APP_VOLUME.test(name)) throw new Error("only an app's own volume can be removed");
+        await this.run(`docker volume rm ${quoteArg(name)}`);
     }
 
     /** `docker image inspect` exits non-zero for an image the machine lacks. */
@@ -302,6 +323,25 @@ export class SshPorts implements RuntimePorts {
      *  network is left with nothing on it. */
     public async cutNetwork(name: string): Promise<void> {
         await this.run(cutLinkNetworkScript(name).join("; "));
+    }
+
+    /** The registry digests (`repo@sha256:...`) a local image was pulled by. */
+    public async imageRepoDigests(imageId: string): Promise<string[]> {
+        let out = "";
+        try {
+            await this.run(
+                `docker image inspect ${quoteArg(imageId)} --format ${quoteArg("{{json .RepoDigests}}")}`,
+                (chunk) => {
+                    out += chunk.toString("utf8");
+                }
+            );
+            const parsed = JSON.parse(out.trim() || "[]") as unknown;
+            return Array.isArray(parsed)
+                ? parsed.filter((digest): digest is string => typeof digest === "string")
+                : [];
+        } catch {
+            return [];
+        }
     }
 
     public async inspectImage(image: string): Promise<number[]> {
@@ -453,6 +493,23 @@ export class SshPorts implements RuntimePorts {
         return Array.isArray(parsed) ? parsed[0] : parsed;
     }
 
+    /** Whether a container is running, stopped or gone - the host daemon's
+     *  `containerState`, over SSH. One command that answers all three, so a
+     *  container that is not there is told apart from a server that is not. */
+    public async containerState(ref: string): Promise<"running" | "stopped" | "gone"> {
+        let out = "";
+        await this.run(
+            `docker inspect --format '{{.State.Running}}' ${quoteArg(ref)} 2>/dev/null || echo gone`,
+            (chunk) => {
+                out += chunk.toString("utf8");
+            }
+        );
+        const said = out.trim().split("\n").at(-1) ?? "";
+        if (said === "true") return "running";
+        if (said === "false") return "stopped";
+        return "gone";
+    }
+
     public async container(ref: string, action: "restart" | "stop" | "start"): Promise<void> {
         await this.run(`docker ${action} ${quoteArg(ref)}`);
     }
@@ -465,15 +522,36 @@ export class SshPorts implements RuntimePorts {
         // `polaris:already` when the target was mounted, `polaris:created` otherwise.
         //
         // A mount point whose server has gone away stays in the mount table but
-        // cannot be read or even stat'ed, so it is recognised from the table and
+        // cannot be read or even stat'ed, so it is recognized from the table and
         // detached - otherwise `mkdir -p` fails on it and every later deploy of
         // the service dies on a path nobody can touch.
+        //
+        // A live mount missing a flag it is asked for now (`mfsymlinks`: a share
+        // mounted without it refuses every link) is remounted in place, once per
+        // option set - the marker keeps a flag the kernel never lists from
+        // remounting on every call. A refused remount leaves the mount as it was.
+        const flags = staticOpts
+            .split(",")
+            .map((option) => option.trim())
+            .filter((option) => option && !option.includes("="));
         const lines = [
             "set -e",
             `t=${quoteArg(target)}`,
+            `m=${quoteArg(`${REMOTE_MOUNT_ROOT}/.remount-${spec.id}`)}`,
+            "remount=",
             "if awk -v t=\"$t\" '$5 == t { found = 1 } END { exit !found }' /proc/self/mountinfo 2>/dev/null; then",
-            '    if ls "$t" >/dev/null 2>&1; then echo polaris:already; exit 0; fi',
-            '    umount -f "$t" 2>/dev/null || umount -l "$t"',
+            '    if ls "$t" >/dev/null 2>&1; then',
+            '        have=$(awk -v t="$t" \'$5 == t { for (i = 7; i <= NF; i++) if ($i == "-") o = $6 "," $(i + 3) } END { print o }\' /proc/self/mountinfo)',
+            ...(flags.length > 0
+                ? [
+                      `        for f in ${flags.map(quoteArg).join(" ")}; do case ",$have," in *",$f,"*) ;; *) remount=1 ;; esac; done`
+                  ]
+                : []),
+            `        if [ -z "$remount" ] || [ "$(cat "$m" 2>/dev/null)" = ${quoteArg(staticOpts)} ]; then echo polaris:already; exit 0; fi`,
+            `        printf '%s' ${quoteArg(staticOpts)} > "$m" 2>/dev/null || true`,
+            "    else",
+            '        umount -f "$t" 2>/dev/null || umount -l "$t"',
+            "    fi",
             "fi",
             'mkdir -p "$t"'
         ];
@@ -490,8 +568,16 @@ export class SshPorts implements RuntimePorts {
         }
         // The source is quoted; the option value is our own controlled string plus the
         // $creds shell var, so it is embedded in double quotes to let $creds expand.
+        const mount = `mount -t ${fstype} ${quoteArg(spec.source)} ${quoteArg(target)}`;
+        const cleanup = useCreds ? ['    rm -f "$creds"'] : [];
         lines.push(
-            `mount -t ${fstype} ${quoteArg(spec.source)} ${quoteArg(target)}${optionValue ? ` -o "${optionValue}"` : ""}`
+            'if [ -n "$remount" ]; then',
+            `    ${mount} -o "remount,${optionValue}" || true`,
+            ...cleanup,
+            "    echo polaris:already",
+            "    exit 0",
+            "fi",
+            `${mount}${optionValue ? ` -o "${optionValue}"` : ""}`
         );
         if (useCreds) lines.push('rm -f "$creds"');
         lines.push("echo polaris:created");
@@ -514,6 +600,24 @@ export class SshPorts implements RuntimePorts {
             onStdout: onData,
             onStderr: onData
         });
+    }
+
+    /** Every release-shaped container on the machine, running or not, by its engine labels. */
+    public async releaseContainers(): Promise<ReleaseContainer[]> {
+        let out = "";
+        await this.run(
+            `docker ps -a --no-trunc --format ${quoteArg(RELEASE_PS_FORMAT)}`,
+            (chunk) => {
+                out += chunk.toString("utf8");
+            }
+        );
+        return releaseContainersFromPs(out);
+    }
+
+    /** `rm -f` stops a running one first; without `-v`, so no volume goes with it. */
+    public async removeContainer(id: string): Promise<void> {
+        if (!CONTAINER_ID.test(id)) throw new Error("not a container id");
+        await this.run(`docker rm -f ${quoteArg(id)}`);
     }
 
     /** `docker ps` by the compose and swarm labels, names only. The project name
@@ -560,17 +664,25 @@ export class SshPorts implements RuntimePorts {
         );
     }
 
+    /** `tty: false` is honored: plain pipes, no PTY on either side. */
+    public readonly execPipes = true;
+
     public async exec(spec: ExecSpec): Promise<ExecStream> {
         const client = await this.connect();
         const shellCmd = (spec.cmd ?? ["/bin/sh"]).map(quoteArg).join(" ");
-        const command = `docker exec -it ${quoteArg(spec.container)} ${shellCmd}`;
-        // Run the container exec inside a PTY channel so it behaves like a terminal.
+        // A terminal unless one was explicitly declined: then plain pipes on both
+        // sides (`-i` without `-t`, and no PTY on the channel), so a program that
+        // edits lines on a terminal speaks its non-terminal protocol instead.
+        const tty = spec.tty !== false;
+        const command = `docker exec ${tty ? "-it" : "-i"} ${quoteArg(spec.container)} ${shellCmd}`;
         const channel = await new Promise<import("ssh2").ClientChannel>((resolve, reject) => {
-            client.exec(
-                command,
-                { pty: { cols: spec.cols ?? 80, rows: spec.rows ?? 24 } },
-                (error, ch) => (error ? reject(error) : resolve(ch))
-            );
+            const done = (error: Error | undefined, ch: import("ssh2").ClientChannel): void =>
+                error ? reject(error) : resolve(ch);
+            if (tty) {
+                client.exec(command, { pty: { cols: spec.cols ?? 80, rows: spec.rows ?? 24 } }, done);
+            } else {
+                client.exec(command, done);
+            }
         });
         return {
             stream: channel,
@@ -608,7 +720,28 @@ export class SshPorts implements RuntimePorts {
      * truncated file that looks like a complete backup.
      */
     public async readFile(container: string, path: string): Promise<ReadableStream<Uint8Array>> {
-        const command = `docker exec ${quoteArg(container)} cat -- ${quoteArg(path)}`;
+        return this.streamOut(container, ["cat", "--", path], path);
+    }
+
+    /**
+     * A read-only command's output, streamed - the same channel as `readFile`.
+     * Inside a running container only: the engine over SSH has no way into a
+     * stopped one's files short of starting another container, which this does
+     * not do.
+     */
+    public async readCommand(
+        container: string,
+        argv: readonly string[]
+    ): Promise<ReadableStream<Uint8Array>> {
+        return this.streamOut(container, argv, argv[0] ?? "a command");
+    }
+
+    private async streamOut(
+        container: string,
+        argv: readonly string[],
+        what: string
+    ): Promise<ReadableStream<Uint8Array>> {
+        const command = `docker exec ${quoteArg(container)} ${argv.map(quoteArg).join(" ")}`;
         const client = await this.connect();
         return new Promise<ReadableStream<Uint8Array>>((resolve, reject) => {
             client.exec(command, (error, channel) => {
@@ -633,7 +766,7 @@ export class SshPorts implements RuntimePorts {
                             }
                             controller.error(
                                 new Error(
-                                    `reading ${path} exited with code ${code}${stderr ? `: ${stderr.trim()}` : ""}`
+                                    `reading ${what} exited with code ${code}${stderr ? `: ${stderr.trim()}` : ""}`
                                 )
                             );
                         });
@@ -786,6 +919,9 @@ export class SshPorts implements RuntimePorts {
         }
     }
 }
+
+/** The shape `appVolumeName` gives an app's Docker volume: `polaris-<hash>_<source>`. */
+const APP_VOLUME = /^polaris-[a-z0-9]+_[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 /** Where the optimizer is put inside the container, which is the same path the
  *  local daemon runs. */

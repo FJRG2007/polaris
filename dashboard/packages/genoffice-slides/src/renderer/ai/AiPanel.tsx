@@ -58,6 +58,7 @@ import fileVoiceIcon from '../assets/file-voice.png'
 import fileDocumentIcon from '../assets/file-document.png'
 import fileGeneralIcon from '../assets/file-general.png'
 import { IconNewChat, IconSidebarCollapseLeft } from '../components/icons'
+import { writeClipboardText } from '@polaris/ui/clipboard'
 
 interface ToolActivity {
   name: string
@@ -1888,7 +1889,7 @@ export function AiPanel({
   }
 
   const copyMessage = (text: string, idx: number) => {
-    void navigator.clipboard.writeText(text)
+    void writeClipboardText(text)
     setCopiedIdx(idx)
     window.setTimeout(() => setCopiedIdx((cur) => (cur === idx ? null : cur)), 1200)
   }

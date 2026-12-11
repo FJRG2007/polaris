@@ -124,7 +124,7 @@ export interface LiveReading {
  * The obvious way - one `data get entity <player> Inventory` - is right until the
  * bag is worth looking at. RCON answers in packets of at most 4096 bytes and the
  * client in the server's own image does not reassemble the rest (itzg/rcon-cli#42),
- * so a player wearing enchanted armour and carrying a shulker gets an answer that
+ * so a player wearing enchanted armor and carrying a shulker gets an answer that
  * stops mid-compound. That parses to no stacks, which is indistinguishable from an
  * empty bag - the panel drew a full inventory as empty and said "Live" over it.
  *
@@ -367,6 +367,9 @@ export interface PlayerInventory {
     readonly chunked?: boolean;
     /** Stacks the server named that could not be read whole. */
     readonly unreadable?: number;
+    /** True when this is the snapshot because the server did not answer in time,
+     *  not because the player is away. */
+    readonly busy?: true;
 }
 
 /** Why there is no bag to show: the server did not answer with one and nothing
@@ -391,10 +394,17 @@ export async function readPlayerInventory(
     installedAppId: string,
     player: string
 ): Promise<{ inventory: PlayerInventory } | { refusal: InventoryRefusal }> {
-    const kept = async () => {
+    const kept = async (busy = false) => {
         const snapshot = await readSnapshot(installedAppId, player);
         return snapshot
-            ? { inventory: { items: snapshot.items, live: false, takenAt: snapshot.takenAt } }
+            ? {
+                  inventory: {
+                      items: snapshot.items,
+                      live: false,
+                      takenAt: snapshot.takenAt,
+                      ...(busy ? { busy: true as const } : {})
+                  }
+              }
             : null;
     };
     let reading: LiveReading;
@@ -406,7 +416,10 @@ export async function readPlayerInventory(
             readLiveInventory(askerOf(server), player)
         );
     } catch (caught) {
-        const fallback = await kept().catch(() => null);
+        // The server did not answer in time or would not take the command: the
+        // copy is shown, and the screen says the server was busy rather than that
+        // the player is not on it.
+        const fallback = await kept(true).catch(() => null);
         if (fallback) return fallback;
         throw caught;
     }
@@ -414,7 +427,7 @@ export async function readPlayerInventory(
     // and only the server's own sentence proves it answered. Without it, whatever
     // was kept last is a better answer than what the server printed instead.
     if (!reading.answered) {
-        const fallback = await kept();
+        const fallback = await kept(reading.said.trim().length === 0);
         if (fallback) return fallback;
         if (isMissingEntityReply(reading.said)) return { refusal: { reason: "offline" } };
         const said = reading.said.trim().replace(/\s+/g, " ").slice(0, 160);

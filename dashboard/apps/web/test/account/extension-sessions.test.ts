@@ -25,6 +25,7 @@ let devices: Row[] = [];
 let refreshTokens: Row[] = [];
 let users: Row[] = [];
 let securities: Row[] = [];
+let beforeDeviceSweep = () => {};
 
 function match(row: Row, where: Row): boolean {
     return Object.entries(where).every(([key, value]) => {
@@ -46,6 +47,11 @@ function match(row: Row, where: Row): boolean {
         if (key === "userId_deviceId") {
             const pair = value as { userId: string; deviceId: string };
             return row["userId"] === pair.userId && row["deviceId"] === pair.deviceId;
+        }
+        if (typeof value === "object" && value !== null && !(value instanceof Date)) {
+            const rule = value as { not?: unknown; lt?: Date };
+            if ("not" in rule) return row[key] !== rule.not;
+            if (rule.lt) return (row[key] as Date) < rule.lt;
         }
         return row[key] === value;
     });
@@ -123,15 +129,26 @@ vi.mock("@polaris/db", () => ({
                 (row) => {
                     const user = users.find((one) => one["id"] === row["userId"]);
                     const security = securities.find((one) => one["userId"] === row["userId"]);
-                    return { ...row, user: user ? { ...user, security: security ?? null } : null };
+                    return {
+                        _count: { vaultDevices: 0 },
+                        ...row,
+                        user: user ? { ...user, security: security ?? null } : null
+                    };
                 }
             );
         },
         get vaultDevice() {
-            return table(
+            const devicesTable = table(
                 () => devices,
                 (next) => (devices = next)
             );
+            return {
+                ...devicesTable,
+                findMany: async (args: { where?: Row } = {}) => {
+                    beforeDeviceSweep();
+                    return devicesTable.findMany(args);
+                }
+            };
         },
         get vaultRefreshToken() {
             return table(
@@ -156,6 +173,8 @@ vi.mock("@polaris/db", () => ({
 
 const audited: Row[] = [];
 const closed: Row[] = [];
+const revokeClientKeys = vi.fn(async () => 0);
+vi.mock("@/lib/vault/client-key", () => ({ revokeClientKeys }));
 vi.mock("@/lib/audit-service", () => ({
     recordAudit: async (entry: Row) => void audited.push(entry)
 }));
@@ -197,10 +216,10 @@ beforeEach(() => {
     closed.length = 0;
 });
 
-async function connect(): Promise<{ token: string; sessionId: string }> {
+async function connect(deviceId = "install-1"): Promise<{ token: string; sessionId: string }> {
     const opened = await openExtensionConnection(
         {
-            deviceId: "install-1",
+            deviceId,
             deviceName: "Chrome on Windows",
             ...SEEN,
             requestIp: SEEN.ip,
@@ -217,7 +236,8 @@ async function connect(): Promise<{ token: string; sessionId: string }> {
     });
     const claim = await claimExtensionConnection(opened!.deviceCode, SEEN);
     if (claim.status !== "approved") throw new Error("not approved");
-    return { token: claim.token, sessionId: sessions[0]!["id"] as string };
+    const made = sessions.find((row) => row["deviceId"] === deviceId);
+    return { token: claim.token, sessionId: made!["id"] as string };
 }
 
 describe("opening a request", () => {
@@ -344,6 +364,59 @@ describe("collecting it", () => {
     });
 });
 
+describe("a reinstall", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+
+    /** Move a connection back in time, as if it was made and last heard from then. */
+    function age(sessionId: string, days: number) {
+        const row = sessions.find((candidate) => candidate["id"] === sessionId)!;
+        row["createdAt"] = new Date(Date.now() - days * DAY);
+        row["lastSeenAt"] = new Date(Date.now() - days * DAY);
+    }
+
+    it("lists one browser once, keeping the connection made last", async () => {
+        const before = await connect("install-1");
+        age(before.sessionId, 2);
+        const after = await connect("install-2");
+
+        const listed = await listExtensionSessions(ALICE);
+        expect(listed.map((row) => row.id)).toEqual([after.sessionId]);
+        // Folded out of the list, not ended: a second profile looks the same.
+        expect(sessions.find((row) => row["id"] === before.sessionId)?.["revokedAt"]).toBeNull();
+    });
+
+    it("lists the earlier one again as soon as it is heard from", async () => {
+        const before = await connect("install-1");
+        age(before.sessionId, 2);
+        await connect("install-2");
+
+        await readExtensionToken(before.token);
+
+        expect(await listExtensionSessions(ALICE)).toHaveLength(2);
+    });
+
+    it("ends what a reinstall left behind once nothing has used it for a month", async () => {
+        const before = await connect("install-1");
+        age(before.sessionId, 40);
+        await connect("install-2");
+
+        expect(await readExtensionToken(before.token)).toBeNull();
+        expect(sessions.filter((row) => row["revokedAt"] === null)).toHaveLength(1);
+    });
+
+    it("keeps two browsers apart, however long one was quiet", async () => {
+        const chrome = await connect("install-1");
+        age(chrome.sessionId, 40);
+        const brave = sessions.find((row) => row["id"] === chrome.sessionId)!;
+        brave["browser"] = "Brave";
+        brave["name"] = "Brave on Windows";
+        await connect("install-2");
+
+        expect(await listExtensionSessions(ALICE)).toHaveLength(2);
+        expect(brave["revokedAt"]).toBeNull();
+    });
+});
+
 describe("the token", () => {
     it("names the connection behind it, and nothing for one that was ended", async () => {
         const { token, sessionId } = await connect();
@@ -425,6 +498,18 @@ describe("the address lock", () => {
 });
 
 describe("ending a connection", () => {
+    it("marks the connection revoked before sweeping vault credentials", async () => {
+        sessions.push({ id: "connection-race", userId: ALICE, revokedAt: null });
+        beforeDeviceSweep = () => {
+            expect(sessions[0]?.["revokedAt"]).toBeInstanceOf(Date);
+        };
+        try {
+            expect((await revokeExtensionSession(ALICE, "connection-race")).revoked).toBe(true);
+        } finally {
+            beforeDeviceSweep = () => {};
+        }
+    });
+
     it("revokes the vault tokens of the client it let in", async () => {
         const { sessionId } = await connect();
         devices.push({
@@ -439,6 +524,8 @@ describe("ending a connection", () => {
 
         expect(ended.revoked).toBe(true);
         expect(refreshTokens[0]?.["revokedAt"]).toBeInstanceOf(Date);
+        // And the account credential it was handed, which no token sweep reaches.
+        expect(revokeClientKeys).toHaveBeenCalledWith(ALICE, ["install-1"]);
     });
 
     it("belongs to its owner and nobody else", async () => {
@@ -500,5 +587,108 @@ describe("the list", () => {
         const [listed] = await listExtensionSessions(ALICE);
 
         expect(listed?.pinnedByRule).toBe(true);
+    });
+
+    it("shows the browser a row written with the user agent's guess actually declared", async () => {
+        // A connection made before the declaration was read: Brave's Chrome user
+        // agent left "Chrome" in the row, while the name says Brave.
+        sessions.push({
+            id: "old-1",
+            userId: ALICE,
+            deviceId: "install-old",
+            name: "Brave on Windows",
+            browser: "Chrome",
+            os: "Windows",
+            ip: SEEN.ip,
+            host: SEEN.host,
+            userAgent: SEEN.userAgent,
+            createdAt: new Date(),
+            lastSeenAt: new Date(),
+            revokedAt: null,
+            _count: { vaultDevices: 0 }
+        });
+
+        const [listed] = await listExtensionSessions(ALICE);
+
+        expect(listed).toMatchObject({ id: "old-1", browser: "Brave", os: "Windows" });
+    });
+
+    it("keeps the stored reading when the name declares nothing it knows", async () => {
+        sessions.push({
+            id: "old-2",
+            userId: ALICE,
+            deviceId: "install-old",
+            name: "Something else entirely",
+            browser: "Chrome",
+            os: "Linux",
+            ip: null,
+            host: null,
+            userAgent: SEEN.userAgent,
+            createdAt: new Date(),
+            lastSeenAt: new Date(),
+            revokedAt: null,
+            _count: { vaultDevices: 0 }
+        });
+
+        const [listed] = await listExtensionSessions(ALICE);
+
+        expect(listed).toMatchObject({ browser: "Chrome", os: "Linux" });
+    });
+});
+
+describe("a declared browser", () => {
+    async function connectAs(deviceName: string) {
+        const opened = await openExtensionConnection(
+            {
+                deviceId: "install-1",
+                deviceName,
+                requestIp: SEEN.ip,
+                requestUserAgent: SEEN.userAgent,
+                requestHost: SEEN.host
+            },
+            fixedRandom
+        );
+        return opened!;
+    }
+
+    it("is what the approval screen shows, not the Chrome its user agent claims", async () => {
+        const opened = await connectAs("Brave on Linux");
+
+        expect(await describeExtensionConnection(opened.userCode)).toMatchObject({
+            device: "Brave on Linux",
+            browser: "Brave",
+            os: "Linux"
+        });
+    });
+
+    it("is what the connection is stored with", async () => {
+        const opened = await connectAs("Brave");
+        await answerExtensionConnection({
+            userId: ALICE,
+            userCode: opened.userCode,
+            approve: true,
+            sessionId: "session-1"
+        });
+        await claimExtensionConnection(opened.deviceCode, SEEN);
+
+        expect(sessions[0]).toMatchObject({ name: "Brave", browser: "Brave", os: "Windows" });
+    });
+
+    it("names the browser when a locked connection is cut off", async () => {
+        const opened = await connectAs("Brave on Windows");
+        await answerExtensionConnection({
+            userId: ALICE,
+            userCode: opened.userCode,
+            approve: true,
+            sessionId: "session-1"
+        });
+        const claim = await claimExtensionConnection(opened.deviceCode, SEEN);
+        if (claim.status !== "approved") throw new Error("not approved");
+        // As an older row would hold it.
+        sessions[0]!["browser"] = "Chrome";
+        await pinExtensionSession(ALICE, sessions[0]!["id"] as string, true);
+
+        expect(await readExtensionToken(claim.token, { ...SEEN, ip: "198.51.100.9" })).toBeNull();
+        expect(closed[0]?.["reason"]).toContain("The Brave extension");
     });
 });

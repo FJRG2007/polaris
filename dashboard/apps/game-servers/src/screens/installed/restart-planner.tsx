@@ -23,9 +23,10 @@
  */
 
 import * as actions from "./restart-actions";
+import { requestPower } from "../../components/power-request";
 import { useGameText } from "../game-text";
 import { hostUi } from "@polaris/app-host/client";
-import { Button, Card, CardBody, Input } from "@polaris/ui";
+import { Button, Card, CardBody, DateInput, pollWhileVisible } from "@polaris/ui";
 import type { PendingRestart } from "../../lib/games-restart";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarClock, Loader2, RotateCcw, Users, X } from "lucide-react";
@@ -104,8 +105,7 @@ export function RestartPlanner({
     // own, when the server empties or the time comes.
     useEffect(() => {
         if (!pending) return;
-        const timer = setInterval(() => void load(), WATCH_BOOKED_MS);
-        return () => clearInterval(timer);
+        return pollWhileVisible(() => void load(), WATCH_BOOKED_MS);
     }, [pending, load]);
 
     useEffect(() => {
@@ -162,15 +162,23 @@ export function RestartPlanner({
         }
         setBusy("now");
         setError(null);
-        const answer = await actions.restartGameNowAction(installedAppId);
+        // Restarting from the moment it is pressed, not from when the world has
+        // been written and the container has gone down - seconds in which the
+        // button looked untouched. A refusal takes it back and says why.
+        setRestartingSince(Date.now());
+        const answer = await requestPower(
+            installedAppId,
+            "restart",
+            t("errors.theServerCouldNotBe")
+        );
         setBusy(null);
         if (answer.error) {
+            setRestartingSince(null);
             setError(answer.error);
             return;
         }
         booked.current = false;
         setPending(null);
-        setRestartingSince(Date.now());
         onRestarted?.();
     }
 
@@ -294,8 +302,8 @@ export function RestartPlanner({
 
                 {at !== null && !pending && (
                     <div className="flex flex-wrap items-center gap-2">
-                        <Input
-                            type="datetime-local"
+                        <DateInput
+                            mode="datetime"
                             className="w-56"
                             aria-label={t("restartPlanner.whenToRestart")}
                             value={at}

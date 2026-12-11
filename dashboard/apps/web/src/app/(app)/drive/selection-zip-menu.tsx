@@ -27,8 +27,10 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
-    Input
+    Input,
+    useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export function SelectionZipMenu({
     connectionId,
@@ -46,6 +48,10 @@ export function SelectionZipMenu({
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [link, setLink] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setError(null);
+        setLink(null);
+    });
     const [copied, setCopied] = useState(false);
 
     function start(makeLink: boolean) {
@@ -97,7 +103,7 @@ export function SelectionZipMenu({
 
     async function copyLink() {
         if (!link) return;
-        await navigator.clipboard.writeText(link);
+        await writeClipboardText(link);
         setCopied(true);
     }
 

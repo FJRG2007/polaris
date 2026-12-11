@@ -12,9 +12,80 @@
  * hostile by default: anything a content script holds, the page can read.
  */
 
+import type { VpnState } from "@/lib/vpn";
 import type { UpdateNotice } from "@/lib/update";
+import type { UpdaterTrouble } from "@/lib/self-update";
 import type { ServerRef } from "@/lib/servers";
+import type { ReachStatus } from "@/lib/local-address";
 import { ENGLISH, type Words } from "@/lib/words";
+
+/** The id of the identity made from the signed-in account, offered when the
+ *  open shelf holds no identity of its own. */
+export const ACCOUNT_IDENTITY = "account";
+
+/** One identity in the sign-up menu: enough to choose it, nothing more. */
+export interface IdentityCard {
+    readonly id: string;
+    readonly name: string;
+    /** The email it carries, or the name when it has none. */
+    readonly detail: string;
+    /** The one this person fills sign-ups with in its vault. */
+    readonly isDefault: boolean;
+    /** Which vault it is in, as named in plain text, or null for their own. */
+    readonly vault: string | null;
+    /** What it holds for the boxes a menu is opened on, so the menu can show
+     *  each identity's own email, phone or address before one is picked. Never
+     *  anything a sign-up form has no box for. */
+    readonly preview: IdentityPreview;
+}
+
+/** The few values of an identity its menu row can lead with. Empty where unset. */
+export interface IdentityPreview {
+    readonly email: string;
+    readonly phone: string;
+    /** The street line and the city, as one line. */
+    readonly address: string;
+    /** The whole name, given names first. */
+    readonly name: string;
+    /** The emails and phones beyond the primary ones, to be picked instead. */
+    readonly otherEmails?: readonly string[];
+    readonly otherPhones?: readonly string[];
+}
+
+/** The parts of an identity a sign-up form can ask for. Empty where unset. */
+export interface IdentityValues {
+    readonly title: string;
+    readonly firstName: string;
+    readonly middleName: string;
+    readonly lastName: string;
+    readonly company: string;
+    readonly email: string;
+    readonly phone: string;
+    readonly username: string;
+    readonly address1: string;
+    readonly address2: string;
+    readonly city: string;
+    readonly state: string;
+    readonly postalCode: string;
+    readonly country: string;
+    /** The personal details kept beside the identity (`PERSON_FIELDS`): a
+     *  document number, a `YYYY-MM-DD` date, two country codes and a status. */
+    readonly nationalId: string;
+    readonly birthDate: string;
+    readonly birthCountry: string;
+    readonly nationality: string;
+    readonly maritalStatus: string;
+    /** The street line in its parts (`ADDRESS_FIELDS`), read off the line
+     *  where they were never stored and it reads with certainty. */
+    readonly streetType: string;
+    readonly streetName: string;
+    readonly houseNumber: string;
+    readonly floor: string;
+    readonly door: string;
+    /** The emails and phones beyond the primary ones above. */
+    readonly otherEmails?: readonly string[];
+    readonly otherPhones?: readonly string[];
+}
 
 /** One decrypted login, reduced to what a list needs to draw it. */
 export interface ItemSummary {
@@ -68,6 +139,9 @@ export interface VaultStatus {
     /** Whether that account may use a vault at all, so the popup offers one only
      *  where there is one to offer rather than leading somebody to a refusal. */
     readonly canVault: boolean;
+    /** Whether that account may use Polar, so the popup's Polar row and the
+     *  right-click entries show only where it can. */
+    readonly canPolar: boolean;
     readonly email: string | null;
     /** Signed in, in the sense that there is a token: the vault may still be locked. */
     readonly connected: boolean;
@@ -116,6 +190,12 @@ export interface VaultStatus {
      */
     readonly awaitingApproval: boolean;
     /**
+     * Which address of the server the worker is on - the usual one, or a local
+     * address of the same Polaris while the usual one is down - and what keeps a
+     * local address out of use. Absent from a worker older than the popup.
+     */
+    readonly reach?: ReachStatus;
+    /**
      * Every Polaris this browser knows, the one in front marked. Never empty
      * once an address has been given, and listed even for an install from
      * before the list existed - see `listServers`.
@@ -141,11 +221,16 @@ export interface ShelfChoice {
 /** The person this extension is signed in as, as little of them as the popup
  *  needs to say so. */
 export interface ExtensionAccount {
-    /** The account's id, which is what its initials are coloured by - the same
-     *  colour the dashboard gives it. Absent until the server has been asked. */
+    /** The account's id, which is what its initials are colored by - the same
+     *  color the dashboard gives it. Absent until the server has been asked. */
     readonly id?: string | null;
     readonly name: string | null;
     readonly email: string | null;
+    /** The two halves of the name as the account keeps them, when the server
+     *  says them: "Javier" and "Romero González", which a split of the display
+     *  name cannot recover. */
+    readonly firstName?: string | null;
+    readonly lastName?: string | null;
 }
 
 /**
@@ -172,18 +257,33 @@ export interface AccountRef {
  * `saveCaptured` names none of them.
  */
 export interface OfferedCapture {
-    /** What saving it would do: add a login, replace a password, or nothing. */
-    readonly kind: "none" | "save" | "update";
+    /**
+     * What saving it would do: add a login, replace a password, or nothing - or
+     * that it cannot be told yet, because the vault is locked (`locked`) or this
+     * browser is not connected to a vault (`unlinked`). Those two are held until
+     * the vault opens, and then become one of the others.
+     */
+    readonly kind: "none" | "save" | "update" | "locked" | "unlinked";
     /** The name of the item about to change, for an update, or the site's host
      *  for a save. Null when there is nothing to offer. */
     readonly name: string | null;
     /** The username it would be saved under, so the bar can show whose login it
      *  is about to become. */
     readonly username: string | null;
+    /** How many characters the captured password has - a count, never the value -
+     *  so somebody can see a password that was cut short before saving it. */
+    readonly passwordLength?: number;
 }
 
 export type Request =
     | { readonly kind: "status" }
+    /**
+     * The status again once the server has been asked what this account may do,
+     * whenever it was last asked. The popup draws `status` first and this after
+     * it, so access taken away on Polaris is gone from the popup that was opened
+     * to look, rather than from the one after it.
+     */
+    | { readonly kind: "statusChecked" }
     | { readonly kind: "connect"; readonly typed: string }
     /**
      * Ask Polaris to connect this browser, and open the page that decides.
@@ -262,11 +362,16 @@ export type Request =
      */
     | { readonly kind: "menuTarget"; readonly password: boolean }
     /**
-     * The signed-in person's own name and email, to type into a sign-up on a site
-     * with nothing saved for it. Asked when the menu opens there, so a page is
-     * never handed them unless somebody is about to choose them.
+     * The identities a sign-up on this page can be filled with: those of the
+     * open shelf, its default first. Names and one line each - the addresses,
+     * phones and the rest stay in the worker until one is picked.
      */
-    | { readonly kind: "myDetails" }
+    | { readonly kind: "identities" }
+    /**
+     * Everything one identity holds, to type into the sign-up in front of
+     * somebody who has just picked it from the list above.
+     */
+    | { readonly kind: "identity"; readonly id: string }
     /** Whether the tab in front of somebody is one they have shut this out of. */
     | { readonly kind: "blocked" }
     /**
@@ -287,7 +392,13 @@ export type Request =
      * for the tab until somebody answers the bar, so a submission that navigates
      * is still offerable on the page that lands.
      */
-    | { readonly kind: "captured"; readonly username: string; readonly password: string }
+    | {
+          readonly kind: "captured";
+          readonly username: string;
+          readonly password: string;
+          /** Typed or generated on a form that makes an account. */
+          readonly newAccount?: boolean;
+      }
     /** What is still waiting to be offered for this tab, if anything. Asked on
      *  every load, because that is how an offer survives the navigation that
      *  submitting the form caused. */
@@ -295,7 +406,14 @@ export type Request =
     /** Save what was captured, as the worker decided it: a new login, or the new
      *  password on the one it belongs to. The values are the worker's - nothing
      *  crosses back into a page to do this. */
-    | { readonly kind: "saveCaptured" }
+    | {
+          readonly kind: "saveCaptured";
+          /** The username as corrected on the bar, when somebody changed it. */
+          readonly username?: string;
+          /** A password typed on the bar in place of the captured one. The page
+           *  had it already: somebody typed it there. */
+          readonly password?: string;
+      }
     /** Drop it. `never` also shuts this extension out of the site, which is what
      *  the third button on the bar is for. */
     | { readonly kind: "dismissCapture"; readonly never: boolean }
@@ -308,8 +426,16 @@ export type Request =
      * changes a few times a year.
      */
     | { readonly kind: "updateStatus" }
-    /** Shut this extension out of the current site, or let it back in. */
-    | { readonly kind: "setBlocked"; readonly blocked: boolean }
+    /** Ask now, from a press: the browser store where it installs this copy,
+     *  and this Polaris for the version that is out. */
+    | { readonly kind: "checkUpdate" }
+    /** The popup's notice for this version, closed: it is not shown again for it. */
+    | { readonly kind: "dismissUpdate"; readonly version: string }
+    /** The browser's extensions page, for the Reload after an update by hand. */
+    | { readonly kind: "openExtensionsPage" }
+    /** Shut this extension out of the current site, or let it back in. `host`
+     *  names a site from the settings list instead of the tab in front. */
+    | { readonly kind: "setBlocked"; readonly blocked: boolean; readonly host?: string }
     /**
      * Start offering Polaris inside the page in front of somebody.
      *
@@ -320,6 +446,26 @@ export type Request =
      * already open, so the marks appear without a reload.
      */
     | { readonly kind: "startInline" }
+    /** The sites Polar may always use in this browser. */
+    | { readonly kind: "polarBrowser" }
+    /** Withdraws one site, or every one when no site is named. */
+    | { readonly kind: "forgetPolarSites"; readonly site?: string }
+    /** The site question's answer, from the extension's own grant window. */
+    | {
+          readonly kind: "polarBrowserGrant";
+          readonly id: string;
+          readonly grant: "once" | "always" | "deny";
+      }
+    /** The Stop button on the bar inside a tab Polar is using. */
+    | { readonly kind: "polarBrowserStop" }
+    /** The VPN's servers and where this browser leaves from now. */
+    | { readonly kind: "vpn" }
+    | { readonly kind: "vpnConnect"; readonly nodeId: string }
+    | { readonly kind: "vpnDisconnect" }
+    /** Takes the proxy back for the connection in place, once another extension let go. */
+    | { readonly kind: "vpnReclaim" }
+    /** Whether WebRTC is held to the proxy while connected. */
+    | { readonly kind: "vpnWebRtc"; readonly on: boolean }
     /** Change how long an unlocked vault may sit unused before it locks itself. */
     | { readonly kind: "setTimeout"; readonly timeoutMs: number }
     /**
@@ -344,6 +490,11 @@ export type Request =
      * holds, so the popup never needs to have seen it to replace it.
      */
     | { readonly kind: "changePassword"; readonly id: string; readonly password: string }
+    /**
+     * A site's logo for the popup's list, asked of Polaris by the worker with the
+     * account key, since the popup has no credential to send with an image.
+     */
+    | { readonly kind: "siteLogo"; readonly host: string }
     /**
      * Put another account in front, out of the ones already signed in here.
      *
@@ -376,9 +527,10 @@ export type Request =
      *
      * Sent after the popup has asked the browser for the address, from the
      * press - the worker only checks the answer. The account in front is set
-     * aside, not signed out, so switching back finds it where it was.
+     * aside, not signed out, so switching back finds it where it was. A name,
+     * when one was typed, is kept with it as a rename would.
      */
-    | { readonly kind: "addServer"; readonly typed: string }
+    | { readonly kind: "addServer"; readonly typed: string; readonly name?: string }
     /**
      * Put another known server in front: the account on it that was set aside
      * last, or that server's "connect this browser" when nobody is signed in
@@ -395,21 +547,103 @@ export type Request =
      */
     | { readonly kind: "removeServer"; readonly origin: string }
     /**
+     * Take in a list of hosts from another device: a code, a link or a file's
+     * text, read by `readHostList` and merged into this browser's list. No
+     * permission is asked for here - each host is granted when somebody first
+     * switches to it, from that press.
+     */
+    | { readonly kind: "importHosts"; readonly text: string }
+    /**
      * Start the version the updater put on disk now, rather than waiting for
      * the vault to lock. Only from a press in the popup: it restarts the
      * extension, which signs out of the vault the way a browser restart does.
      */
-    | { readonly kind: "restartNow" };
+    | { readonly kind: "restartNow" }
+    /** The on-page launcher's index: what the dashboard's palette lists for
+     *  this account, and the launcher's few sentences. */
+    | { readonly kind: "launcherIndex" }
+    /** Open a launcher entry: a Polaris path, in a new tab on the instance. */
+    | { readonly kind: "launcherOpen"; readonly href: string }
+    /** Put the launcher's panel (`launcher-ui`) into the asking tab, on its first press there. */
+    | { readonly kind: "launcherShow" };
+
+/** One thing the on-page launcher can open. */
+export interface LauncherEntry {
+    readonly label: string;
+    readonly context: string;
+    /** A path on the Polaris instance, starting with one "/". */
+    readonly href: string;
+}
+
+/** The launcher's sentences, sent with its index so the page script carries no catalog. */
+export interface LauncherWords {
+    readonly placeholder: string;
+    readonly empty: string;
+    /** The result list's name, read out rather than drawn. */
+    readonly results: string;
+    /** The key hints along the bottom. */
+    readonly hintMove: string;
+    readonly hintClose: string;
+    /** The phone's close button, read out rather than drawn. */
+    readonly close: string;
+}
+
+/** Hosts a list added, unnamed rows it gave a name, and rows left out because
+ *  the list was full. */
+export interface HostImport {
+    readonly added: number;
+    readonly named: number;
+    readonly skipped: number;
+}
 
 export type Reply =
+    | {
+          readonly ok: true;
+          readonly launcher: { readonly entries: readonly LauncherEntry[]; readonly words: LauncherWords };
+      }
     | { readonly ok: true; readonly status: VaultStatus }
+    | {
+          readonly ok: true;
+          readonly polarBrowser: { readonly sites: readonly string[] };
+      }
+    | {
+          readonly ok: true;
+          readonly vpn: VpnState;
+      }
     /**
      * A build newer than this one, or null when this one is current - and the
-     * version already on disk waiting for a safe moment to start, or null.
+     * version already on disk waiting for a safe moment to start, or null - and
+     * the newest version Polaris last said is out, or null when it never has.
      */
-    | { readonly ok: true; readonly update: UpdateNotice | null; readonly pending: string | null }
+    | {
+          readonly ok: true;
+          readonly update: UpdateNotice | null;
+          readonly pending: string | null;
+          readonly latest?: string | null;
+          /** The version whose notice was dismissed, or null. */
+          readonly dismissed?: string | null;
+          /** The install script's updater saying it is not working, or null. */
+          readonly updater?: UpdaterTrouble | null;
+      }
+    | {
+          readonly ok: true;
+          /** What "Check for updates" found: the browser store (`requestUpdateCheck`,
+           *  null where there is none) and whether this Polaris answered. */
+          readonly checked: {
+              readonly store: "update_available" | "no_update" | "throttled" | null;
+              readonly storeVersion: string | null;
+              readonly polaris: boolean;
+          };
+          readonly update: UpdateNotice | null;
+          readonly pending: string | null;
+          readonly latest: string | null;
+          readonly dismissed?: string | null;
+          readonly updater?: UpdaterTrouble | null;
+      }
     | { readonly ok: true; readonly items: readonly ItemSummary[] }
     | { readonly ok: true; readonly value: string }
+    /** A site's logo as a `data:` URL, or null to draw letters. */
+    | { readonly ok: true; readonly logo: string | null }
     /** The site in front of somebody, and whether they have shut this out of it. */
     | { readonly ok: true; readonly host: string | null; readonly blocked: boolean }
     /** Six digits and the seconds before they turn over. */
@@ -419,8 +653,10 @@ export type Reply =
     | { readonly ok: true; readonly count: number | null }
     /** What the worker is holding for this tab, and what to say about it. */
     | { readonly ok: true; readonly offer: OfferedCapture }
-    /** The person this extension is signed in as, for a sign-up form. */
-    | { readonly ok: true; readonly details: ExtensionAccount }
+    /** The identities a sign-up can be filled with, best first. */
+    | { readonly ok: true; readonly identities: readonly IdentityCard[] }
+    /** One identity, open, for the form somebody picked it for. */
+    | { readonly ok: true; readonly identity: IdentityValues }
     /**
      * A request to be let in by Polaris: where it stands, and what to show while
      * it is in flight.
@@ -439,6 +675,8 @@ export type Reply =
           /** How often to ask, already held to something this client will wait. */
           readonly pollMs: number;
       }
+    /** What a list of hosts taken in did to this browser's own. */
+    | { readonly ok: true; readonly imported: HostImport }
     | { readonly ok: true }
     /** `locked` when the refusal is only the vault being locked, so a page's list
      *  can offer the way to unlock instead of a sentence alone. */
@@ -472,6 +710,10 @@ export type Reply =
  *   right-click menu can fit the box; it reads nothing and answers nothing.
  * - `breach`, `captured`, `saveCaptured` and `dismissCapture` carry values the
  *   page already has, because somebody typed them into it.
+ * - `identities` and `identity` fill a sign-up with somebody's own details.
+ *   The list is a name and one line per identity; the whole of one crosses
+ *   only for the id just picked from that list, and neither answers while the
+ *   vault is locked or the site is switched off.
  *
  * What is deliberately absent: `items` (the whole vault), `copy` (any field of
  * any item, including a password, as a string), `status`, `unlock`, `save`,
@@ -480,6 +722,9 @@ export type Reply =
  * way.
  */
 export const FROM_PAGE: ReadonlySet<Request["kind"]> = new Set([
+    // Stop on the bar in a tab Polar is using. It can only ever stop Polar,
+    // so a page that found a way to send it gains nothing.
+    "polarBrowserStop",
     "blocked",
     "itemsFor",
     "fill",
@@ -487,13 +732,20 @@ export const FROM_PAGE: ReadonlySet<Request["kind"]> = new Set([
     "secondStepCode",
     "continueSignIn",
     "openUnlock",
-    "myDetails",
+    "identities",
+    "identity",
     "menuTarget",
     "breach",
     "captured",
     "pendingCapture",
     "saveCaptured",
-    "dismissCapture"
+    "dismissCapture",
+    // The launcher's index lists names of the account's own projects, servers
+    // and apps - what its palette shows - drawn in a closed shadow root and only
+    // after a trusted key press. Opening takes a Polaris path and nothing else.
+    "launcherIndex",
+    "launcherOpen",
+    "launcherShow"
 ] satisfies Request["kind"][]);
 
 /**
