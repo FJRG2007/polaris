@@ -27,9 +27,12 @@ import { viewerKind } from "../drive/viewer/kind";
 import { extensionOf } from "../drive/file-categories";
 import type { ViewerKind, ViewerTarget } from "../drive/viewer/types";
 
-const FileViewer = dynamic(() => import("../drive/file-viewer").then((module) => module.FileViewer), {
-    ssr: false
-});
+const FileViewer = dynamic(
+    () => import("../drive/file-viewer").then((module) => module.FileViewer),
+    {
+        ssr: false
+    }
+);
 
 /** One attachment being read. */
 export interface ViewedFile {
@@ -50,7 +53,12 @@ export interface ViewedFile {
 const PLAIN_TEXT = new Set(["txt", "text", "log", "srt", "vtt", "nfo", "diff", "patch"]);
 
 /** Types that mean text on a file whose name says nothing at all. */
-const TEXTUAL = new Set(["application/json", "application/xml", "application/x-yaml", "application/yaml"]);
+const TEXTUAL = new Set([
+    "application/json",
+    "application/xml",
+    "application/x-yaml",
+    "application/yaml"
+]);
 
 /**
  * Whether this is worth offering to read here, and as what.
@@ -96,10 +104,18 @@ export function pendingViewableAs(name: string, contentType: string): ViewerKind
 /** Where a chat attachment's bytes are. The same address the chip links to, so
  *  what is read is what would have been saved. */
 function attachmentUrl(target: ViewerTarget, inline: boolean): string {
-    return inline ? `/api/chat/attachments/${target.path}` : `/api/chat/attachments/${target.path}?download=1`;
+    return inline
+        ? `/api/chat/attachments/${target.path}`
+        : `/api/chat/attachments/${target.path}?download=1`;
 }
 
-export function AttachmentViewer({ file, onClose }: { file: ViewedFile | null; onClose: () => void }) {
+export function AttachmentViewer({
+    file,
+    onClose
+}: {
+    file: ViewedFile | null;
+    onClose: () => void;
+}) {
     const t = useTranslations("driveViewer");
     return (
         <FileViewer

@@ -20,7 +20,13 @@ export function carriesFiles(event: Pick<DragEvent, "dataTransfer">): boolean {
     return Array.from(event.dataTransfer?.types ?? []).includes("Files");
 }
 
-export function useFileDrop({ onFiles, disabled = false }: { onFiles: (files: File[]) => void; disabled?: boolean; }) {
+export function useFileDrop({
+    onFiles,
+    disabled = false
+}: {
+    onFiles: (files: File[]) => void;
+    disabled?: boolean;
+}) {
     const [over, setOver] = useState(false);
     // Enter and leave fire for every child crossed; the count says when the
     // drag has really left the surface.
@@ -58,7 +64,15 @@ export function useFileDrop({ onFiles, disabled = false }: { onFiles: (files: Fi
 }
 
 /** What a surface shows while files are held over it. */
-export function FileDropOverlay({ over, label, className }: { over: boolean; label: string; className?: string; }) {
+export function FileDropOverlay({
+    over,
+    label,
+    className
+}: {
+    over: boolean;
+    label: string;
+    className?: string;
+}) {
     if (!over) return null;
     return (
         <div

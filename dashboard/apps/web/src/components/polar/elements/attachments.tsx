@@ -203,7 +203,11 @@ export function Attachment({
     const link = stored && !onRemove;
     // In the composer, a file that has finished uploading opens in the viewer a
     // sent file would, so what is about to go can be checked before it goes.
-    const readable = stored && Boolean(onRemove) && !file.failed && pendingViewableAs(name, file.mediaType) !== null;
+    const readable =
+        stored &&
+        Boolean(onRemove) &&
+        !file.failed &&
+        pendingViewableAs(name, file.mediaType) !== null;
     return (
         <li
             title={file.failed}
@@ -223,7 +227,13 @@ export function Attachment({
                     {chip}
                 </a>
             ) : readable ? (
-                <ReadableChip url={file.url} name={name} size={file.size ?? 0} label={t("files.open", { name })} where={t("files.notSentYet")}>
+                <ReadableChip
+                    url={file.url}
+                    name={name}
+                    size={file.size ?? 0}
+                    label={t("files.open", { name })}
+                    where={t("files.notSentYet")}
+                >
                     {chip}
                 </ReadableChip>
             ) : (
@@ -275,7 +285,14 @@ function ReadableChip({
                 // file: the composer is on every screen, the viewer rarely is.
                 <ClientMessages namespaces={["driveViewer"]} fallback={null}>
                     <AttachmentViewer
-                        file={{ id: url, name, size, sentAt: new Date().toISOString(), openedUrl: url, locationLabel: where }}
+                        file={{
+                            id: url,
+                            name,
+                            size,
+                            sentAt: new Date().toISOString(),
+                            openedUrl: url,
+                            locationLabel: where
+                        }}
                         onClose={() => setOpen(false)}
                     />
                 </ClientMessages>

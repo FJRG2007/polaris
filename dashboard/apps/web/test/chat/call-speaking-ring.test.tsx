@@ -92,7 +92,14 @@ afterEach(() => {
 
 /** A stream with one video track, which is all a tile asks of one. */
 function videoStream(): MediaStream {
-    const track = { kind: "video", enabled: true, muted: false, readyState: "live", addEventListener() {}, removeEventListener() {} };
+    const track = {
+        kind: "video",
+        enabled: true,
+        muted: false,
+        readyState: "live",
+        addEventListener() {},
+        removeEventListener() {}
+    };
     return {
         getVideoTracks: () => [track],
         getAudioTracks: () => [],

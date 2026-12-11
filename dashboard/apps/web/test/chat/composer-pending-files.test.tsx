@@ -22,8 +22,19 @@ vi.mock("@/app/(app)/chat/actions", () => ({ typingAction: async () => undefined
 // it was handed.
 const opened: { name: string; url?: string; where?: string }[] = [];
 vi.mock("@/app/(app)/drive/file-viewer", () => ({
-    FileViewer: ({ target, urlFor }: { target: { name: string; locationLabel?: string } | null; urlFor: (t: unknown, i: boolean) => string }) => {
-        if (target) opened.push({ name: target.name, url: urlFor(target, true), where: target.locationLabel });
+    FileViewer: ({
+        target,
+        urlFor
+    }: {
+        target: { name: string; locationLabel?: string } | null;
+        urlFor: (t: unknown, i: boolean) => string;
+    }) => {
+        if (target)
+            opened.push({
+                name: target.name,
+                url: urlFor(target, true),
+                where: target.locationLabel
+            });
         return target ? <div role="dialog">{target.name}</div> : null;
     }
 }));
@@ -36,7 +47,8 @@ vi.mock("next/dynamic", () => ({
 }));
 
 if (!document.elementFromPoint) document.elementFromPoint = () => null;
-if (!Range.prototype.getClientRects) Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+if (!Range.prototype.getClientRects)
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 if (!Range.prototype.getBoundingClientRect)
     Range.prototype.getBoundingClientRect = () =>
         ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 }) as DOMRect;
@@ -95,7 +107,10 @@ describe("files in the chat composer", () => {
 
     it("opens a staged document in the viewer, from this computer, and lets go of it after", async () => {
         const box = composer();
-        fireEvent.drop(box, filesDrag([new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" })]));
+        fireEvent.drop(
+            box,
+            filesDrag([new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" })])
+        );
         fireEvent.click(screen.getByRole("button", { name: "Open invoice.pdf" }));
         await screen.findByRole("dialog");
         const last = opened.at(-1)!;
@@ -123,7 +138,9 @@ describe("files in the chat composer", () => {
         fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
         fireEvent.click(await screen.findByRole("menuitem", { name: "Until closed" }));
         const input = box.querySelector('li input[type="file"]') as HTMLInputElement;
-        fireEvent.change(input, { target: { files: [new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" })] } });
+        fireEvent.change(input, {
+            target: { files: [new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" })] }
+        });
         expect(screen.getByText("invoice.pdf")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(onSend).toHaveBeenCalled());

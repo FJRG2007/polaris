@@ -18,9 +18,15 @@ describe("seasonal greetings", () => {
             "halloween.plain2",
             "halloween.plain3"
         ]);
-        expect(greeting.greetingCandidates(AUTUMN, "Fixture Person", "halloween")).toContain("halloween.named2");
-        expect(greeting.greetingCandidates(at("2026-12-05T10:00:00"), null, "winter")).toHaveLength(3);
-        expect(greeting.greetingCandidates(at("2027-01-10T10:00:00"), null, "lunarNewYear")).toHaveLength(2);
+        expect(greeting.greetingCandidates(AUTUMN, "Fixture Person", "halloween")).toContain(
+            "halloween.named2"
+        );
+        expect(greeting.greetingCandidates(at("2026-12-05T10:00:00"), null, "winter")).toHaveLength(
+            3
+        );
+        expect(
+            greeting.greetingCandidates(at("2027-01-10T10:00:00"), null, "lunarNewYear")
+        ).toHaveLength(2);
     });
 
     it("keeps the everyday lines with no event, or one without words of its own", () => {
@@ -30,7 +36,11 @@ describe("seasonal greetings", () => {
     });
 
     it("lets Christmas itself speak over the winter event, with several lines", () => {
-        const keys = greeting.greetingCandidates(at("2026-12-25T10:00:00"), "Fixture Person", "winter");
+        const keys = greeting.greetingCandidates(
+            at("2026-12-25T10:00:00"),
+            "Fixture Person",
+            "winter"
+        );
         expect(keys).toEqual([
             "christmas.plain1",
             "christmas.plain2",
@@ -55,12 +65,19 @@ describe("seasonal greetings", () => {
                 greetings: Record<string, Record<string, string>>;
             };
             for (const season of ["halloween", "winter", "lunarNewYear", "christmas"]) {
-                for (const key of greeting.greetingCandidates(AUTUMN, "Fixture Person", season === "christmas" ? null : season)) {
+                for (const key of greeting.greetingCandidates(
+                    AUTUMN,
+                    "Fixture Person",
+                    season === "christmas" ? null : season
+                )) {
                     const [group, line] = key.split(".");
                     expect(messages.greetings[group]?.[line], `${locale} ${key}`).toBeTruthy();
                 }
             }
-            const christmas = greeting.greetingCandidates(at("2026-12-25T10:00:00"), "Fixture Person");
+            const christmas = greeting.greetingCandidates(
+                at("2026-12-25T10:00:00"),
+                "Fixture Person"
+            );
             for (const key of christmas) {
                 const [group, line] = key.split(".");
                 expect(messages.greetings[group]?.[line], `${locale} ${key}`).toBeTruthy();
