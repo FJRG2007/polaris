@@ -225,6 +225,15 @@ describe("connecting with a saved login", () => {
         state.managers.add("alice");
         expect(JSON.stringify(await computers.computerSettings(ALICE, PC))).not.toContain("s3cret");
     });
+
+    it("shows the editor the network they set for themselves, not Direct", async () => {
+        state.managers.add("alice");
+        const { prisma } = await import("@polaris/db");
+        const route = { computerId: PC, reachState: null, reachCheckedAt: null, path: { id: "0190b9f6-0000-7000-8000-0000000000c3", name: "Home tailnet" } };
+        vi.mocked(prisma.remoteComputerRoute.findMany).mockResolvedValueOnce([route] as never);
+        const settings = await computers.computerSettings(ALICE, PC);
+        expect(settings).toMatchObject({ ownPathId: route.path.id, via: { id: route.path.id, own: true } });
+    });
 });
 
 describe("forgetting a login", () => {

@@ -60,6 +60,9 @@ export function ComputerDialog({
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [paths, setPaths] = useState<PathView[]>([]);
+    // This editor's own way in, which only they travel; null is the computer's own.
+    const [own, setOwn] = useState<string | null>(null);
+    const [ownSnapshot, setOwnSnapshot] = useState<string | null>(null);
     const [check, setCheck] = useState<{ reach: ReachState | null; failed: boolean } | null>(null);
     const [checking, setChecking] = useState(false);
 
@@ -67,7 +70,7 @@ export function ComputerDialog({
         let live = true;
         // The choice of network fills in when it arrives; Direct is there from the start.
         unwrap(() => actions.listPathsAction(), t("errors.generic")).then(
-            (answer) => live && setPaths(answer.paths.filter(sharedPath)),
+            (answer) => live && setPaths(answer.paths),
             () => undefined
         );
         return () => {
@@ -111,6 +114,8 @@ export function ComputerDialog({
                 setDraft(loaded);
                 setSnapshot(JSON.stringify(loaded));
                 setHasPassword(computer.hasPassword);
+                setOwn(computer.ownPathId);
+                setOwnSnapshot(computer.ownPathId);
             },
             (caught: unknown) => live && setError(caught instanceof Error ? caught.message : t("errors.generic"))
         );
@@ -120,7 +125,10 @@ export function ComputerDialog({
     }, [computerId, t]);
 
     const problems = useMemo(() => (draft ? computerProblems(draft) : {}), [draft]);
-    const dirty = draft !== null && JSON.stringify(draft) !== snapshot;
+    const draftDirty = draft !== null && JSON.stringify(draft) !== snapshot;
+    const ownDirty = own !== ownSnapshot;
+    const dirty = draftDirty || ownDirty;
+    const shared = paths.filter(sharedPath);
     const valid = Object.keys(problems).length === 0;
 
     const set = <K extends keyof ComputerDraft>(key: K, value: ComputerDraft[K]) => {
@@ -145,8 +153,15 @@ export function ComputerDialog({
         setSaving(true);
         setError(null);
         try {
-            const answer = await unwrap(() => actions.saveComputerAction(draft), t("errors.generic"));
-            onSaved(answer.computer);
+            const answer = draftDirty ? await unwrap(() => actions.saveComputerAction(draft), t("errors.generic")) : null;
+            if (ownDirty && computerId) {
+                await unwrap(() => actions.setRouteAction({ computerId, pathId: own }), t("errors.generic"));
+                // The card shows the way this person travels, so read it back with the new one.
+                const fresh = await unwrap(() => actions.computerSettingsAction({ id: computerId }), t("errors.generic"));
+                onSaved(fresh.computer);
+            } else if (answer) {
+                onSaved(answer.computer);
+            }
         } catch (caught) {
             setError(caught instanceof Error ? caught.message : t("errors.generic"));
         } finally {
@@ -213,10 +228,23 @@ export function ComputerDialog({
                                         aria-label={t("form.path")}
                                         options={[
                                             { value: "", label: t("form.pathDirect") },
-                                            ...paths.map((path) => ({ value: path.id, label: `${path.name} · ${path.orgName ?? t("networks.scope.instance")}` }))
+                                            ...shared.map((path) => ({ value: path.id, label: `${path.name} · ${path.orgName ?? t("networks.scope.instance")}` }))
                                         ]}
                                     />
                                 </Field>
+                                {computerId && paths.length > 0 ? (
+                                    <Field label={t("form.ownPath")} hint={t("route.body")}>
+                                        <Select
+                                            value={own ?? ""}
+                                            onValueChange={(value) => setOwn(value || null)}
+                                            aria-label={t("form.ownPath")}
+                                            options={[
+                                                { value: "", label: t("route.computerWay") },
+                                                ...paths.map((path) => ({ value: path.id, label: `${path.name} · ${t(`networks.kind.${path.kind}`)}` }))
+                                            ]}
+                                        />
+                                    </Field>
+                                ) : null}
                                 {computerId && !dirty ? (
                                     check && check.reach ? (
                                         <ReachNote

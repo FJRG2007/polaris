@@ -297,8 +297,10 @@ export async function computerSettings(user: SessionUser, id: string): Promise<C
     await assertManages(user, id);
     const row = await prisma.remoteComputer.findUnique({ where: { id }, select: SETTINGS_FIELDS });
     if (!row) throw new RemoteRefusal("errors.notFound");
+    const route = (await routesFor(user.id, [id])).get(id);
     return {
-        ...card(row),
+        ...card(row, true, route),
+        ownPathId: route?.path.id ?? null,
         host: row.host,
         port: row.port,
         domain: row.domain,

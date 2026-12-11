@@ -172,7 +172,8 @@ export interface ComputerSettings extends ComputerCard {
     readonly hasPassword: boolean;
     readonly serverId: string | null;
     /** The computer's own network path (everybody's), or null for Direct. */
-    readonly pathId: string | null;
+    readonly pathId: string | null;    /** The network this editor set for themselves alone, or null for the computer's own way. */
+    readonly ownPathId: string | null;
 }
 
 /** What the session screen needs to open one. */
