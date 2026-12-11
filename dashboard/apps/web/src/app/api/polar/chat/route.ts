@@ -178,7 +178,7 @@ export const dynamic = "force-dynamic";
 /** Said to the model on a turn under lockdown mode, so it tells the person why
  *  rather than claiming it has no web access at all. */
 const LOCKDOWN_PROMPT =
-    "Lockdown mode is on for this account (Account > Security). Web search, reading pages, connectors and the person's own scripts are switched off. If the person asks for any of them, say lockdown mode is on and that they can turn it off under Account > Security.";
+    "Lockdown mode is on for this account (Account > Security). Web search, reading pages, connectors, commands on servers and the person's own scripts are switched off. If the person asks for any of them, say lockdown mode is on and that they can turn it off under Account > Security.";
 
 /** Biggest request accepted: a conversation plus a few pictures. */
 const BODY_MAX = 12 * 1024 * 1024;
@@ -345,8 +345,9 @@ export async function POST(request: Request): Promise<Response> {
     const askTools = polarAskTools();
     // Commands on a server: registered always so an older turn validates,
     // offered only where this person may open a terminal at all. Kept from
-    // subagents, which would run them out of the person's sight.
-    const mayRunCommands = await sessionCan(user, "deploy.manage").catch(() => false);
+    // subagents, which would run them out of the person's sight. Never under
+    // lockdown mode: a command on a server reaches any host it likes.
+    const mayRunCommands = !lockedDown && (await sessionCan(user, "deploy.manage").catch(() => false));
     const serverTools = await polarServerTools(user, body.data.server);
     const checked = await safeValidateUIMessages({
         messages: body.data.messages,

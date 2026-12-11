@@ -53,6 +53,7 @@ export function AdvancedCard({
     passkeys,
     minPasskeys,
     polarLockdown,
+    passkeySession,
     lock
 }: {
     enrolled: boolean;
@@ -60,6 +61,8 @@ export function AdvancedCard({
     passkeys: number;
     minPasskeys: number;
     polarLockdown: boolean;
+    /** Whether this session was opened with a passkey, which leaving needs. */
+    passkeySession: boolean;
     lock?: SettingLock;
 }) {
     const router = useRouter();
@@ -67,6 +70,7 @@ export function AdvancedCard({
     const [asking, setAsking] = useState<Asking | null>(null);
     const locked = Boolean(lock);
     const short = !enrolled && passkeys < minPasskeys;
+    const leaveHeld = enrolled && !passkeySession;
 
     return (
         <Card>
@@ -83,7 +87,8 @@ export function AdvancedCard({
                     </div>
                     <Button
                         variant={enrolled ? "secondary" : "primary"}
-                        disabled={locked || short}
+                        disabled={locked || short || leaveHeld}
+                        title={leaveHeld ? t("advanced.leaveNeedsPasskey") : undefined}
                         onClick={() => setAsking({ kind: "advanced", on: !enrolled })}
                     >
                         {enrolled ? t("advanced.leave") : t("advanced.enroll")}
@@ -103,6 +108,11 @@ export function AdvancedCard({
                         <Link href="/account/security/passkeys" className="underline underline-offset-2">
                             {t("advanced.addPasskey")}
                         </Link>
+                    </p>
+                ) : null}
+                {leaveHeld ? (
+                    <p className={cn(settingType.small, "rounded-md bg-muted px-3 py-2 text-muted-foreground")}>
+                        {t("advanced.leaveNeedsPasskey")}
                     </p>
                 ) : null}
 

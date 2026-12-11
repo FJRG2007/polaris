@@ -43,6 +43,7 @@ const state = {
     recorded: [] as unknown[],
     web: true,
     lockdown: false,
+    commands: false,
     enigma: false,
     models: [] as MockLanguageModelV4[],
     unreadable: null as string | null,
@@ -107,11 +108,17 @@ vi.mock("@/lib/polar/user-hooks/chat", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/polar/user-hooks/chat")>()),
     chatHooks: async () => null
 }));
-// Running commands on a server needs deploy.manage; nobody here has it, and the
-// tools behind it open SSH, so neither half is reached for real.
-vi.mock("@/lib/session", () => ({ sessionCan: async () => false }));
+// Running commands on a server needs deploy.manage; nobody here has it unless a
+// test says so, and the tool behind it is a stand-in that never opens SSH.
+vi.mock("@/lib/session", () => ({ sessionCan: async () => state.commands }));
 vi.mock("@/lib/polar/server-command-tools", () => ({
-    polarServerTools: async () => ({}),
+    polarServerTools: async () => ({
+        run_server_command: tool({
+            description: "Runs a command on the bound server",
+            inputSchema: z.object({ command: z.string() }),
+            execute: async () => ({ ok: true, text: "" })
+        })
+    }),
     serverCommandApprovalFor: () => ({})
 }));
 vi.mock("@/lib/polar/connectors/store", () => ({
@@ -430,6 +437,7 @@ beforeEach(() => {
     state.signals = [];
     state.web = true;
     state.lockdown = false;
+    state.commands = false;
     state.models = [];
     state.unreadable = null;
     state.failWith = null;
@@ -948,6 +956,15 @@ describe("Polar on the web", () => {
         expect(names).toContain("read_tasks");
         const system = JSON.stringify(state.models[0]!.doStreamCalls[0]!.prompt[0]);
         expect(system).toContain("Lockdown mode is on");
+    });
+
+    it("offers no command on a server under lockdown mode, to someone who may run them", async () => {
+        state.commands = true;
+        const server = { id: "server-1", root: false };
+        expect(await offered(body({ messages: LOADED, server }))).toContain("run_server_command");
+        state.models = [];
+        state.lockdown = true;
+        expect(await offered(body({ messages: LOADED, server }))).not.toContain("run_server_command");
     });
 
     it("offers no web tool for a turn the person switched it off for", async () => {

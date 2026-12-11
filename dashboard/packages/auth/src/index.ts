@@ -80,6 +80,7 @@ export {
     emailLinkSignInAllowed,
     advancedProtectionEnrolled,
     advancedProtectionOwesKey,
+    sessionOpenedWithPasskey,
     setAdvancedProtection,
     ADVANCED_PROTECTION_MIN_PASSKEYS,
     polarLockdownOn,

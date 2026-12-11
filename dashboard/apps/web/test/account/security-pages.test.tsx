@@ -60,7 +60,7 @@ function render(part: Part): string {
                 connections={[]}
                 connectionChallenge={{ enabled: false, enforced: false }}
                 otherSessions={0}
-                advanced={{ enrolled: false, polarLockdown: false, minPasskeys: 2, recommendations: [] }}
+                advanced={{ enrolled: false, polarLockdown: false, passkeySession: false, minPasskeys: 2, recommendations: [] }}
                 successor={null}
             />
         )

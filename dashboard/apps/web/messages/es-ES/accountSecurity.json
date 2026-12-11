@@ -793,6 +793,7 @@
         "leave": "Desactivar",
         "needsKeys": "Añade antes al menos {count} passkeys, para que perder una nunca te deje fuera.",
         "addPasskey": "Añadir passkey",
+        "leaveNeedsPasskey": "Para desactivarla, vuelve a iniciar sesión con una passkey o una llave de seguridad.",
         "effects": {
             "passkey": "Los inicios de sesión nuevos necesitan una passkey o una llave de seguridad. No basta una contraseña, un enlace por email ni una cuenta conectada.",
             "links": "No se te envían enlaces de inicio de sesión por email.",

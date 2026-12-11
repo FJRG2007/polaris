@@ -6,8 +6,8 @@
  *
  * Both cost the account's strongest proof in each direction. Turning either off
  * is what an attacker holding a session would do first, so "off" is proved the
- * same way as "on" - and under advanced protection that proof is a passkey,
- * which a stolen session does not carry.
+ * same way as "on" - and leaving advanced protection also needs a session
+ * opened with a passkey, which a session taken before enrolling does not have.
  */
 
 import { z } from "zod";
@@ -22,6 +22,7 @@ import { newDeviceRefusal } from "@/lib/device-grace";
 import { anyStepUpProofSchema, proveStepUp } from "@/lib/step-up";
 import {
     ADVANCED_PROTECTION_MIN_PASSKEYS,
+    sessionOpenedWithPasskey,
     setAdvancedProtection,
     setPolarLockdown
 } from "@polaris/auth";
@@ -51,6 +52,8 @@ export async function setAdvancedProtectionAction(input: unknown): Promise<Actio
         if (keys < ADVANCED_PROTECTION_MIN_PASSKEYS) {
             return { error: t("advanced.needsKeys", { count: ADVANCED_PROTECTION_MIN_PASSKEYS }) };
         }
+    } else if (!(await sessionOpenedWithPasskey(user.sessionId))) {
+        return { error: t("advanced.leaveNeedsPasskey") };
     }
     const proved = await proveStepUp(user.id, ADVANCED_PURPOSE, parsed.data.proof);
     if (proved.error) return localized(proved);

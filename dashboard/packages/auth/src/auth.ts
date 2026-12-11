@@ -27,7 +27,7 @@ import { spendProvenPassword } from "./proven-password.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { advancedProtectionEnrolled, advancedProtectionOwesKey, ADVANCED_PROTECTION_MIN_PASSKEYS, emailLinkSignInAllowed, passwordConfirmed } from "./security.js";
+import { advancedProtectionEnrolled, advancedProtectionOwesKey, ADVANCED_PROTECTION_MIN_PASSKEYS, emailLinkSignInAllowed, passwordConfirmed, sessionOpenedWithPasskey } from "./security.js";
 import { newDeviceWaitMessage, sessionDeviceStanding } from "./devices.js";
 import { deviceAuthorization, twoFactor } from "better-auth/plugins";
 import { emailLinkPlugin, MAGIC_LINK_VERIFY_PATH } from "./email-link.js";
@@ -1217,16 +1217,7 @@ async function owesKeySignIn(userId: string, sessionId: string): Promise<boolean
     if (scope === "off") return false;
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } });
     if (!phishingResistantApplies(scope, user?.isAdmin === true)) return false;
-    return !(await openedWithPasskey(sessionId));
-}
-
-/** Whether this session's sign-in was recorded as a passkey or security key. */
-async function openedWithPasskey(sessionId: string): Promise<boolean> {
-    const state = await prisma.sessionState.findUnique({
-        where: { sessionId },
-        select: { signInMethod: true }
-    });
-    return state?.signInMethod === "passkey";
+    return !(await sessionOpenedWithPasskey(sessionId));
 }
 
 /**

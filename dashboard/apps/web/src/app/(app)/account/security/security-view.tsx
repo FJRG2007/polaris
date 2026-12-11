@@ -163,7 +163,14 @@ export function SecurityView({
     /** Open sessions other than this one, which is what a sign-in is approved from. */
     otherSessions: number;
     /** Advanced protection and Polar's lockdown mode, both the owner's own choice. */
-    advanced: { enrolled: boolean; polarLockdown: boolean; minPasskeys: number; recommendations: Recommendation[] };
+    advanced: {
+        enrolled: boolean;
+        polarLockdown: boolean;
+        /** This session was opened with a passkey, which leaving advanced protection needs. */
+        passkeySession: boolean;
+        minPasskeys: number;
+        recommendations: Recommendation[];
+    };
     /** The account named to close this one's organizations if its owner dies. */
     successor: SuccessorPerson | null;
     /** This account has a vault on this instance, which cannot hold its own second factor. */
@@ -478,6 +485,7 @@ export function SecurityView({
                     passkeys={passkeys.length}
                     minPasskeys={advanced.minPasskeys}
                     polarLockdown={advanced.polarLockdown}
+                    passkeySession={advanced.passkeySession}
                     lock={lock}
                 />
                 </div>

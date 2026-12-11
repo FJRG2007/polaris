@@ -339,13 +339,22 @@ export async function advancedProtectionOwesKey(userId: string, sessionId: strin
         select: { advancedProtectionAt: true }
     });
     if (!row?.advancedProtectionAt) return false;
-    const [session, state] = await Promise.all([
+    const [session, passkey] = await Promise.all([
         prisma.session.findUnique({ where: { id: sessionId }, select: { createdAt: true } }),
-        prisma.sessionState.findUnique({ where: { sessionId }, select: { signInMethod: true } })
+        sessionOpenedWithPasskey(sessionId)
     ]);
-    if (state?.signInMethod === "passkey") return false;
+    if (passkey) return false;
     if (session && session.createdAt < row.advancedProtectionAt) return false;
     return true;
+}
+
+/** Whether this session's sign-in was recorded as a passkey or a security key. */
+export async function sessionOpenedWithPasskey(sessionId: string): Promise<boolean> {
+    const state = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: { signInMethod: true }
+    });
+    return state?.signInMethod === "passkey";
 }
 
 /** The passkeys an account enrolled in advanced protection must always keep. */

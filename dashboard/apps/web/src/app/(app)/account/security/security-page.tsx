@@ -42,6 +42,7 @@ import {
     countTrustedDevices,
     getUserSecurity,
     listSecurityQuestions,
+    sessionOpenedWithPasskey,
     twoFactorEnabled,
     type DeviceStanding
 } from "@polaris/auth";
@@ -119,7 +120,8 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         t,
         twoFactorPolicy,
         vault,
-        optIn
+        optIn,
+        passkeySession
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
@@ -160,7 +162,8 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         prisma.userSecurity.findUnique({
             where: { userId: user.id },
             select: { advancedProtectionAt: true, polarLockdown: true }
-        })
+        }),
+        sessionOpenedWithPasskey(user.sessionId)
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
 
@@ -207,6 +210,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                     advanced={{
                         enrolled: Boolean(optIn?.advancedProtectionAt),
                         polarLockdown: optIn?.polarLockdown === true,
+                        passkeySession,
                         minPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS,
                         recommendations: securityRecommendations({
                             sessions,

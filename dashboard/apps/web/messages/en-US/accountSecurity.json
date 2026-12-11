@@ -793,6 +793,7 @@
         "leave": "Turn off",
         "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out.",
         "addPasskey": "Add a passkey",
+        "leaveNeedsPasskey": "To turn this off, sign in again with a passkey or a security key.",
         "effects": {
             "passkey": "New sign-ins need a passkey or a security key. A password, an emailed link or a connected account is not enough.",
             "links": "No sign-in links are emailed to you.",
