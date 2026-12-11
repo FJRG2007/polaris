@@ -336,7 +336,7 @@ the old `AK`.
 | Agent grants (`DriveE2eeGrant`): request, approve from another session, expiry, key destruction | Built, tested; not wired into Polar or MCP tools yet |
 | Node tree (`DriveE2eeNode`): sealed names, wrapped folder and content keys, name tags, signed folder and version records | Built, tested (`lib/drive/e2ee/nodes.ts`, `tree-client.ts`) |
 | Upload, download, listing, new folder, rename, move, delete for new files | Built, tested end to end over a fake database and drive. The "Encrypted" location of the Drive explorer (`/drive?c=encrypted:drive`; `/drive/encrypted` redirects there), shown while the account's encryption is on. Uploads go in 4 MiB blocks, three in parallel, each retried on its own and skipped when already in; the commit joins them into one blob |
-| Thumbnails, viewers on decrypted streams, Service Worker seeking, zip | Not started (download opens and verifies the whole file in the tab) |
+| Thumbnails, viewers on decrypted streams, Service Worker seeking, zip | Built, tested over the fake database and drive: picture thumbnails made and sealed on the uploading device (`lib/drive/e2ee/thumbnails.ts`, column `DriveE2eeNode.thumbnail`); audio and video play and seek through the service worker (`stream-client.ts`, `public/sw.js`); a folder downloads as a zip built in the tab (`zip-client.ts`). Other files still open whole, verified, in the viewer. Not exercised in a real browser on this machine |
 | Sharing to people and by link, unshare rotation, "Re-encrypt now" | Not started |
 | Search index and segments, Office, versions | Not started |
 | Settings screen (switch, kit check, grant approvals) | Switch and kit check built; grant approvals not |
@@ -362,6 +362,25 @@ the old `AK`.
 - **The open folder is in the address by id** (`p=<id>/<id>`), never by
   name; a reload opens the chain again, checking each folder sits under the
   one before it and opens under its key.
+
+- **The service worker carries bytes, not keys.** 3.4 has the worker open
+  the chunks; here it asks the tab that opened the file for each range, and
+  that tab fetches and opens only the sealed chunks the range needs. The
+  content key never reaches the worker, so a worker that outlives the tab
+  holds nothing. Before a stream opens, the version record is verified with
+  the manifest kept in the sealed metadata; a file sealed before that opens
+  whole instead.
+- **Thumbnails reuse the content format under `TK`** (key commitment, STREAM
+  chunks, Padme) with a 4-byte length prefix as framing, rather than a new
+  sealing scheme. They are kept in a nullable column beside the node, fetched
+  a screen at a time, not in the listing itself, so a page of 1,000 entries
+  stays small. Pictures only for now (PNG, JPEG, WebP, GIF, AVIF, BMP; vector
+  images are left out); PDF first pages and video frames, and thumbnails made
+  by the next device that lists a folder, are not built.
+- **The zip is built in the tab's memory**, not streamed from the worker, and
+  is bounded to 2 GB and 10,000 items with a message that says so; each file
+  in it is verified exactly as a single download is, and one that does not
+  verify stops the zip.
 
 ## References
 

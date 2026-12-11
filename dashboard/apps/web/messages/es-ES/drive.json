@@ -1363,7 +1363,15 @@
             "deleteTooBig": "Esta carpeta tiene demasiados elementos para borrarla de una vez. Borra primero parte de su contenido y vuelve a intentarlo.",
             "uploadsFailed": "No se {failed, plural, one {pudo subir # archivo} other {pudieron subir # archivos}} de {total, number}.",
             "folderDropped": "Aquí no se pueden subir carpetas. Crea o abre la carpeta y suelta dentro los archivos.",
-            "busy": "Espera a que termine el paso en curso y vuelve a soltar los archivos."
+            "busy": "Espera a que termine el paso en curso y vuelve a soltar los archivos.",
+            "zip": {
+                "tooBig": "Esta carpeta ocupa más de 2 GB. Descarga sus archivos o carpetas más pequeñas.",
+                "tooMany": "Esta carpeta tiene más de 10.000 elementos. Descarga carpetas más pequeñas.",
+                "tampered": "Un archivo de esta carpeta no superó la comprobación de integridad, así que no se creó el zip.",
+                "locked": "La clave de una carpeta no está abierta en este dispositivo. Recarga la página.",
+                "offline": "Polaris no responde. Comprueba tu conexión y vuelve a intentarlo.",
+                "failed": "No se pudo crear el zip. Vuelve a intentarlo."
+            }
         },
         "refusals": {
             "unavailable": {
@@ -1400,6 +1408,9 @@
         "moveIntoItself": "Una carpeta no puede ir dentro de sí misma.",
         "moveSameFolder": "Ya está en esta carpeta.",
         "stop": "Detener",
-        "truncated": "Solo se muestran los primeros {count, number} elementos de esta carpeta."
+        "truncated": "Solo se muestran los primeros {count, number} elementos de esta carpeta.",
+        "downloadZip": "Descargar como zip",
+        "zipping": "Preparando {name}.zip...",
+        "zippingProgress": "Preparando {name}.zip: {done} de {total} archivos..."
     }
 }

@@ -71,6 +71,7 @@ vi.mock("@/lib/drive/e2ee/tree-client", () => ({
     deleteNode: async () => fake.deleteResult,
     openFolder: async () => new Uint8Array(32),
     openPath: async () => fake.restored,
+    loadThumbnails: async () => new Map(),
     freeName: (name: string) => name,
     moveNode: async (_session: unknown, entry: { id: string }, parentId: string) => {
         fake.moves.push([entry.id, parentId]);
