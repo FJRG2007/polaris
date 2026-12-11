@@ -1074,7 +1074,12 @@ function DestroyDialog({
                     <DialogTitle>{t("destroy.title", { name: server.name })}</DialogTitle>
                     <DialogDescription>{t("destroy.body")}</DialogDescription>
                 </DialogHeader>
-                <Field label={withConfirmName((shown) => t("destroy.typeName", { name: shown }), server.name)}>
+                <Field
+                    label={withConfirmName(
+                        (shown) => t("destroy.typeName", { name: shown }),
+                        server.name
+                    )}
+                >
                     <Input
                         value={typed}
                         autoComplete="off"

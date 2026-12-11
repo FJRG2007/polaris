@@ -28,7 +28,13 @@ vi.mock("@/app/(app)/drive/transfer-actions", () => ({
 
 // The proof a move asks for is its own screen's business: here the gate passes the action straight through.
 vi.mock("@/components/use-step-up-gate", () => ({
-    useStepUpGate: () => ({ run: <T,>(attempt: () => Promise<T>) => attempt(), cancel: () => {}, dialog: null, panel: null, pending: false })
+    useStepUpGate: () => ({
+        run: <T,>(attempt: () => Promise<T>) => attempt(),
+        cancel: () => {},
+        dialog: null,
+        panel: null,
+        pending: false
+    })
 }));
 
 afterEach(cleanup);
@@ -55,7 +61,8 @@ describe("sending a file", () => {
                 connectionId="c1"
                 path="a/report.pdf"
                 name="report.pdf"
-            />, { wrapper: MessagesWrapper }
+            />,
+            { wrapper: MessagesWrapper }
         );
 
         await user.type(screen.getByLabelText("Search for a person"), "xx");
@@ -77,7 +84,8 @@ describe("sending a file", () => {
                 connectionId="c1"
                 path="a/report.pdf"
                 name="report.pdf"
-            />, { wrapper: MessagesWrapper }
+            />,
+            { wrapper: MessagesWrapper }
         );
 
         await user.type(screen.getByLabelText("Search for a person"), "xx");
@@ -111,7 +119,8 @@ describe("sending a file", () => {
                 connectionId="c1"
                 path="a/report.pdf"
                 name="report.pdf"
-            />, { wrapper: MessagesWrapper }
+            />,
+            { wrapper: MessagesWrapper }
         );
 
         await user.type(screen.getByLabelText("Search for a person"), "xx");

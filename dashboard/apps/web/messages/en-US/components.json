@@ -424,6 +424,7 @@
                 "provider_busy": "{provider} is busy right now. Try again in a moment.",
                 "provider_down": "{provider} is having problems. Try again in a few minutes.",
                 "provider_model": "{provider} does not serve this model to your key. Pick another in Polar settings.",
+                "provider_content": "{provider} refused this question because of its content. Your key is fine. Reword it or pick another model.",
                 "subscription": "Your Claude subscription could not answer. Open Polar to see why.",
                 "local": "The model on your own computer did not answer. Check that it is running."
             },

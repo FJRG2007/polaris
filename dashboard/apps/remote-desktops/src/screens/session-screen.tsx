@@ -36,17 +36,43 @@ import { PhoneToolbar, TrackpadCursor, useCoarsePointer, useTouchControls } from
 import { SessionOptionsDialog } from "./session-options-dialog";
 import { useKeyboardCapture, type CapturedKey, type CaptureStatus } from "./keyboard-capture";
 import { loadSessionOptionsAction } from "../actions/session-options";
-import { DEFAULT_SESSION_OPTIONS, rdpSettings, type SessionOptions } from "../model/session-options";
-import { REACH_PROBLEMS, type ReachProblem, type ReachState, type SessionReason } from "../model/reach";
+import {
+    DEFAULT_SESSION_OPTIONS,
+    rdpSettings,
+    type SessionOptions
+} from "../model/session-options";
+import {
+    REACH_PROBLEMS,
+    type ReachProblem,
+    type ReachState,
+    type SessionReason
+} from "../model/reach";
 import { Button, Checkbox, clearWindowControls, Input, useToast } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { unwrap, useRemoteT } from "./i18n";
 import * as actions from "../actions/computers";
 import type { SessionStart } from "../model/computers";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { gatewayUrl, openRdp, openVnc, OUT_OF_REACH, type Engine, type Failure, type Unavailable } from "./engines";
+import {
+    gatewayUrl,
+    openRdp,
+    openVnc,
+    OUT_OF_REACH,
+    type Engine,
+    type Failure,
+    type Unavailable
+} from "./engines";
 import * as direct from "../model/direct";
-import { ArrowLeft, Expand, Loader2, MonitorX, Power, Settings2, Shrink, Command } from "lucide-react";
+import {
+    ArrowLeft,
+    Expand,
+    Loader2,
+    MonitorX,
+    Power,
+    Settings2,
+    Shrink,
+    Command
+} from "lucide-react";
 
 type Desktop = Extract<SessionStart, { kind: "desktop" }>;
 
@@ -87,19 +113,26 @@ type Phase =
  * Windows keeps the desktop signed in meanwhile, so the person lands back where
  * they were.
  */
-const RECONNECT_DELAYS = [1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000];
+const RECONNECT_DELAYS = [
+    1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000,
+    15_000, 15_000
+];
 
 /** A ticket is good for a minute; one older than this is renewed before use. */
 const TICKET_FRESH_MS = 45_000;
 
 function reachProblem(reason: SessionReason | null): ReachProblem | null {
-    return (REACH_PROBLEMS as readonly string[]).includes(reason ?? "") ? (reason as ReachProblem) : null;
+    return (REACH_PROBLEMS as readonly string[]).includes(reason ?? "")
+        ? (reason as ReachProblem)
+        : null;
 }
 
 /** `host:port` as the session start names the computer, split at the last colon. */
 function splitDestination(destination: string): { host: string; port: number } {
     const at = destination.lastIndexOf(":");
-    return at < 0 ? { host: destination, port: 0 } : { host: destination.slice(0, at), port: Number(destination.slice(at + 1)) };
+    return at < 0
+        ? { host: destination, port: 0 }
+        : { host: destination.slice(0, at), port: Number(destination.slice(at + 1)) };
 }
 
 export function SessionScreen({ computerId }: { computerId: string }) {
@@ -148,24 +181,39 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     /** This person's options for the computer; the defaults when they cannot be read. */
     const loadOptions = useCallback(async () => {
         try {
-            const answer = await unwrap(() => loadSessionOptionsAction({ computerId }), t("errors.generic"));
+            const answer = await unwrap(
+                () => loadSessionOptionsAction({ computerId }),
+                t("errors.generic")
+            );
             optionsRef.current = answer.options;
             setOptions(answer.options);
             setSource(answer.source);
         } catch (caught) {
-            console.error("polaris: the session options were not read, the defaults are used:", caught);
+            console.error(
+                "polaris: the session options were not read, the defaults are used:",
+                caught
+            );
         }
     }, [computerId, t]);
 
-    const start = useCallback(async (ask = false): Promise<SessionStart | null> => {
-        try {
-            const answer = await unwrap(() => actions.connectAction({ id: computerId, ask }), t("errors.generic"));
-            return answer.session;
-        } catch (caught) {
-            setPhase({ kind: "error", message: caught instanceof Error ? caught.message : t("errors.generic") });
-            return null;
-        }
-    }, [computerId, t]);
+    const start = useCallback(
+        async (ask = false): Promise<SessionStart | null> => {
+            try {
+                const answer = await unwrap(
+                    () => actions.connectAction({ id: computerId, ask }),
+                    t("errors.generic")
+                );
+                return answer.session;
+            } catch (caught) {
+                setPhase({
+                    kind: "error",
+                    message: caught instanceof Error ? caught.message : t("errors.generic")
+                });
+                return null;
+            }
+        },
+        [computerId, t]
+    );
 
     /** Ask for a sign-in, with a fresh ticket that leaves the saved one closed. */
     const askAgain = useCallback(
@@ -173,13 +221,23 @@ export function SessionScreen({ computerId }: { computerId: string }) {
             setPhase({ kind: "starting" });
             const session = await start(true);
             if (!session || session.kind !== "desktop") return;
-            setPhase({ kind: "signIn", start: { ...session, username: saved ?? session.username }, mintedAt: Date.now(), saved, refusedSaved });
+            setPhase({
+                kind: "signIn",
+                start: { ...session, username: saved ?? session.username },
+                mintedAt: Date.now(),
+                saved,
+                refusedSaved
+            });
         },
         [start]
     );
 
     const open = useCallback(
-        async (session: Desktop, remember: { username: string; password: string } | null = null, local = direct.readRoute(computerId) === "local" && direct.directBridge() !== null) => {
+        async (
+            session: Desktop,
+            remember: { username: string; password: string } | null = null,
+            local = direct.readRoute(computerId) === "local" && direct.directBridge() !== null
+        ) => {
             const container = stage.current;
             if (!container) return;
             container.replaceChildren();
@@ -215,13 +273,24 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     setPhase({ kind: "open", start: session });
                     if (!remember) return;
                     // Remembered only now that the computer accepted it.
-                    void unwrap(() => actions.saveLoginAction({ id: computerId, ...remember }), t("errors.generic")).then(
+                    void unwrap(
+                        () => actions.saveLoginAction({ id: computerId, ...remember }),
+                        t("errors.generic")
+                    ).then(
                         (answer) => {
                             saved = answer.username;
-                            setPhase((current) => (current.kind === "ended" ? { ...current, saved: answer.username } : current));
+                            setPhase((current) =>
+                                current.kind === "ended"
+                                    ? { ...current, saved: answer.username }
+                                    : current
+                            );
                             toast.show({ title: t("session.loginSaved") });
                         },
-                        (caught: unknown) => toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") })
+                        (caught: unknown) =>
+                            toast.show({
+                                title:
+                                    caught instanceof Error ? caught.message : t("errors.generic")
+                            })
                     );
                 },
                 ended: (failure: Failure | null, detail: string | null = null) => {
@@ -230,15 +299,30 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     engine.current = null;
                     container.replaceChildren();
                     // A session that was open and dropped, with a sign-in that needs nobody to type it, dials again on its own.
-                    if (failure === "lost" && wasOpen && !session.askSignIn && retryLater(session.name)) return;
-                    if (direct.shouldTryDirect({ failure, hasBridge: direct.directBridge() !== null, local: triedDirect }) && target) {
+                    if (
+                        failure === "lost" &&
+                        wasOpen &&
+                        !session.askSignIn &&
+                        retryLater(session.name)
+                    )
+                        return;
+                    if (
+                        direct.shouldTryDirect({
+                            failure,
+                            hasBridge: direct.directBridge() !== null,
+                            local: triedDirect
+                        }) &&
+                        target
+                    ) {
                         void tryDirect(session, remember, target, failure);
                         return;
                     }
                     if (loopback && failure) direct.saveRoute(computerId, "server");
                     // A saved sign-in the computer refused is asked for again at once.
                     if (failure === "refused" && session.savedLogin !== null) {
-                        void actions.sessionFailedAction({ id: computerId, failure }).catch(() => {});
+                        void actions
+                            .sessionFailedAction({ id: computerId, failure })
+                            .catch(() => {});
                         void askAgain(session.savedLogin, true);
                         return;
                     }
@@ -264,13 +348,20 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                         .then((answer) => {
                             if (!answer?.ok) return;
                             const { reason, ownPathId, manager } = answer;
-                            setPhase((now) => (now.kind === "ended" ? { ...now, reason, ownPathId, manager } : now));
+                            setPhase((now) =>
+                                now.kind === "ended" ? { ...now, reason, ownPathId, manager } : now
+                            );
                         })
                         .catch(() => {});
                 }
             };
             // The server cannot reach it; if this computer can, open it from here.
-            const tryDirect = async (again: Desktop, login: typeof remember, to: direct.DirectTarget, failure: Failure) => {
+            const tryDirect = async (
+                again: Desktop,
+                login: typeof remember,
+                to: direct.DirectTarget,
+                failure: Failure
+            ) => {
                 triedDirect = true;
                 const app = direct.directBridge();
                 if (app && (await direct.reachableDirect(app, to))) {
@@ -286,7 +377,10 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 return;
             }
             try {
-                engine.current = session.protocol === "rdp" ? await openRdp(options, events) : await openVnc(options, events);
+                engine.current =
+                    session.protocol === "rdp"
+                        ? await openRdp(options, events)
+                        : await openVnc(options, events);
                 setUnavailable(engine.current.unavailable);
             } catch (caught) {
                 console.error("polaris: the remote desktop client did not start:", caught);
@@ -296,25 +390,37 @@ export function SessionScreen({ computerId }: { computerId: string }) {
         [askAgain, computerId, retryLater, t, toast]
     );
 
-    const begin = useCallback(async (retrying = false) => {
-        if (!retrying) {
-            stopRetrying();
-            retries.current = 0;
-        }
-        setPhase((current) => (retrying && current.kind === "reconnecting" ? current : { kind: "starting" }));
-        const [session] = await Promise.all([start(), loadOptions()]);
-        // Polaris itself may still be coming back from an update: keep trying while tries remain.
-        if (!session) {
-            if (retrying && lastSession.current) retryLater(lastSession.current.name);
-            return;
-        }
-        if (session.kind === "terminal") {
-            router.replace(session.href);
-            return;
-        }
-        if (session.askSignIn) setPhase({ kind: "signIn", start: session, mintedAt: Date.now(), saved: null, refusedSaved: false });
-        else void open(session);
-    }, [loadOptions, open, retryLater, router, start, stopRetrying]);
+    const begin = useCallback(
+        async (retrying = false) => {
+            if (!retrying) {
+                stopRetrying();
+                retries.current = 0;
+            }
+            setPhase((current) =>
+                retrying && current.kind === "reconnecting" ? current : { kind: "starting" }
+            );
+            const [session] = await Promise.all([start(), loadOptions()]);
+            // Polaris itself may still be coming back from an update: keep trying while tries remain.
+            if (!session) {
+                if (retrying && lastSession.current) retryLater(lastSession.current.name);
+                return;
+            }
+            if (session.kind === "terminal") {
+                router.replace(session.href);
+                return;
+            }
+            if (session.askSignIn)
+                setPhase({
+                    kind: "signIn",
+                    start: session,
+                    mintedAt: Date.now(),
+                    saved: null,
+                    refusedSaved: false
+                });
+            else void open(session);
+        },
+        [loadOptions, open, retryLater, router, start, stopRetrying]
+    );
     beginRef.current = begin;
 
     useEffect(() => {
@@ -357,24 +463,42 @@ export function SessionScreen({ computerId }: { computerId: string }) {
         else void frame.current?.requestFullscreen().catch(() => {});
     };
 
-    const signIn = async (session: Desktop, mintedAt: number, username: string, password: string, remember: boolean) => {
+    const signIn = async (
+        session: Desktop,
+        mintedAt: number,
+        username: string,
+        password: string,
+        remember: boolean
+    ) => {
         let fresh: SessionStart | null = session;
         if (Date.now() - mintedAt > TICKET_FRESH_MS) fresh = await start(true);
         if (!fresh || fresh.kind !== "desktop") return;
-        void open({ ...fresh, username, password, savedLogin: null }, remember ? { username, password } : null);
+        void open(
+            { ...fresh, username, password, savedLogin: null },
+            remember ? { username, password } : null
+        );
     };
 
     const forget = async (name: string) => {
         try {
             await unwrap(() => actions.forgetLoginAction({ id: computerId }), t("errors.generic"));
-            setPhase((current) => (current.kind === "ended" || current.kind === "signIn" ? { ...current, saved: null } : current));
+            setPhase((current) =>
+                current.kind === "ended" || current.kind === "signIn"
+                    ? { ...current, saved: null }
+                    : current
+            );
             toast.show({ title: t("session.loginForgotten", { name }) });
         } catch (caught) {
             toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") });
         }
     };
 
-    const name = phase.kind === "signIn" || phase.kind === "connecting" || phase.kind === "open" ? phase.start.name : phase.kind === "ended" || phase.kind === "reconnecting" ? phase.name : "";
+    const name =
+        phase.kind === "signIn" || phase.kind === "connecting" || phase.kind === "open"
+            ? phase.start.name
+            : phase.kind === "ended" || phase.kind === "reconnecting"
+              ? phase.name
+              : "";
     const live = phase.kind === "open";
     const send = useCallback((key: CapturedKey) => engine.current?.sendKey(key), []);
     const capture = useKeyboardCapture({ wanted: options.keyboardCapture, live, fullscreen, send });
@@ -382,7 +506,10 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const touch = useTouchControls(viewport, engine, live && coarse);
 
     return (
-        <div ref={frame} className={clearWindowControls("fixed inset-0 z-50 flex flex-col bg-background")}>
+        <div
+            ref={frame}
+            className={clearWindowControls("fixed inset-0 z-50 flex flex-col bg-background")}
+        >
             <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
                 <Button asChild variant="ghost" size="sm">
                     <Link href="/remote-desktops" onClick={() => engine.current?.disconnect()}>
@@ -394,8 +521,17 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     {name}
                 </p>
                 <CaptureButton status={capture.status} onResume={capture.resume} />
-                <VirtualKeyboard disabled={!live} onKey={send} onCtrlAltDel={() => engine.current?.ctrlAltDel()} />
-                <Button variant="ghost" size="sm" onClick={() => setShowOptions(true)} aria-label={t("session.options.open")}>
+                <VirtualKeyboard
+                    disabled={!live}
+                    onKey={send}
+                    onCtrlAltDel={() => engine.current?.ctrlAltDel()}
+                />
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowOptions(true)}
+                    aria-label={t("session.options.open")}
+                >
                     <Settings2 className="size-4 shrink-0" aria-hidden />
                     <span className="hidden md:inline">{t("session.options.open")}</span>
                 </Button>
@@ -404,34 +540,70 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     size="sm"
                     onClick={toggleFullscreen}
                     aria-label={fullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}
-                    title={capture.status === "needsFullscreen" ? t("session.capture.needsFullscreenHint") : undefined}
+                    title={
+                        capture.status === "needsFullscreen"
+                            ? t("session.capture.needsFullscreenHint")
+                            : undefined
+                    }
                 >
-                    {fullscreen ? <Shrink className="size-4 shrink-0" aria-hidden /> : <Expand className="size-4 shrink-0" aria-hidden />}
-                    <span className="hidden md:inline">{fullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}</span>
+                    {fullscreen ? (
+                        <Shrink className="size-4 shrink-0" aria-hidden />
+                    ) : (
+                        <Expand className="size-4 shrink-0" aria-hidden />
+                    )}
+                    <span className="hidden md:inline">
+                        {fullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}
+                    </span>
                 </Button>
-                <Button variant="outline" size="sm" disabled={!live && phase.kind !== "connecting"} onClick={() => engine.current?.disconnect()}>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!live && phase.kind !== "connecting"}
+                    onClick={() => engine.current?.disconnect()}
+                >
                     <Power className="size-4 shrink-0" aria-hidden />
                     <span className="hidden sm:inline">{t("session.disconnect")}</span>
                 </Button>
             </div>
             <div className="relative min-h-0 flex-1 bg-black">
-                <div ref={viewport} className={live && coarse ? "absolute inset-0 touch-none overflow-hidden" : "absolute inset-0 overflow-hidden"}>
+                <div
+                    ref={viewport}
+                    className={
+                        live && coarse
+                            ? "absolute inset-0 touch-none overflow-hidden"
+                            : "absolute inset-0 overflow-hidden"
+                    }
+                >
                     <div
                         ref={stage}
                         className="absolute inset-0 origin-top-left overflow-hidden"
-                        style={touch.view.zoom === 1 && touch.view.x === 0 && touch.view.y === 0 ? undefined : { transform: `translate(${touch.view.x}px, ${touch.view.y}px) scale(${touch.view.zoom})` }}
+                        style={
+                            touch.view.zoom === 1 && touch.view.x === 0 && touch.view.y === 0
+                                ? undefined
+                                : {
+                                      transform: `translate(${touch.view.x}px, ${touch.view.y}px) scale(${touch.view.zoom})`
+                                  }
+                        }
                     />
                     {live && coarse ? <TrackpadCursor at={touch.cursor} /> : null}
                 </div>
                 {phase.kind === "starting" || phase.kind === "connecting" ? (
                     <Overlay>
-                        <Loader2 className="size-6 shrink-0 animate-spin text-muted-foreground" aria-hidden />
-                        <p className="text-sm text-muted-foreground">{t("session.connecting", { name: name || "..." })}</p>
+                        <Loader2
+                            className="size-6 shrink-0 animate-spin text-muted-foreground"
+                            aria-hidden
+                        />
+                        <p className="text-sm text-muted-foreground">
+                            {t("session.connecting", { name: name || "..." })}
+                        </p>
                     </Overlay>
                 ) : null}
                 {phase.kind === "reconnecting" ? (
                     <Overlay>
-                        <Loader2 className="size-6 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+                        <Loader2
+                            className="size-6 shrink-0 animate-spin text-muted-foreground"
+                            aria-hidden
+                        />
                         <p role="status" className="max-w-md text-center text-sm">
                             {t("session.reconnecting", { name: phase.name })}
                         </p>
@@ -439,7 +611,17 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                             variant="outline"
                             onClick={() => {
                                 stopRetrying();
-                                setPhase({ kind: "ended", name: phase.name, failure: "lost", stored: true, saved: lastSession.current?.savedLogin ?? null, destination: lastSession.current?.destination ?? "", reason: null, ownPathId: null, manager: false });
+                                setPhase({
+                                    kind: "ended",
+                                    name: phase.name,
+                                    failure: "lost",
+                                    stored: true,
+                                    saved: lastSession.current?.savedLogin ?? null,
+                                    destination: lastSession.current?.destination ?? "",
+                                    reason: null,
+                                    ownPathId: null,
+                                    manager: false
+                                });
                             }}
                         >
                             {t("session.stopReconnecting")}
@@ -453,7 +635,15 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                             saved={phase.saved}
                             refusedSaved={phase.refusedSaved}
                             onForget={() => void forget(phase.start.name)}
-                            onSubmit={(username, password, remember) => void signIn(phase.start, phase.mintedAt, username, password, remember)}
+                            onSubmit={(username, password, remember) =>
+                                void signIn(
+                                    phase.start,
+                                    phase.mintedAt,
+                                    username,
+                                    password,
+                                    remember
+                                )
+                            }
                         />
                     </Overlay>
                 ) : null}
@@ -475,12 +665,23 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                             <p className="max-w-md text-center text-sm">{endedText(t, phase)}</p>
                         )}
                         {phase.failure && phase.detail ? (
-                            <p className="max-w-md select-text break-words text-center font-mono text-xs text-muted-foreground">{t("session.clientSaid", { detail: phase.detail })}</p>
+                            <p className="max-w-md select-text break-words text-center font-mono text-xs text-muted-foreground">
+                                {t("session.clientSaid", { detail: phase.detail })}
+                            </p>
                         ) : null}
                         <div className="flex flex-wrap justify-center gap-2">
-                            <Button onClick={() => void begin()}>{phase.failure ? t("actions.retry") : t("session.reconnect")}</Button>
+                            <Button onClick={() => void begin()}>
+                                {phase.failure ? t("actions.retry") : t("session.reconnect")}
+                            </Button>
                             {direct.directBridge() && lastSession.current ? (
-                                <Button variant="outline" title={t("session.directHint")} onClick={() => lastSession.current && void open(lastSession.current, null, true)}>
+                                <Button
+                                    variant="outline"
+                                    title={t("session.directHint")}
+                                    onClick={() =>
+                                        lastSession.current &&
+                                        void open(lastSession.current, null, true)
+                                    }
+                                >
                                     {t("session.direct")}
                                 </Button>
                             ) : null}
@@ -488,8 +689,12 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                                 <Link href="/remote-desktops">{t("actions.back")}</Link>
                             </Button>
                         </div>
-                        {phase.failure !== null && OUT_OF_REACH.includes(phase.failure) && !direct.directBridge() ? (
-                            <p className="max-w-md text-center text-xs text-muted-foreground">{t("session.directNoApp")}</p>
+                        {phase.failure !== null &&
+                        OUT_OF_REACH.includes(phase.failure) &&
+                        !direct.directBridge() ? (
+                            <p className="max-w-md text-center text-xs text-muted-foreground">
+                                {t("session.directNoApp")}
+                            </p>
                         ) : null}
                         {phase.saved !== null ? (
                             <SavedLogin
@@ -513,7 +718,11 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     />
                 ) : null}
                 {phase.kind === "ended" && fixing === "computer" ? (
-                    <ComputerDialog computerId={computerId} onOpenChange={(open) => !open && setFixing(null)} onSaved={() => setFixing(null)} />
+                    <ComputerDialog
+                        computerId={computerId}
+                        onOpenChange={(open) => !open && setFixing(null)}
+                        onSaved={() => setFixing(null)}
+                    />
                 ) : null}
                 {showOptions ? (
                     <SessionOptionsDialog
@@ -522,14 +731,25 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                         options={options}
                         source={source}
                         unavailable={live ? unavailable : []}
-                        protocol={phase.kind === "signIn" || phase.kind === "connecting" || phase.kind === "open" ? phase.start.protocol : null}
+                        protocol={
+                            phase.kind === "signIn" ||
+                            phase.kind === "connecting" ||
+                            phase.kind === "open"
+                                ? phase.start.protocol
+                                : null
+                        }
                         onOpenChange={(next) => !next && setShowOptions(false)}
                         onSaved={(answer) => {
                             setShowOptions(false);
                             optionsRef.current = answer.options;
                             setOptions(answer.options);
                             setSource(answer.source);
-                            toast.show({ title: live || phase.kind === "connecting" ? t("session.options.savedNext") : t("session.options.saved") });
+                            toast.show({
+                                title:
+                                    live || phase.kind === "connecting"
+                                        ? t("session.options.savedNext")
+                                        : t("session.options.saved")
+                            });
                         }}
                     />
                 ) : null}
@@ -548,13 +768,18 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     );
 }
 
-function endedText(t: ReturnType<typeof useRemoteT>, phase: Extract<Phase, { kind: "ended" }>): string {
+function endedText(
+    t: ReturnType<typeof useRemoteT>,
+    phase: Extract<Phase, { kind: "ended" }>
+): string {
     const name = phase.name;
     switch (phase.failure) {
         case null:
             return t("session.ended", { name });
         case "refused":
-            return phase.stored ? t("failure.refusedStored", { name }) : t("failure.refused", { name });
+            return phase.stored
+                ? t("failure.refusedStored", { name })
+                : t("failure.refused", { name });
         case "unreachable":
             return t("failure.unreachable", { name });
         case "closed":
@@ -575,16 +800,30 @@ function endedText(t: ReturnType<typeof useRemoteT>, phase: Extract<Phase, { kin
 }
 
 function Overlay({ children }: { children: React.ReactNode }) {
-    return <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background p-4">{children}</div>;
+    return (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background p-4">
+            {children}
+        </div>
+    );
 }
 
 /** "Saved login: <user>" with Change and Forget; the password itself is never shown. */
-function SavedLogin({ username, onChange, onForget }: { username: string; onChange?: () => void; onForget: () => void }) {
+function SavedLogin({
+    username,
+    onChange,
+    onForget
+}: {
+    username: string;
+    onChange?: () => void;
+    onForget: () => void;
+}) {
     const t = useRemoteT();
     return (
         <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span className="min-w-0 truncate" title={username}>
-                {username ? t("session.savedLogin", { user: username }) : t("session.savedPassword")}
+                {username
+                    ? t("session.savedLogin", { user: username })
+                    : t("session.savedPassword")}
             </span>
             {onChange ? (
                 <Button type="button" variant="ghost" size="xs" onClick={onChange}>
@@ -624,11 +863,18 @@ function SignInForm({
         if (ready) onSubmit(username.trim(), password, remember);
     };
     return (
-        <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-border bg-background p-4">
+        <form
+            onSubmit={submit}
+            className="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-border bg-background p-4"
+        >
             <div className="min-w-0">
-                <h2 className="truncate text-base font-semibold">{t("session.signInTitle", { name: session.name })}</h2>
+                <h2 className="truncate text-base font-semibold">
+                    {t("session.signInTitle", { name: session.name })}
+                </h2>
                 <p className="text-sm text-muted-foreground">
-                    {refusedSaved ? t("session.savedRefused", { name: session.name }) : t("session.signInBody")}
+                    {refusedSaved
+                        ? t("session.savedRefused", { name: session.name })
+                        : t("session.signInBody")}
                 </p>
             </div>
             {needsUser ? (
@@ -636,7 +882,13 @@ function SignInForm({
                     <span>
                         {t("form.username")} <span aria-hidden>*</span>
                     </span>
-                    <Input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" autoFocus required />
+                    <Input
+                        value={username}
+                        onChange={(event) => setUsername(event.target.value)}
+                        autoComplete="username"
+                        autoFocus
+                        required
+                    />
                 </label>
             ) : null}
             <label className="flex flex-col gap-1 text-sm">
@@ -653,13 +905,22 @@ function SignInForm({
                 />
             </label>
             <label className="flex items-start gap-2 text-sm">
-                <Checkbox checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+                <Checkbox
+                    checked={remember}
+                    onChange={(event) => setRemember(event.target.checked)}
+                />
                 <span className="min-w-0">
                     {t("session.remember")}
-                    <span className="block text-xs text-muted-foreground">{t("session.rememberHint")}</span>
+                    <span className="block text-xs text-muted-foreground">
+                        {t("session.rememberHint")}
+                    </span>
                 </span>
             </label>
-            <Button type="submit" aria-disabled={!ready} className={ready ? undefined : "opacity-60"}>
+            <Button
+                type="submit"
+                aria-disabled={!ready}
+                className={ready ? undefined : "opacity-60"}
+            >
                 {t("session.connect")}
             </Button>
             {saved !== null ? <SavedLogin username={saved} onForget={onForget} /> : null}
@@ -678,16 +939,31 @@ function CaptureButton({ status, onResume }: { status: CaptureStatus; onResume: 
     if (status === "off" || status === "needsFullscreen") return null;
     if (status === "released") {
         return (
-            <Button variant="ghost" size="sm" onClick={onResume} title={t(`session.capture.${status}Hint`)} aria-label={t(`session.capture.${status}`)}>
+            <Button
+                variant="ghost"
+                size="sm"
+                onClick={onResume}
+                title={t(`session.capture.${status}Hint`)}
+                aria-label={t(`session.capture.${status}`)}
+            >
                 <Command className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="hidden lg:inline">{t(`session.capture.${status}`)}</span>
             </Button>
         );
     }
     return (
-        <span role="status" className="flex min-w-0 shrink-0 items-center gap-1.5 px-2 text-xs text-muted-foreground" title={t(`session.capture.${status}Hint`)}>
-            <Command className={status === "active" ? "size-4 shrink-0 text-primary" : "size-4 shrink-0"} aria-hidden />
-            <span className="sr-only lg:not-sr-only lg:truncate">{t(`session.capture.${status}`)}</span>
+        <span
+            role="status"
+            className="flex min-w-0 shrink-0 items-center gap-1.5 px-2 text-xs text-muted-foreground"
+            title={t(`session.capture.${status}Hint`)}
+        >
+            <Command
+                className={status === "active" ? "size-4 shrink-0 text-primary" : "size-4 shrink-0"}
+                aria-hidden
+            />
+            <span className="sr-only lg:not-sr-only lg:truncate">
+                {t(`session.capture.${status}`)}
+            </span>
         </span>
     );
 }

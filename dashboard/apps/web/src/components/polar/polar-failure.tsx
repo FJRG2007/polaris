@@ -14,7 +14,13 @@ import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasFreeMarker } from "@/lib/polar/credit";
 import type { ModelSelectorProvider } from "./elements/model-selector";
-import { refusedForContent, type PolarFailure, type StoredFailure, type RouteRefusal, type RunningRefusal } from "@/lib/polar/provider-failure";
+import {
+    refusedForContent,
+    type PolarFailure,
+    type StoredFailure,
+    type RouteRefusal,
+    type RunningRefusal
+} from "@/lib/polar/provider-failure";
 
 type ModelEntry = ModelSelectorProvider["models"][number];
 
@@ -76,14 +82,21 @@ export function PolarFailureNotice({
     const t = useTranslations("polar");
     // A refusal for the conversation's content reads as one, also when it was stored as a key problem before `content` existed.
     const failure: PolarFailure | null =
-        stored?.code === "provider" ? (refusedForContent(stored) ? { ...stored, kind: "content" } : stored) : null;
+        stored?.code === "provider"
+            ? refusedForContent(stored)
+                ? { ...stored, kind: "content" }
+                : stored
+            : null;
     const alternative = failure && onTryWith ? standIn(failure, failedModel, providers) : null;
     // Only a key problem is somebody's to fix: a limit or an outage passes.
     const fixable = (kind: string | undefined): kind is "key" | "credit" | "paid" =>
         kind === "key" || kind === "credit" || kind === "paid";
-    const keyProblem = fixable(failure?.kind) || !!failure?.tried?.some((entry) => fixable(entry.kind));
+    const keyProblem =
+        fixable(failure?.kind) || !!failure?.tried?.some((entry) => fixable(entry.kind));
     const keysHref =
-        failure?.payer === "own" ? "/polar/settings/providers" : "/admin/apps/polar/settings/providers";
+        failure?.payer === "own"
+            ? "/polar/settings/providers"
+            : "/admin/apps/polar/settings/providers";
     const mayFix = !!failure && (failure.payer === "own" || isAdmin);
     const sentence =
         stored?.code === "usage_limit"
@@ -104,25 +117,32 @@ export function PolarFailureNotice({
                   ? stored.reason
                       ? t("errors.hookBlocked", { reason: stored.reason })
                       : t("errors.hookBlockedPlain")
-                : stored?.code === "running"
-                  ? t("errors.running")
-                  : stored?.code === "route"
-                    ? t(`gatewayRouting.refusals.${stored.reason}`)
-                  : stored?.code === "subscription"
-                    ? stored.reason === "offline"
-                        ? t("claudeSubscription.needsComputer")
-                        : t(`claudeSubscription.errors.${stored.reason}`)
-                  : stored?.code === "local"
-                    ? t(`localModels.errors.${stored.reason}`, { server: stored.server })
-                  : failure?.tried && failure.tried.length > 1
-                    ? t("errors.provider.allTried", { count: failure.tried.length })
-                    : failure?.detail
-                      ? t(`errors.provider.details.${failure.detail}`, { provider: failedName(failure) })
-                    : failure?.kind === "content" && failure.said
-                      ? t("errors.provider.contentSaid", { provider: failedName(failure), said: failure.said })
-                    : failure
-                      ? t(`errors.provider.${failure.kind}`, { provider: failedName(failure) })
-                      : t("errors.failed");
+                  : stored?.code === "running"
+                    ? t("errors.running")
+                    : stored?.code === "route"
+                      ? t(`gatewayRouting.refusals.${stored.reason}`)
+                      : stored?.code === "subscription"
+                        ? stored.reason === "offline"
+                            ? t("claudeSubscription.needsComputer")
+                            : t(`claudeSubscription.errors.${stored.reason}`)
+                        : stored?.code === "local"
+                          ? t(`localModels.errors.${stored.reason}`, { server: stored.server })
+                          : failure?.tried && failure.tried.length > 1
+                            ? t("errors.provider.allTried", { count: failure.tried.length })
+                            : failure?.detail
+                              ? t(`errors.provider.details.${failure.detail}`, {
+                                    provider: failedName(failure)
+                                })
+                              : failure?.kind === "content" && failure.said
+                                ? t("errors.provider.contentSaid", {
+                                      provider: failedName(failure),
+                                      said: failure.said
+                                  })
+                                : failure
+                                  ? t(`errors.provider.${failure.kind}`, {
+                                        provider: failedName(failure)
+                                    })
+                                  : t("errors.failed");
     // A limit or a file is not fixed by asking again; storage that was away may
     // be back.
     const retry =
@@ -206,7 +226,8 @@ export function PolarFailureNotice({
                         {t("errors.provider.keptToPickChange")}
                     </Link>
                 ) : null}
-                {stored?.code === "subscription" && (stored.reason === "offline" || stored.reason === "relink") ? (
+                {stored?.code === "subscription" &&
+                (stored.reason === "offline" || stored.reason === "relink") ? (
                     <Link href="/polar/settings/providers" className="font-medium underline">
                         {stored.reason === "relink"
                             ? t("claudeSubscription.signInAgain")

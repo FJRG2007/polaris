@@ -9,7 +9,9 @@
 import { Fragment, type ReactNode } from "react";
 
 export function ConfirmName({ name }: { name: ReactNode }) {
-    return <strong className="break-words font-semibold text-foreground">&quot;{name}&quot;</strong>;
+    return (
+        <strong className="break-words font-semibold text-foreground">&quot;{name}&quot;</strong>
+    );
 }
 
 /** Where the name goes in a translated sentence; a control character no translation holds. */

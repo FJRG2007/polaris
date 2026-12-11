@@ -24,6 +24,8 @@
  * must not be a skeleton while it finds out what the versions are.
  */
 
+import { Suspense } from "react";
+import { Skeleton } from "@polaris/ui";
 import { loadEnv } from "@polaris/config";
 import { listApiKeys } from "@polaris/auth";
 import { TvOffer } from "./tv-offer";
@@ -65,14 +67,35 @@ async function connectedDecks(userId: string): Promise<ConnectedDeck[]> {
         }));
 }
 
+/** The Stream Deck card, once the decks on the account are known. */
+async function Decks({
+    userId,
+    repo,
+    serverUrl
+}: {
+    userId: string;
+    repo: string;
+    serverUrl: Promise<string | null>;
+}) {
+    const [decks, address] = await Promise.all([connectedDecks(userId), serverUrl]);
+    return (
+        <StreamDeckSection
+            decks={decks}
+            repo={repo}
+            address={address?.replace(/\/+$/, "") ?? null}
+            pluginFile={<StreamDeckRelease repo={repo} />}
+            moduleFile={<CompanionRelease repo={repo} />}
+        />
+    );
+}
+
 export default async function DownloadsPage() {
     const user = await requireUser();
-    const [serverUrl, decks] = await Promise.all([
-        // The address the CLI signs in to. Null falls back to the one this page
-        // is open on, which the reader has just proven reaches this Polaris.
-        publicAppUrl().catch(() => null),
-        connectedDecks(user.id)
-    ]);
+    // Not awaited: every card draws now. The CLI's address starts as the one this
+    // page is open on, which the reader has just proven reaches this Polaris, and
+    // only the Stream Deck card - the one that lists what is on the account -
+    // waits, under a skeleton of its own.
+    const serverUrl = publicAppUrl().catch(() => null);
     const repo = loadEnv().POLARIS_REPO;
 
     return (
@@ -86,9 +109,7 @@ export default async function DownloadsPage() {
                     // Not awaited: the card draws now and learns whether there is
                     // anything to install when GitHub answers.
                     released={tvDownload(repo).then(tvInstallable)}
-                    download={
-                        <DesktopFiles repo={repo} />
-                    }
+                    download={<DesktopFiles repo={repo} />}
                 />
             }
             // Not awaited either: the button learns whether Firefox has a signed
@@ -98,28 +119,14 @@ export default async function DownloadsPage() {
                     found && signedFirefoxFile(found.files) ? FIREFOX_PACKAGE_ROUTE : null
                 )
                 .catch(() => null)}
-            extensionFiles={
-                <ExtensionFiles repo={repo} />
-            }
+            extensionFiles={<ExtensionFiles repo={repo} />}
             deck={
-                <StreamDeckSection
-                    decks={decks}
-                    repo={repo}
-                    address={serverUrl?.replace(/\/+$/, "") ?? null}
-                    pluginFile={
-                        <StreamDeckRelease repo={repo} />
-                    }
-                    moduleFile={
-                        <CompanionRelease repo={repo} />
-                    }
-                />
+                <Suspense fallback={<Skeleton className="h-64 w-full" aria-busy="true" />}>
+                    <Decks userId={user.id} repo={repo} serverUrl={serverUrl} />
+                </Suspense>
             }
-            mobileFiles={
-                <AndroidFiles repo={repo} />
-            }
-            terminalFiles={
-                <TerminalFiles repo={repo} />
-            }
+            mobileFiles={<AndroidFiles repo={repo} />}
+            terminalFiles={<TerminalFiles repo={repo} />}
             desktopFiles={
                 <NativeAppOffer>
                     <DesktopFiles repo={repo} />
