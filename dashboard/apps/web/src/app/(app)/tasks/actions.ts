@@ -39,6 +39,7 @@ import * as views from "@/lib/tasks/view-service";
 import * as forms from "@/lib/tasks/form-service";
 import * as spaces from "@/lib/tasks/space-service";
 import * as shares from "@/lib/tasks/share-service";
+import * as connectors from "@/lib/tasks/share-connectors";
 import { publishTaskChange } from "@/lib/tasks/live";
 import * as commits from "@/lib/tasks/commit-service";
 import * as files from "@/lib/tasks/attachment-service";
@@ -1451,6 +1452,61 @@ export async function sendTaskShareAction(input: unknown): Promise<{
     }
 }
 
+/** Sending through a messaging channel is replying through it, so it follows
+ *  the Inbox's own permission as held now, not when the channel was connected. */
+async function connectorSender(): Promise<access.TaskActor | null> {
+    const user = await requirePermission("tasks.read");
+    if (!(await sessionCan(user, "inbox.manage"))) return null;
+    return { id: user.id, isAdmin: user.isAdmin };
+}
+
+/** The sender's own messaging apps a task can go out through. Empty, never an
+ *  error, for somebody who has none or may no longer reply through them. */
+export async function taskShareConnectorsAction(): Promise<{
+    connectors: connectors.ShareConnector[];
+}> {
+    const caller = await connectorSender();
+    if (!caller) return { connectors: [] };
+    return { connectors: await connectors.shareConnectors(caller.id) };
+}
+
+/** Send a task's name and private link to one recipient through one of the
+ *  sender's messaging apps. Anybody who can read the task and reply in the
+ *  Inbox may hand on the link that only opens for people who could already
+ *  read it. */
+export async function sendTaskToConnectorAction(input: unknown): Promise<{ error?: string }> {
+    const caller = await connectorSender();
+    const parsed = connectors.shareConnectorSchema.safeParse(input);
+    if (!parsed.success)
+        return {
+            error: await inputError(parsed.error.issues[0]?.message, "errors.chooseRecipients")
+        };
+    if (!caller) return { error: await errorText("errors.appGone") };
+    try {
+        await access.requireTask(caller, parsed.data.taskId, "guest");
+        const task = await prisma.task.findUnique({
+            where: { id: parsed.data.taskId },
+            select: { name: true }
+        });
+        if (!task) return { error: await errorText("errors.taskGone") };
+        const url = await shares.taskLink(parsed.data.taskId);
+        const outcome = await connectors.sendTaskThroughConnector(caller, parsed.data, {
+            name: task.name,
+            url
+        });
+        if (outcome === "sent") return {};
+        const keys: Record<Exclude<connectors.ConnectorSendResult, "sent">, TaskErrorKey> = {
+            noChannel: "errors.appGone",
+            badRecipient: "errors.checkRecipient",
+            tooMany: "errors.sendingTooFast",
+            failed: "errors.sendThroughApp"
+        };
+        return { error: await errorText(keys[outcome]) };
+    } catch (caught) {
+        return failure(caught, "errors.sendTask");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Attachments and commits
 // ---------------------------------------------------------------------------
@@ -2151,7 +2207,8 @@ export async function handTaskToAgentAction(
 ): Promise<{ id?: string; error?: string }> {
     const user = await requirePermission("tasks.read");
     // Said in Tasks' words rather than thrown by the Agents app's own check.
-    if (!(await sessionCan(user, "agents.manage"))) return { error: await errorText("errors.agentRunNotAllowed") };
+    if (!(await sessionCan(user, "agents.manage")))
+        return { error: await errorText("errors.agentRunNotAllowed") };
     const body = handoffBodySchema.safeParse(input ?? {});
     if (!body.success) return startSessionAction(input);
     const resolved = await resolvedStart(user, body.data);
@@ -2198,14 +2255,20 @@ export async function startRunFromTasksAction(
     input: unknown
 ): Promise<{ runId?: string; sessionId?: string | null; error?: string }> {
     const user = await requirePermission("tasks.manage");
-    if (!(await sessionCan(user, "agents.manage"))) return { error: await errorText("errors.agentRunNotAllowed") };
+    if (!(await sessionCan(user, "agents.manage")))
+        return { error: await errorText("errors.agentRunNotAllowed") };
     const parsed = runFromTasksSchema.safeParse(input ?? {});
     if (!parsed.success) return { error: await errorText("errors.agentRunInvalid") };
     const ids = [...new Set(parsed.data.taskIds)];
     // The writes the run makes are writes to these tasks, so editing them is
     // what is asked - the same rule a bulk edit applies.
-    const writable = await access.writableTasks({ id: user.id, isAdmin: user.isAdmin }, ids, "member");
-    if (writable.length !== ids.length) return { error: await errorText("errors.agentRunNoAccess") };
+    const writable = await access.writableTasks(
+        { id: user.id, isAdmin: user.isAdmin },
+        ids,
+        "member"
+    );
+    if (writable.length !== ids.length)
+        return { error: await errorText("errors.agentRunNoAccess") };
     const repo = await prisma.agentRepo.findFirst({
         where: { id: parsed.data.repoId, ownerId: user.id },
         select: { id: true }
@@ -2218,7 +2281,14 @@ export async function startRunFromTasksAction(
     const choice = core.sessionModelChoiceSchema.safeParse(resolved.input.modelChoice);
     const rows = await prisma.task.findMany({
         where: { id: { in: ids }, archived: false },
-        select: { id: true, name: true, description: true, number: true, listId: true, space: { select: { prefix: true } } },
+        select: {
+            id: true,
+            name: true,
+            description: true,
+            number: true,
+            listId: true,
+            space: { select: { prefix: true } }
+        },
         take: RUN_ITEMS_MAX
     });
     if (rows.length !== ids.length) return { error: await errorText("errors.agentRunNoAccess") };

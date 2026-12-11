@@ -33,8 +33,26 @@ import {
 
 const idInput = z.object({ id: z.string().uuid() });
 /** What the browser saw end a session; each is read as the log's reason below. */
-const failedInput = z.object({ id: z.string().uuid(), failure: z.enum(["unreachable", "closed", "notFound", "refused", "tls", "securityLayer", "stalled", "lost", "expired"]).default("lost") });
-const routeInput = z.object({ computerId: z.string().uuid(), pathId: z.string().uuid().nullable() });
+const failedInput = z.object({
+    id: z.string().uuid(),
+    failure: z
+        .enum([
+            "unreachable",
+            "closed",
+            "notFound",
+            "refused",
+            "tls",
+            "securityLayer",
+            "stalled",
+            "lost",
+            "expired"
+        ])
+        .default("lost")
+});
+const routeInput = z.object({
+    computerId: z.string().uuid(),
+    pathId: z.string().uuid().nullable()
+});
 
 const SEEN_REASON: Record<z.infer<typeof failedInput>["failure"], SessionReason> = {
     unreachable: "noAnswer",
@@ -52,12 +70,25 @@ const cursorInput = z.object({ cursor: z.string().uuid().nullable().default(null
 const importInput = z.object({ computers: z.array(z.unknown()).min(1).max(RDP_IMPORT_MAX_FILES) });
 const addressesInput = z.object({
     computers: z
-        .array(z.object({ host: z.string().max(253), port: z.number().int().min(0).max(65535), username: z.string().max(120) }))
+        .array(
+            z.object({
+                host: z.string().max(253),
+                port: z.number().int().min(0).max(65535),
+                username: z.string().max(120)
+            })
+        )
         .max(RDP_IMPORT_MAX_FILES)
 });
 
 /** The message key of a draft's first problem, as the form would show it. */
-const PROBLEM_KEYS = new Set(["nameRequired", "hostRequired", "hostInvalid", "hostLocal", "portInvalid", "serverRequired"]);
+const PROBLEM_KEYS = new Set([
+    "nameRequired",
+    "hostRequired",
+    "hostInvalid",
+    "hostLocal",
+    "portInvalid",
+    "serverRequired"
+]);
 
 /** The schema's output, defaults filled in; its input may leave them out. */
 function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
@@ -67,14 +98,22 @@ function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
 }
 
 export async function listComputersAction(raw: unknown = {}): Promise<Outcome<ComputerPage>> {
-    return outcome("remote-desktops.use", (user) => computers.listComputers(user, parse(computerQuerySchema, raw)));
+    return outcome("remote-desktops.use", (user) =>
+        computers.listComputers(user, parse(computerQuerySchema, raw))
+    );
 }
 
-export async function computerSettingsAction(raw: unknown): Promise<Outcome<{ computer: ComputerSettings }>> {
-    return outcome("remote-desktops.manage", async (user) => ({ computer: await computers.computerSettings(user, parse(idInput, raw).id) }));
+export async function computerSettingsAction(
+    raw: unknown
+): Promise<Outcome<{ computer: ComputerSettings }>> {
+    return outcome("remote-desktops.manage", async (user) => ({
+        computer: await computers.computerSettings(user, parse(idInput, raw).id)
+    }));
 }
 
-export async function saveComputerAction(raw: unknown): Promise<Outcome<{ computer: ComputerCard }>> {
+export async function saveComputerAction(
+    raw: unknown
+): Promise<Outcome<{ computer: ComputerCard }>> {
     return outcome("remote-desktops.manage", async (user) => {
         if (!raw || typeof raw !== "object") throw new RemoteRefusal("errors.checkInput");
         const input = parse(computerSchema, normalizeComputer(raw as ComputerDraft));
@@ -86,7 +125,11 @@ export async function saveComputerAction(raw: unknown): Promise<Outcome<{ comput
 export async function existingComputersAction(raw: unknown): Promise<Outcome<{ keys: string[] }>> {
     return outcome("remote-desktops.manage", async (user) => {
         const shelf = await currentShelf(user);
-        return { keys: [...(await computers.existingKeys(shelf.orgId, parse(addressesInput, raw).computers))] };
+        return {
+            keys: [
+                ...(await computers.existingKeys(shelf.orgId, parse(addressesInput, raw).computers))
+            ]
+        };
     });
 }
 
@@ -95,25 +138,41 @@ export async function existingComputersAction(raw: unknown): Promise<Outcome<{ k
  * reading is a preview only: every item is normalized and checked here like a
  * single add, a duplicate is skipped, and each refusal comes back by position.
  */
-export async function importComputersAction(
-    raw: unknown
-): Promise<Outcome<{ created: ComputerCard[]; duplicates: number[]; failures: { index: number; error: string }[] }>> {
+export async function importComputersAction(raw: unknown): Promise<
+    Outcome<{
+        created: ComputerCard[];
+        duplicates: number[];
+        failures: { index: number; error: string }[];
+    }>
+> {
     return outcome("remote-desktops.manage", async (user) => {
         const t = await remoteDesktopsT();
         const items = parse(importInput, raw).computers;
         const valid: { index: number; input: ComputerInput }[] = [];
         const failures: { index: number; error: string }[] = [];
         for (const [index, item] of items.entries()) {
-            const parsed = item && typeof item === "object" ? computerSchema.safeParse(normalizeComputer(item as ComputerDraft)) : null;
+            const parsed =
+                item && typeof item === "object"
+                    ? computerSchema.safeParse(normalizeComputer(item as ComputerDraft))
+                    : null;
             if (parsed?.success) {
                 valid.push({ index, input: { ...parsed.data, id: null } });
                 continue;
             }
             const message = parsed?.error.issues[0]?.message ?? "";
-            failures.push({ index, error: t(`errors.${PROBLEM_KEYS.has(message) ? message : "checkInput"}` as RemoteDesktopsKey) });
+            failures.push({
+                index,
+                error: t(
+                    `errors.${PROBLEM_KEYS.has(message) ? message : "checkInput"}` as RemoteDesktopsKey
+                )
+            });
         }
-        const done = await computers.importComputers(user, valid.map((one) => one.input));
-        for (const position of done.failed) failures.push({ index: valid[position]!.index, error: t("errors.generic") });
+        const done = await computers.importComputers(
+            user,
+            valid.map((one) => one.input)
+        );
+        for (const position of done.failed)
+            failures.push({ index: valid[position]!.index, error: t("errors.generic") });
         return {
             created: done.created,
             duplicates: done.duplicates.map((position) => valid[position]!.index),
@@ -141,7 +200,9 @@ export async function connectAction(raw: unknown): Promise<Outcome<{ session: Se
 
 /** Remember the caller's own sign-in for a computer they may open ("Remember for this computer"). */
 export async function saveLoginAction(raw: unknown): Promise<Outcome<{ username: string }>> {
-    return outcome("remote-desktops.use", async (user) => computers.saveLogin(user, parse(savedLoginSchema, raw)));
+    return outcome("remote-desktops.use", async (user) =>
+        computers.saveLogin(user, parse(savedLoginSchema, raw))
+    );
 }
 
 /** Forget the caller's own saved sign-in for a computer; nobody else's. */
@@ -167,12 +228,23 @@ export async function sessionFailedAction(
 }
 
 /** Whether this Polaris reaches a computer now, the way the caller's sessions travel. */
-export async function checkReachAction(raw: unknown): Promise<Outcome<{ reach: ReachState | null; checkedAt: string }>> {
-    return outcome("remote-desktops.use", async (user) => computers.checkReach(user, parse(idInput, raw).id));
+export async function checkReachAction(
+    raw: unknown
+): Promise<Outcome<{ reach: ReachState | null; checkedAt: string }>> {
+    return outcome("remote-desktops.use", async (user) =>
+        computers.checkReach(user, parse(idInput, raw).id)
+    );
 }
 
 /** The network paths the caller may travel, the organizations they belong to, and where they may add one. */
-export async function listPathsAction(): Promise<Outcome<{ paths: nets.PathView[]; orgs: nets.PathOrg[]; scopes: nets.PathScope[]; tailnet: nets.TailnetSupport }>> {
+export async function listPathsAction(): Promise<
+    Outcome<{
+        paths: nets.PathView[];
+        orgs: nets.PathOrg[];
+        scopes: nets.PathScope[];
+        tailnet: nets.TailnetSupport;
+    }>
+> {
     return outcome("remote-desktops.use", (user) => networks.listPaths(user));
 }
 
@@ -192,8 +264,12 @@ export async function removePathAction(raw: unknown): Promise<Outcome<{ removed:
 }
 
 /** Where a tailnet path's connector stands; its login link only for whoever manages the path. */
-export async function pathStatusAction(raw: unknown): Promise<Outcome<{ status: nets.ConnectorView }>> {
-    return outcome("remote-desktops.use", async (user) => ({ status: await networks.pathStatus(user, parse(idInput, raw).id) }));
+export async function pathStatusAction(
+    raw: unknown
+): Promise<Outcome<{ status: nets.ConnectorView }>> {
+    return outcome("remote-desktops.use", async (user) => ({
+        status: await networks.pathStatus(user, parse(idInput, raw).id)
+    }));
 }
 
 /** Start a tailnet path's connector again. */
@@ -205,15 +281,22 @@ export async function startPathAction(raw: unknown): Promise<Outcome<{ started: 
 }
 
 /** The caller's own way to a computer they may open; null goes back to the computer's. */
-export async function setRouteAction(raw: unknown): Promise<Outcome<{ reach: ReachState | null; checkedAt: string }>> {
+export async function setRouteAction(
+    raw: unknown
+): Promise<Outcome<{ reach: ReachState | null; checkedAt: string }>> {
     return outcome("remote-desktops.use", async (user) => {
         const input = parse(routeInput, raw);
-        if (!(await computers.mayConnect(user, input.computerId))) throw new RemoteRefusal("errors.notFound");
+        if (!(await computers.mayConnect(user, input.computerId)))
+            throw new RemoteRefusal("errors.notFound");
         await networks.setRoute(user, input.computerId, input.pathId);
         return computers.checkReach(user, input.computerId);
     });
 }
 
-export async function listSessionsAction(raw: unknown): Promise<Outcome<{ rows: SessionRow[]; next: string | null }>> {
-    return outcome("remote-desktops.manage", async (user) => computers.listSessions(user, parse(cursorInput, raw ?? {}).cursor));
+export async function listSessionsAction(
+    raw: unknown
+): Promise<Outcome<{ rows: SessionRow[]; next: string | null }>> {
+    return outcome("remote-desktops.manage", async (user) =>
+        computers.listSessions(user, parse(cursorInput, raw ?? {}).cursor)
+    );
 }

@@ -7,7 +7,12 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../src/components/dropdown-menu";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger
+} from "../src/components/dropdown-menu";
 import { listenForRowMenus, rowMenuTrigger } from "../src/lib/row-context-menu";
 
 afterEach(cleanup);
@@ -16,6 +21,7 @@ function Row({ name }: { name: string }) {
     return (
         <div data-testid={`row-${name}`}>
             <span>{name}</span>
+            <a href={`/items/${name}`}>open {name}</a>
             <input aria-label={`rename ${name}`} />
             <DropdownMenu>
                 <DropdownMenuTrigger aria-label={`options ${name}`}>...</DropdownMenuTrigger>
@@ -37,7 +43,9 @@ describe("row context menus", () => {
                             <td>Name</td>
                             <td>
                                 <DropdownMenu>
-                                    <DropdownMenuTrigger aria-label="table options">...</DropdownMenuTrigger>
+                                    <DropdownMenuTrigger aria-label="table options">
+                                        ...
+                                    </DropdownMenuTrigger>
                                 </DropdownMenu>
                             </td>
                         </tr>
@@ -49,10 +57,15 @@ describe("row context menus", () => {
                 </div>
             </>
         );
-        expect(rowMenuTrigger(screen.getByText("Name"))).toBe(screen.getByLabelText("table options"));
-        expect(rowMenuTrigger(screen.getByText("beta"))).toBe(screen.getByLabelText("options beta"));
-        // A field keeps the browser's menu.
+        expect(rowMenuTrigger(screen.getByText("Name"))).toBe(
+            screen.getByLabelText("table options")
+        );
+        expect(rowMenuTrigger(screen.getByText("beta"))).toBe(
+            screen.getByLabelText("options beta")
+        );
+        // A field and a link keep the browser's menu.
         expect(rowMenuTrigger(screen.getByLabelText("rename beta"))).toBeNull();
+        expect(rowMenuTrigger(screen.getByText("open beta"))).toBeNull();
     });
 
     it("finds nothing for a lone menu on a page that is not a row", () => {
@@ -80,7 +93,12 @@ describe("row context menus", () => {
         screen.getByText("alpha").dispatchEvent(taken);
         expect(screen.getByLabelText("options alpha").getAttribute("aria-expanded")).toBe("false");
 
-        const click = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 60 });
+        const click = new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: 40,
+            clientY: 60
+        });
         screen.getByText("beta").dispatchEvent(click);
         expect(click.defaultPrevented).toBe(true);
         await waitFor(() => expect(screen.getByText("Delete beta")).toBeTruthy());

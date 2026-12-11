@@ -29,10 +29,14 @@ export default async function AccessPage() {
     ]);
 
     return (
-        <div className="mx-auto flex max-w-4xl flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
             <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("access.page.title")}</h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("access.page.intro")}</p>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t("access.page.title")}
+                </h1>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("access.page.intro")}
+                </p>
             </div>
             {/* The rule list, its pages and the condition builder are the firewall's,
                 and speak its words for what they share with it. */}

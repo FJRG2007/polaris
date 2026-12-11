@@ -315,7 +315,11 @@
         "agentRunInvalid": "Check the selection and the model, then try again.",
         "agentRunNoAccess": "Some of these tasks are not yours to change. Select only tasks you can edit.",
         "agentRunNoRepo": "That repository is not connected to your account any more. Pick another.",
-        "agentRunFailed": "The agents could not be started. Try again."
+        "agentRunFailed": "The agents could not be started. Try again.",
+        "appGone": "That app is no longer connected. Pick another one.",
+        "checkRecipient": "Check who you are sending it to",
+        "sendingTooFast": "Too many sends in a row. Wait a minute and try again.",
+        "sendThroughApp": "That app could not send it. Check the recipient and try again."
     },
     "schema": {
         "nameRequired": "A name is required",

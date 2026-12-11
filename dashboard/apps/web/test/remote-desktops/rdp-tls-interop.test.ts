@@ -29,7 +29,14 @@ describe("TLS interop with an old RDP computer", () => {
         return net.createServer((raw) => {
             raw.once("data", () => {
                 raw.write(confirm);
-                const secure = new tls.TLSSocket(raw, { isServer: true, cert, key, minVersion: "TLSv1", maxVersion: "TLSv1", ciphers: "ALL:@SECLEVEL=0" });
+                const secure = new tls.TLSSocket(raw, {
+                    isServer: true,
+                    cert,
+                    key,
+                    minVersion: "TLSv1",
+                    maxVersion: "TLSv1",
+                    ciphers: "ALL:@SECLEVEL=0"
+                });
                 secure.on("error", () => raw.destroy());
                 secure.on("data", (data) => secure.write(data));
             });
@@ -37,8 +44,15 @@ describe("TLS interop with an old RDP computer", () => {
     }
 
     it("reads TLS alerts from either library's wording, and none from a timeout", () => {
-        expect(rdcp.handshakeAlert({ code: "ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE", message: "..." })).toBe(40);
-        expect(rdcp.handshakeAlert({ message: "error:10000410:SSL routines:OPENSSL_internal:SSLV3_ALERT_HANDSHAKE_FAILURE" })).toBe(40);
+        expect(
+            rdcp.handshakeAlert({ code: "ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE", message: "..." })
+        ).toBe(40);
+        expect(
+            rdcp.handshakeAlert({
+                message:
+                    "error:10000410:SSL routines:OPENSSL_internal:SSLV3_ALERT_HANDSHAKE_FAILURE"
+            })
+        ).toBe(40);
         expect(rdcp.handshakeAlert({ code: "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION" })).toBe(70);
         expect(rdcp.handshakeAlert({ code: "ERR_SSL_TLSV1_ALERT_INSUFFICIENT_SECURITY" })).toBe(71);
         expect(rdcp.handshakeAlert({ code: "ECONNRESET" })).toBe(40);
@@ -55,10 +69,15 @@ describe("TLS interop with an old RDP computer", () => {
     it("fails the default profile against a TLS 1.0 computer, and the retry gets in on a second connection", async () => {
         const port = await listen(oldComputer());
         const x224 = Buffer.from("030000130ee000000000000100080003000000", "hex");
-        const dial = () => new Promise<net.Socket>((resolve) => { const s = net.connect(port, "127.0.0.1", () => resolve(s)); });
+        const dial = () =>
+            new Promise<net.Socket>((resolve) => {
+                const s = net.connect(port, "127.0.0.1", () => resolve(s));
+            });
 
         const strict = await dial();
-        await expect(rdcp.rdpHandshake(strict, x224)).rejects.toSatisfy((error) => rdcp.handshakeAlert(error) !== undefined);
+        await expect(rdcp.rdpHandshake(strict, x224)).rejects.toSatisfy(
+            (error) => rdcp.handshakeAlert(error) !== undefined
+        );
         strict.destroy();
 
         const result = await rdcp.rdpHandshakeRetrying(await dial(), x224, dial);
@@ -68,34 +87,59 @@ describe("TLS interop with an old RDP computer", () => {
     });
 
     it("retries once at most, then reports the first failure", async () => {
-        const port = await listen(net.createServer((raw) => raw.once("data", () => { raw.write(confirm); setTimeout(() => raw.destroy(), 20); })));
+        const port = await listen(
+            net.createServer((raw) =>
+                raw.once("data", () => {
+                    raw.write(confirm);
+                    setTimeout(() => raw.destroy(), 20);
+                })
+            )
+        );
         let dials = 0;
-        const dial = () => new Promise<net.Socket>((resolve) => { dials++; const s = net.connect(port, "127.0.0.1", () => resolve(s)); });
+        const dial = () =>
+            new Promise<net.Socket>((resolve) => {
+                dials++;
+                const s = net.connect(port, "127.0.0.1", () => resolve(s));
+            });
         const socket = await dial();
         // A computer that hangs up when TLS starts fails both tries.
-        await expect(rdcp.rdpHandshakeRetrying(socket, Buffer.from([3, 0, 0, 4]), dial)).rejects.toBeTruthy();
+        await expect(
+            rdcp.rdpHandshakeRetrying(socket, Buffer.from([3, 0, 0, 4]), dial)
+        ).rejects.toBeTruthy();
         expect(dials).toBe(2);
     });
 
     it("reads the security the computer chose from its X.224 confirm", () => {
         expect(rdcp.negotiationOf(confirm)).toEqual({ protocol: 1 });
-        expect(rdcp.negotiationOf(Buffer.from("030000130ed000001234000300080002000000", "hex"))).toEqual({ failure: 2 });
+        expect(
+            rdcp.negotiationOf(Buffer.from("030000130ed000001234000300080002000000", "hex"))
+        ).toEqual({ failure: 2 });
         // A confirm with no negotiation at all: standard RDP security only.
-        expect(rdcp.negotiationOf(Buffer.from("0300000b06d00000123400", "hex"))).toEqual({ protocol: 0 });
+        expect(rdcp.negotiationOf(Buffer.from("0300000b06d00000123400", "hex"))).toEqual({
+            protocol: 0
+        });
     });
 
     it("stops at a computer that refuses TLS, without trying it or retrying", async () => {
         const refusal = Buffer.from("030000130ed000001234000300080002000000", "hex");
         let hellos = 0;
-        const port = await listen(net.createServer((raw) => {
-            raw.once("data", () => {
-                raw.write(refusal);
-                raw.on("data", () => hellos++);
-            });
-        }));
+        const port = await listen(
+            net.createServer((raw) => {
+                raw.once("data", () => {
+                    raw.write(refusal);
+                    raw.on("data", () => hellos++);
+                });
+            })
+        );
         let dials = 0;
-        const dial = () => new Promise<net.Socket>((resolve) => { dials++; const s = net.connect(port, "127.0.0.1", () => resolve(s)); });
-        const error = await rdcp.rdpHandshakeRetrying(await dial(), Buffer.from([3, 0, 0, 4]), dial).catch((e: unknown) => e);
+        const dial = () =>
+            new Promise<net.Socket>((resolve) => {
+                dials++;
+                const s = net.connect(port, "127.0.0.1", () => resolve(s));
+            });
+        const error = await rdcp
+            .rdpHandshakeRetrying(await dial(), Buffer.from([3, 0, 0, 4]), dial)
+            .catch((e: unknown) => e);
         expect(rdcp.handshakeAlert(error)).toBeUndefined();
         expect(rdcp.handshakeStatus(error)).toBe(501);
         expect(dials).toBe(1);

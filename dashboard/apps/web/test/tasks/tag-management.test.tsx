@@ -49,33 +49,37 @@ const TAGS: TagView[] = [
 /** The picker as a task draws it, opened. Its menu is portalled and built only
  *  when it opens, so there is nothing to read until it has been. */
 async function openPicker(spaceId: string) {
-    render(<TagPicker tags={TAGS} spaceId={spaceId} selected={[]} onChange={() => undefined} />, { wrapper: MessagesWrapper });
+    render(<TagPicker tags={TAGS} spaceId={spaceId} selected={[]} onChange={() => undefined} />, {
+        wrapper: MessagesWrapper
+    });
     await userEvent.setup().click(screen.getByRole("button", { name: "Tags" }));
     return screen.findByRole("menu");
 }
 
 function spaceSettings(canManage: boolean): string {
-    return renderToStaticMarkup(withMessages(
-        <SpaceScreen
-            spaceId="s1"
-            name="Product"
-            prefix="PRD"
-            description=""
-            visibility="internal"
-            orgName={null}
-            lists={[]}
-            statuses={[]}
-            fields={[]}
-            tags={TAGS}
-            members={[]}
-            automations={[]}
-            forms={[]}
-            people={[]}
-            canManage={canManage}
-            baseUrl="https://polaris.test"
-            initialTab="Tags"
-        />
-    ));
+    return renderToStaticMarkup(
+        withMessages(
+            <SpaceScreen
+                spaceId="s1"
+                name="Product"
+                prefix="PRD"
+                description=""
+                visibility="internal"
+                orgName={null}
+                lists={[]}
+                statuses={[]}
+                fields={[]}
+                tags={TAGS}
+                members={[]}
+                automations={[]}
+                forms={[]}
+                people={[]}
+                canManage={canManage}
+                baseUrl="https://polaris.test"
+                initialTab="Tags"
+            />
+        )
+    );
 }
 
 describe("the space's own tags tab", () => {
