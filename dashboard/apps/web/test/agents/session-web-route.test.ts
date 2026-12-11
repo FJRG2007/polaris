@@ -5,9 +5,15 @@ const sessionForToken = vi.fn();
 const readPage = vi.fn();
 const searchWeb = vi.fn();
 const rateLimit = vi.fn();
+const sessionStarter = vi.fn();
+const polarLockdownOn = vi.fn();
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
-vi.mock("@/lib/agents/session-service", () => ({ sessionForToken: (token: string) => sessionForToken(token) }));
+vi.mock("@/lib/agents/session-service", () => ({
+    sessionForToken: (token: string) => sessionForToken(token),
+    sessionStarter: (id: string) => sessionStarter(id)
+}));
+vi.mock("@polaris/auth", () => ({ polarLockdownOn: (userId: string) => polarLockdownOn(userId) }));
 vi.mock("@/lib/polar/web", () => ({ readPage: (...args: unknown[]) => readPage(...args), searchWeb: (...args: unknown[]) => searchWeb(...args) }));
 vi.mock("@/lib/agents/session-hook-ingest", () => ({
     hookBearer: (request: Request) => (request.headers.get("authorization") ?? "").replace(/^Bearer /, "")
@@ -31,6 +37,8 @@ beforeEach(() => {
     vi.clearAllMocks();
     sessionForToken.mockImplementation(async (token: string) => (token === "good-token" ? { id: "s1" } : null));
     rateLimit.mockResolvedValue({ ok: true, retryAfterMs: 0 });
+    sessionStarter.mockResolvedValue("u1");
+    polarLockdownOn.mockResolvedValue(false);
 });
 
 describe("POST /api/agents/sessions/:id/web", () => {
@@ -72,5 +80,15 @@ describe("POST /api/agents/sessions/:id/web", () => {
         expect(limited.status).toBe(429);
         expect((await limited.json()).text).toContain("2 min");
         expect(rateLimit).toHaveBeenCalledWith("agent-session-web:s1", expect.any(Number), expect.any(Number));
+    });
+
+    it("reads nothing for a session whose starter turned lockdown mode on", async () => {
+        polarLockdownOn.mockImplementation(async (userId: string) => userId === "u1");
+        const search = await post({ kind: "search", query: "rust" });
+        expect(search.status).toBe(403);
+        expect((await search.json()).text).toContain("Lockdown mode");
+        expect((await post({ kind: "fetch", url: "https://a.example/" })).status).toBe(403);
+        expect(searchWeb).not.toHaveBeenCalled();
+        expect(readPage).not.toHaveBeenCalled();
     });
 });

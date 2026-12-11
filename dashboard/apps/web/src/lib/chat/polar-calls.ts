@@ -34,6 +34,13 @@ import type { Pressed } from "./component-actions";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import type { MessageComponentInput } from "./message-components";
 
+/** Lockdown mode (Account > Security) as Polar's tool switches: read for the
+ *  asker, so what it withholds in the panel it withholds here too. */
+async function lockdownSwitches(userId: string): Promise<{ tools: []; servers: []; lockdown: boolean }> {
+    const { polarLockdownOn } = await import("@polaris/auth");
+    return { tools: [], servers: [], lockdown: await polarLockdownOn(userId) };
+}
+
 /** Most steps one mention takes: discovery, a few reads, then the answer. */
 export const MENTION_STEPS = 6;
 /** How long a change waits for its approval. */
@@ -100,7 +107,7 @@ export async function mentionToolkit(
         ]);
         const user = await actingUser(userId);
         if (!user) return null;
-        const set = await polarTools(user);
+        const set = await polarTools(user, null, await lockdownSwitches(userId));
         const catalog = set.catalog.filter(offeredInRoom);
         if (catalog.length === 0) return null;
         let pending: PendingCall | null = null;
@@ -321,7 +328,7 @@ export async function runApprovedCall(
     ]);
     const user = await actingUser(userId);
     if (!user) return null;
-    const set = await polarTools(user);
+    const set = await polarTools(user, null, await lockdownSwitches(userId));
     const run = set.tools[tool]?.execute;
     const title = set.described[tool]?.title ?? tool;
     if (!run || !offeredInRoom({ name: tool, category: set.described[tool]?.category ?? "" })) {

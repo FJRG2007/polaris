@@ -360,6 +360,40 @@ export async function sessionOpenedWithPasskey(sessionId: string): Promise<boole
 /** The passkeys an account enrolled in advanced protection must always keep. */
 export const ADVANCED_PROTECTION_MIN_PASSKEYS = 2;
 
+/** What became of a passkey removal held to a floor. */
+export type FlooredPasskeyRemoval = "removed" | "floor" | "gone" | "retry";
+
+/**
+ * Remove one of an account's passkeys, and the vault's copy of it, only while
+ * more than `floor` remain. Serializable, so two removals racing over the last
+ * ones cannot both see a spare: one of them is retried by its caller instead.
+ * Every door that removes a passkey under a floor goes through here - the
+ * account page's action and better-auth's own endpoint alike.
+ */
+export async function removePasskeyAboveFloor(
+    userId: string,
+    passkeyId: string,
+    floor: number
+): Promise<FlooredPasskeyRemoval> {
+    return prisma
+        .$transaction(
+            async (tx) => {
+                const passkey = await tx.passkey.findFirst({
+                    where: { id: passkeyId, userId },
+                    select: { credentialID: true }
+                });
+                if (!passkey) return "gone" as const;
+                if ((await tx.passkey.count({ where: { userId } })) <= floor) return "floor" as const;
+                const removed = await tx.passkey.deleteMany({ where: { id: passkeyId, userId } });
+                if (removed.count === 0) return "gone" as const;
+                await tx.vaultPasskey.deleteMany({ where: { userId, credentialId: passkey.credentialID } });
+                return "removed" as const;
+            },
+            { isolationLevel: "Serializable" }
+        )
+        .catch(() => "retry" as const);
+}
+
 /** Enroll the account in advanced protection, or take it back out. */
 export async function setAdvancedProtection(userId: string, enrolled: boolean): Promise<void> {
     await upsertSecurity(userId, { advancedProtectionAt: enrolled ? new Date() : null });

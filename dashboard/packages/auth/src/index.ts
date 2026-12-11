@@ -83,6 +83,8 @@ export {
     sessionOpenedWithPasskey,
     setAdvancedProtection,
     ADVANCED_PROTECTION_MIN_PASSKEYS,
+    removePasskeyAboveFloor,
+    type FlooredPasskeyRemoval,
     polarLockdownOn,
     setPolarLockdown,
     setUsernameSignIn,

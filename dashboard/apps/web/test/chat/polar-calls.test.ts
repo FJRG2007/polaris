@@ -16,6 +16,8 @@ const sealedCalls: { kind: string; args: unknown[] }[] = [];
 const appsOff = new Map<string, "sealed" | "shielded">();
 /** Conversations the asker may post in. */
 const postable = new Set<string>(["c1", "c2"]);
+/** Whether the asker turned lockdown mode on (Account > Security). */
+let lockedDown = false;
 
 function entry(name: string, category: string, writes: boolean) {
     return { name, category, writes };
@@ -52,28 +54,34 @@ vi.mock("@polaris/db", () => ({
 vi.mock("@/lib/mcp/acting-user", () => ({
     actingUser: async (id: string) => ({ id, email: "", name: "Ana", isAdmin: false, sessionId: "" })
 }));
-vi.mock("@/lib/polar/tools", () => ({
-    polarTools: async () => ({
-        catalog: catalogue.map(({ name, category }) => ({ name, category, description: `${name} tool` })),
-        tools: Object.fromEntries(
-            catalogue.map(({ name }) => [
-                name,
-                {
-                    description: `${name} tool`,
-                    inputSchema: {},
-                    execute: async (input: unknown) => {
-                        ran.push({ tool: name, input });
-                        return { ok: true, text: `${name} ran` };
+vi.mock("@polaris/auth", () => ({ polarLockdownOn: async () => lockedDown }));
+vi.mock("@/lib/polar/tools", async () => {
+    const { withheldUnderLockdown } = await import("@/lib/polar/lockdown");
+    const offered = (off: { lockdown?: boolean } | null) =>
+        catalogue.filter(({ name, writes }) => off?.lockdown !== true || !withheldUnderLockdown({ name, readOnly: !writes }));
+    return {
+        polarTools: async (_user: unknown, _code: unknown, off: { lockdown?: boolean } | null) => ({
+            catalog: offered(off).map(({ name, category }) => ({ name, category, description: `${name} tool` })),
+            tools: Object.fromEntries(
+                offered(off).map(({ name }) => [
+                    name,
+                    {
+                        description: `${name} tool`,
+                        inputSchema: {},
+                        execute: async (input: unknown) => {
+                            ran.push({ tool: name, input });
+                            return { ok: true, text: `${name} ran` };
+                        }
                     }
-                }
-            ])
-        ),
-        described: Object.fromEntries(
-            catalogue.map(({ name, category, writes }) => [name, { title: name, category, writes, destructive: false }])
-        ),
-        approval: {}
-    })
-}));
+                ])
+            ),
+            described: Object.fromEntries(
+                catalogue.map(({ name, category, writes }) => [name, { title: name, category, writes, destructive: false }])
+            ),
+            approval: {}
+        })
+    };
+});
 vi.mock("ai", () => ({
     tool: (definition: unknown) => definition
 }));
@@ -135,6 +143,7 @@ beforeEach(() => {
     sealedCalls.length = 0;
     appsOff.clear();
     claimed = 1;
+    lockedDown = false;
     row = {
         id: "call1",
         ownerId: "u1",
@@ -165,6 +174,23 @@ describe("the tools a mention offers", () => {
         expect(second.text).toContain("only one change");
         expect(kit!.pending()?.tool).toBe("tasks_create");
         expect(ran).toHaveLength(1);
+    });
+});
+
+describe("a mention under lockdown mode", () => {
+    it("offers no tool that sends anything out, and keeps the asker's own tasks", async () => {
+        lockedDown = true;
+        const kit = await calls.mentionToolkit("u1", { channelId: "c1" });
+        expect(Object.keys(kit!.tools)).not.toContain("mail_send");
+        expect(Object.keys(kit!.tools)).toContain("tasks_create");
+    });
+
+    it("runs nothing that sends anything out, even from an offer made before it was turned on", async () => {
+        lockedDown = true;
+        row = { ...row!, tool: "mail_send", input: { to: "x" } };
+        const { press } = pressed("u1");
+        await calls.approveCall(press as never);
+        expect(ran).toEqual([]);
     });
 });
 

@@ -16,11 +16,13 @@ const session = { findFirst: vi.fn(), findUnique: vi.fn() };
 const sessionState = { findUnique: vi.fn(), findFirst: vi.fn() };
 const setting = { findUnique: vi.fn() };
 const user = { findUnique: vi.fn() };
-const passkey = { update: vi.fn(), findMany: vi.fn(), count: vi.fn() };
+const passkey = { update: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), deleteMany: vi.fn() };
+const vaultPasskey = { deleteMany: vi.fn() };
 const stepUpGrant = { findUnique: vi.fn() };
+const $transaction = vi.fn();
 
 vi.mock("@polaris/db", () => ({
-    prisma: { userSecurity, accountDevice, session, sessionState, setting, user, passkey, stepUpGrant }
+    prisma: { userSecurity, accountDevice, session, sessionState, setting, user, passkey, vaultPasskey, stepUpGrant, $transaction }
 }));
 
 const { refuseProtectedEndpoint } = await import("../../src/auth.js");
@@ -33,8 +35,11 @@ function authFor(resolved: unknown) {
     return { api: { getSession: async () => resolved } } as never;
 }
 
-function post(path: string): Request {
-    return new Request(`https://polaris.local/api/auth${path}`, { method: "POST" });
+function post(path: string, body?: unknown): Request {
+    return new Request(`https://polaris.local/api/auth${path}`, {
+        method: "POST",
+        ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    });
 }
 
 /** The account's security row: enrolled or not, and settled on every device. */
@@ -53,6 +58,9 @@ beforeEach(() => {
     setting.findUnique.mockResolvedValue(null);
     user.findUnique.mockResolvedValue({ isAdmin: false });
     passkey.count.mockResolvedValue(3);
+    passkey.findFirst.mockResolvedValue({ credentialID: "cred-1" });
+    passkey.deleteMany.mockResolvedValue({ count: 1 });
+    $transaction.mockImplementation(async (run: (tx: unknown) => unknown) => run({ passkey, vaultPasskey }));
     stepUpGrant.findUnique.mockResolvedValue({ userId: "user-1", expiresAt: new Date(Date.now() + 60_000) });
 });
 
@@ -106,21 +114,49 @@ describe("removing a passkey under advanced protection", () => {
     it("is refused when it would leave fewer than two", async () => {
         enrolled(true);
         passkey.count.mockResolvedValue(2);
-        const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/delete-passkey"));
+        const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/delete-passkey", { id: "pk-1" }));
         expect(refusal?.status).toBe(403);
         expect(await refusal?.json()).toMatchObject({ code: "ADVANCED_PROTECTION_KEYS" });
+        expect(passkey.deleteMany).not.toHaveBeenCalled();
     });
 
-    it("goes through with a spare left", async () => {
+    it("counts and removes in one serializable step with a spare left, answering as better-auth does", async () => {
         enrolled(true);
         passkey.count.mockResolvedValue(3);
-        expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/delete-passkey"))).toBeNull();
+        const answer = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/delete-passkey", { id: "pk-1" }));
+        expect(answer?.status).toBe(200);
+        expect(await answer?.json()).toEqual({ status: true });
+        expect($transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "Serializable" });
+        expect(passkey.deleteMany).toHaveBeenCalledWith({ where: { id: "pk-1", userId: "user-1" } });
+        expect(vaultPasskey.deleteMany).toHaveBeenCalledWith({ where: { userId: "user-1", credentialId: "cred-1" } });
+    });
+
+    it("removes nothing when another removal won the race, and says to try again", async () => {
+        enrolled(true);
+        $transaction.mockRejectedValueOnce(new Error("could not serialize access"));
+        const answer = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/delete-passkey", { id: "pk-1" }));
+        expect(answer?.status).toBe(409);
+    });
+
+    it("answers a passkey that is not the account's as not found", async () => {
+        enrolled(true);
+        passkey.findFirst.mockResolvedValue(null);
+        const answer = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/delete-passkey", { id: "someone-else" }));
+        expect(answer?.status).toBe(404);
+        expect(passkey.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it("refuses a body without a passkey id", async () => {
+        enrolled(true);
+        expect((await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/delete-passkey", {})))?.status).toBe(400);
+        expect($transaction).not.toHaveBeenCalled();
     });
 
     it("is not limited at all without advanced protection", async () => {
         enrolled(false);
         passkey.count.mockResolvedValue(1);
-        expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/delete-passkey"))).toBeNull();
+        expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/delete-passkey", { id: "pk-1" }))).toBeNull();
+        expect($transaction).not.toHaveBeenCalled();
     });
 });
 

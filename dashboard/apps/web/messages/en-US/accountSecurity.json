@@ -809,10 +809,10 @@
     },
     "polarLockdown": {
         "title": "Lockdown mode for Polar",
-        "description": "Polar and your agents cannot reach the web or outside services, so hidden instructions in a page or file have nowhere to send your data.",
+        "description": "Polar and its agents cannot reach the web or outside services, or send anything for you, so hidden instructions in a page or file have nowhere to send your data.",
         "confirm": {
             "onTitle": "Turn on lockdown mode?",
-            "onDescription": "Web search, page reading, connectors and anything else that reaches outside Polaris stop working for Polar until you turn it off.",
+            "onDescription": "Web search, page reading, connectors, sending mail or messages and anything else that reaches outside Polaris stop working for Polar until you turn it off.",
             "on": "Turn on",
             "offTitle": "Turn off lockdown mode?",
             "offDescription": "Polar can use the web and your connectors again.",

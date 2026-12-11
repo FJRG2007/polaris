@@ -322,14 +322,26 @@ vi.mock("@/lib/polar/tools", () => ({
                     state.executed.push("delete_task");
                     return { ok: true, text: "deleted" };
                 }
+            }),
+            mail_send: tool({
+                description: "Sends an email",
+                inputSchema: z.object({ to: z.string() }),
+                execute: async () => {
+                    state.executed.push("mail_send");
+                    return { ok: true, text: "sent" };
+                }
             })
         },
-        approval: { delete_task: "user-approval" },
-        described: {},
+        approval: { delete_task: "user-approval", mail_send: "user-approval" },
+        described: {
+            read_tasks: { title: "List tasks", category: "polaris", writes: false, destructive: false },
+            mail_send: { title: "Send an email", category: "polaris", writes: true, destructive: false }
+        },
         // Core tools, so every turn sends them whatever the screen.
         catalog: [
             { name: "read_tasks", description: "Lists tasks", category: "polaris" },
-            { name: "delete_task", description: "Deletes a task", category: "polaris" }
+            { name: "delete_task", description: "Deletes a task", category: "polaris" },
+            { name: "mail_send", description: "Sends an email", category: "polaris" }
         ],
         call: async (name: string) => {
             state.executed.push(name);
@@ -956,6 +968,16 @@ describe("Polar on the web", () => {
         expect(names).toContain("read_tasks");
         const system = JSON.stringify(state.models[0]!.doStreamCalls[0]!.prompt[0]);
         expect(system).toContain("Lockdown mode is on");
+    });
+
+    it("offers no tool that sends anything out under lockdown mode", async () => {
+        const mailLoaded = JSON.parse(JSON.stringify(LOADED).replaceAll('"delete_task"', '"mail_send"'));
+        expect(await offered(body({ messages: mailLoaded }))).toContain("mail_send");
+        state.models = [];
+        state.lockdown = true;
+        const names = await offered(body({ messages: mailLoaded }));
+        expect(names).not.toContain("mail_send");
+        expect(names).toContain("read_tasks");
     });
 
     it("offers no command on a server under lockdown mode, to someone who may run them", async () => {

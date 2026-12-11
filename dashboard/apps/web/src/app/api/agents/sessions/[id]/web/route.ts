@@ -14,7 +14,8 @@ import { rateLimit } from "@/lib/rate-limit-service";
 import { readPage, searchWeb } from "@/lib/polar/web";
 import { webRequestSchema } from "@/lib/polar/native/web";
 import { hookBearer } from "@/lib/agents/session-hook-ingest";
-import { sessionForToken } from "@/lib/agents/session-service";
+import { sessionForToken, sessionStarter } from "@/lib/agents/session-service";
+import { polarLockdownOn } from "@polaris/auth";
 import type { PageAnswer, SearchAnswer } from "@/lib/polar/native/web";
 
 export const runtime = "nodejs";
@@ -44,6 +45,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     const call = webRequestSchema.safeParse(raw);
     if (!call.success) return json(400, { ok: false, text: "That request could not be read." });
+    const starter = await sessionStarter(id);
+    if (starter && (await polarLockdownOn(starter))) {
+        return json(403, {
+            ok: false,
+            text: "Lockdown mode is on for the account that started this session, so it cannot read the web. It can be turned off under Account > Security."
+        });
+    }
     const limit = await rateLimit(`agent-session-web:${id}`, WEB_CALLS_MOST, WEB_WINDOW_MS);
     if (!limit.ok) {
         const minutes = Math.max(1, Math.ceil(limit.retryAfterMs / 60_000));

@@ -41,6 +41,7 @@ import { polarAccessFor, polarCaller } from "@/lib/polar/access";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { polarTools } from "@/lib/polar/tools";
 import { polarLockdownOn } from "@polaris/auth";
+import { withheldUnderLockdown } from "@/lib/polar/lockdown";
 import { polarAskTools } from "@/lib/polar/ask-tools";
 import { settleUnansweredAsks } from "@/lib/polar/ask";
 import { checkFormReply } from "@/lib/polar/forms";
@@ -178,7 +179,7 @@ export const dynamic = "force-dynamic";
 /** Said to the model on a turn under lockdown mode, so it tells the person why
  *  rather than claiming it has no web access at all. */
 const LOCKDOWN_PROMPT =
-    "Lockdown mode is on for this account (Account > Security). Web search, reading pages, connectors, commands on servers and the person's own scripts are switched off. If the person asks for any of them, say lockdown mode is on and that they can turn it off under Account > Security.";
+    "Lockdown mode is on for this account (Account > Security). Web search, reading pages, connectors, commands on servers, the person's own scripts and every tool that sends, shares, deploys or starts an agent session are switched off. If the person asks for any of them, say lockdown mode is on and that they can turn it off under Account > Security.";
 
 /** Biggest request accepted: a conversation plus a few pictures. */
 const BODY_MAX = 12 * 1024 * 1024;
@@ -299,7 +300,8 @@ export async function POST(request: Request): Promise<Response> {
     const [toolset, connectorSet, customSet] = await Promise.all([
         polarTools(user, body.data.code, {
             tools: body.data.off,
-            servers: body.data.serversOff
+            servers: body.data.serversOff,
+            lockdown: lockedDown
         }),
         polarConnectorTools(
             user,
@@ -318,6 +320,11 @@ export async function POST(request: Request): Promise<Response> {
         ...Object.fromEntries(Object.keys(toolset.tools).map((name) => [name, {}])),
         ...connectorSet.described
     });
+    if (lockedDown) {
+        for (const [name, described] of Object.entries(toolset.described)) {
+            if (withheldUnderLockdown({ name, readOnly: !described.writes })) off.add(name);
+        }
+    }
     // What discovery searches and loads from: Polaris's tools, and the
     // connectors' while they are on for this turn.
     const catalog = [

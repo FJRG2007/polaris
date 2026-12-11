@@ -15,6 +15,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { loadEnv } from "@polaris/config";
 import * as hostCookies from "@polaris/core/host-cookies";
@@ -27,7 +28,7 @@ import { spendProvenPassword } from "./proven-password.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { advancedProtectionEnrolled, advancedProtectionOwesKey, ADVANCED_PROTECTION_MIN_PASSKEYS, emailLinkSignInAllowed, passwordConfirmed, sessionOpenedWithPasskey } from "./security.js";
+import { advancedProtectionEnrolled, advancedProtectionOwesKey, ADVANCED_PROTECTION_MIN_PASSKEYS, emailLinkSignInAllowed, passwordConfirmed, removePasskeyAboveFloor, sessionOpenedWithPasskey } from "./security.js";
 import { newDeviceWaitMessage, sessionDeviceStanding } from "./devices.js";
 import { deviceAuthorization, twoFactor } from "better-auth/plugins";
 import { emailLinkPlugin, MAGIC_LINK_VERIFY_PATH } from "./email-link.js";
@@ -1333,19 +1334,6 @@ export async function refuseProtectedEndpoint(
             "ACCOUNT_LOCKED_DOWN"
         );
     }
-    // Advanced protection keeps a spare: removing a passkey that would leave
-    // fewer than two is refused here, where the browser calls it directly, and
-    // not only on the screen that offers it.
-    if (
-        endpoint === "/passkey/delete-passkey" &&
-        (await advancedProtectionEnrolled(session.user.id)) &&
-        (await prisma.passkey.count({ where: { userId: session.user.id } })) <= ADVANCED_PROTECTION_MIN_PASSKEYS
-    ) {
-        return refused(
-            "Advanced protection keeps at least two passkeys. Add another before removing this one.",
-            "ADVANCED_PROTECTION_KEYS"
-        );
-    }
 
     const standing = await sessionDeviceStanding(session.user.id, session.session.id);
     if (!standing.settled) {
@@ -1357,7 +1345,44 @@ export async function refuseProtectedEndpoint(
     ) {
         return refused("Confirm your password before adding a passkey.", "PASSWORD_NOT_CONFIRMED");
     }
+    // Advanced protection keeps a spare, here where the browser calls it
+    // directly as well as on the screen that offers it. The count and the
+    // removal have to be one step, or two removals at once both see a spare,
+    // so this door removes it itself instead of handing it to better-auth.
+    if (endpoint === "/passkey/delete-passkey" && (await advancedProtectionEnrolled(session.user.id))) {
+        return removeKeepingSpare(request, session.user.id);
+    }
     return null;
+}
+
+const deletePasskeyBody = z.object({ id: z.string().min(1) });
+
+/** better-auth's `/passkey/delete-passkey`, held to advanced protection's floor,
+ *  answered the way better-auth answers it. */
+async function removeKeepingSpare(request: Request, userId: string): Promise<Response> {
+    const body = deletePasskeyBody.safeParse(
+        await request
+            .clone()
+            .json()
+            .catch(() => null)
+    );
+    if (!body.success) return Response.json({ code: "VALIDATION_ERROR", message: "Invalid body." }, { status: 400 });
+    switch (await removePasskeyAboveFloor(userId, body.data.id, ADVANCED_PROTECTION_MIN_PASSKEYS)) {
+        case "removed":
+            return Response.json({ status: true });
+        case "floor":
+            return refused(
+                "Advanced protection keeps at least two passkeys. Add another before removing this one.",
+                "ADVANCED_PROTECTION_KEYS"
+            );
+        case "gone":
+            return Response.json({ code: "PASSKEY_NOT_FOUND", message: "Passkey not found" }, { status: 404 });
+        case "retry":
+            return Response.json(
+                { code: "PASSKEY_REMOVAL_CONFLICT", message: "Another change to your passkeys got there first. Try again." },
+                { status: 409 }
+            );
+    }
 }
 
 /**
