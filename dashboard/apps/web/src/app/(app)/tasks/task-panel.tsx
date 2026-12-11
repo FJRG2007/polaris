@@ -588,6 +588,10 @@ export function TaskPanel({
                                             className="w-52"
                                             onCloseAutoFocus={keepFocusOnClose}
                                         >
+                                            <DropdownMenuItem onSelect={() => setSharing(true)}>
+                                                <Share2 className="size-3.5" />
+                                                {t("panel.share")}
+                                            </DropdownMenuItem>
                                             <DropdownMenuItem
                                                 onSelect={async () => {
                                                     const result = await runAction(
