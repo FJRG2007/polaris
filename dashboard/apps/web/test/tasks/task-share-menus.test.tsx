@@ -109,10 +109,11 @@ vi.mock(
     "@/app/(app)/tasks/actions",
     () =>
         new Proxy(
-            {},
+            { taskShareConnectorsAction: async () => ({ connectors: [] }) },
             {
-                get: (_, key) => {
+                get: (target, key) => {
                     if (key === "then" || typeof key !== "string") return undefined;
+                    if (key in target) return target[key as keyof typeof target];
                     if (key === "getTaskDetailAction")
                         return async (id: string) => ({ detail: detailOf(PANEL_TASKS[id]) });
                     return async () => ({});
@@ -120,6 +121,12 @@ vi.mock(
             }
         )
 );
+vi.mock("@/app/(app)/chat/actions", () => ({
+    listChannelsAction: async () => ({ channels: [] }),
+    openDirectAction: async () => ({}),
+    searchDirectPeopleAction: async () => ({ results: [] }),
+    sendAction: async () => ({})
+}));
 vi.mock("@/app/(app)/tasks/tasks-polls", () => ({
     handoffChoices: async () => null,
     taskDetail: async (id: string) => ({ detail: detailOf(PANEL_TASKS[id]) }),

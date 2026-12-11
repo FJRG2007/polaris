@@ -39,6 +39,7 @@ import * as views from "@/lib/tasks/view-service";
 import * as forms from "@/lib/tasks/form-service";
 import * as spaces from "@/lib/tasks/space-service";
 import * as shares from "@/lib/tasks/share-service";
+import * as connectors from "@/lib/tasks/share-connectors";
 import { publishTaskChange } from "@/lib/tasks/live";
 import * as commits from "@/lib/tasks/commit-service";
 import * as files from "@/lib/tasks/attachment-service";
@@ -1446,6 +1447,43 @@ export async function sendTaskShareAction(input: unknown): Promise<{
             parsed.data
         );
         return { sent: delivery.sent, failures: delivery.failures };
+    } catch (caught) {
+        return failure(caught, "errors.sendTask");
+    }
+}
+
+/** The sender's own messaging apps a task can go out through. Empty, never an
+ *  error, for somebody who has none. */
+export async function taskShareConnectorsAction(): Promise<{ connectors: connectors.ShareConnector[] }> {
+    const caller = await actor("tasks.read");
+    return { connectors: await connectors.shareConnectors(caller.id) };
+}
+
+/** Send a task's name and private link to one recipient through one of the
+ *  sender's messaging apps. Anybody who can read the task may hand on the link
+ *  that only opens for people who could already read it. */
+export async function sendTaskToConnectorAction(input: unknown): Promise<{ error?: string }> {
+    const caller = await actor("tasks.read");
+    const parsed = connectors.shareConnectorSchema.safeParse(input);
+    if (!parsed.success)
+        return { error: await inputError(parsed.error.issues[0]?.message, "errors.chooseRecipients") };
+    try {
+        await access.requireTask(caller, parsed.data.taskId, "guest");
+        const task = await prisma.task.findUnique({
+            where: { id: parsed.data.taskId },
+            select: { name: true }
+        });
+        if (!task) return { error: await errorText("errors.taskGone") };
+        const url = await shares.taskLink(parsed.data.taskId);
+        const outcome = await connectors.sendTaskThroughConnector(caller, parsed.data, { name: task.name, url });
+        if (outcome === "sent") return {};
+        const keys: Record<Exclude<connectors.ConnectorSendResult, "sent">, TaskErrorKey> = {
+            noChannel: "errors.appGone",
+            badRecipient: "errors.checkRecipient",
+            tooMany: "errors.sendingTooFast",
+            failed: "errors.sendThroughApp"
+        };
+        return { error: await errorText(keys[outcome]) };
     } catch (caught) {
         return failure(caught, "errors.sendTask");
     }

@@ -52,6 +52,7 @@ import {
     cn
 } from "@polaris/ui";
 import * as polls from "./tasks-polls";
+import { ShareTargets } from "./task-share-sheet";
 
 /** The person picker, loaded when somebody asks for it (`task.task`). */
 const PeopleShareDialog = dynamic(
@@ -102,6 +103,7 @@ export function ShareDialog({
     taskId,
     taskName,
     people,
+    assignees = [],
     currentUserId,
     open,
     onOpenChange
@@ -109,6 +111,8 @@ export function ShareDialog({
     taskId: string;
     taskName: string;
     people: readonly PersonRef[];
+    /** The people on the task, offered right after the recent conversations. */
+    assignees?: readonly PersonRef[];
     currentUserId: string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -264,6 +268,14 @@ export function ShareDialog({
                     <DialogTitle>{t("share.title")}</DialogTitle>
                     <DialogDescription className="truncate">{taskName}</DialogDescription>
                 </DialogHeader>
+
+                <ShareTargets
+                    taskId={taskId}
+                    taskName={taskName}
+                    privateUrl={privateUrl}
+                    assignees={assignees}
+                    currentUserId={currentUserId}
+                />
 
                 {loading ? (
                     <div className="flex h-40 items-center justify-center text-muted-foreground">

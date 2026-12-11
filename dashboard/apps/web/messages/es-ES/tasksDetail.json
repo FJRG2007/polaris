@@ -118,6 +118,23 @@
             "label": "el enlace público",
             "comments": "Incluir la conversación",
             "saveLimits": "Guardar límites"
+        },
+        "sheet": {
+            "title": "Enviar a",
+            "recent": "Recientes",
+            "assignees": "En esta tarea",
+            "search": "Buscar personas o chats",
+            "noMatches": "Nadie coincide",
+            "apps": "Apps",
+            "more": "Más",
+            "recipient": "Teléfono, usuario o ID de chat",
+            "recipientLabel": "A quién enviarlo con {name}",
+            "sendWith": "Enviar con {name}",
+            "sentWith": "Enviado con {name}",
+            "message": "Añade un mensaje (opcional)",
+            "send": "Enviar ({count})",
+            "notSent": "No enviado",
+            "failed": "{name}: {reason}"
         }
     },
     "activity": {
