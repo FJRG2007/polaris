@@ -25,7 +25,7 @@
  * "it fits" a property of the screen rather than of the column.
  */
 
-import { cn } from "@polaris/ui";
+import { cn, windowControlsHeight } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createPortal } from "react-dom";
 import { keepOwnScroll } from "@/lib/keep-own-scroll";
@@ -160,7 +160,8 @@ function place(button: DOMRect): Placement {
     const width = window.innerWidth;
     const height = window.innerHeight;
     const left = Math.max(EDGE_GAP, Math.min(button.left, width - PANEL_WIDTH - EDGE_GAP));
-    const roomAbove = button.top - EDGE_GAP * 2;
+    // The desktop app's title bar is not room above (0 in a browser).
+    const roomAbove = button.top - windowControlsHeight() - EDGE_GAP * 2;
     const roomBelow = height - button.bottom - EDGE_GAP * 2;
     if (roomAbove >= LEAST_HEIGHT || roomAbove >= roomBelow) {
         return {

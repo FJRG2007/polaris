@@ -31,7 +31,7 @@
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { keepOwnScroll } from "@/lib/keep-own-scroll";
-import { Slider, Button, cn, Skeleton } from "@polaris/ui";
+import { Slider, Button, cn, Skeleton, windowControlsHeight } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
 import type { CallState } from "./call-state";
 import * as rules from "@/lib/chat/soundboard";
@@ -182,14 +182,16 @@ const MIN_BELOW = 240;
  */
 export function placeSoundboard(
     button: Pick<DOMRect, "left" | "width" | "top" | "bottom">,
-    viewport: { width: number; height: number }
+    viewport: { width: number; height: number },
+    topInset = 0
 ): { left: number; width: number; top?: number; bottom?: number; maxHeight: number } {
     const width = Math.min(PANEL_WIDTH, viewport.width - EDGE_GAP * 2);
     const left = Math.max(
         EDGE_GAP,
         Math.min(button.left + button.width / 2 - width / 2, viewport.width - width - EDGE_GAP)
     );
-    const above = button.top - EDGE_GAP * 2;
+    // The desktop app's title bar (`topInset`, 0 in a browser) is not room above.
+    const above = button.top - Math.max(0, topInset) - EDGE_GAP * 2;
     const below = viewport.height - button.bottom - EDGE_GAP * 2;
     if (below < Math.min(MIN_BELOW, PANEL_HEIGHT) && above > below) {
         return {
@@ -290,7 +292,7 @@ export function SoundboardButton({ meetingId, call }: { meetingId: string; call:
 
     const reposition = useCallback(() => {
         const button = trigger.current?.getBoundingClientRect();
-        if (button) setAt(placeSoundboard(button, { width: window.innerWidth, height: window.innerHeight }));
+        if (button) setAt(placeSoundboard(button, { width: window.innerWidth, height: window.innerHeight }, windowControlsHeight()));
     }, []);
     useLayoutEffect(() => {
         if (open) reposition();

@@ -10,7 +10,7 @@
  * under it is the thing to press.
  */
 
-import { cn } from "@polaris/ui";
+import { cn, windowControlsHeight } from "@polaris/ui";
 import { createPortal } from "react-dom";
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
@@ -34,7 +34,8 @@ const EDGE = 8;
 export function placeHint(
     button: { left: number; top: number; bottom: number; width: number; height: number },
     hint: { width: number; height: number },
-    window: { width: number; height: number }
+    window: { width: number; height: number },
+    topInset = 0
 ): { left: number; top: number } | null {
     if (button.width === 0 && button.height === 0) return null;
     if (button.bottom < 0 || button.top > window.height) return null;
@@ -44,7 +45,8 @@ export function placeHint(
         Math.min(button.left + button.width / 2 - width / 2, window.width - width - EDGE)
     );
     const above = button.top - GAP - hint.height;
-    const top = above >= EDGE ? above : button.bottom + GAP;
+    // The desktop app's title bar is not room above: a hint there is under it.
+    const top = above >= EDGE + Math.max(0, topInset) ? above : button.bottom + GAP;
     return { left, top };
 }
 
@@ -62,10 +64,12 @@ export function ControlHint({
         const button = anchor.current?.getBoundingClientRect();
         const own = box.current?.getBoundingClientRect();
         if (!button || !own) return;
-        const next = placeHint(button, own, {
-            width: window.innerWidth,
-            height: window.innerHeight
-        });
+        const next = placeHint(
+            button,
+            own,
+            { width: window.innerWidth, height: window.innerHeight },
+            windowControlsHeight()
+        );
         setAt((current) =>
             current && next && current.left === next.left && current.top === next.top
                 ? current

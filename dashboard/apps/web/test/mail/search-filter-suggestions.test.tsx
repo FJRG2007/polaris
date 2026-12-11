@@ -120,6 +120,14 @@ describe("where the list is drawn", () => {
         expect(place.bottom).toBe(104);
     });
 
+    it("does not open upwards into the desktop app's title bar", () => {
+        const short = { width: 1000, height: 500 };
+        expect(placeUnder({ top: 300, bottom: 330, left: 50, width: 300 }, short).bottom).toBe(204);
+        const place = placeUnder({ top: 300, bottom: 330, left: 50, width: 300 }, short, 200);
+        expect(place.top).toBe(334);
+        expect(place.bottom).toBeUndefined();
+    });
+
     it("never hangs off the right edge", () => {
         const place = placeUnder({ top: 100, bottom: 130, left: 900, width: 300 }, viewport);
         expect(place.left + place.width).toBeLessThanOrEqual(viewport.width);

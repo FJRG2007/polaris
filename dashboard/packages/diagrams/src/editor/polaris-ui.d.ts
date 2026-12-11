@@ -72,4 +72,6 @@ declare module "@polaris/ui" {
   export function clearOfWindowControls(
     padding: number | Partial<Record<Side, number>>,
   ): number | Partial<Record<Side, number>>;
+  /** The desktop app's window-buttons band height in px; 0 in a browser. */
+  export function windowControlsHeight(): number;
 }

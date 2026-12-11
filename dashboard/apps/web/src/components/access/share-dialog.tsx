@@ -94,7 +94,8 @@ import {
     Textarea,
     cn,
     useResetOnOpen,
-    useToast
+    useToast,
+    windowControlsHeight
 } from "@polaris/ui";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
@@ -325,7 +326,8 @@ export function ShareDialog({
             const box = addBox.current?.getBoundingClientRect();
             if (!box) return;
             const below = window.innerHeight - box.bottom - 12;
-            const above = box.top - 12;
+            // The desktop app's title bar is not room above (0 in a browser).
+            const above = box.top - windowControlsHeight() - 12;
             const up = below < LIST_HEIGHT && above > below;
             setListAt({
                 left: box.left,
