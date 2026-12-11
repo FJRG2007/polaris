@@ -537,7 +537,7 @@ export function SsoAdmin({ providers: initial }: { providers: SamlProviderView[]
     }
 
     return (
-        <div className="flex max-w-3xl flex-col gap-3">
+        <div className="flex flex-col gap-3">
             {providers.length === 0 && editing !== "new" ? (
                 <p className={cn(settingType.body, "text-muted-foreground")}>{t("sso.empty")}</p>
             ) : null}

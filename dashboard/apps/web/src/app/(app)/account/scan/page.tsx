@@ -52,7 +52,7 @@ export default async function ScanPage({
     }
 
     return (
-        <div className="mx-auto flex max-w-xl flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
             <div>
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("scan.page.title")}

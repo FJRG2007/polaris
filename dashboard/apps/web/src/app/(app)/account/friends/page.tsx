@@ -21,7 +21,7 @@ export default async function FriendsPage() {
     ]);
 
     return (
-        <div className="mx-auto flex max-w-2xl flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
             <div>
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("friends.page.title")}</h1>
                 <p className={cn(settingType.body, "text-muted-foreground")}>{t("friends.page.intro")}</p>
