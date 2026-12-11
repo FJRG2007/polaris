@@ -1452,25 +1452,36 @@ export async function sendTaskShareAction(input: unknown): Promise<{
     }
 }
 
+/** Sending through a messaging channel is replying through it, so it follows
+ *  the Inbox's own permission as held now, not when the channel was connected. */
+async function connectorSender(): Promise<access.TaskActor | null> {
+    const user = await requirePermission("tasks.read");
+    if (!(await sessionCan(user, "inbox.manage"))) return null;
+    return { id: user.id, isAdmin: user.isAdmin };
+}
+
 /** The sender's own messaging apps a task can go out through. Empty, never an
- *  error, for somebody who has none. */
+ *  error, for somebody who has none or may no longer reply through them. */
 export async function taskShareConnectorsAction(): Promise<{
     connectors: connectors.ShareConnector[];
 }> {
-    const caller = await actor("tasks.read");
+    const caller = await connectorSender();
+    if (!caller) return { connectors: [] };
     return { connectors: await connectors.shareConnectors(caller.id) };
 }
 
 /** Send a task's name and private link to one recipient through one of the
- *  sender's messaging apps. Anybody who can read the task may hand on the link
- *  that only opens for people who could already read it. */
+ *  sender's messaging apps. Anybody who can read the task and reply in the
+ *  Inbox may hand on the link that only opens for people who could already
+ *  read it. */
 export async function sendTaskToConnectorAction(input: unknown): Promise<{ error?: string }> {
-    const caller = await actor("tasks.read");
+    const caller = await connectorSender();
     const parsed = connectors.shareConnectorSchema.safeParse(input);
     if (!parsed.success)
         return {
             error: await inputError(parsed.error.issues[0]?.message, "errors.chooseRecipients")
         };
+    if (!caller) return { error: await errorText("errors.appGone") };
     try {
         await access.requireTask(caller, parsed.data.taskId, "guest");
         const task = await prisma.task.findUnique({

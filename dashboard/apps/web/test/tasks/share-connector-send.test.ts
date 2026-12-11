@@ -20,12 +20,13 @@ const db = vi.hoisted(() => ({
 const requireTask = vi.hoisted(() => vi.fn());
 const rateLimit = vi.hoisted(() => vi.fn());
 const sendThroughChannel = vi.hoisted(() => vi.fn());
+const sessionCan = vi.hoisted(() => vi.fn());
 
 vi.mock("@polaris/db", () => ({ prisma: db }));
 vi.mock("@/lib/session", () => ({
     requirePermission: async () => SENDER,
     requireUser: async () => SENDER,
-    sessionCan: async () => true
+    sessionCan
 }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/tasks/access", () => ({ requireTask }));
@@ -43,6 +44,7 @@ const input = { taskId: TASK, channelId: CHANNEL, peerId: "12345", note: "FYI" }
 
 beforeEach(() => {
     vi.clearAllMocks();
+    sessionCan.mockResolvedValue(true);
     requireTask.mockResolvedValue({ taskId: TASK });
     db.task.findUnique.mockResolvedValue({ name: "Add backup codes" });
     db.channel.findFirst.mockResolvedValue({ id: CHANNEL, platform: "telegram" });
@@ -111,6 +113,20 @@ describe("sending a task through a messaging app", () => {
             error: "errors.sendThroughApp"
         });
         logged.mockRestore();
+    });
+
+    it("sends nothing for somebody who may no longer reply in the Inbox", async () => {
+        sessionCan.mockResolvedValue(false);
+        expect(await sendTaskToConnectorAction(input)).toEqual({ error: "errors.appGone" });
+        expect(sessionCan).toHaveBeenCalledWith(SENDER, "inbox.manage");
+        expect(db.channel.findFirst).not.toHaveBeenCalled();
+        expect(sendThroughChannel).not.toHaveBeenCalled();
+    });
+
+    it("lists no apps for somebody who may no longer reply in the Inbox", async () => {
+        sessionCan.mockResolvedValue(false);
+        expect(await taskShareConnectorsAction()).toEqual({ connectors: [] });
+        expect(db.channel.findMany).not.toHaveBeenCalled();
     });
 
     it("lists only the sender's own connected apps", async () => {
