@@ -414,7 +414,12 @@ export function ConnectDialog({
         if (!guess) return;
         setFields((current) => {
             const next = { ...current };
-            for (const field of missing) if (!next[field.key]) next[field.key] = guess;
+            for (const field of missing) {
+                // A guess the field does not list is no help: it would only
+                // open the form on a complaint.
+                const listed = !field.choices || field.choices.some((c) => c.value === guess);
+                if (!next[field.key] && listed) next[field.key] = guess;
+            }
             return next;
         });
     }, [connection, fields, zone, t.locale]);

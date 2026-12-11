@@ -263,6 +263,9 @@ const SERVICE_IMAGES: Record<string, string> = {
     // SwitchBot's own wordmark, as their site serves it (switch-bot.com). Not in
     // any vector registry; their single brand red reads on both surfaces.
     switchbot: "/logos/switchbot.svg",
+    // LG's mark as a CC0 vector, in the brand color LG's own brand pages give
+    // for it (A50034). LG's trademark, shown only to name the make.
+    lg: "/logos/lg.svg",
     // The GREE+ app's own icon, the mark a Gree owner sees on their phone and the
     // one they look for in the list: Gree's corporate emblem is a different
     // shape. Taken from the app's Google Play listing (com.gree.greeplus,

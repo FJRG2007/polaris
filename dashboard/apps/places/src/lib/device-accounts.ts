@@ -29,6 +29,7 @@ import { TUYA_APP, tuyaAppDriver } from "./drivers/tuya-app";
 import { TUYA_CLOUD, tuyaCloudDriver } from "./drivers/tuya-cloud";
 import { MQTT_DISCOVERY, mqttDiscoveryDriver } from "./drivers/mqtt-discovery";
 import { SWITCHBOT_CLOUD, switchBotCloudDriver } from "./drivers/switchbot-cloud";
+import { LG_THINQ, lgThinqDriver } from "./drivers/lg-thinq";
 import { PETKIT_CLOUD, petkitCloudDriver } from "./drivers/petkit-cloud";
 import { HOME_ASSISTANT, homeAssistantDriver } from "./drivers/home-assistant";
 import { DIRIGERA_HUB, dirigeraHubDriver } from "./drivers/dirigera-hub";
@@ -70,6 +71,7 @@ const BUILT: Readonly<Record<string, DeviceDriver>> = {
     [DIRIGERA_HUB]: dirigeraHubDriver,
     [HOME_ASSISTANT]: homeAssistantDriver,
     [SWITCHBOT_CLOUD]: switchBotCloudDriver,
+    [LG_THINQ]: lgThinqDriver,
     [GREE_LOCAL]: greeLocalDriver,
     [MIDEA_LAN]: mideaLanDriver,
     [PHILIPS_COAP]: philipsCoapDriver,

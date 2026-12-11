@@ -43,6 +43,7 @@ import { LightControls } from "./light-controls";
 import { ApplianceControls } from "./appliance-controls";
 import { LitterControls } from "./litter-controls";
 import { SwitchSettings } from "./switch-settings";
+import { ProfileControls } from "./profile-controls";
 import { DeviceReadings, deviceMeasures } from "./device-readings";
 import { deviceSectionOrder } from "../../lib/reading-kinds";
 import Link from "next/link";
@@ -89,6 +90,8 @@ import {
     Sun,
     Thermometer,
     ToggleRight,
+    Refrigerator,
+    WashingMachine,
     Wind
 } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
@@ -137,7 +140,9 @@ const KIND_ICONS: Record<kinds.DeviceKind, typeof Lock> = {
     light: Lightbulb,
     sensor: Gauge,
     appliance: CookingPot,
-    litter: Cat
+    litter: Cat,
+    machine: WashingMachine,
+    equipment: Refrigerator
 };
 
 /** The one button that gets the weight. Locking up is what people came to
@@ -245,6 +250,20 @@ export function DeviceControls({
     if (kinds.deviceKind(device.kind) === "litter") {
         return (
             <LitterControls
+                device={device}
+                canControl={canControl}
+                busy={busy}
+                onAct={onAct}
+                detailed={detailed}
+                className={className}
+            />
+        );
+    }
+    if (kinds.isProfileKind(kinds.deviceKind(device.kind))) {
+        // Drawn from what the appliance says it has: its switch where it has
+        // one, then every setting and reading in its profile.
+        return (
+            <ProfileControls
                 device={device}
                 canControl={canControl}
                 busy={busy}
