@@ -157,6 +157,21 @@ export function usesAcp(session: { cli: string; place: core.AgentSessionPlace; s
     return session.surface === "chat" && chatAvailable(session.cli, session.place);
 }
 
+/** Polaris's own agent (`NATIVE_ENGINE` in polar/native/engine-choice.ts). */
+const NATIVE_CLI = "polaris-native";
+
+/** Whether Polaris's own agent runs this session in the runner, where a
+ *  message is handed into its running turn as a file (`steerPromptCommand`). */
+export function steersNatively(session: { cli: string; place: core.AgentSessionPlace }): boolean {
+    return session.cli === NATIVE_CLI && session.place !== "computer";
+}
+
+/** Whether a message sent mid-turn can go into the running turn: Chat over
+ *  ACP, or Polaris's own agent. Pure. */
+export function steersMidTurn(session: { cli: string; place: core.AgentSessionPlace; surface: SessionSurface }): boolean {
+    return usesAcp(session) || steersNatively(session);
+}
+
 /** The offered mode id a Polaris mode becomes, or null when the agent offers
  *  none of the candidates. Pure. */
 export function acpModeFor(

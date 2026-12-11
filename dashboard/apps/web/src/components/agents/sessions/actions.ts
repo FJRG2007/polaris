@@ -1459,7 +1459,9 @@ export async function answerPermissionAction(
             const session = await sessions.getSession(sessionId, user.id);
             return session !== null && !core.isSessionOver(session.state);
         },
-        parsed.data.answer ?? null
+        parsed.data.answer ??
+            // Only an allow keeps some hunks; any other answer is the whole edit's.
+            (parsed.data.hunks && parsed.data.choice === "allow" ? { keptHunks: parsed.data.hunks } : null)
     );
     if (outcome.ok) return { status: outcome.status };
     return {

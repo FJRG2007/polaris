@@ -1957,7 +1957,25 @@
             "asks": "The agent wants to use {tool}",
             "allow": "Allow",
             "always": "Always allow",
-            "deny": "Deny"
+            "deny": "Deny",
+            "kept": "{kept} of {total} changes kept",
+            "hunk": "Change {n}",
+            "keep": "Keep",
+            "reject": "Reject",
+            "keepAll": "Keep all",
+            "rejectAll": "Reject all",
+            "apply": "Apply kept changes"
+        },
+        "stopped": {
+            "steps": "Polar stopped at its step limit for one turn.",
+            "loop": "Polar stopped because it kept repeating the same step.",
+            "continue": "Continue"
+        },
+        "rewind": {
+            "action": "Rewind files",
+            "title": "Rewind files to before this message?",
+            "description": "Files Polar edited since this message go back to how they were. Changes made by commands stay.",
+            "confirm": "Rewind"
         },
         "signIn": "{agent} is not signed in on this account yet.",
         "openSettings": "Sign it in",
