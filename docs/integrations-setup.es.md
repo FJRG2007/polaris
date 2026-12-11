@@ -172,6 +172,7 @@ la misma red o desde donde sea, y lista sus pasos.
 | Cuenta Philips | Desde donde sea | Un código que Philips te envía por correo; no oficial, porque Philips no publica una API |
 | Philips Dynalite (pasarela Dynet) | En la misma red | La IP de la pasarela y los números de área que quieres traer |
 | Home Assistant | En la misma red | La dirección a la que lo abres y un token de acceso de larga duración de tu página de perfil |
+| Cuenta de LG ThinQ | Desde donde sea | Un token de acceso personal de la página de tokens de LG, con todos los permisos marcados, y el país en el que se creó tu cuenta de LG |
 | Cuenta de SwitchBot | Desde donde sea | El token y la clave secreta de las opciones de desarrollador de la app SwitchBot |
 | Cuenta de Nuki Web | Desde donde sea | Un token de API de Nuki Web que pueda ver y manejar tus cerraduras |
 | Nuki en tu propia red | En la misma red | La dirección y las credenciales del bróker MQTT que pusiste en la app Nuki |

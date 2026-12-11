@@ -165,6 +165,7 @@ network or from anywhere, and lists its steps.
 | Philips account | From anywhere | A code Philips emails you; unofficial, as Philips publishes no API |
 | Philips Dynalite (Dynet gateway) | Same network | The gateway's IP address and the area numbers to bring in |
 | Home Assistant | Same network | The address you open it at and a long-lived access token from your profile page |
+| LG ThinQ account | From anywhere | A Personal Access Token from LG's token page, with every permission ticked, and the country your LG account was made in |
 | SwitchBot account | From anywhere | The token and secret key from Developer Options in the SwitchBot app |
 | Nuki Web account | From anywhere | An API token from Nuki Web that may see and operate your locks |
 | Nuki on your own network | Same network | The address and credentials of the MQTT broker you entered in the Nuki app |
