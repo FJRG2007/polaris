@@ -47,8 +47,9 @@ const FALLBACK_ATTEMPTS: u32 = 32;
 
 /// A private network name as the dashboard mints them: the prefix, one letter for
 /// what it scopes (`e` an environment, `s` a service, `n` an environment's
-/// names, `p` a service's names, `x` a link between two projects, `i` a Code
-/// session sealed off the network), and ten hex characters.
+/// names, `p` a service's names, `x` a link between two projects, `i` a sealed
+/// network - a Code session's own, or a remote desktop connector's proxy
+/// network), and ten hex characters.
 pub fn is_private_network(name: &str) -> bool {
     let Some(rest) = name.strip_prefix(PREFIX) else {
         return false;
@@ -67,10 +68,13 @@ pub fn is_names_network(name: &str) -> bool {
 }
 
 /// Whether a network is a sealed one: a Code session whose environment limits its
-/// network is on it alone, beside its egress proxy. Always created `--internal`,
-/// so nothing on it has a route off the machine, and only the dashboard is
-/// attached to it (for the session's preview) - never the edge, which would be a
-/// way to every app this machine serves that does not pass the session's proxy.
+/// network is on it alone, beside its egress proxy, or a remote desktop
+/// connector's own proxy network. Always created `--internal`, so nothing on it
+/// has a route off the machine, and the dashboard is attached to it (for a
+/// session's preview, or so the gateway can dial the connector's proxy when it
+/// runs in the web container) - plus the desktop gateway too when the network
+/// carries a connector (`sealed_joiners`) - never the edge, which would be a way
+/// to every app this machine serves that does not pass the session's proxy.
 pub fn is_sealed_network(name: &str) -> bool {
     is_private_network(name) && name.as_bytes().get(PREFIX.len()) == Some(&b'i')
 }
@@ -408,8 +412,8 @@ fn stack_container_ids() -> Vec<String> {
 
 /// The dashboard alone, out of the stack's containers: `stack_container_ids` puts
 /// it first (the edge-labeled container that is not the desktop gateway), before
-/// the edge, the guard and the gateway. The only one a sealed network is ever
-/// joined by.
+/// the edge, the guard and the gateway. A sealed network's base joiner
+/// (`sealed_joiners` adds the gateway too for a connector's network).
 fn dashboard_only(stack: &[String]) -> Vec<String> {
     stack.first().cloned().into_iter().collect()
 }
