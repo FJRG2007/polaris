@@ -17,6 +17,7 @@ fix_commit: 3dbb8a4c4d
 ---
 
 ## Summary
+
 A device that held the account key (AK) - a stolen laptop, a browser someone
 else used - keeps a copy of it. Every history key sealed afterwards for the
 owner is sealed to that same AK, and the Drive key (DK) is sealed under it
@@ -26,16 +27,19 @@ server's data (a backup, a breach) can open the owner's future history keys
 and Drive key with the stolen copy. Account keys have a single version.
 
 ## Root cause / data flow
+
 `createAccountKey` refuses a second key ("replacing it is a rotation ... a
 later phase", `account-keys.ts:56-57`); the browser assumes version 1
 (`account-key-client.ts:36`, `drive/e2ee/key-client.ts:22`). Nothing seals a
 new AK generation or rewraps DK.
 
 ## Exploitation
+
 Requires both a copy of the device's AK (an unlocked device) and later access
 to the server's envelopes (a breach, a backup, or a session on the account).
 
 ## Remediation (built 2026-11-30)
+
 AK generations, the Keybase per-user-key model: a new AK v(n+1) made on a
 trusted device, published to the key log, with the previous generation sealed
 under it so old history stays readable; every lock re-sealed (password through
@@ -59,6 +63,7 @@ the old generation until its next commit; the root folder key of Drive is
 carried over until the tree layer re-keys it.
 
 ## Mitigation shipped
+
 2026-11-30: "Lost or compromised device" on Account > Sessions ends the
 device's sessions, blocks it, forgets remembered browsers, removes its
 passkeys and their chat locks, and retires every other encrypted-chat device,

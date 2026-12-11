@@ -25,15 +25,18 @@ describe("middleware cookies", () => {
         const forwarded = forwardedCookie(
             `polaris.session_token=tossed; __Host-polaris.session_token=real; theme=dark; __Host-polaris.browser_mark=${MARK}`
         );
-        expect(forwarded).toBe(`polaris.session_token=real; theme=dark; __Host-polaris.browser_mark=${MARK}`);
+        expect(forwarded).toBe(
+            `polaris.session_token=real; theme=dark; __Host-polaris.browser_mark=${MARK}`
+        );
     });
 
     it("leaves a header with nothing to translate as it was", () => {
         expect(
-            forwardedCookie(`polaris.session_token=a; theme=dark; polaris.browser_mark=${MARK}`, "http://polaris.fixture.test")
-        ).toBe(
-            `polaris.session_token=a; theme=dark; polaris.browser_mark=${MARK}`
-        );
+            forwardedCookie(
+                `polaris.session_token=a; theme=dark; polaris.browser_mark=${MARK}`,
+                "http://polaris.fixture.test"
+            )
+        ).toBe(`polaris.session_token=a; theme=dark; polaris.browser_mark=${MARK}`);
     });
 
     it("is not run for the API", () => {
@@ -65,14 +68,20 @@ describe("the browser's mark", () => {
     });
 
     it("is kept, never re-minted, when the browser holds one", () => {
-        expect(respond(`__Host-polaris.browser_mark=${MARK}`).cookies.get("__Host-polaris.browser_mark")).toBeUndefined();
+        expect(
+            respond(`__Host-polaris.browser_mark=${MARK}`).cookies.get(
+                "__Host-polaris.browser_mark"
+            )
+        ).toBeUndefined();
     });
 
     it("replaces a value it did not make", () => {
         const response = respond("polaris.browser_mark=forged");
         const set = response.cookies.get("__Host-polaris.browser_mark")?.value;
         expect(set).toMatch(/^[A-Za-z0-9_-]{43}$/);
-        expect(response.headers.get("x-middleware-request-cookie")).toBe(`__Host-polaris.browser_mark=${set}`);
+        expect(response.headers.get("x-middleware-request-cookie")).toBe(
+            `__Host-polaris.browser_mark=${set}`
+        );
     });
 
     it("over HTTPS replaces a well-formed mark held under any name but __Host-", () => {
@@ -81,12 +90,18 @@ describe("the browser's mark", () => {
         const set = response.cookies.get("__Host-polaris.browser_mark")?.value;
         expect(set).toMatch(/^[A-Za-z0-9_-]{43}$/);
         expect(set).not.toBe(planted);
-        expect(response.headers.get("x-middleware-request-cookie")).toBe(`__Host-polaris.browser_mark=${set}`);
+        expect(response.headers.get("x-middleware-request-cookie")).toBe(
+            `__Host-polaris.browser_mark=${set}`
+        );
     });
 
     it("keeps the __Host- mark over one planted beside it", () => {
-        const response = respond(`polaris.browser_mark=${"p".repeat(43)}; __Host-polaris.browser_mark=${MARK}`);
+        const response = respond(
+            `polaris.browser_mark=${"p".repeat(43)}; __Host-polaris.browser_mark=${MARK}`
+        );
         expect(response.cookies.get("__Host-polaris.browser_mark")).toBeUndefined();
-        expect(response.headers.get("x-middleware-request-cookie")).toBe(`__Host-polaris.browser_mark=${MARK}`);
+        expect(response.headers.get("x-middleware-request-cookie")).toBe(
+            `__Host-polaris.browser_mark=${MARK}`
+        );
     });
 });

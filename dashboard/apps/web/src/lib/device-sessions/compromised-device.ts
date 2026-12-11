@@ -43,7 +43,12 @@ import { notify } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { retireDevice } from "@/lib/chat/e2ee/mls-delivery";
 import { phishingResistantRequiredFor } from "@/lib/instance-security";
-import { blockDevice, resolveDeviceGroup, signOutDevice, type DeviceTargets } from "@/lib/device-sessions/device-block";
+import {
+    blockDevice,
+    resolveDeviceGroup,
+    signOutDevice,
+    type DeviceTargets
+} from "@/lib/device-sessions/device-block";
 import {
     lostDeviceMarks,
     openShareLinks,
@@ -76,7 +81,11 @@ export interface CompromiseOutcome {
     readonly shareLinks: number;
 }
 
-const NO_TARGETS: Omit<DeviceTargets, "sessionIds"> = { deviceKeys: [], deviceSessionIds: [], extensionIds: [] };
+const NO_TARGETS: Omit<DeviceTargets, "sessionIds"> = {
+    deviceKeys: [],
+    deviceSessionIds: [],
+    extensionIds: []
+};
 
 /** The rows the target names, read again from the caller's own account. Null
  *  when it is gone, or when it is the device the press was made on. */
@@ -115,14 +124,18 @@ async function removeDevicePasskeys(
         prisma.passkey.count({ where: { userId } }),
         phishingResistantRequiredFor(userId)
     ]);
-    const removable = required ? made.slice(0, Math.max(0, Math.min(made.length, total - 1))) : made;
+    const removable = required
+        ? made.slice(0, Math.max(0, Math.min(made.length, total - 1)))
+        : made;
     if (removable.length === 0) return { removed: 0, kept: made.length };
     const ids = removable.map((row) => row.id);
     const credentials = removable.map((row) => row.credentialID);
     const [removed] = await prisma.$transaction([
         prisma.passkey.deleteMany({ where: { userId, id: { in: ids } } }),
         prisma.vaultPasskey.deleteMany({ where: { userId, credentialId: { in: credentials } } }),
-        prisma.chatAccountKeyLock.deleteMany({ where: { userId, kind: "passkey-prf", lockId: { in: credentials } } })
+        prisma.chatAccountKeyLock.deleteMany({
+            where: { userId, kind: "passkey-prf", lockId: { in: credentials } }
+        })
     ]);
     return { removed: removed.count, kept: made.length - removed.count };
 }
@@ -163,7 +176,10 @@ export async function reportCompromisedDevice(input: {
                   select: { userAgent: true }
               })
             : [],
-        prisma.session.findUnique({ where: { id: input.currentSessionId }, select: { userAgent: true } }),
+        prisma.session.findUnique({
+            where: { id: input.currentSessionId },
+            select: { userAgent: true }
+        }),
         lostDeviceMarks(input.userId, input.currentSessionId, targets)
     ]);
     const userAgents = [
@@ -186,18 +202,29 @@ export async function reportCompromisedDevice(input: {
     // The lost device still holds a copy of the account key: the owner is asked to rotate it
     // (VULN-0058), from this browser now when it holds the key, or from Security on the next visit.
     await requestRotation(input.userId).catch((caught: unknown) => {
-        console.error("polaris: a key rotation could not be requested after a lost device:", caught);
+        console.error(
+            "polaris: a key rotation could not be requested after a lost device:",
+            caught
+        );
     });
     const others = await signOutOtherAccounts(input.userId, marks).catch((caught: unknown) => {
         console.error("polaris: the other accounts on a lost device could not be reached:", caught);
         return { accounts: 0, sessions: 0 };
     });
-    const orgs = await reachOrganizations(input.userId, { tell: signedOut > 0 }).catch((caught: unknown) => {
-        console.error("polaris: a lost device could not be reported to the organizations:", caught);
-        return { orgsNotified: 0, orgTokens: [], orgSecrets: [] };
-    });
+    const orgs = await reachOrganizations(input.userId, { tell: signedOut > 0 }).catch(
+        (caught: unknown) => {
+            console.error(
+                "polaris: a lost device could not be reported to the organizations:",
+                caught
+            );
+            return { orgsNotified: 0, orgTokens: [], orgSecrets: [] };
+        }
+    );
     const shareLinks = await openShareLinks(input.userId).catch((caught: unknown) => {
-        console.error("polaris: the open share links could not be counted after a lost device:", caught);
+        console.error(
+            "polaris: the open share links could not be counted after a lost device:",
+            caught
+        );
         return 0;
     });
 

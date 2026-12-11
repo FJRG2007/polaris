@@ -44,16 +44,26 @@ vi.mock("../../src/app/(app)/account/sessions/actions", () => ({
             otherSessions: 2,
             orgsNotified: 1,
             orgTokens: [
-                { id: "t1", name: "Deploy token", prefix: "plk_a1b2", projectId: "p1", projectName: "Marketing site", orgName: "Acme Inc" }
+                {
+                    id: "t1",
+                    name: "Deploy token",
+                    prefix: "plk_a1b2",
+                    projectId: "p1",
+                    projectName: "Marketing site",
+                    orgName: "Acme Inc"
+                }
             ],
-            orgSecrets: [{ projectId: "p1", projectName: "Marketing site", orgName: "Acme Inc", count: 3 }],
+            orgSecrets: [
+                { projectId: "p1", projectName: "Marketing site", orgName: "Acme Inc", count: 3 }
+            ],
             shareLinks: 2
         };
         return { outcome };
     }
 }));
 
-const { CompromisedDeviceCard } = await import("../../src/app/(app)/account/sessions/compromised-device-card");
+const { CompromisedDeviceCard } =
+    await import("../../src/app/(app)/account/sessions/compromised-device-card");
 
 const USER = "11111111-1111-4111-8111-111111111111";
 const CANDIDATE = {
@@ -90,7 +100,9 @@ describe("the lost-or-compromised-device card", () => {
         expect(screen.getByText("2 sessions signed out")).toBeTruthy();
         expect(screen.getByText("1 other account signed out there")).toBeTruthy();
         expect(screen.getByText("Admins of 1 organization told")).toBeTruthy();
-        expect(screen.getByText(/Some other accounts on it may not have been reached/)).toBeTruthy();
+        expect(
+            screen.getByText(/Some other accounts on it may not have been reached/)
+        ).toBeTruthy();
         // Tokens and secrets are reviewed by the reporter, never acted on here.
         expect(screen.getByText("Deploy token")).toBeTruthy();
         expect(screen.getByText("Marketing site - Acme Inc")).toBeTruthy();
@@ -120,10 +132,9 @@ async function stylesheet(markup: string): Promise<string> {
         /@import\s+"@polaris\/ui\/styles\.css";/,
         tokens
     );
-    const result = await postcss([tailwind({ ...config, content: [{ raw: markup, extension: "html" }] })]).process(
-        globals,
-        { from: undefined }
-    );
+    const result = await postcss([
+        tailwind({ ...config, content: [{ raw: markup, extension: "html" }] })
+    ]).process(globals, { from: undefined });
     const faces = await Promise.all(
         (["Regular", "Medium", "SemiBold"] as const).map(async (weight, index) => {
             const file = await readFile(`${web}src/fonts/IBMPlexSans-${weight}.woff2`);
@@ -139,14 +150,18 @@ describe.skipIf(!runnable || !EVIDENCE_DIR)("the result screen, drawn by a real 
         const dialog = screen.getByRole("dialog");
         const markup = dialog.outerHTML;
         const css = await stylesheet(markup);
-        const browser = await playwright!.chromium.launch({ headless: true, args: ["--mute-audio"] });
+        const browser = await playwright!.chromium.launch({
+            headless: true,
+            args: ["--mute-audio"]
+        });
         try {
             const page = await browser.newPage({ viewport: { width: 640, height: 900 } });
             // The dialog's own enter transition is still running right after the
             // markup is set; a screenshot taken then catches it mid-animation,
             // part-way through its own translate, which looks like a broken layout
             // rather than the settled screen a reporter actually sees.
-            const freeze = "*, *::before, *::after { animation: none !important; transition: none !important; }";
+            const freeze =
+                "*, *::before, *::after { animation: none !important; transition: none !important; }";
             await page.setContent(
                 `<!doctype html><html class="dark"><head><style>${css}${freeze}</style></head><body class="flex items-center justify-center bg-background p-6 text-foreground">${markup}</body></html>`
             );

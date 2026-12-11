@@ -6,20 +6,20 @@ grouping is decided, what a block holds against, and what is not done yet.
 
 ## Status
 
-| Item | State |
-| --- | --- |
-| Group sessions by device (header row, count, last active, collapsible) | Done |
-| Device id from Polaris Desktop (header on every request to its own server) | Done |
-| Device id, system version and domain from the CLI and the Stream Deck plugin | Done |
-| Old clients keep working and show ungrouped | Done (tested) |
-| Sign out every session of a device | Done |
-| Block / unblock a device (sign-in, session refresh, API key use) | Done |
-| Browser extension and browsers grouped under the desktop's device | Not done - see "Vouching" |
-| A lost device reaches the other accounts signed in on it, and the reporter's organizations | Done - see "Reaching past the account" |
-| Mobile app and TV device id | Not done - native builds not available here |
-| Model / phone name from native apps | Partial - computer name and OS version only |
-| Block a site/domain | Not done - see below |
-| Locate device | Not done - see below |
+| Item                                                                                       | State                                       |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| Group sessions by device (header row, count, last active, collapsible)                     | Done                                        |
+| Device id from Polaris Desktop (header on every request to its own server)                 | Done                                        |
+| Device id, system version and domain from the CLI and the Stream Deck plugin               | Done                                        |
+| Old clients keep working and show ungrouped                                                | Done (tested)                               |
+| Sign out every session of a device                                                         | Done                                        |
+| Block / unblock a device (sign-in, session refresh, API key use)                           | Done                                        |
+| Browser extension and browsers grouped under the desktop's device                          | Not done - see "Vouching"                   |
+| A lost device reaches the other accounts signed in on it, and the reporter's organizations | Done - see "Reaching past the account"      |
+| Mobile app and TV device id                                                                | Not done - native builds not available here |
+| Model / phone name from native apps                                                        | Partial - computer name and OS version only |
+| Block a site/domain                                                                        | Not done - see below                        |
+| Locate device                                                                              | Not done - see below                        |
 
 ## How a device is identified
 
@@ -64,7 +64,7 @@ reporting account, through a mark kept apart from the `deviceKey` above:
   strongest cookie prefix a browser can set on the current transport
   (`__Host-` over HTTPS) is believed.
 - They decide nothing about grouping or blocking; they only let a device
-  reported lost end the *other* accounts' sessions that carry the same mark -
+  reported lost end the _other_ accounts' sessions that carry the same mark -
   never the account's own sessions elsewhere, never a block, nothing deleted.
   A session not seen since the marks were recorded carries none and is not
   reached, which the screen says.

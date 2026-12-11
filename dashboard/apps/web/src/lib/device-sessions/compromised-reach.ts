@@ -102,7 +102,10 @@ export interface OtherAccountsReach {
 }
 
 /** End the other accounts' sessions that carry one of these marks, and only those. */
-export async function signOutOtherAccounts(userId: string, marks: DeviceMarkSet): Promise<OtherAccountsReach> {
+export async function signOutOtherAccounts(
+    userId: string,
+    marks: DeviceMarkSet
+): Promise<OtherAccountsReach> {
     const where = [
         ...(marks.browserMarks.length ? [{ browserMark: { in: [...marks.browserMarks] } }] : []),
         ...(marks.machineMarks.length ? [{ machineMark: { in: [...marks.machineMarks] } }] : [])
@@ -121,7 +124,9 @@ export async function signOutOtherAccounts(userId: string, marks: DeviceMarkSet)
     let accounts = 0;
     let sessions = 0;
     for (const [other, ids] of byAccount) {
-        const ended = await prisma.session.deleteMany({ where: { userId: other, id: { in: ids } } });
+        const ended = await prisma.session.deleteMany({
+            where: { userId: other, id: { in: ids } }
+        });
         if (ended.count === 0) continue;
         accounts += 1;
         sessions += ended.count;
@@ -135,7 +140,9 @@ export async function signOutOtherAccounts(userId: string, marks: DeviceMarkSet)
                     metadata: JSON.stringify({ count: ended.count })
                 }
             })
-            .catch((caught: unknown) => console.error("polaris: a shared-device audit entry could not be written:", caught));
+            .catch((caught: unknown) =>
+                console.error("polaris: a shared-device audit entry could not be written:", caught)
+            );
         await wordsFor(other, "notices")
             .then((t) =>
                 notify({
@@ -146,7 +153,9 @@ export async function signOutOtherAccounts(userId: string, marks: DeviceMarkSet)
                     href: "/account/sessions"
                 })
             )
-            .catch((caught: unknown) => console.error("polaris: a shared-device notice could not be sent:", caught));
+            .catch((caught: unknown) =>
+                console.error("polaris: a shared-device notice could not be sent:", caught)
+            );
     }
     return { accounts, sessions };
 }
@@ -224,22 +233,33 @@ async function sendOrgNotices(
 ): Promise<void> {
     await Promise.all(
         audience.map((admin) =>
-            noticeGate.run(async () => {
-                const t = await wordsFor(admin, "notices");
-                await notify({
-                    userId: admin,
-                    event: "org.member.deviceLost",
-                    title: t("memberDeviceLost.title", { org: org.name }),
-                    body: t("memberDeviceLost.body", { member }),
-                    href: `/account/organizations/${org.slug}/people`
-                });
-            }).catch((caught: unknown) => console.error("polaris: an organization's lost-device notice could not be sent:", caught))
+            noticeGate
+                .run(async () => {
+                    const t = await wordsFor(admin, "notices");
+                    await notify({
+                        userId: admin,
+                        event: "org.member.deviceLost",
+                        title: t("memberDeviceLost.title", { org: org.name }),
+                        body: t("memberDeviceLost.body", { member }),
+                        href: `/account/organizations/${org.slug}/people`
+                    });
+                })
+                .catch((caught: unknown) =>
+                    console.error(
+                        "polaris: an organization's lost-device notice could not be sent:",
+                        caught
+                    )
+                )
         )
     );
 }
 
 /** The organizations among these the member already told about a lost device lately. */
-async function toldLately(userId: string, orgIds: readonly string[], now: Date): Promise<Set<string>> {
+async function toldLately(
+    userId: string,
+    orgIds: readonly string[],
+    now: Date
+): Promise<Set<string>> {
     const rows = await prisma.auditLog.findMany({
         where: {
             actorId: userId,
@@ -283,7 +303,10 @@ export async function reachOrganizations(
                     orgGate
                         .run(async () => ({ org, audience: await audienceOf(userId, org) }))
                         .catch((caught: unknown) => {
-                            console.error("polaris: an organization could not be told about a lost device:", caught);
+                            console.error(
+                                "polaris: an organization could not be told about a lost device:",
+                                caught
+                            );
                             return { org, audience: [] as string[] };
                         })
                 )
@@ -292,8 +315,15 @@ export async function reachOrganizations(
         orgsNotified = told.length;
         if (told.length > 0) {
             after(() =>
-                Promise.all(told.map(({ org, audience }) => orgGate.run(() => sendOrgNotices(audience, member, org)))).catch(
-                    (caught: unknown) => console.error("polaris: a lost device's organization notices could not be sent:", caught)
+                Promise.all(
+                    told.map(({ org, audience }) =>
+                        orgGate.run(() => sendOrgNotices(audience, member, org))
+                    )
+                ).catch((caught: unknown) =>
+                    console.error(
+                        "polaris: a lost device's organization notices could not be sent:",
+                        caught
+                    )
                 )
             );
         }
@@ -304,7 +334,12 @@ export async function reachOrganizations(
         // revoked here: they are listed for the reporter to judge.
         prisma.apiKey.findMany({
             where: { userId, kind: "key", revokedAt: null, project: { orgId: { in: orgIds } } },
-            select: { id: true, name: true, prefix: true, project: { select: { id: true, name: true, orgId: true } } },
+            select: {
+                id: true,
+                name: true,
+                prefix: true,
+                project: { select: { id: true, name: true, orgId: true } }
+            },
             orderBy: { createdAt: "desc" },
             take: LIST_LIMIT
         }),
@@ -350,7 +385,9 @@ async function readableSecrets(
               take: 5000
           })
         : [];
-    const projectOfEnvironment = new Map(environments.map((environment) => [environment.id, environment.projectId]));
+    const projectOfEnvironment = new Map(
+        environments.map((environment) => [environment.id, environment.projectId])
+    );
     const projectOfScope = new Map<string, string>(projectOfEnvironment);
     for (const application of applications) {
         const project = projectOfEnvironment.get(application.environmentId);
@@ -362,9 +399,17 @@ async function readableSecrets(
             isSecret: true,
             sealed: false,
             OR: [
-                { scopeType: "environment", scopeId: { in: environments.map((environment) => environment.id) } },
+                {
+                    scopeType: "environment",
+                    scopeId: { in: environments.map((environment) => environment.id) }
+                },
                 ...(applications.length
-                    ? [{ scopeType: "application", scopeId: { in: applications.map((application) => application.id) } }]
+                    ? [
+                          {
+                              scopeType: "application",
+                              scopeId: { in: applications.map((application) => application.id) }
+                          }
+                      ]
                     : [])
             ]
         },
@@ -379,7 +424,14 @@ async function readableSecrets(
     return projects.flatMap((project) => {
         const count = counts.get(project.id) ?? 0;
         return count > 0 && project.orgId
-            ? [{ projectId: project.id, projectName: project.name, orgName: orgName.get(project.orgId) ?? "", count }]
+            ? [
+                  {
+                      projectId: project.id,
+                      projectName: project.name,
+                      orgName: orgName.get(project.orgId) ?? "",
+                      count
+                  }
+              ]
             : [];
     });
 }
@@ -388,6 +440,10 @@ async function readableSecrets(
  *  which device made one, and a link is never taken down on a guess. */
 export async function openShareLinks(userId: string, now = new Date()): Promise<number> {
     return prisma.share.count({
-        where: { ownerId: userId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }
+        where: {
+            ownerId: userId,
+            revokedAt: null,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
+        }
     });
 }

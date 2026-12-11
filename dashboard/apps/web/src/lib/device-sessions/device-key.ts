@@ -71,10 +71,15 @@ export function deviceMark(kind: "browser" | "machine", value: string): string {
 
 /** The marks a session should be updated to: those presented that differ from
  *  the ones it holds. Null when nothing changes; a mark not presented is kept. */
-export function changedMarks(held: Partial<DeviceMarks>, presented: DeviceMarks): Partial<DeviceMarks> | null {
+export function changedMarks(
+    held: Partial<DeviceMarks>,
+    presented: DeviceMarks
+): Partial<DeviceMarks> | null {
     const changes: { browserMark?: string; machineMark?: string } = {};
-    if (presented.browserMark && presented.browserMark !== held.browserMark) changes.browserMark = presented.browserMark;
-    if (presented.machineMark && presented.machineMark !== held.machineMark) changes.machineMark = presented.machineMark;
+    if (presented.browserMark && presented.browserMark !== held.browserMark)
+        changes.browserMark = presented.browserMark;
+    if (presented.machineMark && presented.machineMark !== held.machineMark)
+        changes.machineMark = presented.machineMark;
     return Object.keys(changes).length > 0 ? changes : null;
 }
 
@@ -83,7 +88,10 @@ export function changedMarks(held: Partial<DeviceMarks>, presented: DeviceMarks)
 export async function requestDeviceMarks(deviceId: string | null): Promise<DeviceMarks> {
     try {
         const sent = await headers();
-        const browser = heldBrowserMark(sent.get("cookie"), cookieTransport(sent, loadEnv().POLARIS_SECURE_COOKIES));
+        const browser = heldBrowserMark(
+            sent.get("cookie"),
+            cookieTransport(sent, loadEnv().POLARIS_SECURE_COOKIES)
+        );
         const machine = readDeviceId(deviceId);
         return {
             browserMark: browser ? deviceMark("browser", browser) : null,

@@ -11,12 +11,16 @@ let cookie: string | undefined;
 let proto = "https";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
-vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: SECRET, POLARIS_SECURE_COOKIES: false }) }));
+vi.mock("@polaris/config", () => ({
+    loadEnv: () => ({ POLARIS_AUTH_SECRET: SECRET, POLARIS_SECURE_COOKIES: false })
+}));
 vi.mock("next/headers", () => ({
-    headers: async () => new Headers({ "x-forwarded-proto": proto, ...(cookie === undefined ? {} : { cookie }) })
+    headers: async () =>
+        new Headers({ "x-forwarded-proto": proto, ...(cookie === undefined ? {} : { cookie }) })
 }));
 
-const { changedMarks, deviceMark, deviceKeyFor, requestDeviceMarks } = await import("@/lib/device-sessions/device-key");
+const { changedMarks, deviceMark, deviceKeyFor, requestDeviceMarks } =
+    await import("@/lib/device-sessions/device-key");
 
 const MARK = "A".repeat(43);
 const DEVICE = "d".repeat(64);
@@ -72,11 +76,26 @@ describe("requestDeviceMarks", () => {
 
 describe("changedMarks", () => {
     it("records what is presented and differs, and keeps what is not presented", () => {
-        expect(changedMarks({ browserMark: null, machineMark: null }, { browserMark: "b", machineMark: null })).toEqual({
+        expect(
+            changedMarks(
+                { browserMark: null, machineMark: null },
+                { browserMark: "b", machineMark: null }
+            )
+        ).toEqual({
             browserMark: "b"
         });
-        expect(changedMarks({ browserMark: "b", machineMark: "m" }, { browserMark: "b", machineMark: null })).toBeNull();
-        expect(changedMarks({ browserMark: "b", machineMark: null }, { browserMark: "c", machineMark: "m" })).toEqual({
+        expect(
+            changedMarks(
+                { browserMark: "b", machineMark: "m" },
+                { browserMark: "b", machineMark: null }
+            )
+        ).toBeNull();
+        expect(
+            changedMarks(
+                { browserMark: "b", machineMark: null },
+                { browserMark: "c", machineMark: "m" }
+            )
+        ).toEqual({
             browserMark: "c",
             machineMark: "m"
         });

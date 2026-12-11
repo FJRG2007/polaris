@@ -12,7 +12,12 @@
  * Edge-safe: the middleware imports it, so nothing here may use Node's crypto.
  */
 
-import { HOST_PREFIX, SECURE_PREFIX, cookieStem, type CookieTransport } from "@polaris/core/host-cookies";
+import {
+    HOST_PREFIX,
+    SECURE_PREFIX,
+    cookieStem,
+    type CookieTransport
+} from "@polaris/core/host-cookies";
 
 /** The cookie's stem (`@polaris/core/host-cookies` puts it on the wire). */
 export const BROWSER_MARK_COOKIE = "polaris.browser_mark";
@@ -49,7 +54,10 @@ function prefixRank(name: string): number {
  * sibling host can plant any other, and the mark is new, so there is no old name
  * to carry over. The strongest name wins.
  */
-export function heldBrowserMark(header: string | null | undefined, transport: CookieTransport): string | null {
+export function heldBrowserMark(
+    header: string | null | undefined,
+    transport: CookieTransport
+): string | null {
     const required = transport.https ? 3 : transport.secureFallback ? 2 : 1;
     let best: { rank: number; mark: string } | null = null;
     for (const part of (header ?? "").split(";")) {

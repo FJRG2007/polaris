@@ -53,7 +53,9 @@ describe("the API hostname at the edge", () => {
         expect(doc.http.middlewares["polaris-api-stamp"].headers.customRequestHeaders).toEqual({
             [API_HOST_HEADER]: "1"
         });
-        expect(doc.http.services["polaris-api"].loadBalancer.servers[0].url).toBe("http://web:3000");
+        expect(doc.http.services["polaris-api"].loadBalancer.servers[0].url).toBe(
+            "http://web:3000"
+        );
         const plain = doc.http.routers["polaris-api-http"] as Router;
         expect(plain.entryPoints).toEqual(["web"]);
         expect(plain.middlewares).toEqual(["polaris-api-redirect-https"]);
@@ -204,11 +206,15 @@ describe("a request on the API hostname", () => {
     it("leaves the dashboard's own requests as they were", () => {
         const response = middleware(
             new NextRequest("https://polaris.example.com/admin", {
-                headers: { cookie: `polaris.session_token=abc; __Host-polaris.browser_mark=${"m".repeat(43)}` }
+                headers: {
+                    cookie: `polaris.session_token=abc; __Host-polaris.browser_mark=${"m".repeat(43)}`
+                }
             })
         );
         expect(response.status).toBe(200);
-        expect(response.headers.get("x-middleware-request-cookie")).toBe(`polaris.session_token=abc; __Host-polaris.browser_mark=${"m".repeat(43)}`);
+        expect(response.headers.get("x-middleware-request-cookie")).toBe(
+            `polaris.session_token=abc; __Host-polaris.browser_mark=${"m".repeat(43)}`
+        );
         expect(response.headers.get("x-middleware-request-x-polaris-path")).toBe("/admin");
         expect(response.headers.get("access-control-allow-origin")).toBeNull();
     });
@@ -244,11 +250,21 @@ describe("the API hostname's record", () => {
 
 describe("the OpenAPI document with an API hostname", () => {
     it("names the API host first and keeps the dashboard's address", () => {
-        const doc = buildOpenApi("https://api.example.com", DOCUMENTED_ROUTES, [], ["https://polaris.example.com"]);
-        expect(doc.servers).toEqual([{ url: "https://api.example.com" }, { url: "https://polaris.example.com" }]);
+        const doc = buildOpenApi(
+            "https://api.example.com",
+            DOCUMENTED_ROUTES,
+            [],
+            ["https://polaris.example.com"]
+        );
+        expect(doc.servers).toEqual([
+            { url: "https://api.example.com" },
+            { url: "https://polaris.example.com" }
+        ]);
     });
 
     it("names one address when there is only one", () => {
-        expect(buildOpenApi("https://polaris.example.com").servers).toEqual([{ url: "https://polaris.example.com" }]);
+        expect(buildOpenApi("https://polaris.example.com").servers).toEqual([
+            { url: "https://polaris.example.com" }
+        ]);
     });
 });

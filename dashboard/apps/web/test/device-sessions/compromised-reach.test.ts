@@ -65,10 +65,20 @@ const revokes: unknown[] = [];
 vi.mock("@polaris/db", () => ({
     prisma: {
         sessionState: {
-            findMany: async ({ where, select }: { where: Where; select: Record<string, boolean> }) =>
+            findMany: async ({
+                where,
+                select
+            }: {
+                where: Where;
+                select: Record<string, boolean>;
+            }) =>
                 states
                     .filter((row) => matches(row as unknown as Record<string, unknown>, where))
-                    .map((row) => Object.fromEntries(Object.keys(select).map((key) => [key, row[key as keyof State]]))),
+                    .map((row) =>
+                        Object.fromEntries(
+                            Object.keys(select).map((key) => [key, row[key as keyof State]])
+                        )
+                    ),
             findUnique: async ({ where }: { where: { sessionId: string } }) => {
                 const row = states.find((state) => state.sessionId === where.sessionId);
                 return row ? { browserMark: row.browserMark, machineMark: row.machineMark } : null;
@@ -83,11 +93,24 @@ vi.mock("@polaris/db", () => ({
             }
         },
         auditLog: {
-            create: async ({ data }: { data: { actorId: string; action: string; metadata: string } }) => {
+            create: async ({
+                data
+            }: {
+                data: { actorId: string; action: string; metadata: string };
+            }) => {
                 auditRows.push(data);
                 return data;
             },
-            findMany: async ({ where }: { where: { actorId: string; action: string; orgId: { in: string[] }; at: { gte: Date } } }) =>
+            findMany: async ({
+                where
+            }: {
+                where: {
+                    actorId: string;
+                    action: string;
+                    orgId: { in: string[] };
+                    at: { gte: Date };
+                };
+            }) =>
                 orgAudits
                     .filter(
                         (row) =>
@@ -107,11 +130,21 @@ vi.mock("@polaris/db", () => ({
                 }));
             }
         },
-        organization: { findMany: async ({ where }: { where: Where }) => ORGS.filter((org) => matches(org, where)) },
-        user: { findUnique: async () => ({ name: "Fixture Reporter", email: "reporter@example.test" }) },
+        organization: {
+            findMany: async ({ where }: { where: Where }) =>
+                ORGS.filter((org) => matches(org, where))
+        },
+        user: {
+            findUnique: async () => ({ name: "Fixture Reporter", email: "reporter@example.test" })
+        },
         apiKey: {
             findMany: async () => [
-                { id: "k1", name: "Deploy token", prefix: "plk_a", project: { id: "p1", name: "Fixture Site", orgId: "org-a" } }
+                {
+                    id: "k1",
+                    name: "Deploy token",
+                    prefix: "plk_a",
+                    project: { id: "p1", name: "Fixture Site", orgId: "org-a" }
+                }
             ],
             updateMany: async (args: unknown) => (revokes.push(args), { count: 0 })
         },
@@ -121,14 +154,19 @@ vi.mock("@polaris/db", () => ({
         envVar: {
             findMany: async () => [{ scopeId: "e1" }, { scopeId: "a1" }, { scopeId: "a1" }]
         },
-        share: { count: async () => 2, deleteMany: async (args: unknown) => (revokes.push(args), { count: 0 }) }
+        share: {
+            count: async () => 2,
+            deleteMany: async (args: unknown) => (revokes.push(args), { count: 0 })
+        }
     }
 }));
 vi.mock("@/lib/audit-service", () => ({
-    recordAudit: async (event: { actorId?: string; action?: string; orgId?: string }) => void orgAudits.push({ ...event, at: clock })
+    recordAudit: async (event: { actorId?: string; action?: string; orgId?: string }) =>
+        void orgAudits.push({ ...event, at: clock })
 }));
 vi.mock("next/server", () => ({
-    after: (task: () => unknown) => void scheduled.push(new Promise((settle) => setTimeout(settle, 0)).then(task))
+    after: (task: () => unknown) =>
+        void scheduled.push(new Promise((settle) => setTimeout(settle, 0)).then(task))
 }));
 
 /** Run what the response left for after it. */
@@ -136,11 +174,17 @@ async function drain(): Promise<void> {
     while (scheduled.length > 0) await Promise.all(scheduled.splice(0));
 }
 vi.mock("@/lib/notifications/notice-words", () => ({
-    wordsFor: async () => (key: string, values?: Record<string, unknown>) => `${key}${values ? JSON.stringify(values) : ""}`
+    wordsFor: async () => (key: string, values?: Record<string, unknown>) =>
+        `${key}${values ? JSON.stringify(values) : ""}`
 }));
 vi.mock("@/lib/notifications/dispatch", () => ({
-    notify: async (input: { userId: string; event: string; title: string; body: string; href: string }) =>
-        void notices.push(input)
+    notify: async (input: {
+        userId: string;
+        event: string;
+        title: string;
+        body: string;
+        href: string;
+    }) => void notices.push(input)
 }));
 
 const reach = await import("@/lib/device-sessions/compromised-reach");
@@ -148,19 +192,73 @@ const reach = await import("@/lib/device-sessions/compromised-reach");
 /** The reporter's laptop (lost) and phone (in hand), and three other accounts. */
 function seed(): void {
     states = [
-        { sessionId: "r-lost", userId: REPORTER, deviceKey: null, browserMark: "B-lost", machineMark: null },
-        { sessionId: "r-desktop", userId: REPORTER, deviceKey: "K", browserMark: null, machineMark: "M-lost" },
-        { sessionId: "r-here", userId: REPORTER, deviceKey: null, browserMark: "B-here", machineMark: null },
+        {
+            sessionId: "r-lost",
+            userId: REPORTER,
+            deviceKey: null,
+            browserMark: "B-lost",
+            machineMark: null
+        },
+        {
+            sessionId: "r-desktop",
+            userId: REPORTER,
+            deviceKey: "K",
+            browserMark: null,
+            machineMark: "M-lost"
+        },
+        {
+            sessionId: "r-here",
+            userId: REPORTER,
+            deviceKey: null,
+            browserMark: "B-here",
+            machineMark: null
+        },
         // Another account in the same browser of the lost laptop, and in its desktop app.
-        { sessionId: "s-browser", userId: SHARER, deviceKey: null, browserMark: "B-lost", machineMark: null },
-        { sessionId: "s-desktop", userId: SHARER, deviceKey: "K-other", browserMark: null, machineMark: "M-lost" },
+        {
+            sessionId: "s-browser",
+            userId: SHARER,
+            deviceKey: null,
+            browserMark: "B-lost",
+            machineMark: null
+        },
+        {
+            sessionId: "s-desktop",
+            userId: SHARER,
+            deviceKey: "K-other",
+            browserMark: null,
+            machineMark: "M-lost"
+        },
         // The same account on a different device: untouched.
-        { sessionId: "s-phone", userId: SHARER, deviceKey: null, browserMark: "B-phone", machineMark: null },
+        {
+            sessionId: "s-phone",
+            userId: SHARER,
+            deviceKey: null,
+            browserMark: "B-phone",
+            machineMark: null
+        },
         // An account whose only session is elsewhere, and one never seen since marks were kept.
-        { sessionId: "e-1", userId: ELSEWHERE, deviceKey: null, browserMark: "B-elsewhere", machineMark: null },
-        { sessionId: "u-1", userId: UNMARKED, deviceKey: null, browserMark: null, machineMark: null },
+        {
+            sessionId: "e-1",
+            userId: ELSEWHERE,
+            deviceKey: null,
+            browserMark: "B-elsewhere",
+            machineMark: null
+        },
+        {
+            sessionId: "u-1",
+            userId: UNMARKED,
+            deviceKey: null,
+            browserMark: null,
+            machineMark: null
+        },
         // An account sharing the browser the press is made from: never reached.
-        { sessionId: "h-1", userId: ELSEWHERE, deviceKey: null, browserMark: "B-here", machineMark: null }
+        {
+            sessionId: "h-1",
+            userId: ELSEWHERE,
+            deviceKey: null,
+            browserMark: "B-here",
+            machineMark: null
+        }
     ];
     sessions = states.map((state) => ({ id: state.sessionId, userId: state.userId }));
 }
@@ -177,22 +275,41 @@ beforeEach(() => {
 
 describe("lostDeviceMarks", () => {
     it("reads the lost device's browser and machine marks, by session and by device key", async () => {
-        const marks = await reach.lostDeviceMarks(REPORTER, "r-here", { sessionIds: ["r-lost"], deviceKeys: ["K"] });
+        const marks = await reach.lostDeviceMarks(REPORTER, "r-here", {
+            sessionIds: ["r-lost"],
+            deviceKeys: ["K"]
+        });
         expect(marks).toEqual({ browserMarks: ["B-lost"], machineMarks: ["M-lost"] });
     });
 
     it("drops a mark the browser in hand carries", async () => {
-        states.push({ sessionId: "r-twin", userId: REPORTER, deviceKey: null, browserMark: "B-here", machineMark: null });
-        const marks = await reach.lostDeviceMarks(REPORTER, "r-here", { sessionIds: ["r-twin", "r-lost"], deviceKeys: [] });
+        states.push({
+            sessionId: "r-twin",
+            userId: REPORTER,
+            deviceKey: null,
+            browserMark: "B-here",
+            machineMark: null
+        });
+        const marks = await reach.lostDeviceMarks(REPORTER, "r-here", {
+            sessionIds: ["r-twin", "r-lost"],
+            deviceKeys: []
+        });
         expect(marks.browserMarks).toEqual(["B-lost"]);
     });
 
     it("never reads another account's rows, and nothing for an empty device", async () => {
-        expect(await reach.lostDeviceMarks(REPORTER, "r-here", { sessionIds: ["s-browser"], deviceKeys: [] })).toEqual({
+        expect(
+            await reach.lostDeviceMarks(REPORTER, "r-here", {
+                sessionIds: ["s-browser"],
+                deviceKeys: []
+            })
+        ).toEqual({
             browserMarks: [],
             machineMarks: []
         });
-        expect(await reach.lostDeviceMarks(REPORTER, "r-here", { sessionIds: [], deviceKeys: [] })).toEqual({
+        expect(
+            await reach.lostDeviceMarks(REPORTER, "r-here", { sessionIds: [], deviceKeys: [] })
+        ).toEqual({
             browserMarks: [],
             machineMarks: []
         });
@@ -201,7 +318,10 @@ describe("lostDeviceMarks", () => {
 
 describe("signOutOtherAccounts", () => {
     it("ends only the other accounts' sessions on that device", async () => {
-        const result = await reach.signOutOtherAccounts(REPORTER, { browserMarks: ["B-lost"], machineMarks: ["M-lost"] });
+        const result = await reach.signOutOtherAccounts(REPORTER, {
+            browserMarks: ["B-lost"],
+            machineMarks: ["M-lost"]
+        });
         expect(result).toEqual({ accounts: 1, sessions: 2 });
         const left = sessions.map((row) => row.id).sort();
         // The sharer's phone, the account elsewhere, the unmarked one, the reporter's own rows (signed out by the
@@ -212,18 +332,28 @@ describe("signOutOtherAccounts", () => {
     it("tells the account why, never who, and audits on its side without the reporter", async () => {
         await reach.signOutOtherAccounts(REPORTER, { browserMarks: ["B-lost"], machineMarks: [] });
         expect(notices).toHaveLength(1);
-        expect(notices[0]).toMatchObject({ userId: SHARER, event: "account.session.sharedDevice", href: "/account/sessions" });
+        expect(notices[0]).toMatchObject({
+            userId: SHARER,
+            event: "account.session.sharedDevice",
+            href: "/account/sessions"
+        });
         const said = JSON.stringify(notices[0]);
         expect(said).not.toContain(REPORTER);
         expect(said).not.toContain("Fixture Reporter");
         expect(said).not.toContain("reporter@example.test");
         expect(auditRows).toEqual([
-            { actorId: SHARER, action: "account.session.shared-device-lost", metadata: JSON.stringify({ count: 1 }) }
+            {
+                actorId: SHARER,
+                action: "account.session.shared-device-lost",
+                metadata: JSON.stringify({ count: 1 })
+            }
         ]);
     });
 
     it("reaches nobody when the device carries no marks", async () => {
-        expect(await reach.signOutOtherAccounts(REPORTER, { browserMarks: [], machineMarks: [] })).toEqual({
+        expect(
+            await reach.signOutOtherAccounts(REPORTER, { browserMarks: [], machineMarks: [] })
+        ).toEqual({
             accounts: 0,
             sessions: 0
         });
@@ -248,7 +378,10 @@ describe("reachOrganizations", () => {
         expect(told).not.toContain(STRANGER_ADMIN);
         expect(told).not.toContain(ORG_MEMBER);
         expect(told).not.toContain(REPORTER);
-        expect(notices[0]).toMatchObject({ event: "org.member.deviceLost", href: "/account/organizations/fixture-a/people" });
+        expect(notices[0]).toMatchObject({
+            event: "org.member.deviceLost",
+            href: "/account/organizations/fixture-a/people"
+        });
         expect(notices[0].body).toContain("Fixture Reporter");
         // Both organizations the reporter is in get an entry in their history; the stranger's does not.
         expect(orgAudits.map((event) => event.orgId).sort()).toEqual(["org-a", "org-b"]);
@@ -285,9 +418,18 @@ describe("reachOrganizations", () => {
     it("lists tokens and readable secrets for review, revoking and rotating nothing", async () => {
         const result = await reach.reachOrganizations(REPORTER);
         expect(result.orgTokens).toEqual([
-            { id: "k1", name: "Deploy token", prefix: "plk_a", projectId: "p1", projectName: "Fixture Site", orgName: "Fixture Org A" }
+            {
+                id: "k1",
+                name: "Deploy token",
+                prefix: "plk_a",
+                projectId: "p1",
+                projectName: "Fixture Site",
+                orgName: "Fixture Org A"
+            }
         ]);
-        expect(result.orgSecrets).toEqual([{ projectId: "p1", projectName: "Fixture Site", orgName: "Fixture Org A", count: 3 }]);
+        expect(result.orgSecrets).toEqual([
+            { projectId: "p1", projectName: "Fixture Site", orgName: "Fixture Org A", count: 3 }
+        ]);
         expect(revokes).toEqual([]);
     });
 });

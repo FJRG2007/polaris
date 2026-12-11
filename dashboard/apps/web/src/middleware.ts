@@ -28,7 +28,13 @@
  */
 
 import { NextResponse, type NextRequest } from "next/server";
-import { cookieStem, cookieTransport, readWireCookies, wireCookieName, wireCookies } from "@polaris/core/host-cookies";
+import {
+    cookieStem,
+    cookieTransport,
+    readWireCookies,
+    wireCookieName,
+    wireCookies
+} from "@polaris/core/host-cookies";
 import {
     BROWSER_MARK_COOKIE,
     BROWSER_MARK_MAX_AGE_S,
@@ -78,7 +84,9 @@ async function publicIpGate(request: NextRequest, stamp: string): Promise<NextRe
     const onSetup = path === "/oauth/setup" || path.startsWith("/oauth/setup/");
     const accessToken = onSetup ? request.nextUrl.searchParams.get(ACCESS_LINK_PARAM) : null;
     // The header an app sends is the same credential as the cookie a browser holds.
-    const credential = request.headers.get(IP_ACCESS_HEADER)?.trim() || request.cookies.get(IP_ACCESS_COOKIE)?.value;
+    const credential =
+        request.headers.get(IP_ACCESS_HEADER)?.trim() ||
+        request.cookies.get(IP_ACCESS_COOKIE)?.value;
     const language = request.headers.get("accept-language");
 
     if (accessToken) return openAccessLink(request, accessToken, secret, language);
@@ -91,7 +99,8 @@ async function publicIpGate(request: NextRequest, stamp: string): Promise<NextRe
         cookie: credential,
         secret
     });
-    if (decision === "grant" && secret) return withAccessCookie(pass(request), await signIpAccess(secret));
+    if (decision === "grant" && secret)
+        return withAccessCookie(pass(request), await signIpAccess(secret));
     if (decision === "pass") return pass(request);
     // Nothing the server could let in: refused without asking it, which is every
     // scan of the address under the access-link policy.
@@ -123,7 +132,9 @@ async function publicIpGate(request: NextRequest, stamp: string): Promise<NextRe
 async function publicIpApiGate(request: NextRequest): Promise<NextResponse> {
     if (request.nextUrl.pathname === "/api/polaris/ip-access") return NextResponse.next();
     const secret = process.env.POLARIS_AUTH_SECRET;
-    const credential = request.headers.get(IP_ACCESS_HEADER)?.trim() || request.cookies.get(IP_ACCESS_COOKIE)?.value;
+    const credential =
+        request.headers.get(IP_ACCESS_HEADER)?.trim() ||
+        request.cookies.get(IP_ACCESS_COOKIE)?.value;
     const held = await readIpAccess(secret, credential);
     if (held?.kind === "setup") return NextResponse.next();
     const verdict = await askGate(secret, {
@@ -133,7 +144,10 @@ async function publicIpApiGate(request: NextRequest): Promise<NextResponse> {
         userAgent: request.headers.get("user-agent")?.trim() || undefined
     });
     if (verdict?.action === "pass") return NextResponse.next();
-    return NextResponse.json({ error: "Not found" }, { status: 403, headers: { "cache-control": "no-store" } });
+    return NextResponse.json(
+        { error: "Not found" },
+        { status: 403, headers: { "cache-control": "no-store" } }
+    );
 }
 
 /** An administrator's access link: exchanged for the cookie, then on to the dashboard. */
@@ -143,7 +157,12 @@ async function openAccessLink(
     secret: string | undefined,
     language: string | null
 ): Promise<NextResponse> {
-    const verdict = await askGate(secret, { credential: null, accessToken: token, ip: undefined, userAgent: undefined });
+    const verdict = await askGate(secret, {
+        credential: null,
+        accessToken: token,
+        ip: undefined,
+        userAgent: undefined
+    });
     const host = publicIpv4Host(request.headers.get("host"));
     if (verdict?.action !== "grant" || !host) return publicIpRefused(language, "linkInvalid");
     // Absolute and https: behind the edge the request itself reads as plain http.
@@ -166,15 +185,20 @@ function withAccessCookie(response: NextResponse, value: string): NextResponse {
 
 /** The client address as the edge forwarded it (`originIp` in @polaris/core, kept out of this runtime). */
 function forwardedIp(headers: Headers): string | undefined {
-    return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip")?.trim() || undefined;
+    return (
+        headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+        headers.get("x-real-ip")?.trim() ||
+        undefined
+    );
 }
 
-type GateVerdict = { action: "pass"; } | { action: "grant"; credential: string; } | { action: "refuse"; };
+type GateVerdict =
+    { action: "pass" } | { action: "grant"; credential: string } | { action: "refuse" };
 
 /** Answers reused briefly, so a page and its requests ask once. Never a link's exchange. */
 const GATE_MEMORY_MS = 30_000;
 const GATE_MEMORY_MAX = 1_000;
-const gateMemory = new Map<string, { verdict: GateVerdict; until: number; }>();
+const gateMemory = new Map<string, { verdict: GateVerdict; until: number }>();
 
 /**
  * Ask the server's decision route (`app/api/internal/public-ip-gate`) over the
@@ -183,23 +207,41 @@ const gateMemory = new Map<string, { verdict: GateVerdict; until: number; }>();
  */
 async function askGate(
     secret: string | undefined,
-    body: { credential: string | null; accessToken: string | null; ip: string | undefined; userAgent: string | undefined; }
+    body: {
+        credential: string | null;
+        accessToken: string | null;
+        ip: string | undefined;
+        userAgent: string | undefined;
+    }
 ): Promise<GateVerdict | null> {
     if (!secret) return null;
-    const key = body.accessToken ? null : `${body.credential ?? ""}\n${body.ip ?? ""}\n${body.userAgent ?? ""}`;
+    const key = body.accessToken
+        ? null
+        : `${body.credential ?? ""}\n${body.ip ?? ""}\n${body.userAgent ?? ""}`;
     const held = key ? gateMemory.get(key) : undefined;
     if (held && held.until > Date.now()) return held.verdict;
     try {
-        const response = await fetch(`http://127.0.0.1:${process.env.PORT || "3000"}/api/internal/public-ip-gate`, {
-            method: "POST",
-            headers: { "content-type": "application/json", [GATE_KEY_HEADER]: await gateKey(secret) },
-            body: JSON.stringify(body),
-            cache: "no-store",
-            signal: AbortSignal.timeout(5_000)
-        });
+        const response = await fetch(
+            `http://127.0.0.1:${process.env.PORT || "3000"}/api/internal/public-ip-gate`,
+            {
+                method: "POST",
+                headers: {
+                    "content-type": "application/json",
+                    [GATE_KEY_HEADER]: await gateKey(secret)
+                },
+                body: JSON.stringify(body),
+                cache: "no-store",
+                signal: AbortSignal.timeout(5_000)
+            }
+        );
         if (!response.ok) return null;
         const verdict = (await response.json()) as GateVerdict | null;
-        if (verdict?.action !== "pass" && verdict?.action !== "grant" && verdict?.action !== "refuse") return null;
+        if (
+            verdict?.action !== "pass" &&
+            verdict?.action !== "grant" &&
+            verdict?.action !== "refuse"
+        )
+            return null;
         if (key) {
             if (gateMemory.size >= GATE_MEMORY_MAX) gateMemory.clear();
             gateMemory.set(key, { verdict, until: Date.now() + GATE_MEMORY_MS });
@@ -225,7 +267,10 @@ function pass(request: NextRequest): NextResponse {
     const held = heldBrowserMark(request.headers.get("cookie"), transport);
     const mark = held ?? newBrowserMark();
     const minted = held ? null : mark;
-    headers.set("cookie", withBrowserMark(read.header, wireCookieName(BROWSER_MARK_COOKIE, transport), mark));
+    headers.set(
+        "cookie",
+        withBrowserMark(read.header, wireCookieName(BROWSER_MARK_COOKIE, transport), mark)
+    );
     headers.set(PATH_HEADER, request.nextUrl.pathname);
     // The strict script policy, report-only (lib/integrity/csp). On the request
     // too, which is where Next.js reads the nonce it puts on its own scripts.
@@ -237,9 +282,15 @@ function pass(request: NextRequest): NextResponse {
         const cookie = {
             name: BROWSER_MARK_COOKIE,
             value: minted,
-            options: { httpOnly: true, sameSite: "lax" as const, path: "/", maxAge: BROWSER_MARK_MAX_AGE_S }
+            options: {
+                httpOnly: true,
+                sameSite: "lax" as const,
+                path: "/",
+                maxAge: BROWSER_MARK_MAX_AGE_S
+            }
         };
-        for (const wire of wireCookies(cookie, transport)) response.cookies.set(wire.name, wire.value, wire.options);
+        for (const wire of wireCookies(cookie, transport))
+            response.cookies.set(wire.name, wire.value, wire.options);
     }
     return response;
 }
@@ -249,7 +300,11 @@ function withBrowserMark(header: string | null, name: string, mark: string): str
     const others = (header ?? "")
         .split(";")
         .map((part) => part.trim())
-        .filter((part) => part !== "" && cookieStem(part.slice(0, part.indexOf("=")).trim()) !== BROWSER_MARK_COOKIE);
+        .filter(
+            (part) =>
+                part !== "" &&
+                cookieStem(part.slice(0, part.indexOf("=")).trim()) !== BROWSER_MARK_COOKIE
+        );
     return [...others, `${name}=${mark}`].join("; ");
 }
 
@@ -259,24 +314,39 @@ function withBrowserMark(header: string | null, name: string, mark: string): str
  * shell: the whole point is that a scan of the address learns nothing about what
  * is here. The person who installed Polaris has the link that opens it.
  */
-function publicIpRefused(acceptLanguage: string | null, variant: "default" | "linkInvalid" = "default"): NextResponse {
+function publicIpRefused(
+    acceptLanguage: string | null,
+    variant: "default" | "linkInvalid" = "default"
+): NextResponse {
     // No account to read a language from: the browser's own first choice of the two shipped.
     const spanish = refusedLanguage(acceptLanguage) === "es";
     const catalog: unknown = spanish ? esAuth : enAuth;
     const read = (key: string) =>
-        String(key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], catalog) ?? "");
+        String(
+            key
+                .split(".")
+                .reduce<unknown>(
+                    (node, part) => (node as Record<string, unknown> | undefined)?.[part],
+                    catalog
+                ) ?? ""
+        );
     const words =
         variant === "linkInvalid"
             ? { title: read("publicIpRefused.linkTitle"), body: read("publicIpRefused.linkBody") }
             : { title: read("publicIpRefused.title"), body: read("publicIpRefused.body") };
-    const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const escape = (text: string) =>
+        text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const body =
         `<!DOCTYPE html><html lang="${spanish ? "es" : "en"}"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>403</title></head>` +
         `<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5;overflow-wrap:anywhere">` +
         `<h1 style="font-size:1.25rem">${escape(words.title)}</h1><p>${escape(words.body)}</p></body></html>`;
     return new NextResponse(body, {
         status: 403,
-        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", vary: "Accept-Language" }
+        headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store",
+            vary: "Accept-Language"
+        }
     });
 }
 
@@ -314,6 +384,9 @@ export const config = {
         // PUBLIC_IP_HEADER and `policy` PUBLIC_IP_POLICY_STAMP. A request through
         // middleware has its body capped at `middlewareClientMaxBodySize`, which is
         // the price of that, and only there.
-        { source: "/api/:path*", has: [{ type: "header", key: "x-polaris-public-ip", value: "policy" }] }
+        {
+            source: "/api/:path*",
+            has: [{ type: "header", key: "x-polaris-public-ip", value: "policy" }]
+        }
     ]
 };
