@@ -113,7 +113,9 @@ export interface TaskCommands {
 
 /** The task's share dialog, loaded the first time somebody opens it from a row:
  *  every list view draws this menu, and the dialog is only ever wanted once. */
-const ShareDialog = dynamic(() => import("../task-share").then((module) => module.ShareDialog), { ssr: false });
+const ShareDialog = dynamic(() => import("../task-share").then((module) => module.ShareDialog), {
+    ssr: false
+});
 
 /** Bind one task to what a view can do with it. Every view builds its commands
  *  the same way, so a verb added here reaches all five at once. */
