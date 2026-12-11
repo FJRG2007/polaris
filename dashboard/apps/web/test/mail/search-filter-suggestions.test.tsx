@@ -21,7 +21,9 @@ vi.mock("next/navigation", () => ({
     usePathname: () => "/mail",
     useSearchParams: () => new URLSearchParams(query)
 }));
-vi.mock("@/app/(app)/mail/mail-shell", () => ({ useMail: () => ({ shelf: "personal", labels: [] }) }));
+vi.mock("@/app/(app)/mail/mail-shell", () => ({
+    useMail: () => ({ shelf: "personal", labels: [] })
+}));
 const suggestContactsAction = vi.fn();
 vi.mock("@/app/(app)/mail/actions", () => ({
     suggestContactsAction: (...args: unknown[]) => suggestContactsAction(...args)

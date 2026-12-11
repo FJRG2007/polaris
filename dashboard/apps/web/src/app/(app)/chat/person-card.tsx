@@ -41,7 +41,14 @@ import {
     type MutualTab,
     type ProfilePerson
 } from "./profile-details";
-import { Button, Dialog, DialogContent, DialogFloating, DialogTitle, windowControlsHeight } from "@polaris/ui";
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogFloating,
+    DialogTitle,
+    windowControlsHeight
+} from "@polaris/ui";
 import { ArrowUpRight, MessageSquare, MoreHorizontal, Pencil } from "lucide-react";
 
 /** Somebody pressed, and what they were pressed on. */

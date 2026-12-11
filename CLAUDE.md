@@ -318,7 +318,7 @@ unstyled in Electron and does not match the theme anywhere.
   standalone surface - another desktop window
   (`clients/desktop/src/renderer/*.html`), a kiosk, a future mobile web view -
   does not, and needs its own call to `listenForTitles` (or `<TitleTooltips
-  />` where Tailwind is loaded) before a `title` on it shows anything on
+/>` where Tailwind is loaded) before a `title` on it shows anything on
   hover.
 - No test greps for a missing one, the way `shell-scrolls-its-content.test.ts`
   does for the window-scroll rule: a surface that forgets this still works,

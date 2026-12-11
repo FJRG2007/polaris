@@ -285,7 +285,14 @@ export function EmojiPicker({
 
     const reposition = useCallback(() => {
         const button = trigger.current?.getBoundingClientRect();
-        if (button) setAt(placeEmojiPanel(button, { width: window.innerWidth, height: window.innerHeight }, windowControlsHeight()));
+        if (button)
+            setAt(
+                placeEmojiPanel(
+                    button,
+                    { width: window.innerWidth, height: window.innerHeight },
+                    windowControlsHeight()
+                )
+            );
     }, []);
 
     // Placed before the browser paints, so the panel is never seen at the corner

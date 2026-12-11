@@ -4,14 +4,15 @@
  * editors (`@polaris/ui/title-bar`) can read it without the design system.
  */
 
-type WindowControlsOverlay = { visible: boolean; getTitlebarAreaRect(): { height: number; }; };
+type WindowControlsOverlay = { visible: boolean; getTitlebarAreaRect(): { height: number } };
 
 /** The height of the band the desktop app's window buttons take, in px - the
  *  `--window-controls-height` the page's CSS reads, for code that positions in
  *  numbers. 0 in a browser and while the app's overlay is off. */
 export function windowControlsHeight(): number {
     if (typeof navigator === "undefined") return 0;
-    const overlay = (navigator as { windowControlsOverlay?: WindowControlsOverlay; }).windowControlsOverlay;
+    const overlay = (navigator as { windowControlsOverlay?: WindowControlsOverlay })
+        .windowControlsOverlay;
     return overlay?.visible ? Math.max(0, overlay.getTitlebarAreaRect().height) : 0;
 }
 

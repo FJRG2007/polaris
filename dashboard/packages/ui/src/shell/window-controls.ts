@@ -23,7 +23,7 @@ export { popupCeiling, windowControlsHeight } from "../lib/title-bar";
 
 /** The widths a surface is pinned to the top at. Written out in full, since
  *  Tailwind only generates the classes it finds in the source. */
-const AT: Record<string, { top: string; height: string; maxHeight: string; }> = {
+const AT: Record<string, { top: string; height: string; maxHeight: string }> = {
     "": {
         top: "top-[var(--window-controls-height)]",
         height: "h-[calc(100dvh-var(--window-controls-height))]",
@@ -42,12 +42,28 @@ const AT: Record<string, { top: string; height: string; maxHeight: string; }> = 
 };
 
 const PINNED = new Set(["top-0", "inset-0", "inset-y-0"]);
-const FULL_HEIGHT = new Set(["h-full", "h-screen", "h-dvh", "h-[100dvh]", "h-[100vh]", "h-svh", "h-lvh"]);
-const FULL_MAX_HEIGHT = new Set(["max-h-full", "max-h-screen", "max-h-dvh", "max-h-[100dvh]", "max-h-[100vh]"]);
+const FULL_HEIGHT = new Set([
+    "h-full",
+    "h-screen",
+    "h-dvh",
+    "h-[100dvh]",
+    "h-[100vh]",
+    "h-svh",
+    "h-lvh"
+]);
+const FULL_MAX_HEIGHT = new Set([
+    "max-h-full",
+    "max-h-screen",
+    "max-h-dvh",
+    "max-h-[100dvh]",
+    "max-h-[100vh]"
+]);
 
-function split(token: string): { variant: string; base: string; } {
+function split(token: string): { variant: string; base: string } {
     const at = token.lastIndexOf(":");
-    return at < 0 ? { variant: "", base: token } : { variant: token.slice(0, at + 1), base: token.slice(at + 1) };
+    return at < 0
+        ? { variant: "", base: token }
+        : { variant: token.slice(0, at + 1), base: token.slice(at + 1) };
 }
 
 /** The surface's classes with its top edge kept below the desktop app's window
@@ -88,7 +104,10 @@ export function clearWindowControls(className: string | undefined): string {
  * browser it is 0px tall.
  */
 export function windowControlsBand(background: string): string {
-    return cn("fixed inset-x-0 top-0 h-[var(--window-controls-height)] [app-region:drag]", background);
+    return cn(
+        "fixed inset-x-0 top-0 h-[var(--window-controls-height)] [app-region:drag]",
+        background
+    );
 }
 
 type Side = "top" | "right" | "bottom" | "left";
@@ -104,6 +123,9 @@ export type CollisionPadding = number | Partial<Record<Side, number>>;
 export function clearOfWindowControls(padding: CollisionPadding): CollisionPadding {
     const band = windowControlsHeight();
     if (band === 0) return padding;
-    const sides = typeof padding === "number" ? { top: padding, right: padding, bottom: padding, left: padding } : padding;
+    const sides =
+        typeof padding === "number"
+            ? { top: padding, right: padding, bottom: padding, left: padding }
+            : padding;
     return { ...sides, top: (sides.top ?? 0) + band };
 }
