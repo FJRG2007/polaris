@@ -16,6 +16,7 @@
  * them would.
  */
 
+import Fuse from "fuse.js";
 import { Avatar } from "./pickers";
 import { runAction } from "@/lib/run-action";
 import { Button, Input, cn } from "@polaris/ui";
@@ -125,7 +126,7 @@ function Tile({
                     </span>
                 )}
             </span>
-            <span className="w-full truncate text-[11px] leading-tight" title={label}>
+            <span className="w-full truncate text-xs leading-tight" title={label}>
                 {label}
             </span>
         </button>
@@ -248,9 +249,13 @@ export function ShareTargets({
 
     const recent = (chats ?? []).slice(0, RECENT);
     const people = assignees.filter((person) => person.id !== currentUserId);
-    const term = query.trim().toLowerCase();
+    const chatIndex = useMemo(
+        () => new Fuse(chats ?? [], { keys: ["name"], threshold: 0.3, ignoreLocation: true }),
+        [chats]
+    );
+    const term = query.trim();
     const matchedChats = term
-        ? (chats ?? []).filter((chat) => chat.name.toLowerCase().includes(term)).slice(0, 6)
+        ? chatIndex.search(term, { limit: 6 }).map((result) => result.item)
         : [];
     const matchedPeople = found.filter((person) => !directWith.has(person.id)).slice(0, 8);
 
@@ -480,6 +485,7 @@ export function ShareTargets({
                     {picks.length > 0 && (
                         <Button
                             size="sm"
+                            className="tap-target"
                             disabled={sending || !privateUrl}
                             onClick={() => void send()}
                         >
@@ -511,6 +517,7 @@ export function ShareTargets({
                         />
                         <Button
                             size="sm"
+                            className="tap-target"
                             disabled={connectorState.sending || !peer.trim()}
                             onClick={() => void sendThroughApp()}
                         >
