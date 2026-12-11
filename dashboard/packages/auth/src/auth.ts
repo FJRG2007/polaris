@@ -659,10 +659,11 @@ const recordSignInMethod = createAuthMiddleware(async (ctx) => {
         // are exactly the ones that spend a remembered browser's pass, which is
         // the same question asked from the other side.
         const challengeable = challengedSignIn(ctx.path, ctx.body);
-        await noteSignIn(user.id, {
-            method,
-            secondFactor: challengeable && armed ? "trusted-device" : null
-        });
+        await noteSignIn(
+            user.id,
+            { method, secondFactor: challengeable && armed ? "trusted-device" : null },
+            ctx.context.newSession?.session?.id ?? null
+        );
         return;
     }
 

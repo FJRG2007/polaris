@@ -976,7 +976,7 @@ async function createSessionState(input: {
         return adoptRacedState(input.sessionId);
     }
 
-    const signIn = await takeSignInRecord(input.userId);
+    const signIn = await takeSignInRecord(input.userId, input.sessionId);
     // A tab carried here from another address of this Polaris is the session it
     // came from, on the same browser: it is not held for approval, owes no
     // factor that session already answered, and is not announced as a sign-in.

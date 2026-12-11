@@ -54,6 +54,9 @@ const SENT_CODES: ReadonlySet<SecondFactor> = new Set([
  *  exists. */
 const SCANNED_CODE: SignInMethod = "qr-code";
 
+/** The one way in an instance that requires a passkey accepts. */
+const PASSKEY: SignInMethod = "passkey";
+
 /** A session carried over from another address of this Polaris. */
 const MOVED: SignInMethod = "address-handoff";
 
@@ -76,8 +79,15 @@ function swallow(what: string): (error: unknown) => void {
  * this, and if the sign-in is abandoned the note expires uncollected. The only
  * way this survives to a session is the way it describes.
  */
-export async function noteSignIn(userId: string, record: SignInRecord): Promise<void> {
-    await upsertSecurity(userId, proved(record)).catch(swallow("sign-in not recorded"));
+export async function noteSignIn(
+    userId: string,
+    record: SignInRecord,
+    /** The session the sign-in issued, when the request that proved it knows it. */
+    sessionId: string | null = null
+): Promise<void> {
+    await upsertSecurity(userId, { ...proved(record), pendingSignInSessionId: sessionId }).catch(
+        swallow("sign-in not recorded")
+    );
 }
 
 /** The half of a note that says what was proved, freshly stamped. Deliberately
@@ -85,6 +95,10 @@ export async function noteSignIn(userId: string, record: SignInRecord): Promise<
  *  sign-in it allows, so this must leave that half alone rather than erase it. */
 function proved(record: SignInRecord) {
     return {
+        // Whoever writes a note without naming the session clears the last
+        // one's name, so a passkey note is never left pointing at a session
+        // another sign-in's note has since replaced.
+        pendingSignInSessionId: null,
         pendingSignInMethod: record.method,
         pendingSignInFactor: record.secondFactor,
         pendingSignInAt: new Date()
@@ -161,7 +175,7 @@ const NOTHING_COLLECTED: CollectedSignIn = { method: null, secondFactor: null, a
  * because a missing label costs a line on a screen and a wrong one sends somebody
  * hunting a device that did nothing.
  */
-export async function takeSignInRecord(userId: string): Promise<CollectedSignIn> {
+export async function takeSignInRecord(userId: string, sessionId: string): Promise<CollectedSignIn> {
     const row = await prisma.userSecurity
         .findUnique({
             where: { userId },
@@ -169,6 +183,7 @@ export async function takeSignInRecord(userId: string): Promise<CollectedSignIn>
                 pendingSignInMethod: true,
                 pendingSignInFactor: true,
                 pendingSignInAt: true,
+                pendingSignInSessionId: true,
                 pendingAuthorizerId: true,
                 pendingAuthorizerDevice: true
             }
@@ -183,6 +198,7 @@ export async function takeSignInRecord(userId: string): Promise<CollectedSignIn>
                 pendingSignInMethod: null,
                 pendingSignInFactor: null,
                 pendingSignInAt: null,
+                pendingSignInSessionId: null,
                 pendingAuthorizerId: null,
                 pendingAuthorizerDevice: null
             }
@@ -190,7 +206,13 @@ export async function takeSignInRecord(userId: string): Promise<CollectedSignIn>
         .catch(swallow("sign-in note not cleared"));
 
     if (Date.now() - row.pendingSignInAt.getTime() > NOTE_TTL_MS) return NOTHING_COLLECTED;
-    const method = parseSignInMethod(row.pendingSignInMethod);
+    const noted = parseSignInMethod(row.pendingSignInMethod);
+    // A passkey is what an instance that requires one lets in, so that label is
+    // only believed by the session the passkey's own request issued. The note
+    // is per account, and any other session that collects it first - a password
+    // sign-in somewhere else at the same moment - must not inherit the passkey.
+    const method =
+        noted === PASSKEY && row.pendingSignInSessionId !== sessionId ? null : noted;
     const authorizerId = method && AUTHORIZED_METHODS.has(method) ? row.pendingAuthorizerId : null;
     return {
         method,
