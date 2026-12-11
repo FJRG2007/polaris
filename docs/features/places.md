@@ -100,6 +100,15 @@ an account arrives without a place, so it is listed on every place until you
 open it and say which one it belongs to. Connecting devices needs the right to
 administer Places; everybody else sees and uses what is connected.
 
+## Home network
+
+**Home network** gives your smart home devices their own Wi-Fi, kept apart from
+your phones and computers. It needs a MikroTik router connected under Router >
+MikroTik and UniFi; add one there first if you have not. The network it creates
+reaches Polaris and, if you allow it, the internet, and nothing else - a UniFi
+access point broadcasts it as Wi-Fi, or it stays wired-only without one.
+Opening it needs administrator rights, since it changes the router.
+
 ## Device automations
 
 What a place does by itself: switch something off after a while, run on a

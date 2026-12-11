@@ -109,6 +109,15 @@ aparece en todos los lugares hasta que lo abres y dices a cuál pertenece.
 Conectar dispositivos requiere el permiso de administrar Lugares; el resto ve y
 usa lo que está conectado.
 
+## Red de casa
+
+**Red de casa** da a tus dispositivos de domótica su propia Wi-Fi, aparte de
+tus teléfonos y ordenadores. Necesita un router MikroTik conectado en Router >
+MikroTik y UniFi; añade uno ahí primero si no lo has hecho. La red que crea
+llega a Polaris y, si lo permites, a internet, y nada más: un punto de acceso
+UniFi la emite como Wi-Fi, o se queda solo por cable sin uno. Abrirla requiere
+permisos de administrador, porque cambia el router.
+
 ## Automatizaciones de dispositivos
 
 Lo que un lugar hace por sí solo: apagar algo pasado un rato, funcionar con un
