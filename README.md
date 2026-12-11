@@ -429,7 +429,8 @@ Each app is enabled per account and per role.
 **Work and people**
 
 - **Tasks** - spaces, lists, boards, sprints, goals, docs, custom fields,
-  automations, forms and time tracking.
+  automations, forms, time tracking, and a share sheet into chats, people and
+  messaging apps.
 - **Calendar** - day, week, month and year views, sharing and public links,
   two-way sync with Google, Microsoft 365 and any CalDAV server or ICS feed,
   reminders, invitations, free/busy, meeting rooms and booking pages other
@@ -524,6 +525,7 @@ Something made in one app is reachable from the others without copying it.
 - **Attach from Drive.** Chat, Mail, Tasks and Office take a file straight from Drive, with no download and re-upload.
 - **Plan it in Calendar.** Create a task due at a slot, or give an event a Polaris meeting link.
 - **Hand it to an agent.** A task goes to a coding agent from its panel; the agent reads it and moves it through Polaris's MCP server.
+- **Share it from its panel.** A task's link goes into a recent chat, an assignee, anyone found by search, or your own Telegram, WhatsApp, Discord or Slack, landing as the same card a dropped link makes.
 - **Hear about it in Chat.** Camera and device alerts from Places arrive as messages.
 
 ```mermaid
@@ -538,6 +540,7 @@ flowchart LR
     Calendar -- new task due here --> Tasks
     Calendar -- meeting link --> Chat
     Tasks -- hand to agent --> Agents
+    Tasks -- share a link --> Chat
 ```
 
 ## Built in for every app you deploy
