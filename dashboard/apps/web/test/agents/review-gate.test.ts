@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => ({
     agentRepoByFullName: vi.fn(),
     reviewSettingsFor: vi.fn(),
     reviewedPushes: vi.fn(),
-    mentionsThisHour: vi.fn()
+    mentionsThisHour: vi.fn(),
+    pushedFiles: vi.fn()
 }));
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
@@ -38,7 +39,8 @@ vi.mock("@/lib/agents/issue-sessions", () => ({ startIssueSession: vi.fn() }));
 vi.mock("@/lib/agents/review-gate", () => ({
     reviewSettingsFor: mocks.reviewSettingsFor,
     reviewedPushes: mocks.reviewedPushes,
-    mentionsThisHour: mocks.mentionsThisHour
+    mentionsThisHour: mocks.mentionsThisHour,
+    pushedFiles: mocks.pushedFiles
 }));
 
 import { handleAgentWebhook } from "@/lib/agents/agent-webhook";
@@ -159,6 +161,31 @@ describe("automatic reviews", () => {
         expect(mocks.dispatchRun).toHaveBeenLastCalledWith(expect.objectContaining({ trigger: "pr.updated" }));
         mocks.reviewedPushes.mockResolvedValue(2);
         expect(await prEvent("synchronize")).toEqual([]);
+    });
+
+    it("reviews a push under Smart detect only when it changed enough", async () => {
+        mocks.reviewSettingsFor.mockResolvedValue(settings({ incremental: true, pushMode: "smart" }));
+        const push = { before: "1111111", after: "2222222" };
+        mocks.pushedFiles.mockResolvedValue({
+            files: [{ path: "README.md", additions: 40, deletions: 0, status: "modified" }],
+            truncated: false
+        });
+        expect(await prEvent("synchronize", {}, push)).toEqual([]);
+        expect(mocks.pushedFiles).toHaveBeenCalledWith("acme/app", "1111111", "2222222");
+        mocks.pushedFiles.mockResolvedValue({
+            files: [{ path: "src/lib/auth.ts", additions: 1, deletions: 1, status: "modified" }],
+            truncated: false
+        });
+        expect(await prEvent("synchronize", {}, push)).toEqual(["run-1"]);
+        // GitHub not saying what changed is a review, not a skip.
+        mocks.pushedFiles.mockResolvedValue(null);
+        expect(await prEvent("synchronize", {}, push)).toEqual(["run-1"]);
+    });
+
+    it("never asks what a push changed when every push is reviewed", async () => {
+        mocks.reviewSettingsFor.mockResolvedValue(settings({ incremental: true, pushMode: "all" }));
+        expect(await prEvent("synchronize", {}, { before: "1111111", after: "2222222" })).toEqual(["run-1"]);
+        expect(mocks.pushedFiles).not.toHaveBeenCalled();
     });
 
     it("follows up on a merge, never on a pull request closed unmerged", async () => {

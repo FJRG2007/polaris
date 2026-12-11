@@ -40,6 +40,10 @@ const ENTRY_MAX = 100;
  *  stops and waits to be asked. */
 export const REVIEW_PAUSE_MAX = 100;
 
+/** Which new pushes to a pull request are reviewed when pushes are reviewed. */
+export const REVIEW_PUSH_MODES = ["all", "smart"] as const;
+export type ReviewPushMode = (typeof REVIEW_PUSH_MODES)[number];
+
 /** The highest hourly mention limit a repository can set. */
 export const MENTIONS_PER_HOUR_MAX = 1000;
 
@@ -93,6 +97,9 @@ export const reviewSettingsSchema = z.object({
     ignoreAuthors: nullable(list),
     /** Review again when new commits are pushed to a pull request. */
     incremental: nullable(z.boolean()),
+    /** Which new pushes are reviewed when `incremental` is on: every one, or only
+     *  the ones that change enough code to be worth another look (experimental). */
+    pushMode: nullable(z.enum(REVIEW_PUSH_MODES)),
     /** After this many reviews of new pushes on one pull request the bot stops
      *  and waits to be asked. Zero never stops. */
     pauseAfter: nullable(z.number().int().min(0).max(REVIEW_PAUSE_MAX)),
@@ -188,6 +195,7 @@ export const DEFAULT_REVIEW: ResolvedReview = {
     ignoreTitleKeywords: [],
     ignoreAuthors: [],
     incremental: false,
+    pushMode: "all",
     pauseAfter: 5,
     configSource: "saved",
     mentionsFromAnyone: false,

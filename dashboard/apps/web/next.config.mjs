@@ -249,6 +249,10 @@ const nextConfig = {
         // service's settings in Deploy.
         { source: "/account/webhooks", destination: "/automations/webhooks", permanent: false },
         { source: "/overview", destination: "/home", permanent: false },
+        // Code review's repositories and preferences moved into Polar's
+        // settings. Its runs, orchestration and detailed settings stay under
+        // Automations, so only the page itself is sent on.
+        { source: "/automations/code-review", destination: "/polar/settings/code-review", permanent: false },
         // The Drive overview was folded away; a saved link lands on the files.
         { source: "/drive/overview", destination: "/drive", permanent: false },
         // The encrypted files open as a location of the Drive explorer now.

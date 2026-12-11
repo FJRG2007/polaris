@@ -35,7 +35,8 @@ import {
     Cpu,
     Container,
     Cable,
-    Store
+    Store,
+    GitPullRequest
 } from "lucide-react";
 import { SettingsBack } from "./settings-back";
 import { useWide } from "@/components/polar/use-wide";
@@ -64,6 +65,7 @@ const ICONS: Record<PolarSettingsSection, ComponentType<{ className?: string }>>
     api: Cable,
     "coding-tools": SquareTerminal,
     environments: Container,
+    "code-review": GitPullRequest,
     usage: Gauge,
     data: Database
 };
@@ -74,7 +76,17 @@ const GROUPS: readonly { id: GroupId; sections: readonly PolarSettingsSection[] 
     { id: "personal", sections: ["memory", "display", "extras", "writing"] },
     {
         id: "abilities",
-        sections: ["tools", "connectors", "skills", "agents", "hooks", "browser", "coding-tools", "environments"]
+        sections: [
+            "tools",
+            "connectors",
+            "skills",
+            "agents",
+            "hooks",
+            "browser",
+            "coding-tools",
+            "environments",
+            "code-review"
+        ]
     },
     { id: "models", sections: ["providers", "marketplace", "routing", "quality", "local-models", "api", "usage"] },
     { id: "privacy", sections: ["permissions", "data"] }
@@ -107,6 +119,7 @@ function SettingsNav({
         api: t("gatewayApi.nav"),
         "coding-tools": t("settings.nav.codingTools"),
         environments: t("environments.nav"),
+        "code-review": t("codeReview.nav"),
         providers: t("settings.nav.providers"),
         marketplace: t("settings.nav.marketplace"),
         usage: t("settings.nav.usage"),

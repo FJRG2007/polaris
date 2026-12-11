@@ -4638,5 +4638,58 @@
             },
             "findEmpty": "Nothing is installed here yet. Find a model in the Model marketplace and install it."
         }
+    },
+    "codeReview": {
+        "nav": "Code review",
+        "title": "Code review",
+        "intro": "Choose which repositories Polar reviews on its own, and how.",
+        "noModel": "Connect an <link>AI provider</link> so Polar has a model to review with.",
+        "readOnly": "You can see these settings but not change them: changing them needs permission to manage the code review agent.",
+        "repos": {
+            "title": "Repositories",
+            "provider": "Code host",
+            "search": "Search repositories",
+            "notConnected": "No {provider} account connected",
+            "notConnectedHint": "Connect one to choose which of its repositories Polar reviews.",
+            "connect": "Connect {provider}",
+            "none": "This account reaches no repositories yet.",
+            "noMatch": "No repositories match your search.",
+            "private": "Private",
+            "followsDefault": "Follows your Automatic review default",
+            "turnOn": "Review {name}",
+            "turnOff": "Stop reviewing {name}",
+            "more": "Load more",
+            "retry": "Try again",
+            "settings": "Repository settings",
+            "remove": "Remove",
+            "kind": "repository",
+            "removeBody": "Polar stops working on this repository and forgets its settings, rules and run history. Its pull requests stay as they are."
+        },
+        "prefs": {
+            "title": "Personal preferences",
+            "autoReview": "Automatic review",
+            "autoReviewHint": "Review pull requests without being asked. A repository's own switch above wins over this default.",
+            "trigger": "Review trigger",
+            "triggerHint": "When a pull request is reviewed: once when it opens, or again after new commits.",
+            "smartHint": "Experimental. Reviews again only when new commits change enough code; lockfiles, docs and small edits wait for the next push.",
+            "triggers": {
+                "open": "On PR open",
+                "push": "On every push",
+                "smart": "Smart detect (experimental)"
+            },
+            "exhaustive": "Exhaustive review",
+            "exhaustiveHint": "Besides defects, point out style, naming, missing tests and simpler alternatives.",
+            "more": "More review settings"
+        },
+        "errors": {
+            "checkRequest": "That request could not be read. Reload the page and try again.",
+            "checkSettings": "Those settings could not be read. Reload the page and try again.",
+            "listFailed": "The repositories could not be loaded. Check that the account is still connected, then try again.",
+            "saveFailed": "That change could not be saved. Try again.",
+            "notConnected": "Connect a GitLab account first.",
+            "unreachable": "Your GitLab account cannot reach that project any more. Check its access on GitLab, then try again.",
+            "hookFailed": "GitLab refused the webhook reviews arrive through. Adding one needs the Maintainer role on the project, and Polaris must be reachable from the internet.",
+            "noModel": "Connect an AI provider first, so Polar has a model to review with."
+        }
     }
 }

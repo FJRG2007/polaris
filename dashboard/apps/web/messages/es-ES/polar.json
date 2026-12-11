@@ -4638,5 +4638,58 @@
             },
             "findEmpty": "Aún no hay nada instalado aquí. Busca un modelo en el Mercado de modelos e instálalo."
         }
+    },
+    "codeReview": {
+        "nav": "Revisión",
+        "title": "Revisión",
+        "intro": "Elige qué repositorios revisa Polar por su cuenta y cómo.",
+        "noModel": "Conecta un <link>proveedor de IA</link> para que Polar tenga un modelo con el que revisar.",
+        "readOnly": "Puedes ver estos ajustes, pero no cambiarlos: hace falta permiso para gestionar el agente de revisión de código.",
+        "repos": {
+            "title": "Repositorios",
+            "provider": "Servicio",
+            "search": "Buscar repositorios",
+            "notConnected": "No hay ninguna cuenta de {provider} conectada",
+            "notConnectedHint": "Conecta una para elegir cuáles de sus repositorios revisa Polar.",
+            "connect": "Conectar {provider}",
+            "none": "Esta cuenta todavía no llega a ningún repositorio.",
+            "noMatch": "Ningún repositorio coincide con la búsqueda.",
+            "private": "Privado",
+            "followsDefault": "Sigue tu valor por defecto de Revisión automática",
+            "turnOn": "Revisar {name}",
+            "turnOff": "Dejar de revisar {name}",
+            "more": "Cargar más",
+            "retry": "Reintentar",
+            "settings": "Ajustes del repositorio",
+            "remove": "Quitar",
+            "kind": "repositorio",
+            "removeBody": "Polar deja de trabajar en este repositorio y olvida sus ajustes, reglas e historial de ejecuciones. Sus pull requests se quedan como están."
+        },
+        "prefs": {
+            "title": "Preferencias personales",
+            "autoReview": "Revisión automática",
+            "autoReviewHint": "Revisa las pull requests sin que nadie lo pida. El interruptor propio de un repositorio, arriba, tiene prioridad sobre este valor.",
+            "trigger": "Cuándo revisar",
+            "triggerHint": "Cuándo se revisa una pull request: una vez al abrirse, o de nuevo tras nuevos commits.",
+            "smartHint": "Experimental. Vuelve a revisar solo cuando los nuevos commits cambian suficiente código; lockfiles, documentación y cambios pequeños esperan al siguiente push.",
+            "triggers": {
+                "open": "Al abrir PR",
+                "push": "En cada push",
+                "smart": "Inteligente (experimental)"
+            },
+            "exhaustive": "Revisión exhaustiva",
+            "exhaustiveHint": "Además de los defectos, señala estilo, nombres, tests que faltan y alternativas más simples.",
+            "more": "Más ajustes de revisión"
+        },
+        "errors": {
+            "checkRequest": "No se pudo leer la petición. Recarga la página e inténtalo de nuevo.",
+            "checkSettings": "No se pudieron leer esos ajustes. Recarga la página e inténtalo de nuevo.",
+            "listFailed": "No se pudieron cargar los repositorios. Comprueba que la cuenta sigue conectada e inténtalo de nuevo.",
+            "saveFailed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
+            "notConnected": "Conecta primero una cuenta de GitLab.",
+            "unreachable": "Tu cuenta de GitLab ya no llega a ese proyecto. Revisa su acceso en GitLab e inténtalo de nuevo.",
+            "hookFailed": "GitLab rechazó el webhook por el que llegan las revisiones. Añadirlo requiere el rol Maintainer en el proyecto, y Polaris debe ser accesible desde internet.",
+            "noModel": "Conecta primero un proveedor de IA para que Polar tenga un modelo con el que revisar."
+        }
     }
 }

@@ -71,6 +71,7 @@ describe("arranging the list", () => {
         expect(developer.providers.map((p) => p.slug)).toEqual([
             "vercel",
             "github",
+            "gitlab",
             "railway",
             "aws"
         ]);

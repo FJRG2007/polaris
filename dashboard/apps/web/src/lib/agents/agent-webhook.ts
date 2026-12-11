@@ -21,7 +21,7 @@ import { githubAppInstallationToken } from "@/lib/github-service";
 import { policyForRepo } from "@/lib/agents/agent-defaults-service";
 import { agentRepoByFullName } from "@/lib/agents/agent-repo-service";
 import { noticePullEvent } from "@/lib/agents/session-pull-notices";
-import { mentionsThisHour, reviewedPushes, reviewSettingsFor } from "@/lib/agents/review-gate";
+import { mentionsThisHour, pushedFiles, reviewedPushes, reviewSettingsFor } from "@/lib/agents/review-gate";
 import { startIssueSession } from "@/lib/agents/issue-sessions";
 import { finishAgentRun, sweepStaleRuns } from "@/lib/agents/agent-run-service";
 import {
@@ -31,6 +31,7 @@ import {
     policyAllowsTrigger,
     policyAllowsVisibility,
     mentionRefusal,
+    pushWorthReview,
     reviewSkip,
     type AgentTrigger,
     type ReviewCandidate
@@ -67,6 +68,9 @@ export interface Incident {
  *  field missing must not take the webhook down. */
 interface Payload {
     action?: string;
+    /** The head before and after a `synchronize`. */
+    before?: string;
+    after?: string;
     repository?: { full_name?: string; default_branch?: string };
     sender?: { login?: string; type?: string };
     label?: { name?: string };
@@ -520,6 +524,12 @@ async function reviewWanted(
     if (reviewSkip(settings, incident.pr)) return false;
     if (incident.trigger === "pr.updated" && settings.pauseAfter > 0 && incident.prNumber !== null) {
         if ((await reviewedPushes(repo.id, incident.prNumber)) >= settings.pauseAfter) return false;
+    }
+    // Smart detect: a push that changed too little to matter waits for the next
+    // one. A push GitHub will not describe is reviewed rather than skipped.
+    if (incident.trigger === "pr.updated" && settings.pushMode === "smart" && payload.before && payload.after) {
+        const pushed = await pushedFiles(repo.repoFullName, payload.before, payload.after);
+        if (pushed && !pushWorthReview(pushed.files, settings.pathFilters, pushed.truncated)) return false;
     }
     return true;
 }

@@ -8,6 +8,7 @@
  * Server-only.
  */
 
+import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { parse as parseYaml } from "yaml";
@@ -90,4 +91,69 @@ export async function reviewedPushes(repoId: string, prNumber: number): Promise<
 export async function mentionsThisHour(repoId: string): Promise<number> {
     const since = new Date(Date.now() - 60 * 60 * 1000);
     return prisma.agentRun.count({ where: { repoId, trigger: "mention", createdAt: { gte: since } } });
+}
+
+/** The most files GitHub's compare lists; a push at the cap may have more. */
+const COMPARE_FILES_MAX = 300;
+
+const compareSchema = z.object({
+    files: z
+        .array(
+            z.object({
+                filename: z.string(),
+                additions: z.number().int().nonnegative().default(0),
+                deletions: z.number().int().nonnegative().default(0),
+                status: z.string().default("modified")
+            })
+        )
+        .default([])
+});
+
+/**
+ * The files one push to a pull request changed, from the head before it to
+ * the head after, for Smart detect. Null when GitHub cannot be asked or will
+ * not say, which the caller reads as "review it": skipping a review because a
+ * call failed is the worse mistake.
+ */
+export async function pushedFiles(
+    repoFullName: string,
+    before: string,
+    after: string
+): Promise<{ files: core.PushedFile[]; truncated: boolean } | null> {
+    const [owner, name] = repoFullName.split("/");
+    if (!owner || !name || !/^[0-9a-f]{7,64}$/i.test(before) || !/^[0-9a-f]{7,64}$/i.test(after)) return null;
+    const token = await githubAppInstallationToken(owner, {
+        repositories: [name],
+        permissions: { contents: "read" }
+    }).catch(() => null);
+    if (!token) return null;
+    try {
+        const response = await fetch(
+            `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/compare/${before}...${after}`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    Accept: "application/vnd.github+json",
+                    "User-Agent": "polaris",
+                    "X-GitHub-Api-Version": "2022-11-28"
+                },
+                cache: "no-store",
+                signal: AbortSignal.timeout(FILE_TIMEOUT_MS)
+            }
+        );
+        if (!response.ok) return null;
+        const parsed = compareSchema.safeParse(await response.json());
+        if (!parsed.success) return null;
+        return {
+            files: parsed.data.files.map((file) => ({
+                path: file.filename,
+                additions: file.additions,
+                deletions: file.deletions,
+                status: file.status
+            })),
+            truncated: parsed.data.files.length >= COMPARE_FILES_MAX
+        };
+    } catch {
+        return null;
+    }
 }
