@@ -69,15 +69,11 @@ export function readMovedId(externalId: string | null): { from: string; to: stri
  *
  * A device that was gone is not moved here: it comes back as an offer to restore
  * (`devices.ts`), since where it was in between is not known.
- *
- * `refused` is an account whose maker refused it and whose devices were read on
- * this network instead: it keeps what it holds, and takes nothing.
  */
 export async function claimTwins(
     installedAppId: string,
     accountId: string,
-    externalIds: readonly string[],
-    refused = false
+    externalIds: readonly string[]
 ): Promise<ReadonlySet<string>> {
     const skip = new Set<string>();
     if (externalIds.length === 0) return skip;
@@ -118,7 +114,7 @@ export async function claimTwins(
         // Already a row of its own here (two connections made before this
         // existed): left as it is rather than merged.
         if (own.has(device.externalId) || !device.account || !device.accountId) continue;
-        if (refused || !takesOver(taker, device.account)) {
+        if (!takesOver(taker, device.account)) {
             skip.add(device.externalId);
             continue;
         }

@@ -644,13 +644,25 @@ async function syncAccount(
             snapshots = await driver.list(credentials);
         } catch (caught) {
             if (!(caught instanceof DriverError) || !caught.reached) throw caught;
-            snapshots = caught.reached;
             refused = caught;
+            // Only what it already holds is refreshed: a failing account
+            // neither adds devices nor takes one from another connection, or
+            // one that came back through it.
+            const own = await prisma.placeDevice.findMany({
+                where: {
+                    installedAppId,
+                    accountId,
+                    externalId: { in: caught.reached.map((each) => each.externalId) }
+                },
+                select: { externalId: true }
+            });
+            const ids = new Set(own.map((row) => row.externalId));
+            snapshots = caught.reached.filter((snapshot) => ids.has(snapshot.externalId));
         }
         const listed = snapshots.map((snapshot) => snapshot.externalId);
         // The same devices another of this house's connections holds: moved onto
         // this one, or left with the other while it still works.
-        const held = await handover.claimTwins(installedAppId, accountId, listed, refused !== null);
+        const held = await handover.claimTwins(installedAppId, accountId, listed);
         await markReturned(installedAppId, accountId, view.connection, listed, refused !== null);
         const vendor = view.brand.toLowerCase();
         // What each litter box said last time, so what has just started needing
