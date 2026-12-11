@@ -26,6 +26,15 @@ vi.mock("@/app/(app)/tasks/actions", () => ({
     createTagAction: vi.fn(async () => ({}))
 }));
 
+// The share dialog's targets reach the chat's actions, which are server-only and
+// none of what is proven here.
+vi.mock("@/app/(app)/chat/actions", () => ({
+    listChannelsAction: vi.fn(async () => ({ channels: [] })),
+    openDirectAction: vi.fn(async () => ({})),
+    searchDirectPeopleAction: vi.fn(async () => ({ results: [] })),
+    sendAction: vi.fn(async () => ({}))
+}));
+
 // The description is a TipTap surface, and what the panel depends on is its two
 // callbacks rather than its editing. A textarea reports the same two.
 vi.mock("@/components/rich-text/rich-text-editor", () => ({

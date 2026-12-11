@@ -388,7 +388,7 @@ export function ShareTargets({
                                 />
                             </div>
                             {term.length >= 2 && (
-                                <ul className="flex max-h-48 flex-col overflow-y-auto">
+                                <ul className="flex max-h-48 flex-col overflow-y-auto overscroll-contain">
                                     {matchedChats.map((chat) => (
                                         <SearchRow
                                             key={chat.id}

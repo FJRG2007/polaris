@@ -113,7 +113,12 @@ describe("Polaris Cloud card", () => {
         serve(PENDING);
         const linked: CloudView = { ...UNLINKED, state: "linked", hostname: "myhome.onpolaris.app", linkedAt: new Date().toISOString(), plan: "free" };
         pollCloudLinkAction.mockResolvedValueOnce({ view: null, error: null, poll: { state: "pending", intervalSeconds: 1 } });
-        pollCloudLinkAction.mockResolvedValueOnce({ view: linked, error: null, poll: { state: "linked" } });
+        // The status endpoint says linked from then on too, as the server's would:
+        // a refetch still answering "pending" would put the waiting screen back.
+        pollCloudLinkAction.mockImplementationOnce(async () => {
+            serve(linked);
+            return { view: linked, error: null, poll: { state: "linked" } };
+        });
         render(<CloudCard />);
         await screen.findByText("Waiting for your approval...");
         await vi.advanceTimersByTimeAsync(3_000);
