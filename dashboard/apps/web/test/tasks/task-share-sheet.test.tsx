@@ -109,6 +109,26 @@ describe("the task share sheet", () => {
         expect(await screen.findByText(/Sent to/)).toBeTruthy();
     });
 
+    it("finds a conversation through a typo, and leaves out what does not match", async () => {
+        chat.listChannelsAction.mockResolvedValue({
+            channels: [
+                channel("c-proj", "project-launch", "text", "2026-01-01T00:00:00.000Z"),
+                channel("c-other", "weekend-plans", "text", "2026-01-02T00:00:00.000Z")
+            ]
+        });
+        tasks.taskShareConnectorsAction.mockResolvedValue({ connectors: [] });
+
+        renderSheet();
+        await screen.findByRole("button", { name: "project-launch" });
+        expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+        fireEvent.change(screen.getByPlaceholderText("Search people or chats"), {
+            target: { value: "projct" }
+        });
+        const matches = await screen.findAllByRole("listitem");
+        expect(matches).toHaveLength(1);
+        expect(matches[0]!.textContent).toContain("project-launch");
+    });
+
     it("keeps a refused pick selected and says why", async () => {
         chat.listChannelsAction.mockResolvedValue({
             channels: [channel("c1", "room", "text", "2026-01-01T00:00:00.000Z")]

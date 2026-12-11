@@ -33,9 +33,10 @@ A task opens beside the list instead of replacing it. It keeps its status,
 assignees, priority, dates, tags and custom fields, subtasks and checklists,
 files, a conversation with mentions, the commits that mention it, and the time
 logged on it. From the same panel it can be shared - into a recent chat, with
-the people already on the task, with anyone found by search, or through the
-sender's own messaging apps, all in one send - or handed to a coding agent
-that works on a branch of its own and comments back where the work is.
+the people already on the task, with anyone found by search, or through a
+messaging app the sender connected and can still reply from in the Inbox, all
+in one send - or handed to a coding agent that works on a branch of its own
+and comments back where the work is.
 
 ## Planning
 
