@@ -66,7 +66,9 @@ export interface PathDraft {
 
 /** A control server address as stored: https assumed, no trailing slash. Pure. */
 export function normalizeLoginServer(raw: string): string {
-    const value = String(raw ?? "").trim().replace(/\/+$/, "");
+    const value = String(raw ?? "")
+        .trim()
+        .replace(/\/+$/, "");
     if (!value) return "";
     const full = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
     // Scheme and host are case-insensitive; one stored form.
@@ -77,11 +79,15 @@ export function normalizeLoginServer(raw: string): string {
 export function normalizePath(raw: PathDraft): PathDraft {
     const scope = (PATH_SCOPES as readonly string[]).includes(raw.scope) ? raw.scope : "personal";
     const kind = (PATH_KINDS as readonly string[]).includes(raw.kind) ? raw.kind : "ssh";
-    const authMethod = (SSH_AUTH_METHODS as readonly string[]).includes(raw.authMethod) ? raw.authMethod : "password";
+    const authMethod = (SSH_AUTH_METHODS as readonly string[]).includes(raw.authMethod)
+        ? raw.authMethod
+        : "password";
     if (kind === "tailscale") {
         return {
             id: raw.id ?? null,
-            name: String(raw.name ?? "").trim().replace(/\s+/g, " "),
+            name: String(raw.name ?? "")
+                .trim()
+                .replace(/\s+/g, " "),
             scope,
             orgId: scope === "organization" ? (raw.orgId ?? null) : null,
             kind,
@@ -100,7 +106,9 @@ export function normalizePath(raw: PathDraft): PathDraft {
     const key = String(raw.privateKey ?? "").trim();
     return {
         id: raw.id ?? null,
-        name: String(raw.name ?? "").trim().replace(/\s+/g, " "),
+        name: String(raw.name ?? "")
+            .trim()
+            .replace(/\s+/g, " "),
         scope,
         orgId: scope === "organization" ? (raw.orgId ?? null) : null,
         kind,
@@ -129,14 +137,16 @@ const AUTH_KEY = /^[A-Za-z0-9_:-]{16,256}$/;
  * optional port and plain path. Nothing that could split into a second
  * argument when it is handed to `tailscale up` - no space, no quote, no query.
  */
-export const LOGIN_SERVER = /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/-]*)?$/;
+export const LOGIN_SERVER =
+    /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/-]*)?$/;
 
 function loginServerOk(value: string): boolean {
     return LOGIN_SERVER.test(value);
 }
 
 const USERNAME = /^[^\s:@/\\]{1,64}$/;
-const PRIVATE_KEY = /^-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\n[\s\S]+\n-----END [A-Z0-9 ]*PRIVATE KEY-----\n$/;
+const PRIVATE_KEY =
+    /^-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\n[\s\S]+\n-----END [A-Z0-9 ]*PRIVATE KEY-----\n$/;
 
 /** The schema both sides check a normalized draft against. */
 export const pathSchema = z
@@ -157,11 +167,13 @@ export const pathSchema = z
         authKey: z.string().max(256)
     })
     .superRefine((value, ctx) => {
-        const issue = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+        const issue = (path: string, message: string) =>
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
         if (value.scope === "organization" && !value.orgId) issue("orgId", "orgRequired");
         if (!PATH_KIND_AVAILABLE[value.kind]) issue("kind", "kindUnavailable");
         if (value.kind === "tailscale") {
-            if (value.loginServer && !loginServerOk(value.loginServer)) issue("loginServer", "loginServerInvalid");
+            if (value.loginServer && !loginServerOk(value.loginServer))
+                issue("loginServer", "loginServerInvalid");
             if (value.authKey && !AUTH_KEY.test(value.authKey)) issue("authKey", "authKeyInvalid");
             return;
         }
@@ -170,10 +182,13 @@ export const pathSchema = z
         if (value.port < 1 || value.port > 65535) issue("port", "portInvalid");
         if (value.username.length === 0) issue("username", "usernameRequired");
         else if (!USERNAME.test(value.username)) issue("username", "usernameInvalid");
-        if (value.authMethod === "key" && value.privateKey && !PRIVATE_KEY.test(value.privateKey)) issue("privateKey", "keyInvalid");
+        if (value.authMethod === "key" && value.privateKey && !PRIVATE_KEY.test(value.privateKey))
+            issue("privateKey", "keyInvalid");
         // A new path needs its secret; an edit may keep the saved one (the server checks it has one).
-        if (!value.id && value.authMethod === "password" && value.password.length === 0) issue("password", "passwordRequired");
-        if (!value.id && value.authMethod === "key" && value.privateKey.length === 0) issue("privateKey", "keyRequired");
+        if (!value.id && value.authMethod === "password" && value.password.length === 0)
+            issue("password", "passwordRequired");
+        if (!value.id && value.authMethod === "key" && value.privateKey.length === 0)
+            issue("privateKey", "keyRequired");
     });
 
 export type PathInput = z.infer<typeof pathSchema>;
@@ -185,7 +200,8 @@ export function pathProblems(draft: PathDraft): Partial<Record<keyof PathDraft, 
     const problems: Partial<Record<keyof PathDraft, string>> = {};
     for (const issue of parsed.error.issues) {
         const field = issue.path[0] as keyof PathDraft;
-        if (!problems[field]) problems[field] = issue.message === "Required" ? "checkInput" : issue.message;
+        if (!problems[field])
+            problems[field] = issue.message === "Required" ? "checkInput" : issue.message;
     }
     return problems;
 }
@@ -209,7 +225,8 @@ export interface PathOwnership {
 /** Whether this person may add, change or remove a path of this ownership. Pure. */
 export function canManagePath(actor: PathActor, path: PathOwnership): boolean {
     if (path.scope === "personal") return path.ownerId === actor.userId;
-    if (path.scope === "organization") return path.orgId !== null && actor.managedOrgs.has(path.orgId);
+    if (path.scope === "organization")
+        return path.orgId !== null && actor.managedOrgs.has(path.orgId);
     if (path.scope === "instance") return actor.isAdmin;
     return false;
 }
@@ -217,7 +234,8 @@ export function canManagePath(actor: PathActor, path: PathOwnership): boolean {
 /** Whether a session of this person may travel through this path. Pure. */
 export function canUsePath(actor: PathActor, path: PathOwnership): boolean {
     if (path.scope === "personal") return path.ownerId === actor.userId;
-    if (path.scope === "organization") return path.orgId !== null && actor.memberOrgs.has(path.orgId);
+    if (path.scope === "organization")
+        return path.orgId !== null && actor.memberOrgs.has(path.orgId);
     return path.scope === "instance";
 }
 
@@ -257,7 +275,15 @@ export interface PathView {
 }
 
 /** Where a tailnet path's connector stands, as the Networks screen says it. */
-export type ConnectorState = "off" | "starting" | "needs-login" | "needs-approval" | "connected" | "stopped" | "limited" | "update";
+export type ConnectorState =
+    | "off"
+    | "starting"
+    | "needs-login"
+    | "needs-approval"
+    | "connected"
+    | "stopped"
+    | "limited"
+    | "update";
 
 export interface ConnectorView {
     readonly state: ConnectorState;
@@ -268,7 +294,11 @@ export interface ConnectorView {
 }
 
 /** States a connector passes through on its way to Connected, read again quickly. */
-const SETTLING: ReadonlySet<ConnectorState> = new Set(["starting", "needs-login", "needs-approval"]);
+const SETTLING: ReadonlySet<ConnectorState> = new Set([
+    "starting",
+    "needs-login",
+    "needs-approval"
+]);
 
 /**
  * How long until a connector's row reads its status again, or null for never:
@@ -280,7 +310,11 @@ const SETTLING: ReadonlySet<ConnectorState> = new Set(["starting", "needs-login"
  * until the page was reloaded. Off, stopped and the edition states wait for
  * the reader. Pure.
  */
-export function connectorPollDelay(state: ConnectorState | null, settlingForMs: number, failures: number): number | null {
+export function connectorPollDelay(
+    state: ConnectorState | null,
+    settlingForMs: number,
+    failures: number
+): number | null {
     if (failures > 0) return Math.min(30_000, 2_000 * 2 ** (failures - 1));
     if (state === null || SETTLING.has(state)) return settlingForMs < 120_000 ? 2_000 : 5_000;
     return state === "connected" ? 60_000 : null;
