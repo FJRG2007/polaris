@@ -14,6 +14,8 @@ import { formatBytes } from "@polaris/core";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { WanPanel } from "./wan-panel";
+import { NetworksPanel } from "./networks-panel";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
 import type { UnifiStatus } from "@/lib/router/equipment/unifi";
 import type { RosStatus } from "@/lib/router/equipment/routeros";
@@ -183,7 +185,14 @@ function EquipmentCard({
                     message ? null : <ui.Skeleton className="h-24 w-full" />
                 ) : reading.ok ? (
                     reading.reading.kind === "routeros" ? (
-                        <RouterStatusView status={reading.reading.status} t={t} />
+                        <>
+                            <RouterStatusView status={reading.reading.status} t={t} />
+                            <WanPanel routerId={item.id} status={reading.reading.status} />
+                            <NetworksPanel
+                                routerId={item.id}
+                                ports={reading.reading.status.ports.filter((port) => !port.disabled).map((port) => port.name)}
+                            />
+                        </>
                     ) : (
                         <UnifiStatusView status={reading.reading.status} t={t} />
                     )

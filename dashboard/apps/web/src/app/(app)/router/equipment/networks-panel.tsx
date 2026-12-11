@@ -1,0 +1,252 @@
+"use client";
+
+/**
+ * A MikroTik router's networks, each on its VLAN with its Wi-Fi, edited as a
+ * draft and applied together. Applying starts the router's own two-minute undo
+ * first, so a change that cuts Polaris off puts itself back.
+ */
+
+import { useState } from "react";
+import * as ui from "@polaris/ui";
+import * as actions from "./actions";
+import { NetworkDialog } from "./network-dialog";
+import { useConfirm } from "@/components/confirm-dialog";
+import { Pencil, Plus, Trash2, Wifi } from "lucide-react";
+import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
+import { suggestCidr, firstHost } from "@/lib/vpn/networks";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
+import {
+    homeAutomationNetwork,
+    newNetworkId,
+    MAX_NETWORKS,
+    type NetworkPlan,
+    type RouterNetwork
+} from "@/lib/router/equipment/networks";
+
+export function NetworksPanel({
+    routerId,
+    ports,
+    homeAutomationOnly = false
+}: {
+    routerId: string;
+    ports: readonly string[];
+    /** Places' view: only the home automation network, nothing else of the router's. */
+    homeAutomationOnly?: boolean;
+}) {
+    const t = useTranslations("router");
+    const read = useVpnRead(
+        `router:equipment:networks:${routerId}`,
+        () => actions.readNetworkPlanAction({ id: routerId }),
+        t("errors.generic")
+    );
+    const [confirm, confirmElement] = useConfirm();
+    const [draft, setDraft] = useState<NetworkPlan | null>(null);
+    const [passwords, setPasswords] = useState<Record<string, string>>({});
+    const [editing, setEditing] = useState<RouterNetwork | null>(null);
+    const [applying, setApplying] = useState(false);
+    const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
+
+    const saved = read.data?.plan ?? null;
+    const plan = draft ?? saved;
+    const kept = new Set([...(read.data?.passwordsKept ?? []), ...Object.keys(passwords)]);
+    const shown = (plan?.networks ?? []).filter((one) => !homeAutomationOnly || one.homeAutomation);
+    const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+
+    function blank(): RouterNetwork {
+        const taken = plan?.networks ?? [];
+        const cidr = suggestCidr(taken.map((one) => one.cidr));
+        let vlan = 10;
+        while (taken.some((one) => one.vlan === vlan)) vlan += 10;
+        return {
+            id: newNetworkId(),
+            name: "",
+            vlan,
+            cidr,
+            gateway: firstHost(cidr),
+            dhcp: true,
+            role: "trusted",
+            internet: true,
+            accessPorts: [],
+            wifi: null,
+            homeAutomation: false
+        };
+    }
+
+    function put(network: RouterNetwork, password: string | null) {
+        if (!plan) return;
+        const exists = plan.networks.some((one) => one.id === network.id);
+        setDraft({
+            ...plan,
+            networks: exists
+                ? plan.networks.map((one) => (one.id === network.id ? network : one))
+                : [...plan.networks, network]
+        });
+        if (password) setPasswords((now) => ({ ...now, [network.id]: password }));
+        setEditing(null);
+    }
+
+    async function apply() {
+        if (!draft || applying) return;
+        const yes = await confirm({
+            title: t("applyTitle"),
+            description: t("equipment.applyBody", { seconds: ROLLBACK_SECONDS }),
+            confirmLabel: t("apply")
+        });
+        if (!yes) return;
+        setApplying(true);
+        setNotice(null);
+        try {
+            const answer = await actions.applyNetworkPlanAction({ routerId, plan: draft, wifiPasswords: passwords });
+            if (answer.error !== undefined) {
+                setNotice({ tone: "danger", text: answer.error });
+                return;
+            }
+            read.set({ plan: draft, passwordsKept: [...kept] });
+            setDraft(null);
+            setPasswords({});
+            setNotice(
+                answer.result.wifiFailed.length
+                    ? { tone: "danger", text: t("equipment.wifiFailed", { names: answer.result.wifiFailed.join(", ") }) }
+                    : { tone: "success", text: t("equipment.applied") }
+            );
+        } catch {
+            setNotice({ tone: "danger", text: t("errors.generic") });
+        } finally {
+            setApplying(false);
+        }
+    }
+
+    return (
+        <section className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h3 className="text-sm font-medium">
+                    {homeAutomationOnly ? t("equipment.homeAutomationName") : t("networks")}
+                </h3>
+                <div className="ms-auto flex flex-wrap gap-2">
+                    {plan && !plan.networks.some((one) => one.homeAutomation) ? (
+                        <ui.Button
+                            size="sm"
+                            variant="outline"
+                            aria-disabled={plan.networks.length >= MAX_NETWORKS}
+                            onClick={() =>
+                                plan.networks.length < MAX_NETWORKS &&
+                                setEditing(homeAutomationNetwork(plan, t("equipment.homeAutomationName")))
+                            }
+                        >
+                            <Wifi className="size-4" aria-hidden />
+                            {t("equipment.addHomeAutomation")}
+                        </ui.Button>
+                    ) : null}
+                    {homeAutomationOnly ? null : (
+                    <ui.Button
+                        size="sm"
+                        variant="outline"
+                        aria-disabled={!plan || plan.networks.length >= MAX_NETWORKS}
+                        onClick={() => plan && plan.networks.length < MAX_NETWORKS && setEditing(blank())}
+                    >
+                        <Plus className="size-4" aria-hidden />
+                        {t("addNetwork")}
+                    </ui.Button>
+                    )}
+                </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+                {homeAutomationOnly ? t("equipment.homeAutomationHint") : t("equipment.networksHint")}
+            </p>
+            {read.error ? <p className="text-sm text-danger">{read.error}</p> : null}
+            {plan === null ? (
+                <ui.Skeleton className="h-16 w-full" />
+            ) : shown.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("noNetworks")}</p>
+            ) : (
+                <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+                    {shown.map((network) => (
+                        <li key={network.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
+                            <span className="min-w-0 truncate font-medium" title={network.name}>
+                                {network.name}
+                            </span>
+                            <ui.Badge>VLAN {network.vlan}</ui.Badge>
+                            <span className="font-mono text-xs text-muted-foreground">{network.cidr}</span>
+                            <ui.Badge variant={network.role === "trusted" ? "neutral" : "warning"}>
+                                {t(`equipment.roles.${network.role}`)}
+                            </ui.Badge>
+                            {network.wifi ? (
+                                <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                                    <Wifi className="size-3.5 shrink-0" aria-hidden />
+                                    <span className="truncate" title={network.wifi.ssid}>{network.wifi.ssid}</span>
+                                </span>
+                            ) : null}
+                            {!network.internet ? <ui.Badge>{t("noInternet")}</ui.Badge> : null}
+                            <div className="ms-auto flex shrink-0 gap-1">
+                                <ui.Button variant="ghost" size="icon-sm" aria-label={t("edit")} title={t("edit")} onClick={() => setEditing(network)}>
+                                    <Pencil className="size-4" aria-hidden />
+                                </ui.Button>
+                                <ui.Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("remove")}
+                                    title={t("remove")}
+                                    onClick={() => setDraft({ ...plan, networks: plan.networks.filter((one) => one.id !== network.id) })}
+                                >
+                                    <Trash2 className="size-4" aria-hidden />
+                                </ui.Button>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {plan && !homeAutomationOnly ? (
+                <fieldset className="flex min-w-0 flex-col gap-1">
+                    <legend className="text-sm font-medium">{t("equipment.trunkPorts")}</legend>
+                    <p className="text-xs text-muted-foreground">{t("equipment.trunkPortsHint")}</p>
+                    <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+                        {ports.map((port) => (
+                            <label key={port} className="flex items-center gap-1.5 font-mono text-xs">
+                                <ui.Checkbox
+                                    checked={plan.trunkPorts.includes(port)}
+                                    onCheckedChange={(value) =>
+                                        setDraft({
+                                            ...plan,
+                                            trunkPorts:
+                                                value === true
+                                                    ? [...plan.trunkPorts, port]
+                                                    : plan.trunkPorts.filter((one) => one !== port)
+                                        })
+                                    }
+                                />
+                                {port}
+                            </label>
+                        ))}
+                    </div>
+                </fieldset>
+            ) : null}
+            {notice ? (
+                <p role="status" className={ui.cn("text-sm", notice.tone === "danger" ? "text-danger" : "text-success")}>
+                    {notice.text}
+                </p>
+            ) : null}
+            {dirty ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="text-xs text-muted-foreground">{t("unsaved")}</span>
+                    <ui.Button size="sm" variant="ghost" onClick={() => (setDraft(null), setPasswords({}))}>
+                        {t("discard")}
+                    </ui.Button>
+                    <ui.Button size="sm" aria-disabled={applying} onClick={() => void apply()}>
+                        {applying ? t("applying") : t("apply")}
+                    </ui.Button>
+                </div>
+            ) : null}
+            {editing ? (
+                <NetworkDialog
+                    initial={editing}
+                    ports={ports.filter((port) => !(plan?.trunkPorts ?? []).includes(port))}
+                    passwordKept={kept.has(editing.id)}
+                    onClose={() => setEditing(null)}
+                    onSave={put}
+                />
+            ) : null}
+            {confirmElement}
+        </section>
+    );
+}

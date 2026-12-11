@@ -42,7 +42,10 @@ export type EquipmentRefusalCode =
     | "limit"
     | "duplicate"
     | "missing"
-    | "locked";
+    | "locked"
+    | "unconfirmed"
+    | "wifiPassword"
+    | "wanNoGateway";
 
 /** A reason the screen says in the reader's words; `detail` is the device's own, if any. */
 export class EquipmentRefusal extends Error {
@@ -103,12 +106,12 @@ export async function findEquipment(id: string): Promise<StoredEquipment> {
 }
 
 /** How a kept device is reached. `transport` is swapped in tests. */
-export function routerOf(stored: StoredEquipment, transport?: Transport): RouterOs {
+export function routerOf(stored: StoredEquipment, transport?: Transport, fresh = false): RouterOs {
     const password = openText(stored.sealedPassword);
     if (password === null) throw new EquipmentRefusal("auth");
     return new RouterOs(
         { base: baseUrl(stored), username: stored.username, password },
-        transport ?? httpTransport(stored.fingerprint)
+        transport ?? httpTransport(stored.fingerprint, fresh)
     );
 }
 

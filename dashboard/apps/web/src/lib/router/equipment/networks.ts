@@ -1,0 +1,288 @@
+/**
+ * The networks a RouterOS router serves, each on its own VLAN, and the records
+ * that make the router do it.
+ *
+ * One bridge carries every network: the VLAN-aware ports to the access point
+ * or a switch are tagged members of all of them ("trunk" ports), a port
+ * dedicated to one network is its untagged member. Each network gets a VLAN
+ * interface with the router's address on it, an address pool, a DHCP server
+ * handing out the router as gateway and DNS, and membership in the `LAN`
+ * interface list the router's firewall already trusts.
+ *
+ * Roles decide what a network may reach:
+ * - trusted: everything, as the router's LAN always could;
+ * - guest: the internet only, never another network or the router beyond DNS/DHCP;
+ * - iot: the Polaris server (what Places needs to drive the devices) and DNS/DHCP,
+ *   plus the internet when allowed; never another network. Trusted networks can
+ *   still reach into it to control devices; replies flow back.
+ *
+ * Pure, so the form validates with the same schema and every record is asserted.
+ */
+
+import { z } from "zod";
+import type { DesiredState, ForeignSet, OwnedRecord } from "./reconcile";
+import { cidrsOverlap, dhcpRange, firstHost, isHostOf, isUsableCidr, normalizeCidr } from "@/lib/vpn/networks";
+
+export const MAX_NETWORKS = 16;
+export const NETWORK_ROLES = ["trusted", "guest", "iot"] as const;
+export type NetworkRole = (typeof NETWORK_ROLES)[number];
+export const WIFI_SECURITY = ["wpa2", "wpa2wpa3", "wpa3"] as const;
+export type WifiSecurity = (typeof WIFI_SECURITY)[number];
+
+/** A RouterOS interface name as Polaris accepts one: no quoting needed anywhere. */
+const PORT = /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,31}$/;
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+const NO_CONTROL = /^[^\p{Cc}]*$/u;
+/** WPA2's own rule for a passphrase. */
+export const WIFI_PASSWORD = /^[\x20-\x7e]{8,63}$/;
+const SSID_BYTES = 32;
+
+const port = z.string().trim().regex(PORT, "badPort");
+
+export const wifiSchema = z.object({
+    ssid: z
+        .string()
+        .trim()
+        .min(1, "required")
+        .regex(NO_CONTROL, "badText")
+        .refine((value) => new TextEncoder().encode(value).length <= SSID_BYTES, "ssidTooLong"),
+    security: z.enum(WIFI_SECURITY)
+});
+export type NetworkWifi = z.infer<typeof wifiSchema>;
+
+export const networkSchema = z
+    .object({
+        /** Part of every record's key: short, stable, never reused. */
+        id: z.string().regex(/^[a-z0-9]{1,12}$/),
+        name: z.string().trim().min(1, "required").max(32, "tooLong").regex(NO_CONTROL, "badText"),
+        vlan: z.number().int("badVlan").min(2, "badVlan").max(4094, "badVlan"),
+        cidr: z
+            .string()
+            .transform(normalizeCidr)
+            .refine(isUsableCidr, "badSubnet"),
+        gateway: z.string().trim().regex(IPV4, "badAddress"),
+        dhcp: z.boolean(),
+        role: z.enum(NETWORK_ROLES),
+        internet: z.boolean(),
+        accessPorts: z.array(port).max(32),
+        wifi: wifiSchema.nullable(),
+        /** Created from Places as the home automation network. */
+        homeAutomation: z.boolean().default(false)
+    })
+    .refine((value) => isHostOf(value.cidr, value.gateway), {
+        message: "gatewayOutside",
+        path: ["gateway"]
+    });
+export type RouterNetwork = z.infer<typeof networkSchema>;
+
+export const networkPlanSchema = z
+    .object({
+        bridge: port.default("bridge"),
+        trunkPorts: z.array(port).max(32),
+        networks: z.array(networkSchema).max(MAX_NETWORKS)
+    })
+    .superRefine((plan, context) => {
+        plan.networks.forEach((one, index) => {
+            const earlier = plan.networks.slice(0, index);
+            if (earlier.some((other) => other.vlan === one.vlan))
+                context.addIssue({ code: "custom", message: "vlanTaken", path: ["networks", index, "vlan"] });
+            if (earlier.some((other) => cidrsOverlap(other.cidr, one.cidr)))
+                context.addIssue({ code: "custom", message: "subnetOverlap", path: ["networks", index, "cidr"] });
+            if (earlier.some((other) => other.id === one.id))
+                context.addIssue({ code: "custom", message: "duplicate", path: ["networks", index, "id"] });
+            for (const name of one.accessPorts) {
+                if (plan.trunkPorts.includes(name) || earlier.some((other) => other.accessPorts.includes(name)))
+                    context.addIssue({ code: "custom", message: "portTaken", path: ["networks", index, "accessPorts"] });
+            }
+        });
+        if (plan.networks.filter((one) => one.homeAutomation).length > 1)
+            context.addIssue({ code: "custom", message: "oneHomeAutomation", path: ["networks"] });
+    });
+export type NetworkPlan = z.infer<typeof networkPlanSchema>;
+export type NetworkPlanInput = z.input<typeof networkPlanSchema>;
+
+export const EMPTY_NETWORK_PLAN: NetworkPlan = { bridge: "bridge", trunkPorts: [], networks: [] };
+
+/** The suggested home automation network: its own VLAN and subnet, internet off. */
+export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNetwork {
+    const vlans = new Set(plan.networks.map((one) => one.vlan));
+    let vlan = 30;
+    while (vlans.has(vlan)) vlan += 1;
+    let cidr = `10.30.${vlan % 256}.0/24`;
+    for (let block = 0; plan.networks.some((one) => cidrsOverlap(one.cidr, cidr)) && block < 256; block += 1)
+        cidr = `10.30.${block}.0/24`;
+    return {
+        id: newNetworkId(),
+        name,
+        vlan,
+        cidr,
+        gateway: firstHost(cidr),
+        dhcp: true,
+        role: "iot",
+        internet: false,
+        accessPorts: [],
+        wifi: { ssid: name, security: "wpa2" },
+        homeAutomation: true
+    };
+}
+
+export function newNetworkId(): string {
+    return Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+}
+
+/** Every name a network's records go by, from its id: stable across renames. */
+export function namesOf(network: Pick<RouterNetwork, "id" | "vlan">) {
+    return {
+        vlanInterface: `vlan${network.vlan}-${network.id}`.slice(0, 32),
+        pool: `polaris-${network.id}`,
+        dhcpServer: `polaris-${network.id}`
+    };
+}
+
+function prefixOf(cidr: string): string {
+    return cidr.split("/")[1] ?? "24";
+}
+
+export interface RouterContext {
+    /** The Polaris server's address, which an IoT network may reach. */
+    readonly polarisAddress: string | null;
+    /** Whether the router already has the `LAN` interface list its firewall trusts. */
+    readonly hasLanList: boolean;
+}
+
+/** Every record the plan needs, Polaris's own and the operator's it touches. */
+export function desiredState(plan: NetworkPlan, context: RouterContext): DesiredState {
+    const owned: OwnedRecord[] = [];
+    const foreign: ForeignSet[] = [];
+    const bridge = plan.bridge;
+    const add = (menu: string, key: string, fields: Record<string, string>) =>
+        owned.push({ menu, key, fields });
+
+    if (!context.hasLanList && plan.networks.length > 0)
+        add("/interface/list", "list:lan", { name: "LAN" });
+
+    for (const network of plan.networks) {
+        const names = namesOf(network);
+        const key = `net:${network.id}`;
+        add("/interface/vlan", key, {
+            name: names.vlanInterface,
+            "vlan-id": String(network.vlan),
+            interface: bridge
+        });
+        add("/interface/bridge/vlan", key, {
+            bridge,
+            "vlan-ids": String(network.vlan),
+            tagged: [bridge, ...plan.trunkPorts].join(","),
+            ...(network.accessPorts.length ? { untagged: network.accessPorts.join(",") } : {})
+        });
+        add("/ip/address", key, {
+            address: `${network.gateway}/${prefixOf(network.cidr)}`,
+            interface: names.vlanInterface
+        });
+        add("/interface/list/member", key, { list: "LAN", interface: names.vlanInterface });
+        if (network.dhcp) {
+            const range = dhcpRange(network.cidr);
+            add("/ip/pool", key, { name: names.pool, ranges: `${range.first}-${range.last}` });
+            add("/ip/dhcp-server", key, {
+                name: names.dhcpServer,
+                interface: names.vlanInterface,
+                "address-pool": names.pool,
+                disabled: "no"
+            });
+            add("/ip/dhcp-server/network", key, {
+                address: network.cidr,
+                gateway: network.gateway,
+                "dns-server": network.gateway
+            });
+        }
+        for (const name of network.accessPorts)
+            foreign.push({
+                menu: "/interface/bridge/port",
+                by: "interface",
+                value: name,
+                fields: { pvid: String(network.vlan), "frame-types": "admit-only-untagged-and-priority-tagged" }
+            });
+    }
+
+    // Isolation, ahead of the operator's own rules. New connections only: replies to
+    // a connection a trusted network opened always come back.
+    const filter = "/ip/firewall/filter";
+    for (const network of plan.networks) {
+        if (network.role === "trusted" && network.internet) continue;
+        const { vlanInterface } = namesOf(network);
+        const key = `fw:${network.id}`;
+        if (network.role !== "trusted") {
+            add(filter, `${key}:dns-udp`, {
+                chain: "input",
+                "in-interface": vlanInterface,
+                protocol: "udp",
+                "dst-port": "53,67",
+                action: "accept"
+            });
+            add(filter, `${key}:dns-tcp`, {
+                chain: "input",
+                "in-interface": vlanInterface,
+                protocol: "tcp",
+                "dst-port": "53",
+                action: "accept"
+            });
+            add(filter, `${key}:input`, {
+                chain: "input",
+                "in-interface": vlanInterface,
+                "connection-state": "new",
+                action: "drop"
+            });
+            if (network.role === "iot" && context.polarisAddress)
+                add(filter, `${key}:polaris`, {
+                    chain: "forward",
+                    "in-interface": vlanInterface,
+                    "dst-address": context.polarisAddress,
+                    action: "accept"
+                });
+            add(filter, `${key}:lan`, {
+                chain: "forward",
+                "in-interface": vlanInterface,
+                "out-interface-list": "LAN",
+                "connection-state": "new",
+                action: "drop"
+            });
+            if (network.role === "guest")
+                add(filter, `${key}:from-lan`, {
+                    chain: "forward",
+                    "in-interface-list": "LAN",
+                    "out-interface": vlanInterface,
+                    "connection-state": "new",
+                    action: "drop"
+                });
+        }
+        if (!network.internet)
+            add(filter, `${key}:internet`, {
+                chain: "forward",
+                "in-interface": vlanInterface,
+                "out-interface-list": "!LAN",
+                action: "drop"
+            });
+    }
+
+    if (plan.networks.length > 0) {
+        foreign.push({ menu: "/interface/bridge", by: "name", value: bridge, fields: { "vlan-filtering": "yes" } });
+        foreign.push({ menu: "/ip/dns", by: null, value: "", fields: { "allow-remote-requests": "yes" } });
+    }
+
+    return {
+        menus: [
+            "/interface/list",
+            "/interface/vlan",
+            "/interface/bridge/vlan",
+            "/ip/address",
+            "/interface/list/member",
+            "/ip/pool",
+            "/ip/dhcp-server",
+            "/ip/dhcp-server/network",
+            filter
+        ],
+        owned,
+        foreign,
+        ordered: [filter]
+    };
+}

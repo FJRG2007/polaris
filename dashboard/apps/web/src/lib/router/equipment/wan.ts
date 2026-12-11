@@ -1,0 +1,217 @@
+/**
+ * Several internet lines on a RouterOS router - a fiber and a Starlink - used
+ * one after the other (failover) or together (load balancing), and the records
+ * that make the router do it.
+ *
+ * Failover uses recursive routes, the router vendor's own way of telling a dead
+ * line from a live one: each line reaches one probe address (a public resolver)
+ * through its own gateway only, and the default route through that line points
+ * at the probe with `check-gateway=ping`. A line whose gateway answers but whose
+ * internet is gone stops answering for its probe, and the router moves on to the
+ * next line - which a plain check of the gateway, the modem in the same room,
+ * would never notice.
+ *
+ * Load balancing marks each new connection from the LAN for one line, chosen by
+ * per-connection classifier on the device's own address: one device keeps one
+ * line, so sites that tie a sign-in to an address (banks, streaming) keep
+ * working. Replies to a connection that came in through a line leave through
+ * the same line. Marked connections are kept off FastTrack, which would skip the
+ * marks and send them out of the wrong line.
+ *
+ * Pure, so the form validates with the same schema and every record is asserted.
+ */
+
+import { z } from "zod";
+import type { DesiredState, ForeignSet, OwnedRecord } from "./reconcile";
+
+export const MAX_WANS = 4;
+export const WAN_MODES = ["failover", "balance"] as const;
+export type WanMode = (typeof WAN_MODES)[number];
+
+const PORT = /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,31}$/;
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+const NO_CONTROL = /^[^\p{Cc}]*$/u;
+
+/** Probe addresses offered by default: public resolvers that answer ping. */
+export const DEFAULT_PROBES = ["1.0.0.1", "9.9.9.9", "8.8.4.4", "208.67.222.222"] as const;
+
+export const wanSchema = z.object({
+    id: z.string().regex(/^[a-z0-9]{1,12}$/),
+    name: z.string().trim().min(1, "required").max(32, "tooLong").regex(NO_CONTROL, "badText"),
+    interface: z.string().trim().regex(PORT, "badPort"),
+    /** `dhcp` reads the gateway from the line's DHCP client; `static` names it. */
+    addressing: z.enum(["dhcp", "static"]),
+    gateway: z.string().trim().regex(IPV4, "badAddress").nullable(),
+    probe: z.string().trim().regex(IPV4, "badAddress"),
+    /** Share of new connections in load balancing, 1 to 10. */
+    weight: z.number().int().min(1, "badWeight").max(10, "badWeight")
+});
+export type RouterWanLine = z.infer<typeof wanSchema>;
+
+export const wanPlanSchema = z
+    .object({
+        mode: z.enum(WAN_MODES),
+        /** In the order they are tried. */
+        lines: z.array(wanSchema).max(MAX_WANS)
+    })
+    .superRefine((plan, context) => {
+        plan.lines.forEach((line, index) => {
+            const earlier = plan.lines.slice(0, index);
+            if (line.addressing === "static" && !line.gateway)
+                context.addIssue({ code: "custom", message: "required", path: ["lines", index, "gateway"] });
+            if (earlier.some((other) => other.probe === line.probe))
+                context.addIssue({ code: "custom", message: "probeTaken", path: ["lines", index, "probe"] });
+            if (earlier.some((other) => other.interface === line.interface))
+                context.addIssue({ code: "custom", message: "portTaken", path: ["lines", index, "interface"] });
+            if (earlier.some((other) => other.id === line.id))
+                context.addIssue({ code: "custom", message: "duplicate", path: ["lines", index, "id"] });
+        });
+    });
+export type WanPlan = z.infer<typeof wanPlanSchema>;
+
+export const EMPTY_WAN_PLAN: WanPlan = { mode: "failover", lines: [] };
+
+/** A Starlink line hands out an address from the carrier-grade NAT range. */
+export function behindCarrierNat(address: string | null): boolean {
+    if (!address) return false;
+    const [a, b] = address.split("/")[0]!.split(".").map(Number);
+    return a === 100 && b! >= 64 && b! <= 127;
+}
+
+export function tableOf(line: Pick<RouterWanLine, "id">): string {
+    return `polaris-${line.id}`;
+}
+
+function markOf(line: Pick<RouterWanLine, "id">): string {
+    return `polaris-${line.id}`;
+}
+
+/** The ranges never balanced: traffic between your own networks stays local. */
+const LOCAL_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
+const LOCAL_LIST = "polaris-local";
+
+/** Recorded on each DHCP line: keeps its probe route on the gateway the lease gives. */
+export function dhcpScript(line: Pick<RouterWanLine, "id">): string {
+    return `:if ($bound=1) do={ /ip route set [find comment="polaris:wan:${line.id}:probe"] gateway=$"gateway-address" }`;
+}
+
+/** Every record the plan needs, given the gateway each DHCP line holds now. */
+export function wanDesiredState(plan: WanPlan, gateways: ReadonlyMap<string, string>): DesiredState {
+    const owned: OwnedRecord[] = [];
+    const foreign: ForeignSet[] = [];
+    const add = (menu: string, key: string, fields: Record<string, string>) => owned.push({ menu, key, fields });
+    const lines = plan.lines;
+    const balanced = plan.mode === "balance" && lines.length > 1;
+
+    lines.forEach((line, index) => {
+        const gateway = line.addressing === "static" ? line.gateway! : gateways.get(line.interface) ?? "";
+        const key = `wan:${line.id}`;
+        // The probe is reached through this line alone.
+        add("/ip/route", `${key}:probe`, {
+            "dst-address": `${line.probe}/32`,
+            gateway,
+            scope: "10"
+        });
+        add("/ip/route", `${key}:default`, {
+            "dst-address": "0.0.0.0/0",
+            gateway: line.probe,
+            "target-scope": "11",
+            "check-gateway": "ping",
+            distance: String(index + 1)
+        });
+        add("/ip/firewall/nat", key, { chain: "srcnat", "out-interface": line.interface, action: "masquerade" });
+        if (line.addressing === "dhcp")
+            foreign.push({
+                menu: "/ip/dhcp-client",
+                by: "interface",
+                value: line.interface,
+                fields: { "add-default-route": "no", script: dhcpScript(line) }
+            });
+        if (balanced) {
+            add("/routing/table", key, { name: tableOf(line), fib: "" });
+            // Its own line first, every other line behind it, in order.
+            [line, ...lines.filter((other) => other.id !== line.id)].forEach((via, order) =>
+                add("/ip/route", `${key}:table:${via.id}`, {
+                    "dst-address": "0.0.0.0/0",
+                    // The probe's own route lives in `main`: a table resolves it there.
+                    gateway: `${via.probe}@main`,
+                    "target-scope": "11",
+                    "check-gateway": "ping",
+                    distance: String(order + 1),
+                    "routing-table": tableOf(line)
+                })
+            );
+        }
+    });
+
+    const mangle = "/ip/firewall/mangle";
+    if (balanced) {
+        for (const range of LOCAL_RANGES)
+            add("/ip/firewall/address-list", `wan:local:${range}`, { list: LOCAL_LIST, address: range });
+        for (const line of lines)
+            add(mangle, `wan:${line.id}:in`, {
+                chain: "prerouting",
+                "in-interface": line.interface,
+                "connection-mark": "no-mark",
+                action: "mark-connection",
+                "new-connection-mark": markOf(line),
+                passthrough: "yes"
+            });
+        const slots = lines.flatMap((line) => Array.from({ length: line.weight }, () => line));
+        slots.forEach((line, slot) =>
+            add(mangle, `wan:pcc:${slot}`, {
+                chain: "prerouting",
+                "in-interface-list": "LAN",
+                "dst-address-list": `!${LOCAL_LIST}`,
+                "dst-address-type": "!local",
+                "connection-mark": "no-mark",
+                "per-connection-classifier": `src-address:${slots.length}/${slot}`,
+                action: "mark-connection",
+                "new-connection-mark": markOf(line),
+                passthrough: "yes"
+            })
+        );
+        for (const line of lines) {
+            add(mangle, `wan:${line.id}:route`, {
+                chain: "prerouting",
+                "in-interface-list": "LAN",
+                "connection-mark": markOf(line),
+                action: "mark-routing",
+                "new-routing-mark": tableOf(line),
+                passthrough: "no"
+            });
+            add(mangle, `wan:${line.id}:output`, {
+                chain: "output",
+                "connection-mark": markOf(line),
+                action: "mark-routing",
+                "new-routing-mark": tableOf(line),
+                passthrough: "no"
+            });
+        }
+        // Ahead of the operator's FastTrack rule: a marked connection is accepted
+        // here, so FastTrack never takes it past the marks.
+        add("/ip/firewall/filter", "wan:keep-marks", {
+            chain: "forward",
+            "connection-mark": "!no-mark",
+            "connection-state": "established,related",
+            action: "accept"
+        });
+    }
+
+    return {
+        menus: ["/routing/table", "/ip/route", "/ip/firewall/address-list", "/ip/firewall/nat", mangle],
+        owned,
+        foreign,
+        ordered: [mangle]
+    };
+}
+
+/** Two desired states as one: both plans' records are reconciled together. */
+export function mergeDesired(first: DesiredState, second: DesiredState): DesiredState {
+    return {
+        menus: [...new Set([...first.menus, ...second.menus])],
+        owned: [...first.owned, ...second.owned],
+        foreign: [...first.foreign, ...second.foreign],
+        ordered: [...new Set([...first.ordered, ...second.ordered])]
+    };
+}
