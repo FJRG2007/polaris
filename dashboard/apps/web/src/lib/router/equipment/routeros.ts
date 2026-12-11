@@ -142,8 +142,10 @@ export interface RosPort {
     readonly type: string;
     readonly running: boolean;
     readonly disabled: boolean;
-    /** An SFP or SFP+ cage rather than an RJ-45 port. */
+    /** An SFP-family cage rather than an RJ-45 port. */
     readonly sfp: boolean;
+    /** The cage's kind as its name says it (`SFP`, `SFP+`, `SFP28`, `QSFP28`...), null for RJ-45. */
+    readonly cage: string | null;
     readonly comment: string;
     readonly addresses: readonly string[];
 }
@@ -188,6 +190,20 @@ function yes(value: string | undefined): boolean {
     return value === "true" || value === "yes";
 }
 
+/**
+ * The cage kind in a RouterOS port name: `sfp1` is SFP, `sfp-sfpplus1` SFP+,
+ * `sfp28-1` SFP28, `qsfpplus1-1` QSFP+, `qsfp28-1-1` QSFP28.
+ */
+export function cageOf(name: string): string | null {
+    const lower = name.toLowerCase();
+    if (!/^q?sfp/.test(lower)) return null;
+    const quad = lower.startsWith("q") ? "Q" : "";
+    const speed = /^q?sfp(?:-q?sfp)?(plus|28|56|112|-?dd)/.exec(lower)?.[1];
+    if (speed === "plus") return `${quad}SFP+`;
+    if (speed) return `${quad}SFP${speed.replace("-", "").toUpperCase()}`;
+    return `${quad}SFP`;
+}
+
 /** Interfaces that are ports of the box rather than something built on them. */
 const PHYSICAL = new Set(["ether"]);
 
@@ -207,7 +223,8 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
             type: one.type ?? "",
             running: yes(one.running),
             disabled: yes(one.disabled),
-            sfp: /^sfp/i.test(one.name ?? ""),
+            sfp: cageOf(one.name ?? "") !== null,
+            cage: cageOf(one.name ?? ""),
             comment: one.comment ?? "",
             addresses: addressesOf(one.name ?? "")
         }))

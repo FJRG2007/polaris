@@ -2,8 +2,8 @@
 
 /**
  * The router and the access points' controller, each with its live state: the
- * router's ports (SFP+ cages marked), its internet lines and which one carries
- * traffic now; the controller's access points with their state and clients, and
+ * router's ports (SFP cages marked), its internet lines and which one carries
+ * traffic now; the controller's devices with their state and clients, and
  * its Wi-Fi networks. The list paints from the last answer at once; each
  * device's state fills in on its own, and is read again while the tab is open.
  */
@@ -257,7 +257,7 @@ function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
                                     )}
                                 />
                                 <span className="truncate font-mono text-xs" title={port.name}>{port.name}</span>
-                                {port.sfp ? <ui.Badge>SFP+</ui.Badge> : null}
+                                {port.cage ? <ui.Badge>{port.cage}</ui.Badge> : null}
                             </span>
                             <span className="truncate text-xs text-muted-foreground">
                                 {port.disabled
@@ -316,6 +316,7 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                                     {wlan.name}
                                 </span>
                                 <span className="text-xs text-muted-foreground">
+                                    {/* i18n-ignore: the security standards' own names */}
                                     {wlan.wpa3 ? (wlan.wpa3Transition ? "WPA2/WPA3" : "WPA3") : wlan.security === "open" ? t("equipment.openWifi") : "WPA2"}
                                 </span>
                                 {networkName(wlan.networkId) ? (

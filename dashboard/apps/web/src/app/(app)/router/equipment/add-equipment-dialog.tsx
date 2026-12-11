@@ -177,6 +177,7 @@ export function AddEquipmentDialog({
                             value={scheme}
                             onValueChange={(value) => edited(setScheme)(value === "http" ? "http" : "https")}
                             options={[
+                                // i18n-ignore: a protocol's own name
                                 { value: "https", label: "HTTPS" },
                                 { value: "http", label: t("equipment.plainLabel") }
                             ]}

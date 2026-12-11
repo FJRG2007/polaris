@@ -35,11 +35,17 @@ export interface UnifiTarget {
     readonly unifiOs: boolean | null;
 }
 
-interface Session {
+export interface UnifiSession {
     readonly prefix: string;
     readonly cookie: string;
     readonly csrf: string | null;
     readonly unifiOs: boolean;
+}
+
+/** Where a signed-in session outlives one controller object, so a read does not sign in again. */
+export interface UnifiSessionStore {
+    load(): UnifiSession | null;
+    save(session: UnifiSession | null): void;
 }
 
 /** `name=value` of every cookie a reply set, ready for a `cookie` header. */
@@ -85,20 +91,46 @@ export function unwrapEnvelope(answer: Pick<TransportAnswer, "status" | "text">)
 }
 
 export class UnifiController {
-    private session: Session | null = null;
+    private session: Promise<UnifiSession> | null = null;
+    private known: UnifiSession | null = null;
+    private readonly kept = new WeakSet<UnifiSession>();
 
     constructor(
         private readonly target: UnifiTarget,
-        private readonly transport: Transport
+        private readonly transport: Transport,
+        private readonly store?: UnifiSessionStore
     ) {}
 
     /** Whether this controller turned out to be a UniFi OS console. */
     get unifiOs(): boolean | null {
-        return this.session?.unifiOs ?? this.target.unifiOs;
+        return this.known?.unifiOs ?? this.target.unifiOs;
     }
 
-    private async signIn(): Promise<Session> {
+    private signIn(): Promise<UnifiSession> {
         if (this.session) return this.session;
+        const stored = this.store?.load() ?? null;
+        if (stored) {
+            this.kept.add(stored);
+            this.known = stored;
+            this.session = Promise.resolve(stored);
+            return this.session;
+        }
+        const pending = this.logIn().then(
+            (session) => {
+                this.known = session;
+                this.store?.save(session);
+                return session;
+            },
+            (error: unknown) => {
+                if (this.session === pending) this.session = null;
+                throw error;
+            }
+        );
+        this.session = pending;
+        return pending;
+    }
+
+    private async logIn(): Promise<UnifiSession> {
         const body = JSON.stringify({
             username: this.target.username,
             password: this.target.password
@@ -111,15 +143,13 @@ export class UnifiController {
                 headers: { "content-type": "application/json", accept: "application/json" },
                 body
             });
-            if (answer.status === 200) {
-                this.session = {
+            if (answer.status === 200)
+                return {
                     prefix: "/proxy/network",
                     cookie: cookieHeader(answer.cookies),
                     csrf: answer.header("x-csrf-token") ?? answer.header("x-updated-csrf-token"),
                     unifiOs: true
                 };
-                return this.session;
-            }
             if (answer.status === 401 || answer.status === 403) throw new UnifiError("auth", "");
             if (this.target.unifiOs === true) throw new UnifiError("unexpected", `${answer.status}`);
         }
@@ -131,16 +161,36 @@ export class UnifiController {
         });
         unwrapEnvelope(answer);
         const cookie = cookieHeader(answer.cookies);
-        this.session = { prefix: "", cookie, csrf: cookieValue(cookie, "csrf_token"), unifiOs: false };
-        return this.session;
+        return { prefix: "", cookie, csrf: cookieValue(cookie, "csrf_token"), unifiOs: false };
     }
 
+    /** A kept session the controller has since dropped is signed in again once. */
     private async call(
         method: "GET" | "POST" | "PUT" | "DELETE",
         path: string,
         body?: unknown
     ): Promise<unknown[]> {
         const session = await this.signIn();
+        try {
+            return await this.send(session, method, path, body);
+        } catch (error) {
+            if (!(error instanceof UnifiError) || error.code !== "auth" || !this.kept.has(session))
+                throw error;
+            if (this.known === session) {
+                this.session = null;
+                this.known = null;
+                this.store?.save(null);
+            }
+            return this.send(await this.signIn(), method, path, body);
+        }
+    }
+
+    private async send(
+        session: UnifiSession,
+        method: "GET" | "POST" | "PUT" | "DELETE",
+        path: string,
+        body?: unknown
+    ): Promise<unknown[]> {
         const answer = await this.transport({
             method,
             url: `${this.target.base}${session.prefix}${path}`,

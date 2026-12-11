@@ -269,8 +269,8 @@
         "lineActive": "En uso",
         "lineStandby": "En reserva",
         "portDisabled": "Desactivado",
-        "accessPoints": "Puntos de acceso",
-        "noAccessPoints": "Este controlador aún no ha adoptado ningún punto de acceso.",
+        "accessPoints": "Equipos",
+        "noAccessPoints": "Este controlador aún no ha adoptado ningún equipo.",
         "apStates": {
             "connected": "En línea",
             "offline": "Caído",

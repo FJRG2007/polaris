@@ -269,8 +269,8 @@
         "lineActive": "In use",
         "lineStandby": "Standby",
         "portDisabled": "Disabled",
-        "accessPoints": "Access points",
-        "noAccessPoints": "No access point adopted by this controller yet.",
+        "accessPoints": "Devices",
+        "noAccessPoints": "No device adopted by this controller yet.",
         "apStates": {
             "connected": "Online",
             "offline": "Offline",

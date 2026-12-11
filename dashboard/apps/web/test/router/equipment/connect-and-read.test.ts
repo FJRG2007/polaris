@@ -24,7 +24,7 @@ vi.mock("@/lib/tls/managed-certificates", () => ({
 
 const service = await import("@/lib/router/equipment/service");
 const schema = await import("@/lib/router/equipment/schema");
-const { RouterOs, readStatus } = await import("@/lib/router/equipment/routeros");
+const { RouterOs, cageOf, readStatus } = await import("@/lib/router/equipment/routeros");
 
 const PIN = Array.from({ length: 32 }, () => "AB").join(":");
 
@@ -116,6 +116,27 @@ describe("adding a router", () => {
         });
     });
 
+    it("keeps an entry it cannot read through an add and a remove", async () => {
+        const unreadable = { id: "not-a-uuid", kind: "switch", sealedPassword: "sealed:x" };
+        settings.set(service.EQUIPMENT_KEY, JSON.stringify([unreadable]));
+        const added = await service.addEquipment(routerInput, routerReplies());
+        expect(JSON.parse(settings.get(service.EQUIPMENT_KEY) ?? "[]")).toEqual([
+            unreadable,
+            expect.objectContaining({ id: added.id })
+        ]);
+        await service.removeEquipment(added.id);
+        expect(JSON.parse(settings.get(service.EQUIPMENT_KEY) ?? "[]")).toEqual([unreadable]);
+    });
+
+    it("keeps one of two adds of the same router made at once", async () => {
+        const results = await Promise.allSettled([
+            service.addEquipment(routerInput, routerReplies()),
+            service.addEquipment(routerInput, routerReplies())
+        ]);
+        expect(results.map((one) => one.status).sort()).toEqual(["fulfilled", "rejected"]);
+        expect(await service.listEquipment()).toHaveLength(1);
+    });
+
     it("says a missing policy is a permission, not a wrong password", async () => {
         const transport = fx.replay(() => ({ status: 403, body: { error: 403, message: "Forbidden" } }));
         const added = await service.addEquipment({ ...routerInput, host: "192.168.88.2" }, routerReplies());
@@ -151,6 +172,17 @@ describe("a router's status", () => {
         expect(status.wans).toEqual([
             expect.objectContaining({ interface: "ether1", gateway: "203.0.113.1", active: true }),
             expect.objectContaining({ interface: "ether2", gateway: "100.64.0.1", active: false })
+        ]);
+    });
+
+    it("names each cage by its RouterOS port name", () => {
+        expect(["ether1", "sfp1", "sfp-sfpplus1", "sfp28-1", "qsfpplus1-1", "qsfp28-1-1"].map(cageOf)).toEqual([
+            null,
+            "SFP",
+            "SFP+",
+            "SFP28",
+            "QSFP+",
+            "QSFP28"
         ]);
     });
 
@@ -214,6 +246,37 @@ describe("adding a UniFi controller", () => {
         // Known as a bare application now: the console sign-in is not tried again.
         const logins = transport.sent.filter((one) => one.url.endsWith("/api/auth/login"));
         expect(logins).toHaveLength(1);
+    });
+
+    it("reuses a sign-in between reads, and signs in again once it is dropped", async () => {
+        let dropped = false;
+        const transport = fx.replay(
+            fx.on("POST", "/api/auth/login", { status: 404, body: "" }),
+            fx.on("POST", "/api/login", {
+                body: fx.enveloped([]),
+                cookies: ["unifises=abc; Path=/; HttpOnly", "csrf_token=tok; Path=/"]
+            }),
+            (request) => {
+                if (!dropped || !request.url.endsWith("/stat/device")) return undefined;
+                dropped = false;
+                return { status: 401, body: { meta: { rc: "error", msg: "api.err.LoginRequired" }, data: [] } };
+            },
+            fx.on("GET", "/api/s/default/stat/device", { body: fx.enveloped(fx.UNIFI_DEVICES) }),
+            fx.on("GET", "/api/s/default/rest/wlanconf", { body: fx.enveloped(fx.UNIFI_WLANS) }),
+            fx.on("GET", "/api/s/default/rest/networkconf", { body: fx.enveloped(fx.UNIFI_NETWORKS) })
+        );
+        const added = await service.addEquipment({ ...unifiInput, host: "192.168.10.6" }, transport);
+        const logins = () => transport.sent.filter((one) => one.url.endsWith("/api/login")).length;
+        expect(logins()).toBe(1);
+        for (let read = 0; read < 3; read++)
+            expect(await service.readEquipment(added.id, transport)).toMatchObject({ ok: true });
+        expect(logins()).toBe(2);
+
+        dropped = true;
+        expect(await service.readEquipment(added.id, transport)).toMatchObject({ ok: true });
+        expect(logins()).toBe(3);
+        expect(await service.readEquipment(added.id, transport)).toMatchObject({ ok: true });
+        expect(logins()).toBe(3);
     });
 
     it("uses the console's prefix and CSRF token on a UniFi OS console", async () => {
