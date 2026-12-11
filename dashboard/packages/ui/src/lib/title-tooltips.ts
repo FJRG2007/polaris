@@ -53,6 +53,12 @@ function plain(text: string): string {
     return text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+/** The text an element draws: its rendered text where the browser measures it, else all of it. */
+function rendered(element: Element): string {
+    const text = (element as HTMLElement).innerText;
+    return plain(typeof text === "string" ? text : (element.textContent ?? ""));
+}
+
 /** Whether a box cuts off its content (sub-pixel rounding aside). */
 function overflows(element: Element): boolean {
     return (
@@ -70,7 +76,7 @@ const MEASURED = 200;
  * the element or in a wrapper that holds nothing else.
  */
 export function needsTooltip(element: Element, text: string): boolean {
-    const shown = plain(element.textContent ?? "");
+    const shown = rendered(element);
     const wanted = plain(text);
     if (!shown || !wanted || !shown.includes(wanted)) return true;
     if (overflows(element)) return true;
@@ -82,7 +88,7 @@ export function needsTooltip(element: Element, text: string): boolean {
         wrapper && wrapper !== element.ownerDocument.body;
         wrapper = wrapper.parentElement
     ) {
-        if (plain(wrapper.textContent ?? "") !== shown) break;
+        if (rendered(wrapper) !== shown) break;
         if (overflows(wrapper)) return true;
     }
     return false;

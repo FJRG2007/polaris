@@ -214,4 +214,15 @@ describe("title tooltips", () => {
         // The text stays reachable for a screen reader either way.
         expect(name.textContent).toBe("Quarterly report");
     });
+
+    it("shows an icon's title when its label is hidden at this width", () => {
+        document.body.innerHTML = `<button id="fields" title="Fields"><svg></svg><span class="hidden sm:inline">Fields</span></button>`;
+        const button = document.getElementById("fields")!;
+        const drawn = (text: string) =>
+            Object.defineProperty(button, "innerText", { configurable: true, value: text });
+        drawn("");
+        expect(needsTooltip(button, "Fields")).toBe(true);
+        drawn("Fields");
+        expect(needsTooltip(button, "Fields")).toBe(false);
+    });
 });
