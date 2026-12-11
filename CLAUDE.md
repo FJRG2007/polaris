@@ -456,6 +456,43 @@ idle sessions first (`makeRoom` in `apps/web/src/lib/agents/session-queue.ts`),
 and a session that still has to wait says why, where it stands, and offers
 Cancel.
 
+## Polar's two account-level locks
+
+Account > Security carries two switches an owner turns on for themselves, and
+every door onto Polar or a passkey has to honor both - the first commit missed
+a couple of those doors, and review had to close them after.
+
+- **Lockdown mode** (`polarLockdown` on `UserSecurity`) means nothing that
+  reaches outside the account runs: no web search, no reading a page, no
+  connector, no command on a server, nothing sent (mail, chat, a share link),
+  no steering or starting an agent session, none of an installed app's own
+  tools. A tool stays in only when `withheldUnderLockdown`
+  (`apps/web/src/lib/polar/lockdown.ts`) says so - a short allowlist of writes
+  that stay inside the account (notes, tasks, alarms, session labels).
+  **`polarLockdownOn` has to be checked at every entry into Polar's tools, not
+  only the chat route**: the chat route itself
+  (`app/api/polar/chat/route.ts`), a room's `@mention` and its approved call
+  (`lib/chat/polar-calls.ts`, through `lockdownSwitches`), and an agent
+  session's own web calls (`app/api/agents/sessions/[id]/web/route.ts`, keyed
+  off the session's starter, not the caller) each ask on their own, because
+  each is its own path into the account.
+- **Advanced protection** (`advancedProtectionAt` on `UserSecurity`) means
+  every session has to have opened with a passkey or a security key once it is
+  on: `advancedProtectionOwesKey` folds into `owesKeySignIn`
+  (`packages/auth/src/auth.ts`) ahead of the instance-wide policy, and an
+  emailed sign-in link is refused outright (`emailLinkSignInAllowed`). It also
+  keeps a floor of `ADVANCED_PROTECTION_MIN_PASSKEYS` (2) passkeys, and
+  **leaving it needs a session already opened with a passkey**, not just the
+  dialog's own proof - proof only shows who is at the keyboard, not what
+  unlocked this session.
+- **Removing a passkey under that floor is one atomic step**,
+  `removePasskeyAboveFloor` (`packages/auth/src/security.ts`, a `Serializable`
+  transaction), never a count-then-delete: two removals racing over the last
+  spare would otherwise both see one and both succeed. Both doors that can
+  delete a passkey - the account page's own action and better-auth's
+  `/passkey/delete-passkey` (`refuseProtectedEndpoint` in `auth.ts`) - call it,
+  so neither can be used to go around the other's floor.
+
 ## This machine
 
 Docker is not available on the development machine and must never be started

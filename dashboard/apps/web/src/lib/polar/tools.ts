@@ -39,6 +39,7 @@ import { callTarget, grantCovers, grantKeys } from "@/lib/polar/tool-grants";
 import { polarInputSchema } from "@/lib/polar/tool-input";
 import { codeTaskInput, type PolarCodeTask } from "@/lib/polar/code-task";
 import { POLARIS_SERVER } from "@/lib/polar/tool-servers";
+import { withheldUnderLockdown } from "@/lib/polar/lockdown";
 
 /** The scopes this person holds, worked out once per request. */
 export async function sessionScopes(user: SessionUser): Promise<McpScope[]> {
@@ -67,10 +68,12 @@ export async function polarCaller(
 }
 
 /** The person's own switches for Polaris's tools, as the settings store them:
- *  tools off by name, servers off by id (`tool-servers.ts`). */
+ *  tools off by name, servers off by id (`tool-servers.ts`), and whether
+ *  lockdown mode (`lockdown.ts`) is on for the account. */
 export interface PolarToolsOff {
     readonly tools: readonly string[];
     readonly servers: readonly string[];
+    readonly lockdown?: boolean;
 }
 
 /** Which of Polaris's tools are switched off: every one while the Polaris
@@ -144,6 +147,9 @@ export async function polarTools(
         off,
         catalogue.map((entry) => entry.name)
     );
+    if (off?.lockdown) {
+        for (const entry of catalogue) if (withheldUnderLockdown(entry)) hidden.add(entry.name);
+    }
     const caller = await polarCaller(user, hidden);
     const readers = new Map<string, McpTool<never>>();
     const runAs = async (entry: McpTool<never>, written: unknown): Promise<RunOutcome> => {

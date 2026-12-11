@@ -118,7 +118,8 @@
         "blockOwnDevice": "Estás usando este dispositivo, así que no se puede bloquear desde aquí.",
         "unknownDevice": "Ese dispositivo ya no aparece. Recarga la página.",
         "lastRequiredPasskey": "Es tu última llave de acceso y este Polaris exige iniciar sesión con una. Añade otra antes de quitarla.",
-        "passkeyRetry": "No se ha quitado la llave de acceso. Inténtalo de nuevo."
+        "passkeyRetry": "No se ha quitado la llave de acceso. Inténtalo de nuevo.",
+        "advancedProtectionKeys": "La protección avanzada conserva al menos {count} passkeys. Añade otra antes de quitar esta."
     },
     "phone": {
         "confirmationMessage": "{code} es tu código de confirmación de Polaris. Caduca en {minutes} minutos."
@@ -783,5 +784,66 @@
         "waitingStrict": "Aprueba este dispositivo en uno donde se abran tus chats. Comprueba este código:",
         "denied": "Otro de tus dispositivos ha rechazado este. Desbloquéalo de otra forma.",
         "noOtherDevice": "No hay otro dispositivo tuyo con sesión. Desbloquéalo de otra forma."
+    },
+    "advanced": {
+        "title": "Protección avanzada",
+        "enrolledTitle": "Protección avanzada activa",
+        "description": "Para cuentas que merece la pena atacar. Solo una passkey o una llave de seguridad abre un inicio de sesión nuevo.",
+        "enroll": "Activar",
+        "leave": "Desactivar",
+        "needsKeys": "Añade antes al menos {count} passkeys, para que perder una nunca te deje fuera.",
+        "addPasskey": "Añadir passkey",
+        "leaveNeedsPasskey": "Para desactivarla, vuelve a iniciar sesión con una passkey o una llave de seguridad.",
+        "effects": {
+            "passkey": "Los inicios de sesión nuevos necesitan una passkey o una llave de seguridad. No basta una contraseña, un enlace por email ni una cuenta conectada.",
+            "links": "No se te envían enlaces de inicio de sesión por email.",
+            "spare": "Siempre conservas al menos {count} passkeys.",
+            "open": "Los dispositivos con la sesión ya iniciada la mantienen."
+        },
+        "confirm": {
+            "enrollTitle": "¿Activar la protección avanzada?",
+            "enrollDescription": "Desde tu próximo inicio de sesión, solo entra una passkey o una llave de seguridad. Donde estás ahora sigues dentro.",
+            "leaveTitle": "¿Desactivar la protección avanzada?",
+            "leaveDescription": "La contraseña y tu segundo paso volverán a abrir inicios de sesión nuevos."
+        }
+    },
+    "polarLockdown": {
+        "title": "Modo de bloqueo para Polar",
+        "description": "Polar y sus agentes no pueden acceder a la web ni a servicios externos, ni enviar nada por ti, así que unas instrucciones ocultas en una página o un archivo no tienen adónde enviar tus datos.",
+        "confirm": {
+            "onTitle": "¿Activar el modo de bloqueo?",
+            "onDescription": "La búsqueda web, la lectura de páginas, los conectores, el envío de correos o mensajes y todo lo que sale de Polaris dejan de funcionar para Polar hasta que lo desactives.",
+            "on": "Activar",
+            "offTitle": "¿Desactivar el modo de bloqueo?",
+            "offDescription": "Polar vuelve a poder usar la web y tus conectores.",
+            "off": "Desactivar"
+        }
+    },
+    "recommendations": {
+        "title": "Recomendaciones de seguridad",
+        "staleSessions": {
+            "title": "{count, plural, one {# dispositivo lleva un mes sin usarse} other {# dispositivos llevan un mes sin usarse}}",
+            "hint": "Cierra la sesión en los que no reconozcas."
+        },
+        "secondFactor": {
+            "title": "Añade un segundo paso",
+            "hint": "Una contraseña sola está a una filtración de tu cuenta."
+        },
+        "passkey": {
+            "title": "Añade una passkey",
+            "hint": "No se puede robar con phishing y entras con tu cara, tu huella o tu PIN."
+        },
+        "backupCodes": {
+            "title": "Genera códigos nuevos",
+            "hint": "Los has usado todos. Te dejan entrar si pierdes el móvil."
+        },
+        "successor": {
+            "title": "Nombra un sucesor",
+            "hint": "Alguien que pueda cerrar tus organizaciones si tú no puedes."
+        },
+        "advanced": {
+            "title": "Activa la protección avanzada",
+            "hint": "Ya tienes las passkeys que necesita."
+        }
     }
 }
