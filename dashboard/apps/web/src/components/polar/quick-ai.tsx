@@ -65,6 +65,7 @@ const SETTINGS_FIX: ReadonlySet<QuickAskError> = new Set([
     "provider_credit",
     "provider_paid",
     "provider_model",
+    "provider_content",
     "usage_limit"
 ]);
 
@@ -331,8 +332,7 @@ export function QuickAiView({
                             >
                                 {t("search.quickAi.openSettings")}
                             </Button>
-                        ) : quick.failure.code !== "not_allowed" &&
-                          quick.failure.code !== "provider_content" ? (
+                        ) : quick.failure.code !== "not_allowed" ? (
                             <Button size="sm" variant="outline" onClick={quick.retry}>
                                 <RotateCcw className="size-3.5" aria-hidden="true" />
                                 {t("search.quickAi.tryAgain")}
