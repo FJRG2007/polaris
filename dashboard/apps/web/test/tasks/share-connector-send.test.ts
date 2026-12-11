@@ -1,15 +1,18 @@
 /**
- * Sending a task through a messaging app goes only through the sender's own
- * connected channel, only for a task they can read, and only so often.
+ * Sending a task through a messaging app goes only through a channel the
+ * sender connected, only while they are an administrator (channels are only
+ * ever connected from admin Integrations), only for a task they can read, and
+ * only so often.
  *
- * The channel lookup is the whole guard against using somebody else's bot: the
- * id comes from the browser, so it is asserted here that the query is scoped to
- * the sender and that a channel it does not find sends nothing.
+ * The channel id comes from the browser, so it is asserted here that the
+ * lookup is scoped to the sender, that a channel it does not find sends
+ * nothing, and that somebody who is not an administrator - including a former
+ * one whose channels are still connected - is offered and sends nothing.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const SENDER = { id: "00000000-0000-7000-8000-00000000000a", isAdmin: false };
+const SENDER = { id: "00000000-0000-7000-8000-00000000000a", isAdmin: true };
 const TASK = "00000000-0000-7000-8000-000000000001";
 const CHANNEL = "00000000-0000-7000-8000-0000000000c2";
 
@@ -43,6 +46,7 @@ const input = { taskId: TASK, channelId: CHANNEL, peerId: "12345", note: "FYI" }
 
 beforeEach(() => {
     vi.clearAllMocks();
+    SENDER.isAdmin = true;
     requireTask.mockResolvedValue({ taskId: TASK });
     db.task.findUnique.mockResolvedValue({ name: "Add backup codes" });
     db.channel.findFirst.mockResolvedValue({ id: CHANNEL, platform: "telegram" });
@@ -111,6 +115,32 @@ describe("sending a task through a messaging app", () => {
             error: "errors.sendThroughApp"
         });
         logged.mockRestore();
+    });
+
+    it("sends nothing for somebody who is not an administrator, even through a channel they once connected", async () => {
+        SENDER.isAdmin = false;
+        expect(await sendTaskToConnectorAction(input)).toEqual({ error: "errors.appGone" });
+        expect(db.channel.findFirst).not.toHaveBeenCalled();
+        expect(rateLimit).not.toHaveBeenCalled();
+        expect(sendThroughChannel).not.toHaveBeenCalled();
+    });
+
+    it("offers no apps to somebody who is not an administrator", async () => {
+        SENDER.isAdmin = false;
+        db.channel.findMany.mockResolvedValue([
+            { id: CHANNEL, platform: "telegram", name: "Alerts bot" }
+        ]);
+        expect(await taskShareConnectorsAction()).toEqual({ connectors: [] });
+        expect(db.channel.findMany).not.toHaveBeenCalled();
+    });
+
+    it("offers an administrator the channels they connected", async () => {
+        db.channel.findMany.mockResolvedValue([
+            { id: CHANNEL, platform: "telegram", name: "Alerts bot" }
+        ]);
+        expect(await taskShareConnectorsAction()).toEqual({
+            connectors: [{ id: CHANNEL, platform: "telegram", name: "Alerts bot" }]
+        });
     });
 
     it("lists only the sender's own connected apps", async () => {

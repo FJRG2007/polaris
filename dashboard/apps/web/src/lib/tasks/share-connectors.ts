@@ -1,10 +1,13 @@
 /**
  * Sending a task through a messaging app.
  *
- * Only the sender's own connected accounts are offered. A channel an
- * administrator connected for codes or alerts reaches anybody whose number is
- * typed into it, and handing that to every reader of a task would make the
- * deployment's bot a way to message strangers in its name.
+ * Messaging channels are the deployment's bots: only an administrator connects
+ * one (Integrations), and it reaches anybody whose number is typed into it.
+ * Handing that to every reader of a task would make the deployment's bot a way
+ * to message strangers in its name, so only a current administrator is offered
+ * this, and only through the channels they connected themselves. Somebody who
+ * is no longer an administrator loses it with the role, even while their old
+ * channels stay connected.
  *
  * What goes out is the task's name and its private link: the link opens for
  * anybody who can already see the space and for nobody else, so a recipient
@@ -44,8 +47,17 @@ export type ShareConnectorInput = z.infer<typeof shareConnectorSchema>;
 const SEND_LIMIT = 20;
 const SEND_WINDOW_MS = 60_000;
 
-/** The sender's connected messaging apps, oldest first. */
-export async function shareConnectors(userId: string): Promise<ShareConnector[]> {
+/** Who may send through a messaging channel: a current administrator. */
+export interface ConnectorSender {
+    readonly id: string;
+    readonly isAdmin: boolean;
+}
+
+/** The messaging apps the sender connected, oldest first; none for somebody
+ *  who is not an administrator. */
+export async function shareConnectors(sender: ConnectorSender): Promise<ShareConnector[]> {
+    if (!sender.isAdmin) return [];
+    const userId = sender.id;
     const rows = await prisma.channel.findMany({
         where: { ownerId: userId, status: "connected", platform: { in: [...SHARE_PLATFORMS] } },
         orderBy: { createdAt: "asc" },
@@ -69,15 +81,16 @@ export type ConnectorSendResult = "sent" | "noChannel" | "badRecipient" | "tooMa
 
 /**
  * Send one task through one of the sender's own channels. The caller has
- * already checked the sender may read the task; this checks the channel is
- * theirs and still connected, and never lets an adapter's error text through,
+ * already checked the sender may read the task; this checks the sender is
+ * still an administrator and the channel is theirs and still connected, and never lets an adapter's error text through,
  * which names internals.
  */
 export async function sendTaskThroughConnector(
-    sender: { id: string },
+    sender: ConnectorSender,
     input: ShareConnectorInput,
     task: { name: string; url: string }
 ): Promise<ConnectorSendResult> {
+    if (!sender.isAdmin) return "noChannel";
     const channel = await prisma.channel.findFirst({
         where: {
             id: input.channelId,
