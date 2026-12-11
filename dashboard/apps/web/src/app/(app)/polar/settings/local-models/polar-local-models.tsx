@@ -56,6 +56,7 @@ import {
     type Engine,
     type EngineSettings,
     type InferenceParams,
+    type KvCacheType,
     type LoadParams,
     type ModelSettingInput
 } from "@/lib/polar/local-models/params";
@@ -316,6 +317,8 @@ function ModelsTab({
                 <ModelSettingsDialog
                     t={t}
                     model={editing}
+                    hardware={view.hardware}
+                    serverKv={view.engine.kvCacheType}
                     onClose={() => setEditing(null)}
                     onSave={async (setting) => {
                         const saved = await act({ kind: "settings", tag: editing.tag, setting }, t("localModels.studio.saved"));
@@ -494,11 +497,16 @@ function RunnerLine({ t, runner }: { t: Say; runner: RunnerView }) {
 function ModelSettingsDialog({
     t,
     model,
+    hardware,
+    serverKv,
     onClose,
     onSave
 }: {
     t: Say;
     model: ModelRow;
+    /** The server's machine and its cache type, for how much of the model fits on its cards. */
+    hardware: core.LocalHardware | null;
+    serverKv: KvCacheType;
     onClose: () => void;
     onSave: (setting: ModelSettingInput) => Promise<Record<string, unknown> | null>;
 }) {
@@ -564,7 +572,14 @@ function ModelSettingsDialog({
                     </div>
                     <div className="flex flex-col gap-2">
                         <h3 className={cn(settingType.body, "font-medium")}>{t("localModels.studio.loadHeading")}</h3>
-                        <LoadFields value={load} onChange={setLoad} trainedContext={model.trainedContext} engine={engine} drafts={model.drafts} />
+                        <LoadFields
+                            value={load}
+                            onChange={setLoad}
+                            trainedContext={model.trainedContext}
+                            engine={engine}
+                            drafts={model.drafts}
+                            fit={hardware && model.fitFacts ? { facts: model.fitFacts, hardware, serverKv } : null}
+                        />
                     </div>
                     <div className="flex flex-col gap-2">
                         <h3 className={cn(settingType.body, "font-medium")}>{t("localModels.studio.defaultsHeading")}</h3>

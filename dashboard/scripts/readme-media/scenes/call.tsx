@@ -7,6 +7,7 @@ import { TASK_LIST_ID } from "../fixtures/tasks";
 
 export const call = defineScene({
     id: "call",
+    app: "chat",
     path: `/tasks/l/${TASK_LIST_ID}`,
     api: () => ({
         // Not picked up anywhere else, so it keeps ringing here.

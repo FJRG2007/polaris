@@ -11,6 +11,7 @@ const HZ = id("cloud-account", 2);
 
 export const cloudServers = defineScene({
     id: "cloud-servers",
+    app: "cloud-servers",
     path: "/apps/servers/cloud",
     actions: (ctx) => {
         const server = (

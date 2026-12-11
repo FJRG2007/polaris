@@ -13,6 +13,7 @@
  */
 
 import * as codeMessages from "@/lib/polar/code-messages";
+import { turnStop, type TurnStop } from "@/lib/polar/turn-stops";
 import * as search from "@/lib/agents/session-search";
 import * as agentShelf from "@/lib/agents/shelf";
 import * as steps from "@/lib/polar/code-steps";
@@ -177,6 +178,10 @@ export interface PolarCodeThread {
      *  else "Send now" stops the turn and it goes next. Absent on a thread
      *  cached before it was read, which reads as not. */
     readonly steers?: boolean;
+    /** The last turn stopped short of an answer (`turn-stops.ts`): out of
+     *  steps or repeating itself, so the thread offers Continue; null when it
+     *  did not, or something was said since. */
+    readonly stopped?: TurnStop | null;
     /** The latest turn failed because the provider refused the account the
      *  agent signs in with: what to call that account (null when the session
      *  picked none). Only for somebody who may steer it; null otherwise. */
@@ -428,7 +433,11 @@ export async function polarCodeThread(
             access === "manage" && !core.isSessionOver(detail.session.state)
                 ? await promptQueue.listQueuedPrompts(sessionId).catch(() => [])
                 : [],
-        steers: acpProviders.usesAcp(detail.session),
+        steers: acpProviders.steersMidTurn(detail.session),
+        stopped: (() => {
+            const last = messages.filter((entry) => entry.role !== "system").at(-1);
+            return last && last.role !== "user" ? turnStop(last.text) : null;
+        })(),
         refusedSignIn:
             access === "manage" && lastTurnRefused(detail.events)
                 ? { account: await refusedAccountName(detail.session.accountId) }

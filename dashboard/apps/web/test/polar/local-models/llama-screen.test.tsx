@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 import type { ModelRow, RunnerView, ServerRuntimeView } from "@/lib/polar/local-models/runtime";
+import * as fit from "@/lib/polar/local-models/fit";
 
 vi.mock("@/app/(app)/apps/servers/server-models", () => ({ ServerModels: () => <div>staff picks list</div> }));
 
@@ -61,7 +62,7 @@ const model = (over: Partial<ModelRow>): ModelRow => ({
     ...over
 });
 
-function screenOf(models: ModelRow[]): LocalModelsScreen {
+function screenOf(models: ModelRow[], hardware: ServerRuntimeView["hardware"] = null): LocalModelsScreen {
     return {
         admin: true,
         servers: [{ serverId: "local", name: null, engine: "running" }],
@@ -69,7 +70,7 @@ function screenOf(models: ModelRow[]): LocalModelsScreen {
         view: {
             engineId: ENGINE,
             running: true,
-            hardware: null,
+            hardware,
             models,
             modelsBytes: 5e9,
             engine: { flashAttention: "auto", kvCacheType: "f16", maxLoaded: 0, keepAliveMinutes: 5, parallel: 1 },
@@ -211,5 +212,61 @@ describe("the settings dialog", () => {
         expect(screen.getByText(/Only models downloaded from Hugging Face can run on llama.cpp/)).toBeTruthy();
         // Ollama has no speculative decoding: said, not hidden.
         expect(screen.getByText(/Ollama has no speculative decoding/)).toBeTruthy();
+    });
+});
+
+describe("how much of the model fits on the card", () => {
+    const GIB = 1024 ** 3;
+    // An 8 GiB card, and Qwen2.5 7B's 28 layers with 4 KV heads of 128.
+    const card: ServerRuntimeView["hardware"] = { cpu: { model: "", cores: 8 }, ramBytes: 32 * GIB, gpus: [{ vendor: "nvidia", name: "GPU", vramBytes: 8 * GIB, unified: false }] };
+    const facts: fit.FitFacts = { weightsBytes: 4.7e9, paramsB: 7.6, shape: { layers: 28, kvHeads: 4, headDim: 128 }, layers: 28 };
+    const setting = { offered: true, loadOnDemand: true, idleMinutes: 0, engine: "llamacpp" as const, load: { contextLength: 131_072, gpuLayers: 99 }, inference: {}, systemPrompt: "" };
+    const expected = fit.layerFit(facts, card!, "llamacpp", { context: 131_072, gpuLayers: 99, trainedContext: 131_072, kvCacheType: "f16" })!;
+
+    it("says it at the context typed, and one click sets a context at which every layer fits", async () => {
+        expect(expected.fitting).toBeLessThan(28);
+        answer = screenOf([model({ engine: "llamacpp", trainedContext: 131_072, fitFacts: facts, setting: setting as ModelRow["setting"] })], card);
+        render(wrap(<PolarLocalModels />));
+        await screen.findByText(TAG);
+        fireEvent.click(screen.getByText("Settings"));
+        expect(await screen.findByText(`With 128K context, ${expected.fitting} of 28 layers fit on the GPU.`)).toBeTruthy();
+        const label = fit.contextLabel(expected.suggestedContext!);
+        fireEvent.click(screen.getByRole("button", { name: `Use ${label} context` }));
+        expect(await screen.findByText(`With ${label} context, all 28 layers fit on the GPU.`)).toBeTruthy();
+        // The layer count set (99) is all of them once they all fit: nothing more to offer.
+        expect(screen.queryByRole("button", { name: /^Use \d+ layers?$/ })).toBeNull();
+        fireEvent.click(screen.getByText("Apply"));
+        await waitFor(() => expect(posted).toHaveLength(1));
+        expect(posted[0]).toMatchObject({ action: { kind: "settings", setting: { load: { contextLength: expected.suggestedContext } } } });
+    });
+
+    it("offers the layer count that fits, and follows the context as it is typed", async () => {
+        answer = screenOf([model({ engine: "llamacpp", trainedContext: 131_072, fitFacts: facts, setting: setting as ModelRow["setting"] })], card);
+        render(wrap(<PolarLocalModels />));
+        await screen.findByText(TAG);
+        fireEvent.click(screen.getByText("Settings"));
+        fireEvent.click(await screen.findByRole("button", { name: `Use ${expected.fitting} layers` }));
+        expect(screen.queryByRole("button", { name: `Use ${expected.fitting} layers` })).toBeNull();
+        fireEvent.change(screen.getByLabelText("Context length"), { target: { value: "4096" } });
+        expect(await screen.findByText("With 4K context, all 28 layers fit on the GPU.")).toBeTruthy();
+    });
+
+    it("says it in Spanish", async () => {
+        answer = screenOf([model({ engine: "llamacpp", trainedContext: 131_072, fitFacts: facts, setting: setting as ModelRow["setting"] })], card);
+        render(wrap(<PolarLocalModels />, "es-ES"));
+        await screen.findByText(TAG);
+        // The model's own button, in its line; the page has a tab of the same word.
+        fireEvent.click(screen.getAllByText("Ajustes").find((element) => element.closest("li"))!);
+        expect(await screen.findByText(`Con 128K de contexto, caben ${expected.fitting} de 28 capas en la GPU.`)).toBeTruthy();
+        expect(screen.getByRole("button", { name: `Usar ${fit.contextLabel(expected.suggestedContext!)} de contexto` })).toBeTruthy();
+    });
+
+    it("says nothing on a server with no card", async () => {
+        answer = screenOf([model({ fitFacts: facts })]);
+        render(wrap(<PolarLocalModels />));
+        await screen.findByText(TAG);
+        fireEvent.click(screen.getByText("Settings"));
+        await screen.findByText("Context length");
+        expect(screen.queryByText(/layers? fits? on the GPU/)).toBeNull();
     });
 });

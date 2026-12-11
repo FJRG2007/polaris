@@ -16,6 +16,7 @@ import {
 
 const officeStill = defineScene({
     id: "office",
+    app: "office",
     path: "/office",
     actions: (ctx) => ({ listDocumentsAction: () => ({ documents: officeDocuments(ctx) }) }),
     api: (ctx) => ({
@@ -39,6 +40,7 @@ const officeStill = defineScene({
 /** A document open in its editor, kept in Polaris rather than sent around. */
 export const officeDoc = defineScene({
     id: "office-doc",
+    app: "office",
     path: `/office/d/${OPEN_DOCUMENT_ID}`,
     params: { id: OPEN_DOCUMENT_ID },
     // Not opened from Google, so nothing to pull back from there.

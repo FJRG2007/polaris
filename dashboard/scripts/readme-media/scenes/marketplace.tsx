@@ -6,7 +6,8 @@ import { defineScene } from "../runtime/scene";
 import { VIEWER, ago, id } from "../fixtures/people";
 import { connections } from "../fixtures/drive";
 import type { SceneContext } from "../runtime/scene";
-import { MarketplaceView } from "@/app/(app)/apps/marketplace/marketplace-view";
+import { findApp } from "@/lib/apps/catalog";
+import { InstallWizard, MarketplaceView } from "@/app/(app)/apps/marketplace/marketplace-view";
 
 function Marketplace({
     ctx,
@@ -62,9 +63,10 @@ export const marketplace = defineScene({
 /** Installing with a choice: which machine runs it, and where its data lives. */
 export const marketplaceInstall = defineScene({
     id: "marketplace-install",
-    // Polaris's own apps: the ones that run something of their own, and so the
-    // ones with choices, are listed there.
-    path: "/admin/apps",
+    // Polaris's own apps are all built in and run nothing of their own; a game
+    // server is an app with choices, so its wizard is the one shown, open over
+    // the store as Configure opens it.
+    path: "/apps/marketplace",
     actions: (ctx) => ({
         listInstallTargetsAction: () => [
             {
@@ -80,39 +82,10 @@ export const marketplaceInstall = defineScene({
                 .filter((connection) => connection.kind !== "personal")
                 .map((connection) => ({ id: connection.id, name: connection.name }))
     }),
-    render: (ctx) => <Marketplace ctx={ctx} scope="polaris" />,
-    prepare: (ctx) => configureFirst(ctx)
+    render: (ctx) => (
+        <>
+            <Marketplace ctx={ctx} />
+            <InstallWizard app={findApp("minecraft")!} onClose={() => undefined} />
+        </>
+    )
 });
-
-/** A beat of the scene's clock: a menu takes its first ticks to open or close. */
-const beat = () => new Promise((resolve) => setTimeout(resolve, 300));
-
-/**
- * Configure sits in each card's overflow menu, beside Details, on an app that
- * runs something of its own. Open the menus in order, the way a reader looks
- * for it, and choose it from the first one that has it.
- */
-async function configureFirst(ctx: SceneContext): Promise<void> {
-    const configure = label(ctx.locale, "marketplace.card.configure");
-    const more = label(ctx.locale, "marketplace.card.more").split("{name}")[0]!;
-    const triggers = [...document.querySelectorAll<HTMLElement>("[aria-haspopup=menu]")].filter(
-        (element) =>
-            element.getAttribute("aria-label")?.startsWith(more) && element.offsetParent !== null
-    );
-    for (const trigger of triggers) {
-        trigger.dispatchEvent(
-            new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })
-        );
-        await beat();
-        const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
-            (element) => element.textContent?.trim() === configure
-        );
-        if (item) {
-            item.click();
-            return;
-        }
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-        await beat();
-    }
-    throw new Error(`no card offers "${configure}"`);
-}

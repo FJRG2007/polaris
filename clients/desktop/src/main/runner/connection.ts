@@ -97,6 +97,7 @@ export class RunnerConnection {
     #stopped = true;
     #heartbeatMs: number = protocol.RUNNER_LIMITS.heartbeatMs;
     #frameBytes: number = protocol.RUNNER_LIMITS.frameBytes;
+    #localServers: readonly string[] | undefined;
     readonly #setTimer: (run: () => void, ms: number) => unknown;
     readonly #clearTimer: (handle: unknown) => void;
 
@@ -107,6 +108,11 @@ export class RunnerConnection {
 
     get state(): RunnerState {
         return this.#state;
+    }
+
+    /** The local model server kinds the server named in its `welcome`, or undefined when it named none. */
+    get localServers(): readonly string[] | undefined {
+        return this.#localServers;
     }
 
     start(): void {
@@ -215,6 +221,7 @@ export class RunnerConnection {
             this.#attempt = 0;
             this.#heartbeatMs = message.limits.heartbeatMs;
             this.#frameBytes = message.limits.frameBytes;
+            this.#localServers = message.localServers;
             this.#setState("online");
             const capabilities = await this.options.capabilities();
             if (this.#socket !== socket) return;

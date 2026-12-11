@@ -645,7 +645,8 @@ export interface ModelRow {
     readonly llamaReady: boolean;
     readonly runner: RunnerView | null;
     /** For an administrator: every other model as its draft, with what the rule says. */
-    readonly drafts: readonly DraftChoice[];
+    readonly drafts: readonly DraftChoice[];    /** Its size and shape, for how many of its layers fit on the cards (`fit.layerFit`). */
+    readonly fitFacts?: fit.FitFacts | null;
 }
 
 export interface ServerRuntimeView {
@@ -809,7 +810,8 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
                 engine: engineKind,
                 llamaReady: show?.gguf ?? false,
                 runner,
-                drafts: admin ? draftChoices(model, show, others) : []
+                drafts: admin ? draftChoices(model, show, others) : [],
+                fitFacts: { weightsBytes: model.sizeBytes, paramsB: show?.paramsB ?? null, shape: show?.shape ?? null, layers: show?.layers ?? null }
             }
         ];
     });

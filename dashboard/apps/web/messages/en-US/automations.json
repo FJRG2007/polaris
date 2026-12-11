@@ -159,7 +159,8 @@
         "aiWrite": "Write with AI",
         "aiAgent": "Run an agent",
         "aiDecide": "AI decision",
-        "aiExtract": "Extract fields"
+        "aiExtract": "Extract fields",
+        "package": "App integration"
     },
     "fields": {
         "scheduleKind": "Repeat",
@@ -469,7 +470,15 @@
         "outcomesTooFew": "Add at least two outcomes",
         "outcomesRepeat": "Two outcomes share a name",
         "fieldsRequired": "Add at least one field",
-        "fieldsRepeat": "Two fields share a name"
+        "fieldsRepeat": "Two fields share a name",
+        "packageMissing": "This version of the integration is not on this server",
+        "connectionMissing": "Pick the connection this step signs in with",
+        "packageLimited": "The connection's rate limit was reached",
+        "packageRefused": "The service turned it down; its reason is in the step",
+        "packageInput": "A setting came out empty or invalid",
+        "packageHost": "The address is not one this integration may reach",
+        "packageFailed": "The integration failed; the details are in the step",
+        "bodyTooLarge": "The request was too large"
     },
     "secrets": {
         "title": "Secrets",
@@ -811,7 +820,8 @@
         "aiWrite": "Draft a text from a prompt and values from earlier steps.",
         "aiAgent": "A Polar agent works on a task with read-only tools.",
         "aiDecide": "The model picks one outcome; each one is its own path.",
-        "aiExtract": "Read a text and pull out the fields you define."
+        "aiExtract": "Read a text and pull out the fields you define.",
+        "package": "Act in GitHub, Slack, Discord, Telegram, email or Polaris apps."
     },
     "flow": {
         "conditionGroup": "Conditions",
@@ -1093,7 +1103,8 @@
             "mail": "Mail",
             "drive": "Drive",
             "code": "Code",
-            "polar": "Polar"
+            "polar": "Polar",
+            "integrations": "Integrations"
         },
         "presets": {
             "publicIpChanged": "Public IP changed",
@@ -1451,5 +1462,18 @@
     "appSteps": {
         "choose": "Choose one",
         "invalid": "This does not fit what the step takes"
+    },
+    "packages": {
+        "action": "Action",
+        "actionPick": "Choose an action",
+        "actionSearch": "Search GitHub, Slack, Polaris...",
+        "actionNone": "No action matches",
+        "version": "Version {version}",
+        "deprecated": "A newer version exists; pick the action again to use it.",
+        "versionGone": "This server no longer has this version. Pick the action again.",
+        "connection": "{name} connection",
+        "connectionToken": "Saved as a token secret.",
+        "connectionBasic": "Saved as a user and password secret.",
+        "credentialHelp": "Get one from {name}"
     }
 }

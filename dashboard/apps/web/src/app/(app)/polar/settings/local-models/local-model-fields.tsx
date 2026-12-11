@@ -7,11 +7,13 @@
  * not read it (`ENGINE_SUPPORT`), so nothing set here is silently dropped.
  */
 
-import { Input, Select, Switch, cn, settingType } from "@polaris/ui";
+import { Button, Input, Select, Switch, cn, settingType } from "@polaris/ui";
+import * as core from "@polaris/core";
 import { CodeEditor } from "@/components/json-view";
-import { useId, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { DraftChoice } from "@/lib/polar/local-models/runtime";
+import { contextLabel, layerFit, type FitFacts } from "@/lib/polar/local-models/fit";
 import {
     ENGINE_SUPPORT,
     FLASH_ATTENTION,
@@ -19,6 +21,7 @@ import {
     type Engine,
     type InferenceKey,
     type InferenceParams,
+    type KvCacheType,
     type LoadKey,
     type LoadParams
 } from "@/lib/polar/local-models/params";
@@ -222,7 +225,8 @@ export function LoadFields({
     onChange,
     trainedContext,
     engine = "ollama",
-    drafts = []
+    drafts = [],
+    fit = null
 }: {
     value: LoadParams;
     onChange: (value: LoadParams) => void;
@@ -230,6 +234,8 @@ export function LoadFields({
     engine?: Engine;
     /** The other models on the server as drafts, with what the pairing rule says of each. */
     drafts?: readonly DraftChoice[];
+    /** The model's size and the server's machine, for how many layers fit on its cards. */
+    fit?: FitHintInput | null;
 }) {
     const t = useTranslations("polar");
     const support = ENGINE_SUPPORT[engine].load;
@@ -286,6 +292,7 @@ export function LoadFields({
                     );
                 })}
             </div>
+            {fit ? <FitHint t={t} fit={fit} value={value} trainedContext={trainedContext} engine={engine} set={set} /> : null}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {toggle("useMmap")}
                 {toggle("useMlock")}
@@ -326,6 +333,70 @@ export function LoadFields({
                 </Field>
             </div>
             <DraftFields t={t} value={value} set={set} engine={engine} drafts={drafts} />
+        </div>
+    );
+}
+
+export interface FitHintInput {
+    readonly facts: FitFacts;
+    readonly hardware: core.LocalHardware;
+    /** The server's cache type, for a model that leaves its own unset. */
+    readonly serverKv: KvCacheType;
+}
+
+/**
+ * How many of the model's layers fit on the server's cards at the context
+ * typed, recomputed as the fields change, with one click to a context at
+ * which they all fit or to the layer count that does. Nothing when the
+ * machine has no card or the model's layers are unknown.
+ */
+function FitHint({
+    t,
+    fit,
+    value,
+    trainedContext,
+    engine,
+    set
+}: {
+    t: Say;
+    fit: FitHintInput;
+    value: LoadParams;
+    trainedContext: number | null;
+    engine: Engine;
+    set: <K extends LoadKey>(key: K, next: LoadParams[K]) => void;
+}) {
+    // What the server starts it with when the context is left unset (`llama.ts`).
+    const context = value.contextLength ?? Math.min(trainedContext ?? core.PLANNED_CONTEXT_TOKENS, core.PLANNED_CONTEXT_TOKENS);
+    const kvCacheType = ENGINE_SUPPORT[engine].load.kvCacheType === "model" ? (value.kvCacheType ?? fit.serverKv) : fit.serverKv;
+    const result = useMemo(
+        () => layerFit(fit.facts, fit.hardware, engine, { context, kvCacheType, gpuLayers: value.gpuLayers, trainedContext }),
+        [fit, engine, context, kvCacheType, value.gpuLayers, trainedContext]
+    );
+    if (!result) return null;
+    const label = contextLabel(result.context);
+    const line =
+        result.fitting >= result.layers
+            ? t("localModels.studio.fitHint.all", { context: label, layers: result.layers })
+            : result.fitting === 0
+              ? t("localModels.studio.fitHint.none", { context: label })
+              : t("localModels.studio.fitHint.some", { context: label, fitting: result.fitting, layers: result.layers });
+    const contextLocked = ENGINE_SUPPORT[engine].load.contextLength === "ignored";
+    const layersLocked = ENGINE_SUPPORT[engine].load.gpuLayers === "ignored";
+    const suggestedContext = contextLocked ? null : result.suggestedContext;
+    const suggestedLayers = layersLocked ? null : result.suggestedLayers;
+    return (
+        <div className="flex min-w-0 flex-wrap items-center gap-2" aria-live="polite">
+            <p className={cn(settingType.hint, "min-w-0 flex-1 basis-60")}>{line}</p>
+            {suggestedContext !== null ? (
+                <Button type="button" size="sm" variant="outline" onClick={() => set("contextLength", suggestedContext)}>
+                    {t("localModels.studio.fitHint.useContext", { context: contextLabel(suggestedContext) })}
+                </Button>
+            ) : null}
+            {suggestedLayers !== null ? (
+                <Button type="button" size="sm" variant="outline" onClick={() => set("gpuLayers", suggestedLayers)}>
+                    {t("localModels.studio.fitHint.useLayers", { count: suggestedLayers })}
+                </Button>
+            ) : null}
         </div>
     );
 }

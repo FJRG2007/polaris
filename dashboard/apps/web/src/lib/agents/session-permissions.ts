@@ -18,6 +18,7 @@ import { z } from "zod";
 import { prisma, type Prisma } from "@polaris/db";
 import { normalizeHookEvent } from "./session-hooks";
 import { touchSession, subscribeSession } from "./session-live";
+import { hunkDiffSchema, keptHunksSchema, type HunkDiff } from "@/lib/polar/hunks";
 import { askAnswerSchema, storedAsk, MAX_ANSWER_CHARS, type SessionAsk } from "./session-asks";
 
 /** How long the hook waits for an answer. The hook's own curl and Claude's
@@ -34,8 +35,24 @@ export const permissionAnswerSchema = z.object({
     requestId: z.string().trim().uuid(),
     choice: z.enum(PERMISSION_CHOICES),
     /** For a question or a plan: what was chosen or typed (session-asks). */
-    answer: askAnswerSchema.optional()
+    answer: askAnswerSchema.optional(),
+    /** For an edit offered hunk by hunk, allowed: the hunks kept. */
+    hunks: keptHunksSchema.optional()
 });
+
+/** The hunks an answer kept, or null for an answer that named none. Pure. */
+export function keptHunks(answer: unknown): number[] | null {
+    const kept = answer && typeof answer === "object" ? (answer as { keptHunks?: unknown }).keptHunks : undefined;
+    const parsed = keptHunksSchema.safeParse(kept);
+    return parsed.success ? parsed.data : null;
+}
+
+/** The edit a stored request offers hunk by hunk, or null. Pure. */
+export function storedHunks(raw: unknown): HunkDiff | null {
+    const hunks = raw && typeof raw === "object" ? (raw as { hunks?: unknown }).hunks : undefined;
+    const parsed = hunkDiffSchema.safeParse(hunks);
+    return parsed.success ? parsed.data : null;
+}
 
 /** The most of a typed message a denial carries back to the agent: what a
  *  question's or a plan's feedback holds, so the same row reads for both. */
@@ -105,9 +122,20 @@ export function hookDecision(
     status: PermissionStatus,
     tool: string,
     suggestions: unknown,
-    answer: unknown = null
+    answer: unknown = null,
+    /** An allowed edit with only some of its hunks kept (`partialInput`):
+     *  the input it runs with instead, and what the agent is told. */
+    partial: { readonly input: Record<string, unknown>; readonly note: string } | null = null
 ): Record<string, unknown> {
     if (status === "pending" || status === "expired") return {};
+    if (status === "allow" && partial) {
+        return {
+            hookSpecificOutput: {
+                hookEventName: "PermissionRequest",
+                decision: { behavior: "allow", updatedInput: partial.input, message: partial.note }
+            }
+        };
+    }
     if (status === "deny") {
         return {
             hookSpecificOutput: {
@@ -256,6 +284,8 @@ export interface PendingPermission {
     readonly at: string;
     /** A question with options or a plan to approve, instead of a tool call. */
     readonly ask: SessionAsk | null;
+    /** An edit that can be kept hunk by hunk: its two sides; null otherwise. */
+    readonly hunks: HunkDiff | null;
 }
 
 export async function pendingPermission(sessionId: string): Promise<PendingPermission | null> {
@@ -270,7 +300,8 @@ export async function pendingPermission(sessionId: string): Promise<PendingPermi
               tool: row.tool,
               detail: row.detail,
               at: row.createdAt.toISOString(),
-              ask: row.input ? storedAsk(row.tool, row.input) : null
+              ask: row.input ? storedAsk(row.tool, row.input) : null,
+              hunks: row.input ? storedHunks(row.input) : null
           }
         : null;
 }

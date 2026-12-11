@@ -19,7 +19,7 @@
 import { z } from "zod";
 import { AGENT_SESSION_EVENTS } from "./agent-sessions.js";
 import { AGENT_CONCURRENCY_MAX, AGENT_EFFORT_LEVELS, SESSION_PERMISSION_MODES, WORKFLOW_SIZE_GUIDELINES } from "./agent-clis.js";
-import { localHardwareSchema, ollamaTagSchema } from "./local-models/index.js";
+import { localHardwareSchema, localTurnOptionsSchema, ollamaTagSchema } from "./local-models/index.js";
 
 /** The protocol version this build speaks. A runner announces the range it
  *  speaks in `hello`; the server refuses one that does not include this. */
@@ -109,8 +109,12 @@ export const runnerHelloSchema = frame("hello", {
 export const RUNNER_PLATFORMS = ["win32", "darwin", "linux", "freebsd", "openbsd"] as const;
 export const RUNNER_SIGNED_IN = ["yes", "no", "unknown"] as const;
 
-/** The local model servers a runner looks for, and how much it reports. */
-export const LOCAL_MODEL_SERVERS = ["ollama", "lmstudio", "vllm", "llamacpp"] as const;
+/** The local model servers a runner looks for, and how much it reports. New
+ *  kinds go at the end: a runner only reports one the server named in its
+ *  `welcome` (`localServers`), so a server that predates it never sees it. */
+export const LOCAL_MODEL_SERVERS = ["ollama", "lmstudio", "vllm", "llamacpp", "jan", "gpt4all", "koboldcpp", "localai", "textgen", "tabbyapi", "aphrodite", "sglang"] as const;
+/** The kinds every server reads, including one whose `welcome` names none. */
+export const LOCAL_MODEL_SERVERS_BASE = ["ollama", "lmstudio", "vllm", "llamacpp"] as const satisfies readonly (typeof LOCAL_MODEL_SERVERS)[number][];
 export type LocalModelServer = (typeof LOCAL_MODEL_SERVERS)[number];
 export const LOCAL_MODEL_LIMITS = { servers: 24, models: 100, lanHosts: 8, tools: 128 } as const;
 
@@ -177,10 +181,19 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
     localModels: z
         .array(
             z.object({
-                server: z.enum(["ollama", "lmstudio", "vllm", "llamacpp"]),
+                server: z.enum(LOCAL_MODEL_SERVERS),
                 /** `loopback` or one of the private addresses the person added. */
                 host: shortText(80),
-                models: z.array(z.object({ id: shortText(200), name: shortText(200).optional() })).max(LOCAL_MODEL_LIMITS.models)
+                models: z
+                    .array(
+                        z.object({
+                            id: shortText(200),
+                            name: shortText(200).optional(),
+                            /** The weights' size in bytes, where the server lists it (Ollama's `/api/tags`). */
+                            size: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional()
+                        })
+                    )
+                    .max(LOCAL_MODEL_LIMITS.models)
             })
         )
         .max(LOCAL_MODEL_LIMITS.servers)
@@ -521,6 +534,9 @@ export type RunnerCapabilities = z.infer<typeof runnerCapabilitiesSchema>;
 export const serverWelcomeSchema = frame("welcome", {
     runnerId: id,
     protocol: z.number().int().min(1),
+    /** The local model server kinds this server reads in `capabilities.localModels`.
+     *  Absent from a server that predates it: `LOCAL_MODEL_SERVERS_BASE` then. */
+    localServers: z.array(shortText(40)).max(64).optional(),
     limits: z.object({
         frameBytes: z.number().int(),
         promptChars: z.number().int(),
@@ -698,8 +714,9 @@ export const serverChatTurnSchema = frame("chat.turn", {
             /** Polaris's tools offered to the model as OpenAI-compatible
              *  `tools`. The model only asks for a call (`tool-call`, then
              *  `finish` with `tool-calls`); Polaris runs it and sends the next
-             *  turn with the result in `conversation`. A server that refuses
-             *  tools is asked again without them. */
+             *  turn with the result in `conversation`. A server or model that
+             *  refuses tools is offered them in the prompt instead
+             *  (`<tool_call>` blocks the runner reads back). */
             tools: z
                 .array(
                     z.object({
@@ -729,10 +746,15 @@ export const serverChatTurnSchema = frame("chat.turn", {
                 )
                 .min(1)
                 .max(400)
-                .optional()
+                .optional(),
+            /** How the model answers: the samplers, and for Ollama the context
+             *  it is loaded with (`local-models/params.ts`). Absent from an
+             *  older server, and dropped unread by an older runner. */
+            options: localTurnOptionsSchema.optional()
         })
         .optional()
 });
+export type ServerChatTurn = z.infer<typeof serverChatTurnSchema>;
 
 /** The private addresses the person allows this runner to look for model
  *  servers on (`local-models`). The runner keeps them and checks each is a
