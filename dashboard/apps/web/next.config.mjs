@@ -251,6 +251,8 @@ const nextConfig = {
         { source: "/overview", destination: "/home", permanent: false },
         // The Drive overview was folded away; a saved link lands on the files.
         { source: "/drive/overview", destination: "/drive", permanent: false },
+        // The encrypted files open as a location of the Drive explorer now.
+        { source: "/drive/encrypted", destination: "/drive?c=encrypted%3Adrive", permanent: false },
         // The chat settings moved under Polaris apps > Chat > Settings. Kept for
         // good, temporary for the reason above.
         { source: "/admin/chat", destination: "/admin/apps/chat/settings", permanent: false },

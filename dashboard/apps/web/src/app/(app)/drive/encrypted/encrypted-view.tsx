@@ -800,7 +800,7 @@ function MoveDialog({
                         </span>
                     ))}
                 </nav>
-                <div className="max-h-72 min-h-24 overflow-y-auto rounded-md border border-border">
+                <div className="max-h-72 min-h-24 overflow-y-auto overscroll-contain rounded-md border border-border">
                     {failed ? (
                         <p role="alert" className="p-3 text-sm text-danger">
                             {t("encrypted.errors.listFailed")}
