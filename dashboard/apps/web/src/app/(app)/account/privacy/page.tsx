@@ -33,7 +33,7 @@ export default async function PrivacyPage() {
     const people = await namePeople(core.PRIVACY_FIELDS.flatMap((field) => settings[field].people));
 
     return (
-        <div className="mx-auto flex max-w-2xl flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
             <div>
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("page.title")}</h1>
                 <p className={cn(settingType.body, "text-muted-foreground")}>{t("page.intro")}</p>
@@ -60,7 +60,9 @@ export default async function PrivacyPage() {
                 <CardBody className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
                     <Gamepad2 className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-[14rem] flex-1">
-                        <span className={cn("block", settingType.title)}>{t("activity.page.title")}</span>
+                        <span className={cn("block", settingType.title)}>
+                            {t("activity.page.title")}
+                        </span>
                         <span className={cn("block", settingType.hint)}>
                             {t("activity.page.summary")}
                         </span>
@@ -79,7 +81,9 @@ export default async function PrivacyPage() {
                 <CardBody className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
                     <CalendarClock className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-[14rem] flex-1">
-                        <span className={cn("block", settingType.title)}>{t("schedule.page.title")}</span>
+                        <span className={cn("block", settingType.title)}>
+                            {t("schedule.page.title")}
+                        </span>
                         <span className={cn("block", settingType.hint)}>
                             {t("schedule.summary")}
                         </span>

@@ -29,12 +29,14 @@ export default async function StatusSchedulePage() {
     ]);
 
     return (
-        <div className="mx-auto flex max-w-2xl flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
             <div>
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("schedule.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("schedule.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("schedule.page.intro")}
+                </p>
             </div>
             <ScheduleView
                 schedules={settings.schedules}

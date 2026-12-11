@@ -1441,7 +1441,10 @@
         "noteCount": "{count}/{max}",
         "noteTooLong": "Up to {max} characters",
         "addFriend": "Add friend",
-        "addDescription": "Find someone by name, or type their username."
+        "addDescription": "Find someone by name, or type their username.",
+        "filterPlaceholder": "Search your friends",
+        "filterLabel": "Search friends",
+        "noMatch": "No friend matches \"{query}\"."
     },
     "scan": {
         "page": {
