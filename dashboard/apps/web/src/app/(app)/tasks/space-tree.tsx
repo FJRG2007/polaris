@@ -146,7 +146,7 @@ function CreateButton({ at, onPick }: { at: CreateAt; onPick: (kind: CreateKind)
                     aria-label={t("tree.createIn", { name: at.name })}
                     title={t("tree.create")}
                     onClick={(event) => event.preventDefault()}
-                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
                 >
                     <Plus className="size-3.5" />
                 </button>
@@ -439,7 +439,7 @@ function TreeRow({
                                                 event.preventDefault();
                                                 action.onSelect();
                                             }}
-                                            className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
+                                            className="tap-target rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
                                         >
                                             <action.Icon className="size-3.5" />
                                         </button>
@@ -647,7 +647,7 @@ export function SpaceTree({
                             if (newSpace) setNewSpace(false);
                             else openNewSpace();
                         }}
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         <Plus className="size-3.5" />
                     </button>
@@ -1095,7 +1095,7 @@ function SpaceSection({
                                 event.preventDefault();
                                 onToggle(folder.id);
                             }}
-                            className="-ms-1 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                            className="tap-target -ms-1 rounded p-0.5 text-muted-foreground hover:text-foreground"
                         >
                             {folderOpen ? (
                                 <ChevronDown className="size-3.5" />
@@ -1189,7 +1189,7 @@ function SpaceSection({
                                     ? t("tree.collapse", { name: space.name })
                                     : t("tree.expand", { name: space.name })
                             }
-                            className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            className="tap-target rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
                             {open ? (
                                 <ChevronDown className="size-3.5" />
@@ -1316,7 +1316,7 @@ function SpaceSection({
                                 aria-label={t("tree.addFolderTo", { name: space.name })}
                                 title={t("tree.addFolder")}
                                 onClick={() => onCreate("folder", spaceAt)}
-                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             >
                                 <FolderPlus className="size-3.5" />
                             </button>
