@@ -535,12 +535,25 @@ export async function importMailFilters(
             : Promise.resolve([] as { id: string; name: string; path: string }[])
     ]);
 
+    // Every choice is checked before anything is created, so a refused import
+    // leaves no label or folder behind.
+    for (const name of needs.labels) {
+        const target = input.labels[key(name)];
+        if (target?.kind === "existing" && !labels.some((row) => row.id === target.id))
+            throw new MailRuleError("That label is not one of yours.");
+    }
+    if (single)
+        for (const name of needs.folders) {
+            const target = input.folders[key(name)];
+            if (target?.kind === "existing" && !folders.some((row) => row.id === target.id))
+                throw new MailRuleError("That folder is not in that mailbox.");
+        }
+
     const labelIds = new Map<string, string>();
     for (const name of needs.labels) {
         const target = input.labels[key(name)] ?? { kind: "create" };
         if (target.kind === "skip") continue;
         if (target.kind === "existing") {
-            if (!labels.some((row) => row.id === target.id)) throw new MailRuleError("That label is not one of yours.");
             labelIds.set(key(name), target.id);
             continue;
         }
@@ -555,8 +568,6 @@ export async function importMailFilters(
             const target = input.folders[key(name)] ?? { kind: "skip" };
             if (target.kind === "skip") continue;
             if (target.kind === "existing") {
-                if (!folders.some((row) => row.id === target.id))
-                    throw new MailRuleError("That folder is not in that mailbox.");
                 folderIds.set(key(name), target.id);
                 continue;
             }
@@ -625,8 +636,17 @@ async function privateAddresses(userId: string): Promise<string[]> {
 }
 
 /** The copy of one person's filter that a share hands over, or null. */
-async function shareCopy(ownerId: string, row: Parameters<typeof definitionOf>[0] & { name: string; enabled: boolean }) {
-    const [names, addresses] = await Promise.all([namesFor(ownerId), privateAddresses(ownerId)]);
+async function shareCopy(
+    ownerId: string,
+    row: Parameters<typeof definitionOf>[0] & { name: string; enabled: boolean },
+    known?: Map<string, Promise<[core.MailFilterNames, string[]]>>
+) {
+    let lookup = known?.get(ownerId);
+    if (!lookup) {
+        lookup = Promise.all([namesFor(ownerId), privateAddresses(ownerId)]);
+        known?.set(ownerId, lookup);
+    }
+    const [names, addresses] = await lookup;
     return core.mailFilterShareCopy(
         { name: row.name, enabled: row.enabled, definition: definitionOf(row) },
         names,
@@ -663,9 +683,11 @@ export async function listSharedMailFilters(userId: string): Promise<SharedMailF
         select: { ...RULE_COLUMNS, ownerId: true, owner: { select: { name: true, username: true } } }
     });
     const out: SharedMailFilter[] = [];
+    // One read of each sender's names and addresses, however many they shared.
+    const known = new Map<string, Promise<[core.MailFilterNames, string[]]>>();
     for (const row of rows) {
         if (!row.ownerId || row.ownerId === userId) continue;
-        const filter = await shareCopy(row.ownerId, row);
+        const filter = await shareCopy(row.ownerId, row, known);
         if (!filter) continue;
         out.push({ id: row.id, from: row.owner?.name || `@${row.owner?.username ?? ""}`, filter });
     }
