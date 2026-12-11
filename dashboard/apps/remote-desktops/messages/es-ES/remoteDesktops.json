@@ -93,6 +93,7 @@
         "saving": "Guardando...",
         "cancel": "Cancelar",
         "path": "Red",
+        "ownPath": "Tu propia red",
         "pathDirect": "Directo",
         "pathHint": "Cómo llega este Polaris. Elige una red si el equipo está en una a la que este servidor no pertenece."
     },

@@ -18,7 +18,8 @@ export const DEFAULT_PORTS: Readonly<Record<Protocol, number>> = { rdp: 3389, vn
 export const COMPUTER_SUBJECT = "remote-desktops.computer";
 export const CONNECT_CAPABILITY = "connect";
 
-const HOSTNAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+const HOSTNAME =
+    /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 const IPV6 = /^[0-9a-f:]{2,39}(%[a-z0-9]{1,16})?$/;
 
@@ -36,7 +37,13 @@ export function localAddress(host: string): boolean {
         return a === 127 || a === 0 || (a === 169 && b === 254) || a! >= 224;
     }
     if (value.includes(":")) {
-        return value === "::1" || value === "::" || /^fe[89ab]/.test(value) || value.startsWith("ff") || /^::ffff:127\./.test(value);
+        return (
+            value === "::1" ||
+            value === "::" ||
+            /^fe[89ab]/.test(value) ||
+            value.startsWith("ff") ||
+            /^::ffff:127\./.test(value)
+        );
     }
     return false;
 }
@@ -47,7 +54,8 @@ export type HostProblem = "hostRequired" | "hostInvalid" | "hostLocal";
 export function hostProblem(host: string): HostProblem | null {
     if (host.length === 0) return "hostRequired";
     const bare = host.replace(/^\[|\]$/g, "");
-    if (!HOSTNAME.test(bare) && !IPV4.test(bare) && !(bare.includes(":") && IPV6.test(bare))) return "hostInvalid";
+    if (!HOSTNAME.test(bare) && !IPV4.test(bare) && !(bare.includes(":") && IPV6.test(bare)))
+        return "hostInvalid";
     if (localAddress(bare)) return "hostLocal";
     return null;
 }
@@ -84,7 +92,9 @@ export function normalizeComputer(raw: ComputerDraft): ComputerDraft {
     const portText = String(raw.port ?? "").trim();
     return {
         id: raw.id ?? null,
-        name: String(raw.name ?? "").trim().replace(/\s+/g, " "),
+        name: String(raw.name ?? "")
+            .trim()
+            .replace(/\s+/g, " "),
         protocol,
         host: protocol === "ssh" ? "" : host,
         port: protocol === "ssh" ? 0 : portText === "" ? DEFAULT_PORTS[protocol] : Number(portText),
@@ -117,24 +127,34 @@ export const computerSchema = z
     })
     .superRefine((value, ctx) => {
         if (value.protocol === "ssh") {
-            if (!value.serverId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["serverId"], message: "serverRequired" });
+            if (!value.serverId)
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ["serverId"],
+                    message: "serverRequired"
+                });
             return;
         }
         const problem = hostProblem(value.host);
-        if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["host"], message: problem });
-        if (value.port < 1 || value.port > 65535) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["port"], message: "portInvalid" });
+        if (problem)
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["host"], message: problem });
+        if (value.port < 1 || value.port > 65535)
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["port"], message: "portInvalid" });
     });
 
 export type ComputerInput = z.infer<typeof computerSchema>;
 
 /** The message key of each field's first problem, for the form. */
-export function computerProblems(draft: ComputerDraft): Partial<Record<keyof ComputerDraft, string>> {
+export function computerProblems(
+    draft: ComputerDraft
+): Partial<Record<keyof ComputerDraft, string>> {
     const parsed = computerSchema.safeParse(normalizeComputer(draft));
     if (parsed.success) return {};
     const problems: Partial<Record<keyof ComputerDraft, string>> = {};
     for (const issue of parsed.error.issues) {
         const field = issue.path[0] as keyof ComputerDraft;
-        if (!problems[field]) problems[field] = issue.message === "Required" ? "checkInput" : issue.message;
+        if (!problems[field])
+            problems[field] = issue.message === "Required" ? "checkInput" : issue.message;
     }
     return problems;
 }
@@ -173,6 +193,8 @@ export interface ComputerSettings extends ComputerCard {
     readonly serverId: string | null;
     /** The computer's own network path (everybody's), or null for Direct. */
     readonly pathId: string | null;
+    /** The network this editor set for themselves alone, or null for the computer's own way. */
+    readonly ownPathId: string | null;
 }
 
 /** What the session screen needs to open one. */
@@ -199,7 +221,15 @@ export type SessionStart =
       }
     | { readonly kind: "terminal"; readonly name: string; readonly href: string };
 
-export const OUTCOMES = ["requested", "connected", "ended", "unreachable", "failed", "loginSaved", "loginForgotten"] as const;
+export const OUTCOMES = [
+    "requested",
+    "connected",
+    "ended",
+    "unreachable",
+    "failed",
+    "loginSaved",
+    "loginForgotten"
+] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
 export interface SessionRow {
@@ -261,7 +291,14 @@ export const computerQuerySchema = z.object({
 export type ComputerQuery = z.infer<typeof computerQuerySchema>;
 export type ComputerFilters = Omit<ComputerQuery, "sort" | "direction" | "cursor">;
 
-export const DEFAULT_FILTERS: ComputerFilters = { search: "", protocol: ALL_PROTOCOLS, used: "all", signIn: "all", access: "all", group: ALL_GROUPS };
+export const DEFAULT_FILTERS: ComputerFilters = {
+    search: "",
+    protocol: ALL_PROTOCOLS,
+    used: "all",
+    signIn: "all",
+    access: "all",
+    group: ALL_GROUPS
+};
 
 /** Whether anything narrows the list, so an empty answer means "no match" rather than "none yet". */
 export function filtersActive(filters: ComputerFilters): boolean {
