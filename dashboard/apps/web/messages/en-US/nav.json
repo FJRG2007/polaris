@@ -207,7 +207,7 @@
             "description": "Host your own email on your machines"
         },
         "router": {
-            "description": "Run a Linux machine as your network's router"
+            "description": "Run your network's router, access points and Wi-Fi"
         },
         "dns-blocker": {
             "description": "Block ads, trackers and unwanted sites across your network"
@@ -470,7 +470,11 @@
         "VPN": "VPN",
         "Private networks": "Private networks",
         "Router": "Router",
-        "Router setup": "Router setup",
+        "Linux machine": "Linux machine",
+        "Network equipment": "Network equipment",
+        "All tools": "All tools",
+        "Images": "Images",
+        "Glossaries": "Glossaries",
         "Connect": "Connect",
         "Join a network": "Join a network",
         "Network devices": "Network devices",

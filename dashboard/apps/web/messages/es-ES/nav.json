@@ -207,7 +207,7 @@
             "description": "Aloja tu propio correo en tus máquinas"
         },
         "router": {
-            "description": "Usa una máquina Linux como router de tu red"
+            "description": "Gestiona el router, los puntos de acceso y el wifi de tu red"
         },
         "dns-blocker": {
             "description": "Bloquea anuncios, rastreadores y sitios no deseados en tu red"
@@ -470,7 +470,11 @@
         "VPN": "VPN",
         "Private networks": "Redes privadas",
         "Router": "Router",
-        "Router setup": "Router",
+        "Linux machine": "Máquina Linux",
+        "Network equipment": "Equipos de red",
+        "All tools": "Todas las herramientas",
+        "Images": "Imágenes",
+        "Glossaries": "Glosarios",
         "Connect": "Conectar",
         "Join a network": "Unirse a una red",
         "Network devices": "Dispositivos de red",

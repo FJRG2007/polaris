@@ -46,7 +46,8 @@ vi.mock("@/lib/deploy/ports-hostd", () => ({
 const controller = await import("@/lib/router/equipment/controller");
 const controllerService = await import("@/lib/router/equipment/controller-service");
 const service = await import("@/lib/router/equipment/service");
-const { desiredState, networkPlanSchema, option43 } = await import("@/lib/router/equipment/networks");
+const { desiredState, networkPlanSchema, option43 } =
+    await import("@/lib/router/equipment/networks");
 const { diff } = await import("@/lib/router/equipment/reconcile");
 
 const SECRETS = { dbUser: "unifi", dbPassword: "a1b2c3", rootPassword: "d4e5f6" };
@@ -64,13 +65,16 @@ describe("the controller's containers", () => {
         const images = spec.services.map((one) => one.image);
         expect(images).toEqual([
             expect.stringMatching(/^mongo:7\.0\.\d+@sha256:[0-9a-f]{64}$/),
-            expect.stringMatching(/^lscr\.io\/[a-z-]+\/unifi-network-application:[\d.]+@sha256:[0-9a-f]{64}$/)
+            expect.stringMatching(
+                /^lscr\.io\/[a-z-]+\/unifi-network-application:[\d.]+@sha256:[0-9a-f]{64}$/
+            )
         ]);
     });
 
     it("hands the database script over base64, with no control character anywhere the daemon checks", () => {
         for (const service of spec.services) {
-            for (const [name, value] of Object.entries(service.env)) expect(CONTROL.test(value), name).toBe(false);
+            for (const [name, value] of Object.entries(service.env))
+                expect(CONTROL.test(value), name).toBe(false);
             for (const part of [...(service.command ?? []), ...(service.entrypoint ?? [])])
                 expect(CONTROL.test(part)).toBe(false);
         }
@@ -84,7 +88,11 @@ describe("the controller's containers", () => {
 
     it("gives the application the database it starts beside, and publishes what access points need", () => {
         const app = spec.services.find((one) => one.name === controller.CONTROLLER_SERVICE)!;
-        expect(app.env).toMatchObject({ MONGO_HOST: controller.DATABASE_SERVICE, MONGO_USER: "unifi", MONGO_PASS: "a1b2c3" });
+        expect(app.env).toMatchObject({
+            MONGO_HOST: controller.DATABASE_SERVICE,
+            MONGO_USER: "unifi",
+            MONGO_PASS: "a1b2c3"
+        });
         expect(app.ports).toEqual(
             expect.arrayContaining([
                 { host: 8443, container: 8443 },
@@ -108,33 +116,104 @@ describe("DHCP option 43", () => {
         bridge: "bridge",
         trunkPorts: [],
         networks: [
-            { id: "trust1", name: "Home", vlan: 10, cidr: "10.10.0.0/24", gateway: "10.10.0.1", dhcp: true, role: "trusted", internet: true, accessPorts: [], wifi: null },
-            { id: "iot1", name: "Things", vlan: 30, cidr: "10.30.0.0/24", gateway: "10.30.0.1", dhcp: true, role: "iot", internet: false, accessPorts: [], wifi: null },
-            { id: "guest1", name: "Guests", vlan: 40, cidr: "10.40.0.0/24", gateway: "10.40.0.1", dhcp: true, role: "guest", internet: true, accessPorts: [], wifi: null }
+            {
+                id: "trust1",
+                name: "Home",
+                vlan: 10,
+                cidr: "10.10.0.0/24",
+                gateway: "10.10.0.1",
+                dhcp: true,
+                role: "trusted",
+                internet: true,
+                accessPorts: [],
+                wifi: null
+            },
+            {
+                id: "iot1",
+                name: "Things",
+                vlan: 30,
+                cidr: "10.30.0.0/24",
+                gateway: "10.30.0.1",
+                dhcp: true,
+                role: "iot",
+                internet: false,
+                accessPorts: [],
+                wifi: null
+            },
+            {
+                id: "guest1",
+                name: "Guests",
+                vlan: 40,
+                cidr: "10.40.0.0/24",
+                gateway: "10.40.0.1",
+                dhcp: true,
+                role: "guest",
+                internet: true,
+                accessPorts: [],
+                wifi: null
+            }
         ]
     });
 
     it("goes to every network but the guest one, and to none without a controller", () => {
-        const withController = desiredState(plan, { polarisAddress: "192.168.88.10", hasLanList: true, controllerAddress: "192.168.88.10" });
+        const withController = desiredState(plan, {
+            polarisAddress: "192.168.88.10",
+            hasLanList: true,
+            controllerAddress: "192.168.88.10"
+        });
         const option = withController.owned.filter((one) => one.menu === "/ip/dhcp-server/option");
-        expect(option).toEqual([{ menu: "/ip/dhcp-server/option", key: "unifi:option", fields: { name: "polaris-unifi", code: "43", value: "0x0104c0a8580a" } }]);
-        const networks = withController.owned.filter((one) => one.menu === "/ip/dhcp-server/network");
-        expect(networks.map((one) => one.fields["dhcp-option"])).toEqual(["polaris-unifi", "polaris-unifi", ""]);
-        expect(withController.menus.indexOf("/ip/dhcp-server/option")).toBeLessThan(withController.menus.indexOf("/ip/dhcp-server/network"));
+        expect(option).toEqual([
+            {
+                menu: "/ip/dhcp-server/option",
+                key: "unifi:option",
+                fields: { name: "polaris-unifi", code: "43", value: "0x0104c0a8580a" }
+            }
+        ]);
+        const networks = withController.owned.filter(
+            (one) => one.menu === "/ip/dhcp-server/network"
+        );
+        expect(networks.map((one) => one.fields["dhcp-option"])).toEqual([
+            "polaris-unifi",
+            "polaris-unifi",
+            ""
+        ]);
+        expect(withController.menus.indexOf("/ip/dhcp-server/option")).toBeLessThan(
+            withController.menus.indexOf("/ip/dhcp-server/network")
+        );
 
         const without = desiredState(plan, { polarisAddress: "192.168.88.10", hasLanList: true });
         expect(without.owned.some((one) => one.menu === "/ip/dhcp-server/option")).toBe(false);
-        expect(without.owned.filter((one) => one.menu === "/ip/dhcp-server/network").every((one) => one.fields["dhcp-option"] === "")).toBe(true);
+        expect(
+            without.owned
+                .filter((one) => one.menu === "/ip/dhcp-server/network")
+                .every((one) => one.fields["dhcp-option"] === "")
+        ).toBe(true);
     });
 
     it("lets an access point on the IoT network inform a controller elsewhere on the LAN", () => {
-        const elsewhere = desiredState(plan, { polarisAddress: "192.168.88.10", hasLanList: true, controllerAddress: "192.168.88.20" });
-        const inform = elsewhere.owned.filter((one) => one.key === "fw:iot1:inform" || one.key === "fw:iot1:stun");
-        expect(inform.map((one) => [one.fields["dst-address"], one.fields.protocol, one.fields["dst-port"]])).toEqual([
+        const elsewhere = desiredState(plan, {
+            polarisAddress: "192.168.88.10",
+            hasLanList: true,
+            controllerAddress: "192.168.88.20"
+        });
+        const inform = elsewhere.owned.filter(
+            (one) => one.key === "fw:iot1:inform" || one.key === "fw:iot1:stun"
+        );
+        expect(
+            inform.map((one) => [
+                one.fields["dst-address"],
+                one.fields.protocol,
+                one.fields["dst-port"]
+            ])
+        ).toEqual([
             ["192.168.88.20", "tcp", "8080"],
             ["192.168.88.20", "udp", "3478"]
         ]);
-        const here = desiredState(plan, { polarisAddress: "192.168.88.10", hasLanList: true, controllerAddress: "192.168.88.10" });
+        const here = desiredState(plan, {
+            polarisAddress: "192.168.88.10",
+            hasLanList: true,
+            controllerAddress: "192.168.88.10"
+        });
         expect(here.owned.some((one) => one.key === "fw:iot1:inform")).toBe(false);
     });
 
@@ -146,27 +225,49 @@ describe("DHCP option 43", () => {
                 desired.owned
                     .filter((one) => one.menu === menu)
                     .map((one, index) => {
-                        const fields = Object.fromEntries(Object.entries(one.fields).filter(([, value]) => value !== ""));
+                        const fields = Object.fromEntries(
+                            Object.entries(one.fields).filter(([, value]) => value !== "")
+                        );
                         return { ".id": `*${index + 1}`, ...fields, comment: `polaris:${one.key}` };
                     })
             ])
         );
-        const sets = diff({ ...desired, foreign: [] }, current).filter((op) => op.menu === "/ip/dhcp-server/network");
+        const sets = diff({ ...desired, foreign: [] }, current).filter(
+            (op) => op.menu === "/ip/dhcp-server/network"
+        );
         expect(sets).toEqual([]);
     });
 });
 
 describe("the inform host", () => {
     const SECTIONS = [
-        { _id: "5f0000000000000000000001", key: "super_identity", hostname: "unifi", name: "UniFi" },
-        { _id: "5f0000000000000000000002", key: "super_mgmt", override_inform_host: false, autobackup_enabled: true },
+        {
+            _id: "5f0000000000000000000001",
+            key: "super_identity",
+            hostname: "unifi",
+            name: "UniFi"
+        },
+        {
+            _id: "5f0000000000000000000002",
+            key: "super_mgmt",
+            override_inform_host: false,
+            autobackup_enabled: true
+        },
         { _id: "5f0000000000000000000003", key: "mgmt", led_enabled: true }
     ];
 
     it("sets this machine's address and turns the override on, keeping every other field", () => {
         expect(controller.informHostChanges(SECTIONS, "192.168.88.10")).toEqual([
-            { key: "super_identity", id: "5f0000000000000000000001", body: { ...SECTIONS[0], hostname: "192.168.88.10" } },
-            { key: "super_mgmt", id: "5f0000000000000000000002", body: { ...SECTIONS[1], override_inform_host: true } }
+            {
+                key: "super_identity",
+                id: "5f0000000000000000000001",
+                body: { ...SECTIONS[0], hostname: "192.168.88.10" }
+            },
+            {
+                key: "super_mgmt",
+                id: "5f0000000000000000000002",
+                body: { ...SECTIONS[1], override_inform_host: true }
+            }
         ]);
     });
 
@@ -180,7 +281,10 @@ describe("the inform host", () => {
 });
 
 describe("running the controller", () => {
-    const status = (up: boolean) => fx.on("GET", "/status", { body: { meta: { rc: "ok", up, server_version: "10.0.0" }, data: [] } });
+    const status = (up: boolean) =>
+        fx.on("GET", "/status", {
+            body: { meta: { rc: "ok", up, server_version: "10.0.0" }, data: [] }
+        });
     const settingsReply = fx.on("GET", "/get/setting", {
         body: fx.enveloped([
             { _id: "5f0000000000000000000001", key: "super_identity", hostname: "unifi" },
@@ -200,7 +304,10 @@ describe("running the controller", () => {
 
         const wizard = fx.replay(
             status(true),
-            fx.on("POST", "/api/login", { status: 400, body: { meta: { rc: "error", msg: "api.err.Invalid" }, data: [] } })
+            fx.on("POST", "/api/login", {
+                status: 400,
+                body: { meta: { rc: "error", msg: "api.err.Invalid" }, data: [] }
+            })
         );
         const setup = await controllerService.controllerView(wizard);
         expect(setup.phase).toBe("setup");
@@ -210,11 +317,18 @@ describe("running the controller", () => {
 
         const signedIn = fx.replay(
             status(true),
-            fx.on("POST", "/api/login", { body: fx.enveloped([]), cookies: ["unifises=abc; Path=/", "csrf_token=tok; Path=/"] }),
+            fx.on("POST", "/api/login", {
+                body: fx.enveloped([]),
+                cookies: ["unifises=abc; Path=/", "csrf_token=tok; Path=/"]
+            }),
             fx.on("GET", "/api/self/sites", { body: fx.enveloped([{ name: "default" }]) }),
             settingsReply,
-            fx.on("POST", "/set/setting/super_identity/5f0000000000000000000001", { body: fx.enveloped([]) }),
-            fx.on("POST", "/set/setting/super_mgmt/5f0000000000000000000002", { body: fx.enveloped([]) })
+            fx.on("POST", "/set/setting/super_identity/5f0000000000000000000001", {
+                body: fx.enveloped([])
+            }),
+            fx.on("POST", "/set/setting/super_mgmt/5f0000000000000000000002", {
+                body: fx.enveloped([])
+            })
         );
         const ready = await controllerService.controllerView(signedIn);
         expect(ready.phase).toBe("ready");
@@ -225,7 +339,14 @@ describe("running the controller", () => {
             expect.objectContaining({ override_inform_host: true })
         ]);
         const listed = await service.listEquipment();
-        expect(listed).toEqual([expect.objectContaining({ kind: "unifi", managed: true, host: "host.docker.internal", port: 8443 })]);
+        expect(listed).toEqual([
+            expect.objectContaining({
+                kind: "unifi",
+                managed: true,
+                host: "host.docker.internal",
+                port: 8443
+            })
+        ]);
         expect(JSON.stringify(listed)).not.toContain(setup.password!);
 
         await controllerService.removeAnyEquipment(listed[0]!.id);
@@ -247,7 +368,9 @@ describe("running the controller", () => {
         capabilities.docker = false;
         try {
             expect((await controllerService.controllerView()).canRun).toBe(false);
-            await expect(controllerService.startController()).rejects.toMatchObject({ code: "noDaemon" });
+            await expect(controllerService.startController()).rejects.toMatchObject({
+                code: "noDaemon"
+            });
             expect(composed).toEqual([]);
         } finally {
             capabilities.docker = true;
@@ -256,6 +379,8 @@ describe("running the controller", () => {
 
     it("refuses a second controller while one runs", async () => {
         await controllerService.startController();
-        await expect(controllerService.startController()).rejects.toMatchObject({ code: "controllerRunning" });
+        await expect(controllerService.startController()).rejects.toMatchObject({
+            code: "controllerRunning"
+        });
     });
 });
