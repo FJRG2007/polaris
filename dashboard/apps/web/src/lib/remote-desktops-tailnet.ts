@@ -114,7 +114,11 @@ export function connectorHostname(name: string): string {
  * pins what matters: no published port, userspace with no device or capability,
  * and on the two private networks only.
  */
-export function connectorSpec(pathId: string, settings: ConnectorSettings, pull: ComposePullPolicy = "always"): ComposeSpec {
+export function connectorSpec(
+    pathId: string,
+    settings: ConnectorSettings,
+    pull: ComposePullPolicy = "always"
+): ComposeSpec {
     // Checked again here, where it becomes an argument: a stored value that
     // could split into a second flag never reaches `tailscale up`.
     if (settings.loginServer !== null && !LOGIN_SERVER.test(settings.loginServer))
@@ -229,7 +233,11 @@ export function connectorStateOf(raw: string, parsed: ConnectorState): Connector
  * Start (or restart with new settings) a path's connector. Idempotent. `missing`
  * keeps the image it already has, so one that is running is not recreated.
  */
-export async function startConnector(pathId: string, settings: ConnectorSettings, pull: ComposePullPolicy = "always"): Promise<void> {
+export async function startConnector(
+    pathId: string,
+    settings: ConnectorSettings,
+    pull: ComposePullPolicy = "always"
+): Promise<void> {
     const ports = new HostdPorts();
     try {
         await ports.composeUp(connectorSpec(pathId, settings, pull));

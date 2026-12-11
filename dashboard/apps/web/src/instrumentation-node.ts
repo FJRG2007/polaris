@@ -60,7 +60,8 @@ export async function registerNode(): Promise<void> {
     // cannot be read leaves the seed table in place.
     // Then the signed provider feed, behind it, so a provider published after
     // this image was built is offered without an update.
-    const { ensureProviderCatalog, refreshCuratedProviders } = await import("./lib/integrations/provider-catalog");
+    const { ensureProviderCatalog, refreshCuratedProviders } =
+        await import("./lib/integrations/provider-catalog");
     void ensureProviderCatalog().then(() => refreshCuratedProviders());
     // The release list and store listings Downloads draws from, read once now so
     // the first visit after a restart - which an update is - paints from memory
@@ -201,14 +202,19 @@ export async function registerNode(): Promise<void> {
             try {
                 await runAnnotationSweep();
             } catch (error) {
-                console.error("polaris: the sealed conversations' reaction and vote sweep failed:", error);
+                console.error(
+                    "polaris: the sealed conversations' reaction and vote sweep failed:",
+                    error
+                );
             } finally {
                 running = false;
             }
         };
         void pass();
         setInterval(() => void pass(), 10 * 60 * 1000).unref();
-    }).catch((error) => console.error("polaris: could not start the chat history migration:", error));
+    }).catch((error) =>
+        console.error("polaris: could not start the chat history migration:", error)
+    );
 
     // The key the media server signs with, minted here rather than by the
     // installer: .env is only ever written by a script and an installed Polaris
@@ -240,7 +246,10 @@ export async function registerNode(): Promise<void> {
         setTimeout(
             () =>
                 void rejoinTailnetConnectors().catch((error: unknown) =>
-                    console.error("polaris: could not bring the network connectors back within the gateway's reach:", error)
+                    console.error(
+                        "polaris: could not bring the network connectors back within the gateway's reach:",
+                        error
+                    )
                 ),
             delay
         ).unref();
@@ -279,9 +288,14 @@ export async function registerNode(): Promise<void> {
     const { purgeGenericGames } = await import("./lib/presence-activity/service");
     void purgeGenericGames()
         .then(({ activities }) => {
-            if (activities > 0) console.log(`polaris: removed ${activities} game card(s) named after a folder or a runtime`);
+            if (activities > 0)
+                console.log(
+                    `polaris: removed ${activities} game card(s) named after a folder or a runtime`
+                );
         })
-        .catch((error) => console.error("polaris: could not remove the games named after a folder:", error));
+        .catch((error) =>
+            console.error("polaris: could not remove the games named after a folder:", error)
+        );
 
     // A password kept under any id but its account's is refused at sign-in with
     // the right password; whatever wrote it (an old install, a transfer from
@@ -289,7 +303,8 @@ export async function registerNode(): Promise<void> {
     const { repairCredentialAccounts } = await import("@polaris/auth");
     void repairCredentialAccounts()
         .then((count) => {
-            if (count > 0) console.log(`polaris: pointed ${count} password(s) back at their account`);
+            if (count > 0)
+                console.log(`polaris: pointed ${count} password(s) back at their account`);
         })
         .catch((error) => console.error("polaris: could not check the stored passwords:", error));
 
@@ -303,7 +318,9 @@ export async function registerNode(): Promise<void> {
             const { publishAccessChange } = await import("./lib/access-live");
             publishAccessChange();
         })
-        .catch((error) => console.error("polaris: could not store the ready-made policies:", error));
+        .catch((error) =>
+            console.error("polaris: could not store the ready-made policies:", error)
+        );
 
     // Whether this container serves the code Polaris built: its files against
     // the signed manifest of its build (lib/integrity/self-check). A minute in,

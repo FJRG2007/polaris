@@ -13,7 +13,15 @@ const state = vi.hoisted(() => ({
     failRead: false,
     states: new Map<string, string>(),
     started: [] as { id: string; pull: string | undefined }[],
-    paths: [] as { id: string; name: string; kind: string; config: unknown; encryptedSecret: null; secretNonce: null; secretKeyId: null }[]
+    paths: [] as {
+        id: string;
+        name: string;
+        kind: string;
+        config: unknown;
+        encryptedSecret: null;
+        secretNonce: null;
+        secretKeyId: null;
+    }[]
 }));
 
 vi.mock("@polaris/db", () => ({
@@ -31,10 +39,19 @@ vi.mock("@/lib/remote-desktops-tailnet", () => ({
     tailnetSupport: () => state.support,
     connectorStatus: async (id: string) => ({ state: state.states.get(id) ?? "off" }),
     connectorHostname: (name: string) => `polaris-${name}`,
-    startConnector: async (id: string, _settings: unknown, pull?: string) => void state.started.push({ id, pull })
+    startConnector: async (id: string, _settings: unknown, pull?: string) =>
+        void state.started.push({ id, pull })
 }));
 
-const path = (id: string) => ({ id, name: id, kind: "tailscale", config: {}, encryptedSecret: null, secretNonce: null, secretKeyId: null });
+const path = (id: string) => ({
+    id,
+    name: id,
+    kind: "tailscale",
+    config: {},
+    encryptedSecret: null,
+    secretNonce: null,
+    secretKeyId: null
+});
 
 describe("bringing connectors back within the gateway's reach", () => {
     beforeEach(() => {
