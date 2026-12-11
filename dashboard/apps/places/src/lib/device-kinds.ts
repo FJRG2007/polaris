@@ -716,12 +716,7 @@ export function applyClimate(settings: ClimateSettings, command: ClimateCommand)
 /** One change to a device that takes a setting: an air conditioner's or a
  *  purifier's. The two share action words and differ in what they carry. */
 export type DeviceCommand =
-    | ClimateCommand
-    | AirCommand
-    | LightCommand
-    | LitterCommand
-    | SwitchCommand
-    | ProfileCommand;
+    ClimateCommand | AirCommand | LightCommand | LitterCommand | SwitchCommand | ProfileCommand;
 
 /** The shape of a setting as it arrives from anywhere, either kind's. Which kind
  *  it has to be is the device's to decide: `commandIssue` checks it again

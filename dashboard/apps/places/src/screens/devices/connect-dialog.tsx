@@ -340,7 +340,12 @@ export function ConnectDialog({
         () =>
             shown.map((entry) => ({
                 key: entry.brand,
-                logo: <IntegrationLogo slug={entry.logo} className="size-6 w-8 shrink-0 object-contain" />,
+                logo: (
+                    <IntegrationLogo
+                        slug={entry.logo}
+                        className="size-6 w-8 shrink-0 object-contain"
+                    />
+                ),
                 title: brandWords(entry.brand, t),
                 lines: [kindsOf(entry, t), knownAs(entry, t)].filter(Boolean)
             })),
@@ -844,7 +849,11 @@ export function ConnectDialog({
                                     title={brandWords(picked.brand, t)}
                                     lines={[kindsOf(picked, t), knownAs(picked, t)].filter(Boolean)}
                                     action={
-                                        <Button variant="ghost" size="sm" onClick={() => pickBrand("")}>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => pickBrand("")}
+                                        >
                                             {t("connect.change")}
                                         </Button>
                                     }

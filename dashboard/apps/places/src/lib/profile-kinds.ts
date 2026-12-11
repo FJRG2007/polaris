@@ -152,8 +152,7 @@ export function profileCommandIssue(
     if (!view) return "That device has not said what it can be set to yet";
     const property = profileProperty(view, command.property);
     if (!property || !property.writable) return "That setting is not one this device has";
-    if (!acceptsValue(property, command.value))
-        return "That value is not one this device accepts";
+    if (!acceptsValue(property, command.value)) return "That value is not one this device accepts";
     return null;
 }
 
@@ -247,7 +246,9 @@ export function profileValueText(
     if (typeof value === "boolean") return t(value ? "devices.profile.yes" : "devices.profile.no");
     if (typeof value === "number") {
         const unit = property.unit ? unitText(property.unit) : "";
-        return unit ? `${value}${unit === "%" || unit.startsWith("°") ? "" : " "}${unit}` : `${value}`;
+        return unit
+            ? `${value}${unit === "%" || unit.startsWith("°") ? "" : " "}${unit}`
+            : `${value}`;
     }
     return profileWord(value, t);
 }
@@ -269,9 +270,7 @@ export function profileBadge(view: ProfileView | null | undefined, t: PlacesTran
 /** The properties a panel draws as controls, in profile order: everything that
  *  can be set except the power switch, which is drawn as the switch. */
 export function profileControls(view: ProfileView): ProfileProperty[] {
-    return view.properties.filter(
-        (property) => property.writable && property.id !== view.power
-    );
+    return view.properties.filter((property) => property.writable && property.id !== view.power);
 }
 
 /** The properties a panel lists as readings: what can only be read. */

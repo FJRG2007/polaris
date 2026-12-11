@@ -174,7 +174,10 @@ async function call(
             body: body === undefined ? undefined : JSON.stringify(body)
         });
     } catch {
-        throw new DriverError("LG ThinQ could not be reached. Try again in a moment.", "unreachable");
+        throw new DriverError(
+            "LG ThinQ could not be reached. Try again in a moment.",
+            "unreachable"
+        );
     }
     let payload: unknown = null;
     try {

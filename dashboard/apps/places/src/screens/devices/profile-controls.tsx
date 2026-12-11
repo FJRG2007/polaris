@@ -115,10 +115,16 @@ export function ProfileControls({
                             const value = kinds.profileValueText(property, property.value, t);
                             return (
                                 <div key={property.id} className="contents">
-                                    <dt className="min-w-0 truncate text-muted-foreground" title={label}>
+                                    <dt
+                                        className="min-w-0 truncate text-muted-foreground"
+                                        title={label}
+                                    >
                                         {label}
                                     </dt>
-                                    <dd className="min-w-0 truncate text-right tabular-nums" title={value}>
+                                    <dd
+                                        className="min-w-0 truncate text-right tabular-nums"
+                                        title={value}
+                                    >
                                         {value}
                                     </dd>
                                 </div>

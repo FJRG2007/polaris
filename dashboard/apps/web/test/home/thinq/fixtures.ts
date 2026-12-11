@@ -124,7 +124,11 @@ export const WASHER_STATE = [
 
 export const FRIDGE = {
     deviceId: "fixture-fridge-0001",
-    deviceInfo: { deviceType: "DEVICE_REFRIGERATOR", modelName: "FIXTURE_FRIDGE_MODEL", alias: "Fixture fridge" }
+    deviceInfo: {
+        deviceType: "DEVICE_REFRIGERATOR",
+        modelName: "FIXTURE_FRIDGE_MODEL",
+        alias: "Fixture fridge"
+    }
 };
 
 export const FRIDGE_PROFILE = {
@@ -144,7 +148,10 @@ export const FRIDGE_PROFILE = {
                 targetTemperature: {
                     mode: ["r", "w"],
                     type: "range",
-                    value: { r: { min: -23, max: -15, step: 1 }, w: { min: -23, max: -15, step: 1 } }
+                    value: {
+                        r: { min: -23, max: -15, step: 1 },
+                        w: { min: -23, max: -15, step: 1 }
+                    }
                 }
             }
         ],
@@ -168,7 +175,11 @@ export const FRIDGE_STATE = {
 
 export const WASHTOWER = {
     deviceId: "fixture-tower-0001",
-    deviceInfo: { deviceType: "DEVICE_WASHTOWER", modelName: "FIXTURE_TOWER_MODEL", alias: "Fixture tower" }
+    deviceInfo: {
+        deviceType: "DEVICE_WASHTOWER",
+        modelName: "FIXTURE_TOWER_MODEL",
+        alias: "Fixture tower"
+    }
 };
 
 export const WASHTOWER_PROFILE = {

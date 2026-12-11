@@ -73,7 +73,11 @@ describe("readThinqProfile", () => {
     });
 
     it("reads a washer listed per drum, its stage as the badge and its power from the stage", () => {
-        const washer = readThinqProfile("DEVICE_WASHER", fixtures.WASHER_PROFILE, fixtures.WASHER_STATE);
+        const washer = readThinqProfile(
+            "DEVICE_WASHER",
+            fixtures.WASHER_PROFILE,
+            fixtures.WASHER_STATE
+        );
         expect(washer.power).toBe("MAIN@operation.washerOperationMode");
         expect(washer.headline).toBe("MAIN@runState.currentState");
         expect(byId(washer, "MAIN@runState.currentState").value).toBe("RINSING");
@@ -86,9 +90,12 @@ describe("readThinqProfile", () => {
         expect(kinds.profileState(washer, true)).toBe("on");
         expect(kinds.profileBadge(washer)).toBe("Rinsing");
         // A drum's property is set with the drum named beside the resource.
-        expect(thinqControlBody(byId(washer, "MAIN@operation.washerOperationMode"), "START")).toEqual(
-            { location: { locationName: "MAIN" }, operation: { washerOperationMode: "START" } }
-        );
+        expect(
+            thinqControlBody(byId(washer, "MAIN@operation.washerOperationMode"), "START")
+        ).toEqual({
+            location: { locationName: "MAIN" },
+            operation: { washerOperationMode: "START" }
+        });
     });
 
     it("sets each drum of a two-drum washer at its own location", () => {
@@ -98,12 +105,18 @@ describe("readThinqProfile", () => {
         };
         const state = [
             ...fixtures.WASHER_STATE,
-            { ...fixtures.WASHER_STATE[0], location: { locationName: "MINI" }, runState: { currentState: "END" } }
+            {
+                ...fixtures.WASHER_STATE[0],
+                location: { locationName: "MINI" },
+                runState: { currentState: "END" }
+            }
         ];
         const washer = readThinqProfile("DEVICE_WASHER", profile, state);
         expect(byId(washer, "MAIN@runState.currentState").value).toBe("RINSING");
         expect(byId(washer, "MINI@runState.currentState").value).toBe("END");
-        expect(thinqControlBody(byId(washer, "MINI@operation.washerOperationMode"), "STOP")).toEqual({
+        expect(
+            thinqControlBody(byId(washer, "MINI@operation.washerOperationMode"), "STOP")
+        ).toEqual({
             location: { locationName: "MINI" },
             operation: { washerOperationMode: "STOP" }
         });
@@ -114,7 +127,11 @@ describe("readThinqProfile", () => {
     });
 
     it("reads compartments, and sets one with its location beside the value", () => {
-        const fridge = readThinqProfile("DEVICE_REFRIGERATOR", fixtures.FRIDGE_PROFILE, fixtures.FRIDGE_STATE);
+        const fridge = readThinqProfile(
+            "DEVICE_REFRIGERATOR",
+            fixtures.FRIDGE_PROFILE,
+            fixtures.FRIDGE_STATE
+        );
         expect(fridge.power).toBeNull();
         const freezer = byId(fridge, "FREEZER@temperature.targetTemperature");
         expect(freezer).toMatchObject({ value: -18, unit: "C", located: true });
@@ -168,9 +185,9 @@ describe("profile commands", () => {
         expect(kinds.commandIssue(target, command("temperature.currentTemperature", 20))).toBe(
             "That setting is not one this device has"
         );
-        expect(kinds.commandIssue({ ...target, profile: null }, command("airFlow.windStrength", "LOW"))).toBe(
-            "That device has not said what it can be set to yet"
-        );
+        expect(
+            kinds.commandIssue({ ...target, profile: null }, command("airFlow.windStrength", "LOW"))
+        ).toBe("That device has not said what it can be set to yet");
     });
 
     it("applies a change to what is shown", () => {
@@ -178,7 +195,11 @@ describe("profile commands", () => {
             { kind: "machine", climate: null, air: null, profile: ac },
             command("temperature.targetTemperature", 22)
         );
-        expect(applied && "profile" in applied && byId(applied.profile, "temperature.targetTemperature").value).toBe(22);
+        expect(
+            applied &&
+                "profile" in applied &&
+                byId(applied.profile, "temperature.targetTemperature").value
+        ).toBe(22);
     });
 });
 

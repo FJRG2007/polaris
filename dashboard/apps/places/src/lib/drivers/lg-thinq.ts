@@ -213,7 +213,12 @@ export const lgThinqDriver: DeviceDriver = {
                 value = parsed.data.value;
             }
         }
-        if (!property || value === null || !property.writable || !profiles.acceptsValue(property, value))
+        if (
+            !property ||
+            value === null ||
+            !property.writable ||
+            !profiles.acceptsValue(property, value)
+        )
             throw new HomeError("An LG appliance cannot be told to do that");
         await thinq.thinqControl(keys, device.externalId, thinqControlBody(property, value));
         heldFor(keys).states.delete(device.externalId);

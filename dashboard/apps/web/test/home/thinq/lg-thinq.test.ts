@@ -95,7 +95,9 @@ describe("requests", () => {
     it("keeps one client id per token and a fresh message id per request", () => {
         expect(thinqClientId(KEYS.token)).toBe(thinqClientId(KEYS.token));
         expect(thinqClientId(KEYS.token)).not.toBe(thinqClientId("another-fixture-token"));
-        expect(thinqClientId(KEYS.token)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+        expect(thinqClientId(KEYS.token)).toMatch(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+        );
         expect(thinqMessageId()).not.toBe(thinqMessageId());
     });
 

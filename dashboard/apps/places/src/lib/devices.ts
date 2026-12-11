@@ -775,7 +775,10 @@ async function markReturned(
             externalId: { in: [...listed] },
             goneAt: { not: null },
             returnedAt: null,
-            OR: [{ accountId }, ...(sharing.length > 0 ? [{ account: { connection: { in: sharing } } }] : [])]
+            OR: [
+                { accountId },
+                ...(sharing.length > 0 ? [{ account: { connection: { in: sharing } } }] : [])
+            ]
         },
         orderBy: { goneAt: "desc" },
         select: { id: true, accountId: true, externalId: true }
@@ -783,7 +786,11 @@ async function markReturned(
     const taken = new Set(
         (
             await prisma.placeDevice.findMany({
-                where: { accountId, goneAt: null, externalId: { in: back.map((row) => row.externalId) } },
+                where: {
+                    accountId,
+                    goneAt: null,
+                    externalId: { in: back.map((row) => row.externalId) }
+                },
                 select: { externalId: true }
             })
         ).map((row) => row.externalId)

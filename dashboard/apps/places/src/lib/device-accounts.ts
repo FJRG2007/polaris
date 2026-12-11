@@ -256,7 +256,8 @@ export async function listAccounts(installedAppId: string): Promise<DeviceAccoun
             const from = named.get(move.from);
             return move.to === view.id && from ? [{ from, count: move.count }] : [];
         });
-        const out = view.deviceCount === 0 ? moves.find((move) => move.from === view.id) : undefined;
+        const out =
+            view.deviceCount === 0 ? moves.find((move) => move.from === view.id) : undefined;
         const to = out ? named.get(out.to) : undefined;
         return {
             ...view,

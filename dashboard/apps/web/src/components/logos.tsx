@@ -474,7 +474,8 @@ export function IntegrationLogo({
     const file = PROVIDER_FILES[slug] ?? PROVIDER_LOGO_FILES[slug];
     if (file?.ink === "mask") return <MaskMark src={file.src} className={className} />;
     if (file?.ink === "chip") return <ChipMark src={file.src} className={className} />;
-    if (file) return <img src={file.src} alt="" className={cn("shrink-0 object-contain", className)} />;
+    if (file)
+        return <img src={file.src} alt="" className={cn("shrink-0 object-contain", className)} />;
     // A coding agent named by its catalog id: a login it keeps on the
     // sessions' machine has no credential of its own to be looked up by.
     const agentId = PROVIDER_AGENTS[slug] ?? slug;
@@ -562,7 +563,13 @@ export function AgentLogo({
     if (Mark) return <Mark className={className} />;
     const image = AGENT_IMAGES[id];
     if (image)
-        return <img src={image} alt="" className={cn("shrink-0 rounded-sm object-contain", className)} />;
+        return (
+            <img
+                src={image}
+                alt=""
+                className={cn("shrink-0 rounded-sm object-contain", className)}
+            />
+        );
     if (AGENT_THEMED_IMAGES.includes(id))
         return (
             <>
@@ -590,7 +597,9 @@ export function AgentLogo({
  * is what the table has.
  */
 /** Each coding agent's name, by catalog id. */
-const AGENT_CLI_LABELS: Record<string, string> = Object.fromEntries(AGENT_CLIS.map((cli) => [cli.id, cli.label]));
+const AGENT_CLI_LABELS: Record<string, string> = Object.fromEntries(
+    AGENT_CLIS.map((cli) => [cli.id, cli.label])
+);
 
 const AGENT_SIGNIN_MARKS: Record<string, { id: string; label: string }> = Object.fromEntries(
     AGENT_CLIS.flatMap((cli) =>
