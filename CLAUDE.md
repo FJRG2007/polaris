@@ -165,6 +165,24 @@ builder's disk layout - account name included.
   above knew to handle it - never silence or narrow this check to make a build
   pass.
 
+## A page still works over plain http
+
+`crypto.randomUUID` exists only in a secure context (https, or localhost), and
+Polaris is routinely opened over plain http on a LAN address
+(`http://192.168.1.10`), where calling it throws `crypto.randomUUID is not a
+function` and takes the page down with it.
+
+- **Client code calls `randomUuid()` from `@polaris/core` instead of
+  `crypto.randomUUID` directly.** It uses the native call when present and
+  otherwise builds a version 4 UUID from `crypto.getRandomValues`, which is on
+  every page and in Node (RFC 9562, section 5.4).
+- **A guard test enforces it**
+  (`apps/web/test/platform/secure-context-uuid.test.ts`): it scans every app's
+  source and every package bundled into the dashboard - server files included,
+  since what ends up in a client bundle is decided by the importer, not the
+  file - and fails on a new direct `crypto.randomUUID` call. Only
+  `packages/core/src/random-uuid.ts` itself is exempt.
+
 ## Lists grow
 
 Anything drawn from data - servers, repositories, accounts, members - can be
