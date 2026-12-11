@@ -304,7 +304,9 @@
                 "es-ES": "Una casa, una oficina, un taller: cada uno con sus cámaras. Míralas en directo, guarda lo importante y recibe un aviso cuando pase algo. Polaris abre cada cámara una sola vez y se la muestra a todos los que miran, así que la cámara nunca se queda sin conexiones. La detección la eliges tú por cámara (las alertas de la propia cámara, movimiento, personas o caras), junto con dónde se ejecuta y cada cuánto, para que una casa llena de cámaras no cueste un equipo."
             },
             "permissions": [
-                "home.read"
+                "home.read",
+                "home.control",
+                "home.manage"
             ],
             "category": "Home",
             "icon": "House",
@@ -996,6 +998,65 @@
                     "en-US": "Those cameras are no longer here",
                     "es-ES": "Esas cámaras ya no están"
                 }
+            },
+            "keywords": [],
+            "permissionDefs": [],
+            "events": [],
+            "automationSteps": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "settingsAt": null,
+            "userSettingsAt": null,
+            "apiRoutes": [
+                "/api/home"
+            ],
+            "provides": {
+                "overviewCards": [
+                    "device-status",
+                    "device-controls"
+                ],
+                "deckActions": [
+                    "places.device",
+                    "places.door",
+                    "places.device-command",
+                    "places.temperature-step",
+                    "places.temperature-set",
+                    "places.climate",
+                    "places.device-toggle",
+                    "places.brightness",
+                    "places.light-white",
+                    "places.light-color",
+                    "places.device-setting",
+                    "places.reading",
+                    "places.camera-privacy",
+                    "places.routine-run"
+                ],
+                "automationNodes": [
+                    "home.trigger.time",
+                    "home.trigger.interval",
+                    "home.trigger.change",
+                    "home.trigger.stays",
+                    "home.trigger.threshold",
+                    "home.trigger.sun",
+                    "home.condition.check",
+                    "home.action.device",
+                    "home.action.wait",
+                    "home.action.notify",
+                    "home.action.run",
+                    "home.action.privacy"
+                ],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
             }
         }
     },

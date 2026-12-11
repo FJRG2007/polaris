@@ -19,7 +19,8 @@ import {
 describe("notification group marks", () => {
     it.each(core.NOTIFICATION_GROUPS)("%s resolves to an app logo or an explicit mark", (group) => {
         const mark = notificationGroupMark(group);
-        if (mark.kind === "app") expect(hasAppLogo(mark.appId), `${group} -> ${mark.appId}`).toBe(true);
+        if (mark.kind === "app")
+            expect(hasAppLogo(mark.appId), `${group} -> ${mark.appId}`).toBe(true);
         else expect(Object.values(NON_APP_GROUPS)).toContain(mark.kind);
     });
 
@@ -36,6 +37,11 @@ describe("notification group marks", () => {
             expect(hasAppLogo(appId), `${name} -> ${appId}`).toBe(true);
         }
         expect(aliasedAppId("mail")).toBe("mail");
+    });
+
+    it("aliases an app to its switcher id from its own manifest's nav.id", () => {
+        expect(aliasedAppId("game-servers")).toBe("games");
+        expect(aliasedAppId("places")).toBe("home");
     });
 });
 

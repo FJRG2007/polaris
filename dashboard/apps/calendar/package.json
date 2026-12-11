@@ -938,7 +938,36 @@
                         "es-ES": "En {calendar}."
                     }
                 }
-            ]
+            ],
+            "keywords": [],
+            "permissionDefs": [],
+            "automationSteps": [],
+            "automationNodes": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "userSettingsAt": null,
+            "apiRoutes": [
+                "/api/calendar"
+            ],
+            "provides": {
+                "overviewCards": [],
+                "deckActions": [
+                    "calendar.timer"
+                ],
+                "automationNodes": [],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
+            }
         }
     },
     "dependencies": {
