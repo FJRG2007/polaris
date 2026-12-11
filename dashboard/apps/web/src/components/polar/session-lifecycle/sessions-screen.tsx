@@ -406,59 +406,59 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
 }
 
 function RenameTagDialog({ tag, onClose, onRenamed }: { tag: string; onClose: () => void; onRenamed: (to: string) => void }) {
-const t = useTranslations("polar");
-const [to, setTo] = useState(tag);
-const [busy, setBusy] = useState(false);
-const [error, setError] = useState<string | null>(null);
-const parsed = sessionTagSchema.safeParse(to);
-const save = async () => {
-    if (!parsed.success) {
-        setError(t("sessionLifecycle.errors.tagInvalid"));
-        return;
-    }
-    setBusy(true);
-    try {
-        const answer = await postLifecycle<{ changed?: number; error?: string }>("/api/polar/code/tags", {
-            action: "rename",
-            from: tag,
-            to: parsed.data
-        });
-        if (answer.error) setError(answer.error);
-        else onRenamed(parsed.data);
-    } catch {
-        setError(t("sessionLifecycle.errors.failed"));
-    } finally {
-        setBusy(false);
-    }
-};
-return (
-    <ui.Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-        <ui.DialogContent className="sm:max-w-md">
-            <ui.DialogHeader>
-                <ui.DialogTitle>{t("sessionLifecycle.tags.renameTitle")}</ui.DialogTitle>
-                <ui.DialogDescription>{t("sessionLifecycle.tags.renameHint", { tag })}</ui.DialogDescription>
-            </ui.DialogHeader>
-            <ui.Input
-                value={to}
-                onChange={(event) => setTo(event.target.value)}
-                aria-label={t("sessionLifecycle.tags.newName")}
-                maxLength={64}
-                disabled={busy}
-            />
-            {error ? (
-                <p role="alert" className="text-xs text-danger-ink">
-                    {error}
-                </p>
-            ) : null}
-            <ui.DialogFooter>
-                <ui.Button variant="ghost" onClick={onClose} disabled={busy}>
-                    {t("sessionLifecycle.cancel")}
-                </ui.Button>
-                <ui.Button onClick={() => void save()} disabled={busy || !parsed.success}>
-                    {t("sessionLifecycle.tags.rename")}
-                </ui.Button>
-            </ui.DialogFooter>
-        </ui.DialogContent>
-    </ui.Dialog>
-);
+    const t = useTranslations("polar");
+    const [to, setTo] = useState(tag);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const parsed = sessionTagSchema.safeParse(to);
+    const save = async () => {
+        if (!parsed.success) {
+            setError(t("sessionLifecycle.errors.tagInvalid"));
+            return;
+        }
+        setBusy(true);
+        try {
+            const answer = await postLifecycle<{ changed?: number; error?: string }>("/api/polar/code/tags", {
+                action: "rename",
+                from: tag,
+                to: parsed.data
+            });
+            if (answer.error) setError(answer.error);
+            else onRenamed(parsed.data);
+        } catch {
+            setError(t("sessionLifecycle.errors.failed"));
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <ui.Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+            <ui.DialogContent className="sm:max-w-md">
+                <ui.DialogHeader>
+                    <ui.DialogTitle>{t("sessionLifecycle.tags.renameTitle")}</ui.DialogTitle>
+                    <ui.DialogDescription>{t("sessionLifecycle.tags.renameHint", { tag })}</ui.DialogDescription>
+                </ui.DialogHeader>
+                <ui.Input
+                    value={to}
+                    onChange={(event) => setTo(event.target.value)}
+                    aria-label={t("sessionLifecycle.tags.newName")}
+                    maxLength={64}
+                    disabled={busy}
+                />
+                {error ? (
+                    <p role="alert" className="text-xs text-danger-ink">
+                        {error}
+                    </p>
+                ) : null}
+                <ui.DialogFooter>
+                    <ui.Button variant="ghost" onClick={onClose} disabled={busy}>
+                        {t("sessionLifecycle.cancel")}
+                    </ui.Button>
+                    <ui.Button onClick={() => void save()} disabled={busy || !parsed.success}>
+                        {t("sessionLifecycle.tags.rename")}
+                    </ui.Button>
+                </ui.DialogFooter>
+            </ui.DialogContent>
+        </ui.Dialog>
+    );
 }
