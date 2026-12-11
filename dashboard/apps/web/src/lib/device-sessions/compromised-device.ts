@@ -188,9 +188,18 @@ export async function reportCompromisedDevice(input: {
     await requestRotation(input.userId).catch((caught: unknown) => {
         console.error("polaris: a key rotation could not be requested after a lost device:", caught);
     });
-    const others = await signOutOtherAccounts(input.userId, marks);
-    const orgs = await reachOrganizations(input.userId);
-    const shareLinks = await openShareLinks(input.userId);
+    const others = await signOutOtherAccounts(input.userId, marks).catch((caught: unknown) => {
+        console.error("polaris: the other accounts on a lost device could not be reached:", caught);
+        return { accounts: 0, sessions: 0 };
+    });
+    const orgs = await reachOrganizations(input.userId, { tell: signedOut > 0 }).catch((caught: unknown) => {
+        console.error("polaris: a lost device could not be reported to the organizations:", caught);
+        return { orgsNotified: 0, orgTokens: [], orgSecrets: [] };
+    });
+    const shareLinks = await openShareLinks(input.userId).catch((caught: unknown) => {
+        console.error("polaris: the open share links could not be counted after a lost device:", caught);
+        return 0;
+    });
 
     const outcome: CompromiseOutcome = {
         signedOut,

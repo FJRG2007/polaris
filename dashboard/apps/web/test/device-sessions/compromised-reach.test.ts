@@ -229,6 +229,14 @@ describe("reachOrganizations", () => {
         expect(orgAudits.map((event) => event.orgId).sort()).toEqual(["org-a", "org-b"]);
     });
 
+    it("tells nobody and writes no history when the press ended nothing, still listing what to review", async () => {
+        const result = await reach.reachOrganizations(REPORTER, { tell: false });
+        expect(result.orgsNotified).toBe(0);
+        expect(notices).toEqual([]);
+        expect(orgAudits).toEqual([]);
+        expect(result.orgTokens).toHaveLength(1);
+    });
+
     it("lists tokens and readable secrets for review, revoking and rotating nothing", async () => {
         const result = await reach.reachOrganizations(REPORTER);
         expect(result.orgTokens).toEqual([

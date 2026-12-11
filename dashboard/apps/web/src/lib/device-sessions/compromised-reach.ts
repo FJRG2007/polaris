@@ -23,6 +23,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { createGate } from "@/lib/concurrency-gate";
 import { recordAudit } from "@/lib/audit-service";
 import { notify } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
@@ -32,6 +33,11 @@ const OTHER_SESSION_LIMIT = 500;
 /** At most this many organizations, tokens and projects are looked at or listed. */
 const ORG_LIMIT = 100;
 const LIST_LIMIT = 100;
+/** At most this many administrators are told per organization, the longest-standing first. */
+const ORG_ADMIN_LIMIT = 200;
+/** How many organizations, and how many notices, are worked on at once. */
+const orgGate = createGate(4);
+const noticeGate = createGate(8);
 
 /** The org roles told about a lost device, beside the organization's owner. */
 const ORG_ADMIN_ROLES = ["owner", "admin"];
@@ -125,14 +131,17 @@ export async function signOutOtherAccounts(userId: string, marks: DeviceMarkSet)
                 }
             })
             .catch((caught: unknown) => console.error("polaris: a shared-device audit entry could not be written:", caught));
-        const t = await wordsFor(other, "notices");
-        await notify({
-            userId: other,
-            event: "account.session.sharedDevice",
-            title: t("sharedDeviceLost.title"),
-            body: t("sharedDeviceLost.body", { count: ended.count }),
-            href: "/account/sessions"
-        }).catch((caught: unknown) => console.error("polaris: a shared-device notice could not be sent:", caught));
+        await wordsFor(other, "notices")
+            .then((t) =>
+                notify({
+                    userId: other,
+                    event: "account.session.sharedDevice",
+                    title: t("sharedDeviceLost.title"),
+                    body: t("sharedDeviceLost.body", { count: ended.count }),
+                    href: "/account/sessions"
+                })
+            )
+            .catch((caught: unknown) => console.error("polaris: a shared-device notice could not be sent:", caught));
     }
     return { accounts, sessions };
 }
@@ -182,45 +191,72 @@ async function organizationsOf(userId: string) {
     return [...orgs.values()].slice(0, ORG_LIMIT);
 }
 
-/** Tell each organization's owner and administrators, list its tokens and secrets. */
-export async function reachOrganizations(userId: string): Promise<OrganizationsReach> {
+/** Tell one organization's owner and administrators. Whether anybody was told. */
+async function tellOrganization(
+    userId: string,
+    member: string,
+    org: { id: string; name: string; slug: string; ownerId: string }
+): Promise<boolean> {
+    const admins = await prisma.organizationMember.findMany({
+        where: { orgId: org.id, role: { in: ORG_ADMIN_ROLES }, userId: { not: userId } },
+        select: { userId: true },
+        orderBy: { createdAt: "asc" },
+        take: ORG_ADMIN_LIMIT
+    });
+    const told = new Set(admins.map((row) => row.userId));
+    if (org.ownerId !== userId) told.add(org.ownerId);
+    told.delete(userId);
+    await recordAudit({
+        actorId: userId,
+        action: "org.member.device-lost",
+        orgId: org.id,
+        metadata: { notified: told.size }
+    });
+    await Promise.all(
+        [...told].map((admin) =>
+            noticeGate.run(async () => {
+                const t = await wordsFor(admin, "notices");
+                await notify({
+                    userId: admin,
+                    event: "org.member.deviceLost",
+                    title: t("memberDeviceLost.title", { org: org.name }),
+                    body: t("memberDeviceLost.body", { member }),
+                    href: `/account/organizations/${org.slug}/people`
+                });
+            }).catch((caught: unknown) => console.error("polaris: an organization's lost-device notice could not be sent:", caught))
+        )
+    );
+    return told.size > 0;
+}
+
+/**
+ * List the reporter's organization tokens and secrets and, with `tell`, tell
+ * each organization's owner and administrators. A press that ended nothing on
+ * the device (it was already signed out, or the same press made again) tells
+ * nobody a second time.
+ */
+export async function reachOrganizations(
+    userId: string,
+    { tell = true }: { tell?: boolean } = {}
+): Promise<OrganizationsReach> {
     const orgs = await organizationsOf(userId);
     if (orgs.length === 0) return { orgsNotified: 0, orgTokens: [], orgSecrets: [] };
     const orgIds = orgs.map((org) => org.id);
     const orgName = new Map(orgs.map((org) => [org.id, org.name]));
 
-    const [reporter, admins] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }),
-        prisma.organizationMember.findMany({
-            where: { orgId: { in: orgIds }, role: { in: ORG_ADMIN_ROLES }, userId: { not: userId } },
-            select: { orgId: true, userId: true },
-            take: 1000
-        })
-    ]);
-    const member = reporter?.name || reporter?.email || "";
     let orgsNotified = 0;
-    for (const org of orgs) {
-        const told = new Set(admins.filter((row) => row.orgId === org.id).map((row) => row.userId));
-        if (org.ownerId !== userId) told.add(org.ownerId);
-        told.delete(userId);
-        await recordAudit({
-            actorId: userId,
-            action: "org.member.device-lost",
-            orgId: org.id,
-            metadata: { notified: told.size }
-        });
-        if (told.size === 0) continue;
-        orgsNotified += 1;
-        for (const admin of told) {
-            const t = await wordsFor(admin, "notices");
-            await notify({
-                userId: admin,
-                event: "org.member.deviceLost",
-                title: t("memberDeviceLost.title", { org: org.name }),
-                body: t("memberDeviceLost.body", { member }),
-                href: `/account/organizations/${org.slug}/people`
-            }).catch((caught: unknown) => console.error("polaris: an organization's lost-device notice could not be sent:", caught));
-        }
+    if (tell) {
+        const reporter = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+        const member = reporter?.name || reporter?.email || "";
+        const told = await Promise.all(
+            orgs.map((org) =>
+                orgGate.run(() => tellOrganization(userId, member, org)).catch((caught: unknown) => {
+                    console.error("polaris: an organization could not be told about a lost device:", caught);
+                    return false;
+                })
+            )
+        );
+        orgsNotified = told.filter(Boolean).length;
     }
 
     const [tokens, projects] = await Promise.all([

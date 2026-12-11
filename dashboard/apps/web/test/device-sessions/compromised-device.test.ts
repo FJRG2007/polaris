@@ -69,10 +69,18 @@ vi.mock("@/lib/device-sessions/device-block", () => ({
 const REACHED = { browserMarks: ["b"], machineMarks: [] };
 const marksAsked: unknown[] = [];
 const othersAsked: unknown[] = [];
+const orgsAsked: unknown[] = [];
+let reachFails = false;
 vi.mock("@/lib/device-sessions/compromised-reach", () => ({
     lostDeviceMarks: async (...args: unknown[]) => (marksAsked.push(args), calls.push("marks"), REACHED),
-    signOutOtherAccounts: async (...args: unknown[]) => (othersAsked.push(args), calls.push("others"), { accounts: 1, sessions: 2 }),
-    reachOrganizations: async () => (
+    signOutOtherAccounts: async (...args: unknown[]) => {
+        othersAsked.push(args);
+        calls.push("others");
+        if (reachFails) throw new Error("fixture: database unavailable");
+        return { accounts: 1, sessions: 2 };
+    },
+    reachOrganizations: async (...args: unknown[]) => (
+        orgsAsked.push(args),
         calls.push("orgs"),
         {
             orgsNotified: 1,
@@ -92,6 +100,7 @@ beforeEach(() => {
     retired.length = 0;
     deletedLocks.length = 0;
     required = false;
+    reachFails = false;
     group = { here: false, deviceKeys: [] };
     passkeys = [
         { id: "p1", credentialID: "cred-lost", userAgent: LOST_UA },
@@ -124,6 +133,20 @@ describe("reportCompromisedDevice", () => {
         expect(othersAsked.at(-1)).toEqual([ADA, REACHED]);
         // The reporter's audit keeps counts, never token or project names.
         expect(audits.at(-1)?.metadata).toMatchObject({ otherAccounts: 1, otherSessions: 2, orgTokens: 1, orgSecrets: 3 });
+    });
+
+    it("tells the organizations only when the press ended something on the device", async () => {
+        await reportCompromisedDevice({ ...base, target: { key: "row:a" }, keepSealedDevice: null });
+        expect(orgsAsked.at(-1)).toEqual([ADA, { tell: true }]);
+    });
+
+    it("still audits and notifies the reporter when reaching past the account fails", async () => {
+        reachFails = true;
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const outcome = await reportCompromisedDevice({ ...base, target: { key: "row:a" }, keepSealedDevice: null });
+        error.mockRestore();
+        expect(outcome).toMatchObject({ signedOut: 2, otherAccounts: 0, otherSessions: 0, orgsNotified: 1 });
+        expect(calls.slice(-2)).toEqual(["audit", "notify"]);
     });
 
     it("blocks a device that identifies itself with a device key", async () => {

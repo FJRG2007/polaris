@@ -292,7 +292,7 @@
                 "passkeysKept": "{count, plural, one {1 llave de acceso conservada, porque esta cuenta debe tener una} other {# llaves de acceso conservadas, porque esta cuenta debe tener una}}",
                 "sealed": "{count, plural, =0 {Ningún otro dispositivo de chat cifrado} one {1 dispositivo de chat cifrado quitado} other {# dispositivos de chat cifrado quitados}}",
                 "otherAccounts": "{count, plural, =0 {No había otras cuentas en él} one {1 cuenta más cerrada allí} other {# cuentas más cerradas allí}}",
-                "unrecognized": "Las cuentas que no se han usado en él desde esta actualización no se reconocen, así que no se cerraron.",
+                "unrecognized": "Las cuentas que no se han usado en él desde esta actualización no se reconocen, así que no se cerraron. Tampoco los inicios de sesión de apps de otras cuentas en él (línea de comandos, terminal, Stream Deck, TV): sus dueños los cierran desde su propia página de sesiones.",
                 "orgsNotified": "{count, plural, =0 {Ningún administrador al que avisar} one {Avisados los administradores de 1 organización} other {Avisados los administradores de # organizaciones}}"
             },
             "next": "Después, cambia tu contraseña y, si estaban guardadas en ese dispositivo, las contraseñas de tu caja fuerte.",
