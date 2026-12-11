@@ -154,7 +154,7 @@ network or from anywhere, and lists its steps.
 | Option | Reach | What you give it |
 | --- | --- | --- |
 | Smart Life / Tuya Smart app | From anywhere | The User Code from the app (Me > gear > Account and Security), then scan the code Polaris shows with the same app |
-| Tuya cloud project | From anywhere | Access ID, Access Secret and data center of a Tuya IoT console project linked to your app account |
+| Tuya cloud project (advanced) | From anywhere | Access ID, Access Secret and data center of a Tuya IoT console project linked to your app account. Its free IoT Core trial ends; when it does, the connection offers **Switch to Smart Life / Tuya Smart app**, which keeps every device's name, room and automations |
 | Tapo on your own network | Same network | The device's IP address and your Tapo app email and password, one connection per device |
 | Kasa on your own network | Same network | The device's IP address; the TP-Link account only on newer firmware |
 | Shelly on your own network | Same network | The Shelly's IP address, and its password if you set one |

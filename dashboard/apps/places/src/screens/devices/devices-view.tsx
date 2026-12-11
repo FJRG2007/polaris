@@ -153,6 +153,9 @@ export function DevicesView({
     const [devices, setDevices] = useState<DeviceView[] | null>(null);
     const [accounts, setAccounts] = useState<DeviceAccountView[]>([]);
     const [connecting, setConnecting] = useState(false);
+    /** The way in the connect dialog opens on, for an account being switched
+     *  over to it. Null opens on the list of makes. */
+    const [startOn, setStartOn] = useState<string | null>(null);
     const [arranging, setArranging] = useState(false);
     /** The account being given a new credential, where that is what the dialog is
      *  open for. Null is connecting something new. */
@@ -484,11 +487,18 @@ export function DevicesView({
     const settleConnection = (result: Connected) => {
         take(result);
         setConnecting(false);
+        setStartOn(null);
         setReconnecting(null);
     };
     const closeConnect = () => {
         setConnecting(false);
+        setStartOn(null);
         setReconnecting(null);
+    };
+    /** The connect dialog, straight on the way in an account is switched to. */
+    const switchTo = (start: string) => {
+        setStartOn(start);
+        setConnecting(true);
     };
 
     // One dialog, in the same place in every branch below: it can be opened
@@ -498,6 +508,7 @@ export function DevicesView({
         <ConnectDialog
             open={connecting || reconnecting !== null}
             reconnect={reconnecting}
+            start={startOn}
             onClose={closeConnect}
             onConnected={settleConnection}
         />
@@ -606,7 +617,7 @@ export function DevicesView({
                         )
                     }
                     onReconnect={setReconnecting}
-                    onConnect={() => setConnecting(true)}
+                    onConnect={switchTo}
                     onLink={setLinking}
                     onAdjust={setAdjusting}
                     onDisconnect={setDisconnecting}
@@ -639,14 +650,16 @@ export function DevicesView({
                 // One left empty by a move says so above, with its own button.
                 .filter((account) => account.status !== "ok" && !account.movedOut)
                 .map((account) => {
-                    // A plan that ran out at the maker is fixed in the maker's
-                    // console, so the way there is offered - and, where the make
-                    // has a way in that needs no such plan, that one beside it.
+                    // A plan that ran out at the maker: where the make has a way
+                    // in that needs no such plan, switching to it is the button,
+                    // and the maker's console stays in the account's menu.
+                    // Otherwise the console is the only way out, so it is here.
                     const connection = registry.deviceConnection(account.connection);
                     const said = connection ? registry.connectionWords(t, connection) : null;
                     const instead = registry.recommendedConnection(account.brand);
                     const offerInstead =
                         account.status === "lapsed" && instead && instead.id !== account.connection;
+                    const switchable = canManage && offerInstead;
                     return (
                         <div
                             key={account.id}
@@ -687,7 +700,7 @@ export function DevicesView({
                                     {t("devicesView.checkAgain")}
                                 </Button>
                             )}
-                            {account.status === "lapsed" && connection?.link && (
+                            {account.status === "lapsed" && connection?.link && !switchable && (
                                 <Button asChild size="sm">
                                     <a href={connection.link.href} target="_blank" rel="noreferrer">
                                         {t("devicesView.openWhere", {
@@ -697,12 +710,8 @@ export function DevicesView({
                                 </Button>
                             )}
                             {canManage && offerInstead && (
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setConnecting(true)}
-                                >
-                                    {t("devicesView.connectInstead", {
+                                <Button size="sm" onClick={() => switchTo(instead.id)}>
+                                    {t("devicesView.switchTo", {
                                         label: registry.connectionWords(t, instead).label
                                     })}
                                 </Button>

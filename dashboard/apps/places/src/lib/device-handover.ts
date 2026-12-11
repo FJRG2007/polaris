@@ -8,10 +8,9 @@
  *
  * Matched only on an id the make itself issues, and only between connections that
  * declare the same `identity` (`device-connections`): Tuya's device id is the one
- * its developer API and its device-sharing API (`tuya-device-sharing-sdk`, which
- * Home Assistant's Tuya integration moved to while keeping every entity's
- * `tuya.<device id>` unique id) both answer with. Never on a name, and never on an
- * id that only means something on one bridge.
+ * its developer API and its device-sharing API (Tuya's `tuya-device-sharing-sdk`)
+ * both answer with, the same id for the same device. Never on a name, and never
+ * on an id that only means something on one bridge.
  *
  * Only within one install, which is one owner: a device sold or left behind and
  * connected by somebody else lands on their install as a new device, and nothing
@@ -70,11 +69,15 @@ export function readMovedId(externalId: string | null): { from: string; to: stri
  *
  * A device that was gone is not moved here: it comes back as an offer to restore
  * (`devices.ts`), since where it was in between is not known.
+ *
+ * `refused` is an account whose maker refused it and whose devices were read on
+ * this network instead: it keeps what it holds, and takes nothing.
  */
 export async function claimTwins(
     installedAppId: string,
     accountId: string,
-    externalIds: readonly string[]
+    externalIds: readonly string[],
+    refused = false
 ): Promise<ReadonlySet<string>> {
     const skip = new Set<string>();
     if (externalIds.length === 0) return skip;
@@ -115,7 +118,7 @@ export async function claimTwins(
         // Already a row of its own here (two connections made before this
         // existed): left as it is rather than merged.
         if (own.has(device.externalId) || !device.account || !device.accountId) continue;
-        if (!takesOver(taker, device.account)) {
+        if (refused || !takesOver(taker, device.account)) {
             skip.add(device.externalId);
             continue;
         }

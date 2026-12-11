@@ -210,6 +210,9 @@ export interface DeviceConnection {
     /** The one of its brand the picker starts on and labels, and lists first:
      *  quickest to set up and the least to look after. One per brand. */
     readonly recommended?: boolean;
+    /** Marked as the way in for somebody who already runs the maker's developer
+     *  tooling: offered, never the one a make starts on. */
+    readonly advanced?: boolean;
     /** One sentence in the picker: what it is and what it costs. */
     readonly summary: string;
     /** What its owner has to know before choosing it, where that is more than a
@@ -466,6 +469,9 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
         apps: ["Smart Life", "Tuya Smart"],
         label: en("connections.tuya-cloud.label"),
         reach: "anywhere",
+        // A developer project whose free plan ends; the app sign-in above needs
+        // none, and a lapsed project is offered the switch to it.
+        advanced: true,
         summary: en("connections.tuya-cloud.summary"),
         note: en("connections.tuya-cloud.note"),
         steps: [

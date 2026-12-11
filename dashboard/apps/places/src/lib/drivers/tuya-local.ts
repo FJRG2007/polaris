@@ -261,8 +261,8 @@ function reachOf(book: Book, id: string, local: boolean): TuyaReach {
 /**
  * The account's devices as fresh as they can be: the cloud's list, with the
  * state of every device found locally read from the device itself. With the
- * cloud unreachable (`devices` null), the last list is used instead, and only
- * what answers locally is reported as online.
+ * cloud unreachable or refusing (`devices` null), the last list is used
+ * instead, and only what answers locally is reported as online.
  */
 export async function tuyaLocalRead(
     account: string,
@@ -273,10 +273,11 @@ export async function tuyaLocalRead(
 ): Promise<{ devices: TuyaDeviceShape[]; reach: Map<string, TuyaReach> } | null> {
     const book = bookOf(account, credentials);
     if (devices) await learn(book, devices, source, now);
-    else if (book.shapes.length === 0) return null;
     // Looking is slow next to a read (a few seconds of listening, a guess per
     // address), so it runs beside the reads rather than in front of them: what
-    // it finds is used from the next read on.
+    // it finds is used from the next read on. It runs on the stored keys alone
+    // too, so a restart while the cloud refuses still finds the devices a
+    // command can be sent to directly.
     if (!book.locating) {
         book.locating = locate(book, now)
             .catch(() => undefined)
@@ -284,6 +285,7 @@ export async function tuyaLocalRead(
                 book.locating = null;
             });
     }
+    if (!devices && book.shapes.length === 0) return null;
     const shapes = book.shapes;
     const reads = new Array<TuyaDeviceShape | null>(shapes.length).fill(null);
     let next = 0;

@@ -154,6 +154,9 @@ vi.mock("@polaris/db", () => ({
 
 /** What the account being read answers with. */
 let reading: string[] = [];
+/** A refusal the account being read answers with, its devices read another way. */
+let refusing: "lapsed" | null = null;
+const accountFailed = vi.fn(async (..._args: unknown[]) => undefined);
 function snapshotsFor(ids: readonly string[]) {
     return ids.map((externalId) => ({
         externalId,
@@ -177,9 +180,15 @@ vi.mock("@polaris-app/places/src/lib/device-accounts", () => ({
         view: tables.accounts.find((row) => row.id === id),
         credentials: {}
     }),
-    driverFor: () => ({ list: async () => snapshotsFor(reading) }),
+    driverFor: () => ({
+        list: async () => {
+            if (!refusing) return snapshotsFor(reading);
+            const { DriverError } = await import("@polaris-app/places/src/lib/drivers/contract");
+            throw new DriverError("Plan ran out", refusing, snapshotsFor(reading));
+        }
+    }),
     markSynced: async () => undefined,
-    accountFailed: async () => undefined
+    accountFailed: (...args: unknown[]) => accountFailed(...args)
 }));
 
 vi.mock("@polaris-app/places/src/lib/device-live", () => ({
@@ -253,6 +262,8 @@ beforeEach(() => {
     tables.devices = [];
     tables.events = [];
     reading = [];
+    refusing = null;
+    accountFailed.mockClear();
     dropGrantsFor.mockClear();
 });
 
@@ -330,6 +341,50 @@ describe("the same owner switching connections", () => {
         await sync("app", "bf01");
 
         expect(rowsOf("bf01").map((row) => row.id).sort()).toEqual(["dup", "old"]);
+    });
+});
+
+describe("a connection its maker refuses, with its devices still answering here", () => {
+    it("keeps its own devices current, takes none from a working one, and still says it lapsed", async () => {
+        account("app", "tuya-app", 1);
+        account("cloud", "tuya-cloud", 2);
+        device("lamp", "cloud", "bf01", { state: "off", roomId: "room-1" });
+        device("fan", "app", "bf02");
+        refusing = "lapsed";
+        reading = ["bf01", "bf02"];
+
+        const result = await devices.syncDevices(MINE, { only: ["cloud"] });
+
+        expect(result.failed).toEqual(["cloud"]);
+        expect(rowsOf("bf01")).toEqual([
+            expect.objectContaining({
+                id: "lamp",
+                accountId: "cloud",
+                state: "on",
+                roomId: "room-1"
+            })
+        ]);
+        // Newer, but refused: the working connection keeps its device.
+        expect(rowsOf("bf02")).toEqual([expect.objectContaining({ id: "fan", accountId: "app" })]);
+        expect(tables.events.filter((event) => event.action === "moved")).toEqual([]);
+        expect(accountFailed).toHaveBeenCalledWith(
+            "cloud",
+            expect.objectContaining({ kind: "lapsed" })
+        );
+    });
+
+    it("hands everything to the app sign-in that replaces it, ids and rooms kept", async () => {
+        account("cloud", "tuya-cloud", 1, MINE, "lapsed");
+        device("lamp", "cloud", "bf01", { name: "Hall", roomId: "room-1" });
+        device("plug", "cloud", "bf02", { name: "Kettle", roomId: "room-2" });
+        account("app", "tuya-app", 2);
+
+        await sync("app", "bf01", "bf02");
+
+        expect(tables.devices.map((row) => [row.id, row.accountId, row.name, row.roomId])).toEqual([
+            ["lamp", "app", "Hall", "room-1"],
+            ["plug", "app", "Kettle", "room-2"]
+        ]);
     });
 });
 
