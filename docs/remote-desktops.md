@@ -217,8 +217,10 @@ and nothing else - the layout a restricted Code session uses for its egress
 proxy:
 
 - a sealed one (`polaris-net-i...`), created `--internal`, which hostd attaches
-  only the dashboard to: the gateway, which runs in the dashboard container,
-  dials the proxy there by the service's name;
+  the dashboard to, and the desktop gateway too when the network carries a
+  connector (`sealed_joiners`): whichever one makes the session's dial - the
+  gateway inside the web container, or the full edition's own `desktop-gateway`
+  container when it is healthy - reaches the proxy there by the service's name;
 - a names one (`polaris-net-p...`), which hostd never attaches Polaris's own
   containers to: the connector's only way out, to the coordination server and
   the relays.

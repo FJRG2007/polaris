@@ -11,8 +11,9 @@
  * networks and nothing else:
  *
  * - a sealed one (`polaris-net-i...`), created `--internal` by the daemon, which
- *   only the dashboard - where the gateway runs - is attached to. That is where
- *   the gateway reaches the proxy, by the service's name;
+ *   only the dashboard and the desktop gateway are attached to (the daemon's
+ *   `sealed_joiners`). That is where the gateway reaches the proxy, by the
+ *   service's name;
  * - a names one (`polaris-net-p...`), which the daemon never attaches Polaris's
  *   own containers to, so the connector is alone on it. That is its way out to
  *   the coordination server and the relays.

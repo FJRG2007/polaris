@@ -427,7 +427,11 @@ fn deploy_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response
     }
     // Private networks the spec names are created here, because compose refuses to
     // join one another project created (see `networks`).
-    if let Err(msg) = networks::ensure(&spec.networks, false) {
+    if let Err(msg) = networks::ensure(
+        &spec.networks,
+        false,
+        networks::is_connector_project(&spec.project),
+    ) {
         return Response::text(502, "Bad Gateway", &msg);
     }
     let yaml = deploy::render_compose(&spec, &state.config);
@@ -588,7 +592,11 @@ fn deploy_stack_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Re
     if let Err(msg) = deploy::validate_spec(&spec, &state.config) {
         return Response::bad_request(&msg);
     }
-    if let Err(msg) = networks::ensure(&spec.networks, true) {
+    if let Err(msg) = networks::ensure(
+        &spec.networks,
+        true,
+        networks::is_connector_project(&spec.project),
+    ) {
         return Response::text(502, "Bad Gateway", &msg);
     }
     let yaml = deploy::render_compose(&spec, &state.config);
