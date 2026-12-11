@@ -21,7 +21,8 @@ import { getOrCreateHostTarget } from "@/lib/deploy-target-service";
 import { installApp, uninstallApp } from "@/lib/apps/install-service";
 
 /** Why a step on a server's models was refused. The action words each one. */
-export type ServerModelsRefusal = "gone" | "public" | "unknown" | "swarm" | "exists" | "absent" | "disk" | "unreachable";
+export type ServerModelsRefusal =
+    "gone" | "public" | "unknown" | "swarm" | "exists" | "absent" | "disk" | "unreachable";
 
 export interface EngineRow {
     readonly id: string;
@@ -50,7 +51,13 @@ export async function listEngines(): Promise<EngineRow[]> {
     const targets = targetIds.length
         ? await prisma.deployTarget.findMany({
               where: { id: { in: targetIds } },
-              select: { id: true, kind: true, hostId: true, name: true, host: { select: { name: true } } }
+              select: {
+                  id: true,
+                  kind: true,
+                  hostId: true,
+                  name: true,
+                  host: { select: { name: true } }
+              }
           })
         : [];
     const byId = new Map(targets.map((target) => [target.id, target]));
@@ -208,8 +215,14 @@ export async function serverModelsView(serverId: string): Promise<ServerModelsVi
     return {
         // The catalog's models run on Ollama, whose container is handed NVIDIA's cards only.
         hardware: hardware && engineHardware(hardware, "ollama"),
-        runtime: engine && engine.status !== "installing" && engine.status !== "failed" ? { version: core.OLLAMA_VERSION, running } : null,
-        jobs: [...(runtimeJob ? [runtimeJob] : []), ...pulls.map(([tag, entry]) => rows.pullJob(tag, entry.state, entry.paused))],
+        runtime:
+            engine && engine.status !== "installing" && engine.status !== "failed"
+                ? { version: core.OLLAMA_VERSION, running }
+                : null,
+        jobs: [
+            ...(runtimeJob ? [runtimeJob] : []),
+            ...pulls.map(([tag, entry]) => rows.pullJob(tag, entry.state, entry.paused))
+        ],
         installed
     };
 }
@@ -221,12 +234,16 @@ export async function serverModelsView(serverId: string): Promise<ServerModelsVi
 async function turnOn(actorId: string, serverId: string): Promise<ServerModelsRefusal | null> {
     const existing = await engineOn(serverId);
     // One that failed to start is taken down, its models kept, and made again.
-    if (existing?.status === "failed") await uninstallApp(existing.ownerId, existing.id, { deleteData: false });
+    if (existing?.status === "failed")
+        await uninstallApp(existing.ownerId, existing.id, { deleteData: false });
     else if (existing) return "exists";
     const state = registry();
     if (state.starting.has(serverId)) return null;
     if (serverId !== core.LOCAL_SERVER_ID) {
-        const host = await prisma.host.findFirst({ where: { id: serverId, ownerId: actorId }, select: { id: true, name: true } });
+        const host = await prisma.host.findFirst({
+            where: { id: serverId, ownerId: actorId },
+            select: { id: true, name: true }
+        });
         if (!host) return "gone";
         // A stack publishes through the swarm's mesh on every interface and
         // ignores the address a port is bound to, so the server's target is
@@ -234,7 +251,10 @@ async function turnOn(actorId: string, serverId: string): Promise<ServerModelsRe
         const target = await getOrCreateHostTarget(host.id, actorId, host.name, "compose");
         if (target.runtime === "swarm") return "swarm";
     } else {
-        const target = await prisma.deployTarget.findFirst({ where: { ownerId: actorId, kind: "local" }, select: { runtime: true } });
+        const target = await prisma.deployTarget.findFirst({
+            where: { ownerId: actorId, kind: "local" },
+            select: { runtime: true }
+        });
         if (target?.runtime === "swarm") return "swarm";
     }
     const bind = await engineBindAddress(serverId);
@@ -258,12 +278,18 @@ async function turnOff(engine: EngineRow, models: boolean): Promise<void> {
     forgetTags(engine.id);
     // Its llama.cpp runners mount its models volume: they go first, or the
     // volume could not be removed and they would outlive the server.
-    await (await import("@/lib/polar/local-models/llama")).stopAllRunners(engine).catch(() => undefined);
+    await (
+        await import("@/lib/polar/local-models/llama")
+    )
+        .stopAllRunners(engine)
+        .catch(() => undefined);
     await uninstallApp(engine.ownerId, engine.id, { deleteData: models });
     // Its downloads and its models' settings name this install, which a
     // server turned on again does not reuse: they go with it.
     await (await import("@/lib/polar/local-models/downloads")).forgetDownloads(engine.id);
-    await prisma.polarServerModelSetting.deleteMany({ where: { engineId: engine.id } }).catch(() => undefined);
+    await prisma.polarServerModelSetting
+        .deleteMany({ where: { engineId: engine.id } })
+        .catch(() => undefined);
 }
 
 /** Read one pull's stream into its entry until it ends. */
@@ -278,7 +304,11 @@ async function runPull(engineId: string, tag: string, entry: PullEntry): Promise
         });
         if (!response.ok || !response.body) {
             entry.state = rows.readPullLine(entry.state, await response.text().catch(() => ""));
-            if (!entry.state.code) entry.state = { ...entry.state, code: response.status === 404 ? "not-found" : "registry" };
+            if (!entry.state.code)
+                entry.state = {
+                    ...entry.state,
+                    code: response.status === 404 ? "not-found" : "registry"
+                };
             return;
         }
         const decoder = new TextDecoder();
@@ -294,7 +324,8 @@ async function runPull(engineId: string, tag: string, entry: PullEntry): Promise
         }
         if (buffered.trim()) entry.state = rows.readPullLine(entry.state, buffered);
         // A stream that ends without saying so stopped on the way.
-        if (!entry.state.done && !entry.state.code) entry.state = { ...entry.state, code: "offline" };
+        if (!entry.state.done && !entry.state.code)
+            entry.state = { ...entry.state, code: "offline" };
     } catch {
         if (!entry.controller.signal.aborted) entry.state = { ...entry.state, code: "offline" };
     } finally {
@@ -312,8 +343,13 @@ function startPull(engineId: string, tag: string): void {
     const pulls = state.pulls.get(engineId) ?? new Map<string, PullEntry>();
     state.pulls.set(engineId, pulls);
     const current = pulls.get(tag);
-    if (current && !current.paused && !current.state.code && !current.controller.signal.aborted) return;
-    const entry: PullEntry = { state: rows.PULL_START, paused: false, controller: new AbortController() };
+    if (current && !current.paused && !current.state.code && !current.controller.signal.aborted)
+        return;
+    const entry: PullEntry = {
+        state: rows.PULL_START,
+        paused: false,
+        controller: new AbortController()
+    };
     pulls.set(tag, entry);
     void runPull(engineId, tag, entry);
 }
@@ -330,7 +366,11 @@ function stopPull(engineId: string, tag: string, keep: boolean): void {
 async function removeModel(engine: EngineRow, tag: string): Promise<boolean> {
     const engineId = engine.id;
     // Nothing reads a file while it is deleted: a llama-server on it is taken down first.
-    await (await import("@/lib/polar/local-models/llama")).stopRunnersReading(engine, tag).catch(() => undefined);
+    await (
+        await import("@/lib/polar/local-models/llama")
+    )
+        .stopRunnersReading(engine, tag)
+        .catch(() => undefined);
     const response = await engineFetch(engineId)("http://engine/api/delete", {
         method: "DELETE",
         headers: { "content-type": "application/json" },
@@ -340,7 +380,12 @@ async function removeModel(engine: EngineRow, tag: string): Promise<boolean> {
     forgetTags(engineId);
     const removed = response !== null && (response.ok || response.status === 404);
     // Its settings and the profile made from them would otherwise keep its weights on disk.
-    if (removed) await (await import("@/lib/polar/local-models/runtime")).forgetModelSettings(engineId, tag).catch(() => undefined);
+    if (removed)
+        await (
+            await import("@/lib/polar/local-models/runtime")
+        )
+            .forgetModelSettings(engineId, tag)
+            .catch(() => undefined);
     return removed;
 }
 
@@ -361,7 +406,8 @@ export async function serverModelAction(
         case "pull": {
             if (engine.status !== "running") return "unreachable";
             const hardware = await serverHardwareOf(serverId);
-            if (hardware?.freeDiskBytes !== undefined && hardware.freeDiskBytes < action.sizeBytes) return "disk";
+            if (hardware?.freeDiskBytes !== undefined && hardware.freeDiskBytes < action.sizeBytes)
+                return "disk";
             startPull(engine.id, action.tag);
             return null;
         }
@@ -384,5 +430,10 @@ const PICKER_WAIT_MS = 2_000;
 /** Every model on a running model server, for the picker. */
 export async function serverModelEntries(): Promise<{ engine: EngineRow; tags: string[] }[]> {
     const engines = (await listEngines()).filter((engine) => engine.status === "running");
-    return Promise.all(engines.map(async (engine) => ({ engine, tags: await engineTags(engine.id, PICKER_WAIT_MS) })));
+    return Promise.all(
+        engines.map(async (engine) => ({
+            engine,
+            tags: await engineTags(engine.id, PICKER_WAIT_MS)
+        }))
+    );
 }

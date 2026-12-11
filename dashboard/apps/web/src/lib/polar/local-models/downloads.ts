@@ -27,7 +27,15 @@ export const PARALLEL_PER_SERVER = 2;
 /** Downloads one server keeps listed. */
 const LISTED = 50;
 
-export type DownloadRefusal = "absent" | "unreachable" | "not-found" | "blocked" | "disk" | "busy" | "rate-limited" | "unavailable";
+export type DownloadRefusal =
+    | "absent"
+    | "unreachable"
+    | "not-found"
+    | "blocked"
+    | "disk"
+    | "busy"
+    | "rate-limited"
+    | "unavailable";
 
 interface Entry {
     rowId: string;
@@ -63,7 +71,11 @@ async function save(entry: Entry, force = false): Promise<void> {
     await prisma.polarModelDownload
         .update({
             where: { id: entry.rowId },
-            data: { phase: entry.state.phase, receivedBytes: BigInt(Math.max(0, Math.round(received))), code: entry.state.code }
+            data: {
+                phase: entry.state.phase,
+                receivedBytes: BigInt(Math.max(0, Math.round(received))),
+                code: entry.state.code
+            }
         })
         .catch(() => undefined);
 }
@@ -88,8 +100,17 @@ async function run(entry: Entry): Promise<void> {
         });
         if (!response.ok || !response.body) {
             const body = await response.text().catch(() => "");
-            apply(entry, { type: "line", line: body || JSON.stringify({ error: response.status === 404 ? "not found" : "registry" }) });
-            if (machine.ACTIVE.has(entry.state.phase)) apply(entry, { type: "fail", code: response.status === 404 ? "not-found" : "registry" });
+            apply(entry, {
+                type: "line",
+                line:
+                    body ||
+                    JSON.stringify({ error: response.status === 404 ? "not found" : "registry" })
+            });
+            if (machine.ACTIVE.has(entry.state.phase))
+                apply(entry, {
+                    type: "fail",
+                    code: response.status === 404 ? "not-found" : "registry"
+                });
             return;
         }
         const decoder = new TextDecoder();
@@ -112,17 +133,26 @@ async function run(entry: Entry): Promise<void> {
         if (!controller.signal.aborted) apply(entry, { type: "ended" });
     } finally {
         entry.controller = null;
-        if (entry.state.phase === "failed" && (entry.state.code === "checksum" || entry.state.code === "size")) {
+        if (
+            entry.state.phase === "failed" &&
+            (entry.state.code === "checksum" || entry.state.code === "size")
+        ) {
             // What arrived is not what the Hub published: never leave it as a model.
             await removeFromServer(entry.engineId, entry.ref);
         }
         if (entry.state.phase === "canceled") {
             registry().entries.delete(keyOf(entry.engineId, entry.ref));
-            await prisma.polarModelDownload.deleteMany({ where: { id: entry.rowId } }).catch(() => undefined);
+            await prisma.polarModelDownload
+                .deleteMany({ where: { id: entry.rowId } })
+                .catch(() => undefined);
         } else {
             await save(entry, true);
         }
-        if (entry.state.phase === "failed" && entry.state.code === "offline" && !controller.signal.aborted) {
+        if (
+            entry.state.phase === "failed" &&
+            entry.state.code === "offline" &&
+            !controller.signal.aborted
+        ) {
             retryLater(entry, machine.progressOf(entry.state).received > startedAt);
         } else if (entry.state.phase === "done") {
             entry.retry = undefined;
@@ -141,12 +171,19 @@ async function removeFromServer(engineId: string, ref: string): Promise<void> {
 }
 
 function running(engineId: string): Entry[] {
-    return [...registry().entries.values()].filter((entry) => entry.engineId === engineId && entry.controller !== null);
+    return [...registry().entries.values()].filter(
+        (entry) => entry.engineId === engineId && entry.controller !== null
+    );
 }
 
 /** Start queued downloads on a server while it has room for them. */
 async function startQueued(engineId: string): Promise<void> {
-    const waiting = [...registry().entries.values()].filter((entry) => entry.engineId === engineId && entry.state.phase === "queued" && entry.controller === null);
+    const waiting = [...registry().entries.values()].filter(
+        (entry) =>
+            entry.engineId === engineId &&
+            entry.state.phase === "queued" &&
+            entry.controller === null
+    );
     for (const entry of waiting) {
         if (running(engineId).length >= PARALLEL_PER_SERVER) return;
         void run(entry);
@@ -158,7 +195,12 @@ async function startQueued(engineId: string): Promise<void> {
  * repository is read again here, so the size, hash and whether it can be
  * downloaded are the Hub's, not the request's.
  */
-export async function startDownload(actorId: string, serverId: string, repoId: unknown, quantName: unknown): Promise<DownloadRefusal | null> {
+export async function startDownload(
+    actorId: string,
+    serverId: string,
+    repoId: unknown,
+    quantName: unknown
+): Promise<DownloadRefusal | null> {
     const engine = await engineOn(serverId);
     if (!engine || engine.status !== "running") return "absent";
     const repo = await hfRepo(actorId, repoId, "gguf");
@@ -170,9 +212,12 @@ export async function startDownload(actorId: string, serverId: string, repoId: u
     const file = quant.files[0]!;
     const state = registry();
     const existing = state.entries.get(keyOf(engine.id, ref));
-    if (existing && existing.state.phase !== "failed" && existing.state.phase !== "paused") return null;
+    if (existing && existing.state.phase !== "failed" && existing.state.phase !== "paused")
+        return null;
     const hardware = await serverHardwareOf(serverId);
-    const others = [...state.entries.values()].filter((entry) => entry.engineId === engine.id && entry !== existing);
+    const others = [...state.entries.values()].filter(
+        (entry) => entry.engineId === engine.id && entry !== existing
+    );
     const refusal = machine.admitDownload({
         freeDiskBytes: hardware?.freeDiskBytes,
         sizeBytes: file.sizeBytes + (repo.projector?.sizeBytes ?? 0),
@@ -183,11 +228,33 @@ export async function startDownload(actorId: string, serverId: string, repoId: u
     const expected: machine.Expected = { sizeBytes: file.sizeBytes, sha256: file.sha256 };
     const row = await prisma.polarModelDownload.upsert({
         where: { engineId_ref: { engineId: engine.id, ref } },
-        create: { engineId: engine.id, ref, repo: repo.id, quant: quant.quant, sizeBytes: BigInt(file.sizeBytes), sha256: file.sha256, startedById: actorId },
-        update: { phase: "queued", code: null, sizeBytes: BigInt(file.sizeBytes), sha256: file.sha256, startedById: actorId },
+        create: {
+            engineId: engine.id,
+            ref,
+            repo: repo.id,
+            quant: quant.quant,
+            sizeBytes: BigInt(file.sizeBytes),
+            sha256: file.sha256,
+            startedById: actorId
+        },
+        update: {
+            phase: "queued",
+            code: null,
+            sizeBytes: BigInt(file.sizeBytes),
+            sha256: file.sha256,
+            startedById: actorId
+        },
         select: { id: true }
     });
-    const entry: Entry = { rowId: row.id, engineId: engine.id, ref, expected, state: machine.DOWNLOAD_START, controller: null, savedAt: 0 };
+    const entry: Entry = {
+        rowId: row.id,
+        engineId: engine.id,
+        ref,
+        expected,
+        state: machine.DOWNLOAD_START,
+        controller: null,
+        savedAt: 0
+    };
     state.entries.set(keyOf(engine.id, ref), entry);
     await save(entry, true);
     void startQueued(engine.id);
@@ -204,7 +271,13 @@ function retryLater(entry: Entry, progressed: boolean): void {
     entry.retry = next.state;
     const timer = setTimeout(() => {
         const still = registry().entries.get(keyOf(entry.engineId, entry.ref)) === entry;
-        if (still && entry.state.phase === "failed" && entry.state.code === "offline" && entry.controller === null) resumeEntry(entry);
+        if (
+            still &&
+            entry.state.phase === "failed" &&
+            entry.state.code === "offline" &&
+            entry.controller === null
+        )
+            resumeEntry(entry);
     }, next.waitMs);
     timer.unref?.();
 }
@@ -225,20 +298,36 @@ async function entryFor(engineId: string, ref: string): Promise<Entry | null> {
         select: { id: true, sizeBytes: true, sha256: true, phase: true, code: true }
     });
     if (!row) return null;
-    const phase = (machine.DOWNLOAD_PHASES as readonly string[]).includes(row.phase) ? (row.phase as machine.DownloadPhase) : "paused";
+    const phase = (machine.DOWNLOAD_PHASES as readonly string[]).includes(row.phase)
+        ? (row.phase as machine.DownloadPhase)
+        : "paused";
     // A row left mid-download by a restart is paused: nothing streams it now.
     const state: machine.DownloadState = {
         ...machine.DOWNLOAD_START,
         phase: machine.ACTIVE.has(phase) ? "paused" : phase,
-        code: (machine.DOWNLOAD_FAILURES as readonly string[]).includes(row.code ?? "") ? (row.code as machine.DownloadFailure) : null
+        code: (machine.DOWNLOAD_FAILURES as readonly string[]).includes(row.code ?? "")
+            ? (row.code as machine.DownloadFailure)
+            : null
     };
-    const entry: Entry = { rowId: row.id, engineId, ref, expected: { sizeBytes: Number(row.sizeBytes), sha256: row.sha256 }, state, controller: null, savedAt: 0 };
+    const entry: Entry = {
+        rowId: row.id,
+        engineId,
+        ref,
+        expected: { sizeBytes: Number(row.sizeBytes), sha256: row.sha256 },
+        state,
+        controller: null,
+        savedAt: 0
+    };
     registry().entries.set(keyOf(engineId, ref), entry);
     return entry;
 }
 
 /** Pause, resume or cancel one download. */
-export async function controlDownload(serverId: string, ref: unknown, step: "pause" | "resume" | "cancel"): Promise<DownloadRefusal | null> {
+export async function controlDownload(
+    serverId: string,
+    ref: unknown,
+    step: "pause" | "resume" | "cancel"
+): Promise<DownloadRefusal | null> {
     if (!hf.isHfRef(ref)) return "not-found";
     const engine = await engineOn(serverId);
     if (!engine) return "absent";
@@ -248,7 +337,9 @@ export async function controlDownload(serverId: string, ref: unknown, step: "pau
         if (entry.state.phase !== "paused" && entry.state.phase !== "failed") return null;
         if (engine.status !== "running") return "absent";
         const hardware = await serverHardwareOf(serverId);
-        const others = [...registry().entries.values()].filter((other) => other.engineId === engine.id && other !== entry);
+        const others = [...registry().entries.values()].filter(
+            (other) => other.engineId === engine.id && other !== entry
+        );
         const { received } = machine.progressOf(entry.state);
         const refusal = machine.admitDownload({
             freeDiskBytes: hardware?.freeDiskBytes,
@@ -291,15 +382,30 @@ export async function downloadsOn(engineId: string): Promise<DownloadView[]> {
         where: { engineId },
         orderBy: { updatedAt: "desc" },
         take: LISTED,
-        select: { ref: true, repo: true, quant: true, phase: true, code: true, receivedBytes: true, sizeBytes: true, sha256: true }
+        select: {
+            ref: true,
+            repo: true,
+            quant: true,
+            phase: true,
+            code: true,
+            receivedBytes: true,
+            sizeBytes: true,
+            sha256: true
+        }
     });
     const held = registry().entries;
     return found.map((row) => {
         const live = held.get(keyOf(engineId, row.ref));
-        const stored = (machine.DOWNLOAD_PHASES as readonly string[]).includes(row.phase) ? (row.phase as machine.DownloadPhase) : "paused";
+        const stored = (machine.DOWNLOAD_PHASES as readonly string[]).includes(row.phase)
+            ? (row.phase as machine.DownloadPhase)
+            : "paused";
         const phase = live ? live.state.phase : machine.ACTIVE.has(stored) ? "paused" : stored;
         const received = live ? machine.progressOf(live.state).received : Number(row.receivedBytes);
-        const code = live ? live.state.code : ((machine.DOWNLOAD_FAILURES as readonly string[]).includes(row.code ?? "") ? (row.code as machine.DownloadFailure) : null);
+        const code = live
+            ? live.state.code
+            : (machine.DOWNLOAD_FAILURES as readonly string[]).includes(row.code ?? "")
+              ? (row.code as machine.DownloadFailure)
+              : null;
         return {
             ref: row.ref,
             repo: row.repo,
@@ -315,14 +421,19 @@ export async function downloadsOn(engineId: string): Promise<DownloadView[]> {
 }
 
 /** Clear a finished or failed download from the list. */
-export async function clearDownload(serverId: string, ref: unknown): Promise<DownloadRefusal | null> {
+export async function clearDownload(
+    serverId: string,
+    ref: unknown
+): Promise<DownloadRefusal | null> {
     if (!hf.isHfRef(ref)) return "not-found";
     const engine = await engineOn(serverId);
     if (!engine) return "absent";
     const live = registry().entries.get(keyOf(engine.id, ref));
     if (live && machine.ACTIVE.has(live.state.phase)) return "busy";
     registry().entries.delete(keyOf(engine.id, ref));
-    await prisma.polarModelDownload.deleteMany({ where: { engineId: engine.id, ref, phase: { in: ["done", "failed", "paused", "canceled"] } } });
+    await prisma.polarModelDownload.deleteMany({
+        where: { engineId: engine.id, ref, phase: { in: ["done", "failed", "paused", "canceled"] } }
+    });
     return null;
 }
 

@@ -41,7 +41,8 @@ export function isRepoId(id: unknown): id is string {
  * first so `Q4_K_M` is not read as `Q4_K`. Unsloth's dynamic quants carry a
  * `UD-` in front.
  */
-const QUANT = /(?:^|[-_.])((?:UD-)?(?:IQ[1-4]_(?:XXS|XS|S|M|NL)|Q[2-6]_K(?:_XL|_[SML])?|Q8_K_XL|Q4_0_[48]_[48]|Q[458]_[01]|TQ[12]_0|MXFP4(?:_MOE)?|BF16|F16|F32))(?=[-_.]|$)/i;
+const QUANT =
+    /(?:^|[-_.])((?:UD-)?(?:IQ[1-4]_(?:XXS|XS|S|M|NL)|Q[2-6]_K(?:_XL|_[SML])?|Q8_K_XL|Q4_0_[48]_[48]|Q[458]_[01]|TQ[12]_0|MXFP4(?:_MOE)?|BF16|F16|F32))(?=[-_.]|$)/i;
 const SHARD = /-(\d{5})-of-(\d{5})\.gguf$/i;
 
 /** The quantization a GGUF file name carries, upper-cased, or null. Pure. */
@@ -77,9 +78,21 @@ export interface HfSearchQuery {
 }
 
 /** The query as the cache keys it and the Hub is asked it: trimmed, capped. Pure. */
-export function normalizeQuery(input: { query?: unknown; format?: unknown; sort?: unknown }): HfSearchQuery {
-    const query = typeof input.query === "string" ? input.query.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, HF_QUERY_MAX) : "";
-    const format = HF_FORMATS.includes(input.format as HfFormat) ? (input.format as HfFormat) : "gguf";
+export function normalizeQuery(input: {
+    query?: unknown;
+    format?: unknown;
+    sort?: unknown;
+}): HfSearchQuery {
+    const query =
+        typeof input.query === "string"
+            ? input.query
+                  .replace(/[\u0000-\u001f]/g, " ")
+                  .trim()
+                  .slice(0, HF_QUERY_MAX)
+            : "";
+    const format = HF_FORMATS.includes(input.format as HfFormat)
+        ? (input.format as HfFormat)
+        : "gguf";
     const sort = HF_SORTS.includes(input.sort as HfSort) ? (input.sort as HfSort) : "downloads";
     return { query, format, sort };
 }
@@ -124,16 +137,31 @@ const count = (value: unknown): number =>
     typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
 
 const stringsOf = (value: unknown): string[] =>
-    Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string").slice(0, 200) : [];
+    Array.isArray(value)
+        ? value.filter((entry): entry is string => typeof entry === "string").slice(0, 200)
+        : [];
 
 /** What a repository's tags and pipeline say it is for. Pure. */
 export function usesOf(tags: readonly string[], pipeline: string | null, id: string): HfUse[] {
     const lower = new Set(tags.map((tag) => tag.toLowerCase()));
     const name = id.toLowerCase();
     const uses = new Set<HfUse>();
-    if (pipeline === "image-text-to-text" || lower.has("vision") || lower.has("multimodal") || /\bvl\b|-vl-|vision/.test(name)) uses.add("vision");
-    if (pipeline === "feature-extraction" || pipeline === "sentence-similarity" || lower.has("sentence-transformers") || /embed/.test(name)) uses.add("embedding");
-    if (lower.has("tool-use") || lower.has("function-calling") || lower.has("tools")) uses.add("tools");
+    if (
+        pipeline === "image-text-to-text" ||
+        lower.has("vision") ||
+        lower.has("multimodal") ||
+        /\bvl\b|-vl-|vision/.test(name)
+    )
+        uses.add("vision");
+    if (
+        pipeline === "feature-extraction" ||
+        pipeline === "sentence-similarity" ||
+        lower.has("sentence-transformers") ||
+        /embed/.test(name)
+    )
+        uses.add("embedding");
+    if (lower.has("tool-use") || lower.has("function-calling") || lower.has("tools"))
+        uses.add("tools");
     if (lower.has("reasoning") || /thinking|-r1\b|reason/.test(name)) uses.add("reasoning");
     if (lower.has("code") || /coder|code/.test(name)) uses.add("code");
     return HF_USES.filter((use) => uses.has(use));
@@ -146,14 +174,23 @@ export function readSearch(body: unknown, format: HfFormat): HfSearchHit[] {
     for (const raw of body.slice(0, HF_SEARCH_LIMIT * 2)) {
         if (typeof raw !== "object" || raw === null) continue;
         const entry = raw as Record<string, unknown>;
-        const id = typeof entry.id === "string" ? entry.id : typeof entry.modelId === "string" ? entry.modelId : null;
+        const id =
+            typeof entry.id === "string"
+                ? entry.id
+                : typeof entry.modelId === "string"
+                  ? entry.modelId
+                  : null;
         if (!isRepoId(id)) continue;
         // A private repository never answers an anonymous search, and one
         // that somehow did could not be downloaded without a token.
         if (entry.private === true || entry.disabled === true) continue;
         const [author, name] = id.split("/") as [string, string];
-        const pipeline = typeof entry.pipeline_tag === "string" ? entry.pipeline_tag.slice(0, 60) : null;
-        const updated = typeof entry.lastModified === "string" && !Number.isNaN(Date.parse(entry.lastModified)) ? entry.lastModified : null;
+        const pipeline =
+            typeof entry.pipeline_tag === "string" ? entry.pipeline_tag.slice(0, 60) : null;
+        const updated =
+            typeof entry.lastModified === "string" && !Number.isNaN(Date.parse(entry.lastModified))
+                ? entry.lastModified
+                : null;
         hits.push({
             id,
             author,
@@ -226,16 +263,23 @@ function fileOf(raw: unknown): HfFile | null {
     if (typeof entry.rfilename !== "string" || entry.rfilename.length > 300) return null;
     // A path that climbs out of the repository is not a file of it.
     if (entry.rfilename.split("/").some((part) => part === ".." || part === "")) return null;
-    const lfs = (typeof entry.lfs === "object" && entry.lfs !== null ? entry.lfs : {}) as { sha256?: unknown; size?: unknown };
+    const lfs = (typeof entry.lfs === "object" && entry.lfs !== null ? entry.lfs : {}) as {
+        sha256?: unknown;
+        size?: unknown;
+    };
     const size = count(entry.size) || count(lfs.size);
-    const sha = typeof lfs.sha256 === "string" && SHA256.test(lfs.sha256.toLowerCase()) ? lfs.sha256.toLowerCase() : null;
+    const sha =
+        typeof lfs.sha256 === "string" && SHA256.test(lfs.sha256.toLowerCase())
+            ? lfs.sha256.toLowerCase()
+            : null;
     return { path: entry.rfilename, sizeBytes: size, sha256: sha };
 }
 
 /** Parameters, in billions, from the Hub's GGUF summary or the repository's name. Pure. */
 export function paramsOf(gguf: unknown, id: string): number | null {
     const total = (gguf as { total?: unknown } | null)?.total;
-    if (typeof total === "number" && Number.isFinite(total) && total > 1e6) return Math.round((total / 1e9) * 100) / 100;
+    if (typeof total === "number" && Number.isFinite(total) && total > 1e6)
+        return Math.round((total / 1e9) * 100) / 100;
     // "Qwen3-30B-A3B", "Llama-3.2-1B", "gemma-3-270m": the first size in the name.
     const named = /(?:^|[-_.])(\d+(?:\.\d+)?)([bm])(?=[-_.]|$)/i.exec(id.split("/").pop() ?? "");
     if (!named) return null;
@@ -249,12 +293,20 @@ export function readRepo(body: unknown, format: HfFormat = "gguf"): HfRepo | nul
     const entry = body as Record<string, unknown>;
     const id = typeof entry.id === "string" ? entry.id : null;
     if (!isRepoId(id) || entry.private === true || entry.disabled === true) return null;
-    const files = (Array.isArray(entry.siblings) ? entry.siblings.slice(0, 2000) : []).flatMap((raw) => {
-        const file = fileOf(raw);
-        return file ? [file] : [];
-    });
-    const gguf = typeof entry.gguf === "object" && entry.gguf !== null ? (entry.gguf as Record<string, unknown>) : null;
-    const card = typeof entry.cardData === "object" && entry.cardData !== null ? (entry.cardData as Record<string, unknown>) : {};
+    const files = (Array.isArray(entry.siblings) ? entry.siblings.slice(0, 2000) : []).flatMap(
+        (raw) => {
+            const file = fileOf(raw);
+            return file ? [file] : [];
+        }
+    );
+    const gguf =
+        typeof entry.gguf === "object" && entry.gguf !== null
+            ? (entry.gguf as Record<string, unknown>)
+            : null;
+    const card =
+        typeof entry.cardData === "object" && entry.cardData !== null
+            ? (entry.cardData as Record<string, unknown>)
+            : {};
     const pipeline = typeof entry.pipeline_tag === "string" ? entry.pipeline_tag : null;
     const tags = stringsOf(entry.tags);
     const isMlx = format === "mlx" || tags.includes("mlx");
@@ -282,8 +334,13 @@ export function readRepo(body: unknown, format: HfFormat = "gguf"): HfRepo | nul
             blocked: isMlx ? "mlx" : sharded ? "sharded" : ambiguous ? "ambiguous" : null
         };
     });
-    quants.sort((a, b) => a.bits - b.bits || a.sizeBytes - b.sizeBytes || a.quant.localeCompare(b.quant));
-    const context = typeof gguf?.context_length === "number" && gguf.context_length > 0 ? Math.floor(gguf.context_length) : null;
+    quants.sort(
+        (a, b) => a.bits - b.bits || a.sizeBytes - b.sizeBytes || a.quant.localeCompare(b.quant)
+    );
+    const context =
+        typeof gguf?.context_length === "number" && gguf.context_length > 0
+            ? Math.floor(gguf.context_length)
+            : null;
     const weights = files.filter((file) => /\.(safetensors|gguf|bin|npz)$/i.test(file.path));
     const listed = usesOf(tags, pipeline, id);
     return {
@@ -291,9 +348,12 @@ export function readRepo(body: unknown, format: HfFormat = "gguf"): HfRepo | nul
         format: isMlx ? "mlx" : "gguf",
         gated: entry.gated !== undefined && entry.gated !== false,
         paramsB: paramsOf(gguf, id),
-        architecture: typeof gguf?.architecture === "string" ? gguf.architecture.slice(0, 60) : null,
+        architecture:
+            typeof gguf?.architecture === "string" ? gguf.architecture.slice(0, 60) : null,
         contextLength: context,
-        uses: projector ? HF_USES.filter((use) => use === "vision" || listed.includes(use)) : listed,
+        uses: projector
+            ? HF_USES.filter((use) => use === "vision" || listed.includes(use))
+            : listed,
         license: typeof card.license === "string" ? card.license.slice(0, 60) : null,
         projector,
         quants,
@@ -305,7 +365,10 @@ export function readRepo(body: unknown, format: HfFormat = "gguf"): HfRepo | nul
  * Ollama's name for one quantization of a Hub repository, which is also what
  * it pulls: `hf.co/<owner>/<name>:<quant>`. Null for one it cannot pull. Pure.
  */
-export function ollamaRef(repo: Pick<HfRepo, "id">, quant: Pick<HfQuant, "quant" | "blocked">): string | null {
+export function ollamaRef(
+    repo: Pick<HfRepo, "id">,
+    quant: Pick<HfQuant, "quant" | "blocked">
+): string | null {
     if (quant.blocked || !isRepoId(repo.id)) return null;
     return `hf.co/${repo.id}:${quant.quant}`;
 }

@@ -16,7 +16,13 @@ import { Badge, Button, cn, SegmentedControl, Select, settingType, Skeleton } fr
 
 const SORTS = ["downloads", "likes", "trending", "updated"] as const;
 
-export function HubResults({ query, onDownload }: { query: string; onDownload: (repo: string, name: string) => void }) {
+export function HubResults({
+    query,
+    onDownload
+}: {
+    query: string;
+    onDownload: (repo: string, name: string) => void;
+}) {
     const t = useTranslations("modelMarket");
     const [sort, setSort] = useState<(typeof SORTS)[number]>("downloads");
     const [format, setFormat] = useState<"gguf" | "mlx">("gguf");
@@ -50,7 +56,12 @@ export function HubResults({ query, onDownload }: { query: string; onDownload: (
     return (
         <section className="flex min-w-0 flex-col gap-2" aria-labelledby="market-hub-title">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h3 id="market-hub-title" className={cn(settingType.body, "min-w-0 flex-1 font-medium")}>{t("hub.title")}</h3>
+                <h3
+                    id="market-hub-title"
+                    className={cn(settingType.body, "min-w-0 flex-1 font-medium")}
+                >
+                    {t("hub.title")}
+                </h3>
                 <SegmentedControl
                     aria-label={t("hub.format")}
                     value={format}
@@ -61,27 +72,57 @@ export function HubResults({ query, onDownload }: { query: string; onDownload: (
                         { value: "mlx", label: "MLX" } // i18n-ignore
                     ]}
                 />
-                <Select aria-label={t("hub.sort")} className="w-40" value={sort} onValueChange={value => setSort(value as (typeof SORTS)[number])} options={SORTS.map(value => ({ value, label: t(`hub.sorts.${value}`) }))} />
+                <Select
+                    aria-label={t("hub.sort")}
+                    className="w-40"
+                    value={sort}
+                    onValueChange={(value) => setSort(value as (typeof SORTS)[number])}
+                    options={SORTS.map((value) => ({ value, label: t(`hub.sorts.${value}`) }))}
+                />
             </div>
             {format === "mlx" ? <p className={settingType.hint}>{t("hub.mlx")}</p> : null}
             {state === "failed" ? (
-                <p className={cn(settingType.hint, "text-danger")} role="alert">{t("hub.failed")}</p>
+                <p className={cn(settingType.hint, "text-danger")} role="alert">
+                    {t("hub.failed")}
+                </p>
             ) : hits === null ? (
                 <Skeleton className="h-24 w-full" />
             ) : hits.length === 0 ? (
                 <p className={settingType.hint}>{t("hub.empty")}</p>
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
-                    {hits.map(hit => (
+                    {hits.map((hit) => (
                         <li key={hit.id} className="flex min-w-0 flex-wrap items-center gap-2 p-3">
-                            <a href={`https://huggingface.co/${hit.id}`} target="_blank" rel="noopener noreferrer" className={cn(settingType.body, "min-w-0 flex-[1_1_14rem] truncate font-medium text-foreground underline-offset-2 hover:underline")} title={hit.id}>
+                            <a
+                                href={`https://huggingface.co/${hit.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={cn(
+                                    settingType.body,
+                                    "min-w-0 flex-[1_1_14rem] truncate font-medium text-foreground underline-offset-2 hover:underline"
+                                )}
+                                title={hit.id}
+                            >
                                 {hit.id}
                             </a>
-                            {hit.uses.map(use => <Badge key={use}>{t(`hub.uses.${use}`)}</Badge>)}
+                            {hit.uses.map((use) => (
+                                <Badge key={use}>{t(`hub.uses.${use}`)}</Badge>
+                            ))}
                             {hit.gated ? <Badge variant="warning">{t("hub.gated")}</Badge> : null}
-                            <span className={cn(settingType.small, "text-muted-foreground")}>{t("hub.stats", { downloads: hit.downloads.toLocaleString(), likes: hit.likes.toLocaleString() })}</span>
+                            <span className={cn(settingType.small, "text-muted-foreground")}>
+                                {t("hub.stats", {
+                                    downloads: hit.downloads.toLocaleString(),
+                                    likes: hit.likes.toLocaleString()
+                                })}
+                            </span>
                             {hit.format === "gguf" ? (
-                                <Button size="sm" variant="secondary" onClick={() => onDownload(hit.id, hit.id.split("/")[1] ?? hit.id)}>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() =>
+                                        onDownload(hit.id, hit.id.split("/")[1] ?? hit.id)
+                                    }
+                                >
                                     <Download className="size-3.5" aria-hidden />
                                     {t("card.download")}
                                 </Button>

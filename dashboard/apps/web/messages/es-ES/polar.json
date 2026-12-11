@@ -577,22 +577,22 @@
         "forget": "Olvidar"
     },
     "memoryNotes": {
-            "kinds": {
-                "user": "Sobre ti",
-                "feedback": "Pautas",
-                "project": "Proyecto",
-                "reference": "Referencia"
-            },
-            "kindHints": {
-                "user": "Quién eres y qué prefieres.",
-                "feedback": "Cómo quieres que trabaje Polar.",
-                "project": "Trabajo en curso y su contexto.",
-                "reference": "Dónde encontrar las cosas."
-            },
-            "tools": {
-                "recall": "Recordar nota",
-                "update": "Editar memoria"
-            }
+        "kinds": {
+            "user": "Sobre ti",
+            "feedback": "Pautas",
+            "project": "Proyecto",
+            "reference": "Referencia"
+        },
+        "kindHints": {
+            "user": "Quién eres y qué prefieres.",
+            "feedback": "Cómo quieres que trabaje Polar.",
+            "project": "Trabajo en curso y su contexto.",
+            "reference": "Dónde encontrar las cosas."
+        },
+        "tools": {
+            "recall": "Recordar nota",
+            "update": "Editar memoria"
+        }
     },
     "settings": {
         "open": "Ajustes de Polar",
@@ -614,67 +614,67 @@
             "kind": "recuerdos",
             "clearTitle": "¿Borrar todos los recuerdos?",
             "clearQuestion": "Polar olvidará todo lo guardado aquí. Tus chats se quedan.",
-                "search": "Buscar recuerdos",
-                "kindFilter": "Tipo",
-                "scopeFilter": "Dónde",
-                "allKinds": "Todos",
-                "allScopes": "Todos",
-                "fields": {
-                    "name": "Nombre",
-                    "description": "Descripción",
-                    "body": "Detalles",
-                    "kind": "Tipo",
-                    "scope": "Se aplica a"
-                },
-                "namePlaceholder": "prefiere-sistema-metrico",
-                "nameHint": "Palabras en minúscula unidas por guiones. Si lo dejas vacío, se crea a partir de la descripción. Enlázala desde otra nota con [[nombre]].",
-                "bodyPlaceholder": "Detalles opcionales",
-                "bodyHint": "Opcional. En las notas de pautas y de proyecto, añade líneas “Why:” (por qué) y “How to apply:” (cómo aplicarla).",
-                "scopes": {
-                    "person": "Cada chat",
-                    "project": "Solo {name}"
-                },
-                "pin": "Fijar",
-                "unpin": "Desfijar",
-                "pinned": "Fijada",
-                "sources": {
-                    "chat": "Guardada en un chat",
-                    "manual": "Añadida por ti",
-                    "import": "Importada"
-                },
-                "recalled": "{count, plural, =0 {Nunca consultada} one {Consultada una vez} other {Consultada # veces}}",
-                "links": "Enlaza a",
-                "backlinks": "Enlazada desde",
-                "missing": "Ningún recuerdo se llama {name}.",
-                "show": "Ver detalles",
-                "hide": "Menos detalles",
-                "export": "Exportar",
-                "import": "Importar",
-                "importing": "Importando…",
-                "imported": "{created} añadidos, {updated} actualizados, {skipped} omitidos, {refused} rechazados.",
-                "importErrors": {
-                    "large": "El archivo pasa de 1 MB.",
-                    "json": "El archivo no es JSON.",
-                    "version": "El archivo viene de un Polaris más reciente.",
-                    "shape": "El archivo no es una exportación de memoria.",
-                    "empty": "El archivo no tiene recuerdos.",
-                    "rate_limited": "Demasiadas importaciones. Espera un poco.",
-                    "failed": "No se pudo importar el archivo. Reinténtalo."
-                },
-                "noMatch": "Ningún recuerdo coincide.",
-                "count": "{shown} de {total}",
+            "search": "Buscar recuerdos",
+            "kindFilter": "Tipo",
+            "scopeFilter": "Dónde",
+            "allKinds": "Todos",
+            "allScopes": "Todos",
+            "fields": {
+                "name": "Nombre",
+                "description": "Descripción",
+                "body": "Detalles",
+                "kind": "Tipo",
+                "scope": "Se aplica a"
+            },
+            "namePlaceholder": "prefiere-sistema-metrico",
+            "nameHint": "Palabras en minúscula unidas por guiones. Si lo dejas vacío, se crea a partir de la descripción. Enlázala desde otra nota con [[nombre]].",
+            "bodyPlaceholder": "Detalles opcionales",
+            "bodyHint": "Opcional. En las notas de pautas y de proyecto, añade líneas “Why:” (por qué) y “How to apply:” (cómo aplicarla).",
+            "scopes": {
+                "person": "Cada chat",
+                "project": "Solo {name}"
+            },
+            "pin": "Fijar",
+            "unpin": "Desfijar",
+            "pinned": "Fijada",
+            "sources": {
+                "chat": "Guardada en un chat",
+                "manual": "Añadida por ti",
+                "import": "Importada"
+            },
+            "recalled": "{count, plural, =0 {Nunca consultada} one {Consultada una vez} other {Consultada # veces}}",
+            "links": "Enlaza a",
+            "backlinks": "Enlazada desde",
+            "missing": "Ningún recuerdo se llama {name}.",
+            "show": "Ver detalles",
+            "hide": "Menos detalles",
+            "export": "Exportar",
+            "import": "Importar",
+            "importing": "Importando…",
+            "imported": "{created} añadidos, {updated} actualizados, {skipped} omitidos, {refused} rechazados.",
+            "importErrors": {
+                "large": "El archivo pasa de 1 MB.",
+                "json": "El archivo no es JSON.",
+                "version": "El archivo viene de un Polaris más reciente.",
+                "shape": "El archivo no es una exportación de memoria.",
+                "empty": "El archivo no tiene recuerdos.",
+                "rate_limited": "Demasiadas importaciones. Espera un poco.",
+                "failed": "No se pudo importar el archivo. Reinténtalo."
+            },
+            "noMatch": "Ningún recuerdo coincide.",
+            "count": "{shown} de {total}",
             "errors": {
                 "too_long": "Menos de {most} caracteres.",
                 "secret": "Parece una contraseña o clave. Polar nunca las guarda.",
                 "full": "Memoria llena. Borra alguno antes.",
                 "rate_limited": "Demasiados cambios. Espera un poco.",
                 "failed": "No se pudo guardar el cambio. Reinténtalo.",
-                    "empty": "Ponle una descripción.",
-                    "invalid_name": "Usa minúsculas, números y guiones.",
-                    "invalid_kind": "Elige un tipo.",
-                    "name_taken": "Ya hay otro recuerdo con ese nombre ahí.",
-                    "no_project": "Ese proyecto no está disponible.",
-                    "not_found": "Ese recuerdo ya no existe."
+                "empty": "Ponle una descripción.",
+                "invalid_name": "Usa minúsculas, números y guiones.",
+                "invalid_kind": "Elige un tipo.",
+                "name_taken": "Ya hay otro recuerdo con ese nombre ahí.",
+                "no_project": "Ese proyecto no está disponible.",
+                "not_found": "Ese recuerdo ya no existe."
             }
         },
         "tools": {

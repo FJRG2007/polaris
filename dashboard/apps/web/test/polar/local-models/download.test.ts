@@ -12,21 +12,40 @@ const OTHER = "d".repeat(64);
 const SIZE = 2_000_000;
 const expected: machine.Expected = { sizeBytes: SIZE, sha256: SHA };
 
-const run = (events: machine.DownloadEvent[], expect_: machine.Expected = expected, from = machine.DOWNLOAD_START) =>
-    events.reduce((state, event) => machine.step(state, event, expect_), from);
-const line = (value: unknown): machine.DownloadEvent => ({ type: "line", line: JSON.stringify(value) });
+const run = (
+    events: machine.DownloadEvent[],
+    expect_: machine.Expected = expected,
+    from = machine.DOWNLOAD_START
+) => events.reduce((state, event) => machine.step(state, event, expect_), from);
+const line = (value: unknown): machine.DownloadEvent => ({
+    type: "line",
+    line: JSON.stringify(value)
+});
 
-const layer = (digest: string, total: number, completed: number) => line({ status: `pulling ${digest.slice(7, 19)}`, digest, total, completed });
+const layer = (digest: string, total: number, completed: number) =>
+    line({ status: `pulling ${digest.slice(7, 19)}`, digest, total, completed });
 
 describe("a download that arrives whole", () => {
     it("goes queued, downloading, verifying, done, with progress over every layer", () => {
         const started = run([{ type: "start" }, line({ status: "pulling manifest" })]);
         expect(started.phase).toBe("downloading");
-        const half = run([layer(`sha256:${SHA}`, SIZE, SIZE / 2), layer(`sha256:${OTHER}`, 100, 100)], expected, started);
+        const half = run(
+            [layer(`sha256:${SHA}`, SIZE, SIZE / 2), layer(`sha256:${OTHER}`, 100, 100)],
+            expected,
+            started
+        );
         expect(machine.progressOf(half)).toEqual({ received: SIZE / 2 + 100, total: SIZE + 100 });
-        const verifying = run([layer(`sha256:${SHA}`, SIZE, SIZE), line({ status: "verifying sha256 digest" })], expected, half);
+        const verifying = run(
+            [layer(`sha256:${SHA}`, SIZE, SIZE), line({ status: "verifying sha256 digest" })],
+            expected,
+            half
+        );
         expect(verifying).toMatchObject({ phase: "verifying", verified: true });
-        const done = run([line({ status: "writing manifest" }), line({ status: "success" })], expected, verifying);
+        const done = run(
+            [line({ status: "writing manifest" }), line({ status: "success" })],
+            expected,
+            verifying
+        );
         expect(done).toMatchObject({ phase: "done", code: null });
     });
 
@@ -36,7 +55,11 @@ describe("a download that arrives whole", () => {
     });
 
     it("skips lines that are not Ollama's, and digests that are not sha256", () => {
-        const state = run([{ type: "line", line: "not json" }, line({ digest: "md5:abc", total: 10 }), line(42)]);
+        const state = run([
+            { type: "line", line: "not json" },
+            line({ digest: "md5:abc", total: 10 }),
+            line(42)
+        ]);
         expect(state.layers).toEqual({});
         expect(state.phase).toBe("queued");
     });
@@ -49,21 +72,41 @@ describe("what arrived is checked against the Hub", () => {
     });
 
     it("fails the right digest with the wrong size", () => {
-        const state = run([layer(`sha256:${SHA}`, SIZE + 1, SIZE + 1), line({ status: "success" })]);
+        const state = run([
+            layer(`sha256:${SHA}`, SIZE + 1, SIZE + 1),
+            line({ status: "success" })
+        ]);
         expect(state).toMatchObject({ phase: "failed", code: "size" });
     });
 
     it("without a published hash, compares the largest layer's size", () => {
         const noHash = { sizeBytes: SIZE, sha256: null };
-        expect(run([layer(`sha256:${OTHER}`, SIZE, SIZE), layer(`sha256:${SHA}`, 10, 10), line({ status: "success" })], noHash).phase).toBe("done");
-        expect(run([layer(`sha256:${OTHER}`, SIZE - 1, SIZE - 1), line({ status: "success" })], noHash)).toMatchObject({ phase: "failed", code: "size" });
+        expect(
+            run(
+                [
+                    layer(`sha256:${OTHER}`, SIZE, SIZE),
+                    layer(`sha256:${SHA}`, 10, 10),
+                    line({ status: "success" })
+                ],
+                noHash
+            ).phase
+        ).toBe("done");
+        expect(
+            run([layer(`sha256:${OTHER}`, SIZE - 1, SIZE - 1), line({ status: "success" })], noHash)
+        ).toMatchObject({ phase: "failed", code: "size" });
         expect(machine.verifyArrival({ layers: {} }, noHash)).toBe("size");
     });
 
     it("reads Ollama's own errors", () => {
-        expect(run([line({ error: "digest mismatch, file must be downloaded again" })])).toMatchObject({ phase: "failed", code: "checksum" });
-        expect(run([line({ error: "write /root/.ollama: no space left on device" })]).code).toBe("disk");
-        expect(run([line({ error: "pull model manifest: file does not exist" })]).code).toBe("not-found");
+        expect(
+            run([line({ error: "digest mismatch, file must be downloaded again" })])
+        ).toMatchObject({ phase: "failed", code: "checksum" });
+        expect(run([line({ error: "write /root/.ollama: no space left on device" })]).code).toBe(
+            "disk"
+        );
+        expect(run([line({ error: "pull model manifest: file does not exist" })]).code).toBe(
+            "not-found"
+        );
         expect(run([line({ error: "something else" })]).code).toBe("registry");
     });
 });
@@ -84,7 +127,9 @@ describe("pause, resume, cancel and a broken stream", () => {
     it("a stream that ends without success is failed offline, and resumes from what it had", () => {
         const broken = machine.step(halfway, { type: "ended" }, expected);
         expect(broken).toMatchObject({ phase: "failed", code: "offline" });
-        expect(machine.progressOf(machine.step(broken, { type: "resume" }, expected)).received).toBe(SIZE / 2);
+        expect(
+            machine.progressOf(machine.step(broken, { type: "resume" }, expected)).received
+        ).toBe(SIZE / 2);
     });
 
     it("a download whose bytes were wrong resumes from nothing", () => {
@@ -98,7 +143,13 @@ describe("pause, resume, cancel and a broken stream", () => {
         expect(machine.step(done, { type: "cancel" }, expected)).toBe(done);
         expect(machine.step(done, { type: "pause" }, expected)).toBe(done);
         expect(machine.step(halfway, { type: "resume" }, expected)).toBe(halfway);
-        expect(machine.step(machine.step(halfway, { type: "cancel" }, expected), { type: "ended" }, expected).phase).toBe("canceled");
+        expect(
+            machine.step(
+                machine.step(halfway, { type: "cancel" }, expected),
+                { type: "ended" },
+                expected
+            ).phase
+        ).toBe("canceled");
     });
 });
 
@@ -106,13 +157,33 @@ describe("admitDownload", () => {
     const GIB = 1024 ** 3;
 
     it("takes a download the free disk holds with what is under way and a margin", () => {
-        expect(machine.admitDownload({ freeDiskBytes: 20 * GIB, sizeBytes: 5 * GIB, pendingBytes: 5 * GIB })).toBeNull();
-        expect(machine.admitDownload({ freeDiskBytes: 10 * GIB, sizeBytes: 5 * GIB, pendingBytes: 5 * GIB })).toBe("disk");
-        expect(machine.admitDownload({ freeDiskBytes: 5.5 * GIB, sizeBytes: 5 * GIB, pendingBytes: 0 })).toBe("disk");
+        expect(
+            machine.admitDownload({
+                freeDiskBytes: 20 * GIB,
+                sizeBytes: 5 * GIB,
+                pendingBytes: 5 * GIB
+            })
+        ).toBeNull();
+        expect(
+            machine.admitDownload({
+                freeDiskBytes: 10 * GIB,
+                sizeBytes: 5 * GIB,
+                pendingBytes: 5 * GIB
+            })
+        ).toBe("disk");
+        expect(
+            machine.admitDownload({ freeDiskBytes: 5.5 * GIB, sizeBytes: 5 * GIB, pendingBytes: 0 })
+        ).toBe("disk");
     });
 
     it("leaves an unknown disk to Ollama", () => {
-        expect(machine.admitDownload({ freeDiskBytes: undefined, sizeBytes: 500 * GIB, pendingBytes: 0 })).toBeNull();
+        expect(
+            machine.admitDownload({
+                freeDiskBytes: undefined,
+                sizeBytes: 500 * GIB,
+                pendingBytes: 0
+            })
+        ).toBeNull();
     });
 
     it("counts only what downloads under way still have to write", () => {
@@ -132,13 +203,20 @@ describe("nextRetry", () => {
         const second = machine.nextRetry(first.state, false)!;
         expect(second.waitMs).toBe(machine.FIRST_RETRY_MS * 3);
         const moved = machine.nextRetry(second.state, true)!;
-        expect(moved).toEqual({ waitMs: machine.FIRST_RETRY_MS, state: { misses: 0, waitMs: machine.FIRST_RETRY_MS * 3 } });
+        expect(moved).toEqual({
+            waitMs: machine.FIRST_RETRY_MS,
+            state: { misses: 0, waitMs: machine.FIRST_RETRY_MS * 3 }
+        });
     });
 
     it("never waits more than a minute, and gives up after enough tries without a byte", () => {
         let state = machine.RETRY_START;
         let tries = 0;
-        for (let next = machine.nextRetry(state, false); next; next = machine.nextRetry(state, false)) {
+        for (
+            let next = machine.nextRetry(state, false);
+            next;
+            next = machine.nextRetry(state, false)
+        ) {
             expect(next.waitMs).toBeLessThanOrEqual(machine.LONGEST_RETRY_MS);
             state = next.state;
             tries++;

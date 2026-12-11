@@ -23,7 +23,13 @@ import type * as core from "@polaris/core";
 import type { KvCacheType } from "./params";
 import type { HfQuant, HfRepo } from "./hf";
 import { MAX_CONTEXT, MIN_CONTEXT } from "./params";
-import { estimateLoad, gpuBudgetFor, maxContextThatFits, memoryNeeded, type FitEngine } from "./fit";
+import {
+    estimateLoad,
+    gpuBudgetFor,
+    maxContextThatFits,
+    memoryNeeded,
+    type FitEngine
+} from "./fit";
 
 const GIB = 1024 ** 3;
 /** Free memory a load must leave, beyond the share `fit.ts` already holds back, to count as a fit rather than tight. */
@@ -61,12 +67,18 @@ export interface QuantEstimate {
 
 /** The engine a Hub file is rated on: the one handed more of the machine's cards. Pure. */
 export function engineFor(hardware: core.LocalHardware): FitEngine {
-    return gpuBudgetFor(hardware, "llamacpp").bytes > gpuBudgetFor(hardware, "ollama").bytes ? "llamacpp" : "ollama";
+    return gpuBudgetFor(hardware, "llamacpp").bytes > gpuBudgetFor(hardware, "ollama").bytes
+        ? "llamacpp"
+        : "ollama";
 }
 
 /** Whether `sizeBytes` more fits on a disk with `freeBytes`. Unknown free space is not a refusal. Pure. */
 export function diskFits(freeBytes: number | null | undefined, sizeBytes: number): boolean {
-    return freeBytes === null || freeBytes === undefined || freeBytes >= sizeBytes * DISK_MARGIN + DISK_SPARE_BYTES;
+    return (
+        freeBytes === null ||
+        freeBytes === undefined ||
+        freeBytes >= sizeBytes * DISK_MARGIN + DISK_SPARE_BYTES
+    );
 }
 
 /** One quantization on one machine at one context. Pure. */
@@ -79,17 +91,33 @@ export function estimateQuant(
     engine: FitEngine = engineFor(hardware)
 ): QuantEstimate {
     const planned = Math.max(MIN_CONTEXT, Math.min(context, repo.contextLength ?? MAX_CONTEXT));
-    const input = { weightsBytes: quant.sizeBytes, paramsB: repo.paramsB, projectorBytes: repo.projector?.sizeBytes ?? 0, kvCacheType };
+    const input = {
+        weightsBytes: quant.sizeBytes,
+        paramsB: repo.paramsB,
+        projectorBytes: repo.projector?.sizeBytes ?? 0,
+        kvCacheType
+    };
     const load = estimateLoad({ ...input, context: planned }, hardware, engine);
     const memory = memoryNeeded({ ...input, context: planned }).total;
     const gpu = gpuBudgetFor(hardware, engine).bytes;
     const unified = hardware.gpus.some((entry) => entry.unified && entry.vendor === "apple");
     const total = Math.round(memory);
-    const vram = load.fit === "no" ? 0 : load.placement === "gpu" ? total : Math.round(total * load.gpuShare);
+    const vram =
+        load.fit === "no"
+            ? 0
+            : load.placement === "gpu"
+              ? total
+              : Math.round(total * load.gpuShare);
     const ram = load.fit === "no" || !unified ? total - vram : 0;
     // Where it runs, the room that is left once it is loaded.
-    const room = load.placement === "gpu" ? gpu - memory : gpu + hardware.ramBytes * RAM_SHARE - memory;
-    const verdict: Verdict = load.fit === "no" ? "no" : load.fit === "slow" || load.placement === "split" || room < HEADROOM_BYTES ? "tight" : "fits";
+    const room =
+        load.placement === "gpu" ? gpu - memory : gpu + hardware.ramBytes * RAM_SHARE - memory;
+    const verdict: Verdict =
+        load.fit === "no"
+            ? "no"
+            : load.fit === "slow" || load.placement === "split" || room < HEADROOM_BYTES
+              ? "tight"
+              : "fits";
     const diskNeeded = quant.sizeBytes + (repo.projector?.sizeBytes ?? 0);
     const most = maxContextThatFits(input, hardware, engine);
     return {
@@ -116,7 +144,9 @@ export function estimateRepo(
     kvCacheType: KvCacheType = "f16"
 ): QuantEstimate[] {
     const engine = engineFor(hardware);
-    return repo.quants.map((quant) => estimateQuant(repo, quant, hardware, context, kvCacheType, engine));
+    return repo.quants.map((quant) =>
+        estimateQuant(repo, quant, hardware, context, kvCacheType, engine)
+    );
 }
 
 const VERDICT_RANK: Record<Verdict, number> = { fits: 2, tight: 1, no: 0 };
@@ -128,13 +158,25 @@ const VERDICT_RANK: Record<Verdict, number> = { fits: 2, tight: 1, no: 0 };
  * fraction of the memory; outside the band, the nearest to it. Null when none
  * can be downloaded. Pure.
  */
-export function recommendQuant(quants: readonly Pick<HfQuant, "quant" | "bits" | "blocked">[], estimates: readonly QuantEstimate[]): string | null {
+export function recommendQuant(
+    quants: readonly Pick<HfQuant, "quant" | "bits" | "blocked">[],
+    estimates: readonly QuantEstimate[]
+): string | null {
     const byQuant = new Map(estimates.map((entry) => [entry.quant, entry]));
-    const open = quants.filter((quant) => !quant.blocked && byQuant.get(quant.quant)?.diskOk !== false);
+    const open = quants.filter(
+        (quant) => !quant.blocked && byQuant.get(quant.quant)?.diskOk !== false
+    );
     if (open.length === 0) return null;
-    const distance = (bits: number) => (bits < LOWEST_PREFERRED_BITS ? LOWEST_PREFERRED_BITS - bits : bits > HIGHEST_PREFERRED_BITS ? bits - HIGHEST_PREFERRED_BITS : 0);
+    const distance = (bits: number) =>
+        bits < LOWEST_PREFERRED_BITS
+            ? LOWEST_PREFERRED_BITS - bits
+            : bits > HIGHEST_PREFERRED_BITS
+              ? bits - HIGHEST_PREFERRED_BITS
+              : 0;
     const ranked = [...open].sort((a, b) => {
-        const verdict = VERDICT_RANK[byQuant.get(b.quant)?.verdict ?? "no"] - VERDICT_RANK[byQuant.get(a.quant)?.verdict ?? "no"];
+        const verdict =
+            VERDICT_RANK[byQuant.get(b.quant)?.verdict ?? "no"] -
+            VERDICT_RANK[byQuant.get(a.quant)?.verdict ?? "no"];
         if (verdict !== 0) return verdict;
         const shared = byQuant.get(a.quant)?.verdict ?? "no";
         // Nothing fits: the smallest file comes closest.

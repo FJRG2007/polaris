@@ -9,7 +9,12 @@
  */
 
 import type { Filters } from "@/components/polar/model-market-filters";
-import { MARKET_KINDS, MARKET_RUNS_ON, MARKET_SIZES, type MarketSize } from "@/lib/marketplace/search";
+import {
+    MARKET_KINDS,
+    MARKET_RUNS_ON,
+    MARKET_SIZES,
+    type MarketSize
+} from "@/lib/marketplace/search";
 
 /** Where the person's own marketplace lives. */
 export const MARKETPLACE_PATH = "/polar/settings/marketplace";
@@ -18,7 +23,13 @@ const SIZES = Object.keys(MARKET_SIZES) as MarketSize[];
 
 function listed<T extends string>(raw: string | null, allowed: readonly T[]): T[] {
     if (!raw) return [];
-    return [...new Set(raw.split(",").filter((value): value is T => (allowed as readonly string[]).includes(value)))];
+    return [
+        ...new Set(
+            raw
+                .split(",")
+                .filter((value): value is T => (allowed as readonly string[]).includes(value))
+        )
+    ];
 }
 
 /** The filters an address names. Pure. */
@@ -39,7 +50,9 @@ export function filtersFromAddress(params: Pick<URLSearchParams, "get"> | null):
 }
 
 /** The marketplace's address with these filters. Pure. */
-export function marketplaceHref(filters: Partial<Pick<Filters, "q" | "runsOn" | "size" | "kind" | "openWeights" | "uncensored">>): string {
+export function marketplaceHref(
+    filters: Partial<Pick<Filters, "q" | "runsOn" | "size" | "kind" | "openWeights" | "uncensored">>
+): string {
     const params = new URLSearchParams();
     if (filters.q?.trim()) params.set("q", filters.q.trim());
     if (filters.runsOn?.length) params.set("runsOn", filters.runsOn.join(","));
@@ -52,7 +65,10 @@ export function marketplaceHref(filters: Partial<Pick<Filters, "q" | "runsOn" | 
 }
 
 /** Where a search on Local models (`?q=`, `?tab=discover`) went: the marketplace, on what runs on a server. Null for any other address. Pure. */
-export function oldSearchTarget(params: { q?: string | string[]; tab?: string | string[] }): string | null {
+export function oldSearchTarget(params: {
+    q?: string | string[];
+    tab?: string | string[];
+}): string | null {
     const q = typeof params.q === "string" ? params.q : undefined;
     const tab = typeof params.tab === "string" ? params.tab : undefined;
     if (q === undefined && tab !== "discover" && tab !== "search") return null;

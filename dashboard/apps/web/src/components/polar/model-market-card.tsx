@@ -29,22 +29,44 @@ function price(value: number | null, unknown: string): string {
 /** The maker's own mark when the registry has one, its monogram when not. */
 function MakerLogo({ model }: { model: MarketItem }) {
     const candidates = marketLogoCandidates(model);
-    const slug = candidates.find(candidate => hasIntegrationLogo(candidate)) ?? candidates[0] ?? "model";
-    return <IntegrationLogo slug={slug} name={model.maker || model.name} className="size-8 shrink-0" />;
+    const slug =
+        candidates.find((candidate) => hasIntegrationLogo(candidate)) ?? candidates[0] ?? "model";
+    return (
+        <IntegrationLogo slug={slug} name={model.maker || model.name} className="size-8 shrink-0" />
+    );
 }
 
 /** Chat models Hugging Face serves through its router; the id a chat uses is `huggingface/<model>`. */
-function HuggingFaceUse({ model, connected, onConnect }: { model: MarketItem; connected: boolean | null; onConnect: () => void }) {
+function HuggingFaceUse({
+    model,
+    connected,
+    onConnect
+}: {
+    model: MarketItem;
+    connected: boolean | null;
+    onConnect: () => void;
+}) {
     const t = useTranslations("modelMarket");
     if (connected === null) return null;
     return connected ? (
         <div className="flex min-w-0 items-center gap-2">
-            <p className={cn(settingType.hint, "min-w-0 flex-1 truncate")} title={`huggingface/${model.modelId}`}>{t("hf.ready", { id: `huggingface/${model.modelId}` })}</p>
-            <CopyButton value={`huggingface/${model.modelId}`} label={model.name} className="shrink-0" />
+            <p
+                className={cn(settingType.hint, "min-w-0 flex-1 truncate")}
+                title={`huggingface/${model.modelId}`}
+            >
+                {t("hf.ready", { id: `huggingface/${model.modelId}` })}
+            </p>
+            <CopyButton
+                value={`huggingface/${model.modelId}`}
+                label={model.name}
+                className="shrink-0"
+            />
         </div>
     ) : (
         <div>
-            <Button size="sm" variant="secondary" onClick={onConnect}>{t("hf.use")}</Button>
+            <Button size="sm" variant="secondary" onClick={onConnect}>
+                {t("hf.use")}
+            </Button>
         </div>
     );
 }
@@ -63,21 +85,51 @@ export function repoKey(model: Pick<MarketItem, "modelId">): string {
 }
 
 /** Download, what it already is, or in one line why it cannot run here. */
-function LocalUse({ model, installed, onDownload }: { model: MarketItem; installed: boolean; onDownload: (model: MarketItem) => void }) {
+function LocalUse({
+    model,
+    installed,
+    onDownload
+}: {
+    model: MarketItem;
+    installed: boolean;
+    onDownload: (model: MarketItem) => void;
+}) {
     const t = useTranslations("modelMarket");
-    if (!LOCAL_KINDS.has(model.kind)) return <p className={settingType.hint}>{t(`card.noRuntime.${model.kind === "embedding" ? "embedding" : "media"}`)}</p>;
+    if (!LOCAL_KINDS.has(model.kind))
+        return (
+            <p className={settingType.hint}>
+                {t(`card.noRuntime.${model.kind === "embedding" ? "embedding" : "media"}`)}
+            </p>
+        );
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant={installed ? "secondary" : "primary"} onClick={() => onDownload(model)}>
+            <Button
+                size="sm"
+                variant={installed ? "secondary" : "primary"}
+                onClick={() => onDownload(model)}
+            >
                 <Download className="size-3.5" aria-hidden />
                 {installed ? t("card.downloaded") : t("card.download")}
             </Button>
-            {installed ? null : <p className={cn(settingType.hint, "min-w-0 flex-[1_1_10rem]")}>{t("card.downloadHint")}</p>}
+            {installed ? null : (
+                <p className={cn(settingType.hint, "min-w-0 flex-[1_1_10rem]")}>
+                    {t("card.downloadHint")}
+                </p>
+            )}
         </div>
     );
 }
 
-export function ModelCard({ model, onToggle, onUse, busy, hfConnected, onConnectHf, installed = false, onDownload }: {
+export function ModelCard({
+    model,
+    onToggle,
+    onUse,
+    busy,
+    hfConnected,
+    onConnectHf,
+    installed = false,
+    onDownload
+}: {
     model: MarketItem;
     onToggle: (model: MarketItem) => void;
     onUse: (model: MarketItem) => void;
@@ -100,61 +152,125 @@ export function ModelCard({ model, onToggle, onUse, busy, hfConnected, onConnect
                 <div className="flex items-start gap-3">
                     <MakerLogo model={model} />
                     <div className="min-w-0 flex-1">
-                        <p className={cn(settingType.body, "truncate font-medium")} title={model.name}>{model.name}</p>
-                        <p className={cn(settingType.hint, "truncate")} title={model.maker}>{model.maker || model.source}</p>
+                        <p
+                            className={cn(settingType.body, "truncate font-medium")}
+                            title={model.name}
+                        >
+                            {model.name}
+                        </p>
+                        <p className={cn(settingType.hint, "truncate")} title={model.maker}>
+                            {model.maker || model.source}
+                        </p>
                     </div>
                     <Badge>{t(`speed.${grade}`)}</Badge>
                 </div>
-                {model.description ? <p className={cn(settingType.hint, "line-clamp-2")} title={model.description}>{model.description}</p> : null}
+                {model.description ? (
+                    <p className={cn(settingType.hint, "line-clamp-2")} title={model.description}>
+                        {model.description}
+                    </p>
+                ) : null}
                 <dl className={cn(settingType.hint, "grid grid-cols-3 gap-2")}>
                     <div className="min-w-0">
                         <dt>{t("card.context")}</dt>
-                        <dd className="truncate" title={model.contextTokens === null ? unknown : model.contextTokens.toLocaleString()}>{model.contextTokens === null ? unknown : model.contextTokens.toLocaleString()}</dd>
+                        <dd
+                            className="truncate"
+                            title={
+                                model.contextTokens === null
+                                    ? unknown
+                                    : model.contextTokens.toLocaleString()
+                            }
+                        >
+                            {model.contextTokens === null
+                                ? unknown
+                                : model.contextTokens.toLocaleString()}
+                        </dd>
                     </div>
                     <div className="min-w-0">
                         <dt>{t("card.priceIn")}</dt>
-                        <dd className="truncate" title={price(model.priceIn, unknown)}>{price(model.priceIn, unknown)}</dd>
+                        <dd className="truncate" title={price(model.priceIn, unknown)}>
+                            {price(model.priceIn, unknown)}
+                        </dd>
                     </div>
                     <div className="min-w-0">
                         <dt>{t("card.priceOut")}</dt>
-                        <dd className="truncate" title={price(model.priceOut, unknown)}>{price(model.priceOut, unknown)}</dd>
+                        <dd className="truncate" title={price(model.priceOut, unknown)}>
+                            {price(model.priceOut, unknown)}
+                        </dd>
                     </div>
                 </dl>
                 {model.tokensPerSec ? (
                     <p className={settingType.hint}>
                         {t("card.tokensPerSec", { count: String(model.tokensPerSec) })}
-                        {model.speedSource ? ` - ${t("card.speedFrom", { source: model.speedSource })}` : ""}
+                        {model.speedSource
+                            ? ` - ${t("card.speedFrom", { source: model.speedSource })}`
+                            : ""}
                     </p>
                 ) : null}
                 <div className="flex flex-wrap gap-1">
                     <Badge>{t(`kind.${model.kind}` as MarketKey)}</Badge>
-                    {modalities.map(item => <Badge key={item}>{item}</Badge>)}
+                    {modalities.map((item) => (
+                        <Badge key={item}>{item}</Badge>
+                    ))}
                     {model.openWeights ? <Badge>{t("card.openWeights")}</Badge> : null}
                     {model.uncensored ? <Badge>{t("card.uncensored")}</Badge> : null}
-                    {list(model.hosts).map(host => <Badge key={host}>{t(`host.${host}` as MarketKey)}</Badge>)}
+                    {list(model.hosts).map((host) => (
+                        <Badge key={host}>{t(`host.${host}` as MarketKey)}</Badge>
+                    ))}
                     {model.license ? <Badge>{model.license}</Badge> : null}
-                    {list(model.tags).slice(0, 4).map(tag => <Badge key={tag}>{tag}</Badge>)}
+                    {list(model.tags)
+                        .slice(0, 4)
+                        .map((tag) => (
+                            <Badge key={tag}>{tag}</Badge>
+                        ))}
                 </div>
-                {model.releasedAt ? <p className={settingType.hint}>{t("card.released", { date: new Date(model.releasedAt).toLocaleDateString() })}</p> : null}
+                {model.releasedAt ? (
+                    <p className={settingType.hint}>
+                        {t("card.released", {
+                            date: new Date(model.releasedAt).toLocaleDateString()
+                        })}
+                    </p>
+                ) : null}
                 {model.use ? (
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button size="sm" variant={model.added ? "secondary" : "primary"} aria-pressed={model.added} disabled={busy} onClick={() => onToggle(model)}>
+                        <Button
+                            size="sm"
+                            variant={model.added ? "secondary" : "primary"}
+                            aria-pressed={model.added}
+                            disabled={busy}
+                            onClick={() => onToggle(model)}
+                        >
                             {model.added ? t("card.remove") : t("card.add")}
                         </Button>
                         {model.use.hasKey ? (
-                            <Button size="sm" variant="secondary" disabled={busy} onClick={() => onUse(model)}>{t("card.use")}</Button>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() => onUse(model)}
+                            >
+                                {t("card.use")}
+                            </Button>
                         ) : (
                             <p className={cn(settingType.hint, "min-w-0 flex-[1_1_10rem]")}>
                                 {t("card.needsKey", { provider: model.use.providerName })}{" "}
-                                <Link href={aiProvidersHref(true)} className="text-foreground underline underline-offset-2">{t("card.addConnection")}</Link>
+                                <Link
+                                    href={aiProvidersHref(true)}
+                                    className="text-foreground underline underline-offset-2"
+                                >
+                                    {t("card.addConnection")}
+                                </Link>
                             </p>
                         )}
                     </div>
                 ) : onDownload && downloadable(model) ? null : (
                     <p className={settingType.hint}>{t("card.noChat")}</p>
                 )}
-                {onDownload && downloadable(model) ? <LocalUse model={model} installed={installed} onDownload={onDownload} /> : null}
-                {model.source === "huggingface" && model.kind === "text" && list(model.hosts).includes("hfrouter") ? (
+                {onDownload && downloadable(model) ? (
+                    <LocalUse model={model} installed={installed} onDownload={onDownload} />
+                ) : null}
+                {model.source === "huggingface" &&
+                model.kind === "text" &&
+                list(model.hosts).includes("hfrouter") ? (
                     <HuggingFaceUse model={model} connected={hfConnected} onConnect={onConnectHf} />
                 ) : null}
             </CardBody>

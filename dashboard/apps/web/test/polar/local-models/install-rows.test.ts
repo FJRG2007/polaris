@@ -5,11 +5,21 @@ vi.mock("@polaris/db", () => ({ prisma: {} }));
 import * as core from "@polaris/core";
 import { localModelsOf } from "@/lib/computers/computer-service";
 import { fetchModelCatalogue, newerCatalogue } from "@/lib/polar/local-models/model-catalogue";
-import { installRows, jobPercent, runtimeJob, shownByDefault } from "@/lib/polar/local-models/install-rows";
+import {
+    installRows,
+    jobPercent,
+    runtimeJob,
+    shownByDefault
+} from "@/lib/polar/local-models/install-rows";
 
 const GIB = 1024 ** 3;
 const catalogue = core.BUNDLED_MODEL_CATALOGUE;
-const laptop: core.LocalHardware = { cpu: { model: "Test CPU", cores: 8 }, ramBytes: 16 * GIB, gpus: [], freeDiskBytes: 200 * GIB };
+const laptop: core.LocalHardware = {
+    cpu: { model: "Test CPU", cores: 8 },
+    ramBytes: 16 * GIB,
+    gpus: [],
+    freeDiskBytes: 200 * GIB
+};
 const smallest = [...catalogue.models].sort((a, b) => a.params - b.params)[0]!;
 const smallestTag = [...smallest.variants].sort((a, b) => a.sizeBytes - b.sizeBytes)[0]!.tag;
 
@@ -39,9 +49,11 @@ describe("installRows", () => {
 
     it("says paused, failed with its code, and installed once a pull is done", () => {
         const at = (step: core.LocalJob["step"], code?: core.LocalJob["code"]) =>
-            installRows(catalogue, { hardware: laptop, jobs: [{ kind: "pull", tag: smallestTag, step, ...(code ? { code } : {}) }], installed: [] }).find(
-                (row) => row.model.id === smallest.id
-            )!.state;
+            installRows(catalogue, {
+                hardware: laptop,
+                jobs: [{ kind: "pull", tag: smallestTag, step, ...(code ? { code } : {}) }],
+                installed: []
+            }).find((row) => row.model.id === smallest.id)!.state;
         expect(at("paused")).toEqual({ kind: "paused", tag: smallestTag });
         expect(at("failed", "disk")).toEqual({ kind: "failed", tag: smallestTag, code: "disk" });
         expect(at("done")).toEqual({ kind: "installed", tag: smallestTag });
@@ -68,10 +80,19 @@ describe("job helpers", () => {
 });
 
 describe("localModelsOf install", () => {
-    const base = { type: "capabilities", features: ["local-models", "local-install"], localModels: [{ server: "ollama", host: "loopback", models: [{ id: "qwen3:8b" }] }] };
+    const base = {
+        type: "capabilities",
+        features: ["local-models", "local-install"],
+        localModels: [{ server: "ollama", host: "loopback", models: [{ id: "qwen3:8b" }] }]
+    };
 
     it("reads hardware, runtime, jobs and the models the computer's own Ollama lists", () => {
-        const view = localModelsOf({ ...base, hardware: laptop, localRuntime: { version: "0.40.16", running: true }, localJobs: [{ kind: "runtime", step: "done" }] });
+        const view = localModelsOf({
+            ...base,
+            hardware: laptop,
+            localRuntime: { version: "0.40.16", running: true },
+            localJobs: [{ kind: "runtime", step: "done" }]
+        });
         expect(view?.install).toEqual({
             hardware: laptop,
             runtime: { version: "0.40.16", running: true },
@@ -82,8 +103,12 @@ describe("localModelsOf install", () => {
     });
 
     it("keeps the rest when one field is malformed, and is null without the feature", () => {
-        expect(localModelsOf({ ...base, hardware: { ramBytes: -1 } })?.install?.installed).toEqual(["qwen3:8b"]);
-        expect(localModelsOf({ ...base, hardware: { ramBytes: -1 } })?.install?.hardware).toBeNull();
+        expect(localModelsOf({ ...base, hardware: { ramBytes: -1 } })?.install?.installed).toEqual([
+            "qwen3:8b"
+        ]);
+        expect(
+            localModelsOf({ ...base, hardware: { ramBytes: -1 } })?.install?.hardware
+        ).toBeNull();
         expect(localModelsOf({ ...base, features: ["local-models"] })?.install).toBeNull();
     });
 });
@@ -98,10 +123,19 @@ describe("model catalog", () => {
     });
 
     it("reads a valid answer and refuses a broken or oversized one", async () => {
-        const answer = (body: string, headers: Record<string, string> = {}) => async () => new Response(body, { status: 200, headers });
-        expect((await fetchModelCatalogue(answer(JSON.stringify(catalogue))))?.models.length).toBe(catalogue.models.length);
+        const answer =
+            (body: string, headers: Record<string, string> = {}) =>
+            async () =>
+                new Response(body, { status: 200, headers });
+        expect((await fetchModelCatalogue(answer(JSON.stringify(catalogue))))?.models.length).toBe(
+            catalogue.models.length
+        );
         expect(await fetchModelCatalogue(answer("not json"))).toBeNull();
-        expect(await fetchModelCatalogue(answer("{}", { "content-length": String(core.LOCAL_MODEL_CATALOGUE_BYTES + 1) }))).toBeNull();
+        expect(
+            await fetchModelCatalogue(
+                answer("{}", { "content-length": String(core.LOCAL_MODEL_CATALOGUE_BYTES + 1) })
+            )
+        ).toBeNull();
         expect(await fetchModelCatalogue(async () => new Response("", { status: 404 }))).toBeNull();
         expect(
             await fetchModelCatalogue(async () => {

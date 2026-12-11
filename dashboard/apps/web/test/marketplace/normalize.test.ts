@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { kindOf, looksUncensored, normalizeHub, normalizeModelsDev, normalizeOpenRouter, wrapList } from "@/lib/marketplace/normalize";
+import {
+    kindOf,
+    looksUncensored,
+    normalizeHub,
+    normalizeModelsDev,
+    normalizeOpenRouter,
+    wrapList
+} from "@/lib/marketplace/normalize";
 
 describe("helpers", () => {
     it("wrapList trims, lowercases and dedupes", () => {
@@ -57,15 +64,17 @@ describe("normalizeModelsDev", () => {
 describe("normalizeOpenRouter", () => {
     it("converts per-token prices to per-million", () => {
         const rows = normalizeOpenRouter({
-            data: [{
-                id: "acme/model-uncensored",
-                name: "Acme: Model",
-                created: 1_700_000_000,
-                description: "d",
-                context_length: 32000,
-                architecture: { input_modalities: ["text"], output_modalities: ["text"] },
-                pricing: { prompt: "0.000001", completion: "0.000002" }
-            }]
+            data: [
+                {
+                    id: "acme/model-uncensored",
+                    name: "Acme: Model",
+                    created: 1_700_000_000,
+                    description: "d",
+                    context_length: 32000,
+                    architecture: { input_modalities: ["text"], output_modalities: ["text"] },
+                    pricing: { prompt: "0.000001", completion: "0.000002" }
+                }
+            ]
         });
         expect(rows).toHaveLength(1);
         expect(rows[0].id).toBe("openrouter:acme/model-uncensored");
@@ -77,7 +86,9 @@ describe("normalizeOpenRouter", () => {
     });
 
     it("reads a model's size off its name, for the size filter", () => {
-        const rows = normalizeOpenRouter({ data: [{ id: "meta-llama/llama-3.1-70b-instruct", name: "Meta: Llama 3.1 70B" }] });
+        const rows = normalizeOpenRouter({
+            data: [{ id: "meta-llama/llama-3.1-70b-instruct", name: "Meta: Llama 3.1 70B" }]
+        });
         expect(rows[0].paramsB).toBe(70);
     });
 });
@@ -85,7 +96,13 @@ describe("normalizeOpenRouter", () => {
 describe("normalizeHub", () => {
     it("keeps known pipelines and flags open weights", () => {
         const rows = normalizeHub([
-            { id: "org/voice", pipeline_tag: "text-to-speech", tags: ["license:mit", "tts"], downloads: 5, createdAt: "2025-01-01T00:00:00Z" },
+            {
+                id: "org/voice",
+                pipeline_tag: "text-to-speech",
+                tags: ["license:mit", "tts"],
+                downloads: 5,
+                createdAt: "2025-01-01T00:00:00Z"
+            },
             { id: "org/other", pipeline_tag: "fill-mask", tags: [], downloads: 1 }
         ]);
         expect(rows).toHaveLength(1);
@@ -97,7 +114,9 @@ describe("normalizeHub", () => {
     });
 
     it("marks a model Inference Providers serves, only when the list is the served one", () => {
-        const payload = [{ id: "org/chat", pipeline_tag: "text-generation", tags: [], downloads: 1 }];
+        const payload = [
+            { id: "org/chat", pipeline_tag: "text-generation", tags: [], downloads: 1 }
+        ];
         expect(normalizeHub(payload)[0].hosts).toBe(",huggingface,");
         expect(normalizeHub(payload, true)[0].hosts).toBe(",huggingface,hfrouter,");
     });
