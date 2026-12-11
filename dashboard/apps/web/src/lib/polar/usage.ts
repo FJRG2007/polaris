@@ -178,7 +178,7 @@ export function answerTiming(startedAt: number, firstTokenAt: number | undefined
 }
 
 /** Where a recorded call came from. */
-export const POLAR_USAGE_SURFACES = ["chat", "helper", "api", "voice", "translate"] as const;
+export const POLAR_USAGE_SURFACES = ["chat", "helper", "api", "voice", "translate", "widget"] as const;
 export type PolarUsageSurface = (typeof POLAR_USAGE_SURFACES)[number];
 
 /**

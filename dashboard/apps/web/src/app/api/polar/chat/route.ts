@@ -17,12 +17,23 @@
  * turn judged against it inside this same stream (`goal-service.ts`); the
  * screen sends the next turn only on a not-met verdict, and this route admits
  * it only while the goal has turns and time left.
+ *
+ * A plain question a widget answers - a translation, the weather, a sum, a
+ * conversion, the time somewhere (`lib/polar/intents/`) - returns before the
+ * model is ever asked, with no tools and no web search; the person's own
+ * hooks still hear it first and may refuse it. A Code task, an active goal
+ * turn, a custom agent, a refine, a message with files, or a question the
+ * widgets cannot take apart falls through to the model as usual.
  */
 
 import { polarCustomTools } from "@/lib/polar/custom-tools/runtime";
 import { dispatchPluginEvent } from "@/lib/polar/custom-tools/plugins";
 import { chatHooks, withChatHooks } from "@/lib/polar/user-hooks/chat";
-import { NO_OUTCOME } from "@/lib/polar/user-hooks/outcome";
+import { NO_OUTCOME, type HookOutcome } from "@/lib/polar/user-hooks/outcome";
+import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
+import { polarUiTools, RENDER_UI_ENTRY } from "@/lib/polar/ui-tool";
+import { RENDER_UI_TOOL, wantsLayout } from "@/lib/polar/ui-tree";
+import { intentAnswerFor, intentTurnResponse, mightBeWidget, plainQuestion } from "@/lib/polar/intents/turn";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import {
@@ -176,6 +187,8 @@ import {
 import { localFailureOf, subscriptionFailureOf } from "@/lib/polar/claude-subscription/model";
 import { serverBindingSchema } from "@/lib/polar/server-command";
 import { sessionCan } from "@/lib/session";
+import { WEATHER_TOOL } from "@/lib/polar/weather";
+import { POLAR_VISUAL_TOOL } from "@/lib/polar/visuals";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import { polarServerTools, serverCommandApprovalFor } from "@/lib/polar/server-command-tools";
 
@@ -339,6 +352,7 @@ export async function POST(request: Request): Promise<Response> {
     // connectors' while they are on for this turn.
     const catalog = [
         ...toolset.catalog,
+        RENDER_UI_ENTRY,
         ...(body.data.connectors && !lockedDown ? connectorSet.catalog : [])
     ].filter((entry) => !off.has(entry.name));
     // The connector tools this turn offers, for the system prompt's naming.
@@ -356,6 +370,7 @@ export async function POST(request: Request): Promise<Response> {
         ...findToolsTool(catalog)
     };
     const visualTools = polarVisualTools();
+    const uiTools = polarUiTools();
     const weatherTools = polarWeatherTools();
     const repoTools = polarRepoTools(user.id);
     const browserTools = polarBrowserTools(user.id);
@@ -375,6 +390,7 @@ export async function POST(request: Request): Promise<Response> {
             ...screenTools,
             ...memoryTools,
             ...visualTools,
+            ...uiTools,
             ...weatherTools,
             ...repoTools,
             ...browserTools,
@@ -459,6 +475,65 @@ export async function POST(request: Request): Promise<Response> {
             await savePolarGoal(user.id, body.data.threadId, goal);
         }
     }
+    const parentFor = (index: number, list: readonly UIMessage[]): string | null =>
+        index === list.length - 1 && list[index]?.role === "user"
+            ? body.data.parentId
+            : (list[index - 1]?.id ?? null);
+    const save = async (finished: UIMessage[]): Promise<void> => {
+        try {
+            await savePolarMessages(user.id, body.data.threadId, finished, (index) =>
+                parentFor(index, finished)
+            );
+        } catch (error) {
+            console.error("polar: could not save the turn", error);
+        }
+    };
+
+    // A question a widget answers - a translation, the weather, a sum, a
+    // conversion, the time somewhere - is answered without the model
+    // (`lib/polar/intents`): no tokens, no tools, no web search. A Code task,
+    // a custom agent, a goal, a refine or a message with files always goes to
+    // the model.
+    const question =
+        !goalTurn && goal?.status !== "active" && !body.data.code && !agent && !body.data.refine
+            ? plainQuestion(messages)
+            : null;
+    let early: HookOutcome | null = null;
+    if (question && !off.has(POLAR_VISUAL_TOOL) && mightBeWidget(question)) {
+        // The person's own hooks still hear the question, and may refuse it.
+        const hooks = await chatHooks(user.id, body.data.threadId, resolved.model).catch(() => null);
+        early = hooks
+            ? await hooks.run("UserPromptSubmit", { prompt: firstText(messages.at(-1)) }, request.signal).catch(
+                  () => NO_OUTCOME
+              )
+            : null;
+        if (early && early.blocked !== null) {
+            return refusedTurn(messages, { code: "hook_blocked", reason: early.blocked.slice(0, 2_000) }, save);
+        }
+        const display = await resolveDisplayPreferencesFor(user.id).catch(() => null);
+        const zone = display?.timeZone && display.timeZone !== "auto" ? display.timeZone : "UTC";
+        const found = await intentAnswerFor(
+            question,
+            {
+                userId: user.id,
+                locale: display?.language ?? "en-US",
+                timeZone: zone,
+                now: Date.now(),
+                web: access.web && body.data.web,
+                weather: !off.has(WEATHER_TOOL),
+                translateEngines: await sessionCan(user, "translate.use").catch(() => false),
+                units: display?.temperature === "f" ? "imperial" : "metric"
+            },
+            body.data.threadId
+        ).catch((error: unknown) => {
+            console.error("polar: the widget answer failed, the model answers instead", error);
+            return null;
+        });
+        if (found) {
+            return intentTurnResponse({ messages, found, userId: user.id, threadId: body.data.threadId, save });
+        }
+    }
+
     const pickedSkills = Boolean(agent && agent.skills.length > 0);
     const [instructions, remembers, savedSkills, enigma, builtinSkills] = await Promise.all([
         polarThreadInstructions(user.id, body.data.threadId),
@@ -559,6 +634,7 @@ export async function POST(request: Request): Promise<Response> {
             ...Object.fromEntries(Object.entries(toolset.tools).filter(([name]) => !off.has(name))),
             ...(remembers ? memoryTools : {}),
             ...visualTools,
+            ...uiTools,
             ...webTools,
             // The forecast is fetched from outside the instance: the web switch.
             ...(web ? weatherTools : {}),
@@ -649,6 +725,8 @@ export async function POST(request: Request): Promise<Response> {
         READ_CURRENT_VIEW,
         FIND_TOOLS,
         ...Object.keys(visualTools),
+        // The layout tool only for a question a layout helps; any other finds it.
+        ...(wantsLayout(firstText(messages.at(-1))) ? [RENDER_UI_TOOL] : []),
         ...Object.keys(remembers ? memoryTools : {}),
         ...Object.keys(webTools),
         ...Object.keys(web ? weatherTools : {}),
@@ -692,20 +770,6 @@ export async function POST(request: Request): Promise<Response> {
         )
     );
 
-    const parentFor = (index: number, list: readonly UIMessage[]): string | null =>
-        index === list.length - 1 && list[index]?.role === "user"
-            ? body.data.parentId
-            : (list[index - 1]?.id ?? null);
-    const save = async (finished: UIMessage[]): Promise<void> => {
-        try {
-            await savePolarMessages(user.id, body.data.threadId, finished, (index) =>
-                parentFor(index, finished)
-            );
-        } catch (error) {
-            console.error("polar: could not save the turn", error);
-        }
-    };
-
     // The administrator's token ceilings bound the key this Polaris shares; a
     // person's own key is theirs to spend.
     if (resolved.credential.source === "instance") {
@@ -715,11 +779,12 @@ export async function POST(request: Request): Promise<Response> {
     // UserPromptSubmit: a hook may refuse the message, or add context to it.
     const asked = messages.at(-1)?.role === "user" ? firstText(messages.at(-1)) : null;
     const submitted =
-        hooks && asked !== null
+        early ??
+        (hooks && asked !== null
             ? await hooks
                   .run("UserPromptSubmit", { prompt: asked }, request.signal)
                   .catch(() => NO_OUTCOME)
-            : NO_OUTCOME;
+            : NO_OUTCOME);
     if (submitted.blocked !== null) {
         return refusedTurn(
             messages,

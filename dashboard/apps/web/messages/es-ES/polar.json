@@ -1779,6 +1779,8 @@
     },
     "visual": {
         "tool": "Vista dibujada",
+        "ask": "Preguntar a Polar",
+        "askPrompt": "Cuéntame más sobre esto: {name}",
         "drawing": "Dibujando una vista...",
         "copy": "Copiar texto",
         "copied": "Copiado",
@@ -1808,7 +1810,15 @@
             "stop": "Parar",
             "copy": "Copiar traducción",
             "copied": "Copiado",
-            "alternatives": "También"
+            "alternatives": "También",
+            "edit": "Texto a traducir",
+            "from": "De",
+            "to": "A",
+            "swap": "Invertir",
+            "search": "Buscar idioma",
+            "noMatch": "Ningún idioma coincide",
+            "working": "Traduciendo...",
+            "failed": "No se pudo traducir. Edita el texto para reintentar."
         },
         "weather": {
             "tool": "Tiempo consultado",
@@ -2736,7 +2746,8 @@
                 "helper": "Títulos y sugerencias",
                 "api": "Herramientas",
                 "voice": "Voz",
-                "translate": "Traducción"
+                "translate": "Traducción",
+                "widget": "Al instante"
             },
             "unitemized": {
                 "own": "Tus claves",
