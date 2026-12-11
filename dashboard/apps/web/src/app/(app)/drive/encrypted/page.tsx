@@ -1,16 +1,11 @@
 /**
- * Encrypted files (/drive/encrypted): the account's end-to-end encrypted
- * Drive tree. The shell paints at once; everything inside is opened in the
- * browser, since the server holds nothing it could render.
+ * /drive/encrypted: the encrypted files now open as a location of the Drive
+ * explorer. Kept as an address so links and bookmarks to it still arrive.
  */
 
-import { EncryptedView } from "./encrypted-view";
-import { requirePermission, sessionCan } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { ENCRYPTED_SOURCE } from "../types";
 
-export const dynamic = "force-dynamic";
-
-export default async function EncryptedPage() {
-    const user = await requirePermission("drive.read");
-    const write = await sessionCan(user, "drive.write");
-    return <EncryptedView write={write} />;
+export default function EncryptedPage(): never {
+    redirect(`/drive?c=${encodeURIComponent(ENCRYPTED_SOURCE)}`);
 }

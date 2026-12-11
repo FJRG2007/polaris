@@ -437,7 +437,8 @@
             "connect": "Conectar"
         },
         "uploadNoAnswer": "Se envió {name}, pero el servidor no respondió.",
-        "uploadDropped": "No se pudo enviar {name}: se cortó la conexión."
+        "uploadDropped": "No se pudo enviar {name}: se cortó la conexión.",
+        "encrypted": "Cifrado"
     },
     "connection": {
         "fields": {
@@ -1354,7 +1355,9 @@
             "notOn": "El cifrado está desactivado en tu cuenta. Actívalo en los ajustes de Drive.",
             "tooBig": "Ese archivo supera lo que admite el almacenamiento.",
             "tooDeep": "Aquí no se pueden anidar más carpetas.",
-            "listFailed": "No se pudo cargar esta carpeta."
+            "listFailed": "No se pudo cargar esta carpeta.",
+            "cycle": "Una carpeta no puede ir dentro de sí misma.",
+            "listFailedHint": "Comprueba tu conexión y vuelve a intentarlo."
         },
         "refusals": {
             "unavailable": {
@@ -1377,6 +1380,14 @@
         },
         "clashTitle": "{name} ya está en esta carpeta",
         "clashHint": "¿Conservar ambos? El nuevo se guarda como {name}.",
-        "keepBoth": "Los dos"
+        "keepBoth": "Los dos",
+        "move": "Mover",
+        "moveTitle": "Mover {name}",
+        "moveHint": "Abre la carpeta de destino y elige Mover aquí.",
+        "moveHere": "Mover aquí",
+        "moving": "Moviendo {name} a {folder}...",
+        "noFolders": "No hay carpetas aquí.",
+        "moveIntoItself": "Una carpeta no puede ir dentro de sí misma.",
+        "moveSameFolder": "Ya está en esta carpeta."
     }
 }

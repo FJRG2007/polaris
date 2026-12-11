@@ -14,7 +14,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 
 const fake = vi.hoisted(() => ({
     session: "not-on" as unknown,
-    lists: new Map<string, unknown[]>()
+    lists: new Map<string, unknown[]>(),
+    moves: [] as [string, string][],
+    restored: [] as { id: string; name: string }[]
 }));
 
 const entry = (id: string, name: string | null, kind: "folder" | "file", parentId = "root") => ({
@@ -32,10 +34,17 @@ vi.mock("@/lib/drive/e2ee/tree-client", () => ({
     openSession: async () => fake.session,
     closeSession: () => undefined,
     listFolder: async (_session: unknown, parentId: string) => ({ entries: fake.lists.get(parentId) ?? [] }),
-    openFolder: async () => new Uint8Array(32)
+    openFolder: async () => new Uint8Array(32),
+    openPath: async () => fake.restored,
+    freeName: (name: string) => name,
+    moveNode: async (_session: unknown, entry: { id: string }, parentId: string) => {
+        fake.moves.push([entry.id, parentId]);
+        for (const [folder, items] of fake.lists) fake.lists.set(folder, items.filter((item) => (item as { id: string }).id !== entry.id));
+        return { id: entry.id };
+    }
 }));
 
-const { EncryptedView, nameProblem, previewable } = await import("@/app/(app)/drive/encrypted/encrypted-view");
+const { EncryptedView, nameProblem, pathIds, previewable } = await import("@/app/(app)/drive/encrypted/encrypted-view");
 
 async function show(write = true) {
     render(
@@ -50,6 +59,8 @@ describe("encrypted files screen", () => {
     beforeEach(() => {
         fake.session = "not-on";
         fake.lists.clear();
+        fake.moves = [];
+        fake.restored = [];
     });
     afterEach(cleanup);
 
@@ -98,5 +109,54 @@ describe("encrypted files screen", () => {
         expect(previewable("report.pdf")).toBe(true);
         expect(previewable("deck.pptx")).toBe(false);
         expect(previewable("notes.txt")).toBe(true);
+    });
+
+    it("moves a row dropped on a folder into it, and names the folder opened by id only", async () => {
+        fake.session = { folderKeys: new Map() };
+        fake.lists.set("root", [entry("f1", "Taxes", "folder"), entry("d1", "receipt.pdf", "file")]);
+        const onPathChange = vi.fn();
+        render(
+            <MessagesWrapper>
+                <EncryptedView write path="" onPathChange={onPathChange} />
+            </MessagesWrapper>
+        );
+        await act(async () => undefined);
+        const carried = new Map<string, string>();
+        const dataTransfer = {
+            types: [] as string[],
+            effectAllowed: "",
+            setData(type: string, value: string) {
+                carried.set(type, value);
+                this.types.push(type);
+            },
+            getData: (type: string) => carried.get(type) ?? ""
+        };
+        const [folderRow, fileRow] = screen.getAllByRole("listitem");
+        fireEvent.dragStart(fileRow!, { dataTransfer });
+        fireEvent.dragOver(folderRow!, { dataTransfer });
+        await act(async () => {
+            fireEvent.drop(folderRow!, { dataTransfer });
+        });
+        expect(fake.moves).toEqual([["d1", "f1"]]);
+        expect(screen.queryByText("receipt.pdf")).toBeNull();
+
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: "Taxes" }));
+        });
+        expect(onPathChange).toHaveBeenLastCalledWith("f1");
+    });
+
+    it("opens again the folder the address names, and reads only ids from it", async () => {
+        const id = "0193b1d2-0000-7000-8000-0000000000f1";
+        fake.session = { folderKeys: new Map() };
+        fake.restored = [{ id, name: "Taxes" }];
+        render(
+            <MessagesWrapper>
+                <EncryptedView write path={id} />
+            </MessagesWrapper>
+        );
+        await act(async () => undefined);
+        expect(screen.getByText("Taxes").getAttribute("aria-current")).toBe("page");
+        expect(pathIds(`${id}/Taxes/../x`)).toEqual([id]);
     });
 });

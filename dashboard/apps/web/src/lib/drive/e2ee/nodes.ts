@@ -17,7 +17,7 @@ import { driveE2eeServed } from "./service";
 import { POLARIS_DIR } from "@/lib/system-paths";
 import type { StorageDriver } from "@polaris/storage";
 import { personalDriveDriver } from "@/lib/personal-drive";
-import { chunksInSealed } from "@polaris/chat-crypto/drive-content";
+import { chunksInSealed, MANIFEST_BLOCK_BYTES } from "@polaris/chat-crypto/drive-content";
 
 export const ROOT = "root";
 /** How deep a folder may sit; also bounds the walk that refuses a move into a folder's own subtree. */
@@ -26,6 +26,13 @@ export const MAX_DEPTH = 256;
 export const DELETE_MAX = 10_000;
 
 export const BLOB_DIR = `${POLARIS_DIR}/e2ee`;
+/**
+ * Blocks of an upload still under way, one folder per blob id. Blob shards are
+ * two hex digits, so this name never meets one.
+ */
+export const PARTS_DIR = `${BLOB_DIR}/parts`;
+/** Blocks of an upload nobody came back to are removed after this long. */
+export const PARTS_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Where a blob sits: sharded by the first two hex digits of its id, so no folder grows without bound. */
 export function blobPath(blobId: string): string {
@@ -141,7 +148,9 @@ export async function createFile(userId: string, input: NodeInput & { versionId:
     // The same commit sent again after its answer was lost.
     if ((await prisma.driveE2eeNode.count({ where: { id: input.id, userId, blobId: input.blobId } })) > 0) return "exists";
     if ((await prisma.driveE2eeNode.count({ where: { blobId: input.blobId } })) > 0) return "blob-taken";
-    const size = await blobSize(userId, input.blobId);
+    let size = await blobSize(userId, input.blobId);
+    // Sent in 4 MiB blocks: joined into one blob now that every block is in.
+    if (size === null && (await withDrive(userId, (driver) => assembleBlob(driver, input.blobId, input.sealedSize)))) size = input.sealedSize;
     if (size !== input.sealedSize) return "no-blob";
     const result = await insertNode(userId, { ...input, kind: "file", sealedSize: BigInt(input.sealedSize) });
     // A blob that will never be committed is opaque bytes taking space: gone now, not at a sweep.
@@ -266,6 +275,43 @@ async function removeBlobs(userId: string, blobIds: ReadonlyArray<string>): Prom
 
 export type BlobWriteResult = "written" | "exists" | "too-big" | "short";
 
+/** Write `body` to `path`, never more bytes than declared; a body that ends short or runs long leaves nothing behind. */
+async function writeCounted(driver: StorageDriver, path: string, declared: number, body: ReadableStream<Uint8Array>): Promise<BlobWriteResult> {
+    let seen = 0;
+    let over = false;
+    const counted = body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+                seen += chunk.byteLength;
+                if (seen > declared) {
+                    over = true;
+                    controller.error(new RangeError("More bytes than declared"));
+                    return;
+                }
+                controller.enqueue(chunk);
+            }
+        })
+    );
+    try {
+        await driver.writeStream(path, counted, { size: BigInt(declared) });
+    } catch (error) {
+        await driver.delete(path, { recursive: false }).catch(() => undefined);
+        if (over) return "too-big";
+        throw error;
+    }
+    if (seen !== declared) {
+        await driver.delete(path, { recursive: false }).catch(() => undefined);
+        return "short";
+    }
+    return "written";
+}
+
+const exists = (driver: StorageDriver, path: string) =>
+    driver.stat(path).then(
+        () => true,
+        () => false
+    );
+
 /**
  * Write one sealed blob from the request body, never over one already there,
  * and never more bytes than declared. A body that ends short or runs long
@@ -275,42 +321,128 @@ export async function writeBlob(userId: string, blobId: string, declared: number
     if ((await prisma.driveE2eeNode.count({ where: { blobId } })) > 0) return "exists";
     return withDrive(userId, async (driver) => {
         const path = blobPath(blobId);
-        const already = await driver.stat(path).then(
-            () => true,
-            () => false
-        );
-        if (already) return "exists";
+        if (await exists(driver, path)) return "exists";
         await driver.mkdir(`${BLOB_DIR}/${blobId.slice(0, 2)}`);
-        let seen = 0;
-        let over = false;
-        const counted = body.pipeThrough(
-            new TransformStream<Uint8Array, Uint8Array>({
-                transform(chunk, controller) {
-                    seen += chunk.byteLength;
-                    if (seen > declared) {
-                        over = true;
-                        controller.error(new RangeError("More bytes than declared"));
-                        return;
-                    }
-                    controller.enqueue(chunk);
-                }
-            })
-        );
-        try {
-            await driver.writeStream(path, counted, { size: BigInt(declared) });
-        } catch (error) {
-            await driver.delete(path, { recursive: false }).catch(() => undefined);
-            if (over) return "too-big";
-            throw error;
-        }
-        if (seen !== declared) {
-            await driver.delete(path, { recursive: false }).catch(() => undefined);
-            return "short";
-        }
-        return "written";
+        return writeCounted(driver, path, declared, body);
     });
 }
 
+/** Blocks a sealed blob of `size` bytes is sent in. */
+export function blockCount(size: number): number {
+    return Math.ceil(size / MANIFEST_BLOCK_BYTES);
+}
+
+/** Bytes block `index` of a blob of `size` bytes holds; null for a block past the end. */
+export function blockBytes(size: number, index: number): number | null {
+    if (!Number.isSafeInteger(index) || index < 0 || index >= blockCount(size)) return null;
+    return Math.min(MANIFEST_BLOCK_BYTES, size - index * MANIFEST_BLOCK_BYTES);
+}
+
+/** A folder's entries, or null where there is no such folder. */
+async function listOf(driver: StorageDriver, path: string) {
+    try {
+        return await driver.list(path);
+    } catch {
+        return null;
+    }
+}
+
+const partsPath = (blobId: string) => `${PARTS_DIR}/${blobId}`;
+const partPath = (blobId: string, index: number) => `${partsPath(blobId)}/${index}`;
+
+export type BlockWriteResult = BlobWriteResult | "invalid";
+
+/**
+ * Write one 4 MiB block of a blob being uploaded (3.3: blocks upload in
+ * parallel and resume per block). A block already there at its size answers
+ * "exists", so a retry after a lost answer costs nothing; one that ended short
+ * leaves nothing, so the retry writes it whole.
+ */
+export async function writeBlock(userId: string, blobId: string, declared: number, index: number, body: ReadableStream<Uint8Array>): Promise<BlockWriteResult> {
+    const expected = blockBytes(declared, index);
+    if (expected === null) return "invalid";
+    if ((await prisma.driveE2eeNode.count({ where: { blobId } })) > 0) return "exists";
+    return withDrive(userId, async (driver) => {
+        if (await exists(driver, blobPath(blobId))) return "exists";
+        const path = partPath(blobId, index);
+        const already = await driver.stat(path).catch(() => null);
+        if (already?.kind === "file" && Number(already.size) === expected) return "exists";
+        if (already) await driver.delete(path, { recursive: false }).catch(() => undefined);
+        if (index === 0) await sweepStaleParts(driver);
+        await driver.mkdir(partsPath(blobId));
+        return writeCounted(driver, path, expected, body);
+    });
+}
+
+/** Which blocks of an upload are already in at their full size: what a resumed upload skips. */
+export async function blocksPresent(userId: string, blobId: string, declared: number): Promise<number[]> {
+    return withDrive(userId, (driver) => presentIn(driver, blobId, declared));
+}
+
+async function presentIn(driver: StorageDriver, blobId: string, declared: number): Promise<number[]> {
+    const listed = await listOf(driver, partsPath(blobId));
+    if (!listed) return [];
+    return listed.entries
+        .flatMap((entry) => {
+            const index = /^\d+$/.test(entry.name) ? Number(entry.name) : -1;
+            return entry.kind === "file" && blockBytes(declared, index) === Number(entry.size) ? [index] : [];
+        })
+        .sort((a, b) => a - b);
+}
+
+/** Forget an upload that was stopped: its blocks are opaque bytes nothing will commit. */
+export async function dropParts(userId: string, blobId: string): Promise<void> {
+    await withDrive(userId, (driver) => driver.delete(partsPath(blobId), { recursive: true }).catch(() => undefined));
+}
+
+/**
+ * Join an upload's blocks into its blob, in order, then remove them. False
+ * while any block is missing or the wrong size, or a blob is already there.
+ */
+async function assembleBlob(driver: StorageDriver, blobId: string, declared: number): Promise<boolean> {
+    const count = blockCount(declared);
+    const present = await presentIn(driver, blobId, declared);
+    if (present.length !== count || present.some((index, at) => index !== at)) return false;
+    const path = blobPath(blobId);
+    if (await exists(driver, path)) return false;
+    let next = 0;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    const joined = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+            for (;;) {
+                if (!reader) {
+                    if (next === count) {
+                        controller.close();
+                        return;
+                    }
+                    reader = (await driver.readStream(partPath(blobId, next++))).getReader();
+                }
+                const read = await reader.read();
+                if (!read.done) {
+                    controller.enqueue(read.value);
+                    return;
+                }
+                reader = null;
+            }
+        },
+        async cancel() {
+            await reader?.cancel();
+        }
+    });
+    await driver.mkdir(`${BLOB_DIR}/${blobId.slice(0, 2)}`);
+    if ((await writeCounted(driver, path, declared, joined)) !== "written") return false;
+    await driver.delete(partsPath(blobId), { recursive: true }).catch((error: unknown) => console.error("drive e2ee: upload blocks left behind:", blobId, error));
+    return true;
+}
+
+/** Uploads abandoned for a week: removed when the next one starts, so they never pile up. */
+async function sweepStaleParts(driver: StorageDriver): Promise<void> {
+    const listed = await listOf(driver, PARTS_DIR);
+    const cutoff = Date.now() - PARTS_KEPT_MS;
+    for (const entry of listed?.entries ?? []) {
+        if (entry.kind === "dir" && entry.modifiedAt.getTime() < cutoff) await driver.delete(`${PARTS_DIR}/${entry.name}`, { recursive: true }).catch(() => undefined);
+    }
+}
 /**
  * A file node's blob, whole or a byte range of it. The caller owns the driver
  * once it has the stream and gives it back when the response ends.

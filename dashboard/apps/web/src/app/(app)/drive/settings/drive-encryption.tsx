@@ -13,6 +13,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import * as driveKeys from "@/lib/drive/e2ee/key-client";
+import { ENCRYPTED_SOURCE } from "../types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, Card, CardBody, Switch, cn, settingType } from "@polaris/ui";
 
@@ -102,7 +103,7 @@ export function DriveEncryption() {
                 {state.key && on ? (
                     <div className="flex justify-end">
                         <Button asChild size="sm" variant="secondary">
-                            <Link href="/drive/encrypted">{t("settings.encryption.openFiles")}</Link>
+                            <Link href={`/drive?c=${encodeURIComponent(ENCRYPTED_SOURCE)}`}>{t("settings.encryption.openFiles")}</Link>
                         </Button>
                     </div>
                 ) : null}

@@ -21,6 +21,8 @@
 
 import Link from "next/link";
 import { FilesView } from "./files-view";
+import { EncryptedView } from "./encrypted/encrypted-view";
+import { useEncryptedLocation } from "./encrypted/use-encrypted-location";
 import { ConflictDialog } from "./conflict-dialog";
 import * as conflictActions from "./conflict-actions";
 import type { UploadItem } from "@/lib/drop-items";
@@ -64,6 +66,7 @@ import {
     writeListing
 } from "./listing-cache";
 import {
+    ENCRYPTED_SOURCE,
     isSavedConnection,
     isServerSource,
     mayBeUnreachable,
@@ -80,6 +83,7 @@ import {
     Info,
     KeyRound,
     Loader2,
+    Lock,
     Pencil,
     Radar,
     RefreshCw,
@@ -206,6 +210,9 @@ export function DriveExplorer({
         [entries, connectionId, path, driveChanges]
     );
     const [loading, setLoading] = useState(false);
+    /** The encrypted location: listed, sealed and opened in this tab, never by the routes below. */
+    const sealedSource = connectionId === ENCRYPTED_SOURCE;
+    const encryptedOn = useEncryptedLocation();
     /** Why the listing did not arrive, as the panel draws it: the sentence, what
      *  to do about it, and - for somebody who administers this connection - what
      *  the device actually said. */
@@ -442,7 +449,7 @@ export function DriveExplorer({
             listing.current = controller;
             const { signal } = controller;
             setError(null);
-            if (!connectionId) {
+            if (!connectionId || connectionId === ENCRYPTED_SOURCE) {
                 setEntries([]);
                 setLoading(false);
                 return;
@@ -1071,6 +1078,18 @@ export function DriveExplorer({
                             </div>
                         ))
                     )}
+                    {encryptedOn || sealedSource ? (
+                        <Link
+                            href={href(ENCRYPTED_SOURCE, "")}
+                            className={cn(
+                                "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
+                                sealedSource && "bg-muted font-medium"
+                            )}
+                        >
+                            <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                            <span className="min-w-0 truncate">{t("explorer.encrypted")}</span>
+                        </Link>
+                    ) : null}
                 </nav>
             </aside>
 
@@ -1083,6 +1102,14 @@ export function DriveExplorer({
                     <div className="rounded-md border border-border bg-card p-8 text-center text-sm text-muted-foreground">
                         {t("explorer.addConnection")}
                     </div>
+                ) : sealedSource ? (
+                    <EncryptedView
+                        write={abilities.write}
+                        path={path}
+                        // The open folder by id, for a reload; no history entry,
+                        // and no request: the folder is already open here.
+                        onPathChange={(next) => window.history.replaceState(window.history.state, "", href(ENCRYPTED_SOURCE, next))}
+                    />
                 ) : unreachable ? (
                     <UnreachableServer
                         name={selectedConnection?.name ?? t("explorer.thisServer")}
