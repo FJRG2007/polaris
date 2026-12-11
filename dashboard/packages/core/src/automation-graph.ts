@@ -1063,6 +1063,19 @@ export const CORE_NODE_CONFIGS = {
         ),
         items: text(500).default("")
     }),
+    /**
+     * One action of an automation package (`automation-packages.ts`), pinned
+     * to the version it was built with so a newer package never changes it.
+     * `input` is checked against that version's declared fields by the server;
+     * `connectionId` is the automation secret holding the service credential.
+     */
+    "core.package": z.object({
+        package: z.string().regex(/^[a-z][a-z0-9-]{1,47}$/, "packageRequired"),
+        action: z.string().regex(/^[a-z][a-zA-Z0-9]{0,47}$/, "packageRequired"),
+        version: z.number().int().min(1).max(1000),
+        connectionId: z.union([z.literal(""), secretRef]).default(""),
+        input: z.record(z.string().max(40), z.unknown()).default({})
+    }),
     "core.aiWrite": aiWriteConfigSchema,
     "core.aiAgent": aiAgentConfigSchema,
     "core.aiDecide": aiDecideConfigSchema,
@@ -1121,6 +1134,8 @@ export const CORE_NODE_META: Readonly<Record<CoreNodeType, CoreNodeMeta>> = {
     // Reads its input and nothing else: the same items give the same answer.
     "core.code": { role: "action", ports: [], idempotent: true },
     // A model's answer differs every time, and every ask is spent.
+    // Whether a package action may run twice is its own (`idempotent`); the node assumes not.
+    "core.package": { role: "action", ports: [], idempotent: false },
     "core.aiWrite": { role: "action", ports: [], idempotent: false },
     "core.aiAgent": { role: "action", ports: [], idempotent: false },
     // Its ports are its outcomes: see nodePorts.
