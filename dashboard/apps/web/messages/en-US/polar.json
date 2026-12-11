@@ -454,7 +454,8 @@
         "open": "Open {name}",
         "retry": "Retry {name}",
         "uploaded": "{name} uploaded",
-        "uploading": "Uploading {name}"
+        "uploading": "Uploading {name}",
+        "notSentYet": "Not sent yet"
     },
     "suggestions": {
         "page": "What's on this page?",
@@ -1779,6 +1780,8 @@
     },
     "visual": {
         "tool": "Drew a view",
+        "ask": "Ask Polar about this",
+        "askPrompt": "Tell me more about this: {name}",
         "drawing": "Drawing a view...",
         "copy": "Copy as text",
         "copied": "Copied",
@@ -1808,7 +1811,15 @@
             "stop": "Stop",
             "copy": "Copy translation",
             "copied": "Copied",
-            "alternatives": "Also"
+            "alternatives": "Also",
+            "edit": "Text to translate",
+            "from": "From",
+            "to": "To",
+            "swap": "Swap languages",
+            "search": "Search languages",
+            "noMatch": "No language matches",
+            "working": "Translating...",
+            "failed": "Could not translate. Edit the text to try again."
         },
         "weather": {
             "tool": "Checked the weather",
@@ -2736,7 +2747,8 @@
                 "helper": "Titles and suggestions",
                 "api": "Coding tools",
                 "voice": "Voice",
-                "translate": "Translation"
+                "translate": "Translation",
+                "widget": "Instant answers"
             },
             "unitemized": {
                 "own": "Your keys",
@@ -3181,43 +3193,20 @@
                 "jsonSchemaInvalid": "This is not a JSON schema Polaris can use (an object with a type, at most 16,000 characters)."
             },
             "search": "Search Hugging Face",
-            "searchPlaceholder": "Search models, e.g. qwen3 or gemma",
-            "format": "Format",
-            "sort": "Sort by",
             "sorts": {
-                "downloads": "Most downloaded",
-                "likes": "Most liked",
-                "trending": "Trending",
-                "updated": "Recently updated"
+                "likes": "Most liked"
             },
-            "mlxHint": "MLX models run on Apple Silicon only, in LM Studio on a Mac. The model server on your servers runs GGUF, so these can be browsed but not downloaded here.",
             "staffPicks": "Staff picks",
-            "noHits": "Nothing on Hugging Face matches that.",
+            "find": {
+                "title": "Find models",
+                "hint": "Search every model, uncensored and open-weight ones included, in the Model marketplace and download it to a server or your computer.",
+                "open": "Find models"
+            },
             "uses": {
-                "vision": "Vision",
-                "tools": "Uses tools",
-                "embedding": "Embedding",
-                "reasoning": "Reasoning",
                 "code": "Code"
             },
-            "gated": "Gated access",
-            "hitStats": "{downloads, number} downloads, {likes, number} likes",
             "params": "{count}B parameters",
-            "trainedContext": "Trained for {tokens, number} tokens",
-            "projector": "Vision projector {size}",
-            "plannedContext": "Planned context",
-            "contextOption": "{tokens, number} tokens",
-            "noQuants": "This repository has no GGUF file Polaris can read.",
-            "estimatedSpeed": "About {speed} tokens/s",
-            "maxContext": "Up to {tokens, number} tokens fit",
             "checked": "Checked",
-            "blocked": {
-                "sharded": "Split into parts: the model server cannot join them",
-                "ambiguous": "Several files share this size",
-                "mlx": "MLX: Mac only"
-            },
-            "download": "Download",
-            "downloadStarted": "Download started",
             "noDownloads": "No downloads",
             "noDownloadsHint": "Models you download from Discover show here while they arrive.",
             "phase": {
@@ -3982,6 +3971,7 @@
         }
     },
     "sessionLifecycle": {
+        "backToPolar": "Back to Polar",
         "cancel": "Cancel",
         "save": "Save",
         "mode": {

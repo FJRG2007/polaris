@@ -1,0 +1,165 @@
+/**
+ * A controller serves every router: what Polaris made on it for one router is
+ * kept under that router, so applying another router's plan never removes it,
+ * and removing a device forgets everything kept for it. Recorded replies only;
+ * no hardware.
+ */
+
+import * as fx from "./fixtures/replay";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { TransportRequest } from "@/lib/router/equipment/transport";
+
+const settings = new Map<string, string>();
+
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: async (key: string) => settings.get(key) ?? null,
+    setSetting: async (key: string, value: string | null) => {
+        if (value === null) settings.delete(key);
+        else settings.set(key, value);
+    }
+}));
+vi.mock("@/lib/tls/managed-certificates", () => ({
+    sealText: (value: string) => `sealed:${Buffer.from(value).toString("base64")}`,
+    openText: (stored: string | null) =>
+        stored?.startsWith("sealed:") ? Buffer.from(stored.slice(7), "base64").toString() : null
+}));
+vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.168.88.10" }));
+
+const service = await import("@/lib/router/equipment/service");
+const { applyNetworkPlan } = await import("@/lib/router/equipment/network-service");
+
+const PIN = Array.from({ length: 32 }, () => "AB")
+    .join(":")
+    .toLowerCase();
+const CONTROLLER_HOST = "192.168.10.5";
+
+const deviceInput = (kind: "routeros" | "unifi", host: string) => ({
+    kind,
+    name: `Device ${host}`,
+    host,
+    port: null,
+    scheme: "https",
+    username: "admin",
+    password: "s3cret pass",
+    site: kind === "unifi" ? "default" : "",
+    fingerprint: PIN
+});
+
+const planWith = (id: string, vlan: number) => ({
+    bridge: "bridge",
+    trunkPorts: ["ether5"],
+    networks: [
+        {
+            id,
+            name: `Network ${vlan}`,
+            vlan,
+            cidr: `10.${vlan}.0.0/24`,
+            gateway: `10.${vlan}.0.1`,
+            dhcp: true,
+            role: "iot",
+            internet: false,
+            accessPorts: [],
+            wifi: { ssid: `SSID ${vlan}`, security: "wpa2" },
+            homeAutomation: false
+        }
+    ]
+});
+
+const onController = (request: TransportRequest) => request.url.includes(CONTROLLER_HOST);
+
+/** A router that takes any change and answers again, and a controller that makes and deletes records. */
+function lan() {
+    let made = 0;
+    return fx.replay(
+        (request) =>
+            onController(request) && request.url.endsWith("/api/auth/login")
+                ? { status: 404, body: "" }
+                : undefined,
+        (request) =>
+            onController(request) && request.url.endsWith("/api/login")
+                ? { body: fx.enveloped([]) }
+                : undefined,
+        (request) => {
+            if (!onController(request)) return undefined;
+            if (request.method === "GET") return { body: fx.enveloped([]) };
+            if (request.method === "POST") {
+                made += 1;
+                return {
+                    body: fx.enveloped([
+                        { _id: `65a0000000000000000000${String(made).padStart(2, "0")}` }
+                    ])
+                };
+            }
+            return { body: fx.enveloped([]) };
+        },
+        fx.on("GET", "/rest/system/resource", { body: fx.ROS_RESOURCE }),
+        fx.on("GET", "/rest/interface", { body: fx.ROS_INTERFACES }),
+        fx.on("GET", "/rest/ip/address", { body: fx.ROS_ADDRESSES }),
+        fx.on("GET", "/rest/ip/route", { body: fx.ROS_ROUTES }),
+        fx.on("GET", "/rest/ip/dhcp-client", { body: fx.ROS_DHCP_CLIENTS }),
+        fx.on("GET", "/rest/interface/list", { body: [{ ".id": "*2000010", name: "LAN" }] }),
+        fx.on("GET", "/rest/interface/bridge", {
+            body: [{ ".id": "*20", name: "bridge", "vlan-filtering": "false" }]
+        }),
+        fx.on("GET", "/rest/ip/dns", { body: { "allow-remote-requests": "true" } }),
+        (request) => (request.method === "GET" ? { body: [] } : undefined),
+        fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
+        fx.on("DELETE", "/rest/system/script/job/*2F", { status: 204 }),
+        (request) =>
+            request.method === "PUT" ? { status: 201, body: { ".id": "*99" } } : undefined,
+        (request) => (request.method === "PATCH" ? { body: {} } : undefined)
+    );
+}
+
+beforeEach(() => settings.clear());
+
+describe("one controller, two routers", () => {
+    it("keeps each router's Wi-Fi when the other applies, and forgets a removed device's state", async () => {
+        const transport = lan();
+        const controller = await service.addEquipment(
+            deviceInput("unifi", CONTROLLER_HOST),
+            transport
+        );
+        const first = await service.addEquipment(
+            deviceInput("routeros", "192.168.88.1"),
+            transport
+        );
+        const second = await service.addEquipment(
+            deviceInput("routeros", "192.168.89.1"),
+            transport
+        );
+        const password = "a-long-passphrase";
+
+        await expect(
+            applyNetworkPlan(
+                { routerId: first.id, plan: planWith("a1", 30), wifiPasswords: { a1: password } },
+                transport
+            )
+        ).resolves.toMatchObject({ wifiFailed: [] });
+        const sentBefore = transport.sent.length;
+        await expect(
+            applyNetworkPlan(
+                { routerId: second.id, plan: planWith("b1", 40), wifiPasswords: { b1: password } },
+                transport
+            )
+        ).resolves.toMatchObject({ wifiFailed: [] });
+
+        const deletes = transport.sent
+            .slice(sentBefore)
+            .filter((one) => onController(one) && one.method === "DELETE");
+        expect(deletes).toEqual([]);
+        const firstMap = `router.equipment.unifi-map.${first.id}.${controller.id}`;
+        const secondMap = `router.equipment.unifi-map.${second.id}.${controller.id}`;
+        expect(Object.keys(JSON.parse(settings.get(firstMap)!))).toEqual(["a1"]);
+        expect(Object.keys(JSON.parse(settings.get(secondMap)!))).toEqual(["b1"]);
+
+        await service.removeEquipment(first.id);
+        expect([...settings.keys()].filter((key) => key.includes(first.id))).toEqual([]);
+        expect(settings.has(secondMap)).toBe(true);
+        expect(settings.has(`router.equipment.wifi.${second.id}`)).toBe(true);
+
+        await service.removeEquipment(controller.id);
+        expect(settings.has(secondMap)).toBe(false);
+        expect(settings.has(`router.equipment.networks.${second.id}`)).toBe(true);
+    });
+});

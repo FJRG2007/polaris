@@ -16,9 +16,13 @@ export function RouterTabs() {
     const t = useTranslations("router");
     const path = usePathname();
     return (
-        <nav aria-label={t("title")} className="mb-4 flex min-w-0 gap-1 overflow-x-auto border-b border-border">
+        <nav
+            aria-label={t("title")}
+            className="mb-4 flex min-w-0 gap-1 overflow-x-auto border-b border-border"
+        >
             {TABS.map((tab) => {
-                const current = tab.href === "/router" ? path === "/router" : path.startsWith(tab.href);
+                const current =
+                    tab.href === "/router" ? path === "/router" : path.startsWith(tab.href);
                 return (
                     <Link
                         key={tab.href}

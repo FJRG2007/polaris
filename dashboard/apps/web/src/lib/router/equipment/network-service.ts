@@ -18,32 +18,50 @@ import type { UnifiController } from "./unifi";
 import { getHostLanIp } from "@/lib/host-address";
 import { controllerAddress } from "./controller-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { UnifiError } from "./unifi";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
-import { RouterOs, RouterOsError, type RosRecord } from "./routeros";
-import { diff, inverseScript, menusOf, rollbackJob, ROLLBACK_SECONDS, type Op } from "./reconcile";
-import { controllerOf, EquipmentRefusal, findEquipment, refusalFrom, routerOf, storedEquipment } from "./service";
+import { RouterOs, type RosRecord } from "./routeros";
+import {
+    diff,
+    inverseScript,
+    menusOf,
+    released,
+    rollbackJob,
+    ROLLBACK_SECONDS,
+    type Op
+} from "./reconcile";
+import {
+    controllerOf,
+    EquipmentRefusal,
+    findEquipment,
+    planKey,
+    refusalFrom,
+    routerOf,
+    storedEquipment,
+    unifiMapKey,
+    wanKey,
+    wifiKey
+} from "./service";
 import { EMPTY_WAN_PLAN, mergeDesired, wanDesiredState, wanPlanSchema, type WanPlan } from "./wan";
 import {
     desiredState,
     networkPlanSchema,
     EMPTY_NETWORK_PLAN,
     WIFI_PASSWORD,
+    wifiWithoutTrunk,
     type NetworkPlan,
     type RouterNetwork
 } from "./networks";
 
 export { ROLLBACK_SECONDS };
 
-const planKey = (routerId: string) => `router.equipment.networks.${routerId}`;
-const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
-const wifiKey = (routerId: string) => `router.equipment.wifi.${routerId}`;
-const unifiMapKey = (controllerId: string) => `router.equipment.unifi-map.${controllerId}`;
-
 /** What the form sends: the plan, and a Wi-Fi password only where one is new. */
 export const applyInputSchema = z.object({
     routerId: z.string().uuid(),
     plan: z.unknown(),
-    wifiPasswords: z.record(z.string(), z.string().regex(WIFI_PASSWORD, "badWifiPassword")).default({})
+    wifiPasswords: z
+        .record(z.string(), z.string().regex(WIFI_PASSWORD, "badWifiPassword"))
+        .default({})
 });
 
 export interface NetworkPlanView {
@@ -89,14 +107,40 @@ export async function readNetworkPlan(routerId: string): Promise<NetworkPlanView
 /** One change at a time per router: two tabs applying would each undo the other. */
 const busy = new Set<string>();
 
-async function readCurrent(router: RouterOs, menus: readonly string[]): Promise<Map<string, RosRecord[]>> {
+/**
+ * Runs `run` holding the router. A change left unconfirmed keeps it held until the
+ * router's own undo has run, so the next change is not undone with it.
+ */
+async function holdingRouter<T>(routerId: string, run: () => Promise<T>): Promise<T> {
+    if (busy.has(routerId)) throw new EquipmentRefusal("locked");
+    busy.add(routerId);
+    let held = 0;
+    try {
+        return await run();
+    } catch (error) {
+        if (error instanceof EquipmentRefusal && error.code === "unconfirmed")
+            held = (ROLLBACK_SECONDS + 15) * 1000;
+        throw error;
+    } finally {
+        if (held) setTimeout(() => busy.delete(routerId), held).unref?.();
+        else busy.delete(routerId);
+    }
+}
+
+async function readCurrent(
+    router: RouterOs,
+    menus: readonly string[]
+): Promise<Map<string, RosRecord[]>> {
     const lists = await Promise.all(menus.map((menu) => router.list(menu)));
     return new Map(menus.map((menu, index) => [menu, lists[index]!]));
 }
 
 async function applyOp(router: RouterOs, op: Op): Promise<void> {
     if (op.kind === "add")
-        await router.add(op.menu, op.placeBefore ? { ...op.fields, "place-before": op.placeBefore } : op.fields);
+        await router.add(
+            op.menu,
+            op.placeBefore ? { ...op.fields, "place-before": op.placeBefore } : op.fields
+        );
     else if (op.kind === "remove") await router.remove(op.menu, op.id);
     else if (op.id === "") await router.command(`${op.menu}/set`, op.fields);
     else await router.set(op.menu, op.id, op.fields);
@@ -104,11 +148,18 @@ async function applyOp(router: RouterOs, op: Op): Promise<void> {
 
 /** The job id `/execute` hands back, or null when the router did not start one. */
 export function jobIdOf(reply: unknown): string | null {
-    const ret = typeof reply === "object" && reply !== null ? (reply as { ret?: unknown }).ret : null;
+    const ret =
+        typeof reply === "object" && reply !== null ? (reply as { ret?: unknown }).ret : null;
     return typeof ret === "string" && /^\*[0-9A-F]+$/.test(ret) ? ret : null;
 }
 
 export type RouterApplyOutcome = "unchanged" | "applied";
+
+/** The plans the router was last brought to: what they set on others' records is put back. */
+export interface AppliedPlans {
+    readonly plan: NetworkPlan;
+    readonly wan: WanPlan;
+}
 
 /**
  * Brings the router to `plan`. Throws `unconfirmed` when the router could not be
@@ -120,24 +171,34 @@ export async function applyToRouter(
     polarisAddress: string | null,
     reconnect: () => RouterOs = () => router,
     wan: WanPlan = EMPTY_WAN_PLAN,
+    previous: AppliedPlans = { plan: EMPTY_NETWORK_PLAN, wan: EMPTY_WAN_PLAN },
     controllerAddress: string | null = null
 ): Promise<RouterApplyOutcome> {
     const [lists, clients] = await Promise.all([
         router.list("/interface/list"),
         wan.lines.some((line) => line.addressing === "dhcp") ? router.list("/ip/dhcp-client") : []
     ]);
-    const hasLanList = lists.some((one) => one.name === "LAN" && !(one.comment ?? "").startsWith("polaris:"));
+    const hasLanList = lists.some(
+        (one) => one.name === "LAN" && !(one.comment ?? "").startsWith("polaris:")
+    );
     const gateways = new Map(
-        clients.filter((one) => one.gateway).map((one) => [one.interface ?? "", one.gateway!] as const)
+        clients
+            .filter((one) => one.gateway)
+            .map((one) => [one.interface ?? "", one.gateway!] as const)
     );
     // A line without a lease has no gateway to reach its probe through yet.
     for (const line of wan.lines)
         if (line.addressing === "dhcp" && !gateways.has(line.interface))
             throw new EquipmentRefusal("wanNoGateway", line.name);
-    const desired = mergeDesired(
+    const next = mergeDesired(
         desiredState(plan, { polarisAddress, hasLanList, controllerAddress }),
         wanDesiredState(wan, gateways)
     );
+    const before = mergeDesired(
+        desiredState(previous.plan, { polarisAddress, hasLanList, controllerAddress }),
+        wanDesiredState(previous.wan, gateways)
+    );
+    const desired = { ...next, foreign: [...next.foreign, ...released(before, next)] };
     const ops = diff(desired, await readCurrent(router, menusOf(desired)));
     if (ops.length === 0) return "unchanged";
 
@@ -152,7 +213,9 @@ export async function applyToRouter(
         }
     } catch (error) {
         // Still connected: undo now rather than in two minutes, and stop the job.
-        await router.command("/execute", { script: inverseScript(done), "as-string": "" }).catch(() => undefined);
+        await router
+            .command("/execute", { script: inverseScript(done), "as-string": "" })
+            .catch(() => undefined);
         await router.remove("/system/script/job", job).catch(() => undefined);
         throw error;
     }
@@ -161,17 +224,18 @@ export async function applyToRouter(
     } catch {
         throw new EquipmentRefusal("unconfirmed");
     }
-    await router.remove("/system/script/job", job).catch((error: unknown) => {
-        // Gone already means the undo ran: the change is not in place.
-        if (error instanceof RouterOsError && error.code === "notFound") throw new EquipmentRefusal("unconfirmed");
-        throw error;
+    await router.remove("/system/script/job", job).catch(() => {
+        throw new EquipmentRefusal("unconfirmed");
     });
     return "applied";
 }
 
 /* ------------------------------------------------------------------ Wi-Fi */
 
-const mapSchema = z.record(z.string(), z.object({ network: z.string(), wlan: z.string() }));
+const mapSchema = z.record(
+    z.string(),
+    z.object({ network: z.string(), wlan: z.string().optional() })
+);
 type UnifiMap = z.infer<typeof mapSchema>;
 
 function idOf(data: readonly unknown[]): string {
@@ -197,18 +261,44 @@ function wlanBody(network: RouterNetwork, networkconfId: string, password: strin
 /** Fields a new Wi-Fi network copies from one the controller already has. */
 const INHERITED = ["ap_group_ids", "usergroup_id", "wlangroup_id"] as const;
 
-/** Brings one controller's Wi-Fi networks to the plan's. */
+/** Changes the record `id` names, or makes a new one when there is none or it is gone. */
+async function upsert(
+    controller: UnifiController,
+    collection: "wlanconf" | "networkconf",
+    id: string | undefined,
+    body: object,
+    created: object = body
+): Promise<{ id: string; made: boolean }> {
+    if (id)
+        try {
+            await controller.update(collection, id, body);
+            return { id, made: false };
+        } catch (error) {
+            if (!(error instanceof UnifiError && error.code === "notFound")) throw error;
+        }
+    return { id: idOf(await controller.create(collection, created)), made: true };
+}
+
+/**
+ * Brings one controller's Wi-Fi networks to the plan's. `save` is handed the map
+ * after every record made, so one that fails half-way leaves none unaccounted for.
+ */
 export async function applyToController(
     controller: UnifiController,
     plan: NetworkPlan,
     passwords: Readonly<Record<string, string>>,
-    known: UnifiMap
+    known: UnifiMap,
+    save: (map: UnifiMap) => Promise<void> = async () => undefined
 ): Promise<UnifiMap> {
-    const next: UnifiMap = {};
+    const map: UnifiMap = { ...known };
+    const kept = new Set<string>();
     const existing = (await controller.wlans()) as Record<string, unknown>[];
     const template = existing[0] ?? {};
     const inherited = Object.fromEntries(
-        INHERITED.filter((field) => template[field] !== undefined).map((field) => [field, template[field]])
+        INHERITED.filter((field) => template[field] !== undefined).map((field) => [
+            field,
+            template[field]
+        ])
     );
     for (const network of plan.networks) {
         if (!network.wifi) continue;
@@ -220,21 +310,53 @@ export async function applyToController(
             vlan: network.vlan,
             enabled: true
         };
-        const networkId = ids
-            ? (await controller.update("networkconf", ids.network, networkBody), ids.network)
-            : idOf(await controller.create("networkconf", networkBody));
-        const body = wlanBody(network, networkId, passwords[network.id]);
-        const wlanId = ids
-            ? (await controller.update("wlanconf", ids.wlan, body), ids.wlan)
-            : idOf(await controller.create("wlanconf", { ...inherited, ...body }));
-        next[network.id] = { network: networkId, wlan: wlanId };
+        kept.add(network.id);
+        const made = await upsert(controller, "networkconf", ids?.network, networkBody);
+        map[network.id] = { network: made.id, wlan: ids?.wlan };
+        if (made.made) await save(map);
+        const body = wlanBody(network, made.id, passwords[network.id]);
+        const wlan = await upsert(controller, "wlanconf", ids?.wlan, body, {
+            ...inherited,
+            ...body
+        });
+        map[network.id] = { network: made.id, wlan: wlan.id };
+        if (wlan.made) await save(map);
     }
-    for (const [networkId, ids] of Object.entries(known)) {
-        if (next[networkId]) continue;
-        await controller.remove("wlanconf", ids.wlan).catch(() => undefined);
-        await controller.remove("networkconf", ids.network).catch(() => undefined);
+    let stranded = false;
+    for (const [networkId, ids] of Object.entries(map)) {
+        if (kept.has(networkId)) continue;
+        if (ids.wlan && !(await removed(controller, "wlanconf", ids.wlan))) {
+            stranded = true;
+            continue;
+        }
+        if (!(await removed(controller, "networkconf", ids.network))) {
+            map[networkId] = { network: ids.network };
+            stranded = true;
+            continue;
+        }
+        delete map[networkId];
     }
-    return next;
+    if (stranded) {
+        await save(map);
+        throw new EquipmentRefusal("rejected", "a removed network is still on the controller");
+    }
+    return map;
+}
+
+/** Whether the record is gone: taken away now, or already missing. */
+async function removed(
+    controller: UnifiController,
+    collection: "wlanconf" | "networkconf",
+    id: string
+): Promise<boolean> {
+    try {
+        await controller.remove(collection, id);
+        return true;
+    } catch (error) {
+        if (error instanceof UnifiError && error.code === "notFound") return true;
+        console.error(`polaris: a controller's ${collection} record could not be removed:`, error);
+        return false;
+    }
 }
 
 export interface ApplyResult {
@@ -243,7 +365,10 @@ export interface ApplyResult {
     readonly wifiFailed: readonly string[];
 }
 
-export async function applyNetworkPlan(input: unknown, transport?: Transport): Promise<ApplyResult> {
+export async function applyNetworkPlan(
+    input: unknown,
+    transport?: Transport
+): Promise<ApplyResult> {
     const parsed = applyInputSchema.parse(input);
     const plan = networkPlanSchema.parse(parsed.plan);
     const stored = await findEquipment(parsed.routerId);
@@ -253,9 +378,9 @@ export async function applyNetworkPlan(input: unknown, transport?: Transport): P
         if (!plan.networks.some((one) => one.id === key && one.wifi)) delete passwords[key];
     if (plan.networks.some((one) => one.wifi && !passwords[one.id]))
         throw new EquipmentRefusal("wifiPassword");
-    if (busy.has(stored.id)) throw new EquipmentRefusal("locked");
-    busy.add(stored.id);
-    try {
+    if (wifiWithoutTrunk(plan)) throw new EquipmentRefusal("wifiNeedsTrunk");
+    return holdingRouter(stored.id, async () => {
+        const [previous, wan] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
         let outcome: RouterApplyOutcome;
         try {
             outcome = await applyToRouter(
@@ -263,7 +388,8 @@ export async function applyNetworkPlan(input: unknown, transport?: Transport): P
                 plan,
                 await getHostLanIp(),
                 () => routerOf(stored, transport, true),
-                await storedWan(stored.id),
+                wan,
+                { plan: previous, wan },
                 await controllerAddress()
             );
         } catch (error) {
@@ -274,52 +400,58 @@ export async function applyNetworkPlan(input: unknown, transport?: Transport): P
 
         const wifiFailed: string[] = [];
         for (const controller of (await storedEquipment()).filter((one) => one.kind === "unifi")) {
-            const known = mapSchema.safeParse(await readJson(unifiMapKey(controller.id)));
+            const mapKey = unifiMapKey(stored.id, controller.id);
+            const known = mapSchema.safeParse(await readJson(mapKey));
+            const save = (map: UnifiMap) => setSetting(mapKey, JSON.stringify(map));
             try {
-                const next = await applyToController(
-                    controllerOf(controller, transport),
-                    plan,
-                    passwords,
-                    known.success ? known.data : {}
+                await save(
+                    await applyToController(
+                        controllerOf(controller, transport),
+                        plan,
+                        passwords,
+                        known.success ? known.data : {},
+                        save
+                    )
                 );
-                await setSetting(unifiMapKey(controller.id), JSON.stringify(next));
             } catch (error) {
-                console.error("polaris: Wi-Fi networks could not be applied to a controller:", error);
+                console.error(
+                    "polaris: Wi-Fi networks could not be applied to a controller:",
+                    error
+                );
                 wifiFailed.push(controller.name);
             }
         }
         return { router: outcome, wifiFailed };
-    } finally {
-        busy.delete(stored.id);
-    }
+    });
 }
 
 export const applyWanSchema = z.object({ routerId: z.string().uuid(), wan: z.unknown() });
 
 /** Brings the router's internet lines to `wan`, keeping its networks as they are. */
-export async function applyWanPlan(input: unknown, transport?: Transport): Promise<RouterApplyOutcome> {
+export async function applyWanPlan(
+    input: unknown,
+    transport?: Transport
+): Promise<RouterApplyOutcome> {
     const parsed = applyWanSchema.parse(input);
     const wan = wanPlanSchema.parse(parsed.wan);
     const stored = await findEquipment(parsed.routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
-    if (busy.has(stored.id)) throw new EquipmentRefusal("locked");
-    busy.add(stored.id);
-    try {
+    return holdingRouter(stored.id, async () => {
+        const [plan, previous] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
         const outcome = await applyToRouter(
             routerOf(stored, transport),
-            await storedPlan(stored.id),
+            plan,
             await getHostLanIp(),
             () => routerOf(stored, transport, true),
             wan,
+            { plan, wan: previous },
             await controllerAddress()
         ).catch((error: unknown) => {
             throw refusalFrom(error);
         });
         await setSetting(wanKey(stored.id), JSON.stringify(wan));
         return outcome;
-    } finally {
-        busy.delete(stored.id);
-    }
+    });
 }
 
 export async function readWanPlan(routerId: string): Promise<WanPlan> {

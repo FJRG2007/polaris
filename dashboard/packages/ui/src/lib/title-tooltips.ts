@@ -9,6 +9,12 @@
  * A title React sets again later is moved again; a title React removes takes
  * the moved text, and the name or description made from it, with it.
  *
+ * A title that only repeats text already on screen shows nothing while that
+ * text fits, and shows when it is cut off (an ellipsis, a line clamp, a box
+ * that hides its overflow), measured each time the pointer or keyboard
+ * arrives, so a resize is taken into account. A title that says more than
+ * the visible text, or names an icon, always shows.
+ *
  * One tooltip element exists at a time, drawn above everything, placed above
  * the element or below it when there is no room, kept inside the window and
  * wrapped when long. It waits like the browser's before showing, shows at once
@@ -40,6 +46,52 @@ function hasName(element: Element): boolean {
         return true;
     if (element instanceof HTMLImageElement) return Boolean(element.alt.trim());
     return Boolean(element.textContent?.trim());
+}
+
+/** Text compared without case or runs of whitespace. */
+function plain(text: string): string {
+    return text.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** The text an element draws: its rendered text where the browser measures it, else all of it. */
+function rendered(element: Element): string {
+    const text = (element as HTMLElement).innerText;
+    return plain(typeof text === "string" ? text : (element.textContent ?? ""));
+}
+
+/** Whether a box cuts off its content (sub-pixel rounding aside). */
+function overflows(element: Element): boolean {
+    return (
+        element.scrollWidth > element.clientWidth + 1 ||
+        element.scrollHeight > element.clientHeight + 1
+    );
+}
+
+/** How many boxes inside a titled element are measured at most. */
+const MEASURED = 200;
+
+/**
+ * Whether `text`, an element's title, is worth a tooltip: it says something
+ * the element's visible text does not, or that text is cut off somewhere in
+ * the element or in a wrapper that holds nothing else.
+ */
+export function needsTooltip(element: Element, text: string): boolean {
+    const shown = rendered(element);
+    const wanted = plain(text);
+    if (!shown || !wanted || !shown.includes(wanted)) return true;
+    if (overflows(element)) return true;
+    const inside = element.getElementsByTagName("*");
+    for (let index = 0; index < inside.length && index < MEASURED; index++)
+        if (overflows(inside[index]!)) return true;
+    for (
+        let wrapper = element.parentElement;
+        wrapper && wrapper !== element.ownerDocument.body;
+        wrapper = wrapper.parentElement
+    ) {
+        if (rendered(wrapper) !== shown) break;
+        if (overflows(wrapper)) return true;
+    }
+    return false;
 }
 
 /** Takes away the moved text and the name or description made from it. */
@@ -170,14 +222,15 @@ export function listenForTitles(
         const text = adoptTitle(element);
         if (element === anchor) return;
         clearTimer();
-        if (!text) return hide();
+        if (!text || !needsTooltip(element, text)) return hide();
         anchor = element;
         const warm = tip !== null && (!tip.hidden || Date.now() - hiddenAt < TITLE_WARM_MS);
         if (warm) show(element, text);
         else
             timer = setTimeout(() => {
                 const now = adoptTitle(element);
-                if (anchor === element && now) show(element, now);
+                if (anchor === element && now && needsTooltip(element, now)) show(element, now);
+                else if (anchor === element) hide();
             }, TITLE_DELAY_MS);
     };
 
@@ -218,7 +271,8 @@ export function listenForTitles(
                 ? adoptTitle(element)
                 : (dropTitle(element), null);
             if (element !== anchor) continue;
-            if (text && tip && !tip.hidden) show(element, text);
+            if (text && !needsTooltip(element, text)) hide();
+            else if (text && tip && !tip.hidden) show(element, text);
             else if (!text) hide();
         }
     });

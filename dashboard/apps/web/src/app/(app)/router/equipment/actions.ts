@@ -52,7 +52,9 @@ export async function probeEquipmentAction(
     }
 }
 
-export async function addEquipmentAction(input: unknown): Promise<Result<{ item: EquipmentSummary }>> {
+export async function addEquipmentAction(
+    input: unknown
+): Promise<Result<{ item: EquipmentSummary }>> {
     const user = await requireAdmin();
     try {
         const item = await service.addEquipment(input);
@@ -80,20 +82,6 @@ export async function removeEquipmentAction(input: unknown): Promise<Result> {
             targetId: id
         });
         return {};
-    } catch (error) {
-        return failed(error);
-    }
-}
-
-export async function readEquipmentAction(
-    input: unknown
-): Promise<Result<{ reading: service.EquipmentReading; message: string | null }>> {
-    await requireAdmin();
-    try {
-        const { id } = idSchema.parse(input);
-        const reading = await service.readEquipment(id);
-        const t = await getTranslations("router");
-        return { reading, message: reading.ok ? null : t(`equipment.errors.${reading.code}`) };
     } catch (error) {
         return failed(error);
     }

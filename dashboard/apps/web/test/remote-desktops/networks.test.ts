@@ -295,7 +295,7 @@ describe("who may keep and travel a path", () => {
         expect(model.canUsePath(actor, { scope: "personal", ownerId: "u2", orgId: null })).toBe(
             false
         );
-        expect(model.sharedPath({ scope: "personal", ownerId: "u1", orgId: null })).toBe(false);
+        expect(model.sharedPath({ scope: "personal" })).toBe(false);
         expect(model.creatableScopes(actor)).toEqual(["personal", "organization"]);
         expect(model.creatableScopes({ ...actor, managedOrgs: new Set(), isAdmin: true })).toEqual([
             "personal",

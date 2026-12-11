@@ -2,8 +2,8 @@
 
 /**
  * The router and the access points' controller, each with its live state: the
- * router's ports (SFP+ cages marked), its internet lines and which one carries
- * traffic now; the controller's access points with their state and clients, and
+ * router's ports (SFP cages marked), its internet lines and which one carries
+ * traffic now; the controller's devices with their state and clients, and
  * its Wi-Fi networks. The list paints from the last answer at once; each
  * device's state fills in on its own, and is read again while the tab is open.
  */
@@ -29,15 +29,18 @@ import type { EquipmentKind, EquipmentSummary } from "@/lib/router/equipment/sch
 /** How often a device's state is read again while the page is in view. */
 const REFRESH_MS = 30_000;
 
+/** The Wi-Fi security standards' own names, never translated. */
+const WIFI_SECURITY = {
+    transition: "WPA2/WPA3", // i18n-ignore
+    wpa3: "WPA3", // i18n-ignore
+    wpa2: "WPA2" // i18n-ignore
+} as const;
+
 type Translate = ReturnType<typeof useTranslations>;
 
 export function EquipmentSection() {
     const t = useTranslations("router");
-    const list = useVpnRead(
-        "router:equipment",
-        actions.listEquipmentAction,
-        t("errors.generic")
-    );
+    const list = useVpnRead("router:equipment", actions.listEquipmentAction, t("errors.generic"));
     const controller = useVpnRead("router:controller", actions.controllerViewAction, t("errors.generic"));
     const [confirm, confirmElement] = useConfirm();
     const [starting, setStarting] = useState(false);
@@ -75,11 +78,19 @@ export function EquipmentSection() {
         <div className="flex flex-col gap-4">
             <p className="min-w-0 text-sm text-muted-foreground">{t("equipment.intro")}</p>
             <div className="flex min-w-0 flex-wrap gap-2">
-                <ui.Button size="sm" variant={hasRouter ? "outline" : "primary"} onClick={() => setAdding("routeros")}>
+                <ui.Button
+                    size="sm"
+                    variant={hasRouter ? "outline" : "primary"}
+                    onClick={() => setAdding("routeros")}
+                >
                     <Plus className="size-4" aria-hidden />
                     {t("equipment.addRouter")}
                 </ui.Button>
-                <ui.Button size="sm" variant={hasUnifi ? "outline" : "primary"} onClick={() => setAdding("unifi")}>
+                <ui.Button
+                    size="sm"
+                    variant={hasUnifi ? "outline" : "primary"}
+                    onClick={() => setAdding("unifi")}
+                >
                     <Plus className="size-4" aria-hidden />
                     {t("equipment.addUnifi")}
                 </ui.Button>
@@ -109,7 +120,10 @@ export function EquipmentSection() {
             {items === null ? (
                 <ui.Skeleton className="h-40 w-full" />
             ) : items.length === 0 ? (
-                <ui.EmptyState title={t("equipment.emptyTitle")} description={t("equipment.emptyBody")} />
+                <ui.EmptyState
+                    title={t("equipment.emptyTitle")}
+                    description={t("equipment.emptyBody")}
+                />
             ) : (
                 items.map((item) => (
                     <EquipmentCard
@@ -161,7 +175,12 @@ function EquipmentCard({
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const answer = await actions.readEquipmentAction({ id: item.id });
+            const response = await fetch(`/api/router/equipment/${encodeURIComponent(item.id)}`, {
+                cache: "no-store"
+            });
+            const answer = (await response.json()) as
+                | { error: string }
+                | { error?: undefined; reading: EquipmentReading; message: string | null };
             if (answer.error !== undefined) {
                 setMessage(answer.error);
                 return;
@@ -222,7 +241,10 @@ function EquipmentCard({
                 <ui.CardTitle className="min-w-0 truncate" title={item.name}>
                     {item.name}
                 </ui.CardTitle>
-                <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={`${item.host}:${item.port}`}>
+                <span
+                    className="min-w-0 truncate font-mono text-xs text-muted-foreground"
+                    title={`${item.host}:${item.port}`}
+                >
                     {item.host}:{item.port}
                 </span>
                 <ui.Badge>{t(`equipment.kinds.${item.kind}`)}</ui.Badge>
@@ -260,7 +282,10 @@ function EquipmentCard({
                         aria-disabled={loading}
                         onClick={() => !loading && void load()}
                     >
-                        <RefreshCw className={ui.cn("size-4", loading && "animate-spin")} aria-hidden />
+                        <RefreshCw
+                            className={ui.cn("size-4", loading && "animate-spin")}
+                            aria-hidden
+                        />
                     </ui.Button>
                     <ui.Button
                         variant="ghost"
@@ -296,7 +321,9 @@ function EquipmentCard({
                     </p>
                 ) : null}
                 {reading === null ? (
-                    message ? null : <ui.Skeleton className="h-24 w-full" />
+                    message ? null : (
+                        <ui.Skeleton className="h-24 w-full" />
+                    )
                 ) : reading.ok ? (
                     reading.reading.kind === "routeros" ? (
                         <>
@@ -304,7 +331,9 @@ function EquipmentCard({
                             <WanPanel routerId={item.id} status={reading.reading.status} />
                             <NetworksPanel
                                 routerId={item.id}
-                                ports={reading.reading.status.ports.filter((port) => !port.disabled).map((port) => port.name)}
+                                ports={reading.reading.status.ports
+                                    .filter((port) => !port.disabled)
+                                    .map((port) => port.name)}
                             />
                         </>
                     ) : (
@@ -339,7 +368,10 @@ function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
                 <Fact label={t("equipment.model")} value={status.board} />
                 <Fact label={t("equipment.version")} value={status.version} />
                 <Fact label={t("equipment.uptime")} value={status.uptime} />
-                <Fact label={t("equipment.cpu")} value={status.cpuLoad === null ? "" : `${status.cpuLoad}%`} />
+                <Fact
+                    label={t("equipment.cpu")}
+                    value={status.cpuLoad === null ? "" : `${status.cpuLoad}%`}
+                />
                 <Fact label={t("equipment.memory")} value={memory} />
             </div>
             <section className="flex min-w-0 flex-col gap-2">
@@ -349,13 +381,18 @@ function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
                 ) : (
                     <ul className="flex min-w-0 flex-col gap-1">
                         {status.wans.map((wan) => (
-                            <li key={`${wan.interface}-${wan.gateway}`} className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                            <li
+                                key={`${wan.interface}-${wan.gateway}`}
+                                className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
+                            >
                                 <span className="font-mono">{wan.interface || "-"}</span>
                                 <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
                                     {wan.address ?? ""} {wan.gateway ? `-> ${wan.gateway}` : ""}
                                 </span>
                                 <ui.Badge variant={wan.active ? "success" : "neutral"}>
-                                    {wan.active ? t("equipment.lineActive") : wan.status || t("equipment.lineStandby")}
+                                    {wan.active
+                                        ? t("equipment.lineActive")
+                                        : wan.status || t("equipment.lineStandby")}
                                 </ui.Badge>
                             </li>
                         ))}
@@ -376,11 +413,17 @@ function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
                                     aria-hidden
                                     className={ui.cn(
                                         "size-2 shrink-0 rounded-full",
-                                        port.disabled ? "bg-muted" : port.running ? "bg-success" : "bg-muted-foreground"
+                                        port.disabled
+                                            ? "bg-muted"
+                                            : port.running
+                                              ? "bg-success"
+                                              : "bg-muted-foreground"
                                     )}
                                 />
-                                <span className="truncate font-mono text-xs" title={port.name}>{port.name}</span>
-                                {port.sfp ? <ui.Badge>SFP+</ui.Badge> : null}
+                                <span className="truncate font-mono text-xs" title={port.name}>
+                                    {port.name}
+                                </span>
+                                {port.cage ? <ui.Badge>{port.cage}</ui.Badge> : null}
                             </span>
                             <span className="truncate text-xs text-muted-foreground">
                                 {port.disabled
@@ -398,7 +441,8 @@ function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
 }
 
 function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
-    const networkName = (id: string | null) => status.networks.find((one) => one.id === id)?.name ?? "";
+    const networkName = (id: string | null) =>
+        status.networks.find((one) => one.id === id)?.name ?? "";
     return (
         <>
             <section className="flex min-w-0 flex-col gap-2">
@@ -408,13 +452,31 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                 ) : (
                     <ul className="flex min-w-0 flex-col gap-1">
                         {status.devices.map((device) => (
-                            <li key={device.mac} className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                                <span className="min-w-0 truncate font-medium" title={device.name || device.mac}>
+                            <li
+                                key={device.mac}
+                                className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
+                            >
+                                <span
+                                    className="min-w-0 truncate font-medium"
+                                    title={device.name || device.mac}
+                                >
                                     {device.name || device.mac}
                                 </span>
-                                <span className="text-xs text-muted-foreground">{device.model}</span>
-                                <span className="font-mono text-xs text-muted-foreground">{device.ip ?? ""}</span>
-                                <ui.Badge variant={device.state === "connected" ? "success" : device.state === "offline" ? "danger" : "warning"}>
+                                <span className="text-xs text-muted-foreground">
+                                    {device.model}
+                                </span>
+                                <span className="font-mono text-xs text-muted-foreground">
+                                    {device.ip ?? ""}
+                                </span>
+                                <ui.Badge
+                                    variant={
+                                        device.state === "connected"
+                                            ? "success"
+                                            : device.state === "offline"
+                                              ? "danger"
+                                              : "warning"
+                                    }
+                                >
                                     {t(`equipment.apStates.${device.state}`)}
                                 </ui.Badge>
                                 {device.clients !== null ? (
@@ -434,12 +496,21 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                 ) : (
                     <ul className="flex min-w-0 flex-col gap-1">
                         {status.wlans.map((wlan) => (
-                            <li key={wlan.id} className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                            <li
+                                key={wlan.id}
+                                className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
+                            >
                                 <span className="min-w-0 truncate font-medium" title={wlan.name}>
                                     {wlan.name}
                                 </span>
                                 <span className="text-xs text-muted-foreground">
-                                    {wlan.wpa3 ? (wlan.wpa3Transition ? "WPA2/WPA3" : "WPA3") : wlan.security === "open" ? t("equipment.openWifi") : "WPA2"}
+                                    {wlan.wpa3
+                                        ? wlan.wpa3Transition
+                                            ? WIFI_SECURITY.transition
+                                            : WIFI_SECURITY.wpa3
+                                        : wlan.security === "open"
+                                          ? t("equipment.openWifi")
+                                          : WIFI_SECURITY.wpa2}
                                 </span>
                                 {networkName(wlan.networkId) ? (
                                     <span className="min-w-0 truncate text-xs text-muted-foreground">

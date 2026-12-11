@@ -332,5 +332,9 @@
         "copy": "Copiar",
         "close": "Cerrar",
         "stillBlocked": "Sigue bloqueado. Mantén pulsado el texto y elige Copiar."
+    },
+    "listFilter": {
+        "search": "Buscar en la lista",
+        "noMatch": "Nada coincide con \"{query}\"."
     }
 }

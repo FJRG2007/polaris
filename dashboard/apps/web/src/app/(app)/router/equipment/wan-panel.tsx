@@ -56,7 +56,10 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
             ...plan.lines,
             {
                 id: newNetworkId(),
-                name: wan && behindCarrierNat(wan.address) ? "Starlink" : t("equipment.lineName", { number: plan.lines.length + 1 }),
+                name:
+                    wan && behindCarrierNat(wan.address)
+                        ? t("equipment.starlinkName")
+                        : t("equipment.lineName", { number: plan.lines.length + 1 }),
                 interface: wan?.interface ?? ports.find((port) => !taken.has(port)) ?? "",
                 addressing: wan?.status === "static" ? "static" : "dhcp",
                 gateway: wan?.status === "static" ? wan.gateway : null,
@@ -106,8 +109,14 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
 
     const issue = (index: number, field: string) => {
         if (!parsed || parsed.success) return null;
-        const found = parsed.error.issues.find((one) => one.path[1] === index && one.path[2] === field);
-        return found ? t(`equipment.wanProblems.${WAN_PROBLEMS.find((one) => one === found.message) ?? "badAddress"}`) : null;
+        const found = parsed.error.issues.find(
+            (one) => one.path[1] === index && one.path[2] === field
+        );
+        return found
+            ? t(
+                  `equipment.wanProblems.${WAN_PROBLEMS.find((one) => one === found.message) ?? "badAddress"}`
+              )
+            : null;
     };
 
     return (
@@ -119,7 +128,9 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                         className="w-56 max-w-full"
                         aria-label={t("equipment.wanMode")}
                         value={plan.mode}
-                        onValueChange={(value) => change(plan.lines, value === "balance" ? "balance" : "failover")}
+                        onValueChange={(value) =>
+                            change(plan.lines, value === "balance" ? "balance" : "failover")
+                        }
                         options={[
                             { value: "failover", label: t("equipment.wanModes.failover") },
                             { value: "balance", label: t("equipment.wanModes.balance") }
@@ -138,7 +149,9 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                 </ui.Button>
             </div>
             <p className="text-xs text-muted-foreground">
-                {plan?.mode === "balance" ? t("equipment.wanBalanceHint") : t("equipment.wanFailoverHint")}
+                {plan?.mode === "balance"
+                    ? t("equipment.wanBalanceHint")
+                    : t("equipment.wanFailoverHint")}
             </p>
             {read.error ? <p className="text-sm text-danger">{read.error}</p> : null}
             {plan === null ? (
@@ -150,18 +163,41 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                     {plan.lines.map((line, index) => {
                         const live = status.wans.find((one) => one.interface === line.interface);
                         return (
-                            <li key={line.id} className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2">
+                            <li
+                                key={line.id}
+                                className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2"
+                            >
                                 <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                                    <Field id={`wan-name-${line.id}`} label={t("name")} error={issue(index, "name")}>
-                                        <ui.Input id={`wan-name-${line.id}`} value={line.name} maxLength={32} onChange={(event) => edit(index, { name: event.target.value })} />
+                                    <Field
+                                        id={`wan-name-${line.id}`}
+                                        label={t("name")}
+                                        error={issue(index, "name")}
+                                    >
+                                        <ui.Input
+                                            id={`wan-name-${line.id}`}
+                                            value={line.name}
+                                            maxLength={32}
+                                            onChange={(event) =>
+                                                edit(index, { name: event.target.value })
+                                            }
+                                        />
                                     </Field>
-                                    <Field id={`wan-port-${line.id}`} label={t("port")} error={issue(index, "interface")}>
+                                    <Field
+                                        id={`wan-port-${line.id}`}
+                                        label={t("port")}
+                                        error={issue(index, "interface")}
+                                    >
                                         <ui.Select
                                             id={`wan-port-${line.id}`}
                                             aria-label={t("port")}
                                             value={line.interface}
-                                            onValueChange={(value) => edit(index, { interface: value })}
-                                            options={ports.map((port) => ({ value: port, label: port }))}
+                                            onValueChange={(value) =>
+                                                edit(index, { interface: value })
+                                            }
+                                            options={ports.map((port) => ({
+                                                value: port,
+                                                label: port
+                                            }))}
                                         />
                                     </Field>
                                     <Field id={`wan-mode-${line.id}`} label={t("lineMode")}>
@@ -170,38 +206,87 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                             aria-label={t("lineMode")}
                                             value={line.addressing}
                                             onValueChange={(value) =>
-                                                edit(index, value === "static" ? { addressing: "static" } : { addressing: "dhcp", gateway: null })
+                                                edit(
+                                                    index,
+                                                    value === "static"
+                                                        ? { addressing: "static" }
+                                                        : { addressing: "dhcp", gateway: null }
+                                                )
                                             }
                                             options={[
-                                                { value: "dhcp", label: "DHCP" },
-                                                { value: "static", label: t("equipment.staticGateway") }
+                                                { value: "dhcp", label: t("equipment.dhcpLabel") },
+                                                {
+                                                    value: "static",
+                                                    label: t("equipment.staticGateway")
+                                                }
                                             ]}
                                         />
                                     </Field>
                                     {line.addressing === "static" ? (
-                                        <Field id={`wan-gw-${line.id}`} label={`${t("lineGateway")} *`} error={issue(index, "gateway")}>
+                                        <Field
+                                            id={`wan-gw-${line.id}`}
+                                            label={`${t("lineGateway")} *`}
+                                            error={issue(index, "gateway")}
+                                        >
                                             <ui.Input
                                                 id={`wan-gw-${line.id}`}
                                                 className="font-mono"
                                                 value={line.gateway ?? ""}
-                                                onChange={(event) => edit(index, { gateway: event.target.value || null })}
+                                                onChange={(event) =>
+                                                    edit(index, {
+                                                        gateway: event.target.value || null
+                                                    })
+                                                }
                                             />
                                         </Field>
                                     ) : (
                                         <Field id={`wan-gw-${line.id}`} label={t("lineGateway")}>
-                                            <span className="truncate py-1.5 font-mono text-sm text-muted-foreground">{live?.gateway ?? "-"}</span>
+                                            <span className="truncate py-1.5 font-mono text-sm text-muted-foreground">
+                                                {live?.gateway ?? "-"}
+                                            </span>
                                         </Field>
                                     )}
-                                    <Field id={`wan-probe-${line.id}`} label={t("equipment.probe")} error={issue(index, "probe")} hint={t("equipment.probeHint")}>
-                                        <ui.Input id={`wan-probe-${line.id}`} className="font-mono" value={line.probe} onChange={(event) => edit(index, { probe: event.target.value })} />
+                                    <Field
+                                        id={`wan-probe-${line.id}`}
+                                        label={t("equipment.probe")}
+                                        error={issue(index, "probe")}
+                                        hint={t("equipment.probeHint")}
+                                    >
+                                        <ui.Input
+                                            id={`wan-probe-${line.id}`}
+                                            className="font-mono"
+                                            value={line.probe}
+                                            onChange={(event) =>
+                                                edit(index, { probe: event.target.value })
+                                            }
+                                        />
                                     </Field>
                                     {plan.mode === "balance" ? (
-                                        <Field id={`wan-weight-${line.id}`} label={t("equipment.weight")} hint={t("equipment.weightHint")}>
+                                        <Field
+                                            id={`wan-weight-${line.id}`}
+                                            label={t("equipment.weight")}
+                                            hint={t("equipment.weightHint")}
+                                        >
                                             <ui.Input
                                                 id={`wan-weight-${line.id}`}
                                                 inputMode="numeric"
                                                 value={String(line.weight)}
-                                                onChange={(event) => edit(index, { weight: Math.max(1, Math.min(10, Number(event.target.value.replace(/\D/g, "")) || 1)) })}
+                                                onChange={(event) =>
+                                                    edit(index, {
+                                                        weight: Math.max(
+                                                            1,
+                                                            Math.min(
+                                                                10,
+                                                                Number(
+                                                                    event.target.value.replace(
+                                                                        /\D/g,
+                                                                        ""
+                                                                    )
+                                                                ) || 1
+                                                            )
+                                                        )
+                                                    })
+                                                }
                                             />
                                         </Field>
                                     ) : null}
@@ -209,14 +294,25 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                                     {live ? (
                                         <ui.Badge variant={live.active ? "success" : "neutral"}>
-                                            {live.active ? t("equipment.lineActive") : t("equipment.lineStandby")}
+                                            {live.active
+                                                ? t("equipment.lineActive")
+                                                : t("equipment.lineStandby")}
                                         </ui.Badge>
                                     ) : null}
                                     {behindCarrierNat(live?.address ?? null) ? (
-                                        <span className="min-w-0 text-xs text-muted-foreground">{t("equipment.cgnatNote")}</span>
+                                        <span className="min-w-0 text-xs text-muted-foreground">
+                                            {t("equipment.cgnatNote")}
+                                        </span>
                                     ) : null}
                                     <div className="ms-auto flex shrink-0 gap-1">
-                                        <ui.Button variant="ghost" size="icon-sm" aria-label={t("moveUp")} title={t("moveUp")} aria-disabled={index === 0} onClick={() => index > 0 && move(index, -1)}>
+                                        <ui.Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            aria-label={t("moveUp")}
+                                            title={t("moveUp")}
+                                            aria-disabled={index === 0}
+                                            onClick={() => index > 0 && move(index, -1)}
+                                        >
                                             <ArrowUp className="size-4" aria-hidden />
                                         </ui.Button>
                                         <ui.Button
@@ -225,7 +321,9 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                             aria-label={t("moveDown")}
                                             title={t("moveDown")}
                                             aria-disabled={index === plan.lines.length - 1}
-                                            onClick={() => index < plan.lines.length - 1 && move(index, 1)}
+                                            onClick={() =>
+                                                index < plan.lines.length - 1 && move(index, 1)
+                                            }
                                         >
                                             <ArrowDown className="size-4" aria-hidden />
                                         </ui.Button>
@@ -234,7 +332,11 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                             size="icon-sm"
                                             aria-label={t("remove")}
                                             title={t("remove")}
-                                            onClick={() => change(plan.lines.filter((one) => one.id !== line.id))}
+                                            onClick={() =>
+                                                change(
+                                                    plan.lines.filter((one) => one.id !== line.id)
+                                                )
+                                            }
                                         >
                                             <Trash2 className="size-4" aria-hidden />
                                         </ui.Button>
@@ -246,7 +348,13 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                 </ol>
             )}
             {notice ? (
-                <p role="status" className={ui.cn("text-sm", notice.tone === "danger" ? "text-danger" : "text-success")}>
+                <p
+                    role="status"
+                    className={ui.cn(
+                        "text-sm",
+                        notice.tone === "danger" ? "text-danger" : "text-success"
+                    )}
+                >
                     {notice.text}
                 </p>
             ) : null}
@@ -256,7 +364,11 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                     <ui.Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
                         {t("discard")}
                     </ui.Button>
-                    <ui.Button size="sm" aria-disabled={applying || !parsed?.success} onClick={() => void apply()}>
+                    <ui.Button
+                        size="sm"
+                        aria-disabled={applying || !parsed?.success}
+                        onClick={() => void apply()}
+                    >
                         {applying ? t("applying") : t("apply")}
                     </ui.Button>
                 </div>
@@ -266,4 +378,13 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
     );
 }
 
-const WAN_PROBLEMS = ["required", "tooLong", "badText", "badPort", "badAddress", "badWeight", "probeTaken", "portTaken"] as const;
+const WAN_PROBLEMS = [
+    "required",
+    "tooLong",
+    "badText",
+    "badPort",
+    "badAddress",
+    "badWeight",
+    "probeTaken",
+    "portTaken"
+] as const;

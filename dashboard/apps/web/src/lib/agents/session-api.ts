@@ -17,6 +17,7 @@ import type * as sdk from "@polaris/sdk";
 import * as queue from "@/lib/agents/session-queue";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
+import { promptTitle } from "@/lib/agents/session-title-text";
 
 export interface KeyCaller {
     readonly userId: string;
@@ -163,11 +164,10 @@ export async function startModel(
     return { provider: own, model: asked.model, payer: null };
 }
 
-/** The prompt's first line, as a title when none was given. */
+/** The prompt's first line that reads as words (`promptTitle`), as a title when none was given. */
 export function titleOf(request: Pick<StartRequest, "title" | "prompt">): string {
     if (request.title) return request.title;
-    const first = request.prompt.split(/\r?\n/, 1)[0]?.trim() ?? "";
-    return first.length > 80 ? `${first.slice(0, 79)}...` : first || "Session";
+    return promptTitle(request.prompt) || "Session";
 }
 
 /**

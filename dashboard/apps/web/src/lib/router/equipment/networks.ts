@@ -20,8 +20,15 @@
  */
 
 import { z } from "zod";
-import type { DesiredState, ForeignSet, OwnedRecord } from "./reconcile";
-import { cidrsOverlap, dhcpRange, firstHost, isHostOf, isUsableCidr, normalizeCidr } from "@/lib/vpn/networks";
+import { FILTER_WRITABLE, type DesiredState, type ForeignSet, type OwnedRecord } from "./reconcile";
+import {
+    cidrsOverlap,
+    dhcpRange,
+    firstHost,
+    isHostOf,
+    isUsableCidr,
+    normalizeCidr
+} from "@/lib/vpn/networks";
 
 export const MAX_NETWORKS = 16;
 export const NETWORK_ROLES = ["trusted", "guest", "iot"] as const;
@@ -56,10 +63,7 @@ export const networkSchema = z
         id: z.string().regex(/^[a-z0-9]{1,12}$/),
         name: z.string().trim().min(1, "required").max(32, "tooLong").regex(NO_CONTROL, "badText"),
         vlan: z.number().int("badVlan").min(2, "badVlan").max(4094, "badVlan"),
-        cidr: z
-            .string()
-            .transform(normalizeCidr)
-            .refine(isUsableCidr, "badSubnet"),
+        cidr: z.string().transform(normalizeCidr).refine(isUsableCidr, "badSubnet"),
         gateway: z.string().trim().regex(IPV4, "badAddress"),
         dhcp: z.boolean(),
         role: z.enum(NETWORK_ROLES),
@@ -85,14 +89,33 @@ export const networkPlanSchema = z
         plan.networks.forEach((one, index) => {
             const earlier = plan.networks.slice(0, index);
             if (earlier.some((other) => other.vlan === one.vlan))
-                context.addIssue({ code: "custom", message: "vlanTaken", path: ["networks", index, "vlan"] });
+                context.addIssue({
+                    code: "custom",
+                    message: "vlanTaken",
+                    path: ["networks", index, "vlan"]
+                });
             if (earlier.some((other) => cidrsOverlap(other.cidr, one.cidr)))
-                context.addIssue({ code: "custom", message: "subnetOverlap", path: ["networks", index, "cidr"] });
+                context.addIssue({
+                    code: "custom",
+                    message: "subnetOverlap",
+                    path: ["networks", index, "cidr"]
+                });
             if (earlier.some((other) => other.id === one.id))
-                context.addIssue({ code: "custom", message: "duplicate", path: ["networks", index, "id"] });
+                context.addIssue({
+                    code: "custom",
+                    message: "duplicate",
+                    path: ["networks", index, "id"]
+                });
             for (const name of one.accessPorts) {
-                if (plan.trunkPorts.includes(name) || earlier.some((other) => other.accessPorts.includes(name)))
-                    context.addIssue({ code: "custom", message: "portTaken", path: ["networks", index, "accessPorts"] });
+                if (
+                    plan.trunkPorts.includes(name) ||
+                    earlier.some((other) => other.accessPorts.includes(name))
+                )
+                    context.addIssue({
+                        code: "custom",
+                        message: "portTaken",
+                        path: ["networks", index, "accessPorts"]
+                    });
             }
         });
         if (plan.networks.filter((one) => one.homeAutomation).length > 1)
@@ -100,6 +123,11 @@ export const networkPlanSchema = z
     });
 export type NetworkPlan = z.infer<typeof networkPlanSchema>;
 export type NetworkPlanInput = z.input<typeof networkPlanSchema>;
+
+/** A Wi-Fi network rides tagged to the access point: with no trunk port it never reaches the router. */
+export function wifiWithoutTrunk(plan: Pick<NetworkPlan, "trunkPorts" | "networks">): boolean {
+    return plan.trunkPorts.length === 0 && plan.networks.some((one) => one.wifi);
+}
 
 export const EMPTY_NETWORK_PLAN: NetworkPlan = { bridge: "bridge", trunkPorts: [], networks: [] };
 
@@ -109,7 +137,11 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
     let vlan = 30;
     while (vlans.has(vlan)) vlan += 1;
     let cidr = `10.30.${vlan % 256}.0/24`;
-    for (let block = 0; plan.networks.some((one) => cidrsOverlap(one.cidr, cidr)) && block < 256; block += 1)
+    for (
+        let block = 0;
+        plan.networks.some((one) => cidrsOverlap(one.cidr, cidr)) && block < 256;
+        block += 1
+    )
         cidr = `10.30.${block}.0/24`;
     return {
         id: newNetworkId(),
@@ -232,7 +264,11 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
                 menu: "/interface/bridge/port",
                 by: "interface",
                 value: name,
-                fields: { pvid: String(network.vlan), "frame-types": "admit-only-untagged-and-priority-tagged" }
+                fields: {
+                    pvid: String(network.vlan),
+                    "frame-types": "admit-only-untagged-and-priority-tagged"
+                },
+                release: { pvid: "1", "frame-types": "admit-all" }
             });
     }
 
@@ -316,8 +352,18 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
     }
 
     if (plan.networks.length > 0) {
-        foreign.push({ menu: "/interface/bridge", by: "name", value: bridge, fields: { "vlan-filtering": "yes" } });
-        foreign.push({ menu: "/ip/dns", by: null, value: "", fields: { "allow-remote-requests": "yes" } });
+        foreign.push({
+            menu: "/interface/bridge",
+            by: "name",
+            value: bridge,
+            fields: { "vlan-filtering": "yes" }
+        });
+        foreign.push({
+            menu: "/ip/dns",
+            by: null,
+            value: "",
+            fields: { "allow-remote-requests": "yes" }
+        });
     }
 
     return {
@@ -335,6 +381,19 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
         ],
         owned,
         foreign,
-        ordered: [filter]
+        ordered: [filter],
+        writable: NETWORK_WRITABLE
     };
 }
+
+const NETWORK_WRITABLE: Readonly<Record<string, readonly string[]>> = {
+    "/interface/list": ["name"],
+    "/interface/vlan": ["name", "vlan-id", "interface"],
+    "/interface/bridge/vlan": ["bridge", "vlan-ids", "tagged", "untagged"],
+    "/ip/address": ["address", "interface"],
+    "/interface/list/member": ["list", "interface"],
+    "/ip/pool": ["name", "ranges"],
+    "/ip/dhcp-server": ["name", "interface", "address-pool", "disabled"],
+    "/ip/dhcp-server/network": ["address", "gateway", "dns-server"],
+    "/ip/firewall/filter": FILTER_WRITABLE
+};

@@ -20,6 +20,7 @@ import { loadEnv } from "@polaris/config";
 import { ensureDesktopGatewayKey } from "@/lib/remote-desktops-gateway-key";
 import { managedConnectionOrgs, orgActorFor } from "@/lib/connections/org-scope";
 import type { SealedSecret } from "@/lib/calendar-host";
+import type { ComposePullPolicy } from "@polaris/deploy";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import type { ConnectorStatus, TailnetSupport } from "@/lib/remote-desktops-tailnet";
 
@@ -51,8 +52,15 @@ export function desktopTicketKey(secret: string): Buffer {
 }
 
 /** A signed ticket for one session, `body.mac`, both base64url. */
-export function signDesktopTicket(claims: DesktopTicketClaims, secret: string, now = Date.now()): string {
-    const body = Buffer.from(JSON.stringify({ v: 1, ...claims, exp: now + DESKTOP_TICKET_MS }), "utf8").toString("base64url");
+export function signDesktopTicket(
+    claims: DesktopTicketClaims,
+    secret: string,
+    now = Date.now()
+): string {
+    const body = Buffer.from(
+        JSON.stringify({ v: 1, ...claims, exp: now + DESKTOP_TICKET_MS }),
+        "utf8"
+    ).toString("base64url");
     const mac = createHmac("sha256", desktopTicketKey(secret)).update(body).digest("base64url");
     return `${body}.${mac}`;
 }
@@ -65,11 +73,17 @@ export function signDesktopTicket(claims: DesktopTicketClaims, secret: string, n
  * auth secret signs only when there is no volume - a dev run, or a compose file
  * older than the image - and then only the sidecar is there to read it.
  */
-export async function mintDesktopTicket(claims: DesktopTicketClaims): Promise<{ token: string; path: string; expiresAt: number }> {
+export async function mintDesktopTicket(
+    claims: DesktopTicketClaims
+): Promise<{ token: string; path: string; expiresAt: number }> {
     const secret = (await ensureDesktopGatewayKey()) ?? process.env.POLARIS_AUTH_SECRET ?? "";
     if (!secret) throw new Error("POLARIS_AUTH_SECRET is not set");
     const now = Date.now();
-    return { token: signDesktopTicket(claims, secret, now), path: DESKTOP_GATEWAY_PATHS[claims.proto], expiresAt: now + DESKTOP_TICKET_MS };
+    return {
+        token: signDesktopTicket(claims, secret, now),
+        path: DESKTOP_GATEWAY_PATHS[claims.proto],
+        expiresAt: now + DESKTOP_TICKET_MS
+    };
 }
 
 /** Seal a computer's password for storing. */
@@ -87,7 +101,11 @@ export async function openRemoteSecret(sealed: {
     if (!sealed.encryptedSecret || !sealed.secretNonce) return null;
     try {
         return decryptSecret(
-            { ciphertext: Buffer.from(sealed.encryptedSecret), nonce: Buffer.from(sealed.secretNonce), keyId: sealed.secretKeyId ?? "" },
+            {
+                ciphertext: Buffer.from(sealed.encryptedSecret),
+                nonce: Buffer.from(sealed.secretNonce),
+                keyId: sealed.secretKeyId ?? ""
+            },
             loadEnv().POLARIS_MASTER_KEY
         );
     } catch {
@@ -115,7 +133,7 @@ export interface StoredPath {
 /**
  * What the gateway dials through: an SSH jump host with its sign-in, or a
  * tailnet path's connector (`socks`, its SOCKS5 proxy on a network only the
- * dashboard shares). Server-side only, never sent to a browser.
+ * dashboard and the gateway's container share). Server-side only, never sent to a browser.
  */
 export type PathVia = SshVia | SocksVia;
 
@@ -163,7 +181,12 @@ export async function pathVia(path: StoredPath): Promise<PathVia | null> {
     if (path.kind === "tailscale") {
         const tailnet = await tailnetModule();
         if (!path.id || tailnet.tailnetSupport() !== "ready") return null;
-        return { socks: { host: tailnet.connectorNames(path.id).service, port: tailnet.CONNECTOR_SOCKS_PORT } };
+        return {
+            socks: {
+                host: tailnet.connectorNames(path.id).service,
+                port: tailnet.CONNECTOR_SOCKS_PORT
+            }
+        };
     }
     if (path.kind !== "ssh") return null;
     const config = sshConfigSchema.safeParse(path.config);
@@ -186,20 +209,37 @@ export interface ProbeAnswer {
     readonly hostKey?: string;
 }
 
-const probeAnswerSchema = z.object({ reason: z.string().regex(/^[a-zA-Z]{1,32}$/), hostKey: z.string().max(4096).optional() });
+const probeAnswerSchema = z.object({
+    reason: z.string().regex(/^[a-zA-Z]{1,32}$/),
+    hostKey: z.string().max(4096).optional()
+});
 
 /** Where a Check is asked, in order: the gateway's own container when the
  *  dashboard holds its key, then the dashboard's in-process gateway, which the
  *  limited edition and an install without the container only have. */
-export function desktopProbeTargets(env: NodeJS.ProcessEnv, gatewayKey: string | null): { url: string; key: string }[] {
-    const local = { url: `http://127.0.0.1:${Number(env.POLARIS_WS_PORT || 3001)}/desktop/probe`, key: env.POLARIS_AUTH_SECRET ?? "" };
+export function desktopProbeTargets(
+    env: NodeJS.ProcessEnv,
+    gatewayKey: string | null
+): { url: string; key: string }[] {
+    const local = {
+        url: `http://127.0.0.1:${Number(env.POLARIS_WS_PORT || 3001)}/desktop/probe`,
+        key: env.POLARIS_AUTH_SECRET ?? ""
+    };
     if (!gatewayKey) return [local];
-    const service = (env.POLARIS_DESKTOP_GATEWAY_URL || "http://desktop-gateway:3002").replace(/\/+$/, "");
+    const service = (env.POLARIS_DESKTOP_GATEWAY_URL || "http://desktop-gateway:3002").replace(
+        /\/+$/,
+        ""
+    );
     return [{ url: `${service}/desktop/probe`, key: gatewayKey }, local];
 }
 
 /** Ask the desktop gateway, which makes every session's dial, to make this one. Null when it cannot be asked. */
-async function askGateway(body: { host: string; port: number; via: PathVia | null; capture?: boolean; }): Promise<ProbeAnswer | null> {
+async function askGateway(body: {
+    host: string;
+    port: number;
+    via: PathVia | null;
+    capture?: boolean;
+}): Promise<ProbeAnswer | null> {
     for (const target of desktopProbeTargets(process.env, await ensureDesktopGatewayKey())) {
         let timedOut = false;
         const response = await fetch(target.url, {
@@ -228,13 +268,20 @@ async function askGateway(body: { host: string; port: number; via: PathVia | nul
  * when the gateway could not be asked; `networkOff` when the path cannot carry
  * a session here.
  */
-export async function probeRemoteDesktop(target: { host: string; port: number; }, path: StoredPath | null): Promise<ProbeAnswer | null> {
+export async function probeRemoteDesktop(
+    target: { host: string; port: number },
+    path: StoredPath | null
+): Promise<ProbeAnswer | null> {
     if (!path) return askGateway({ host: target.host, port: target.port, via: null });
     const via = await pathVia(path);
     if (!via) return { reason: "networkOff" };
     // A connector that is not signed in would answer every dial with a failure
     // that reads as the computer's; its own state is the true answer.
-    if (via.socks && path.id && (await (await tailnetModule()).connectorStatus(path.id, null)).state !== "connected") {
+    if (
+        via.socks &&
+        path.id &&
+        (await (await tailnetModule()).connectorStatus(path.id, null)).state !== "connected"
+    ) {
         return { reason: "connectorDown" };
     }
     return askGateway({ host: target.host, port: target.port, via });
@@ -246,15 +293,30 @@ export async function probeRemoteDesktop(target: { host: string; port: number; }
  * signs in but does not allow forwarding is caught here (`jumpForward`).
  */
 export async function testSshPath(via: Omit<SshVia, "hostKeys">): Promise<ProbeAnswer | null> {
-    return askGateway({ host: "localhost", port: via.port, via: { ...via, hostKeys: [] }, capture: true });
+    return askGateway({
+        host: "localhost",
+        port: via.port,
+        via: { ...via, hostKeys: [] },
+        capture: true
+    });
 }
 
 /** The organizations this account is on the roster of, and whether it manages each one's settings. */
-export async function networkOrgs(userId: string): Promise<{ id: string; name: string; manages: boolean; }[]> {
+export async function networkOrgs(
+    userId: string
+): Promise<{ id: string; name: string; manages: boolean }[]> {
     const actor = await orgActorFor(userId);
     const [owned, memberships, managed] = await Promise.all([
-        prisma.organization.findMany({ where: { ownerId: userId }, select: { id: true, name: true }, take: 100 }),
-        prisma.organizationMember.findMany({ where: { userId }, select: { org: { select: { id: true, name: true } } }, take: 100 }),
+        prisma.organization.findMany({
+            where: { ownerId: userId },
+            select: { id: true, name: true },
+            take: 100
+        }),
+        prisma.organizationMember.findMany({
+            where: { userId },
+            select: { org: { select: { id: true, name: true } } },
+            take: 100
+        }),
         managedConnectionOrgs(actor)
     ]);
     const managedIds = new Set(managed.map((org) => org.id));
@@ -271,7 +333,9 @@ export async function networkOrgs(userId: string): Promise<{ id: string; name: s
 // host daemon in the full edition (`remote-desktops-tailnet.ts`).
 // ---------------------------------------------------------------------------
 
-const tailnetConfigSchema = z.object({ loginServer: z.string().url().max(253).nullable().default(null) });
+const tailnetConfigSchema = z.object({
+    loginServer: z.string().url().max(253).nullable().default(null)
+});
 
 /** A tailnet path's control server, from its stored settings. Null is Tailscale's own. */
 function loginServerOf(config: unknown): string | null {
@@ -283,7 +347,9 @@ function loginServerOf(config: unknown): string | null {
 function tailnetKeyOf(opened: string | null): string | null {
     if (opened === null) return null;
     try {
-        const secret = z.object({ authKey: z.string().max(256).optional() }).safeParse(JSON.parse(opened));
+        const secret = z
+            .object({ authKey: z.string().max(256).optional() })
+            .safeParse(JSON.parse(opened));
         return secret.success ? (secret.data.authKey ?? null) : null;
     } catch {
         return null;
@@ -299,21 +365,86 @@ export async function tailnetSupport(): Promise<TailnetSupport> {
 /**
  * Start (or restart with what was saved) a tailnet path's connector. Its auth
  * key, when one was saved, is opened here and handed to the container only.
- * False when this Polaris cannot run one.
+ * False when this Polaris cannot run one. `pull` as `startConnector` takes it.
  */
-export async function startTailnetPath(path: StoredPath & { readonly id: string; readonly name: string }): Promise<boolean> {
+export async function startTailnetPath(
+    path: StoredPath & { readonly id: string; readonly name: string },
+    pull: ComposePullPolicy = "always"
+): Promise<boolean> {
     const tailnet = await tailnetModule();
     if (path.kind !== "tailscale" || tailnet.tailnetSupport() !== "ready") return false;
     let authKey: string | null = null;
     if (path.encryptedSecret && path.secretNonce) {
         authKey = tailnetKeyOf(await openRemoteSecret(path));
     }
-    await tailnet.startConnector(path.id, { loginServer: loginServerOf(path.config), authKey, hostname: tailnet.connectorHostname(path.name) });
+    await tailnet.startConnector(
+        path.id,
+        {
+            loginServer: loginServerOf(path.config),
+            authKey,
+            hostname: tailnet.connectorHostname(path.name)
+        },
+        pull
+    );
     return true;
 }
 
+/** The most tailnet paths one boot brings back; far past any real install. */
+const REJOIN_MOST = 200;
+
+/**
+ * Start again every tailnet connector that is up, so both desktop gateways can
+ * reach it. An update recreates the dashboard's and the gateway's containers,
+ * which leaves them off each connector's sealed network, and every connect
+ * through that network then reads as a connector that is down. Starting a
+ * connector has the host daemon attach the dashboard and the gateway's container
+ * to its sealed network again. Its image is not pulled, so a connector that is
+ * running is left running rather than recreated. One that is off or stopped is
+ * left as it is. Never throws.
+ */
+export async function rejoinTailnetConnectors(): Promise<void> {
+    try {
+        const tailnet = await tailnetModule();
+        if (tailnet.tailnetSupport() !== "ready") return;
+        const paths = await prisma.remoteNetworkPath.findMany({
+            where: { kind: "tailscale" },
+            select: {
+                id: true,
+                name: true,
+                kind: true,
+                config: true,
+                encryptedSecret: true,
+                secretNonce: true,
+                secretKeyId: true
+            },
+            orderBy: { id: "asc" },
+            take: REJOIN_MOST
+        });
+        for (const path of paths) {
+            try {
+                const { state } = await tailnet.connectorStatus(path.id, null);
+                if (state === "off" || state === "stopped") continue;
+                await startTailnetPath(path, "missing");
+            } catch (error) {
+                console.error(
+                    "polaris: could not bring a network connector back within the gateway's reach:",
+                    error
+                );
+            }
+        }
+    } catch (error) {
+        console.error(
+            "polaris: could not bring the network connectors back within the gateway's reach:",
+            error
+        );
+    }
+}
+
 /** Where a tailnet path's connector stands. The login link only when `manager`. */
-export async function tailnetPathStatus(path: { readonly id: string; readonly config: unknown }, manager: boolean): Promise<ConnectorStatus> {
+export async function tailnetPathStatus(
+    path: { readonly id: string; readonly config: unknown },
+    manager: boolean
+): Promise<ConnectorStatus> {
     const tailnet = await tailnetModule();
     const status = await tailnet.connectorStatus(path.id, loginServerOf(path.config));
     return manager ? status : { ...status, loginUrl: null };

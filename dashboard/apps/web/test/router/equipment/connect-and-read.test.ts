@@ -24,7 +24,7 @@ vi.mock("@/lib/tls/managed-certificates", () => ({
 
 const service = await import("@/lib/router/equipment/service");
 const schema = await import("@/lib/router/equipment/schema");
-const { RouterOs, readStatus } = await import("@/lib/router/equipment/routeros");
+const { RouterOs, cageOf, readStatus } = await import("@/lib/router/equipment/routeros");
 
 const PIN = Array.from({ length: 32 }, () => "AB").join(":");
 
@@ -70,16 +70,22 @@ describe("the equipment form's schema", () => {
         const issue = schema.equipmentInputSchema.safeParse({ ...plain, host: "1.1.1.1" });
         expect(issue.success).toBe(false);
         expect(issue.error?.issues[0]?.message).toBe("plainPublic");
-        expect(schema.equipmentInputSchema.safeParse({ ...plain, host: "router.lan" }).success).toBe(false);
+        expect(
+            schema.equipmentInputSchema.safeParse({ ...plain, host: "router.lan" }).success
+        ).toBe(false);
     });
 
     it("refuses a host that carries anything but a name", () => {
         for (const host of ["", "a b", "router.lan:8443", "x".repeat(300)])
-            expect(schema.equipmentInputSchema.safeParse({ ...routerInput, host }).success).toBe(false);
+            expect(schema.equipmentInputSchema.safeParse({ ...routerInput, host }).success).toBe(
+                false
+            );
     });
 
     it("brackets an IPv6 router in its address", () => {
-        expect(schema.baseUrl({ scheme: "https", host: "fd00::1", port: 443 })).toBe("https://[fd00::1]:443");
+        expect(schema.baseUrl({ scheme: "https", host: "fd00::1", port: 443 })).toBe(
+            "https://[fd00::1]:443"
+        );
     });
 });
 
@@ -94,12 +100,19 @@ describe("adding a router", () => {
         expect(transport.sent[0]?.headers.authorization).toBe(
             `Basic ${Buffer.from("admin:s3cret pass").toString("base64")}`
         );
-        expect(transport.sent.every((one) => one.url.startsWith("https://192.168.88.1:443/rest/"))).toBe(true);
+        expect(
+            transport.sent.every((one) => one.url.startsWith("https://192.168.88.1:443/rest/"))
+        ).toBe(true);
     });
 
     it("keeps nothing when the router refuses the password", async () => {
-        const transport = fx.replay(() => ({ status: 401, body: { error: 401, message: "Unauthorized" } }));
-        await expect(service.addEquipment(routerInput, transport)).rejects.toMatchObject({ code: "auth" });
+        const transport = fx.replay(() => ({
+            status: 401,
+            body: { error: 401, message: "Unauthorized" }
+        }));
+        await expect(service.addEquipment(routerInput, transport)).rejects.toMatchObject({
+            code: "auth"
+        });
         expect(settings.has(service.EQUIPMENT_KEY)).toBe(false);
     });
 
@@ -116,9 +129,36 @@ describe("adding a router", () => {
         });
     });
 
+    it("keeps an entry it cannot read through an add and a remove", async () => {
+        const unreadable = { id: "not-a-uuid", kind: "switch", sealedPassword: "sealed:x" };
+        settings.set(service.EQUIPMENT_KEY, JSON.stringify([unreadable]));
+        const added = await service.addEquipment(routerInput, routerReplies());
+        expect(JSON.parse(settings.get(service.EQUIPMENT_KEY) ?? "[]")).toEqual([
+            unreadable,
+            expect.objectContaining({ id: added.id })
+        ]);
+        await service.removeEquipment(added.id);
+        expect(JSON.parse(settings.get(service.EQUIPMENT_KEY) ?? "[]")).toEqual([unreadable]);
+    });
+
+    it("keeps one of two adds of the same router made at once", async () => {
+        const results = await Promise.allSettled([
+            service.addEquipment(routerInput, routerReplies()),
+            service.addEquipment(routerInput, routerReplies())
+        ]);
+        expect(results.map((one) => one.status).sort()).toEqual(["fulfilled", "rejected"]);
+        expect(await service.listEquipment()).toHaveLength(1);
+    });
+
     it("says a missing policy is a permission, not a wrong password", async () => {
-        const transport = fx.replay(() => ({ status: 403, body: { error: 403, message: "Forbidden" } }));
-        const added = await service.addEquipment({ ...routerInput, host: "192.168.88.2" }, routerReplies());
+        const transport = fx.replay(() => ({
+            status: 403,
+            body: { error: 403, message: "Forbidden" }
+        }));
+        const added = await service.addEquipment(
+            { ...routerInput, host: "192.168.88.2" },
+            routerReplies()
+        );
         const reading = await service.readEquipment(added.id, transport);
         expect(reading).toMatchObject({ ok: false, code: "forbidden" });
     });
@@ -154,12 +194,22 @@ describe("a router's status", () => {
         ]);
     });
 
+    it("names each cage by its RouterOS port name", () => {
+        expect(
+            ["ether1", "sfp1", "sfp-sfpplus1", "sfp28-1", "qsfpplus1-1", "qsfp28-1-1"].map(cageOf)
+        ).toEqual([null, "SFP", "SFP+", "SFP28", "QSFP+", "QSFP28"]);
+    });
+
     it("passes the router's own reason through", async () => {
         const router = new RouterOs(
             { base: "https://192.168.88.1:443", username: "admin", password: "x" },
             fx.replay(() => ({
                 status: 400,
-                body: { detail: "no such command or directory (remove)", error: 400, message: "Bad Request" }
+                body: {
+                    detail: "no such command or directory (remove)",
+                    error: 400,
+                    message: "Bad Request"
+                }
             }))
         );
         await expect(router.list("/ip/address")).rejects.toMatchObject({
@@ -169,7 +219,10 @@ describe("a router's status", () => {
     });
 
     it("never builds a path out of anything but a menu and a record id", async () => {
-        const router = new RouterOs({ base: "https://r:443", username: "a", password: "b" }, routerReplies());
+        const router = new RouterOs(
+            { base: "https://r:443", username: "a", password: "b" },
+            routerReplies()
+        );
         await expect(router.list("/ip/../system")).rejects.toThrow();
         await expect(router.set("/ip/address", "*1/../../x", {})).rejects.toThrow();
     });
@@ -193,7 +246,9 @@ describe("adding a UniFi controller", () => {
             }),
             fx.on("GET", "/api/s/default/stat/device", { body: fx.enveloped(fx.UNIFI_DEVICES) }),
             fx.on("GET", "/api/s/default/rest/wlanconf", { body: fx.enveloped(fx.UNIFI_WLANS) }),
-            fx.on("GET", "/api/s/default/rest/networkconf", { body: fx.enveloped(fx.UNIFI_NETWORKS) })
+            fx.on("GET", "/api/s/default/rest/networkconf", {
+                body: fx.enveloped(fx.UNIFI_NETWORKS)
+            })
         );
         const added = await service.addEquipment(unifiInput, transport);
         expect(added.port).toBe(8443);
@@ -216,6 +271,45 @@ describe("adding a UniFi controller", () => {
         expect(logins).toHaveLength(1);
     });
 
+    it("reuses a sign-in between reads, and signs in again once it is dropped", async () => {
+        let dropped = false;
+        const transport = fx.replay(
+            fx.on("POST", "/api/auth/login", { status: 404, body: "" }),
+            fx.on("POST", "/api/login", {
+                body: fx.enveloped([]),
+                cookies: ["unifises=abc; Path=/; HttpOnly", "csrf_token=tok; Path=/"]
+            }),
+            (request) => {
+                if (!dropped || !request.url.endsWith("/stat/device")) return undefined;
+                dropped = false;
+                return {
+                    status: 401,
+                    body: { meta: { rc: "error", msg: "api.err.LoginRequired" }, data: [] }
+                };
+            },
+            fx.on("GET", "/api/s/default/stat/device", { body: fx.enveloped(fx.UNIFI_DEVICES) }),
+            fx.on("GET", "/api/s/default/rest/wlanconf", { body: fx.enveloped(fx.UNIFI_WLANS) }),
+            fx.on("GET", "/api/s/default/rest/networkconf", {
+                body: fx.enveloped(fx.UNIFI_NETWORKS)
+            })
+        );
+        const added = await service.addEquipment(
+            { ...unifiInput, host: "192.168.10.6" },
+            transport
+        );
+        const logins = () => transport.sent.filter((one) => one.url.endsWith("/api/login")).length;
+        expect(logins()).toBe(1);
+        for (let read = 0; read < 3; read++)
+            expect(await service.readEquipment(added.id, transport)).toMatchObject({ ok: true });
+        expect(logins()).toBe(2);
+
+        dropped = true;
+        expect(await service.readEquipment(added.id, transport)).toMatchObject({ ok: true });
+        expect(logins()).toBe(3);
+        expect(await service.readEquipment(added.id, transport)).toMatchObject({ ok: true });
+        expect(logins()).toBe(3);
+    });
+
     it("uses the console's prefix and CSRF token on a UniFi OS console", async () => {
         const transport = fx.replay(
             fx.on("POST", "/api/auth/login", {
@@ -225,7 +319,9 @@ describe("adding a UniFi controller", () => {
             }),
             fx.on("GET", "/proxy/network/api/s/default/stat/device", { body: fx.enveloped([]) }),
             fx.on("GET", "/proxy/network/api/s/default/rest/wlanconf", { body: fx.enveloped([]) }),
-            fx.on("GET", "/proxy/network/api/s/default/rest/networkconf", { body: fx.enveloped([]) })
+            fx.on("GET", "/proxy/network/api/s/default/rest/networkconf", {
+                body: fx.enveloped([])
+            })
         );
         const added = await service.addEquipment({ ...unifiInput, port: 443 }, transport);
         expect(added.unifiOs).toBe(true);
@@ -241,6 +337,8 @@ describe("adding a UniFi controller", () => {
                 body: { meta: { rc: "error", msg: "api.err.Invalid" }, data: [] }
             })
         );
-        await expect(service.addEquipment(unifiInput, transport)).rejects.toMatchObject({ code: "rejected" });
+        await expect(service.addEquipment(unifiInput, transport)).rejects.toMatchObject({
+            code: "rejected"
+        });
     });
 });

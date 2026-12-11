@@ -23,6 +23,7 @@
  * Server-only.
  */
 
+import { listTreeOf, SHOWN_NOTE } from "@/lib/polar/tool-results";
 import { tool, type ToolSet } from "ai";
 import { mcpTools } from "@/lib/mcp/catalog";
 import { connectInProcess } from "@/lib/mcp/in-process";
@@ -211,7 +212,9 @@ export async function polarTools(
                         text: `${entry.name} was called with input it does not take.`
                     };
                 }
-                return { ok: outcome.ok, text: outcome.text, data: outcome.data };
+                // A list the chat draws from `data` is not written out again (`tool-results.ts`).
+                const listed = outcome.ok && listTreeOf({ data: outcome.data }) !== null;
+                return { ok: outcome.ok, text: listed ? `${outcome.text}\n\n${SHOWN_NOTE}` : outcome.text, data: outcome.data };
             }
         });
         if (writes) {

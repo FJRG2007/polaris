@@ -332,5 +332,9 @@
         "copy": "Copy",
         "close": "Close",
         "stillBlocked": "Still blocked. Press and hold the text, then choose Copy."
+    },
+    "listFilter": {
+        "search": "Search this list",
+        "noMatch": "Nothing matches \"{query}\"."
     }
 }
