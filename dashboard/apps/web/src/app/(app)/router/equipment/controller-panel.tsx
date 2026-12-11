@@ -147,7 +147,7 @@ function SetupSteps({ view }: { view: ControllerView }) {
                     <dl className="mt-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
                         <dt className="text-xs text-muted-foreground">{t("equipment.username")}</dt>
                         <dd className="flex min-w-0 items-center gap-2">
-                            <span className="truncate font-mono" title={view.username}>{view.username}</span>
+                            <span className="truncate font-mono" title={view.username ?? undefined}>{view.username}</span>
                             {view.username ? <ui.CopyButton value={view.username} label={t("equipment.username")} /> : null}
                         </dd>
                         <dt className="text-xs text-muted-foreground">{t("equipment.password")}</dt>
