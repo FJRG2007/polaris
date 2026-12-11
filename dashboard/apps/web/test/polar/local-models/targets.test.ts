@@ -58,7 +58,30 @@ describe("computerDownloads", () => {
 
     it("lists what its Ollama holds as done once the job is gone, matched without case, and nothing of other repositories", () => {
         const found = targets.computerDownloads({ jobs: [], installed: ["hf.co/owner/model-gguf:Q8_0", "qwen3:8b", "hf.co/other/Model-GGUF:Q4_K_M"] }, "owner/Model-GGUF");
-        expect(found).toEqual([expect.objectContaining({ phase: "done", quant: "Q8_0" })]);
+        expect(found).toEqual([expect.objectContaining({ phase: "done", quant: "Q8_0", checked: false })]);
+    });
+
+    it("calls a pull checked only when its runner says it compared the hash", () => {
+        const read = (checked?: boolean) => targets.computerDownloads({ jobs: [{ kind: "pull", tag: ref, step: "done", ...(checked === undefined ? {} : { checked }) }], installed: [] }, "owner/Model-GGUF")[0]?.checked;
+        expect(read(true)).toBe(true);
+        expect(read()).toBe(false);
+        expect(read(false)).toBe(false);
+    });
+});
+
+describe("hubPull", () => {
+    const file = (sizeBytes: number) => ({ path: "m.gguf", sizeBytes, sha256: "a".repeat(64) });
+    const quant = { quant: "Q4_K_M", blocked: false, files: [file(100)] };
+
+    it("counts a vision projector for the disk and checks the GGUF file alone", () => {
+        const pull = targets.hubPull({ id: "owner/Vision-GGUF", projector: file(30) }, quant);
+        expect(pull).toEqual({ kind: "pull-hf", ref: "hf.co/owner/Vision-GGUF:Q4_K_M", sizeBytes: 130, fileBytes: 100, sha256: "a".repeat(64) });
+    });
+
+    it("refuses a blocked or split quantization and one with no size", () => {
+        expect(targets.hubPull({ id: "owner/Model-GGUF", projector: null }, { ...quant, blocked: true })).toBe("blocked");
+        expect(targets.hubPull({ id: "owner/Model-GGUF", projector: null }, { ...quant, files: [file(1), file(1)] })).toBe("blocked");
+        expect(targets.hubPull({ id: "owner/Model-GGUF", projector: null }, { ...quant, files: [file(0)] })).toBe("not-found");
     });
 });
 

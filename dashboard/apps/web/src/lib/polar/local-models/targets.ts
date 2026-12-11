@@ -106,13 +106,13 @@ export function computerDownloads(install: Pick<LocalInstallView, "jobs" | "inst
             code: job.step === "failed" ? (job.code ?? "offline") : null,
             receivedBytes: job.received ?? 0,
             sizeBytes: job.total ?? 0,
-            checked: true
+            checked: job.step === "done" && job.checked === true
         });
     }
     for (const tag of install.installed) {
         if (!isOfRepo(tag, repo) || out.get(tag.toLowerCase())?.phase === "done") continue;
         if (out.has(tag.toLowerCase()) && out.get(tag.toLowerCase())!.phase !== "failed") continue;
-        out.set(tag.toLowerCase(), { ref: tag, quant: hf.readHfRef(tag)!.quant, phase: "done", code: null, receivedBytes: 0, sizeBytes: 0, checked: true });
+        out.set(tag.toLowerCase(), { ref: tag, quant: hf.readHfRef(tag)!.quant, phase: "done", code: null, receivedBytes: 0, sizeBytes: 0, checked: false });
     }
     return [...out.values()];
 }
@@ -124,13 +124,29 @@ export function serverDownloads(downloads: readonly DownloadView[], repo: string
         .map((entry) => ({ ref: entry.ref, quant: entry.quant, phase: entry.phase, code: entry.code, receivedBytes: entry.receivedBytes, sizeBytes: entry.sizeBytes, checked: entry.checked }));
 }
 
+/**
+ * The step that pulls one quantization onto a computer: everything it writes
+ * for the disk, and the GGUF file alone for the check against the Hub. Pure.
+ */
+export function hubPull(repo: Pick<hf.HfRepo, "id" | "projector">, quant: Pick<hf.HfQuant, "quant" | "blocked" | "files">): Extract<core.LocalInstallAction, { kind: "pull-hf" }> | "blocked" | "not-found" {
+    const pulled = hf.ollamaRef(repo, quant);
+    if (!pulled || quant.files.length !== 1) return "blocked";
+    const file = quant.files[0]!;
+    if (file.sizeBytes <= 0) return "not-found";
+    return { kind: "pull-hf", ref: pulled, sizeBytes: file.sizeBytes + (repo.projector?.sizeBytes ?? 0), fileBytes: file.sizeBytes, sha256: file.sha256 };
+}
+
 // ---- server-only ---------------------------------------------------------------
 
 /** How many servers are measured for one answer; a deployment with more lists the first ones. */
 const SERVERS_LISTED = 24;
 
-/** Everywhere this person may download a model to, in the order the screen offers them: their computers first. */
-export async function listTargets(user: { id: string; viewingAs?: unknown }): Promise<DownloadTarget[]> {
+/**
+ * Everywhere this person may download a model to, in the order the screen
+ * offers them: their computers first. Without `measure`, a server's hardware
+ * and settings are not read: enough to know which targets are theirs.
+ */
+export async function listTargets(user: { id: string; viewingAs?: unknown }, measure = true): Promise<DownloadTarget[]> {
     const { sessionCan } = await import("@/lib/session");
     const [admin, desktop] = await Promise.all([sessionCan(user as never, "system.manage"), sessionCan(user as never, "agents.manage")]);
     const targets: DownloadTarget[] = [];
@@ -152,11 +168,11 @@ export async function listTargets(user: { id: string; viewingAs?: unknown }): Pr
     if (admin && !user.viewingAs) {
         const [{ screenServers }, service, runtime] = await Promise.all([import("./screen"), import("@/lib/polar/server-models/service"), import("./runtime")]);
         const servers = (await screenServers(user.id, true)).filter((server) => server.engine !== "none").slice(0, SERVERS_LISTED);
-        const engines = await service.listEngines();
+        const engines = measure ? await service.listEngines() : [];
         const measured = await Promise.all(
             servers.map(async (server) => {
                 const engine = engines.find((entry) => entry.serverId === server.serverId) ?? null;
-                const [hardware, settings] = await Promise.all([service.serverHardwareOf(server.serverId), engine ? runtime.engineSettings(engine) : null]);
+                const [hardware, settings] = measure ? await Promise.all([service.serverHardwareOf(server.serverId), engine ? runtime.engineSettings(engine) : null]) : [null, null];
                 return {
                     kind: "server" as const,
                     id: server.serverId,
@@ -237,10 +253,8 @@ export async function actOnTarget(user: { id: string; viewingAs?: unknown }, ref
     if (typeof repo === "string") return repo;
     const quant = repo.quants.find((entry) => entry.quant === wanted.quant);
     if (!quant) return "not-found";
-    const pulled = hf.ollamaRef(repo, quant);
-    if (!pulled || quant.files.length !== 1) return "blocked";
-    const sizeBytes = quant.files[0]!.sizeBytes + (repo.projector?.sizeBytes ?? 0);
-    if (sizeBytes <= 0) return "not-found";
-    if (!diskFits(picked.hardware?.freeDiskBytes, sizeBytes)) return "disk";
-    return send({ kind: "pull-hf", ref: pulled, sizeBytes, sha256: quant.files[0]!.sha256 });
+    const pull = hubPull(repo, quant);
+    if (typeof pull === "string") return pull;
+    if (!diskFits(picked.hardware?.freeDiskBytes, pull.sizeBytes)) return "disk";
+    return send(pull);
 }

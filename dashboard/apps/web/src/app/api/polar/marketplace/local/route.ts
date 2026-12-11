@@ -11,7 +11,8 @@
  * GET ?q=<words>&sort=<order>&format=<gguf|mlx> - a search of the Hub's GGUF (or MLX) repositories, for
  *   somebody with at least one place to download to.
  * GET ?installed=1 - the repositories already downloaded somewhere this
- *   person may use, so the cards can say so.
+ *   person may use, so the cards can say so, and whether they have anywhere
+ *   to download to at all.
  * POST { target: { kind, id }, action: { kind: download | pause | resume | cancel, ... } }
  *   - one step, on a target from this person's own list.
  */
@@ -41,8 +42,10 @@ export async function GET(request: Request): Promise<Response> {
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
     const params = new URL(request.url).searchParams;
-    const targets = await listTargets(user);
-    if (params.get("installed") === "1") return NextResponse.json({ repos: await installedRepos(user, targets) });
+    const repoId = params.get("repo");
+    const reading = params.get("installed") === "1" || (params.get("progress") === "1" && hf.isRepoId(repoId));
+    const targets = await listTargets(user, !reading);
+    if (params.get("installed") === "1") return NextResponse.json({ repos: await installedRepos(user, targets), canDownload: targets.length > 0 });
     const q = params.get("q");
     if (q !== null) {
         if (targets.length === 0) return refuse("forbidden", 403);
@@ -50,7 +53,6 @@ export async function GET(request: Request): Promise<Response> {
         if (typeof hits === "string") return refuse(hits, hits === "rate-limited" ? 429 : 502);
         return NextResponse.json({ hits });
     }
-    const repoId = params.get("repo");
     if (!hf.isRepoId(repoId)) return refuse("not-found", 404);
     if (params.get("progress") === "1") {
         return NextResponse.json({ targets: await downloadsFor(user, targets, repoId) });

@@ -154,6 +154,7 @@ describe("one repository", () => {
         expect(hf.paramsOf(null, "unsloth/Qwen3-30B-A3B-GGUF")).toBe(30);
         expect(hf.paramsOf(null, "ggml-org/gemma-3-270m-GGUF")).toBe(0.27);
         expect(hf.paramsOf(null, "owner/no-size")).toBeNull();
+        expect(hf.paramsOf(null, "llama-3.3-70b-versatile")).toBe(70);
     });
 
     it("is null for a private, disabled or malformed answer", () => {

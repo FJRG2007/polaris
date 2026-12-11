@@ -635,7 +635,7 @@ function DiscoverTab({ t, serverId }: { t: Say; serverId: string }) {
                         <p className={settingType.hint}>{t("localModels.studio.find.hint")}</p>
                     </div>
                     <Button asChild size="sm">
-                        <Link href={marketplaceHref({ runsOn: ["server"] })}>
+                        <Link href={marketplaceHref({ runsOn: ["computer", "server"] })}>
                             <Search className="size-4" aria-hidden />
                             {t("localModels.studio.find.open")}
                         </Link>

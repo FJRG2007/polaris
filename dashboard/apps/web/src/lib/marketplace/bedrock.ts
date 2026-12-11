@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import * as cloud from "@/lib/polar/cloud-models";
+import { paramsOf } from "@/lib/polar/local-models/hf";
 import * as credentials from "@/lib/agents/cloud-credentials";
 import { wrapList, kindOf, looksUncensored, type MarketRow } from "@/lib/marketplace/normalize";
 
@@ -108,6 +109,7 @@ export function normalizeBedrock(models: unknown, profiles: unknown = null): Bed
             speedSource: ergo ? "AWS model card" : "",
             openWeights: ergo,
             uncensored: looksUncensored(name, model.data.modelId),
+            paramsB: paramsOf(null, model.data.modelId),
             license: "",
             tags: "",
             score: null,

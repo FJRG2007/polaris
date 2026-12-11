@@ -118,6 +118,8 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopes; admin?:
     const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY_FILTERS, ...filtersFromAddress(address) }));
     const [downloading, setDownloading] = useState<{ repo: string; name: string } | null>(null);
     const [installed, setInstalled] = useState<ReadonlySet<string>>(new Set());
+    // Whether this person has anywhere to download to; offered until the server says no.
+    const [canDownload, setCanDownload] = useState(true);
     const [facets, setFacets] = useState<MarketFacets | null>(null);
     const [items, setItems] = useState<MarketItem[] | null>(null);
     const [next, setNext] = useState<string | null>(null);
@@ -139,8 +141,11 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopes; admin?:
     // What is already downloaded somewhere this person may use; the cards work without it.
     const readInstalled = useCallback(() => {
         void fetch("/api/polar/marketplace/local?installed=1", { cache: "no-store" })
-            .then(async response => (response.ok ? ((await response.json()) as { repos?: string[] }) : null))
-            .then(data => data?.repos && setInstalled(new Set(data.repos)))
+            .then(async response => (response.ok ? ((await response.json()) as { repos?: string[]; canDownload?: boolean }) : null))
+            .then(data => {
+                if (data?.repos) setInstalled(new Set(data.repos));
+                if (typeof data?.canDownload === "boolean") setCanDownload(data.canDownload);
+            })
             .catch(() => undefined);
     }, []);
     useEffect(() => readInstalled(), [readInstalled]);
@@ -335,7 +340,7 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopes; admin?:
                             hfConnected={hfConnected}
                             onConnectHf={() => setHfDialog(true)}
                             installed={installed.has(repoKey(model))}
-                            onDownload={model => setDownloading({ repo: model.modelId, name: model.name })}
+                            onDownload={canDownload ? model => setDownloading({ repo: model.modelId, name: model.name }) : undefined}
                         />
                     )}
                 />

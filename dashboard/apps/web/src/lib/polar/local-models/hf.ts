@@ -237,7 +237,7 @@ export function paramsOf(gguf: unknown, id: string): number | null {
     const total = (gguf as { total?: unknown } | null)?.total;
     if (typeof total === "number" && Number.isFinite(total) && total > 1e6) return Math.round((total / 1e9) * 100) / 100;
     // "Qwen3-30B-A3B", "Llama-3.2-1B", "gemma-3-270m": the first size in the name.
-    const named = /(?:^|[-_.])(\d+(?:\.\d+)?)([bm])(?=[-_.]|$)/i.exec(id.split("/")[1] ?? "");
+    const named = /(?:^|[-_.])(\d+(?:\.\d+)?)([bm])(?=[-_.]|$)/i.exec(id.split("/").pop() ?? "");
     if (!named) return null;
     const value = Number(named[1]);
     return named[2]!.toLowerCase() === "m" ? Math.round((value / 1000) * 1000) / 1000 : value;

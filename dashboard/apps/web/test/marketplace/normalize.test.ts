@@ -73,6 +73,12 @@ describe("normalizeOpenRouter", () => {
         expect(rows[0].priceIn).toBeCloseTo(1);
         expect(rows[0].priceOut).toBeCloseTo(2);
         expect(rows[0].uncensored).toBe(true);
+        expect(rows[0].paramsB).toBeNull();
+    });
+
+    it("reads a model's size off its name, for the size filter", () => {
+        const rows = normalizeOpenRouter({ data: [{ id: "meta-llama/llama-3.1-70b-instruct", name: "Meta: Llama 3.1 70B" }] });
+        expect(rows[0].paramsB).toBe(70);
     });
 });
 

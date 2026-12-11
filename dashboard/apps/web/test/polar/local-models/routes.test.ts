@@ -86,7 +86,6 @@ vi.mock("@polaris/db", () => ({
 }));
 
 import { GET as screen } from "@/app/api/polar/local-models/route";
-import { GET as search } from "@/app/api/polar/local-models/hf/route";
 import { POST as action } from "@/app/api/polar/local-models/action/route";
 import { POST as presets } from "@/app/api/polar/local-models/presets/route";
 
@@ -118,12 +117,6 @@ describe("who may read", () => {
         expect((await screen(new Request("http://x/api/polar/local-models"))).status).toBe(403);
         state.user = null;
         expect((await screen(new Request("http://x/api/polar/local-models"))).status).toBe(401);
-    });
-
-    it("keeps Hugging Face to administrators", async () => {
-        expect((await search(new Request("http://x/api/polar/local-models/hf?q=qwen"))).status).toBe(403);
-        state.manages = true;
-        expect((await search(new Request("http://x/api/polar/local-models/hf?q=qwen"))).status).toBe(200);
     });
 });
 

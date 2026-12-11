@@ -129,7 +129,9 @@ export const localJobSchema = z.object({
     step: z.enum(LOCAL_JOB_STEPS),
     received: z.number().int().min(0).optional(),
     total: z.number().int().min(0).optional(),
-    code: z.enum(LOCAL_JOB_FAILURES).optional()
+    code: z.enum(LOCAL_JOB_FAILURES).optional(),
+    /** A finished Hub pull whose weights were compared with the SHA-256 the Hub publishes. */
+    checked: z.boolean().optional()
 });
 export type LocalJob = z.infer<typeof localJobSchema>;
 export const LOCAL_JOB_LIMIT = 8;
@@ -775,11 +777,16 @@ export const localInstallActionSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("runtime") }),
     z.object({ kind: z.literal("uninstall"), models: z.boolean() }),
     z.object({ kind: z.literal("pull"), tag: ollamaTagSchema, sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
-    /** One quantization of a Hub GGUF repository (`hf-pull`): the size and SHA-256 the Hub publishes for its file. */
+    /**
+     * One quantization of a Hub GGUF repository (`hf-pull`): `sizeBytes` is
+     * everything the pull writes (with a vision projector), `fileBytes` and
+     * `sha256` the GGUF file the Hub publishes.
+     */
     z.object({
         kind: z.literal("pull-hf"),
         ref: hfRefSchema,
         sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+        fileBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
         sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable()
     }),
     z.object({ kind: z.literal("stop"), tag: pullableRefSchema, keep: z.boolean() }),

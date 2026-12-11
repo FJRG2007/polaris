@@ -218,7 +218,7 @@ export class LocalInstaller {
         if (action.kind === "runtime") return void (await this.#installRuntime());
         if (action.kind === "uninstall") return this.#uninstall(action.models);
         if (action.kind === "pull") return this.#pull(action.tag, action.sizeBytes);
-        if (action.kind === "pull-hf") return this.#pull(action.ref, action.sizeBytes, action.sha256);
+        if (action.kind === "pull-hf") return this.#pull(action.ref, action.sizeBytes, { sha256: action.sha256, sizeBytes: action.fileBytes });
         if (action.kind === "stop") {
             this.#aborts.get(action.tag)?.abort();
             this.#aborts.delete(action.tag);
@@ -279,7 +279,7 @@ export class LocalInstaller {
         }
     }
 
-    async #pull(tag: string, sizeBytes: number, sha256: string | null = null): Promise<void> {
+    async #pull(tag: string, sizeBytes: number, hub: { sha256: string | null; sizeBytes: number; } | null = null): Promise<void> {
         if (this.#aborts.has(tag)) return;
         const free = await this.deps.freeDisk(this.deps.modelsDir);
         if (!diskEnough(free, sizeBytes)) return this.#set({ kind: "pull", tag, step: "failed", code: "disk" });
@@ -312,13 +312,13 @@ export class LocalInstaller {
                     if (part.error) return this.#set({ kind: "pull", tag, step: "failed", code: pullFailure(part.error) });
                     if (part.success) {
                         // A Hub model is kept only when its weights are the file the Hub lists.
-                        if (!weightsMatch(layers, { sha256, sizeBytes })) {
+                        if (hub && !weightsMatch(layers, hub)) {
                             await this.deps
                                 .fetch(`${OLLAMA_URL}/api/delete`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: tag, name: tag }), redirect: "error" })
                                 .catch(() => null);
                             return this.#set({ kind: "pull", tag, step: "failed", code: "checksum" });
                         }
-                        this.#set({ kind: "pull", tag, step: "done" });
+                        this.#set({ kind: "pull", tag, step: "done", ...(hub?.sha256 ? { checked: true } : {}) });
                         return;
                     }
                     if (part.digest && part.total !== undefined) layers.set(part.digest, { total: part.total, completed: part.completed ?? 0 });
