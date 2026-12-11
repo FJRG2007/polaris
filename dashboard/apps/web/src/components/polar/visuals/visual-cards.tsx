@@ -6,8 +6,12 @@
  * places and a conversion. Each fits the message column at any width; a long
  * value wraps or truncates with the whole of it in its title.
  *
- * Nothing here reaches the network: language names and times come from the
- * runtime's `Intl`, and "Listen" is the browser's own speech synthesis.
+ * Language names and times come from the runtime's `Intl`, and "Listen" is
+ * the browser's own speech synthesis. The one exception is a live translation
+ * card (`VisualInteractive`): editing the text or the languages retranslates
+ * through `/api/polar/widgets/translate`, the same path a chat question takes
+ * (`lib/polar/intents/run.ts`); a shared transcript renders with no network
+ * calls at all.
  */
 
 import { useDisplayFormat } from "@/components/display-format";

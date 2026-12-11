@@ -17,6 +17,13 @@
  * turn judged against it inside this same stream (`goal-service.ts`); the
  * screen sends the next turn only on a not-met verdict, and this route admits
  * it only while the goal has turns and time left.
+ *
+ * A plain question a widget answers - a translation, the weather, a sum, a
+ * conversion, the time somewhere (`lib/polar/intents/`) - returns before the
+ * model is ever asked, with no tools and no web search; the person's own
+ * hooks still hear it first and may refuse it. A Code task, an active goal
+ * turn, a custom agent, a refine, a message with files, or a question the
+ * widgets cannot take apart falls through to the model as usual.
  */
 
 import { polarCustomTools } from "@/lib/polar/custom-tools/runtime";
