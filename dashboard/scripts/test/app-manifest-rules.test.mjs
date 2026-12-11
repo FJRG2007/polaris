@@ -25,10 +25,21 @@ function complete() {
         nav: null,
         settingsAt: null,
         userSettingsAt: null,
-        provides: { overviewCards: [], deckActions: [], automationNodes: [], backupSources: [], favorites: false, searchRecords: false }
+        provides: {
+            overviewCards: [],
+            deckActions: [],
+            automationNodes: [],
+            backupSources: [],
+            favorites: false,
+            searchRecords: false
+        }
     };
     for (const surface of SURFACES) if (!(surface.key in catalog)) catalog[surface.key] = [];
-    return { name: "@polaris-app/bakery", version: "1.0.0", polaris: { id: "bakery", integrations: {}, catalog } };
+    return {
+        name: "@polaris-app/bakery",
+        version: "1.0.0",
+        polaris: { id: "bakery", integrations: {}, catalog }
+    };
 }
 
 test("a manifest declaring every surface, all of them empty, passes", () => {
@@ -57,8 +68,13 @@ test("a missing integrations block or catalog fails", () => {
 test("a surface with no host reader must stay empty, so nothing declared is ignored", () => {
     for (const surface of SURFACES.filter((one) => one.empty)) {
         const pkg = complete();
-        pkg.polaris.catalog[surface.key] = surface.key === "userSettingsAt" ? "/x/bakery/me" : [{ id: "something" }];
-        assert.match(manifestProblems(pkg)[0], new RegExp(`polaris\\.catalog\\.${surface.key} must be`), surface.key);
+        pkg.polaris.catalog[surface.key] =
+            surface.key === "userSettingsAt" ? "/x/bakery/me" : [{ id: "something" }];
+        assert.match(
+            manifestProblems(pkg)[0],
+            new RegExp(`polaris\\.catalog\\.${surface.key} must be`),
+            surface.key
+        );
     }
 });
 
@@ -71,17 +87,27 @@ test("shapes are checked: provides needs every list and flag", () => {
 test("every shown word needs en-US and es-ES; search keywords are exempt", () => {
     const pkg = complete();
     pkg.polaris.catalog.permissionDefs = [{ key: "bakery.use", label: { "en-US": "Take orders" } }];
-    pkg.polaris.catalog.sections = [{ label: { "en-US": "Ovens", "es-ES": "Hornos" }, path: "/x/bakery/ovens", keywords: [{ "en-US": "bread" }] }];
-    assert.deepEqual(manifestProblems(pkg).map((problem) => problem.replace(/ - .*/, "")), [
-        "@polaris-app/bakery (bakery): polaris.catalog.permissionDefs[0].label.es-ES is missing"
-    ]);
+    pkg.polaris.catalog.sections = [
+        {
+            label: { "en-US": "Ovens", "es-ES": "Hornos" },
+            path: "/x/bakery/ovens",
+            keywords: [{ "en-US": "bread" }]
+        }
+    ];
+    assert.deepEqual(
+        manifestProblems(pkg).map((problem) => problem.replace(/ - .*/, "")),
+        ["@polaris-app/bakery (bakery): polaris.catalog.permissionDefs[0].label.es-ES is missing"]
+    );
 });
 
 test("apiRoutes is held to the folders under src/routes/api", () => {
     const dir = mkdtempSync(join(tmpdir(), "bakery-"));
     mkdirSync(join(dir, "src", "routes", "api", "bakery"), { recursive: true });
     const pkg = complete();
-    assert.match(manifestProblems(pkg, dir)[0], /apiRoutes is \[\], but src\/routes\/api serves \["\/api\/bakery"\]/);
+    assert.match(
+        manifestProblems(pkg, dir)[0],
+        /apiRoutes is \[\], but src\/routes\/api serves \["\/api\/bakery"\]/
+    );
     pkg.polaris.catalog.apiRoutes = ["/api/bakery"];
     assert.deepEqual(manifestProblems(pkg, dir), []);
 });
@@ -90,7 +116,16 @@ test("the build and the catalogue refuse an incomplete manifest", () => {
     const pkg = complete();
     delete pkg.polaris.catalog.mcpTools;
     assert.throws(() => assertManifest(pkg), /polaris\.catalog\.mcpTools is missing/);
-    assert.throws(() => catalogEntry(pkg, { file: "bakery.zip", digest: "sha256:x", size: 1 }, "1.0", "2026-12-02T00:00:00.000Z"), /mcpTools is missing/);
+    assert.throws(
+        () =>
+            catalogEntry(
+                pkg,
+                { file: "bakery.zip", digest: "sha256:x", size: 1 },
+                "1.0",
+                "2026-12-02T00:00:00.000Z"
+            ),
+        /mcpTools is missing/
+    );
 });
 
 test("every app under dashboard/apps declares every surface", () => {

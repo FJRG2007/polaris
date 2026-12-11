@@ -30,7 +30,9 @@ const LOCALES = ["en-US", "es-ES"];
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const isList = (value) => Array.isArray(value);
 const isPath = (value) => typeof value === "string" && value.startsWith("/");
-const isText = (value) => isObject(value) && LOCALES.every((locale) => typeof value[locale] === "string" && value[locale].trim().length > 0);
+const isText = (value) =>
+    isObject(value) &&
+    LOCALES.every((locale) => typeof value[locale] === "string" && value[locale].trim().length > 0);
 
 /**
  * The surfaces, in the order the guide lists them: the key under
@@ -40,36 +42,166 @@ const isText = (value) => isObject(value) && LOCALES.every((locale) => typeof va
  * silently ignored.
  */
 export const SURFACES = [
-    { key: "name", check: isText, expects: "the app's name in en-US and es-ES", section: "words-and-i18n" },
-    { key: "summary", check: isText, expects: "one line in en-US and es-ES", section: "words-and-i18n" },
-    { key: "description", check: isText, expects: "a paragraph in en-US and es-ES", section: "words-and-i18n" },
-    { key: "category", check: (value) => typeof value === "string", expects: "a store category", section: "catalog-entry" },
+    {
+        key: "name",
+        check: isText,
+        expects: "the app's name in en-US and es-ES",
+        section: "words-and-i18n"
+    },
+    {
+        key: "summary",
+        check: isText,
+        expects: "one line in en-US and es-ES",
+        section: "words-and-i18n"
+    },
+    {
+        key: "description",
+        check: isText,
+        expects: "a paragraph in en-US and es-ES",
+        section: "words-and-i18n"
+    },
+    {
+        key: "category",
+        check: (value) => typeof value === "string",
+        expects: "a store category",
+        section: "catalog-entry"
+    },
     { key: "keywords", check: isList, expects: "a list (may be empty)", section: "catalog-entry" },
-    { key: "icon", check: (value) => typeof value === "string", expects: "an icon name from APP_ICONS", section: "catalog-entry" },
+    {
+        key: "icon",
+        check: (value) => typeof value === "string",
+        expects: "an icon name from APP_ICONS",
+        section: "catalog-entry"
+    },
     { key: "opensAt", check: isPath, expects: "the app's home page", section: "catalog-entry" },
-    { key: "store", check: isObject, expects: "an object (may be empty)", section: "catalog-entry" },
-    { key: "nav", check: (value) => value === null || isObject(value), expects: "a rail entry, or null", section: "nav-and-sections" },
-    { key: "sections", check: isList, expects: "a list (may be empty)", section: "nav-and-sections" },
-    { key: "settingsAt", check: (value) => value === null || isPath(value), expects: "the admin settings page, or null", section: "settings" },
-    { key: "userSettingsAt", check: (value) => value === null, expects: "null (the host has no per-person settings page for apps yet)", section: "settings", empty: true },
-    { key: "permissions", check: isList, expects: "every permission it checks (may be empty)", section: "permissions" },
-    { key: "permissionDefs", check: isList, expects: "the permissions it owns (may be empty)", section: "permissions" },
+    {
+        key: "store",
+        check: isObject,
+        expects: "an object (may be empty)",
+        section: "catalog-entry"
+    },
+    {
+        key: "nav",
+        check: (value) => value === null || isObject(value),
+        expects: "a rail entry, or null",
+        section: "nav-and-sections"
+    },
+    {
+        key: "sections",
+        check: isList,
+        expects: "a list (may be empty)",
+        section: "nav-and-sections"
+    },
+    {
+        key: "settingsAt",
+        check: (value) => value === null || isPath(value),
+        expects: "the admin settings page, or null",
+        section: "settings"
+    },
+    {
+        key: "userSettingsAt",
+        check: (value) => value === null,
+        expects: "null (the host has no per-person settings page for apps yet)",
+        section: "settings",
+        empty: true
+    },
+    {
+        key: "permissions",
+        check: isList,
+        expects: "every permission it checks (may be empty)",
+        section: "permissions"
+    },
+    {
+        key: "permissionDefs",
+        check: isList,
+        expects: "the permissions it owns (may be empty)",
+        section: "permissions"
+    },
     { key: "events", check: isList, expects: "a list (may be empty)", section: "automations" },
-    { key: "automationSteps", check: isList, expects: "a list (may be empty)", section: "automations" },
-    { key: "automationNodes", check: isList, expects: "a list (may be empty)", section: "automations" },
-    { key: "notificationKinds", check: isList, expects: "a list (may be empty)", section: "notifications" },
+    {
+        key: "automationSteps",
+        check: isList,
+        expects: "a list (may be empty)",
+        section: "automations"
+    },
+    {
+        key: "automationNodes",
+        check: isList,
+        expects: "a list (may be empty)",
+        section: "automations"
+    },
+    {
+        key: "notificationKinds",
+        check: isList,
+        expects: "a list (may be empty)",
+        section: "notifications"
+    },
     { key: "mcpTools", check: isList, expects: "a list (may be empty)", section: "mcp-and-polar" },
     { key: "mcpSearch", check: isList, expects: "a list (may be empty)", section: "mcp-and-polar" },
-    { key: "mcpResources", check: isList, expects: "a list (may be empty)", section: "mcp-and-polar" },
-    { key: "mcpPrompts", check: isList, expects: "a list (may be empty)", section: "mcp-and-polar" },
-    { key: "polarTools", check: (value) => isList(value) && value.length === 0, expects: "[] (Polar reaches apps through their MCP tools)", section: "mcp-and-polar", empty: true },
-    { key: "apiRoutes", check: (value) => isList(value) && value.every((route) => typeof route === "string" && /^\/api\/[a-z][a-z0-9-]*$/.test(route)), expects: "every folder under src/routes/api, as /api/<name> (may be empty)", section: "developer-api" },
-    { key: "launcherCommands", check: isList, expects: "a list (may be empty)", section: "launcher-and-search" },
-    { key: "provides", check: isProvides, expects: "an object with overviewCards, deckActions, automationNodes, backupSources (lists) and favorites, searchRecords (true or false)", section: "bundle-surfaces" },
+    {
+        key: "mcpResources",
+        check: isList,
+        expects: "a list (may be empty)",
+        section: "mcp-and-polar"
+    },
+    {
+        key: "mcpPrompts",
+        check: isList,
+        expects: "a list (may be empty)",
+        section: "mcp-and-polar"
+    },
+    {
+        key: "polarTools",
+        check: (value) => isList(value) && value.length === 0,
+        expects: "[] (Polar reaches apps through their MCP tools)",
+        section: "mcp-and-polar",
+        empty: true
+    },
+    {
+        key: "apiRoutes",
+        check: (value) =>
+            isList(value) &&
+            value.every(
+                (route) => typeof route === "string" && /^\/api\/[a-z][a-z0-9-]*$/.test(route)
+            ),
+        expects: "every folder under src/routes/api, as /api/<name> (may be empty)",
+        section: "developer-api"
+    },
+    {
+        key: "launcherCommands",
+        check: isList,
+        expects: "a list (may be empty)",
+        section: "launcher-and-search"
+    },
+    {
+        key: "provides",
+        check: isProvides,
+        expects:
+            "an object with overviewCards, deckActions, automationNodes, backupSources (lists) and favorites, searchRecords (true or false)",
+        section: "bundle-surfaces"
+    },
     { key: "chatCommands", check: isList, expects: "a list (may be empty)", section: "chat" },
-    { key: "chatComponents", check: (value) => isList(value) && value.length === 0, expects: "[] (the host has no reader for app chat components yet)", section: "chat", empty: true },
-    { key: "deepLinks", check: (value) => isList(value) && value.length === 0, expects: "[] (the host has no reader for app deep links yet)", section: "surfaces-without-a-host-reader", empty: true },
-    { key: "auditTypes", check: (value) => isList(value) && value.length === 0, expects: "[] (the host has no reader for app audit types yet)", section: "surfaces-without-a-host-reader", empty: true }
+    {
+        key: "chatComponents",
+        check: (value) => isList(value) && value.length === 0,
+        expects: "[] (the host has no reader for app chat components yet)",
+        section: "chat",
+        empty: true
+    },
+    {
+        key: "deepLinks",
+        check: (value) => isList(value) && value.length === 0,
+        expects: "[] (the host has no reader for app deep links yet)",
+        section: "surfaces-without-a-host-reader",
+        empty: true
+    },
+    {
+        key: "auditTypes",
+        check: (value) => isList(value) && value.length === 0,
+        expects: "[] (the host has no reader for app audit types yet)",
+        section: "surfaces-without-a-host-reader",
+        empty: true
+    }
 ];
 
 const PROVIDED_LISTS = ["overviewCards", "deckActions", "automationNodes", "backupSources"];
@@ -78,7 +210,9 @@ const PROVIDED_FLAGS = ["favorites", "searchRecords"];
 function isProvides(value) {
     return (
         isObject(value) &&
-        PROVIDED_LISTS.every((key) => isList(value[key]) && value[key].every((one) => typeof one === "string")) &&
+        PROVIDED_LISTS.every(
+            (key) => isList(value[key]) && value[key].every((one) => typeof one === "string")
+        ) &&
         PROVIDED_FLAGS.every((key) => typeof value[key] === "boolean")
     );
 }
@@ -93,7 +227,9 @@ export function untranslated(value, path = "") {
     if (isList(value)) return value.flatMap((one, index) => untranslated(one, `${path}[${index}]`));
     if (!isObject(value)) return [];
     if (typeof value["en-US"] === "string") {
-        return LOCALES.filter((locale) => typeof value[locale] !== "string" || !value[locale].trim()).map((locale) => `${path}.${locale}`);
+        return LOCALES.filter(
+            (locale) => typeof value[locale] !== "string" || !value[locale].trim()
+        ).map((locale) => `${path}.${locale}`);
     }
     return Object.entries(value)
         .filter(([key]) => key !== "keywords")
@@ -119,27 +255,40 @@ export function manifestProblems(pkg, dir) {
     const app = pkg.polaris ?? {};
     const about = app.catalog;
     const who = `${pkg.name ?? "app"} (${app.id ?? "no id"})`;
-    if (!isObject(about)) return [`${who}: package.json has no polaris.catalog - every app declares one. See ${GUIDE}#manifest`];
+    if (!isObject(about))
+        return [
+            `${who}: package.json has no polaris.catalog - every app declares one. See ${GUIDE}#manifest`
+        ];
     const problems = [];
     if (!isObject(app.integrations)) {
-        problems.push(`${who}: polaris.integrations is missing - declare it ({} when the app plugs into no shared surface). See ${GUIDE}#integrations`);
+        problems.push(
+            `${who}: polaris.integrations is missing - declare it ({} when the app plugs into no shared surface). See ${GUIDE}#integrations`
+        );
     }
     for (const surface of SURFACES) {
         const where = `${GUIDE}#${surface.section}`;
         if (!(surface.key in about)) {
-            problems.push(`${who}: polaris.catalog.${surface.key} is missing - declare it explicitly, ${surface.expects}. See ${where}`);
+            problems.push(
+                `${who}: polaris.catalog.${surface.key} is missing - declare it explicitly, ${surface.expects}. See ${where}`
+            );
         } else if (!surface.check(about[surface.key])) {
-            problems.push(`${who}: polaris.catalog.${surface.key} must be ${surface.expects}. See ${where}`);
+            problems.push(
+                `${who}: polaris.catalog.${surface.key} must be ${surface.expects}. See ${where}`
+            );
         }
     }
     for (const path of untranslated(about)) {
-        problems.push(`${who}: polaris.catalog.${path} is missing - every word the manifest shows needs en-US and es-ES. See ${GUIDE}#words-and-i18n`);
+        problems.push(
+            `${who}: polaris.catalog.${path} is missing - every word the manifest shows needs en-US and es-ES. See ${GUIDE}#words-and-i18n`
+        );
     }
     if (dir && isList(about.apiRoutes)) {
         const served = apiRoutesOf(dir);
         const declared = [...about.apiRoutes].sort();
         if (served.join() !== declared.join()) {
-            problems.push(`${who}: polaris.catalog.apiRoutes is ${JSON.stringify(declared)}, but src/routes/api serves ${JSON.stringify(served)}. See ${GUIDE}#developer-api`);
+            problems.push(
+                `${who}: polaris.catalog.apiRoutes is ${JSON.stringify(declared)}, but src/routes/api serves ${JSON.stringify(served)}. See ${GUIDE}#developer-api`
+            );
         }
     }
     return problems;
@@ -148,5 +297,6 @@ export function manifestProblems(pkg, dir) {
 /** Throw every problem at once, so one build shows the whole list. */
 export function assertManifest(pkg, dir) {
     const problems = manifestProblems(pkg, dir);
-    if (problems.length > 0) throw new Error(`app manifest incomplete:\n  - ${problems.join("\n  - ")}`);
+    if (problems.length > 0)
+        throw new Error(`app manifest incomplete:\n  - ${problems.join("\n  - ")}`);
 }

@@ -20,7 +20,13 @@ export interface AppToken {
 }
 
 interface Manifest {
-    readonly polaris?: { readonly id?: string; readonly catalog?: { readonly permissions?: readonly string[]; readonly permissionDefs?: readonly { key: string }[] } };
+    readonly polaris?: {
+        readonly id?: string;
+        readonly catalog?: {
+            readonly permissions?: readonly string[];
+            readonly permissionDefs?: readonly { key: string }[];
+        };
+    };
 }
 
 /** Segments that are shared roots of the host, never one app's: a prefix goes one segment past them. */
@@ -46,7 +52,8 @@ export function routePrefixes(dir: string): string[] {
                     kept.push(segment);
                     if (!SHARED_ROOTS.has(segment)) break;
                 }
-                if (kept.length > 0 && !SHARED_ROOTS.has(kept[kept.length - 1]!)) found.add(`/${kept.join("/")}`);
+                if (kept.length > 0 && !SHARED_ROOTS.has(kept[kept.length - 1]!))
+                    found.add(`/${kept.join("/")}`);
             }
         }
     };
@@ -58,7 +65,9 @@ export function routePrefixes(dir: string): string[] {
 async function namespaces(dir: string): Promise<string[]> {
     const index = join(dir, "messages", "en-US", "index.ts");
     if (!existsSync(index)) return [];
-    const catalog = (await import(pathToFileURL(index).href)) as { default: Record<string, unknown> };
+    const catalog = (await import(pathToFileURL(index).href)) as {
+        default: Record<string, unknown>;
+    };
     return Object.keys(catalog.default);
 }
 
@@ -66,7 +75,8 @@ async function namespaces(dir: string): Promise<string[]> {
 export async function appTokens(): Promise<AppToken[]> {
     const apps = join(DASHBOARD, "apps");
     const tokens = new Map<string, AppToken>();
-    const add = (token: string, app: string, pattern: RegExp) => tokens.set(token, { token, app, pattern });
+    const add = (token: string, app: string, pattern: RegExp) =>
+        tokens.set(token, { token, app, pattern });
     // A namespace two apps share (`mcpTools`) is still neither app's to core.
     for (const name of readdirSync(apps).sort()) {
         const file = join(apps, name, "package.json");
@@ -76,11 +86,23 @@ export async function appTokens(): Promise<AppToken[]> {
         if (!id || !polaris?.catalog) continue;
         const dir = join(apps, name);
         add(`id:${id}`, id, new RegExp(`${quote}${escape(id)}${quote}`, "g"));
-        for (const prefix of routePrefixes(dir)) add(`route:${prefix}`, id, new RegExp(`${quote}${escape(prefix)}(?=["'\`/?#])`, "g"));
-        const permissions = [...(polaris.catalog.permissions ?? []), ...(polaris.catalog.permissionDefs ?? []).map((definition) => definition.key)];
-        for (const key of new Set(permissions)) add(`perm:${key}`, id, new RegExp(`${quote}${escape(key)}${quote}`, "g"));
+        for (const prefix of routePrefixes(dir))
+            add(`route:${prefix}`, id, new RegExp(`${quote}${escape(prefix)}(?=["'\`/?#])`, "g"));
+        const permissions = [
+            ...(polaris.catalog.permissions ?? []),
+            ...(polaris.catalog.permissionDefs ?? []).map((definition) => definition.key)
+        ];
+        for (const key of new Set(permissions))
+            add(`perm:${key}`, id, new RegExp(`${quote}${escape(key)}${quote}`, "g"));
         for (const namespace of await namespaces(dir)) {
-            add(`ns:${namespace}`, id, new RegExp(`(?:useTranslations|getTranslations)\\(\\s*${quote}${escape(namespace)}${quote}`, "g"));
+            add(
+                `ns:${namespace}`,
+                id,
+                new RegExp(
+                    `(?:useTranslations|getTranslations)\\(\\s*${quote}${escape(namespace)}${quote}`,
+                    "g"
+                )
+            );
         }
     }
     return [...tokens.values()];
@@ -109,7 +131,8 @@ export function coreFiles(): string[] {
             if (name === "node_modules") continue;
             const path = join(at, name);
             if (statSync(path).isDirectory()) walk(path);
-            else if (/\.(ts|tsx|mts|js|mjs)$/.test(name) && !name.includes(".generated.")) files.push(path);
+            else if (/\.(ts|tsx|mts|js|mjs)$/.test(name) && !name.includes(".generated."))
+                files.push(path);
         }
     };
     for (const root of roots) walk(root);
@@ -135,5 +158,7 @@ export async function coreMentions(): Promise<Record<string, Record<string, numb
 export async function coreNamespaceFiles(): Promise<string[]> {
     const tokens = (await appTokens()).filter((one) => one.token.startsWith("ns:"));
     const messages = join(DASHBOARD, "apps", "web", "messages", "en-US");
-    return tokens.map((one) => one.token.slice(3)).filter((namespace) => existsSync(join(messages, `${namespace}.json`)));
+    return tokens
+        .map((one) => one.token.slice(3))
+        .filter((namespace) => existsSync(join(messages, `${namespace}.json`)));
 }

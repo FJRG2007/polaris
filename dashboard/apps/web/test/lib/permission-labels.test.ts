@@ -6,7 +6,12 @@
 
 import { describe, expect, it } from "vitest";
 import { hasAppLogo } from "@polaris/ui";
-import { PERMISSION_META, PERMISSIONS, registerAppPermissions, retainAppPermissions } from "@polaris/core";
+import {
+    PERMISSION_META,
+    PERMISSIONS,
+    registerAppPermissions,
+    retainAppPermissions
+} from "@polaris/core";
 import { POLARIS_APPS } from "@/lib/apps";
 import { AREA_APPS, areaApp } from "@/lib/permission-labels";
 
@@ -15,7 +20,10 @@ const AREAS = [...new Set(PERMISSIONS.map((permission) => PERMISSION_META[permis
 describe("AREA_APPS", () => {
     it("names every built-in area, and finds an app's own area from its permissions", () => {
         for (const area of AREAS) {
-            const owned = PERMISSIONS.some((permission) => PERMISSION_META[permission].area === area && PERMISSION_META[permission].app);
+            const owned = PERMISSIONS.some(
+                (permission) =>
+                    PERMISSION_META[permission].area === area && PERMISSION_META[permission].app
+            );
             if (!owned) expect(Object.hasOwn(AREA_APPS, area), area).toBe(true);
             const app = areaApp(area);
             if (app !== null) expect(hasAppLogo(app), `${area} -> ${app}`).toBe(true);
@@ -36,13 +44,23 @@ describe("AREA_APPS", () => {
     });
 
     it("draws each optional app's area with the logo it had when the list named them", () => {
-        const before = { Calendar: "calendar", CRM: "crm", Translate: "translate", "Status pages": "status-pages", Games: "arcade", "Game servers": "games", Home: "home" };
+        const before = {
+            Calendar: "calendar",
+            CRM: "crm",
+            Translate: "translate",
+            "Status pages": "status-pages",
+            Games: "arcade",
+            "Game servers": "games",
+            Home: "home"
+        };
         for (const [area, app] of Object.entries(before)) expect(areaApp(area), area).toBe(app);
         for (const area of Object.keys(before)) expect(Object.keys(AREA_APPS)).not.toContain(area);
     });
 
     it("finds an area registered from an app's manifest", () => {
-        registerAppPermissions("hospitality", "Hospitality", [{ key: "hospitality.use", label: "Use" }]);
+        registerAppPermissions("hospitality", "Hospitality", [
+            { key: "hospitality.use", label: "Use" }
+        ]);
         try {
             expect(areaApp("Hospitality")).toBe("hospitality");
         } finally {
