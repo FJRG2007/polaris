@@ -118,6 +118,7 @@
             "agents.session": "una sesión de agente",
             "terminal.instance": "un terminal",
             "agents.artifact": "un entregable",
+            "mail.filter": "un filtro",
             "polar.project": "proyecto de Polar",
             "task.task": "una tarea",
             "place.place": "un lugar",

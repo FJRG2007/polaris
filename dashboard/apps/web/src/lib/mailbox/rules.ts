@@ -39,7 +39,7 @@ export class MailRuleError extends Error {
 }
 
 /** The columns a filter is read from. */
-const RULE_COLUMNS = {
+export const RULE_COLUMNS = {
     id: true,
     name: true,
     enabled: true,
@@ -95,6 +95,73 @@ function toRule(row: {
     definition: unknown;
 }): core.MailRule {
     return { id: row.id, name: row.name, enabled: row.enabled, definition: definitionOf(row) };
+}
+
+/**
+ * Which filters run on one mailbox, as a `where`.
+ *
+ * A filter applies to a mailbox when it is scoped to that one mailbox (every
+ * filter saved before filters had a scope is), when its holder's own filter is
+ * scoped to all of their mailboxes or names this one, or when the organization
+ * the mailbox is part of has a filter for all of its mailboxes or for this one.
+ * Each branch is answered by an index: the mailbox's, the owner's, the
+ * organization's.
+ */
+export function appliesToMailbox(account: { id: string; userId: string; orgId: string | null }) {
+    const named = { mailboxes: { some: { accountId: account.id } } };
+    return {
+        OR: [
+            { accountId: account.id },
+            { ownerId: account.userId, orgId: null, accountId: null, OR: [{ scope: "all" }, named] },
+            ...(account.orgId ? [{ orgId: account.orgId, OR: [{ scope: "all" }, named] }] : [])
+        ]
+    };
+}
+
+/** The mailbox a filter pass runs for: who holds it and whose work it is part of. */
+async function mailboxOwner(
+    accountId: string
+): Promise<{ id: string; userId: string; orgId: string | null } | null> {
+    const account = await prisma.mailAccount.findUnique({
+        where: { id: accountId },
+        select: { id: true, userId: true, orgId: true }
+    });
+    return account ? { id: account.id, userId: account.userId, orgId: account.orgId ?? null } : null;
+}
+
+/**
+ * The filters that run on one mailbox, in the order they run: the
+ * organization's first, then the holder's own, each in its own order.
+ *
+ * An organization's filter never carries a step that points at one person's
+ * things or sends mail elsewhere - the save refuses it - and is read here
+ * without any such step all the same, so a row written some other way cannot
+ * act on somebody's mail in a way its owner never could.
+ */
+async function rulesFor(accountId: string): Promise<core.MailRule[]> {
+    const account = await mailboxOwner(accountId);
+    if (!account) return [];
+    const rows = await prisma.mailRule.findMany({
+        where: { enabled: true, ...appliesToMailbox(account) },
+        orderBy: { position: "asc" },
+        select: { ...RULE_COLUMNS, orgId: true }
+    });
+    const ordered = [
+        ...rows.filter((row) => row.orgId),
+        ...rows.filter((row) => !row.orgId)
+    ];
+    return ordered.map((row) => {
+        const rule = toRule(row);
+        if (!row.orgId) return rule;
+        const personal = core.MAIL_FILTER_PERSONAL_STEPS as readonly string[];
+        return {
+            ...rule,
+            definition: {
+                ...rule.definition,
+                actions: rule.definition.actions.filter((step) => !personal.includes(step.kind))
+            }
+        };
+    });
 }
 
 /** Everything a rule needs to know about a message. The body is the plain text
@@ -231,11 +298,7 @@ export async function applyRulesToMessage(
         return { actions, applied: true };
     }
 
-    const rows = await prisma.mailRule.findMany({
-        where: { accountId, enabled: true },
-        orderBy: { position: "asc" },
-        select: RULE_COLUMNS
-    });
+    const rows = await rulesFor(accountId);
     if (rows.length === 0) return { actions: [], applied: false };
 
     const stored = await subjectFor(messageId, await mailboxAddresses(accountId));
@@ -243,7 +306,7 @@ export async function applyRulesToMessage(
     const read = preview ? core.snippetFrom(preview, core.MAIL_FILTER_LIMITS.patternText) : "";
     const subject = read.length > stored.text.length ? { ...stored, text: read } : stored;
 
-    const outcome = core.mailFiltersFor(rows.map(toRule), subject, timedPatternTest);
+    const outcome = core.mailFiltersFor(rows, subject, timedPatternTest);
     if (outcome.matched.length === 0) return { actions: [], applied: false };
 
     // Which rules fired - only those the walk reached, so a filter below one that
@@ -266,13 +329,10 @@ export async function applyRulesToMessage(
  * message that arrives.
  */
 export async function filterHeaderNames(accountId: string, limit = 16): Promise<string[]> {
-    const rows = await prisma.mailRule.findMany({
-        where: { accountId, enabled: true },
-        select: RULE_COLUMNS
-    });
+    const rows = await rulesFor(accountId);
     const names = new Set<string>();
     for (const row of rows) {
-        for (const group of definitionOf(row).conditions.groups) {
+        for (const group of row.definition.conditions.groups) {
             for (const item of group.items) {
                 const name = (item.header ?? "").trim().toLowerCase();
                 if (item.kind === "header" && core.MAIL_HEADER_NAME.test(name)) names.add(name);
@@ -609,7 +669,7 @@ export async function listRulesFor(
         orderBy: [{ accountId: "asc" }, { position: "asc" }],
         select: VIEW_COLUMNS
     });
-    for (const row of rows) out[row.accountId]?.push(toView(row));
+    for (const row of rows) if (row.accountId) out[row.accountId]?.push(toView(row));
     return out;
 }
 
@@ -639,7 +699,7 @@ export async function forwardTargets(userId: string): Promise<string[]> {
  * on this mailbox, a label of theirs, and a forward to an address they have
  * proved is theirs and that is not a mailbox here (a loop).
  */
-async function checkTargets(
+export async function checkTargets(
     userId: string,
     accountId: string,
     definition: core.MailFilterDefinition
@@ -679,7 +739,7 @@ async function checkTargets(
 }
 
 /** What a filter is written as, in both the new column and the old ones. */
-function rowData(name: string, enabled: boolean, definition: core.MailFilterDefinition) {
+export function rowData(name: string, enabled: boolean, definition: core.MailFilterDefinition) {
     const legacy = core.mailFilterLegacy(definition);
     return {
         name,
@@ -747,7 +807,7 @@ export async function saveFilter(
         const [count, last] = await Promise.all([
             prisma.mailRule.count({ where: { accountId } }),
             prisma.mailRule.findFirst({
-                where: { accountId },
+                where: { ownerId: userId, orgId: null },
                 orderBy: { position: "desc" },
                 select: { position: true }
             })
@@ -755,7 +815,14 @@ export async function saveFilter(
         if (count >= core.MAIL_FILTER_LIMITS.filters)
             throw new MailRuleError("This mailbox has as many filters as it can hold.");
         const created = await prisma.mailRule.create({
-            data: { accountId, ...data, position: (last?.position ?? -1) + 1 },
+            data: {
+                accountId,
+                ownerId: userId,
+                scope: "selected",
+                mailboxes: { create: [{ accountId }] },
+                ...data,
+                position: (last?.position ?? -1) + 1
+            },
             select: { id: true }
         });
         id = created.id;
@@ -792,15 +859,16 @@ const inboxRuns = new Set<string>();
 
 /** Start a run of one filter over the inbox, behind the caller: how many it
  *  caught once done (null if it failed), or null at once when one is going. */
-function runOverInbox(accountId: string, ruleId: string): Promise<number | null> | null {
-    if (inboxRuns.has(ruleId)) return null;
-    inboxRuns.add(ruleId);
+export function runOverInbox(accountId: string, ruleId: string): Promise<number | null> | null {
+    const key = `${ruleId}:${accountId}`;
+    if (inboxRuns.has(key)) return null;
+    inboxRuns.add(key);
     return applyRuleToInbox(accountId, ruleId)
         .catch((caught) => {
             console.error(caught);
             return null;
         })
-        .finally(() => inboxRuns.delete(ruleId));
+        .finally(() => inboxRuns.delete(key));
 }
 
 /** Run a saved filter over the mail already in the inbox, from the list's own
@@ -862,12 +930,15 @@ export async function duplicateRule(
         throw new MailRuleError("This mailbox has as many filters as it can hold.");
     const id = await prisma.$transaction(async (tx) => {
         await tx.mailRule.updateMany({
-            where: { accountId, position: { gt: row.position } },
+            where: { ownerId: userId, orgId: null, position: { gt: row.position } },
             data: { position: { increment: 1 } }
         });
         const created = await tx.mailRule.create({
             data: {
                 accountId,
+                ownerId: userId,
+                scope: "selected",
+                mailboxes: { create: [{ accountId }] },
                 ...rowData(name, false, definitionOf(row)),
                 position: row.position + 1
             },
@@ -905,7 +976,7 @@ export async function applyRuleToInbox(
     limit = EXISTING_LIMIT
 ): Promise<number> {
     const row = await prisma.mailRule.findFirst({
-        where: { id: ruleId, accountId },
+        where: { id: ruleId },
         select: RULE_COLUMNS
     });
     if (!row) return 0;

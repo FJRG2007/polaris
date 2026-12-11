@@ -482,6 +482,7 @@ model User {
     mailAccounts        MailAccount[]
     mailDelegateDrafts  MailDraft[]
     mailLabels          MailLabel[]
+    mailRules           MailRule[]           @relation("MailRuleOwner")
     mailUploads         MailUpload[]
     mailTemplates       MailTemplate[]
     chatUploads         ChatUpload[]
@@ -7272,6 +7273,7 @@ model Organization {
     noteSpaces NoteSpace[]
     officeDocuments OfficeDocument[]
     mailAccounts MailAccount[]
+    mailRules MailRule[]
     telemetryProjects TelemetryProject[]
     chatSpaces ChatSpace[]
     chatChannels ChatChannel[]
@@ -15217,6 +15219,7 @@ model MailAccount {
     identities  MailIdentity[]
     drafts      MailDraft[]
     rules       MailRule[]
+    ruleScopes  MailRuleMailbox[]
     blocked     MailBlockedSender[]
     contacts    MailContact[]
     trusted     MailTrustedSender[]
@@ -15944,7 +15947,20 @@ model MailBlockedSender {
 
 model MailRule {
     id        String  @id @default(uuid(7)) @db.Uuid
-    accountId String  @db.Uuid
+    // The one mailbox a filter applies to, when it applies to exactly one of its
+    // owner's - which is every filter saved before filters had a scope. Null on a
+    // filter that applies to several, to all of somebody's, or to an
+    // organization's. Kept written for one mailbox so a Polaris rolled back to
+    // before scopes still runs every filter it understands.
+    accountId String? @db.Uuid
+    // Whose filter it is: a person's (`ownerId`), or an organization's (`orgId`),
+    // never both. An organization's runs on the organization's mailboxes, before
+    // their holders' own.
+    ownerId   String? @db.Uuid
+    orgId     String? @db.Uuid
+    // "all": every mailbox of the owner (or of the organization). "selected":
+    // the mailboxes in `mailboxes`.
+    scope     String  @default("selected")
     name      String
     enabled   Boolean @default(true)
     // "all" | "any"
@@ -15959,6 +15975,7 @@ model MailRule {
     // from the columns above until then, and those columns are still written on
     // every save so an older Polaris reads the filter safely.
     definition Json?
+    // The evaluation order within the owner's (or the organization's) filters.
     position   Int       @default(0)
     // What it has done, so a rule that fires on everything is visible as one.
     matchCount Int       @default(0)
@@ -15966,9 +15983,26 @@ model MailRule {
     createdAt  DateTime  @default(now())
     updatedAt  DateTime  @updatedAt
 
-    account MailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+    account   MailAccount?      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+    owner     User?             @relation("MailRuleOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+    org       Organization?     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+    mailboxes MailRuleMailbox[]
 
     @@index([accountId, position])
+    @@index([ownerId, position])
+    @@index([orgId, position])
+}
+
+// Which mailboxes a filter scoped to "selected" applies to.
+model MailRuleMailbox {
+    ruleId    String @db.Uuid
+    accountId String @db.Uuid
+
+    rule    MailRule    @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+    account MailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+    @@id([ruleId, accountId])
+    @@index([accountId])
 }
 
 // Somebody this mailbox has written to or heard from.

@@ -31,6 +31,10 @@ const listUserEmails = vi.fn(async (..._args: unknown[]) => [
 
 function matches(row: Row, where: Record<string, unknown>): boolean {
     return Object.entries(where).every(([key, value]) => {
+        // Either branch of a filter's reach: the mailbox it is on, its owner's.
+        if (key === "OR")
+            return (value as Record<string, unknown>[]).some((one) => matches(row, one));
+        if (value === null) return (row[key] ?? null) === null;
         if (value && typeof value === "object" && "in" in value)
             return (value as { in: unknown[] }).in.includes(row[key]);
         if (value && typeof value === "object" && "gt" in value)
@@ -113,7 +117,14 @@ vi.mock("@polaris/db", () => {
             )
         },
         mailLabel: { count: vi.fn(async () => 0) },
-        mailAccount: { findMany: vi.fn(async () => [{ address: "inbox@work.example" }]) }
+        mailAccount: {
+            findMany: vi.fn(async () => [{ address: "inbox@work.example" }]),
+            findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
+                id: where.id,
+                userId: "u1",
+                orgId: null
+            }))
+        }
     };
     prisma.$transaction = vi.fn(async (work: unknown) =>
         typeof work === "function"

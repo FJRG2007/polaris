@@ -45,6 +45,7 @@ const READERS: Partial<Record<core.CoreGrantSubject, OwnerReader>> = {
     "task.space": byColumn("taskSpace", "ownerId"),
     "note.space": byColumn("noteSpace", "ownerId"),
     "note.note": byColumn("note", "userId"),
+    "mail.filter": byColumn("mailRule", "ownerId"),
     "office.document": byColumn("officeDocument", "ownerId"),
     "place.nas": byColumn("storageConnection", "ownerId"),
     "place.server": byColumn("host", "ownerId"),

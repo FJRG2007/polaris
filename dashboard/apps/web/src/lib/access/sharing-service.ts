@@ -153,6 +153,18 @@ export async function requireMayShare(
             }
             return;
         }
+        case "mail.filter": {
+            // Only a person's own filter goes out, and only one whose copy still
+            // matches and acts once the sender's own addresses are taken out.
+            const { filterShareState } = await import("@/lib/mailbox/filters");
+            const state = await filterShareState(user.id, subjectId);
+            if (state === "missing") throw new GrantError("You cannot share that");
+            if (state === "empty")
+                throw new GrantError(
+                    "Without your own addresses and forwards, this filter has nothing left to share"
+                );
+            return;
+        }
         case "dns.filter":
             // The network filter is the house's: whoever runs the house shares it.
             if (!user.isAdmin || subjectId !== core.DNS_FILTER_ID) {
@@ -559,6 +571,8 @@ export function subjectHref(subject: core.GrantSubject, subjectId: string): stri
             return `/polar/artifacts/${subjectId}`;
         case "dns.filter":
             return "/network-filter";
+        case "mail.filter":
+            return "/mail/settings/rules?shared=1";
         case "telemetry.project":
             return `/telemetry/${encodeURIComponent(subjectId)}`;
         case "analytics.site":

@@ -648,6 +648,89 @@
             "confirmBody": "Its steps run on each of them now, up to the newest 5,000.",
             "confirm": "Apply",
             "nothing": "Nothing in the inbox matches {name}."
+        },
+        "tableTitle": "Filters",
+        "scope": {
+            "title": "Applies to",
+            "chosen": "Chosen mailboxes",
+            "search": "Search mailboxes",
+            "none": "No mailboxes to choose from.",
+            "noMatch": "No mailbox matches that search.",
+            "count": "{count, plural, =0 {None chosen} one {# chosen} other {# chosen}}",
+            "allMine": "All my mailboxes",
+            "allOf": "All of {org}'s mailboxes",
+            "unknown": "a mailbox you cannot see",
+            "pickOne": "Choose at least one mailbox"
+        },
+        "table": {
+            "search": "Search filters",
+            "ownerLabel": "Whose filters",
+            "mailboxLabel": "Mailbox",
+            "enabledLabel": "On or off",
+            "anyOwner": "All filters",
+            "mine": "Mine",
+            "anyMailbox": "Every mailbox",
+            "anyState": "On and off",
+            "filteredNote": "Showing part of the list. Clear the search and filters to drag filters into order.",
+            "showOrder": "Show the full order",
+            "filter": "Filter",
+            "appliesTo": "Applies to",
+            "matched": "Matched",
+            "actions": "Actions",
+            "noMatch": "No filter matches that search.",
+            "stops": "Stops the rest"
+        },
+        "bulk": {
+            "label": "Chosen filters",
+            "selectAll": "Choose every filter shown",
+            "selectNamed": "Choose {name}",
+            "deleteTitle": "Delete {count, plural, one {# filter} other {# filters}}?",
+            "turnOn": "Turn on",
+            "turnOff": "Turn off"
+        },
+        "org": {
+            "forMe": "For my mailboxes",
+            "forOrg": "For {org}",
+            "badge": "From your organization, {org}",
+            "readOnly": "Only people who run {org}'s mail can change this filter."
+        },
+        "shared": {
+            "title": "Shared with you",
+            "from": "From {from}:",
+            "accept": "Add to my filters"
+        },
+        "share": {
+            "button": "Share a copy",
+            "notice": "They get a copy to add to their own filters. Your folders, labels, forwards and addresses are left out of it."
+        },
+        "export": {
+            "button": "Export",
+            "one": "Export",
+            "done": "{count, plural, one {# filter exported.} other {# filters exported.}}"
+        },
+        "import": {
+            "button": "Import",
+            "pick": "Choose a filters file",
+            "title": "Import {count, plural, one {# filter} other {# filters}}",
+            "acceptTitle": "Add a copy of {name}",
+            "hint": "Check what will be created before anything is.",
+            "acceptHint": "Shared by {from}. It becomes your own filter, on the mailboxes you choose.",
+            "labels": "Labels",
+            "folders": "Folders",
+            "labelFor": "Label for {name}",
+            "folderFor": "Folder for {name}",
+            "createLabel": "Create label {name}",
+            "createFolder": "Create folder {name}",
+            "useExisting": "Use {name}",
+            "skip": "Leave this step out",
+            "foldersNeedOne": "Moving to {names} is left out: a folder belongs to one mailbox. Choose a single mailbox to keep it.",
+            "cancel": "Cancel",
+            "confirm": "Import {count, plural, one {# filter} other {# filters}}",
+            "acceptConfirm": "Add to my filters",
+            "done": "{count, plural, =0 {No filters imported.} one {# filter imported.} other {# filters imported.}}",
+            "tooBig": "That file is too large to be a filters file.",
+            "notJson": "That file could not be read as a filters file.",
+            "invalid": "That file cannot be imported."
         }
     }
 }

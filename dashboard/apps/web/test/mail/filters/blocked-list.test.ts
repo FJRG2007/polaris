@@ -197,7 +197,10 @@ describe("adding, importing and removing", () => {
             values.blockInputSchema.parse({ value })
         );
         expect(await blocking.importBlockedSenders("u1", "acc-1", rows)).toBe(2);
-        const asked = blockCreateMany.mock.calls[0]![0] as { data: unknown[]; skipDuplicates: boolean };
+        const asked = blockCreateMany.mock.calls[0]![0] as {
+            data: unknown[];
+            skipDuplicates: boolean;
+        };
         expect(asked.data).toHaveLength(2);
         expect(asked.skipDuplicates).toBe(true);
     });
@@ -228,7 +231,14 @@ describe("blocks saved as filters by an older Polaris", () => {
                             {
                                 id: "g",
                                 match: "all",
-                                items: [{ id: "c", kind: "from", operator: "is", value: "Ada@Example.com" }]
+                                items: [
+                                    {
+                                        id: "c",
+                                        kind: "from",
+                                        operator: "is",
+                                        value: "Ada@Example.com"
+                                    }
+                                ]
                             }
                         ]
                     },
@@ -250,7 +260,14 @@ describe("blocks saved as filters by an older Polaris", () => {
                             {
                                 id: "g",
                                 match: "all",
-                                items: [{ id: "c", kind: "subject", operator: "contains", value: "news" }]
+                                items: [
+                                    {
+                                        id: "c",
+                                        kind: "subject",
+                                        operator: "contains",
+                                        value: "news"
+                                    }
+                                ]
                             }
                         ]
                     },
@@ -294,7 +311,9 @@ describe("a message arriving from somebody blocked", () => {
     });
 
     it("is let through when the list cannot be read, rather than stopping the sync", async () => {
-        messageFindUnique.mockResolvedValueOnce({ fromJson: [{ name: "", address: "a@example.com" }] });
+        messageFindUnique.mockResolvedValueOnce({
+            fromJson: [{ name: "", address: "a@example.com" }]
+        });
         blockFindFirst.mockRejectedValueOnce(new Error("connection reset"));
         const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
         expect(await blockedArrival("acc-1", "m1")).toBeNull();

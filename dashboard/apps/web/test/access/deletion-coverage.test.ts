@@ -59,6 +59,7 @@ const DELETERS: Record<GrantSubject, readonly Deleter[] | string> = {
     "agents.session": [forget("web/src/lib/agents/agent-repo-service.ts", "agents.session")],
     "terminal.instance": [forget("web/src/lib/terminal/instances.ts", "terminal.instance")],
     "agents.artifact": [forget("web/src/lib/agents/session-artifacts.ts", "agents.artifact")],
+    "mail.filter": [forget("web/src/lib/mailbox/filters.ts", "mail.filter")],
     "polar.project": [drop("web/src/app/api/polar/projects/[id]/route.ts", "polar.project")],
     "mail.mailbox": [
         drop("web/src/lib/mailbox/accounts.ts", "mail.mailbox"),
