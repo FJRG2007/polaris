@@ -1638,6 +1638,7 @@
         "web/src/app/api/presence/route.ts",
         "web/src/app/api/profile/styles/route.ts",
         "web/src/app/api/r/[token]/upload/route.ts",
+        "web/src/app/api/router/equipment/[id]/route.ts",
         "web/src/app/api/search/lookup/route.ts",
         "web/src/app/api/updates/logs/route.ts",
         "web/src/app/api/updates/route.ts",
@@ -2867,6 +2868,17 @@
         "web/src/components/polar/code-steps-view.tsx",
         "web/src/lib/polar/action-display.ts",
         "web/src/lib/polar/action-diff.ts",
-        "web/src/lib/polar/chat-step-group.ts"
+        "web/src/lib/polar/chat-step-group.ts",
+        "web/src/app/(app)/router/equipment/actions.ts",
+        "web/src/app/(app)/router/equipment/add-equipment-dialog.tsx",
+        "web/src/app/(app)/router/equipment/equipment-view.tsx",
+        "web/src/app/(app)/router/equipment/network-dialog.tsx",
+        "web/src/app/(app)/router/equipment/networks-panel.tsx",
+        "web/src/app/(app)/router/equipment/page.tsx",
+        "web/src/app/(app)/router/equipment/wan-panel.tsx",
+        "web/src/app/(app)/router/router-tabs.tsx",
+        "web/src/app/(app)/places/network/home-network-view.tsx",
+        "web/src/app/(app)/places/network/layout.tsx",
+        "web/src/app/(app)/places/network/page.tsx"
     ]
 }

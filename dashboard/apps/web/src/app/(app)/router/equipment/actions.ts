@@ -11,6 +11,8 @@ import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import * as service from "@/lib/router/equipment/service";
+import * as networks from "@/lib/router/equipment/network-service";
+import type { WanPlan } from "@/lib/router/equipment/wan";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
 
 type Result<T = object> = { error: string } | ({ error?: undefined } & T);
@@ -84,15 +86,57 @@ export async function removeEquipmentAction(input: unknown): Promise<Result> {
     }
 }
 
-export async function readEquipmentAction(
+export async function readNetworkPlanAction(
     input: unknown
-): Promise<Result<{ reading: service.EquipmentReading; message: string | null }>> {
+): Promise<Result<networks.NetworkPlanView>> {
     await requireAdmin();
     try {
         const { id } = idSchema.parse(input);
-        const reading = await service.readEquipment(id);
-        const t = await getTranslations("router");
-        return { reading, message: reading.ok ? null : t(`equipment.errors.${reading.code}`) };
+        return await networks.readNetworkPlan(id);
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function applyNetworkPlanAction(
+    input: unknown
+): Promise<Result<{ result: networks.ApplyResult }>> {
+    const user = await requireAdmin();
+    try {
+        const result = await networks.applyNetworkPlan(input);
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.networks",
+            targetType: "network-equipment",
+            targetId: networks.applyInputSchema.parse(input).routerId
+        });
+        return { result };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function readWanPlanAction(input: unknown): Promise<Result<{ wan: WanPlan }>> {
+    await requireAdmin();
+    try {
+        const { id } = idSchema.parse(input);
+        return { wan: await networks.readWanPlan(id) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function applyWanPlanAction(input: unknown): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        await networks.applyWanPlan(input);
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.wan",
+            targetType: "network-equipment",
+            targetId: networks.applyWanSchema.parse(input).routerId
+        });
+        return {};
     } catch (error) {
         return failed(error);
     }
