@@ -128,7 +128,8 @@ describe("the service worker", () => {
             clone() {
                 return this;
             },
-            text: async () => `<link rel="stylesheet" href="/_next/static/css/${file}.css"><script src="/_next/static/chunks/${file}.js"></script>`
+            text: async () =>
+                `<link rel="preload" as="script" href="/_next/static/chunks/hint-${file}.js"/><link rel="stylesheet" href="/_next/static/css/${file}.css" data-precedence="next"/><script src="/_next/static/chunks/${file}.js" async=""></script>`
         });
         const worker = boot(async () => {
             throw new TypeError("offline");

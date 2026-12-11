@@ -105,8 +105,10 @@ function keepPage(path, copy) {
         .catch(() => undefined);
 }
 
-/* The build's scripts and styles a kept page names in its own tags. */
-const BUILD_FILE = /(?:href|src)="(\/_next\/static\/[^"?#]+\.(?:css|js))/g;
+/* The build's stylesheets and scripts a kept page loads as it opens: its
+ * `<link rel="stylesheet">` and `<script src>` tags. A preload or prefetch hint
+ * is left out, since the browser may never have fetched it. */
+const BUILD_FILE = /<(?:link\b[^>]*\brel="stylesheet"[^>]*\bhref|script\b[^>]*\bsrc)="(\/_next\/static\/[^"?#]+)/g;
 
 /** Whether every script and style a kept page loads is still kept. A page from a
  *  build whose files were trimmed since draws as a bare icon with no styles and
