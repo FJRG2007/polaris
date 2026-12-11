@@ -12,7 +12,13 @@ import { FileDropOverlay, useFileDrop } from "@/components/file-drop";
 
 afterEach(cleanup);
 
-function Surface({ onFiles, onInnerDrop }: { onFiles: (files: File[]) => void; onInnerDrop: () => void }) {
+function Surface({
+    onFiles,
+    onInnerDrop
+}: {
+    onFiles: (files: File[]) => void;
+    onInnerDrop: () => void;
+}) {
     const { over, dropProps } = useFileDrop({ onFiles });
     return (
         <div data-testid="surface" {...dropProps} className="relative">
@@ -22,7 +28,9 @@ function Surface({ onFiles, onInnerDrop }: { onFiles: (files: File[]) => void; o
     );
 }
 
-const withFiles = (files: File[]) => ({ dataTransfer: { types: ["Files"], files, dropEffect: "none" } });
+const withFiles = (files: File[]) => ({
+    dataTransfer: { types: ["Files"], files, dropEffect: "none" }
+});
 
 describe("dropping files on a composer", () => {
     it("shows the overlay while files are over it and attaches what is dropped on the body", () => {
