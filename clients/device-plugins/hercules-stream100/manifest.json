@@ -115,10 +115,178 @@
         {
             "group": "device",
             "label": {
-                "en-US": "Switch to the other page",
-                "es-ES": "Cambiar a la otra página"
+                "en-US": "Turn the page",
+                "es-ES": "Pasar de página"
             },
             "value": "device:page"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Next page",
+                "es-ES": "Página siguiente"
+            },
+            "value": "device:page.next"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Previous page",
+                "es-ES": "Página anterior"
+            },
+            "value": "device:page.previous"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 1",
+                "es-ES": "Ir a la página 1"
+            },
+            "value": "device:page.goto.1"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 2",
+                "es-ES": "Ir a la página 2"
+            },
+            "value": "device:page.goto.2"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 3",
+                "es-ES": "Ir a la página 3"
+            },
+            "value": "device:page.goto.3"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 4",
+                "es-ES": "Ir a la página 4"
+            },
+            "value": "device:page.goto.4"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 5",
+                "es-ES": "Ir a la página 5"
+            },
+            "value": "device:page.goto.5"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 6",
+                "es-ES": "Ir a la página 6"
+            },
+            "value": "device:page.goto.6"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 7",
+                "es-ES": "Ir a la página 7"
+            },
+            "value": "device:page.goto.7"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 8",
+                "es-ES": "Ir a la página 8"
+            },
+            "value": "device:page.goto.8"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 9",
+                "es-ES": "Ir a la página 9"
+            },
+            "value": "device:page.goto.9"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 10",
+                "es-ES": "Ir a la página 10"
+            },
+            "value": "device:page.goto.10"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Nothing",
+                "es-ES": "Nada"
+            },
+            "value": "device:none"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: mute",
+                "es-ES": "Discord: silenciar"
+            },
+            "value": "device:discord.mute"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: deafen",
+                "es-ES": "Discord: ensordecer"
+            },
+            "value": "device:discord.deafen"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: mute on",
+                "es-ES": "Discord: silenciar ya"
+            },
+            "value": "device:discord.mute.on"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: unmute",
+                "es-ES": "Discord: activar el micro"
+            },
+            "value": "device:discord.mute.off"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: deafen on",
+                "es-ES": "Discord: ensordecer ya"
+            },
+            "value": "device:discord.deafen.on"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: undeafen",
+                "es-ES": "Discord: activar el audio"
+            },
+            "value": "device:discord.deafen.off"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: push to talk (hold)",
+                "es-ES": "Discord: pulsar para hablar"
+            },
+            "value": "device:discord.ptt"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: leave the voice channel",
+                "es-ES": "Discord: salir del canal de voz"
+            },
+            "value": "device:discord.leave"
         },
         {
             "group": "media",
@@ -243,6 +411,18 @@
             "look": "buttons"
         },
         {
+            "hint": {
+                "en-US": "Each knob lists its programs above, with search. The raw text is here for anything else, as 2: Brave Browser, Spotify",
+                "es-ES": "Cada rueda lista sus programas arriba, con búsqueda. El texto en bruto es para lo demás, como 2: Brave Browser, Spotify"
+            },
+            "key": "programs",
+            "label": {
+                "en-US": "Programs a knob follows",
+                "es-ES": "Programas que sigue cada rueda"
+            },
+            "look": "rows"
+        },
+        {
             "key": "turning",
             "label": {
                 "en-US": "How the knobs turn",
@@ -275,18 +455,6 @@
             "look": "rows"
         },
         {
-            "hint": {
-                "en-US": "What the buttons and knob presses do after a button set to switch pages. Nothing keeps the first page's.",
-                "es-ES": "Lo que hacen los botones y las ruedas al pulsar tras cambiar de página. Nada mantiene lo de la primera."
-            },
-            "key": "page2",
-            "label": {
-                "en-US": "Second page",
-                "es-ES": "Segunda página"
-            },
-            "look": "rows"
-        },
-        {
             "key": "deviceActions",
             "label": {
                 "en-US": "Mute and volume actions",
@@ -308,6 +476,14 @@
         }
     ],
     "id": "hercules-stream100",
+    "importSource": {
+        "accept": ".ini",
+        "label": {
+            "en-US": "Hercules Stream Control",
+            "es-ES": "Hercules Stream Control"
+        },
+        "path": "%APPDATA%\\Hercules\\Stream Control\\Stream Control.ini"
+    },
     "minAppVersion": "0.1.138",
     "name": "Hercules Stream 100",
     "permissions": [
@@ -459,6 +635,9 @@
         },
         {
             "default": "calls",
+            "formerly": {
+                "2": "page2Knob1"
+            },
             "group": "knobs",
             "key": "knob1",
             "kind": "choice",
@@ -511,6 +690,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
                         "en-US": "Whole output",
                         "es-ES": "Toda la salida"
                     },
@@ -523,10 +709,14 @@
                     },
                     "value": "none"
                 }
-            ]
+            ],
+            "paged": true
         },
         {
             "default": "music",
+            "formerly": {
+                "2": "page2Knob2"
+            },
             "group": "knobs",
             "key": "knob2",
             "kind": "choice",
@@ -579,6 +769,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
                         "en-US": "Whole output",
                         "es-ES": "Toda la salida"
                     },
@@ -591,10 +788,14 @@
                     },
                     "value": "none"
                 }
-            ]
+            ],
+            "paged": true
         },
         {
             "default": "games",
+            "formerly": {
+                "2": "page2Knob3"
+            },
             "group": "knobs",
             "key": "knob3",
             "kind": "choice",
@@ -647,6 +848,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
                         "en-US": "Whole output",
                         "es-ES": "Toda la salida"
                     },
@@ -659,10 +867,14 @@
                     },
                     "value": "none"
                 }
-            ]
+            ],
+            "paged": true
         },
         {
             "default": "output",
+            "formerly": {
+                "2": "page2Knob4"
+            },
             "group": "knobs",
             "key": "knob4",
             "kind": "choice",
@@ -715,6 +927,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
                         "en-US": "Whole output",
                         "es-ES": "Toda la salida"
                     },
@@ -727,10 +946,14 @@
                     },
                     "value": "none"
                 }
-            ]
+            ],
+            "paged": true
         },
         {
             "default": null,
+            "formerly": {
+                "2": "page2Press1"
+            },
             "group": "knobs",
             "hint": {
                 "en-US": "Nothing mutes what the knob turns.",
@@ -741,10 +964,15 @@
             "label": {
                 "en-US": "Press knob 1",
                 "es-ES": "Pulsar rueda 1"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": null,
+            "formerly": {
+                "2": "page2Press2"
+            },
             "group": "knobs",
             "hint": {
                 "en-US": "Nothing mutes what the knob turns.",
@@ -755,10 +983,15 @@
             "label": {
                 "en-US": "Press knob 2",
                 "es-ES": "Pulsar rueda 2"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": null,
+            "formerly": {
+                "2": "page2Press3"
+            },
             "group": "knobs",
             "hint": {
                 "en-US": "Nothing mutes what the knob turns.",
@@ -769,10 +1002,15 @@
             "label": {
                 "en-US": "Press knob 3",
                 "es-ES": "Pulsar rueda 3"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": null,
+            "formerly": {
+                "2": "page2Press4"
+            },
             "group": "knobs",
             "hint": {
                 "en-US": "Nothing mutes what the knob turns.",
@@ -783,47 +1021,133 @@
             "label": {
                 "en-US": "Press knob 4",
                 "es-ES": "Pulsar rueda 4"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": "call.mic",
+            "formerly": {
+                "2": "page2Button1"
+            },
             "group": "buttons",
             "key": "button1",
             "kind": "action",
             "label": {
                 "en-US": "Button 1",
                 "es-ES": "Botón 1"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": "call.deafen",
+            "formerly": {
+                "2": "page2Button2"
+            },
             "group": "buttons",
             "key": "button2",
             "kind": "action",
             "label": {
                 "en-US": "Button 2",
                 "es-ES": "Botón 2"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": "call.camera",
+            "formerly": {
+                "2": "page2Button3"
+            },
             "group": "buttons",
             "key": "button3",
             "kind": "action",
             "label": {
                 "en-US": "Button 3",
                 "es-ES": "Botón 3"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": "call.hangup",
+            "formerly": {
+                "2": "page2Button4"
+            },
             "group": "buttons",
             "key": "button4",
             "kind": "action",
             "label": {
                 "en-US": "Button 4",
                 "es-ES": "Botón 4"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold1",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 1",
+                "es-ES": "Mantener el botón 1"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold2",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 2",
+                "es-ES": "Mantener el botón 2"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold3",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 3",
+                "es-ES": "Mantener el botón 3"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold4",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 4",
+                "es-ES": "Mantener el botón 4"
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": 2,
@@ -836,7 +1160,8 @@
             },
             "max": 10,
             "min": 1,
-            "step": 1
+            "step": 1,
+            "unit": "percent"
         },
         {
             "default": 3,
@@ -849,7 +1174,8 @@
             },
             "max": 5,
             "min": 1,
-            "step": 1
+            "step": 1,
+            "unit": "times"
         },
         {
             "default": 3,
@@ -863,6 +1189,59 @@
             "max": 24,
             "min": 0,
             "step": 1
+        },
+        {
+            "default": "polaris",
+            "group": "screen",
+            "hint": {
+                "en-US": "What the screen shows while this computer is locked, so nothing on it is read from the desk.",
+                "es-ES": "Lo que muestra la pantalla mientras el equipo está bloqueado, para que no se lea nada desde la mesa."
+            },
+            "key": "lockScreen",
+            "kind": "choice",
+            "label": {
+                "en-US": "When the computer is locked",
+                "es-ES": "Con el equipo bloqueado"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "The Polaris logo",
+                        "es-ES": "El logo de Polaris"
+                    },
+                    "value": "polaris"
+                },
+                {
+                    "label": {
+                        "en-US": "My image",
+                        "es-ES": "Mi imagen"
+                    },
+                    "value": "image"
+                },
+                {
+                    "label": {
+                        "en-US": "Keep showing the page",
+                        "es-ES": "Seguir mostrando la página"
+                    },
+                    "value": "off"
+                }
+            ]
+        },
+        {
+            "default": "",
+            "group": "screen",
+            "height": 272,
+            "hint": {
+                "en-US": "Shown at 480 x 272 when \"My image\" is chosen.",
+                "es-ES": "Se muestra a 480 x 272 con \"Mi imagen\" elegida."
+            },
+            "key": "lockImage",
+            "kind": "image",
+            "label": {
+                "en-US": "Lock screen image",
+                "es-ES": "Imagen de bloqueo"
+            },
+            "width": 480
         },
         {
             "default": "mixer",
@@ -923,7 +1302,8 @@
             },
             "max": 600,
             "min": 0,
-            "step": 5
+            "step": 5,
+            "unit": "seconds"
         },
         {
             "default": 80,
@@ -936,7 +1316,8 @@
             },
             "max": 100,
             "min": 10,
-            "step": 5
+            "step": 5,
+            "unit": "percent"
         },
         {
             "default": "medium",
@@ -970,6 +1351,65 @@
                     "value": "large"
                 }
             ]
+        },
+        {
+            "default": "roboto",
+            "group": "screen",
+            "key": "screenFont",
+            "kind": "choice",
+            "label": {
+                "en-US": "Screen font",
+                "es-ES": "Tipo de letra de la pantalla"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Roboto (default)",
+                        "es-ES": "Roboto (predeterminada)"
+                    },
+                    "value": "roboto"
+                },
+                {
+                    "label": {
+                        "en-US": "Atkinson Hyperlegible: easiest to read",
+                        "es-ES": "Atkinson Hyperlegible: la más legible"
+                    },
+                    "value": "atkinson"
+                },
+                {
+                    "label": {
+                        "en-US": "Bebas Neue: narrow, long names fit",
+                        "es-ES": "Bebas Neue: estrecha, caben nombres largos"
+                    },
+                    "value": "bebas"
+                },
+                {
+                    "label": {
+                        "en-US": "Share Tech Mono: fixed width",
+                        "es-ES": "Share Tech Mono: ancho fijo"
+                    },
+                    "value": "shareTech"
+                }
+            ]
+        },
+        {
+            "default": "",
+            "formerly": {
+                "2": "page2Programs"
+            },
+            "group": "programs",
+            "hint": {
+                "en-US": "As 2: Brave Browser, Spotify; 4: VLC",
+                "es-ES": "Como 2: Brave Browser, Spotify; 4: VLC"
+            },
+            "key": "programs",
+            "kind": "text",
+            "label": {
+                "en-US": "Programs",
+                "es-ES": "Programas"
+            },
+            "maxLength": 200,
+            "paged": true
         },
         {
             "default": "",
@@ -1332,86 +1772,6 @@
             ]
         },
         {
-            "default": null,
-            "group": "page2",
-            "key": "page2Button1",
-            "kind": "action",
-            "label": {
-                "en-US": "Button 1",
-                "es-ES": "Botón 1"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Button2",
-            "kind": "action",
-            "label": {
-                "en-US": "Button 2",
-                "es-ES": "Botón 2"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Button3",
-            "kind": "action",
-            "label": {
-                "en-US": "Button 3",
-                "es-ES": "Botón 3"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Button4",
-            "kind": "action",
-            "label": {
-                "en-US": "Button 4",
-                "es-ES": "Botón 4"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Press1",
-            "kind": "action",
-            "label": {
-                "en-US": "Press knob 1",
-                "es-ES": "Pulsar rueda 1"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Press2",
-            "kind": "action",
-            "label": {
-                "en-US": "Press knob 2",
-                "es-ES": "Pulsar rueda 2"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Press3",
-            "kind": "action",
-            "label": {
-                "en-US": "Press knob 3",
-                "es-ES": "Pulsar rueda 3"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Press4",
-            "kind": "action",
-            "label": {
-                "en-US": "Press knob 4",
-                "es-ES": "Pulsar rueda 4"
-            }
-        },
-        {
             "default": "12",
             "group": "deviceActions",
             "key": "muteSelected",
@@ -1543,7 +1903,8 @@
             },
             "max": 100,
             "min": 0,
-            "step": 5
+            "step": 5,
+            "unit": "percent"
         },
         {
             "default": "obs",
@@ -1659,6 +2020,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.30",
+    "version": "0.1.45",
     "view": "view/index.html"
 }

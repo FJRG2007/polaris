@@ -405,6 +405,9 @@ export async function listSessions(
         after?: string;
         /** Leave out what the person took out of Polar's Code history. */
         polar?: boolean;
+        /** Only the sessions of one workspace shelf: an organization's, or null
+         *  for the personal one. Absent lists every shelf (the MCP tools). */
+        orgId?: string | null;
     } = {}
 ): Promise<SessionView[]> {
     const after = options.after === undefined ? null : readSessionCursor(options.after);
@@ -413,6 +416,7 @@ export async function listSessions(
         where: {
             OR: [{ repo: { ownerId } }, { repoId: null, startedById: ownerId }],
             ...(options.mine ? { startedById: ownerId } : {}),
+            ...(options.orgId !== undefined ? { orgId: options.orgId } : {}),
             ...(options.polar ? { polarHiddenAt: null } : {}),
             ...(options.repoId ? { repoId: options.repoId } : {}),
             ...(options.live ? { state: { notIn: ["stopped", "failed"] } } : {}),
@@ -524,6 +528,9 @@ export interface SessionCreateInput {
     /** The Code environment it runs in (`environments/store.ts`), already
      *  checked as one its starter may use; absent or null for none. */
     readonly environmentId?: string | null;
+    /** The organization whose shelf it was started on; absent or null for the
+     *  personal one. */
+    readonly orgId?: string | null;
 }
 
 /**
@@ -572,6 +579,7 @@ export async function createSession(
             parentId: input.parentId ?? null,
             environmentId: input.place === "local" ? (input.environmentId ?? null) : null,
             spawnedById: input.spawnedById ?? null,
+            orgId: input.orgId ?? null,
             tokenHash: hashToken(token),
             state: input.queued ? "queued" : "starting"
         },
@@ -1100,14 +1108,19 @@ export async function sessionToolRows(
     return records.map(({ createdAt, ...rest }) => ({ ...rest, at: createdAt.toISOString() })).reverse();
 }
 
-/** Note that the machine got as far as having a process. */
+/**
+ * Note that the machine got as far as having a process. False when the session
+ * ended while it was coming up - stopped, or failed by the start's own deadline
+ * (`startSession`) - so a start that finishes late never puts a session that
+ * already ended back on "Starting".
+ */
 export async function markSessionStarted(
     sessionId: string,
     containerId: string,
     workdir: string
-): Promise<void> {
-    await prisma.agentSession.update({
-        where: { id: sessionId },
+): Promise<boolean> {
+    const { count } = await prisma.agentSession.updateMany({
+        where: { id: sessionId, state: { notIn: ["stopped", "failed"] } },
         data: {
             containerId,
             workdir,
@@ -1125,6 +1138,7 @@ export async function markSessionStarted(
             lastEventAt: null
         }
     });
+    return count > 0;
 }
 
 /**

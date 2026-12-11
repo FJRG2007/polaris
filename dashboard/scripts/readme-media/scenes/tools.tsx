@@ -55,6 +55,7 @@ function Tools() {
 
 export const tools = defineScene({
     id: "tools",
+    app: "tools",
     path: "/tools",
     render: () => (
         <Chrome>

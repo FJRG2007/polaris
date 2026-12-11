@@ -1,11 +1,12 @@
 {
     "name": "@polaris-app/game-servers",
-    "version": "0.1.2",
+    "version": "0.1.5",
     "private": true,
     "type": "module",
     "description": "Game servers: Minecraft, ARK and FiveM servers, their players, worlds and settings. An installable Polaris app.",
     "polaris": {
         "id": "game-servers",
+        "hostApi": "1.18",
         "extension": "src/lib/games-extension.ts#gameServersExtension",
         "slot": "src/screens/extension-slot.tsx#GameServersSlot",
         "integrations": {

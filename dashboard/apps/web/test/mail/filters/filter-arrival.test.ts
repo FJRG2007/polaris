@@ -32,6 +32,7 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         mailRule: { findMany: ruleRows, updateMany: ruleUpdateMany },
         mailMessage: { findUnique: messageRow },
+        mailBlockedSender: { findFirst: vi.fn(async () => null) },
         mailAccount: { findUnique: vi.fn(async () => ({ userId: "u1" })) }
     }
 }));

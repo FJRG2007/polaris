@@ -27,37 +27,37 @@ import {
 export async function readClockBoardAction(raw: unknown): Promise<Outcome<{ board: clock.ClockBoard }>> {
     const input = clockBoardInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ board: await clock.readClockBoard(user, input.data.venueId) }), "clock");
+    return outcome("hospitality.clock", async (user) => ({ board: await clock.readClockBoard(user, input.data.venueId) }), "clock");
 }
 
 export async function clockAction(raw: unknown): Promise<Outcome<{ done: clock.ClockDone }>> {
     const input = clockInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ done: await clock.clock(input.data, user) }), "clock");
+    return outcome("hospitality.clock", async (user) => ({ done: await clock.clock(input.data, user) }), "clock");
 }
 
 export async function clockTagAction(raw: unknown): Promise<Outcome<{ done: clock.ClockDone }>> {
     const input = clockTagInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ done: await clock.clockByTag(input.data, user) }), "clock");
+    return outcome("hospitality.clock", async (user) => ({ done: await clock.clockByTag(input.data, user) }), "clock");
 }
 
 export async function bindTagAction(raw: unknown): Promise<Outcome<{ name: string }>> {
     const input = bindTagInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => clock.bindTag(input.data, user), "clock");
+    return outcome("hospitality.clock", async (user) => clock.bindTag(input.data, user), "clock");
 }
 
 export async function readMyClockAction(raw: unknown): Promise<Outcome<{ month: WorkerMonth }>> {
     const input = myClockInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ month: await clock.readMyClock(input.data, user) }), "clock");
+    return outcome("hospitality.clock", async (user) => ({ month: await clock.readMyClock(input.data, user) }), "clock");
 }
 
 export async function readClockReportAction(raw: unknown): Promise<Outcome<{ report: clock.ClockReport | null }>> {
     const input = clockReportInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => {
+    return outcome("hospitality.reports.read", async (user) => {
         const venue = await clock.clockVenue(user, input.data.venueId, input.data.zone);
         return { report: venue ? await clock.monthReport(venue, input.data.month) : null };
     });
@@ -66,17 +66,17 @@ export async function readClockReportAction(raw: unknown): Promise<Outcome<{ rep
 export async function amendClockAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = amendInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => clock.amend(input.data, user));
+    return outcome("hospitality.staff.write", async (user) => clock.amend(input.data, user));
 }
 
 export async function setClockHoursAction(raw: unknown): Promise<Outcome<object>> {
     const input = clockHoursInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await clock.setWeeklyHours(input.data, user), {}));
+    return outcome("hospitality.staff.write", async (user) => (await clock.setWeeklyHours(input.data, user), {}));
 }
 
 export async function removeClockTagAction(raw: unknown): Promise<Outcome<object>> {
     const input = removeTagInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await clock.removeTags(input.data.venueId, input.data.staffId, user), {}));
+    return outcome("hospitality.staff.write", async (user) => (await clock.removeTags(input.data.venueId, input.data.staffId, user), {}));
 }

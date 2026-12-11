@@ -98,7 +98,7 @@ export function RunsView({
                     className="flex flex-wrap items-center gap-3 rounded-lg border border-warning-edge bg-warning-soft px-4 py-3"
                 >
                     <Pause className="size-4 shrink-0 text-warning-ink" />
-                    <div className="min-w-0 flex-1 text-sm">
+                    <div className="min-w-0 flex-[1_1_16rem] text-sm">
                         <p className="font-medium text-foreground">{t("runs.paused.title")}</p>
                         <p className="text-muted-foreground">
                             {paused.reason === "credits"
@@ -107,7 +107,7 @@ export function RunsView({
                         </p>
                     </div>
                     {canManage ? (
-                        <Button size="sm" disabled={toggling} onClick={togglePause}>
+                        <Button className="ms-auto" size="sm" disabled={toggling} onClick={togglePause}>
                             <Play className="size-4 shrink-0" />
                             {t("runs.paused.resume")}
                         </Button>

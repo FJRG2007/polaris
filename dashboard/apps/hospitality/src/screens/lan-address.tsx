@@ -6,9 +6,11 @@
  * first. The LAN addresses come from `/api/instance` and each is proven to be
  * this same Polaris with the instance's signed challenge
  * (`@polaris/core/instance-fallback`, the check every Polaris client uses) -
- * never trusted on its name. A device on the internet address that proves one
- * moves there on its own (`useMoveToLan`): before it is linked by a plain
- * redirect, once linked with a one-use carry, so it never has to be linked twice.
+ * never trusted on its name. A device stays on the address it was opened from;
+ * it moves to a proven LAN address (`useMoveToLan`) only when the device chose
+ * the local network, or was opened on a bare address with no domain: before it
+ * is linked by a plain redirect, once linked with a one-use carry, so it never
+ * has to be linked twice.
  */
 import { HINT, TOUCH } from "./touch";
 import { queuedCount } from "./offline";
@@ -20,7 +22,8 @@ import { hostUi } from "@polaris/app-host/client";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, cn } from "@polaris/ui";
 import { readInstance, verifyAlternate } from "@polaris/core/instance-fallback";
 import { Check, Download, Globe, QrCode, ShieldQuestion, TriangleAlert, Wifi } from "lucide-react";
-import { classifyReach, internetOrigin, isLanOrigin, lanOrigins, linkAddress, moveTarget, onVenueCertificate, type AddressReach, type ProbeVerdict } from "../model/lan-address";
+import { useConnectionPref } from "./view-prefs";
+import { autoMoveTarget, classifyReach, internetOrigin, lanOrigins, linkAddress, onVenueCertificate, type AddressReach, type ProbeVerdict } from "../model/lan-address";
 
 const PROOF_TIMEOUT_MS = 4000;
 
@@ -70,13 +73,18 @@ export function useAddresses(): Addresses {
 }
 
 /**
- * Moves a device opened on the internet address to a proven LAN address, on
- * its own. Only right after the page opens, before anybody touched it, and
- * with nothing waiting in its offline queue - the queue and any half-typed
- * order belong to this address, and are never left behind.
+ * Moves a device to a proven LAN address when `autoMoveTarget` says so: it was
+ * opened on a bare address, or this device chose the local network. Only right
+ * after the page opens, before anybody touched it - or right after somebody
+ * chose the local network here - and with nothing waiting in its offline queue:
+ * the queue and any half-typed order belong to this address, and are never left
+ * behind. A device opened on a domain stays on it (the reported case: a link
+ * opened on the Polaris domain landed on `lan-192-168-...`).
  */
 export function useMoveToLan(addresses: Addresses, linked: boolean): void {
     const [touched, setTouched] = useState(false);
+    const [connection] = useConnectionPref();
+    const [openedWith] = useState(connection);
     useEffect(() => {
         const mark = () => setTouched(true);
         window.addEventListener("pointerdown", mark, { once: true });
@@ -86,10 +94,11 @@ export function useMoveToLan(addresses: Addresses, linked: boolean): void {
             window.removeEventListener("keydown", mark);
         };
     }, []);
-    // A proven address on a public certificate before one on the venue's own.
-    const target = moveTarget(addresses.lan, addresses.reach);
+    const target = typeof window === "undefined" ? null : autoMoveTarget(window.location.origin, addresses.lan, addresses.reach, connection === "lan");
+    // Choosing the local network is a touch too, and the one that asks for the move.
+    const blocked = touched && !(connection === "lan" && openedWith !== "lan");
     useEffect(() => {
-        if (touched || !target || isLanOrigin(window.location.origin)) return;
+        if (blocked || !target) return;
         let stopped = false;
         void (async () => {
             if ((await queuedCount().catch(() => 1)) > 0 || stopped) return;
@@ -106,7 +115,7 @@ export function useMoveToLan(addresses: Addresses, linked: boolean): void {
         return () => {
             stopped = true;
         };
-    }, [target, touched, linked]);
+    }, [target, blocked, linked]);
 }
 
 const REACH_TONE: Record<AddressReach, string> = {
@@ -176,14 +185,14 @@ function AddressRow(props: { icon: "internet" | "lan"; label: string; origin: st
     return (
         <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
             <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                 <span className={cn(HINT)}>{props.label}</span>
                 <code className="truncate text-sm" title={address}>{address}</code>
             </div>
             {props.reach === "certificate" ? (
                 // Not answered, and the venue certificate may be why: the label says
                 // so and the certificate is right there, rather than "not reached".
-                <a className={cn("flex shrink-0 items-center gap-1 text-xs underline-offset-2 hover:underline", REACH_TONE.certificate)} href="/api/system/local-ca" download title={t("lan.certHint")}>
+                <a className={cn("ms-auto", "flex shrink-0 items-center gap-1 text-xs underline-offset-2 hover:underline", REACH_TONE.certificate)} href="/api/system/local-ca" download title={t("lan.certHint")}>
                     <ShieldQuestion aria-hidden className="size-4 shrink-0" />
                     {t("lan.reach.certificate")}
                 </a>
@@ -225,7 +234,7 @@ export function LanAddressPanel() {
             </ul>
             {addresses.lan.length > 0 ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <p className={cn(HINT, "min-w-0 flex-1")}>{t("lan.certHint")}</p>
+                    <p className={cn(HINT, "min-w-0 flex-[1_1_16rem]")}>{t("lan.certHint")}</p>
                     <Button className={TOUCH} size="sm" variant="outline" asChild>
                         <a href="/api/system/local-ca" download>
                             <Download aria-hidden /> {t("lan.cert")}

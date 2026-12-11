@@ -136,6 +136,42 @@ lan_addresses() {
         | grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' || true
 }
 
+# The address this machine's default route leaves from: a local route lookup,
+# nothing is sent. Private on a home server, public on most VPSes.
+route_address() {
+    ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1
+}
+
+# Whether an IPv4 address is one a phone on the same network uses, rather than
+# one the internet does (RFC 1918, CGNAT, link-local, loopback).
+is_private_ipv4() {
+    printf '%s' "$1" | grep -qE '^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)'
+}
+
+# The first-run links that actually open from where the reader is (BUG-0315):
+# the configured address when it is a real one; otherwise the LAN name, and
+# this machine's own address - which on a VPS is its public IP, the only one
+# that opens from anywhere. `$1` is the token, `$2` POLARIS_APP_URL, `$3` the
+# route address (empty to look it up).
+setup_links() {
+    token=$1; app=${2:-}; addr=${3:-$(route_address)}
+    path="/oauth/setup?token=$token"
+    case "$app" in
+        "" | http://polaris.local | https://polaris.local | *example.com*) ;;
+        *) printf '  %s%s\n' "${app%/}" "$path"; return 0 ;;
+    esac
+    if [ -n "$addr" ] && ! is_private_ipv4 "$addr"; then
+        printf '  https://%s%s\n' "$addr" "$path"
+        printf '  This is a public server: open the link above from any browser. It warns about\n'
+        printf '  the certificate until Polaris has a domain - add one in Admin > Domains.\n'
+        printf '  Only the browser that opens this link can reach Polaris on that address.\n'
+        return 0
+    fi
+    printf '  http://polaris.local%s\n' "$path"
+    [ -n "$addr" ] && printf '  https://%s%s   (if polaris.local does not open)\n' "$addr" "$path"
+    return 0
+}
+
 # Allow or stop signing in on this machine's private address - the same switch as
 # Admin > Domains > Sign in by local IP. Written straight to the database, so it
 # works for an operator who cannot sign in yet; the web reads it per request.
@@ -269,7 +305,7 @@ print_setup_link() {
         return 1
     fi
     echo "Open this link to create the administrator:"
-    echo "  http://polaris.local/oauth/setup?token=$token"
+    setup_links "$token" "$(val POLARIS_APP_URL || true)"
 }
 
 # ---------------------------------------------------------------------------

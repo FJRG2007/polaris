@@ -13,9 +13,11 @@ import { QRCodeSVG } from "qrcode.react";
 import { SettingCard, Feedback } from "./setting-card";
 import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
 import { NEW_KIT_EVENT } from "./key-rotation-card";
+import { kitFileName } from "@/lib/chat/e2ee/kit-file-name";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
@@ -31,7 +33,7 @@ svg{width:180px;height:180px}</style></head><body>
 <div class="code">${escapeHtml(code)}</div><div>${qrSvg}</div><p>${escapeHtml(words.instructions)}</p></body></html>`;
 }
 
-export function ChatRecoveryCard() {
+export function ChatRecoveryCard({ username }: { username: string }) {
     const t = useTranslations("accountSecurity");
     const [status, setStatus] = useState<kit.KitStatus | null>(null);
     const [shown, setShown] = useState<string | null>(null);
@@ -113,7 +115,7 @@ export function ChatRecoveryCard() {
         const url = URL.createObjectURL(new Blob([page()], { type: "text/html" }));
         const link = document.createElement("a");
         link.href = url;
-        link.download = "polaris-recovery-kit.html";
+        link.download = kitFileName(username);
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
@@ -135,7 +137,7 @@ export function ChatRecoveryCard() {
     const copy = async () => {
         if (!shown) return;
         try {
-            await navigator.clipboard.writeText(shown);
+            await writeClipboardText(shown);
             setCopied(true);
         } catch {
             setCopied(false);

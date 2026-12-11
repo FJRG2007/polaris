@@ -10,6 +10,7 @@
  */
 
 import { readMenu, type MenuView } from "./catalog";
+import type { VenueShelf } from "./shelf";
 import { remainingDue } from "../model/pricing";
 import { readService, type OrderView, type ServiceView } from "./orders";
 
@@ -43,10 +44,11 @@ export async function readOpenChecks(venueId: string): Promise<OpenCheck[]> {
         .sort((a, b) => Number(b.order.paid > 0) - Number(a.order.paid > 0) || a.order.openedAt.localeCompare(b.order.openedAt));
 }
 
-export async function readServiceScreen(venueId: string | null): Promise<ServiceScreenView> {
+export async function readServiceScreen(venueId: string | null, shelf: VenueShelf | null = null): Promise<ServiceScreenView> {
     const early = venueId ? readService(venueId) : null;
     early?.catch(() => undefined);
-    const menu = await readMenu(venueId);
+    // Another workspace's venue is never read: the menu falls back to one on the open shelf, and its service is read instead.
+    const menu = await readMenu(venueId, shelf);
     if (!menu.venueId) return { menu, service: null };
     const service = early && menu.venueId === venueId ? await early : await readService(menu.venueId);
     return { menu, service };

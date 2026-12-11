@@ -159,7 +159,8 @@
         "aiWrite": "Escribir con IA",
         "aiAgent": "Usar un agente",
         "aiDecide": "Decisión IA",
-        "aiExtract": "Extraer campos"
+        "aiExtract": "Extraer campos",
+        "package": "Integración"
     },
     "fields": {
         "scheduleKind": "Repetir",
@@ -469,7 +470,15 @@
         "outcomesTooFew": "Añade al menos dos resultados",
         "outcomesRepeat": "Hay resultados repetidos",
         "fieldsRequired": "Añade al menos un campo",
-        "fieldsRepeat": "Hay campos repetidos"
+        "fieldsRepeat": "Hay campos repetidos",
+        "packageMissing": "Esta versión de la integración no está en este servidor",
+        "connectionMissing": "Elige la conexión con la que entra este paso",
+        "packageLimited": "Se alcanzó el límite de uso de la conexión",
+        "packageRefused": "El servicio lo rechazó; el motivo está en el paso",
+        "packageInput": "Un ajuste quedó vacío o no es válido",
+        "packageHost": "Esa dirección no es una que esta integración pueda usar",
+        "packageFailed": "La integración falló; los detalles están en el paso",
+        "bodyTooLarge": "La petición era demasiado grande"
     },
     "secrets": {
         "title": "Secretos",
@@ -811,7 +820,8 @@
         "aiWrite": "Redacta un texto con un prompt y valores de pasos anteriores.",
         "aiAgent": "Un agente de Polar trabaja en una tarea con herramientas de lectura.",
         "aiDecide": "El modelo elige un resultado; cada uno es su propio camino.",
-        "aiExtract": "Lee un texto y saca los campos que definas."
+        "aiExtract": "Lee un texto y saca los campos que definas.",
+        "package": "Actúa en GitHub, Slack, Discord, Telegram, el correo o las apps de Polaris."
     },
     "flow": {
         "conditionGroup": "Condiciones",
@@ -937,7 +947,7 @@
         "reasons": {
             "bellRead": "se guardó ya leído, porque su página estaba abierta",
             "bellOff": "este evento está desactivado en la campana",
-            "bellRefused": "el evento no se conoce",
+            "bellRefused": "no se pudo guardar",
             "quietHours": "retenido en horas de silencio",
             "noMailChannel": "este Polaris no tiene canal de correo",
             "noAddress": "la cuenta no tiene una dirección confirmada",
@@ -1093,7 +1103,8 @@
             "mail": "Correo",
             "drive": "Drive",
             "code": "Code",
-            "polar": "Polar"
+            "polar": "Polar",
+            "integrations": "Integraciones"
         },
         "presets": {
             "publicIpChanged": "Cambió la IP pública",
@@ -1451,5 +1462,18 @@
     "appSteps": {
         "choose": "Elige uno",
         "invalid": "Esto no encaja con lo que admite el paso"
+    },
+    "packages": {
+        "action": "Acción",
+        "actionPick": "Elige una acción",
+        "actionSearch": "Busca GitHub, Slack, Polaris...",
+        "actionNone": "Sin resultados",
+        "version": "Versión {version}",
+        "deprecated": "Hay una versión más nueva; vuelve a elegir la acción para usarla.",
+        "versionGone": "Este servidor ya no tiene esta versión. Vuelve a elegir la acción.",
+        "connection": "Conexión de {name}",
+        "connectionToken": "Se guarda como secreto de tipo token.",
+        "connectionBasic": "Se guarda como secreto de usuario y contraseña.",
+        "credentialHelp": "Consíguelo en {name}"
     }
 }

@@ -31,11 +31,14 @@ import { readAppCatalog } from "@/lib/apps/runtime-catalog-schema";
 const TOOLS = ["hospitality_open_orders", "hospitality_product_availability", "hospitality_sales"];
 const ISSUED = "2026-12-01T00:00:00.000Z";
 let entry: Record<string, unknown>;
+/** The finer key each manifest tool declares, once each and in order - what a key's picker offers. */
+let toolKeys: string[];
 
 beforeAll(async () => {
     const writer = pathToFileURL(join(__dirname, "../../../../scripts/app-catalog.mjs")).href;
     const { catalogEntry } = (await import(writer)) as { catalogEntry: (...args: unknown[]) => Record<string, unknown> };
-    const pkg = JSON.parse(readFileSync(join(__dirname, "../../../hospitality/package.json"), "utf8")) as unknown;
+    const pkg = JSON.parse(readFileSync(join(__dirname, "../../../hospitality/package.json"), "utf8")) as { polaris: { catalog: { mcpTools: { permission: string }[] } } };
+    toolKeys = [...new Set(pkg.polaris.catalog.mcpTools.map((tool) => tool.permission))];
     entry = catalogEntry(pkg, { file: "hospitality.zip", digest: `sha256:${"a".repeat(64)}`, size: 4096 }, "1.5", ISSUED);
 });
 
@@ -65,17 +68,20 @@ describe("an app the image carries, from its own manifest", () => {
         const tools = await mcpTools();
         expect(tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(TOOLS));
         const offered = scopesOf(tools);
-        expect(offered).toEqual(expect.arrayContaining(["hospitality.use", "hospitality.manage"]));
+        // A key's picker offers each tool's own finer key; the coarse keys still reach those tools.
+        expect(offered).toEqual(expect.arrayContaining(toolKeys));
         const areas = mcpScopeAreas(offered, "Other");
         const own = areas.find((area) => area.app === "hospitality");
-        expect(own).toMatchObject({ title: "Hospitality", scopes: ["hospitality.use", "hospitality.manage"] });
+        expect(own).toMatchObject({ title: "Hospitality", scopes: toolKeys });
         expect(areas.find((area) => area.title === "Other")).toBeUndefined();
     });
 
     it("runs a tool through the app's handler, behind the app's own permission", async () => {
         boot(false);
         const tool = (await mcpTools()).find((one) => one.name === "hospitality_open_orders");
-        expect(tool?.scope).toBe("hospitality.use");
+        // Its own key and every broader one that grants it, so a key holding only the coarse use key still runs it.
+        expect(tool?.scope).toEqual(core.grantingPermissions("hospitality.orders.read" as core.Permission));
+        expect(tool?.scope).toEqual(expect.arrayContaining(["hospitality.orders.read", "hospitality.use"]));
         const caller = { userId: "u1", isAdmin: false, scopes: ["hospitality.use"] } as never;
         await expect(tool!.run({} as never, caller)).rejects.toThrow(new McpRefusal("No venue is open."));
     });

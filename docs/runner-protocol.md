@@ -11,10 +11,13 @@ the prose version.
 
 ## Pairing
 
-1. The person opens **Your computers** (`/account/computers`) and presses
-   **Pair a computer**. Polaris shows an 8-character code (grouped `ABCD-2345`
-   for reading, also as a QR). It works once, for 10 minutes; pressing Pair
-   again replaces it.
+1. Nobody presses anything. Polaris open in the desktop app, signed in to an
+   account that may start agent sessions, opens an 8-character code for that
+   account and hands it straight to the app's runner (`bridge.pair`). It works
+   once, for 10 minutes; opening another replaces it. The page also sends the
+   random key the app's window keeps for this Polaris, carried on the code, so
+   a computer pairing itself again gets a new credential on its own row
+   instead of a second computer, and one its owner turned off is refused.
 2. The runner posts it:
 
    ```http
@@ -37,8 +40,11 @@ the prose version.
    (wrong, spent, expired, or the account is at its 20-computer limit),
    `429 {"error":"rate_limited"}` with `Retry-After`.
 
-The token is stored server-side only as a hash. Forgetting the computer on
-the screen deletes it and closes the socket with `4005`.
+The token is stored server-side only as a hash. The person manages their
+computers from **Your computers** in Polar Code's place picker: turning one off
+refuses its token and closes the socket with `4005` until it is turned back on;
+forgetting it deletes it and closes the socket the same way (it pairs itself
+again the next time the desktop app opens there).
 
 ## Connecting
 
@@ -151,27 +157,52 @@ A runner that lists `local-models` in `capabilities.features` looks for model
 servers on its own computer and runs Polar Chat turns on them. Every field
 below is optional, so a server or a runner without the feature ignores it.
 
-- `capabilities.localModels[]`: `{server, host, models[] {id, name?}}`, with
+- `capabilities.localModels[]`: `{server, host, models[] {id, name?, size?}}`
+  (`size` is the weights in bytes, from Ollama's listing), with
   `server` one of `ollama` (port 11434, `/api/tags`), `lmstudio` (1234),
-  `vllm` (8000) or `llamacpp` (8080), the last three listed from `/v1/models`.
+  `vllm` (8000), `llamacpp` (8080), `jan` (1337), `gpt4all` (4891),
+  `koboldcpp` (5001), `localai` (8080), `textgen` (text-generation-webui,
+  5000), `tabbyapi` (5000), `aphrodite` (2242) or `sglang` (30000), all but
+  Ollama listed from `/v1/models`. A shared port is probed once and told apart
+  by the listing's `owned_by` (`llamacpp`, `user`, `tabbyAPI`; LocalAI's
+  entries carry none), else it is the first of them in that order.
   `host` is `loopback` or a private address the person added. Re-sent when
   the listing changes (checked every 60 s).
+- `welcome.localServers[]`: the `server` kinds this Polaris reads. The runner
+  reports only those; a `welcome` without it (an older server) gets the first
+  four only, which every server reads.
 - `capabilities.lanHosts[]`: the private addresses the runner currently
   allows. Empty or absent means loopback only.
 - `local.config` (server -> runner): `lanHosts[]`, the person's list from Your
   computers. Only sent to a runner announcing the feature. The runner keeps
   only private, link-local or unique-local IP literals (never a name, which
   can resolve anywhere) and answers with a fresh `capabilities`.
-- `chat.turn` with `local: {server, host, model, tools?, conversation?}`: run
-  the turn on that server through its OpenAI-compatible
-  `/v1/chat/completions`, streamed back as `chat.event`. A `host` that is
-  neither loopback nor in the runner's own list is refused without dialing.
+- `chat.turn` with `local: {server, host, model, tools?, conversation?,
+  options?}`: run the turn on that server, streamed back as `chat.event`:
+  Ollama through its own `/api/chat` (the only route that takes the context
+  per request), the others through their OpenAI-compatible
+  `/v1/chat/completions`. A `host` that is neither loopback nor in the
+  runner's own list is refused without dialing.
   `tools[] {name, description?, parameters}` are offered as `tools`; the model
   only asks for a call (`tool-call` events, then `finish` with `tool-calls`),
   Polaris runs it and sends the next turn with the result in `conversation`
   (`user`, `assistant` with `calls[] {callId, name, input}`, and `tool` with
-  `callId`). A server that refuses `tools` with a 400 is asked again without
-  them and answers as text.
+  `callId`). A server or model that refuses `tools` with a 400 is asked again
+  with the tools described in the system prompt instead; it writes each call
+  as a `<tool_call>{"name", "arguments"}</tool_call>` block, which the runner
+  repairs where small models slip, checks against the tool's schema and sends
+  as a `tool-call` like a native one. The runner remembers that model and
+  goes straight to the prompt next time.
+- `local.options` (all optional, `local-models/params.ts` in core):
+  `contextLength`, `temperature`, `topP`, `topK`, `minP`, `repeatPenalty`,
+  `presencePenalty`, `frequencyPenalty`, `maxTokens`, `stop`, `seed`. Ollama
+  gets them as `options` (`num_ctx`, ...), the context capped at what
+  `/api/show` says the model was trained for; LM Studio, vLLM and llama.cpp get
+  the samplers each one documents and no context, which they set at load
+  time. The server sends 8192 for a turn without tools and up to 32768 for one
+  with tools, as far as the model stays as well placed on the card, and never
+  a smaller context than it sent that model before, so Ollama does not load
+  it again. An older runner drops the field.
 - `chat.event` `error` codes on a local turn: `unreachable` (nothing answers
   at the port), `model-missing` (404, or the server says the model is not
   loaded), `rate-limited` (429), `not-installed` (host not allowed), `failed`
@@ -193,15 +224,19 @@ one-click model hubs, Open WebUI's model pulls.
   installed the runtime itself. A person's own Ollama is only seen in
   `localModels` and is used as it is.
 - `capabilities.localJobs[]`: `{kind runtime|pull, tag?, step, received?,
-  total?, code?}`, the newest 8. `step` is `download`, `verify`, `install`,
-  `pull`, `paused`, `failed` or `done`; `code` is `offline`, `checksum`,
-  `disk`, `unsupported`, `blocked`, `install`, `registry` or `not-found`.
-  Re-sent at most every 1.5 s while something changes.
+  total?, code?, checked?}`, the newest 8. `step` is `download`, `verify`,
+  `install`, `pull`, `paused`, `failed` or `done`; `code` is `offline`,
+  `checksum`, `disk`, `unsupported`, `blocked`, `install`, `registry` or
+  `not-found`; `checked` is set on a done pull whose weights were compared
+  against a Hub SHA-256 (see `hf-pull` below). Re-sent at most every 1.5 s
+  while something changes.
 - `local.install` (server -> runner): `{requestId, action}` with `action` one
   of `runtime` (install when missing and start), `uninstall {models}`,
   `pull {tag, sizeBytes}` (installs the runtime first when nothing answers),
+  `pull-hf {ref, sizeBytes, fileBytes, sha256}` (see `hf-pull` below),
   `stop {tag, keep}` (`keep` is a pause: pulling again resumes) and
-  `remove {tag}`. Tags are Ollama tags (`name:tag`).
+  `remove {tag}`. `tag` is an Ollama tag (`name:tag`) or a Hub reference
+  (`hf.co/<owner>/<name>:<quant>`, `pullableRefSchema`).
 
 The runtime is Ollama's own portable archive from its GitHub release
 (`@polaris/core` `toolchain/ollama.ts`), pinned by SHA-256 and checked before
@@ -218,6 +253,34 @@ from the repository's main branch (validated, 512 KiB at most) and falls back
 to the copy in the build, so a model is added without a release. Which fits
 is estimated from the weights, a KV cache for 8192 tokens and a fixed
 overhead, placed on the GPU first, and a speed class from memory bandwidth.
+
+### Hub pulls (`hf-pull`)
+
+The Model marketplace is the one place to search for an open-weight model, and
+a computer is one of the places it can be downloaded to (the other is a
+managed server, pulled through `local-models/downloads.ts` instead of this
+protocol). A runner that lists `hf-pull` in `capabilities.features` pulls one
+quantization of a Hugging Face GGUF repository into its own Ollama from
+there, outside the fixed catalog above.
+
+- `local.install` `pull-hf`: `{ref, sizeBytes, fileBytes, sha256}`. `ref` is
+  the `hf.co/<owner>/<name>:<quant>` name Ollama pulls and lists once done
+  (`pullableRefSchema` in `@polaris/core`); `sizeBytes` is everything the pull
+  writes (the GGUF plus a vision projector, when the repository carries one);
+  `fileBytes` and `sha256` are the GGUF file's own size and digest as the Hub
+  publishes them, or a null `sha256` when the file sits outside Hub LFS and so
+  has none to compare. Installs the runtime first when nothing answers, like
+  `pull`.
+- The runner pulls through the same Ollama `/api/pull` as `pull`, which checks
+  every blob against its own manifest; once it reports success the runner
+  also compares the manifest's digest for the GGUF layer against the Hub's
+  `sha256` (skipped when it is null). A mismatch deletes the tag it just
+  pulled and reports `failed` with `checksum`, rather than leaving a quietly
+  wrong download installed. A match reports `done` with `checked: true` on
+  the job, carried onto the marketplace's own download view.
+- A computer whose runner has not announced `hf-pull` (an older desktop app)
+  is listed among the person's download targets with reason `update-desktop`
+  instead of being offered a pull.
 
 ## How it runs inside Polaris
 

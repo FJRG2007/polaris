@@ -19,7 +19,7 @@
  */
 
 import { useOpenedSealed } from "./opened-sealed";
-import { onSealedKeyHere, openedContent, sealedChatActive, sealedKeyMissingHere } from "@/lib/chat/e2ee/sealed-chat";
+import { onSealedKeyHere, onSealedStuck, openedContent, sealedChatActive, sealedKeyMissingHere, sealedStuckHere } from "@/lib/chat/e2ee/sealed-chat";
 import { sealedRowShell } from "./sealed-receipts";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
@@ -85,7 +85,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { MessageTime } from "@/components/message-time";
 import { ActivityCard } from "./activity-card";
 import { activityIdIn } from "@/lib/chat/activity-card";
-import { GameInviteCard, GameServerCard } from "./game-server-card";
+import { GameInviteCard, GameServerAccessCard, GameServerCard } from "./game-server-card";
 import { gameInviteIn, gameServerIdIn } from "@/lib/chat/game-server-card";
 import { MessageInfoDialog } from "./message-info-dialog";
 import type { VoicePresence } from "@/lib/chat/meetings";
@@ -824,7 +824,12 @@ function sharesBlock(
  * must not take the tick away from the message above it.
  */
 function drawsTicks(message: ChatMessageView): boolean {
-    return message.kind !== "system" && !message.deleted && !gameInviteIn(message.body);
+    return (
+        message.kind !== "system" &&
+        !message.deleted &&
+        !gameInviteIn(message.body) &&
+        !gameServerIdIn(message.body)
+    );
 }
 
 /**
@@ -1062,6 +1067,8 @@ const Message = memo(function Message({
     const format = useDisplayFormat();
     // Whether this device lacks the account's chat key, so a waiting sealed row says so (BUG-0232).
     const keyMissingHere = useSyncExternalStore(onSealedKeyHere, sealedKeyMissingHere, () => false);
+    // Whether this row waited here past the bound, so it says why instead of waiting in silence (BUG-0232).
+    const stuckHere = useSyncExternalStore(onSealedStuck, () => sealedStuckHere(message.id, message.sealedEditedAt), () => false);
     const emojiSet = emoji?.set ?? null;
     const baseUrl = useAppUrl();
     const [showingHistory, setShowingHistory] = useState(false);
@@ -1132,8 +1139,11 @@ const Message = memo(function Message({
     // An invite to a game server, sent by whoever added this player: drawn as
     // the server's card in that person's own row, in place of its words.
     const invite = notice || message.deleted ? null : gameInviteIn(message.body);
+    // A game server the reader was let onto, sent by whoever did it: the same
+    // card, in that person's row.
+    const access = notice || message.deleted || invite ? null : gameServerIdIn(message.body);
     const captionBelow =
-        !notice && !invite && !message.deleted && captionGoesBelow(captionPosition, message);
+        !notice && !invite && !access && !message.deleted && captionGoesBelow(captionPosition, message);
 
     // Somebody this reader has blocked. Folded away rather than dropped: a
     // conversation with gaps in it reads as messages that failed to load, and
@@ -1201,8 +1211,13 @@ const Message = memo(function Message({
     // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
     // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
     // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
-    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive(), keyMissingHere);
-    const sealedWords = { waiting: "messageList.sealedWaiting", unopened: "messageList.sealedUnopened", noKey: "messageList.sealedNoKey" } as const;
+    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive(), keyMissingHere, stuckHere);
+    const sealedWords = {
+        waiting: "messageList.sealedWaiting",
+        unopened: "messageList.sealedUnopened",
+        noKey: "messageList.sealedNoKey",
+        stuck: "messageList.sealedStuck"
+    } as const;
     const bodyText = sealedShell ? (
         <p className={cn("flex items-center gap-1.5 text-sm italic text-muted-foreground", captionBelow && "mt-1")}>
             {sealedShell === "waiting" ? <WaitingClock className="size-3.5 shrink-0" aria-hidden /> : <LockKeyhole className="size-3.5 shrink-0" aria-hidden />}
@@ -1520,6 +1535,8 @@ const Message = memo(function Message({
                                 message={message}
                                 mine={message.authorId === viewerId}
                             />
+                        ) : access ? (
+                            <GameServerAccessCard serverId={access} message={message} />
                         ) : captionBelow ? null : (
                             bodyText
                         )}
@@ -2504,7 +2521,7 @@ function VoiceCard({
     return (
         <div className="flex max-w-md flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-surface px-3 py-2">
             <Volume2 className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-[1_1_16rem]">
                 <span className="block truncate text-sm font-medium" title={reference.name}>
                     {reference.name}
                 </span>
@@ -2524,7 +2541,7 @@ function VoiceCard({
             ) : (
                 <Link
                     href={`/chat/c/${reference.id}?join=1`}
-                    className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground no-underline hover:bg-primary/90"
+                    className="ms-auto shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground no-underline hover:bg-primary/90"
                 >
                     {t("messageList.join")}
                 </Link>

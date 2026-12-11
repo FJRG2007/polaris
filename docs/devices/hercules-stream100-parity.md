@@ -20,7 +20,7 @@ Status: **have** (before this change), **added** (this change), **not yet**
 | Background color | `backgroundColor` (Stream Control has none: its background is a picture) | added |
 | Text color | `textColor` | added |
 | VU meter color | `accentColor`, for every knob's volume bar | added (one color for all knobs, not one per knob) |
-| VU meter solid or gradient levels | `barFill`: solid or a gradient, beside `meterStyle` picked from previews | have (0.1.28) |
+| VU meter solid or gradient levels | `barFill`: solid or a gradient, beside `meterStyle` picked from previews | have (0.1.28); the meter drawn on the device too (0.1.31) |
 | Change the appearance of the VU meters and the action area | `labelSize` (knob name size) | have |
 | Track icon from a library or a custom 32 x 32 picture | `knob1Image`..`knob4Image`, cut square on the page, drawn at 40 x 40, contain or cover (`knobImageFit`) | added (custom image, or one of the page's icon gallery: search, categories, a color, drawn at the device's size; set from the selected knob on the drawing of the device) |
 | ON / OFF status icon (OFF shown while muted) | `knob1OffImage`..`knob4OffImage`: a picture of its own while the knob is muted | have (0.1.28) |
@@ -38,7 +38,7 @@ Status: **have** (before this change), **added** (this change), **not yet**
 | Stream Control | Polaris | Status |
 | --- | --- | --- |
 | Drag a source or action onto the drawing of the device | the device replica editor | have |
-| Knob: one app, several apps on one knob | categories that follow calls, music, games, browser, system, other | have (by category; a hand-picked list is imported, not driven) |
+| Knob: one app, several apps on one knob | categories that follow calls, music, games, browser, system, other | have (by category or a knob's own list, both set by dragging programs onto them in the view) |
 | Knob: output device | `output` | have |
 | Knob press: mute | have | have |
 | Mute all / selected / push-to-mute / solo / set a preset volume | device actions: mute all, solo, hold to mute, preset volume | have (0.1.28) |

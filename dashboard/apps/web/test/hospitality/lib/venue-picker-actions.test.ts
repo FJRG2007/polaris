@@ -43,13 +43,15 @@ vi.mock("@polaris/db", () => ({
                 return args.take ? rows.slice(0, args.take) : rows;
             },
             findUnique: async (args: { where: { id: string } }) => (state.reads++, state.venues.find((venue) => venue.id === args.where.id) ?? null),
-            findFirst: async () => (state.reads++, state.venues[0] ?? null)
+            // An archived venue is never answered; none here are.
+            findFirst: async (args: { where?: Where }) => (state.reads++, state.venues.find((venue) => matches(venue, args.where)) ?? null)
         }
     }
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (state.cookie ? { value: state.cookie } : undefined) }) }));
 vi.mock("@polaris/app-host", () => ({
     host: {
+        workspaceScope: { currentShelf: async () => ({ orgId: null, orgName: null }), orgAccess: async () => null },
         session: {
             requirePermission: async () => {
                 if (!state.signedIn) throw new Error("forbidden");

@@ -129,6 +129,60 @@ describe("what counts as an update", () => {
         expect(status.behindBy).toBe(0);
     });
 
+    it("stays up to date when the publish skipped the image for an app-only change", async () => {
+        const status = await check({
+            published: IMAGE(RUNNING),
+            compare: {
+                status: "ahead",
+                ahead_by: 1,
+                files: [{ filename: "dashboard/apps/places/src/page.tsx" }]
+            },
+            checks: [
+                { name: "changes", status: "completed", conclusion: "success" },
+                { name: "web", status: "completed", conclusion: "skipped" },
+                { name: "tag", status: "completed", conclusion: "success" }
+            ]
+        });
+
+        expect(status.phase).toBe("up-to-date");
+        expect(status.upToDate).toBe(true);
+        expect(status.buildingCount).toBeNull();
+    });
+
+    it("still says building while the image job has not been decided", async () => {
+        const status = await check({
+            published: IMAGE(RUNNING),
+            compare: {
+                status: "ahead",
+                ahead_by: 1,
+                files: [{ filename: "dashboard/apps/places/src/page.tsx" }]
+            },
+            checks: [
+                { name: "changes", status: "in_progress", conclusion: null },
+                { name: "web", status: "queued", conclusion: null }
+            ]
+        });
+
+        expect(status.phase).toBe("building");
+    });
+
+    it("reports a failed suite as blocked even when the image was skipped", async () => {
+        const status = await check({
+            published: IMAGE(RUNNING),
+            compare: {
+                status: "ahead",
+                ahead_by: 1,
+                files: [{ filename: "dashboard/apps/places/src/page.tsx" }]
+            },
+            checks: [
+                { name: "web", status: "completed", conclusion: "skipped" },
+                { name: "dashboard-ci / test", status: "completed", conclusion: "failure" }
+            ]
+        });
+
+        expect(status.phase).toBe("blocked");
+    });
+
     it("stays up to date when the new commits produce no dashboard image", async () => {
         const status = await check({
             published: IMAGE(RUNNING),

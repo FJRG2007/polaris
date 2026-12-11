@@ -38,6 +38,7 @@ import { ShareDialog } from "@/components/access/share-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { bareHost, externalSiteSchema, trackerSnippet } from "../site-input";
 import { deleteExternalSiteAction, updateExternalSiteAction } from "../actions";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** Last first page per search, drawn at once on the way back and refreshed behind. */
 const firstPages = new Map<string, { rows: SiteTableRow[]; next: string | null }>();
@@ -134,7 +135,7 @@ export function SitesView({ canAdd }: { canAdd: boolean }) {
 
     function copyTag(site: SiteTableRow) {
         if (!site.publicKey) return;
-        void navigator.clipboard.writeText(trackerSnippet("html", baseUrl, site.publicKey)).catch(() => {
+        void writeClipboardText(trackerSnippet("html", baseUrl, site.publicKey)).catch(() => {
             setFailure(t("sites.copyFailed"));
         });
     }
@@ -142,11 +143,11 @@ export function SitesView({ canAdd }: { canAdd: boolean }) {
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold tracking-tight">
+                <h1 className="min-w-0 flex-[1_1_16rem] truncate text-[1.0625rem] font-semibold tracking-tight">
                     {t("sections.sites")}
                 </h1>
                 {canAdd ? (
-                    <Button asChild size="sm">
+                    <Button className="ms-auto" asChild size="sm">
                         <Link href="/analytics/sites/new">
                             <Plus aria-hidden="true" />
                             {t("sites.add")}

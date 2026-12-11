@@ -43,14 +43,14 @@ export function HandoverNotes({
                       key={`${account.id}-out`}
                       className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-3 py-2"
                   >
-                      <p className="min-w-0 flex-1 text-sm">
+                      <p className="min-w-0 flex-[1_1_16rem] text-sm">
                           {t("devicesView.movedOut", {
                               from: account.connectionLabel,
                               to: account.movedOut.to
                           })}
                       </p>
                       {canManage && (
-                          <Button size="sm" variant="outline" onClick={() => onRemove(account)}>
+                          <Button className="ms-auto" size="sm" variant="outline" onClick={() => onRemove(account)}>
                               {t("devicesView.removeEmpty", { name: account.label })}
                           </Button>
                       )}
@@ -92,7 +92,7 @@ export function GoneDevices({
                         key={device.id}
                         className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-3 py-2"
                     >
-                        <div className="flex min-w-0 flex-1 flex-col">
+                        <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                             <span className="truncate text-sm font-medium" title={device.name}>
                                 {device.name}
                             </span>
@@ -104,6 +104,7 @@ export function GoneDevices({
                         </div>
                         {canManage && device.gone === "back" && (
                             <Button
+                                className="ms-auto"
                                 size="sm"
                                 disabled={working === device.id}
                                 onClick={() => void settle(device, "restore")}

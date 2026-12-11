@@ -17,6 +17,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useLiveResource } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Copy, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** Re-read gently: the backlog shrinks over minutes, not seconds. */
 const POLL_MS = 60_000;
@@ -61,7 +62,7 @@ export function AuditIntegrity() {
             }
         >
             <Icon className={broken ? "size-4 shrink-0 text-danger" : "size-4 shrink-0 text-success"} aria-hidden />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-[1_1_16rem]">
                 {broken ? (
                     <p className="font-medium text-danger">
                         {t("activity.integrity.broken", {
@@ -97,13 +98,13 @@ export function AuditIntegrity() {
             </div>
             {data.head ? (
                 <Button
+                    className="ms-auto"
                     variant="ghost"
                     size="icon"
                     aria-label={t("activity.integrity.copyLabel")}
                     title={t("activity.integrity.copyTitle")}
                     onClick={() => {
-                        void navigator.clipboard
-                            .writeText(`${data.head?.seq} ${data.head?.hash}`)
+                        void writeClipboardText(`${data.head?.seq} ${data.head?.hash}`)
                             .then(() => toast.show({ title: t("activity.integrity.copied") }));
                     }}
                 >

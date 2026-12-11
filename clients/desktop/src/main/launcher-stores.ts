@@ -22,6 +22,7 @@ import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { win32 } from "node:path";
 import * as icons from "./launcher-icons";
+import { canonicalGameName, isGenericGameName } from "@polaris/core/generic-game-names";
 
 /** Every path here is a Windows path from a store or the registry, whatever machine runs the code. */
 const { basename, isAbsolute, join, normalize, sep } = win32;
@@ -843,7 +844,7 @@ const ROCKSTAR_NOT_GAMES = /^(rockstar games|launcher|social club|rockstar games
 /** A game's title from its install folder's name, or null when that folder is a build or library folder. */
 function folderTitle(dir: string): string | null {
     const name = basename(dir).trim();
-    return name && !BUILD_FOLDER.test(name) && !LIBRARY_FOLDER.test(name) && label.safeParse(name).success ? name : null;
+    return name && !isGenericGameName(name) && !LIBRARY_FOLDER.test(name) && label.safeParse(name).success ? name : null;
 }
 
 /**
@@ -901,24 +902,25 @@ export function battleNetFolders(keys: readonly RegistryKey[]): GameFolder[] {
     return out;
 }
 
-/** Folders a game keeps its executable in, named for the build rather than the game. */
-const BUILD_FOLDER = /^(bin|bin32|bin64|binaries|win32|win64|x86|x64|x86_64|amd64|windows|windowsnoeditor|release|retail|shipping|game|client|launcher)$/i;
-
 /** Folders that hold many games, so never the name of one. */
 const LIBRARY_FOLDER = /^(program files|program files \(x86\)|games|steamapps|common|steamlibrary|epic games|gog galaxy|xboxgames|content)$/i;
 
 /**
  * A game's name from its executable's path: the nearest folder above it that is
- * neither a build folder (`bin`, `x64`, `Binaries\Win64`) nor a library folder,
- * else the executable's own name.
+ * neither a build folder (`bin`, `x64`, `Binaries\Win64`), a runtime (`jdk-21`,
+ * `Java`) nor a library folder, else the executable's own name - and empty when
+ * that is a runtime too (`java.exe`): such a program is not a game, and "bin" or
+ * "java" beside somebody's name is false. The words are the ones the server
+ * drops (`isGenericGameName`), so the two never disagree.
  */
 export function gameNameFromExe(exe: string): string {
     const parts = win32.dirname(exe).split(/[\\/]+/).filter(Boolean).slice(1);
     for (const part of parts.reverse()) {
         if (LIBRARY_FOLDER.test(part)) break;
-        if (!BUILD_FOLDER.test(part)) return part;
+        if (!isGenericGameName(part)) return canonicalGameName(part);
     }
-    return win32.basename(exe, win32.extname(exe));
+    const own = win32.basename(exe, win32.extname(exe));
+    return isGenericGameName(own) ? "" : canonicalGameName(own);
 }
 
 /** Windows' Game Bar matches: the folder of each `MatchedExeFullPath`, never a system one. */
@@ -929,7 +931,8 @@ export function gameConfigFolders(keys: readonly RegistryKey[], windowsDir: stri
         if (!exe || !/\.exe$/i.test(exe) || !folder.safeParse(exe).success) continue;
         const dir = win32.dirname(exe);
         if (dir.toLowerCase().startsWith(windowsDir.toLowerCase())) continue;
-        out.push({ name: gameNameFromExe(exe), folder: dir, store: "windows:gamebar" });
+        const name = gameNameFromExe(exe);
+        if (name) out.push({ name, folder: dir, store: "windows:gamebar" });
     }
     return out;
 }

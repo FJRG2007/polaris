@@ -49,9 +49,6 @@
         "account_2fa_trusted_devices_revoked": "Se han quitado todos los dispositivos recordados",
         "account_passkey_removed": "Se ha quitado una llave de acceso de tu cuenta",
         "account_passkey_added": "Se ha añadido una llave de acceso a tu cuenta",
-        "chat_device_added": "Un dispositivo nuevo se unió a tus chats cifrados",
-        "chat_device_added_body": "Abre tus mensajes cifrados, también los anteriores. Si no lo reconoces, quítalo en la página de sesiones.",
-        "chat_device_added_no_key_body": "Abre los mensajes nuevos desde ahora, pero tu clave de chat no está en él, así que los anteriores no se abren allí: escanea el código de acceso desde un dispositivo con la clave o usa tu código de recuperación. ¿No es tuyo? Quítalo en sesiones.",
         "chat_device_removed": "Se ha quitado un dispositivo de tus chats cifrados",
         "vault_passkey_added": "Una llave de acceso ya puede abrir tu bóveda",
         "vault_passkey_removed": "Una llave de acceso ya no puede abrir tu bóveda",
@@ -85,7 +82,11 @@
         "account_oauth_ip_rule_changed": "Se ha cambiado desde dónde puede conectarse un asistente de IA",
         "account_oauth_network_exception_changed": "Se ha cambiado la excepción a las reglas de red de tu cuenta en un asistente de IA conectado",
         "account_oauth_replay_detected": "Se ha desconectado un asistente porque su token se usó dos veces",
-        "advice": "Si no has sido tú, cambia tu contraseña y cierra la sesión en todos los demás dispositivos."
+        "advice": "Si no has sido tú, cambia tu contraseña y cierra la sesión en todos los demás dispositivos.",
+        "key_device_added": "Nuevo dispositivo añadido a tus chats cifrados",
+        "key_device_added_body": "{origin}, a las {at}. Lee tus chats y archivos cifrados, también los anteriores. ¿No es tuyo? Quítalo en la página de sesiones.",
+        "key_device_waiting": "Un dispositivo nuevo espera tu aprobación",
+        "key_device_waiting_body": "{origin}, a las {at}. Solo recibe tus chats y archivos cifrados cuando lo apruebes en un dispositivo que ya los tenga. ¿No es tuyo? Recházalo y quítalo en sesiones."
     },
     "friends": {
         "somebody": "Alguien",
@@ -142,6 +143,13 @@
         "subject": "{name} ({email})",
         "anAccount": "Una cuenta",
         "subjectSaid": "{who}: {detail}"
+    },
+    "transfers": {
+        "somebody": "Alguien",
+        "offeredTitle": "{from} quiere pasarte {name}",
+        "offeredBody": "Acepta para hacerte cargo, o recházalo. La oferta termina en un día.",
+        "acceptedTitle": "{who} aceptó {name}",
+        "declinedTitle": "{who} rechazó {name}"
     },
     "orgs": {
         "somebody": "Alguien",
@@ -541,7 +549,29 @@
         "ipTitle": "Tu IP pública ha cambiado",
         "ipBody": "La dirección pública de tu conexión pasó de {previous} a {current}. Lo que apunte a la anterior deja de llegarte hasta que se actualice.",
         "unreachableTitle": "Polaris no se ve desde fuera",
-        "unreachableBody": "Internet funciona, pero el nombre público de este panel ya no apunta a la dirección de tu conexión, así que nadie de fuera llega. Revisa el dominio en Ajustes."
+        "unreachableBody": "Internet funciona, pero el nombre público de este panel ya no apunta a la dirección de tu conexión, así que nadie de fuera llega. Revisa el dominio en Ajustes.",
+        "speed": {
+            "slow": {
+                "downTitle": "Descargas lentas",
+                "downBody": "Las últimas pruebas midieron {value} de bajada; lo habitual es {normal}.",
+                "upTitle": "Subidas lentas",
+                "upBody": "Las últimas pruebas midieron {value} de subida; lo habitual es {normal}.",
+                "latencyTitle": "La conexión responde lenta",
+                "latencyBody": "Las últimas pruebas midieron {value} de latencia; lo habitual es {normal}.",
+                "bufferbloatTitle": "La conexión se atasca con carga",
+                "bufferbloatBody": "Con la línea ocupada se suman {value} de latencia; lo habitual es {normal}."
+            },
+            "back": {
+                "downTitle": "Descargas de nuevo normales",
+                "downBody": "La última prueba midió {value} de bajada, cerca de lo habitual ({normal}).",
+                "upTitle": "Subidas de nuevo normales",
+                "upBody": "La última prueba midió {value} de subida, cerca de lo habitual ({normal}).",
+                "latencyTitle": "Latencia de nuevo normal",
+                "latencyBody": "La última prueba midió {value} de latencia, cerca de lo habitual ({normal}).",
+                "bufferbloatTitle": "Ya no se atasca con carga",
+                "bufferbloatBody": "Con la línea ocupada se suman {value}, cerca de lo habitual ({normal})."
+            }
+        }
     },
     "backupAccess": {
         "onTitle": "{domain} está en acceso de respaldo",
@@ -616,5 +646,13 @@
         "title": "Aviso de seguridad de tu administrador",
         "body": "Es posible que otra persona haya accedido a este servidor. Revisa tus sesiones, cambia tu contraseña y vuelve a entrar donde se cerró tu sesión.",
         "link": "Revisar tu seguridad"
+    },
+    "sharedDeviceLost": {
+        "title": "Sesión cerrada en un equipo compartido",
+        "body": "Alguien que también inicia sesión en ese dispositivo lo ha dado por perdido. {count, plural, one {Se ha cerrado tu sesión allí} other {Se han cerrado tus # sesiones allí}}. Tus otros dispositivos siguen igual."
+    },
+    "memberDeviceLost": {
+        "title": "Un miembro de {org} perdió un dispositivo",
+        "body": "{member} ha dado un dispositivo por perdido. Revisa las claves y secretos a los que tiene acceso."
     }
 }

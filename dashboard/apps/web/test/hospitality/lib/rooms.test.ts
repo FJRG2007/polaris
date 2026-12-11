@@ -62,7 +62,10 @@ vi.mock("@polaris/db", () => {
         Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },
         prisma: {
             ...tx,
-            hospitalityVenue: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => (where.id === VENUE ? { id: VENUE } : null)) },
+            hospitalityVenue: {
+                findUnique: vi.fn(async ({ where }: { where: { id: string } }) => (where.id === VENUE ? { id: VENUE } : null)),
+                findFirst: vi.fn(async ({ where }: { where: { id: string } }) => (where.id === VENUE ? { id: VENUE } : null))
+            },
             $transaction: vi.fn(async (run: ((t: unknown) => Promise<unknown>) | unknown[]) => (typeof run === "function" ? run(tx) : Promise.all(run)))
         }
     };

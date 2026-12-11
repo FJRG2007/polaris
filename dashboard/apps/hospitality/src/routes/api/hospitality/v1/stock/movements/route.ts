@@ -26,7 +26,7 @@ const body = z
     })
     .strict();
 
-export const POST = apiRoute({ scope: "hospitality.manage", weight: "write" }, async (call) => {
+export const POST = apiRoute({ scope: "hospitality.stock.write", weight: "write" }, async (call) => {
     const raw = await parseBody(call.request, body);
     // The screen's own schema and its rules (waste needs a reason, only an adjustment may be negative).
     const input = movementInput.parse({ ...raw, kind: API_MOVEMENT_KINDS[raw.kind] });

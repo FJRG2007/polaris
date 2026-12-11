@@ -49,7 +49,30 @@ export function chromeActions(): Record<string, ActionFixture> {
         // A call's games: none offered here.
         callGames: () => ({ ok: true, seat: "", games: [] }),
         // A direct conversation's vanishing-message rules: none set.
-        directRulesAction: () => ({ rules: null })
+        directRulesAction: () => ({ rules: null }),
+        // The reader's Chat settings: the defaults (`DEFAULT_CHAT_PREFERENCES`).
+        chatPreferencesAction: () => ({ captionPosition: "above" }),
+        // Nobody new is waiting to be let into a conversation.
+        messageRequestCountAction: () => ({ count: 0 }),
+        // Nobody is sharing where they are.
+        liveSharesAction: () => ({ shares: [] }),
+        // A space with no moderation rules of its own.
+        spaceModerationAction: () => ({ policy: null }),
+        // No game left a DNS record behind.
+        gameDnsLeftoversAction: () => null,
+        // Settings' update panel: no changelog to show, security fixes as shipped.
+        updateChangelogAction: () => null,
+        securityUpdatePolicyAction: () => ({
+            policy: {
+                critical: "immediate",
+                high: "immediate",
+                medium: "quiet",
+                low: "quiet",
+                times: {},
+                riskAccepted: null
+            },
+            quietHour: 4
+        })
     };
 }
 
@@ -59,6 +82,12 @@ export const shellUnread = { chat: 0, mail: 0 };
 
 export function chromeApi(ctx: SceneContext): Record<string, ApiFixture> {
     return {
+        // A label the page's catalogs lack: nothing more to fetch for it.
+        "GET /api/i18n/rescue": () => ({ locale: ctx.locale, messages: {} }),
+        // The soundboard's sound search: reachable.
+        "GET /api/chat/myinstants/status": () => ({ online: true }),
+        // This account has not set up end-to-end encryption yet.
+        "POST /api/e2ee/keys": () => ({ userId: VIEWER.id, accountKey: null, adopted: false }),
         "GET /api/chat/unread": () => ({
             messages: shellUnread.chat,
             conversations: shellUnread.chat ? 2 : 0

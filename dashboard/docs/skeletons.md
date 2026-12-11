@@ -86,3 +86,11 @@ This covers navigation only. A region that loads its own data after the page has
 painted keeps its own placeholder next to the content it replaces - see
 `ListingSkeleton` in `drive/files-view.tsx` for the shape to follow: mirror the
 real columns and row heights, and follow the view mode when the content has one.
+A row of unlabeled values waiting on a list (a panel, a dialog, a settings
+section) can reach for `RowSkeletons` (`apps/web/src/components/row-skeletons.tsx`)
+instead of sketching rows by hand.
+
+A loading branch that is only a centered spinner is refused here: the shape of
+what is coming replaces it, never a `Loader2` with nothing around it.
+`test/design/no-spinner-regions.test.ts` scans every app's `src` for that
+pattern and fails the build on the first one it finds.

@@ -30,6 +30,7 @@ import {
     Input,
     useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export function SelectionZipMenu({
     connectionId,
@@ -102,7 +103,7 @@ export function SelectionZipMenu({
 
     async function copyLink() {
         if (!link) return;
-        await navigator.clipboard.writeText(link);
+        await writeClipboardText(link);
         setCopied(true);
     }
 

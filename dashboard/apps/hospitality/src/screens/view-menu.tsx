@@ -1,21 +1,23 @@
 "use client";
 
 /**
- * Where a bar owner finds how this screen looks: a "View" button at the end of
- * every hospitality tab strip (dashboard and linked device), and the same two
- * choices in the venue settings. View: standard or basic. Touch: automatic,
- * on or off. Both are this device's, remembered, and change the screen at once.
+ * This device's settings: layout (standard or basic), touch (automatic, on or
+ * off) and, on a linked device, which address it runs on. All are this
+ * device's, remembered, and change the screen at once. They live on a page of
+ * their own: the venue settings' Device section, and a "Device" tab on a
+ * linked device. No header strip carries them (BUG-0346).
  */
 
-import { HINT, TOUCH } from "./touch";
+import { HINT } from "./touch";
+import type { ReactNode } from "react";
 import { useHospitalityT } from "./i18n";
-import { MonitorSmartphone } from "lucide-react";
-import { Button, Popover, PopoverContent, PopoverTrigger, SegmentedControl, cn, settingType } from "@polaris/ui";
-import { useHospitalityMode, useTouchActive, useTouchPref, useViewPrefsOnRoot, type HospitalityMode, type TouchPref } from "./view-prefs";
+import { SegmentedControl, cn, settingType } from "@polaris/ui";
+import { useConnectionPref, useHospitalityMode, useTouchActive, useTouchPref, useViewPrefsOnRoot, type ConnectionPref, type HospitalityMode, type TouchPref } from "./view-prefs";
 
-/** The two choices with a line each; used in the popover and in the venue settings. */
-export function ViewPrefsFields(props: { className?: string }) {
+/** The choices with a line each; used in the popover and in the venue settings. `device` adds the address choice of a linked device. */
+export function ViewPrefsFields(props: { className?: string; device?: boolean }) {
     const t = useHospitalityT();
+    const [connection, setConnection] = useConnectionPref();
     const [mode, setMode] = useHospitalityMode();
     const [touch, setTouch] = useTouchPref();
     const active = useTouchActive();
@@ -54,47 +56,42 @@ export function ViewPrefsFields(props: { className?: string }) {
                 <p className={HINT}>{t("view.touchHint")}</p>
                 <p className={cn(HINT, "text-foreground")} aria-live="polite">{active ? t("view.touchActive") : t("view.touchInactive")}</p>
             </div>
+            {props.device ? (
+                <div className="flex min-w-0 flex-col gap-1.5">
+                    <span className={cn(settingType.title, "font-medium")}>{t("view.connection")}</span>
+                    <SegmentedControl<ConnectionPref>
+                        aria-label={t("view.connection")}
+                        size={handSized ? "lg" : "md"}
+                        className="w-full"
+                        value={connection}
+                        onValueChange={setConnection}
+                        options={[
+                            { value: "opened", label: t("view.connectionOpened") },
+                            { value: "lan", label: t("view.connectionLan") }
+                        ]}
+                    />
+                    <p className={HINT}>{t("view.connectionHint")}</p>
+                </div>
+            ) : null}
             <p className={HINT}>{t("view.saved")}</p>
         </div>
     );
 }
 
-/**
- * The screen's hint on a phone: the tab strip has no room beside the tabs
- * there, so it takes a thin line of its own under them.
- */
-export function PhoneHint(props: { hint?: string }) {
-    if (!props.hint) return null;
-    return (
-        <p data-screen-hint-compact className="shrink-0 truncate border-b px-3 py-1 text-xs text-muted-foreground md:hidden" title={props.hint}>
-            {props.hint}
-        </p>
-    );
+/** Applies this device's settings to the page; the screen itself draws nothing. */
+export function ViewPrefsRoot() {
+    useViewPrefsOnRoot();
+    return null;
 }
 
-/** The tab strip's end: what to do on this screen, then the View button. Applies the settings to the page. */
-export function ViewMenu(props: { hint?: string }) {
+/** A linked device's own settings page: what its role lets it do, then the view choices. */
+export function DeviceSettingsPage(props: { extra?: ReactNode }) {
     const t = useHospitalityT();
-    useViewPrefsOnRoot();
     return (
-        <div className="ms-auto flex min-w-0 shrink-0 items-center gap-3 ps-2">
-            {props.hint ? (
-                <p data-screen-hint className="hidden min-w-0 max-w-80 truncate text-sm text-muted-foreground md:block" title={props.hint}>
-                    {props.hint}
-                </p>
-            ) : null}
-            <Popover>
-                <PopoverTrigger asChild>
-                    <Button className={cn("shrink-0", TOUCH)} variant="ghost" size="sm" aria-label={t("view.title")}>
-                        <MonitorSmartphone aria-hidden />
-                        <span>{t("view.button")}</span>
-                    </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] p-4">
-                    <p className="mb-3 text-sm font-semibold">{t("view.title")}</p>
-                    <ViewPrefsFields />
-                </PopoverContent>
-            </Popover>
+        <div className="mx-auto flex w-full min-w-0 max-w-xl flex-col gap-4 p-4">
+            <h2 className="text-sm font-semibold">{t("view.title")}</h2>
+            {props.extra ? <div className="border-b border-border pb-4">{props.extra}</div> : null}
+            <ViewPrefsFields device />
         </div>
     );
 }

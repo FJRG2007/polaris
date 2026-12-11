@@ -13,7 +13,9 @@
  */
 
 import * as codeMessages from "@/lib/polar/code-messages";
+import { turnStop, type TurnStop } from "@/lib/polar/turn-stops";
 import * as search from "@/lib/agents/session-search";
+import * as agentShelf from "@/lib/agents/shelf";
 import * as steps from "@/lib/polar/code-steps";
 import * as core from "@polaris/core";
 import { repoAgentFiles, type RepoAgentFile } from "@/lib/polar/agents/repo-agents";
@@ -38,6 +40,7 @@ import {
 } from "@/lib/github-service";
 import { agentSkills, listSkills } from "@/lib/polar/skills/store";
 import { agentFor } from "@/lib/polar/agents/store";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { agentTaskPrompt } from "@/lib/polar/agents/shared";
 import type { PermissionRule } from "@/lib/polar/agents/permissions";
 import { codeComposerFor, type CodeComposer } from "@/lib/polar/agents/composer-agents";
@@ -175,6 +178,10 @@ export interface PolarCodeThread {
      *  else "Send now" stops the turn and it goes next. Absent on a thread
      *  cached before it was read, which reads as not. */
     readonly steers?: boolean;
+    /** The last turn stopped short of an answer (`turn-stops.ts`): out of
+     *  steps or repeating itself, so the thread offers Continue; null when it
+     *  did not, or something was said since. */
+    readonly stopped?: TurnStop | null;
     /** The latest turn failed because the provider refused the account the
      *  agent signs in with: what to call that account (null when the session
      *  picked none). Only for somebody who may steer it; null otherwise. */
@@ -317,7 +324,10 @@ export async function polarCodeSearch(
     page: number
 ): Promise<{ results: search.SessionSearchHit[]; more: boolean }> {
     if ((await accessOf(user)) === "none") return { results: [], more: false };
-    return search.searchSessions(user.id, text, page);
+    // The open workspace's sessions, the same as the history beside it.
+    const shelf = agentShelf.agentShelfOrg(await agentShelf.openAgentShelf(user));
+    if (!shelf) return { results: [], more: false };
+    return search.searchSessions(user.id, text, page, shelf.orgId);
 }
 
 /** Why a session ended, in words, from the reason its tool reported. */
@@ -423,7 +433,11 @@ export async function polarCodeThread(
             access === "manage" && !core.isSessionOver(detail.session.state)
                 ? await promptQueue.listQueuedPrompts(sessionId).catch(() => [])
                 : [],
-        steers: acpProviders.usesAcp(detail.session),
+        steers: acpProviders.steersMidTurn(detail.session),
+        stopped: (() => {
+            const last = messages.filter((entry) => entry.role !== "system").at(-1);
+            return last && last.role !== "user" ? turnStop(last.text) : null;
+        })(),
         refusedSignIn:
             access === "manage" && lastTurnRefused(detail.events)
                 ? { account: await refusedAccountName(detail.session.accountId) }
@@ -458,11 +472,12 @@ export type PolarCodeChoices = Awaited<ReturnType<typeof sessionChoicesAction>> 
  *  who cannot start a session. */
 export async function polarCodeChoices(user: SessionUser): Promise<PolarCodeChoices | null> {
     if ((await accessOf(user)) !== "manage") return null;
+    const org = await polarShelfOrg(user);
     const [choices, installUrl, skills, repos, githubConnected] = await Promise.all([
         sessionChoicesAction(),
         // Unknown is no button rather than no choices.
         githubAppInstallUrl().catch(() => null),
-        listSkills(user.id).catch(() => []),
+        listSkills(user.id, org).catch(() => []),
         // Every repository the person's GitHub account reaches, not only the
         // ones set up for agents (`reachable-repos.ts`).
         reachable.reachableRepoPage(user.id, repoOptions.repoOptionsInput.parse({})),
@@ -471,7 +486,7 @@ export async function polarCodeChoices(user: SessionUser): Promise<PolarCodeChoi
             () => false
         )
     ]);
-    const code = await codeComposerFor(user.id, choices.agents).catch(
+    const code = await codeComposerFor(user.id, choices.agents, org).catch(
         (error: unknown): CodeComposer => {
             console.error("polar: could not list the composer's sources", error);
             return { sources: [], personas: [], polarPolicy: { models: [], modelPolicy: "preferred" } };
@@ -498,7 +513,8 @@ export interface PolarCodeComputer {
     readonly kind?: "computer" | "server";
     /** A computer whose desktop app starts Polaris's own agent; absent or
      *  false for an older app, where the engine is offered disabled. */
-    readonly native?: boolean;
+    readonly native?: boolean;    /** A computer its owner turned off; absent on an older answer. */
+    readonly off?: boolean;
 }
 
 /** How many of the person's servers the picker lists. */
@@ -518,10 +534,11 @@ export async function polarCodeComputers(user: SessionUser): Promise<PolarCodeCo
         })
     ]);
     return [
-        ...computers.map(({ id, name, online, nativeAgent }) => ({
+        ...computers.map(({ id, name, online, off, nativeAgent }) => ({
             id,
             name,
             online,
+            off,
             kind: "computer" as const,
             native: nativeAgent
         })),
@@ -557,7 +574,7 @@ async function promptWithAgent(
 ): Promise<{ prompt: string; rules: PermissionRule[] } | { error: string } | null> {
     const body = input as { agentId?: unknown; cli?: unknown } | null;
     if (body?.agentId === undefined || body.agentId === null) return null;
-    const agent = typeof body.agentId === "string" ? await agentFor(user.id, body.agentId) : null;
+    const agent = typeof body.agentId === "string" ? await agentFor(user.id, body.agentId, await polarShelfOrg(user)) : null;
     // An agent is a persona over whatever model was picked: its instructions
     // lead the task on any engine.
     if (!agent) {

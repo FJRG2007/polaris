@@ -12,6 +12,7 @@ import { dymoPlace } from "@/lib/dymo-service";
 import { deployBase } from "@/lib/domain-service";
 import { proxyNameFor } from "./proxy-name";
 import * as wg from "./wireguard";
+import { polarisAddresses } from "./own-addresses";
 import { notifyOperators } from "@/lib/notifications/operators";
 import { resolveCondition } from "@/lib/notification-service";
 import { translatorFor } from "@/lib/i18n/translate";
@@ -106,8 +107,11 @@ function nodeRow(id: string) {
     return prisma.vpnNode.findUnique({ where: { id } });
 }
 
-function planOf(node: NodeRow): wg.NodePlan {
-    return { index: node.subnetIndex, port: node.port, exit: node.exit as wg.NodeExit };
+/** What a node is sent. A Tor node also carries this Polaris's public addresses,
+ *  which its web traffic reaches directly (`wg.polarisBypass`). */
+async function planOf(node: NodeRow): Promise<wg.NodePlan> {
+    const plan = { index: node.subnetIndex, port: node.port, exit: node.exit as wg.NodeExit };
+    return plan.exit === "tor" ? { ...plan, polaris: await polarisAddresses() } : plan;
 }
 
 /** What somebody with `vpn.use` and no limits of their own may do. */
@@ -277,18 +281,20 @@ function onNode<T>(nodeId: string, timeout: number, work: () => Promise<T>): Pro
     );
 }
 
+/** Who is let in, and the node's firewall and proxy brought up to this version's:
+ *  how a node set up by an older Polaris catches up with nobody asking. */
 async function syncNode(node: NodeRow): Promise<void> {
-    const connection = await connectionOf(node.hostId);
+    const [connection, plan] = await Promise.all([connectionOf(node.hostId), planOf(node)]);
     await onNode(node.id, SYNC_WAIT_MS, async () =>
-        runAsRoot(connection, wg.renderPeerSync(planOf(node), await allowedPeers(node.id)))
+        runAsRoot(connection, wg.renderNodeSync(plan, await allowedPeers(node.id)))
     );
 }
 
 /** Install or update a node, and keep the key it answers with. */
 async function deployNode(node: NodeRow): Promise<NodeRow> {
-    const connection = await connectionOf(node.hostId);
+    const [connection, plan] = await Promise.all([connectionOf(node.hostId), planOf(node)]);
     const said = await onNode(node.id, DEPLOY_WAIT_MS, async () =>
-        runAsRoot(connection, wg.renderNodeApply(planOf(node), await allowedPeers(node.id)))
+        runAsRoot(connection, wg.renderNodeApply(plan, await allowedPeers(node.id)))
     ).catch((error: unknown) => {
         if (error instanceof WireGuardRefusal) throw error;
         console.error("polaris: a VPN node could not be set up:", error);
@@ -420,6 +426,13 @@ export async function browserLogin(
         loadEnv().POLARIS_MASTER_KEY
     );
     const login = proxyLogin(secret, user.id, Math.floor(Date.now() / 1000));
+    // What tells the session guard this account's traffic out of the node is its
+    // own (`own-exit`). The same zero a first counter read would start from.
+    await prisma.vpnProxyUsage.upsert({
+        where: { nodeId_userId: { nodeId: node.id, userId: user.id } },
+        create: { nodeId: node.id, userId: user.id, loginAt: new Date() },
+        update: { loginAt: new Date() }
+    });
     return { ...login, host: node.proxyHost, port: 443 };
 }
 
@@ -661,7 +674,7 @@ async function claimAddress(nodeId: string, userId: string, name: string, public
         if (hostIndex === null) throw new WireGuardRefusal("nodeFull");
         try {
             return await prisma.vpnPeer.create({
-                data: { nodeId, userId, name, publicKey, hostIndex }
+                data: { nodeId, userId, name, publicKey, hostIndex, connectedAt: new Date() }
             });
         } catch (error) {
             const conflict = (error as { code?: string }).code === "P2002";
@@ -712,7 +725,12 @@ export async function connectClient(
         select: { id: true, userId: true, hostIndex: true, nodeId: true }
     });
     if (known && known.userId !== user.id) throw new WireGuardRefusal("notFound");
-    if (known?.nodeId === node.id) return answer(known.id, known.hostIndex);
+    // Stamped on every connect: the node's handshake reaches the database only on
+    // the next pass, and the session guard reads this to know the tunnel is ours.
+    if (known?.nodeId === node.id) {
+        await prisma.vpnPeer.update({ where: { id: known.id }, data: { connectedAt: new Date() } });
+        return answer(known.id, known.hostIndex);
+    }
     if (known) {
         // Moving to another node: the old one lets go before this one takes the key.
         await prisma.vpnPeer.delete({ where: { id: known.id } });

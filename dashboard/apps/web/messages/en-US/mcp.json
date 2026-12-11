@@ -280,6 +280,8 @@
         "drive_sources": "List storages",
         "drive_list": "List a folder",
         "drive_stat": "Describe a file",
+        "read_document": "Read a document",
+        "read_receipt": "Read a receipt or an invoice",
         "drive_share_create": "Create a share link",
         "mail_mailboxes": "List mailboxes",
         "mail_list": "List or search mail",

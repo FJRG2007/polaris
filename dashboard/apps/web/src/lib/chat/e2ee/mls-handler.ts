@@ -27,6 +27,7 @@ import { publishChatChange } from "@/lib/chat/live";
 import * as delivery from "./mls-delivery";
 import * as sealed from "./sealed-messages";
 import { fromPhoneApp } from "@/lib/mobile/device-proof";
+import { originUserAgent, originUserAgentBrands, originUserAgentPlatform } from "@polaris/core";
 import * as segments from "./search-segments-service";
 import { conversationSealed } from "./sealed-conversation";
 import { SEALED_MEMBER_CAP } from "./encryption-mode";
@@ -74,6 +75,31 @@ async function allReach(channelId: string, userIds: Iterable<string>): Promise<b
 /** The account half of a `${userId}/${device}` address (the schema fixes its shape). */
 const accountOf = (address: string) => address.slice(0, address.indexOf("/"));
 
+/**
+ * What the server says of a group's roster as the caller's copy holds it
+ * (`accounts`, the accounts with a leaf; `devices`, their leaves): the accounts
+ * that left, the ones that may join, and the retired devices.
+ *
+ * The people on the conversation's list reach it; anybody else named (a member the
+ * server runs, or one who left) is asked of `channelAccess`, the rule every op follows -
+ * at most a page of them per call, so naming made-up ids buys no more than any other op.
+ */
+async function rosterOf(userId: string, channelId: string, accounts: readonly string[], devices: readonly string[], ciphersuite: number) {
+    const audience = new Set((await conversationAudience({ id: userId }, channelId)) ?? []);
+    const named = new Set(accounts);
+    const others = [...named].filter((id) => id !== userId && !audience.has(id)).slice(0, JOINABLE_PAGE);
+    const reach = await Promise.all(others.map((id) => channelAccess({ id }, channelId)));
+    const candidates = [...audience].filter((id) => id !== userId && !named.has(id));
+    // Devices are answered only for the accounts named here or the caller's own, so the
+    // call says nothing about the devices of anybody outside the caller's group.
+    const asked = devices.filter((address) => {
+        const account = accountOf(address);
+        return account === userId || named.has(account);
+    });
+    const [joinable, retired] = await Promise.all([delivery.accountsWithKeyPackages(candidates, ciphersuite, JOINABLE_PAGE), delivery.retiredDevices(asked)]);
+    return { departed: others.filter((_, i) => !reach[i]), joinable, retired };
+}
+
 /** The device is the session's own and known; its use keeps it from counting as inactive. */
 async function ownDevice(userId: string, device: string): Promise<boolean> {
     return delivery.touchDevice(userId, device);
@@ -86,6 +112,13 @@ async function fitsCap(channelId: string): Promise<boolean> {
     const count = await sealedHeadcount({ channelId });
     return count === null || count <= SEALED_MEMBER_CAP;
 }
+
+/** The request's own description of itself, read the way a session records it. */
+const deviceClient = (headers: Headers): delivery.DeviceClient => ({
+    userAgent: originUserAgent(headers),
+    userAgentBrands: originUserAgentBrands(headers),
+    userAgentPlatform: originUserAgentPlatform(headers)
+});
 
 export async function handleMls(request: Request): Promise<Response> {
     if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
@@ -100,7 +133,12 @@ export async function handleMls(request: Request): Promise<Response> {
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const limit = await rateLimit(`e2ee-mls:${user.id}`, PER_ACCOUNT, WINDOW_MS);
     if (!limit.ok) return json({ error: "tooMany", retryAfterMs: limit.retryAfterMs }, 429);
-    return answerMls(user.id, parsed.data, { phone: fromPhoneApp(request.headers.get("user-agent")) });
+    const own = !user.viewingAs;
+    return answerMls(user.id, parsed.data, {
+        phone: fromPhoneApp(request.headers.get("user-agent")),
+        sessionId: own ? user.sessionId : undefined,
+        client: own ? deviceClient(request.headers) : undefined
+    });
 }
 
 /**
@@ -133,11 +171,15 @@ async function readerText(refusal: ChatAccessError): Promise<string> {
 /** Where a request came from, as far as a send needs to know: the phone app's own picker is believed about a camera. */
 interface SentFrom {
     readonly phone: boolean;
+    /** The sign-in session the request came with; absent for the members the server runs. */
+    readonly sessionId?: string;
+    /** What the request said it was, recorded on the device it registers; absent for the members the server runs. */
+    readonly client?: delivery.DeviceClient;
 }
 
 async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Response> {
     if (body.op === "register-device") {
-        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion, body.holdsAccountKey);
+        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion, body.holdsAccountKey, from.sessionId, from.client);
         return json({ ok: true, heldKeyPackages: await delivery.heldKeyPackages(userId, body.device, body.ciphersuite) });
     }
     if (body.op === "publish-key-packages") {
@@ -222,27 +264,8 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             const legacy = answered.find((entry) => entry.epoch === LEGACY_EPOCH.toString());
             return json({ accountKeys: legacy?.accountKeys ?? [], epochs: answered, next });
         }
-        case "roster": {
-            // The people on the conversation's list reach it; anybody else named (a member the
-            // server runs, or one who left) is asked of `channelAccess`, the rule every op follows -
-            // at most a page of them per call, so naming made-up ids buys no more than any other op.
-            const audience = new Set((await conversationAudience({ id: userId }, body.channelId)) ?? []);
-            const named = new Set(body.accounts);
-            const others = [...named].filter((id) => id !== userId && !audience.has(id)).slice(0, JOINABLE_PAGE);
-            const reach = await Promise.all(others.map((id) => channelAccess({ id }, body.channelId)));
-            const candidates = [...audience].filter((id) => id !== userId && !named.has(id));
-            // Devices are answered only for the accounts named here or the caller's own, so the
-            // call says nothing about the devices of anybody outside the caller's group.
-            const devices = body.devices.filter((address) => {
-                const account = address.slice(0, address.indexOf("/"));
-                return account === userId || named.has(account);
-            });
-            return json({
-                departed: others.filter((_, i) => !reach[i]),
-                joinable: await delivery.accountsWithKeyPackages(candidates, body.ciphersuite, JOINABLE_PAGE),
-                retired: await delivery.retiredDevices(devices)
-            });
-        }
+        case "roster":
+            return json(await rosterOf(userId, body.channelId, body.accounts, body.devices, body.ciphersuite));
         case "group": {
             const [group, mode] = await Promise.all([delivery.groupState(body.channelId), channelEncryptionMode(body.channelId)]);
             const sealedNow = mode === "open" ? false : group ? true : await conversationSealed(body.channelId);
@@ -329,7 +352,8 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                 ? await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })))
                 : 0;
             // A key somebody lacked reached them: their screens open what was waiting on it now, not at the next reload.
-            const given = accounts.filter((id) => id !== userId);
+            // The writer's own account too: its other devices may be the ones waiting (BUG-0259).
+            const given = [...new Set(accounts)];
             if (written > 0 && given.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience: given });
             return json({ ok: true });
         }
@@ -349,11 +373,26 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             }
             return json({ ok: true });
         }
+        case "report-stuck": {
+            // Only the caller's own device is reported; the conversation was checked above.
+            delivery.noteStuckDevice(userId, body.device, body.channelId, body.rows, body.holdsAccountKey);
+            return json({ ok: true });
+        }
         case "history-keys": {
             const keys = await delivery.historyKeys(body.channelId, userId, BigInt(body.from));
             return json({ historyKeys: keys.map((k) => ({ epoch: k.epoch.toString(), envelope: text(k.envelope) })) });
         }
         case "send-sealed": {
+            if (body.current) {
+                // Sealed without a catch-up: stored only over the group as it stands, with nobody to take
+                // out, let in or retire - what the caller's catch-up and `roster` would have found.
+                const [current, roster] = await Promise.all([
+                    delivery.groupEpoch(body.channelId),
+                    rosterOf(userId, body.channelId, body.current.accounts, body.current.devices, body.current.ciphersuite)
+                ]);
+                if (current === null || current !== BigInt(body.epoch)) return json({ error: "staleEpoch" }, 409);
+                if (roster.departed.length || roster.joinable.length || roster.retired.length) return json({ error: "rosterChanged" }, 409);
+            }
             const id = await sealed.sendSealed(userId, {
                 channelId: body.channelId,
                 device: body.device,

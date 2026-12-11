@@ -96,7 +96,7 @@ export function FollowDialog({
                 </DialogHeader>
                 <div className="flex max-h-80 min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain">
                     {error ? (
-                        <p className="text-sm text-destructive">{error}</p>
+                        <p className="text-sm text-danger">{error}</p>
                     ) : targets === null ? (
                         [0, 1, 2].map((index) => <Skeleton key={index} className="h-9 w-full" />)
                     ) : targets.length === 0 ? (

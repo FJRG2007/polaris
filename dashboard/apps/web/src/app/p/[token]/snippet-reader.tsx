@@ -21,6 +21,7 @@ import {
     openBurnSnippetAction,
     type PublicSnippetFile
 } from "@/app/(app)/drive/snippets/snippet-actions";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export function SnippetReader({
     token,
@@ -109,7 +110,7 @@ export function SnippetReader({
     }
 
     async function onCopy(file: PublicSnippetFile) {
-        await navigator.clipboard.writeText(file.body);
+        await writeClipboardText(file.body);
         setCopied(file.name);
         window.setTimeout(() => setCopied(null), 2000);
     }

@@ -18,7 +18,8 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { grantedResourceIds } from "@polaris/auth";
 import { requireUser, type SessionUser } from "@/lib/session";
-import { effectiveCanOn, effectiveIsAdmin } from "@/lib/effective-access";
+import { orgCan, resolveOrgAccess } from "@/lib/orgs/org-service";
+import { effectiveCan, effectiveCanOn, effectiveIsAdmin } from "@/lib/effective-access";
 
 export interface ResourceAccess {
     readonly ref: core.ResourceRef;
@@ -51,6 +52,34 @@ const OWNERS: Record<core.ResourceKind, (id: string) => Promise<string | null>> 
  *  same server several times over, and none of those should pay for the lookup. */
 export const ownerOf = cache(async (kind: core.ResourceKind, id: string): Promise<string | null> => OWNERS[kind](id));
 
+/** The organization shelf an install sits on, or null for a personal one. Only
+ *  installs are looked up here: projects and spaces answer the same question
+ *  through their own access modules. */
+const installOrgOf = cache(
+    async (id: string): Promise<string | null> =>
+        (await prisma.installedApp.findFirst({ where: { id }, select: { orgId: true } }))?.orgId ?? null
+);
+
+/**
+ * Whether membership of the organization a thing belongs to grants this
+ * permission on it. Checked live on every call, so somebody removed from the
+ * organization loses the thing with the membership.
+ *
+ * Any member who can read the organization may read what sits on its shelf; the
+ * rest of the work on it is for whoever manages its deployments. The global
+ * permission still has to be held, so a role that cannot use game servers at all
+ * does not gain them by joining an organization.
+ */
+async function orgGrants(user: SessionUser, ref: core.ResourceRef, permission: core.Permission): Promise<boolean> {
+    if (ref.kind !== "install" || user.viewingAs?.mode === "role") return false;
+    const orgId = await installOrgOf(ref.id);
+    if (!orgId) return false;
+    const access = await resolveOrgAccess({ id: user.id, isAdmin: false }, orgId);
+    if (!orgCan(access, "org.read")) return false;
+    if (!orgCan(access, "deploy.manage") && !permission.endsWith(".read")) return false;
+    return effectiveCan(user.id, permission);
+}
+
 /**
  * This user's standing on one thing, or null when they have none.
  *
@@ -68,7 +97,9 @@ export async function resourceAccess(
     if (await effectiveIsAdmin(user.id, user.isAdmin)) {
         return { ref, ownerId, isOwner: ownerId === user.id };
     }
-    if (!(await effectiveCanOn(user.id, permission, ref, { ownerId }))) return null;
+    const held =
+        (await effectiveCanOn(user.id, permission, ref, { ownerId })) || (await orgGrants(user, ref, permission));
+    if (!held) return null;
     return { ref, ownerId, isOwner: ownerId === user.id };
 }
 
@@ -112,7 +143,9 @@ export async function heldOn(
     if (!ownerId) return [];
     const decided = await Promise.all(
         candidates.map(async (permission) =>
-            (await effectiveCanOn(user.id, permission, ref, { ownerId })) ? permission : null
+            (await effectiveCanOn(user.id, permission, ref, { ownerId })) || (await orgGrants(user, ref, permission))
+                ? permission
+                : null
         )
     );
     return decided.filter((permission): permission is core.Permission => permission !== null);

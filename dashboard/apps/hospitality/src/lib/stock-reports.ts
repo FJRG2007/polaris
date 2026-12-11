@@ -7,7 +7,7 @@
  * Server-only.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { reportVenue } from "./reports";
 import { resolveRange, type ReportInput } from "../model/report-ranges";
@@ -18,8 +18,8 @@ import type { StockReport, StockReportRow } from "../model/stock-report";
 /** The most rows one section lists; the rest are in the totals. */
 const ROWS = 2000;
 
-export async function readStockReport(input: ReportInput, now: Date = new Date()): Promise<StockReport | null> {
-    const venue = await reportVenue(input.venueId, input.zone);
+export async function readStockReport(input: ReportInput, now: Date = new Date(), shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<StockReport | null> {
+    const venue = await reportVenue(input.venueId, input.zone, shelf);
     if (!venue) {
         if (input.venueId) throw new HospitalityRefusal("orders.gone");
         return null;

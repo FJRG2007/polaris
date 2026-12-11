@@ -727,7 +727,13 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                         // person never chose must not end a turn another step
                         // can still answer - and the turn, if nothing does,
                         // ends on the earlier refusal, the real reason.
-                        if (lastError === null) throw error;
+                        if (lastError === null) {
+                            // Recorded first when it is not the first step,
+                            // so the failure names the model that refused
+                            // rather than the one picked.
+                            if (index > 0) refused(index, failure, error);
+                            throw error;
+                        }
                         ruleOut(ruled, step, kind);
                         refused(index, failure, error);
                         return null;
@@ -758,7 +764,21 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
             }
         };
 
+        // The model picked by hand, on any of its keys. One that is cooling
+        // from an earlier refusal is still asked before any model the person
+        // did not pick: skipping it sent the turn to stand-ins only, and a
+        // stand-in's failure was then reported as the picked model's
+        // (BUG-0309). Its own refusal, asked again, is the reason to show.
+        const isPicked = (index: number): boolean =>
+            !hooks.firstYields && steps[index]!.provider === origin && steps[index]!.modelId === steps[0]!.modelId;
         for (let index = 0; index < steps.length; index++) {
+            if (!isPicked(index)) {
+                for (const held of cooled.filter(isPicked)) {
+                    cooled.splice(cooled.indexOf(held), 1);
+                    const done = await settle(held, true);
+                    if (done) return done.value;
+                }
+            }
             const done = await settle(index, false);
             if (done) return done.value;
         }
@@ -776,8 +796,10 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         // Everything left was cooling from an earlier refusal: ask them anyway,
         // in order, rather than refuse on what may already have passed - but
         // never a model its provider said it does not serve: that has not passed.
+        // The picked model is the exception: its provider's own answer is the
+        // reason the reader is shown, not one made up here.
         for (const index of cooled) {
-            if (coolingOf(subjectOf(steps[index]!), steps[index]!.free)?.kind === "model") continue;
+            if (!isPicked(index) && coolingOf(subjectOf(steps[index]!), steps[index]!.free)?.kind === "model") continue;
             const done = await settle(index, true);
             if (done) return done.value;
         }

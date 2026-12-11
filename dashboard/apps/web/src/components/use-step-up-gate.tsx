@@ -25,11 +25,16 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import { proveStepUpAction } from "@/app/(app)/account/step-up-actions";
 
-type GatePurpose = "device-security" | "breach-response";
+type GatePurpose = "device-security" | "breach-response" | "ownership-transfer" | "lower-security";
 
-const COPY_KEY: Record<GatePurpose, "deviceSecurity" | "breachResponse"> = {
+const COPY_KEY: Record<
+    GatePurpose,
+    "deviceSecurity" | "breachResponse" | "ownershipTransfer" | "lowerSecurity"
+> = {
     "device-security": "deviceSecurity",
-    "breach-response": "breachResponse"
+    "breach-response": "breachResponse",
+    "ownership-transfer": "ownershipTransfer",
+    "lower-security": "lowerSecurity"
 };
 
 interface Waiting {
@@ -47,9 +52,10 @@ export function useStepUpGate(purpose: GatePurpose) {
     const [error, setError] = useState("");
     const copy = COPY_KEY[purpose];
 
-    async function run<T extends { stepUp?: boolean }>(attempt: () => Promise<T>): Promise<T | null> {
+    // Any answer shape: only one that says `stepUp: true` asks for the proof (a success often has no `stepUp` at all).
+    async function run<T extends object>(attempt: () => Promise<T>): Promise<T | null> {
         const first = await attempt();
-        if (!first.stepUp) return first;
+        if ((first as { stepUp?: unknown }).stepUp !== true) return first;
         return new Promise<T | null>((resolve) => {
             waiting.current = {
                 retry: async () => resolve(await attempt()),
@@ -82,7 +88,10 @@ export function useStepUpGate(purpose: GatePurpose) {
         if (!proof || busy) return;
         setBusy(true);
         setError("");
-        const result = await proveStepUpAction(purpose, await stepUpProofToSend(proof, () => undefined));
+        const result = await proveStepUpAction(
+            purpose,
+            await stepUpProofToSend(proof, () => undefined)
+        );
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -115,7 +124,9 @@ export function useStepUpGate(purpose: GatePurpose) {
         <div className="flex min-w-0 flex-col gap-3">
             <div className="min-w-0">
                 <p className={settingType.title}>{t(`stepUp.gate.${copy}.title`)}</p>
-                <p className="text-sm text-muted-foreground">{t(`stepUp.gate.${copy}.description`)}</p>
+                <p className="text-sm text-muted-foreground">
+                    {t(`stepUp.gate.${copy}.description`)}
+                </p>
             </div>
             <StepUpFields open={open} purpose={purpose} onChange={setProof} />
             {error ? (

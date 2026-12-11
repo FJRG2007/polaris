@@ -16,6 +16,7 @@
  */
 
 import { ALLERGENS, type Allergen } from "./allergens";
+import { parseMoneyInput } from "@polaris/core/money-input";
 import { languagesIn, translationColumn, translationsOf, type MenuTranslations } from "./menu-translations";
 
 export const CSV_COLUMNS = [
@@ -127,17 +128,12 @@ export const fold = (value: string) =>
         .trim()
         .toLowerCase();
 
-/** "12,50", "12.50", "1.234,50", "12,50 EUR" -> cents; null when it is not a price. */
+/**
+ * "12,50", "12.50", "1.234,50", "1,234.50", "12,50 EUR", "€12" -> cents; null
+ * when it is not a price. The one reading every hospitality price field shares.
+ */
 export function parsePrice(raw: string): number | null {
-    let text = raw.replace(/[^\d.,-]/g, "");
-    if (!/\d/.test(text)) return null;
-    const lastComma = text.lastIndexOf(",");
-    const lastDot = text.lastIndexOf(".");
-    if (lastComma > lastDot) text = text.replace(/\./g, "").replace(",", ".");
-    else text = text.replace(/,/g, "");
-    const value = Number(text);
-    if (!Number.isFinite(value) || value < 0 || value > 1_000_000) return null;
-    return Math.round(value * 100);
+    return parseMoneyInput(raw);
 }
 
 /** "10", "10%", "10,5" -> basis points; empty is the default 10 % of food in Spain. */
@@ -163,10 +159,19 @@ export function parseAllergens(raw: string): Allergen[] {
     return [...out];
 }
 
-const NO = new Set(["no", "n", "false", "0", "falso"]);
+export const NO = new Set(["no", "n", "false", "0", "falso"]);
 
 export function readCatalogCsv(text: string): CsvRead {
-    const rows = parseCsv(text);
+    return readCatalogRows(parseCsv(text));
+}
+
+/** Whether the catalog CSV reads a column by this header, as one of its own or a translation. */
+export function readsCatalogHeader(header: string): boolean {
+    return HEADER_ALIASES[fold(header).replace(/\s+/g, "")] !== undefined || translationColumn(fold(header)) !== null;
+}
+
+/** As `readCatalogCsv`, from rows already split: the POS import renames its headers first. */
+export function readCatalogRows(rows: readonly string[][]): CsvRead {
     const header = (rows[0] ?? []).map((h) => HEADER_ALIASES[fold(h).replace(/\s+/g, "")] ?? null);
     const languageColumns = (rows[0] ?? []).flatMap((h, i) => {
         const column = header[i] === null ? translationColumn(fold(h)) : null;

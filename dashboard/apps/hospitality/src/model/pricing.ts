@@ -24,7 +24,20 @@ export interface Discount {
 
 export interface PricedModifier {
     readonly name: string;
+    /** The option's total on one unit of the line: all its picks when it was chosen `count` times. */
     readonly price: number;
+    /** The option it was (model/modifiers); absent on lines taken before it was stored. */
+    readonly id?: string;
+    /** Chosen more than once ("2x Bacon"); absent is once. */
+    readonly count?: number;
+    /** Units charged when the group's first picks were free; absent is all of them. */
+    readonly paid?: number;
+    /** A removal ("No onion"). */
+    readonly remove?: boolean;
+    /** Made at a station of its own, where a line of its own carries it. */
+    readonly station?: string;
+    /** What was typed for an "Other" option ("Other: extra crispy"). */
+    readonly text?: string;
 }
 
 export interface PricedLine {
@@ -113,6 +126,19 @@ export function itemsDue(lines: ReadonlyArray<PricedLine & { readonly id: string
 export function splitEvenly(total: number, parts: number): number[] {
     const n = Math.max(1, Math.floor(parts));
     return allocate(total, Array.from({ length: n }, () => 1));
+}
+
+/**
+ * An even split read from the check itself, so it holds across payments and
+ * devices: of `parts` people sharing `total`, how many have paid already (what
+ * was paid, in whole shares) and what the next one pays, which is what is left
+ * shared among those still to pay. The last one pays exactly what is left.
+ */
+export function evenShare(total: number, paid: number, parts: number): { readonly paidShares: number; readonly due: number } {
+    const n = Math.max(1, Math.floor(parts));
+    const left = Math.max(0, total - paid);
+    const paidShares = total > 0 ? Math.min(n - 1, Math.max(0, Math.round((paid * n) / total))) : 0;
+    return { paidShares, due: splitEvenly(left, n - paidShares)[0] ?? 0 };
 }
 
 export interface TaxShare {

@@ -21,6 +21,38 @@ Ed25519 over the exact bytes), signed with the same key: the repository secret
 key in the repository. The app catalog says `"kind": "apps"` and has no
 `plugins` list, so neither can be read as the other.
 
+## The AI provider feed
+
+The third signed document on the `app-catalog` release is `ai-providers.json`
+(plus `.sig`, the same key). It carries the curated AI providers Polar offers -
+the table in `apps/web/src/lib/integrations/model-providers.ts`, read by
+`dashboard/scripts/provider-catalog.mjs` with Node's type stripping, so the
+image and the feed come from one table - and says `"kind": "ai-providers"`.
+The `provider-catalog` job in `dashboard-publish.yml` publishes it from main
+whenever that table, its record schema or the writer change.
+
+An installed Polaris reads it at boot and on the daily model refresh
+(`lib/integrations/provider-feed.ts`), keeps the last good copy beside the app
+catalog on the data volume, and never takes a copy issued before the one it
+holds. Each record is validated on its own (`provider-record.ts`); a bad one,
+or one whose `requires` names a newer catalog level, is skipped and logged.
+With no feed at all the image's own table is the catalog.
+
+So adding, correcting, deprecating or removing a provider is a change to that
+table merged to main: installs pick it up within a day, without an update.
+
+| Field | Meaning |
+| --- | --- |
+| `status.state` | `deprecated`: keys already stored keep working, it is hidden from new connections and the keys screen names the replacement. `removed`: no run or chat uses it; stored keys stay readable with the reason. |
+| `status.reason` | `shutdown`, `renamed`, `merged`, `unsupported`, `unlisted` - each worded by the screens in every locale. |
+| `status.replacement` | The slug to move to. |
+| `logo` | A key the shared logo lookup knows, when it is not the slug. Never a URL. |
+| `requires` | The catalog level a build needs to read the record (`PROVIDER_CATALOG_LEVEL`). |
+
+Providers the public model index (models.dev) carries and no record curates
+are read from the index itself; one the index stops listing is marked
+deprecated (`unlisted`), never deleted, and is active again if it returns.
+
 ## Publishing an app
 
 1. Add a `polaris.catalog` section to the app's `package.json`:
@@ -64,6 +96,37 @@ key in the repository. The app catalog says `"kind": "apps"` and has no
    release. It runs only after `tag`, so the catalog never names a bundle that
    is not kept.
 
+### A push that changes only an app
+
+A push whose every image-relevant change is an app's own publishes that app alone:
+the dashboard image is not rebuilt, `latest` does not move, and no install is
+offered a Polaris update for it. `dashboard/scripts/app-only-publish.mjs` decides,
+measured from the last commit the dashboard was published from. It answers "only
+these apps" when every changed file is inside `dashboard/apps/<app>/` for an app
+that:
+
+- has a `polaris.catalog` section, existed before the push under the same id, is
+  not native (`native-apps.ts`) and has no `catalog.coreTables`;
+- changed nothing in its package.json but `version`, and raised it. The version
+  bump also changes the lockfile's workspace entry, the dashboard's pin and
+  `bundled-apps.generated.json`, and those are accepted only when they differ in
+  exactly those fields.
+
+Anything else, including `@polaris/core`, `ui`, `app-host`, the dashboard itself,
+this workflow, or a script that fails to run, publishes everything as before.
+
+The `app-bundles` job builds the same Dockerfile stage the `web` job exports
+bundles from and pushes only the changed apps' bundles. `tag` names them
+`latest-app-<id>` once both dashboard suites are green; a red suite holds them
+back and turns the run red (`held-back`). `app-catalog` takes the published
+catalog, checks its signature, puts in the new entries, keeps every other app's
+entry unchanged, and signs the result.
+
+Each bundle has a second tag, `image-app-<id>`. This is the build that the
+`latest` image names by digest, which a server installing the app for the first
+time downloads. A full publish moves both tags. An app-only publish moves only
+`latest-app-<id>`, so `ghcr-prune.yml` keeps the image's bundle.
+
 ## On an installed Polaris
 
 - **Reading.** `runtime-catalog.ts` answers from the copy it holds and refreshes
@@ -76,7 +139,13 @@ key in the repository. The app catalog says `"kind": "apps"` and has no
 - **Listing.** Each entry is merged into the app catalog every screen reads
   (`setRuntimeApps` in `lib/apps/catalog.ts`) and its nav entry into the rail,
   on the server and in the browser (`RuntimeAppsRegistrar` in the app layout).
-  An id the image already carries stays the image's.
+  For an app the image also carries, the published entry wins when its version
+  is at least the image's and this dashboard runs it (`publishedWins` in
+  `runtime-catalog.ts`); otherwise - offline, an older catalog, a host API not
+  met - the image's copy is listed. An app with `coreTables` never moves past
+  the image's version, since only the image carries those migrations. How the
+  app is drawn and named stays the image's; its version and store page follow
+  the listed entry.
 - **Installing.** Installing records the app as a builtin; its bundle is fetched
   by `ensureBundle` from the image's own registry by the digest the catalog
   pins (the catalog never names where to fetch from) and refused unless it
@@ -144,8 +213,8 @@ grants nothing for it, not even to the wildcard, until the app is back.
   does not know, needs a newer dashboard.
 - Hospitality is the first app with a `polaris.catalog` section. It keeps tables
   in the core schema, so a host without it is told to update rather than offered
-  an install; every current image carries it anyway, and an id the image carries
-  stays the image's.
+  an install; every current image carries it anyway, and its published entry
+  never moves it past the version that image carries.
 
 ## App-owned data
 
@@ -221,6 +290,9 @@ Inventory of today's per-app registries:
 | Emitting an app's events from its bundle | `host.automations.emitOwnAppEvent({ app, name, payload, key, permission })` (host API 1.3) | runtime: only an event the app's manifest declared, payload checked against it, received only by runners holding the app's own `permission` while the app is installed |
 | Web Push to a guest with no account | `host.webPush.vapidPublicKey()`, `host.webPush.pushToSubscriptions(targets, payload)` (host API 1.4) | runtime: the app keeps the subscriptions it was given and deletes the endpoints answered as gone; signed with the instance's own key |
 | A REST API of an app's own, for Polaris API keys | `host.apiKeyAuth.authenticateApiKey(request)` (host API 1.5) from a route under `src/routes/api/<app>/...` | runtime: the same checks `/api/v1` runs (owner's network rules, client and device locks, scopes cut to what the owner holds now); the app checks the scope it needs and rate-limits per key, and the dashboard counts the call on the key's usage |
+| The shelf the reader works from (theirs or an organization's) and their role there | `host.workspaceScope.currentShelf(userId)`, `host.workspaceScope.orgAccess(actor, orgId)` (host API 1.12) | runtime: the membership is re-checked on every read; an app keeping personal and organization data (Finance) filters on it instead of a host service of its own |
+| A credential an app keeps in its own tables (a bank connection's token) | `host.appSecrets.seal(secret)`, `host.appSecrets.open(sealed)` (host API 1.12) | runtime: sealed with the master key, as Cloud servers seals its own; `open` answers null when that key is gone, which reads as "connect again" |
+| Data from another installed app (a venue's sales and purchases for Finance) | manifest `feeds.provides` (`<name>/<major>` behind one of the provider's permissions) and `feeds.consumes`; the provider's bundle `AppExtension.feedHandlers`; the consumer calls `host.appFeeds.providers(consumer, contract, userId)` and `host.appFeeds.read(consumer, provider, contract, userId, input)` (host API 1.12) | runtime: core names neither app and never reads the data; only a declared consumer reads, only for a person holding the provider's permission, only while both are installed; answers are JSON capped at 4 MB, and the consumer checks them against the contract |
 | A chooser in the app bar, beside the app switcher (a venue, a project) | `hostUi.headerPortal.HeaderPortal` (host API 1.6), with the list in `hostUi.pagedPicker.PagedPicker` and the choice in the address | runtime: rendered into the shell's header slot after mount; the app's server still checks every choice it is sent |
 | A picker's "New ..." entry (a new venue, a new project) | `hostUi.pagedPicker.PagedPicker`'s `create` (`{ value, label }`, host API 1.7): drawn last with the shared + every picker's has, whatever is searched; picking it hands the screen its value | runtime: on a host before 1.7 the prop is ignored, so the app declares 1.7 and is held until the host is updated |
 | Home / overview widgets | built-in cards: `app/(app)/home/widgets/*`; an app's: bundle `AppExtension.overviewWidgets` (`kind`, `defaultSize`, `describe` in the reader's language, `targets`/`read`/`act` through the host, optional `permission` under the app's id) | runtime: offered once installed, a card whose reader lost the permission reads "no longer have access" without asking the app, and an uninstalled app's card reads "not available" |
@@ -256,6 +328,7 @@ before the bundle loads. "Manifest" means a catalog field, parsed by
 | Settings page | `settingsAt` | manifest |
 | Catalog entry, icon, home | `name`/`summary`/`description` (every locale), `icon` (a name from `APP_ICONS`), `opensAt`, `capabilities`, `consent` | manifest; an app under `dashboard/apps/` is copied into the image by `node scripts/app-catalog.mjs --bundled` (`bundled-apps.generated.json`, BUG-0228) |
 | Switcher entry for an app the image carries | `nav` plus `id`, `label`, `description`, `after` (the entry it follows), `notificationGroups`, `favorites`; `sections` may use its own route root, with `icon`, `group`, `requiresApp` | manifest, image copy |
+| A part of an app that takes the rail over while open (its settings pages), with a way back to the app | `subapps`: `id`, `label`, `icon`, `base` (the path it owns), `sections` (the same shape as `sections`, `permission` per page) | manifest, image copy only |
 | Store page | `store` (`released`, `rank`, `featured`, `screenshots`, `replaces`); `uninstallWarning` | manifest; a published app's `released` only |
 | Overview cards | bundle `overviewWidgets` (`permission`: own id), declared in `provides.overviewCards` | bundle, gated; a delivered app's undeclared kinds are dropped (`core/src/app-provides.ts`) |
 | Notification kinds | `notificationKinds` | manifest |

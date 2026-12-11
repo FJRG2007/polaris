@@ -223,12 +223,17 @@
         },
         "hospitality": {
             "description": "Menu, orders and register for a bar or restaurant"
+        },
+        "finance": {
+            "description": "Accounts, movements, invoices and budgets"
+        },
+        "remote-desktops": {
+            "description": "Open your office computers in the browser"
         }
     },
     "labels": {
         "Device plugins": "Device plugins",
         "Network filter": "Network filter",
-        "Your computers": "Your computers",
         "Your terminals": "Your terminals",
         "AI assistants": "AI assistants",
         "Polar settings": "Polar settings",
@@ -428,6 +433,7 @@
         "Connectivity": "Connectivity",
         "Work": "Work",
         "Home": "Home",
+        "Home network": "Home network",
         "Infrastructure": "Infrastructure",
         "Games": "Games",
         "Keyboard shortcuts": "Keyboard shortcuts",
@@ -469,6 +475,10 @@
         "Join a network": "Join a network",
         "Network devices": "Network devices",
         "Translate": "Translate",
+        "Remote desktops": "Remote desktops",
+        "Computers": "Computers",
+        "Networks": "Networks",
+        "Connection log": "Connection log",
         "Realtime": "Realtime",
         "Pages": "Pages",
         "Sources": "Sources",
@@ -490,7 +500,39 @@
         "Updates": "Updates",
         "General settings": "General settings",
         "Seasonal themes": "Seasonal themes",
-        "Chat settings": "Chat settings"
+        "Chat settings": "Chat settings",
+        "Finance": "Finance",
+        "Money": "Money",
+        "Movements": "Movements",
+        "Contacts": "Contacts",
+        "Categories": "Categories",
+        "Setup": "Setup",
+        "Bank connections": "Bank connections",
+        "Subscriptions": "Subscriptions",
+        "Plan": "Plan",
+        "Supplier prices": "Supplier prices",
+        "Venues": "Venues",
+        "Payments": "Payments",
+        "New movement": "New movement",
+        "Venue and ticket": "Venue and ticket",
+        "Venue": "Venue",
+        "Team": "Team",
+        "Data": "Data",
+        "This device": "This device",
+        "Taxes and rounding": "Taxes and rounding",
+        "Stations and steps": "Stations and steps",
+        "Payments and tips": "Payments and tips",
+        "Invoices": "Invoices",
+        "Staff": "Staff",
+        "Printers": "Printers",
+        "Guest menu and ordering": "Guest menu and ordering",
+        "Rooms": "Rooms",
+        "Menus and extras": "Menus and extras",
+        "Gift cards and vouchers": "Gift cards and vouchers",
+        "Import from another POS": "Import from another POS",
+        "Profiles": "Profiles",
+        "Custom actions": "Custom actions",
+        "Official software": "Official software"
     },
     "errors": {
         "favoritesNotSaved": "Those favorites could not be saved.",

@@ -18,7 +18,7 @@ export async function GET(request: Request): Promise<Response> {
     let userId: string;
     let venueId = new URL(request.url).searchParams.get("venue");
     try {
-        const actor = await actorFor("hospitality.use");
+        const actor = await actorFor("hospitality.orders.read");
         userId = actor.id;
         // A linked device hears its own venue, whatever it asks for.
         if (actor.device) venueId = actor.venueId ?? null;

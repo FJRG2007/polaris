@@ -8,8 +8,9 @@
  */
 
 import { TOUCH } from "./touch";
+import { BillSkeleton } from "./skeleton-shapes";
 import { LoadFailed } from "./states";
-import { Select, Skeleton } from "@polaris/ui";
+import { Button, Select } from "@polaris/ui";
 import { useHospitalityFormat } from "./format";
 import { hostUi } from "@polaris/app-host/client";
 import { useHospitalityLive } from "./live-client";
@@ -20,6 +21,8 @@ import { chosenVenue } from "./venue-choice";
 import { DISPLAY_SCREENS, readScreen, type DisplayView } from "../model/display";
 
 const NUMBER_KEY = "hospitality:display-number";
+/** Set once the setup note was dismissed on this device. */
+const SETUP_KEY = "hospitality:display-setup-seen";
 const TOPICS = ["display", "orders", "cash"] as const;
 
 function keptNumber(): number {
@@ -43,6 +46,23 @@ export function CustomerDisplay() {
     const asked = useRef(0);
 
     useEffect(() => setScreen(keptNumber()), []);
+    // Read after mount: the server render has no storage, and a note that flashes on every load is worse than none.
+    const [setupSeen, setSetupSeen] = useState(true);
+    useEffect(() => {
+        try {
+            setSetupSeen(localStorage.getItem(SETUP_KEY) === "1");
+        } catch {
+            setSetupSeen(false);
+        }
+    }, []);
+    const dismissSetup = () => {
+        setSetupSeen(true);
+        try {
+            localStorage.setItem(SETUP_KEY, "1");
+        } catch {
+            // Storage refused: the note leaves for this visit only.
+        }
+    };
 
     const load = useCallback(() => {
         const ask = ++asked.current;
@@ -95,11 +115,13 @@ export function CustomerDisplay() {
                 />
             </div>
             {view === null ? (
-                <Skeleton className="m-auto h-40 w-full max-w-xl" />
+                <BillSkeleton className="m-auto" />
             ) : view.state === "idle" ? (
-                <div className="m-auto flex min-w-0 flex-col items-center gap-3 text-center">
+                <div className="m-auto flex min-w-0 max-w-full flex-col items-center gap-3 text-center">
+                    {view.logo ? <img src={view.logo} alt="" className="max-h-40 max-w-full object-contain" /> : null}
                     <p className="text-2xl text-muted-foreground">{t("display.welcome")}</p>
                     <h1 className="max-w-full break-words text-5xl font-bold">{view.venueName}</h1>
+                    {view.footer ? <p className="max-w-2xl whitespace-pre-line break-words text-xl text-muted-foreground">{view.footer}</p> : null}
                 </div>
             ) : view.state === "paying" ? (
                 <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 pt-12">
@@ -147,6 +169,17 @@ export function CustomerDisplay() {
                     ) : null}
                 </div>
             )}
+            {!setupSeen && view?.state === "idle" ? (
+                <aside className="mx-auto mt-4 flex w-full max-w-2xl min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-4 text-sm" aria-labelledby="display-setup-title">
+                    <h2 id="display-setup-title" className="font-semibold">{t("display.setup.title")}</h2>
+                    <ul className="list-disc space-y-1 ps-5 text-muted-foreground">
+                        <li>{t("display.setup.screen")}</li>
+                        <li>{t("display.setup.bill")}</li>
+                        <li>{t("display.setup.number")}</li>
+                    </ul>
+                    <Button className={`${TOUCH} self-end`} variant="outline" onClick={dismissSetup}>{t("display.setup.dismiss")}</Button>
+                </aside>
+            ) : null}
         </div>
     );
 }

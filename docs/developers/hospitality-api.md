@@ -31,31 +31,31 @@ audit trail and on the screens live, exactly as if made there.
 
 Two scopes, the same two permissions the app uses:
 
-| Scope | What the screens let it do |
-| --- | --- |
-| `hospitality.use` | Read the menu, the floor and its orders, run the host stand, sell a product out at one venue. |
-| `hospitality.manage` | Change the menu and prices, read the reports, the invoice book, stock and customers. |
+| Scope                | What the screens let it do                                                                    |
+| -------------------- | --------------------------------------------------------------------------------------------- |
+| `hospitality.use`    | Read the menu, the floor and its orders, run the host stand, sell a product out at one venue. |
+| `hospitality.manage` | Change the menu and prices, read the reports, the invoice book, stock and customers.          |
 
 Each endpoint needs the scope of the screen that does the same thing; a
 manager integration usually needs both. A key without it answers 403.
 
 ## Endpoints
 
-| Method and path | Scope | What it does |
-| --- | --- | --- |
-| `GET /venues` | use | The venues, in the menu's order. |
-| `GET /menu?venueId=` | use | One venue's menu: categories, and products with that venue's price, availability, allergens, modifiers, schedule and translations. Without `venueId`, the first venue. |
-| `PATCH /products/{id}` | use / manage | Sell a product out or back on (`available`) at one venue (`venueId`, use) or on the whole menu (manage); change its menu `price` (manage). |
-| `GET /orders` | use | Orders of any day, oldest change first. Filters: `venueId`, `status` (`open`, `billed`, `paid`, `void`, `walkout`), `from`/`to` (opened), `updatedSince`. |
-| `GET /orders/{id}` | use | One order with its lines, totals and taxes, payments, refunds and invoices. |
-| `GET /invoices` | manage | Full and rectifying invoices, in the order they were issued, each one whole. Filters: `venueId`, `from`/`to` (issued). |
-| `GET /invoices/{id}` | manage | One invoice. |
-| `GET /sales` | manage | The sales report of the reports screen: one venue (`venueId`) or every venue added up per currency (`all=true`), over business days (`from`/`to` as `YYYY-MM-DD`, or `preset`: `today`, `yesterday`, `last7`, `last30`, `thisMonth`, `lastMonth`). |
-| `GET /stock/items?venueId=` | manage | Stock items with what is on hand at that venue. Filters: `q`, `category`, `low=true`. |
-| `POST /stock/movements` | manage | A purchase received, an adjustment or waste. |
-| `GET /reservations` | use | Bookings and waiting parties, oldest change first. Filters: `venueId`, `status`, `from`/`to` (booking time), `updatedSince`. |
-| `POST /reservations` | use | A booking or a waiting party, as the host stand takes it. |
-| `GET /customers?venueId=` | manage | The customers of the venue's group, by name. Filter: `q`. |
+| Method and path             | Scope        | What it does                                                                                                                                                                                                                                       |
+| --------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /venues`               | use          | The venues, in the menu's order.                                                                                                                                                                                                                   |
+| `GET /menu?venueId=`        | use          | One venue's menu: categories, and products with that venue's price, availability, allergens, modifiers, schedule and translations. Without `venueId`, the first venue.                                                                             |
+| `PATCH /products/{id}`      | use / manage | Sell a product out or back on (`available`) at one venue (`venueId`, use) or on the whole menu (manage); change its menu `price` (manage).                                                                                                         |
+| `GET /orders`               | use          | Orders of any day, oldest change first. Filters: `venueId`, `status` (`open`, `billed`, `paid`, `void`, `walkout`), `from`/`to` (opened), `updatedSince`.                                                                                          |
+| `GET /orders/{id}`          | use          | One order with its lines, totals and taxes, payments, refunds and invoices.                                                                                                                                                                        |
+| `GET /invoices`             | manage       | Full and rectifying invoices, in the order they were issued, each one whole. Filters: `venueId`, `from`/`to` (issued).                                                                                                                             |
+| `GET /invoices/{id}`        | manage       | One invoice.                                                                                                                                                                                                                                       |
+| `GET /sales`                | manage       | The sales report of the reports screen: one venue (`venueId`) or every venue added up per currency (`all=true`), over business days (`from`/`to` as `YYYY-MM-DD`, or `preset`: `today`, `yesterday`, `last7`, `last30`, `thisMonth`, `lastMonth`). |
+| `GET /stock/items?venueId=` | manage       | Stock items with what is on hand at that venue. Filters: `q`, `category`, `low=true`.                                                                                                                                                              |
+| `POST /stock/movements`     | manage       | A purchase received, an adjustment or waste.                                                                                                                                                                                                       |
+| `GET /reservations`         | use          | Bookings and waiting parties, oldest change first. Filters: `venueId`, `status`, `from`/`to` (booking time), `updatedSince`.                                                                                                                       |
+| `POST /reservations`        | use          | A booking or a waiting party, as the host stand takes it.                                                                                                                                                                                          |
+| `GET /customers?venueId=`   | manage       | The customers of the venue's group, by name. Filter: `q`.                                                                                                                                                                                          |
 
 Times are ISO 8601 with an offset (`2026-11-30T20:00:00Z`). Money is integer
 cents of the venue's currency; tax rates are basis points (`1000` = 10 %).
@@ -68,13 +68,13 @@ the page size and `cursor` with the `nextCursor` you were given for the next
 page; `nextCursor` is `null` on the last one. A cursor is opaque: keep it as it
 came.
 
-| List | Default `take` | Most `take` |
-| --- | --- | --- |
-| venues, orders | 50 | 200 |
-| reservations | 50 | 200 |
-| menu products | 200 | 500 |
-| stock items | 100 | 200 |
-| invoices, customers | 50 | 100 |
+| List                | Default `take` | Most `take` |
+| ------------------- | -------------- | ----------- |
+| venues, orders      | 50             | 200         |
+| reservations        | 50             | 200         |
+| menu products       | 200            | 500         |
+| stock items         | 100            | 200         |
+| invoices, customers | 50             | 100         |
 
 A `take` above the most is refused with 400, never silently cut.
 
@@ -126,8 +126,11 @@ curl -X POST -H "Authorization: Bearer $POLARIS_KEY" -H "content-type: applicati
 ```
 
 A waiting party is `"kind":"waitlist"` with `quotedMinutes` instead of `at`.
-`tableId` is optional. Sending the same booking again with other values
-updates it while it is still to come.
+`tableId` is optional; a booking can send `roomId` instead, for a whole room
+held for a private event (not on a waitlist, and not together with
+`tableId`). Sending the same booking again with other values updates it while
+it is still to come. A reservation read back carries `online: true` when the
+guest made it on the venue's public booking page.
 
 ### Retries
 
@@ -156,21 +159,26 @@ at most 64 KB.
 Every error is:
 
 ```json
-{ "error": { "code": "not_found", "message": "There is nothing here with that id." } }
+{
+  "error": {
+    "code": "not_found",
+    "message": "There is nothing here with that id."
+  }
+}
 ```
 
 The message is in the key owner's language; branch on `code`:
 
-| Status | `code` | When |
-| --- | --- | --- |
-| 400 | `invalid` | A query or body field is wrong; the message names it. |
-| 401 | `unauthorized` | No key, an unknown or revoked one, or one used from where its owner's rules do not allow. |
-| 403 | `forbidden` | The key does not carry the scope the endpoint needs. |
-| 404 | `not_found` | No such venue, order, product, invoice or stock item. |
-| 409 | `conflict` | It changed since you read it (a price, a closed booking), or the `id` is already used for something else. |
-| 422 | `refused` | The venue's rules refused it; the message says why. |
-| 429 | `rate_limited` | Over the key's budget; wait `retry-after` seconds. |
-| 500 | `failed` | Something failed on the server; try again. |
+| Status | `code`         | When                                                                                                      |
+| ------ | -------------- | --------------------------------------------------------------------------------------------------------- |
+| 400    | `invalid`      | A query or body field is wrong; the message names it.                                                     |
+| 401    | `unauthorized` | No key, an unknown or revoked one, or one used from where its owner's rules do not allow.                 |
+| 403    | `forbidden`    | The key does not carry the scope the endpoint needs.                                                      |
+| 404    | `not_found`    | No such venue, order, product, invoice or stock item.                                                     |
+| 409    | `conflict`     | It changed since you read it (a price, a closed booking), or the `id` is already used for something else. |
+| 422    | `refused`      | The venue's rules refused it; the message says why.                                                       |
+| 429    | `rate_limited` | Over the key's budget; wait `retry-after` seconds.                                                        |
+| 500    | `failed`       | Something failed on the server; try again.                                                                |
 
 ## Versions
 

@@ -12,7 +12,10 @@ name: rust-core
 # commit that touches none of it starts no run at all (BUG-0152): unfiltered,
 # every push and pull request in the repository - a docs line, a dashboard fix -
 # queued this workflow, and on the free plan's 20 concurrent jobs that runner
-# was taken from work that mattered. Keep the two lists in step.
+# was taken from work that mattered. Keep the two lists in step. The one
+# difference: dashboard/package-lock.json starts a run, and `changes` then asks
+# whether it changed anything this workflow installs, since a workspace version
+# bump alone changes the file on nearly every merge.
 #
 # Nothing here is a required check (main has no branch protection and no
 # ruleset), so a filtered run that never starts leaves nothing pending. If one
@@ -42,6 +45,9 @@ on:
       - "docs/rust-core-plan.md"
       - "docs/rust-core-ledger.md"
       - ".github/workflows/rust-core.yml"
+      - ".github/scripts/npm-lock-reaches.mjs"
+      - ".github/scripts/lock-reaches.py"
+      - ".github/scripts/tunnel-inputs.py"
   pull_request:
     paths:
       - "crates/polaris-core*/**"
@@ -54,6 +60,9 @@ on:
       - "docs/rust-core-plan.md"
       - "docs/rust-core-ledger.md"
       - ".github/workflows/rust-core.yml"
+      - ".github/scripts/npm-lock-reaches.mjs"
+      - ".github/scripts/lock-reaches.py"
+      - ".github/scripts/tunnel-inputs.py"
   workflow_dispatch:
 
 # Only a pull request stops a superseded run. Anything else - a push to main or
@@ -111,7 +120,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Everything the Rust core is built or checked from.
-          pattern='^(crates/polaris-core[^/]*/|dashboard/packages/core-rs/|dashboard/package(-lock)?\.json$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|docs/rust-core-(plan|ledger)\.md$|\.github/workflows/rust-core\.yml$)'
+          # The two lockfiles are not in it: each records every workspace member's
+          # own version, and some member's moves on nearly every merge (the
+          # extension's in package-lock.json, a device plugin's or the tunnel's in
+          # Cargo.lock). Each counts only when it changes what this workflow builds
+          # or installs - the entries the core crates reach (lock-reaches.py), and
+          # the core-rs facade with the root's dev tools (CORE_RS_INSTALL,
+          # npm-lock-reaches.mjs).
+          pattern='^(crates/polaris-core[^/]*/|dashboard/packages/core-rs/|dashboard/package\.json$|Cargo\.toml$|rust-toolchain\.toml$|docs/rust-core-(plan|ledger)\.md$|\.github/workflows/rust-core\.yml$|\.github/scripts/(npm-lock-reaches\.mjs|lock-reaches\.py|tunnel-inputs\.py)$)'
+          cargo_lock_reaches() {
+            git diff --quiet "$from" "$GITHUB_SHA" -- Cargo.lock && return 1
+            for crate in $(ls -d crates/polaris-core*/ | xargs -n1 basename); do
+              [ "$(python3 .github/scripts/lock-reaches.py "$crate" "$from" "$GITHUB_SHA" || echo true)" = true ] && return 0
+            done
+            return 1
+          }
           # A push is compared with the last commit of this branch whose run went
           # green, not with the commit before it: a run that failed, was
           # cancelled, or is still going has checked nothing, and comparing with
@@ -143,6 +166,11 @@ jobs:
           if [ -z "$from" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then
             core=true
           elif git diff --name-only "$from" "$GITHUB_SHA" | grep -Eq "$pattern"; then
+            core=true
+          elif ! git diff --quiet "$from" "$GITHUB_SHA" -- dashboard/package-lock.json \
+               && [ "$(node .github/scripts/npm-lock-reaches.mjs "$from" "$GITHUB_SHA" "" packages/core-rs || echo true)" = true ]; then
+            core=true
+          elif cargo_lock_reaches; then
             core=true
           else
             core=false
@@ -290,7 +318,7 @@ jobs:
     name: wasm (Node, Chromium, WebKit, Firefox)
     needs: changes
     if: needs.changes.outputs.core == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

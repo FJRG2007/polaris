@@ -49,9 +49,6 @@
         "account_2fa_trusted_devices_revoked": "Every remembered device was removed",
         "account_passkey_removed": "A passkey was removed from your account",
         "account_passkey_added": "A passkey was added to your account",
-        "chat_device_added": "A new device joined your encrypted chats",
-        "chat_device_added_body": "It opens your encrypted messages, earlier ones included. If you do not recognize it, remove it on the sessions page.",
-        "chat_device_added_no_key_body": "It opens new messages from now on, but your chat key is not on it, so earlier ones will not open there: scan the sign-in code from a device that has the key, or enter your recovery code. Not yours? Remove it on the sessions page.",
         "chat_device_removed": "A device was removed from your encrypted chats",
         "vault_passkey_added": "A passkey can now unlock your vault",
         "vault_passkey_removed": "A passkey can no longer unlock your vault",
@@ -85,7 +82,11 @@
         "account_oauth_ip_rule_changed": "Where a connected AI assistant may connect from was changed",
         "account_oauth_network_exception_changed": "An exception to your account's network rules was changed on a connected AI assistant",
         "account_oauth_replay_detected": "A connected assistant was disconnected because its token was used twice",
-        "advice": "If this was not you, change your password and sign out every other device."
+        "advice": "If this was not you, change your password and sign out every other device.",
+        "key_device_added": "New device added to your encrypted chats",
+        "key_device_added_body": "{origin}, at {at}. It reads your encrypted chats and files, earlier ones included. Not yours? Remove it on the sessions page.",
+        "key_device_waiting": "A new device is waiting for your approval",
+        "key_device_waiting_body": "{origin}, at {at}. It gets your encrypted chats and files only once you approve it on a device that already has them. Not yours? Deny it and remove it on the sessions page."
     },
     "friends": {
         "somebody": "Somebody",
@@ -142,6 +143,13 @@
         "subject": "{name} ({email})",
         "anAccount": "An account",
         "subjectSaid": "{who}: {detail}"
+    },
+    "transfers": {
+        "somebody": "Somebody",
+        "offeredTitle": "{from} wants to hand you {name}",
+        "offeredBody": "Accept it to take it over, or turn it down. The offer ends in one day.",
+        "acceptedTitle": "{who} accepted {name}",
+        "declinedTitle": "{who} turned down {name}"
     },
     "orgs": {
         "somebody": "Somebody",
@@ -541,7 +549,29 @@
         "ipTitle": "Your public IP changed",
         "ipBody": "Your connection's public address went from {previous} to {current}. Anything outside that points at the old one stops reaching you until it is updated.",
         "unreachableTitle": "Polaris is not reachable from outside",
-        "unreachableBody": "The internet works, but this dashboard's public name no longer points at your connection's address, so nobody outside your network can reach it. Check the domain in Settings."
+        "unreachableBody": "The internet works, but this dashboard's public name no longer points at your connection's address, so nobody outside your network can reach it. Check the domain in Settings.",
+        "speed": {
+            "slow": {
+                "downTitle": "Downloads are slow",
+                "downBody": "The last speed tests measured {value} down, against a usual {normal}.",
+                "upTitle": "Uploads are slow",
+                "upBody": "The last speed tests measured {value} up, against a usual {normal}.",
+                "latencyTitle": "The connection responds slowly",
+                "latencyBody": "The last speed tests measured {value} of latency, against a usual {normal}.",
+                "bufferbloatTitle": "The connection lags under load",
+                "bufferbloatBody": "While busy, the line adds {value} of latency, against a usual {normal}."
+            },
+            "back": {
+                "downTitle": "Downloads are back to normal",
+                "downBody": "The last speed test measured {value} down, close to the usual {normal}.",
+                "upTitle": "Uploads are back to normal",
+                "upBody": "The last speed test measured {value} up, close to the usual {normal}.",
+                "latencyTitle": "Latency is back to normal",
+                "latencyBody": "The last speed test measured {value} of latency, close to the usual {normal}.",
+                "bufferbloatTitle": "The connection no longer lags under load",
+                "bufferbloatBody": "While busy, the line adds {value} of latency, close to the usual {normal}."
+            }
+        }
     },
     "backupAccess": {
         "onTitle": "{domain} is on backup access",
@@ -616,5 +646,13 @@
         "title": "Security notice from your administrator",
         "body": "This server may have been accessed by someone else. Review your sign-ins, change your password, and sign in again where you were signed out.",
         "link": "Review your security"
+    },
+    "sharedDeviceLost": {
+        "title": "Signed out on a device you share",
+        "body": "Someone who also signs in on that device reported it lost. {count, plural, one {Your session there was ended} other {Your # sessions there were ended}}. Your other devices are unaffected."
+    },
+    "memberDeviceLost": {
+        "title": "A member of {org} reported a lost device",
+        "body": "{member} reported a device lost. Review the keys and secrets they can reach."
     }
 }

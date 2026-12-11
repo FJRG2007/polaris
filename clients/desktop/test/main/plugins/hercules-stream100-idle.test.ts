@@ -78,6 +78,7 @@ describe("Stream 100 idle screen", () => {
     it("shows the idle page after the wait with no touch, and drops it on the first touch", async () => {
         let clock = 0;
         let tick: () => void = () => {};
+        const timers: (() => void)[] = [];
         const setIdle = vi.fn();
         const reads: { report?: Uint8Array; }[] = [{ report: Uint8Array.of(0, 0) }];
         let waiting: ((read: { report: Uint8Array; }) => void) | null = null;
@@ -109,7 +110,8 @@ describe("Stream 100 idle screen", () => {
             port: { postMessage: () => {}, on: (_: string, next: typeof listener) => (listener = next) },
             native,
             now: () => clock,
-            every: (next: () => void) => ((tick = next), 1),
+            // The watcher is the first timer `start` sets; the hold tick after it is not the one under test.
+            every: (next: () => void) => (timers.push(next), (tick = timers[0]!), 1),
             stopEvery: () => {},
             exit: () => {},
             stats,

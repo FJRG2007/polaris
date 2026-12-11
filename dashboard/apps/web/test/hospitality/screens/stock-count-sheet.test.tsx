@@ -14,12 +14,18 @@ const COUNT = "0196f1d2-0000-7000-8000-00000000cc01";
 
 const state = vi.hoisted(() => ({
     setCounted: vi.fn(async () => ({ ok: true })),
-    applyCount: vi.fn(async () => ({ ok: true, value: -75 }))
+    applyCount: vi.fn(async () => ({ ok: true, value: -75 })),
+    readCount: vi.fn(),
+    // One translator for every render, as the real hook keeps one per locale: a
+    // new one each render reloads the sheet on every render (its loader depends
+    // on it), and a reload landing between typing and leaving the box is what
+    // made this test fail on a busy CI runner.
+    t: (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key)
 }));
 
 vi.mock("@polaris/app-host/client", () => ({ hostUi: { displayFormat: { useDisplayFormat: () => createDisplayFormat(DISPLAY_DEFAULTS) } } }));
 vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
-    useHospitalityT: () => (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key),
+    useHospitalityT: () => state.t,
     readCache: () => null,
     writeCache: () => undefined,
     unwrap: async (call: () => Promise<{ ok: boolean }>) => {
@@ -37,7 +43,7 @@ vi.mock("@polaris-app/hospitality/src/actions/stock", () => ({
             counts: [{ id: COUNT, category: "Almacén", status: "open", byName: "Ana", createdAt: "2029-01-25T10:00:00.000Z", appliedAt: null, lines: 2, counted: 1, value: -75 }]
         }
     })),
-    readCountAction: vi.fn(async () => ({
+    readCountAction: state.readCount.mockImplementation(async () => ({
         ok: true,
         view: {
             count: { id: COUNT, venueId: "v", category: "Almacén", status: "open", byName: "Ana", createdAt: "2029-01-25T10:00:00.000Z", appliedAt: null, lines: 2, counted: 1, value: -75 },
@@ -71,7 +77,10 @@ describe("hospitality count sheet", () => {
         // The counted bun shows its difference and its cost.
         expect(within(sheet).getByText(/stock\.count\.variance:stock\.amount:-3,stock\.unitShort\.unit/)).toBeTruthy();
         const flour = within(sheet).getByRole("textbox", { name: "stock.count.countedOf:Flour" });
+        // The sheet loaded once and is not reloading under the typing.
+        expect(state.readCount).toHaveBeenCalledTimes(1);
         fireEvent.change(flour, { target: { value: "1,5" } });
+        expect((flour as HTMLInputElement).value).toBe("1,5");
         fireEvent.blur(flour);
         expect(state.setCounted).toHaveBeenCalledWith({ id: COUNT, itemId: "flour", counted: 1500 });
         fireEvent.click(within(sheet).getByRole("button", { name: /stock\.count\.apply/ }));

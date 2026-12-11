@@ -23,6 +23,7 @@
 
 import { z } from "zod";
 import { desktopBridge } from "@/lib/desktop-bridge";
+import { attendingNow } from "@/components/use-attention";
 
 const ENDPOINT = "/api/notifications/attention";
 
@@ -127,7 +128,7 @@ function writeTouched(at: number): void {
  * way to stop.
  */
 export function reportBrowserAttention(): () => void {
-    let touched = document.visibilityState === "visible" && document.hasFocus() ? Date.now() : 0;
+    let touched = attendingNow() ? Date.now() : 0;
     if (touched) writeTouched(touched);
     let said: { connection: string; touched: number; at: number } | null = null;
     let busy = false;

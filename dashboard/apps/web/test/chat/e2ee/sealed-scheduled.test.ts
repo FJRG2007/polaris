@@ -145,6 +145,7 @@ vi.mock("@polaris/db", () => ({
 
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedChatActive: () => true,
+    settleWaiting: () => undefined,
     openScheduled: async (_channel: string, rows: readonly { id: string }[]) => new Map(rows.map((row) => [row.id, state.opens.get(row.id) ?? null])),
     resealScheduled: async (_channel: string, rows: readonly { id: string }[]) => {
         state.resealed.push(...rows.map((row) => row.id));

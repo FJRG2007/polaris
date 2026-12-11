@@ -67,6 +67,84 @@ describe("node rules", () => {
     });
 });
 
+describe("a Tor node and this Polaris", () => {
+    const POLARIS = "203.0.113.10";
+    const polaris = { hosts: ["polaris.example.com"], addresses: [POLARIS, "198.51.100.20"] };
+    const plan = { index: 0, port: 51820, exit: "tor" as const, polaris };
+    const rules = wg.renderNodeRules(plan);
+    const own = "{ 198.51.100.20, 203.0.113.10 }";
+    const lines = rules.split("\n").map((line) => line.trim());
+
+    it("lets web traffic to this Polaris alone go around Tor, from the node's own address", () => {
+        const forward = `iifname "polaris-vpn" tcp dport { 80, 443 } ct original ip daddr ${own} accept`;
+        expect(lines).toContain(forward);
+        expect(lines).toContain(`oifname "polaris-vpn" ct state established,related ct original ip daddr ${own} accept`);
+        expect(lines).toContain(`ip saddr 10.128.0.0/20 ip daddr ${own} oifname != "polaris-vpn" masquerade`);
+        // Nothing else is masqueraded, and the rest still drops.
+        expect(rules.match(/masquerade/g)).toHaveLength(1);
+        const chain = lines.indexOf("type filter hook forward priority filter - 1; policy accept;");
+        expect(lines.indexOf(forward, chain)).toBeGreaterThan(chain);
+        expect(lines.indexOf(forward, chain)).toBeLessThan(lines.indexOf('iifname "polaris-vpn" drop', chain));
+    });
+
+    it("skips the Tor redirect only for those, and keeps DNS on Tor", () => {
+        const nat = lines.indexOf("type nat hook prerouting priority dstnat; policy accept;");
+        const bypass = lines.indexOf(`iifname "polaris-vpn" ip daddr ${own} tcp dport { 80, 443 } accept`, nat);
+        expect(bypass).toBeGreaterThan(nat);
+        expect(bypass).toBeLessThan(lines.indexOf('iifname "polaris-vpn" tcp flags syn redirect to :9040'));
+        expect(lines).toContain('iifname "polaris-vpn" udp dport 53 redirect to :5353');
+        expect(rules).not.toMatch(/udp dport 53 accept|dport 53 .*accept/);
+    });
+
+    it("never lets a private, loopback, multicast or malformed address through", () => {
+        const bypass = wg.polarisBypass({
+            ...plan,
+            polaris: {
+                hosts: ["polaris.example.com", "bad host;rm", "localhost", "10.0.0.1"],
+                addresses: ["192.168.1.2", "10.0.0.1", "127.0.0.1", "100.64.0.1", "0.1.2.3", "224.0.0.1", "1.2.3.4; drop", "::1", POLARIS]
+            }
+        });
+        expect(bypass).toEqual({ hosts: ["polaris.example.com"], addresses: [POLARIS] });
+    });
+
+    it("renders exactly the old rules on a direct node, and on a Tor node that knows no address", () => {
+        const direct = { index: 0, port: 51820, exit: "direct" as const };
+        expect(wg.renderNodeRules({ ...direct, polaris })).toBe(wg.renderNodeRules(direct));
+        const bare = wg.renderNodeRules({ ...plan, polaris: { hosts: [], addresses: [] } });
+        expect(bare).toBe(wg.renderNodeRules({ index: 0, port: 51820, exit: "tor" }));
+        expect(bare).not.toContain("masquerade");
+    });
+
+    it("has the browser proxy dial this Polaris directly, to its listed addresses only", () => {
+        const script = renderProxyScript({ tor: true, polaris: wg.polarisBypass(plan) });
+        expect(script).toContain('POLARIS_HOSTS = frozenset(["polaris.example.com"])');
+        expect(script).toContain('POLARIS_ADDRESSES = frozenset(["198.51.100.20","203.0.113.10"])');
+        expect(script).toContain("address = await polaris_address(host, port)");
+        // A direct node's proxy is the one it always was.
+        expect(renderProxyScript({ tor: false, polaris: wg.polarisBypass(plan) })).toBe(renderProxyScript({ tor: false }));
+        expect(renderProxyScript({ tor: true, polaris: { hosts: [], addresses: [] } })).toBe(renderProxyScript({ tor: true }));
+    });
+
+    it("reaches existing nodes on the pass's sync, changing only what differs", () => {
+        const sync = wg.renderNodeSync(plan, []);
+        expect(sync).toContain("wg syncconf polaris-vpn");
+        expect(sync).toContain("cmp -s /etc/polaris-vpn/rules.nft.next /etc/polaris-vpn/rules.nft");
+        expect(sync).toContain("nft -c -f /etc/polaris-vpn/rules.nft.next");
+        expect(sync).toContain("systemctl try-restart polaris-vpn-proxy.service");
+        expect(sync).toContain(rules);
+        // Checked before it replaces the rules in force, and loaded only after.
+        expect(sync.indexOf("nft -c -f")).toBeLessThan(sync.indexOf("mv /etc/polaris-vpn/rules.nft.next"));
+        // A node never set up is left for its set-up.
+        expect(wg.renderNodeRefresh(plan)).toContain("[ -f /etc/polaris-vpn/rules.nft ] || exit 0");
+    });
+
+    it("sets a new node up with the same rules and proxy the sync keeps", () => {
+        const apply = wg.renderNodeApply(plan, []);
+        expect(apply).toContain(rules);
+        expect(apply).toContain(renderProxyScript({ tor: true, polaris: wg.polarisBypass(plan) }));
+    });
+});
+
 describe("counters", () => {
     it("adds growth, and a restarted interface counts from zero", () => {
         expect(wg.counterGrowth(150n, 100n)).toBe(50n);
@@ -90,7 +168,13 @@ describe("the scripts sent to a node", () => {
         ["direct", wg.renderNodeApply(direct, [peer])],
         ["tor", wg.renderNodeApply({ ...direct, exit: "tor" }, [peer])],
         ["no devices", wg.renderNodeApply(direct, [])],
-        ["peer sync", wg.renderPeerSync(direct, [peer])]
+        ["peer sync", wg.renderPeerSync(direct, [peer])],
+        ["node sync", wg.renderNodeSync(direct, [peer])],
+        [
+            "tor node sync",
+            wg.renderNodeSync({ ...direct, exit: "tor", polaris: { hosts: ["polaris.example.com"], addresses: ["203.0.113.10"] } }, [peer])
+        ],
+        ["refresh", wg.renderNodeRefresh(direct)]
     ])("parse as shell: %s", (_name, script) => {
         expect(() => execFileSync("sh", ["-n"], { input: script, stdio: "pipe" })).not.toThrow();
     });

@@ -18,6 +18,9 @@ import { NO_GAME_SERVER_PREFS, readGameServerPrefs } from "../../../lib/games-pr
 import { prisma } from "@polaris/db";
 import * as duplicatePlan from "../../../lib/duplicate-plan";
 import { host } from "@polaris/app-host";
+import { openShelf, shelfWhere } from "../../../lib/shelf";
+
+type GameShelfFilter = Parameters<typeof shelfWhere>[1];
 
 const { findApp } = host.appsCatalog;
 const { requirePermissionAny, userHasManage } = host.session;
@@ -33,7 +36,10 @@ export default async function GameServersPage() {
     const user = await requirePermissionAny("games.read");
     // None of these waits on another, so none waits behind another: the adoption
     // touches only the per-game manager rows, which the list below leaves out.
-    const [installed, canCreate, games] = await Promise.all([
+    // The workspace the person has open decides which servers are listed and
+    // whether a new one may be put on it.
+    const shelf = await openShelf(user);
+    const [installed, mayCreate, games] = await Promise.all([
         // One app turns this page on, whatever games end up being played on it.
         // An instance that still has the per-game managers it was built with is
         // adopted here, which is the first place its owner would notice either
@@ -43,9 +49,10 @@ export default async function GameServersPage() {
         // not an offer to start more.
         userHasManage(user, "games.manage"),
         reachableInstallIds(user, "games.read").then((granted) =>
-            gameServerInstalls(user.id, granted)
+            gameServerInstalls(user.id, granted, shelf)
         )
     ]);
+    const canCreate = mayCreate && shelf.canCreate;
     // An administrator holds every games permission on every server, which is
     // what asking per server would answer - one ownership query per row, on the
     // render every visit and every refresh of this page waits for. Asked only for
@@ -103,11 +110,14 @@ export default async function GameServersPage() {
  * the account has, every column of it - each one's whole configuration - only for
  * all but the game servers to be dropped here.
  */
-async function gameServerInstalls(ownerId: string, alsoIds: readonly string[]) {
-    const kept = { status: { not: "removed" }, catalogId: { in: gameServerCatalogIds() } };
-    const mine = { ownerId, ...kept };
+async function gameServerInstalls(ownerId: string, alsoIds: readonly string[], shelf: GameShelfFilter) {
     return prisma.installedApp.findMany({
-        where: alsoIds.length > 0 ? { OR: [mine, { id: { in: [...alsoIds] }, ...kept }] } : mine,
+        where: {
+            AND: [
+                shelfWhere(ownerId, shelf, alsoIds),
+                { status: { not: "removed" }, catalogId: { in: gameServerCatalogIds() } }
+            ]
+        },
         select: {
             id: true,
             name: true,

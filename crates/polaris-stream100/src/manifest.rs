@@ -78,6 +78,15 @@ pub fn manifest() -> Value {
         "statusTexts": status_texts(),
         // The editor that shows the controller: its screen, knobs and buttons.
         "view": VIEW,
+        // Hercules Stream Control's own settings file, offered on the settings
+        // page's Import. The desktop app reads it
+        // (`clients/desktop/src/main/plugins/hercules-official.ts`); the page
+        // only names it and says where it lies.
+        "importSource": {
+            "label": crate::plugin::label("Hercules Stream Control", "Hercules Stream Control"),
+            "accept": ".ini",
+            "path": r"%APPDATA%\Hercules\Stream Control\Stream Control.ini",
+        },
     })
 }
 

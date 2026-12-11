@@ -12,6 +12,8 @@
  * and would be a setting changing meaning behind somebody's back.
  */
 
+import { ListFilter, ListFilterEmpty, useListFilter } from "@/components/list-filter";
+import type { SearchField } from "@polaris/core/search-text";
 import { useState } from "react";
 import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
@@ -51,6 +53,12 @@ interface Editing {
     readonly members: readonly PickedPerson[];
 }
 
+/** A list is found by its name, then by who is on it. */
+const LIST_FIELDS: readonly SearchField<PrivacyListView>[] = [
+    { text: (list) => list.name, weight: 3 },
+    { text: (list) => list.members.map((member) => member.name) }
+];
+
 export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
     const router = useRouter();
     const t = useTranslations("accountPrivacy");
@@ -58,6 +66,7 @@ export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
     const [editing, setEditing] = useState<Editing | null>(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
+    const listsFilter = useListFilter(lists, LIST_FIELDS);
 
     const act = async (run: () => Promise<{ error?: string }>): Promise<boolean> => {
         setBusy(true);
@@ -84,16 +93,21 @@ export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
                 </Button>
             </CardHeader>
             <CardBody className="flex flex-col gap-2">
+                {listsFilter.offered && (
+                    <ListFilter value={listsFilter.query} onChange={listsFilter.setQuery} />
+                )}
                 {lists.length === 0 ? (
                     <p className={settingType.hint}>{t("lists.empty")}</p>
+                ) : listsFilter.shown.length === 0 ? (
+                    <ListFilterEmpty query={listsFilter.term} className={settingType.hint} />
                 ) : (
                     <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border">
-                        {lists.map((list) => (
+                        {listsFilter.shown.map((list) => (
                             <li
                                 key={list.id}
                                 className="flex flex-wrap items-center gap-2 px-3 py-2"
                             >
-                                <span className="min-w-0 flex-1">
+                                <span className="min-w-0 flex-[1_1_16rem]">
                                     <span
                                         className={cn(settingType.body, "block truncate")}
                                         title={list.name}
@@ -131,7 +145,7 @@ export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
                                             members: list.members
                                         })
                                     }
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    className="ms-auto rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     <Pencil className="size-4 shrink-0" />
                                 </button>

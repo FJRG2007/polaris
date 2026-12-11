@@ -8,6 +8,7 @@
  */
 
 import { ArrowLeftRight, Pencil, Plus, Upload } from "lucide-react";
+import { ListSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Checkbox, EmptyState, Input, Select, Skeleton, Switch, cn, settingType, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
@@ -79,7 +80,7 @@ export function ItemsSection({ venueId }: { venueId: string | null }) {
     return (
         <section className="flex min-w-0 flex-col gap-4" aria-label={t("stock.section.items")}>
             <header className="flex min-w-0 flex-wrap items-center gap-2">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="truncate text-lg font-semibold">{t("stock.items.title")}</h2>
                     <p className={cn(settingType.small, "truncate text-muted-foreground")} title={view?.venue.name}>{view?.venue.name ?? " "}</p>
                 </div>
@@ -128,7 +129,7 @@ export function ItemsSection({ venueId }: { venueId: string | null }) {
             </div>
 
             {view === undefined ? (
-                <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
+                <ListSkeleton count={3} framed />
             ) : view.items.length === 0 ? (
                 <EmptyState title={q || category || low ? t("stock.items.noMatch") : t("stock.items.empty")} description={q || category || low ? undefined : t("stock.items.emptyHint")} />
             ) : (
@@ -145,7 +146,7 @@ export function ItemsSection({ venueId }: { venueId: string | null }) {
                                 </p>
                             </div>
                             <div className="shrink-0 text-end">
-                                <p className={cn("font-medium tabular-nums", item.onHand < 0 && "text-destructive")}>{qty(item.onHand, item.unit)}</p>
+                                <p className={cn("font-medium tabular-nums", item.onHand < 0 && "text-danger-ink")}>{qty(item.onHand, item.unit)}</p>
                                 <p className={cn(settingType.small, "tabular-nums text-muted-foreground")}>{money(item.value)}</p>
                             </div>
                             <Button variant="ghost" className={TOUCH} onClick={() => setMoving(item)} aria-label={t("stock.move.open", { name: item.name })} title={t("stock.move.open", { name: item.name })}>
@@ -266,7 +267,7 @@ function ItemDialog(props: { item: StockItemView | null; venueId: string; curren
             </Field>
             <p className={cn(settingType.small, "text-muted-foreground")}>{t("stock.item.productHint")}</p>
             {i ? (
-                <Button type="button" variant="outline" className="self-start text-destructive" onClick={() => void archive()}>
+                <Button type="button" variant="outline" className="self-start text-danger-ink" onClick={() => void archive()}>
                     {t("stock.item.archive")}
                 </Button>
             ) : null}
@@ -375,7 +376,7 @@ function StockImportDialog(props: { venueId: string; onClose: () => void; onSave
             </Button>
             {picker}
             <Button type="button" variant="ghost" className="self-start" onClick={sample}>{t("stock.import.sample")}</Button>
-            {failed ? <p role="alert" className="text-sm text-destructive">{failed}</p> : null}
+            {failed ? <p role="alert" className="text-sm text-danger-ink">{failed}</p> : null}
             {read && read.named ? (
                 <div className="flex flex-col gap-1 text-sm">
                     <p>{t("stock.import.ready", { count: read.rows.length })}</p>

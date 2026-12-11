@@ -9,6 +9,7 @@
  */
 
 import { HINT, TOUCH, TOUCH_TALL } from "./touch";
+import { ListSkeleton } from "./skeleton-shapes";
 import { useMoney } from "./menu-screen";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { OrderView } from "../lib/orders";
@@ -17,7 +18,7 @@ import { Gift, Search, Stamp, UserPlus, UserX, X } from "lucide-react";
 import type { CheckCustomer, CustomerCard } from "../lib/customers";
 import { maxRedeemable, pointsValue, type LoyaltyProgram } from "../model/loyalty";
 import { attachCustomerAction, cancelRewardAction, readCheckCustomerAction, redeemAction, saveCustomerAction, searchCustomersAction } from "../actions/customers";
-import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, Switch, cn, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Switch, cn, useToast } from "@polaris/ui";
 
 /** A balance in the program's own words: "120 points", "4 of 9 stamps". */
 export function useBalanceText() {
@@ -68,7 +69,7 @@ export function CheckCustomerDialog(props: { order: OrderView; venueId: string; 
                         <Button variant="outline" onClick={() => void load()}>{t("actions.retry")}</Button>
                     </div>
                 ) : !check ? (
-                    <Skeleton className="h-32" />
+                    <ListSkeleton count={3} framed />
                 ) : adding ? (
                     <CustomerForm
                         venueId={props.venueId}
@@ -122,7 +123,7 @@ function CustomerSearch(props: { venueId: string; program: LoyaltyProgram; pendi
                     aria-label={t("customers.search")}
                 />
             </div>
-            {failed ? <p className="text-sm text-destructive">{failed}</p> : null}
+            {failed ? <p className="text-sm text-danger-ink">{failed}</p> : null}
             {found && found.length === 0 ? <p className="text-sm text-muted-foreground">{t("customers.noMatch")}</p> : null}
             {found && found.length > 0 ? (
                 <ul className="flex max-h-72 min-w-0 flex-col gap-1 overflow-y-auto" aria-label={t("customers.results")}>
@@ -276,7 +277,7 @@ export function CustomerForm(props: { venueId: string; customer: CustomerCard | 
             <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">{t("customers.email")}</span>
                 <Input value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} inputMode="email" aria-invalid={!emailOk} />
-                {!emailOk ? <span className="text-xs text-destructive">{t("customers.badEmail")}</span> : null}
+                {!emailOk ? <span className="text-xs text-danger-ink">{t("customers.badEmail")}</span> : null}
             </label>
             <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">{t("customers.allergies")}</span>

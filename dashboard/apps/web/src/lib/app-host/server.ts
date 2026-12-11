@@ -43,6 +43,7 @@ import type {
     AppJob,
     AppWidgetDefinition,
     AppStepHandler,
+    AppFeedHandler,
     AppMcpToolHandler,
     AppMcpSearchHandler,
     AppMcpResourceHandler,
@@ -90,7 +91,7 @@ import type {
 import type { CrmShelf, CrmShelfPerson } from "@/lib/crm-host";
 import type { CloudEnrollment } from "@/lib/cloud-servers-host";
 import type { AppStorageView } from "@/lib/storage-moves/app-storage";
-import type { StorageChoice } from "@/lib/storage-moves/placement";
+import type { StorageChoice, StoragePolicy } from "@/lib/storage-moves/placement";
 
 /** A service that is loaded when it is first called, so it always answers later. */
 type Later<F> = F extends (...args: infer A) => infer R
@@ -140,7 +141,11 @@ const load = {
     backupsManage: once(() => import("@/lib/backups/manage")),
     calendarHost: once(() => import("@/lib/calendar-host")),
     crmHost: once(() => import("@/lib/crm-host")),
+    workspaceHost: once(() => import("@/lib/workspace-host")),
+    appFeedsHost: once(() => import("@/lib/app-feeds-host")),
+    notesHost: once(() => import("@/lib/notes-host")),
     cloudServersHost: once(() => import("@/lib/cloud-servers-host")),
+    remoteDesktopsHost: once(() => import("@/lib/remote-desktops-host")),
     chatGameLinks: once(() => import("@/lib/chat/game-links")),
     chatGameBridge: once(() => import("@/lib/chat/e2ee/sealed-game")),
     chatGameInvites: once(() => import("@/lib/chat/game-server-card-post")),
@@ -197,6 +202,7 @@ const load = {
     storageTarget: once(() => import("@/lib/storage-target")),
     translateEngines: once(() => import("@/lib/translate/server-engines")),
     translateMedia: once(() => import("@/lib/translate/server-media")),
+    documentReader: once(() => import("@/lib/documents/reader")),
     wafService: once(() => import("@/lib/waf-service"))
 };
 
@@ -204,6 +210,14 @@ export const serverHost = {
     // Who holds a permission now, for an app's alert to the people who can act on it.
     accessHolders: {
         usersWithPermission: later(load.accessHolders, "usersWithPermission")
+    },
+    // Host API 1.8: the one document reader - a PDF's text layer, what the
+    // person's device already read, then Polar's vision model - for the lines
+    // of a picture or a PDF, or a receipt's checked fields.
+    documents: {
+        documentReaderStatus: later(load.documentReader, "documentReaderStatus"),
+        readDocument: later(load.documentReader, "readDocument"),
+        readReceipt: later(load.documentReader, "readReceipt")
     },
     receiptPrinters: {
         listPrinters: later(load.receiptPrinters, "listPrinters"),
@@ -236,6 +250,37 @@ export const serverHost = {
     // (`app_<id>`), with parameters bound and the search path pinned to it.
     appData: {
         openAppDatabase: later(load.appBundleMigrations, "openAppDatabase")
+    },
+    // Host API 1.12: the shelf the reader works from (theirs or an
+    // organization's) and what their role there holds, for any app that keeps both.
+    workspaceScope: {
+        currentShelf: later(load.workspaceHost, "currentShelf"),
+        orgAccess: later(load.workspaceHost, "orgAccess"),
+        activeAccount: later(load.workspaceHost, "activeAccount")
+    },
+    // Host API 1.12: a credential an app keeps in its own tables, sealed with the
+    // master key so a database dump holds nothing usable. The same sealing Cloud
+    // servers uses; `open` answers null when the key it was sealed under is gone.
+    appSecrets: {
+        seal: later(load.cloudServersHost, "sealCloudSecret"),
+        open: later(load.cloudServersHost, "openCloudSecret")
+    },
+    // Host API 1.12: one app reading another's data feed, a contract declared in
+    // both manifests (`feeds`); core names neither app. The consumer passes its
+    // own id; the provider's permission is checked for the person every read.
+    appFeeds: {
+        providers: later(load.appFeedsHost, "feedProviders"),
+        read: later(load.appFeedsHost, "readFeed")
+    },
+    // Host API 1.12: Notes as any app links to it - notes by id, a search by
+    // title, where one can be written, and writing one - each as far as the
+    // account may use Notes itself. The app keeps only the note's id.
+    notes: {
+        mayUse: later(load.notesHost, "mayUseNotes"),
+        byIds: later(load.notesHost, "notesByIds"),
+        search: later(load.notesHost, "searchNotes"),
+        shelves: later(load.notesHost, "noteShelves"),
+        create: later(load.notesHost, "createNote")
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")
@@ -332,7 +377,11 @@ export const serverHost = {
     },
     appStorage: {
         appStorageView: later(load.appStorage, "appStorageView"),
-        chooseAppStorage: later(load.appStorage, "chooseAppStorage")
+        chooseAppStorage: later(load.appStorage, "chooseAppStorage"),
+        readPolicy: later(load.appStorage, "readPolicy"),
+        writePolicy: later(load.appStorage, "writePolicy"),
+        gameServersOutOfReach: later(load.appStorage, "gameServersOutOfReach"),
+        nasLocations: later(load.appStorage, "nasLocations")
     },
     auditService: {
         recordAudit: later(load.auditService, "recordAudit")
@@ -369,10 +418,18 @@ export const serverHost = {
         openCalendarSecret: later(load.calendarHost, "openCalendarSecret"),
         peopleByIds: later(load.calendarHost, "peopleByIds"),
         peopleInReach: later(load.calendarHost, "peopleInReach"),
+        publicAvatar: later(load.calendarHost, "publicAvatar"),
+        signedInPerson: later(load.calendarHost, "signedInPerson"),
+        bookerAllowed: later(load.calendarHost, "bookerAllowed"),
         scheduleTask: later(load.calendarHost, "scheduleTask"),
         sealCalendarSecret: later(load.calendarHost, "sealCalendarSecret"),
         searchPeople: later(load.calendarHost, "searchPeople"),
         sendCalendarEmail: later(load.calendarHost, "sendCalendarEmail"),
+        // Text reminders of a booking page, through its owner's SMS sender. The
+        // calendar asks for these defensively, so an app newer than the
+        // dashboard sends no text rather than failing.
+        calendarSmsAvailable: later(load.calendarHost, "calendarSmsAvailable"),
+        sendCalendarSms: later(load.calendarHost, "sendCalendarSms"),
         taskListsFor: later(load.calendarHost, "taskListsFor"),
         teamIdsOf: later(load.calendarHost, "teamIdsOf"),
         teamMemberIds: later(load.calendarHost, "teamMemberIds"),
@@ -380,6 +437,27 @@ export const serverHost = {
     },
     // What Cloud servers reaches: its credentials sealed with the master key,
     // and the same enrollment a server added by hand goes through.
+    // Host API 1.10: Remote desktops - a computer's password sealed and opened,
+    // and the ticket the desktop gateway admits one session with.
+    remoteDesktopsHost: {
+        mintDesktopTicket: later(load.remoteDesktopsHost, "mintDesktopTicket"),
+        openRemoteSecret: later(load.remoteDesktopsHost, "openRemoteSecret"),
+        sealRemoteSecret: later(load.remoteDesktopsHost, "sealRemoteSecret"),
+        // Host API 1.15: network paths - a path's sign-in sealed, a reachability
+        // check through the gateway, a jump host tried before it is saved, and the
+        // organizations a person may keep paths for.
+        sealPathSecret: later(load.remoteDesktopsHost, "sealPathSecret"),
+        probeRemoteDesktop: later(load.remoteDesktopsHost, "probeRemoteDesktop"),
+        testSshPath: later(load.remoteDesktopsHost, "testSshPath"),
+        networkOrgs: later(load.remoteDesktopsHost, "networkOrgs"),
+        // Also 1.15: a tailnet path's connector, started, read and taken down
+        // through the host daemon in the full edition.
+        tailnetSupport: later(load.remoteDesktopsHost, "tailnetSupport"),
+        startTailnetPath: later(load.remoteDesktopsHost, "startTailnetPath"),
+        tailnetPathStatus: later(load.remoteDesktopsHost, "tailnetPathStatus"),
+        removeTailnetPath: later(load.remoteDesktopsHost, "removeTailnetPath"),
+        sealTailnetKey: later(load.remoteDesktopsHost, "sealTailnetKey")
+    },
     cloudServersHost: {
         cloudConnectionOrgs: later(load.cloudServersHost, "cloudConnectionOrgs"),
         cloudEnrollmentStatus: later(load.cloudServersHost, "cloudEnrollmentStatus"),
@@ -717,6 +795,7 @@ declare module "@polaris/app-host" {
         AppJob: AppJob;
         AppWidgetDefinition: AppWidgetDefinition;
         AppStepHandler: AppStepHandler;
+        AppFeedHandler: AppFeedHandler;
         AppApiRoute: AppApiRoute;
         AppMcpToolHandler: AppMcpToolHandler;
         AppMcpSearchHandler: AppMcpSearchHandler;
@@ -766,6 +845,7 @@ declare module "@polaris/app-host" {
         SourceResource: SourceResource;
         StagedArtifact: StagedArtifact;
         StorageChoice: StorageChoice;
+        StoragePolicy: StoragePolicy;
         TargetRow: TargetRow;
     }
 }

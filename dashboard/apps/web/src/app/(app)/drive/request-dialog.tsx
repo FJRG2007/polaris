@@ -40,6 +40,7 @@ import {
     Checkbox,
     DateInput
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface RequestTarget {
     connectionId: string;
@@ -272,7 +273,7 @@ export function RequestDialog({
 
     async function onCopy() {
         if (!url) return;
-        await navigator.clipboard.writeText(url);
+        await writeClipboardText(url);
         setCopied(true);
     }
 

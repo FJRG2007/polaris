@@ -65,6 +65,12 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@polaris-app/hospitality/src/lib/orders", () => ({ lineView: (l: Row) => l, readDiscount: () => null, openOrder: vi.fn() }));
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
+// Every venue in these tables is on the caller's shelf; the shelf itself is tested on its own.
+vi.mock("@polaris-app/hospitality/src/lib/shelf", () => ({
+    venueFilter: async (venueId: string | null) => (venueId ? { venueId } : {}),
+    shelfForUser: async () => null,
+    venueShelfWhere: () => ({})
+}));
 
 const reads = await import("@polaris-app/hospitality/src/lib/api-reads");
 const stand = await import("@polaris-app/hospitality/src/lib/reservations");
@@ -81,7 +87,7 @@ async function allPages(take: number, query: Partial<OrderQuery> = {}): Promise<
     const seen: string[] = [];
     let after: OrderQuery["after"] = null;
     for (let i = 0; i < 20; i++) {
-        const page = await reads.readOrderPage({ venueId: null, status: null, from: null, to: null, updatedSince: null, take, after, ...query });
+        const page = await reads.readOrderPage({ venueId: null, status: null, from: null, to: null, userId: "u1", updatedSince: null, take, after, ...query });
         seen.push(...page.data.map((o) => o.id));
         if (!page.nextCursor) return seen;
         after = decodeCursor(page.nextCursor, timeCursor);
@@ -103,10 +109,10 @@ describe("orders, a page at a time", () => {
 
     it("brings an order changed after it was read round again at the end", async () => {
         state.tables.orders = [order(1, 1), order(2, 2), order(3, 3)];
-        const first = await reads.readOrderPage({ venueId: null, status: null, from: null, to: null, updatedSince: null, take: 2, after: null });
+        const first = await reads.readOrderPage({ venueId: null, status: null, from: null, to: null, userId: "u1", updatedSince: null, take: 2, after: null });
         expect(first.data.map((o) => o.id)).toEqual([id(1), id(2)]);
         state.tables.orders[0] = order(1, 30, { status: "void" });
-        const rest = await reads.readOrderPage({ venueId: null, status: null, from: null, to: null, updatedSince: null, take: 2, after: decodeCursor(first.nextCursor ?? "", timeCursor) });
+        const rest = await reads.readOrderPage({ venueId: null, status: null, from: null, to: null, userId: "u1", updatedSince: null, take: 2, after: decodeCursor(first.nextCursor ?? "", timeCursor) });
         expect(rest.data.map((o) => [o.id, o.status])).toEqual([
             [id(3), "paid"],
             [id(1), "void"]
@@ -123,7 +129,7 @@ describe("orders, a page at a time", () => {
 
     it("gives a closed check its stored total and an open one none", async () => {
         state.tables.orders = [order(1, 1), order(2, 2, { status: "open", closedAt: null })];
-        const page = await reads.readOrderPage({ venueId: null, status: null, from: null, to: null, updatedSince: null, take: 10, after: null });
+        const page = await reads.readOrderPage({ venueId: null, status: null, from: null, to: null, userId: "u1", updatedSince: null, take: 10, after: null });
         expect(page.data.map((o) => o.total)).toEqual([1001, null]);
         expect(page.data[0]).toMatchObject({ channel: "takeaway", updatedAt: at(1).toISOString() });
     });
@@ -154,7 +160,7 @@ describe("bookings, a page at a time", () => {
         const seen: string[] = [];
         let after: { t: string; i: string } | null = null;
         for (;;) {
-            const page = await stand.readReservationPage({ venueId: V1, status: null, from: null, to: null, updatedSince: null, take: 1, after });
+            const page = await stand.readReservationPage({ venueId: V1, status: null, from: null, to: null, userId: "u1", updatedSince: null, take: 1, after });
             seen.push(...page.reservations.map((r) => r.id));
             const last = page.reservations[page.reservations.length - 1];
             if (!page.more || !last) break;
@@ -165,7 +171,7 @@ describe("bookings, a page at a time", () => {
 
     it("bounds bookings by their time", async () => {
         state.tables.reservations = [party(1, 1), party(2, 50)];
-        const page = await stand.readReservationPage({ venueId: null, status: "booked", from: at(640).toISOString(), to: null, updatedSince: null, take: 10, after: null });
+        const page = await stand.readReservationPage({ venueId: null, status: "booked", from: at(640).toISOString(), to: null, userId: "u1", updatedSince: null, take: 10, after: null });
         expect(page.reservations.map((r) => r.id)).toEqual([id(2)]);
     });
 });

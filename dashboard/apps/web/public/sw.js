@@ -40,7 +40,7 @@ const MEDIA = "polaris-chat-media";
 const KEPT_SECTIONS = [
     "account", "admin", "analytics", "announcements", "apps", "automations", "calendar", "chat", "crm",
     "drive", "game-servers", "games", "home", "mail", "mail-server", "network-filter", "notes", "office",
-    "places", "polar", "router", "status-pages", "hospitality", "tasks", "telemetry", "tools", "translate", "vpn", "watch", "x"
+    "places", "polar", "remote-desktops", "router", "status-pages", "finance", "hospitality", "tasks", "telemetry", "tools", "translate", "vpn", "watch", "x"
 ];
 /* Pages outside the signed-in app kept the same way, by their exact address: the
  * screen a linked till, handheld or kitchen display is left open on, so one that
@@ -105,15 +105,46 @@ function keepPage(path, copy) {
         .catch(() => undefined);
 }
 
+/* The build's stylesheets and scripts a kept page loads as it opens: its
+ * `<link rel="stylesheet">` and `<script src>` tags. A preload or prefetch hint,
+ * and a `nomodule` script, are left out, since the browser may never have
+ * fetched them. */
+const BUILD_FILE = /<(?:link\b[^>]*\brel="stylesheet"[^>]*\bhref|script\b(?![^>]*\bnomodule\b)[^>]*\bsrc)="(\/_next\/static\/[^"?#]+)/gi;
+
+/** Whether every script and style a kept page loads is still kept. A page from a
+ *  build whose files were trimmed since draws as a bare icon with no styles and
+ *  nothing that responds, which is worse than the offline page. */
+function whole(cache, page) {
+    const copy = page.clone();
+    if (typeof copy.text !== "function") return Promise.resolve(true);
+    return copy
+        .text()
+        .then((html) => {
+            const files = [...new Set(Array.from(html.matchAll(BUILD_FILE), (match) => match[1]))];
+            return Promise.all(files.map((file) => cache.match(file, { ignoreSearch: true })));
+        })
+        .then((found) => found.every(Boolean))
+        .catch(() => false);
+}
+
 /** The page as it last loaded here, else the nearest page above it that did
- *  (never above its own section), else the offline page. */
+ *  (never above its own section), else the offline page. A kept page missing
+ *  any of its build's files is passed over. */
 function keptPage(url, answer) {
     const parts = url.pathname.split("/").filter(Boolean);
     const paths = parts.map((_, at) => "/" + parts.slice(0, parts.length - at).join("/"));
     return caches
         .open(SHELL)
         .then((cache) =>
-            paths.reduce((found, path) => found.then((kept) => kept || cache.match(path)), Promise.resolve(undefined))
+            paths.reduce(
+                (found, path) =>
+                    found.then(
+                        (kept) =>
+                            kept ||
+                            cache.match(path).then((page) => (page ? whole(cache, page).then((ok) => (ok ? page : undefined)) : undefined))
+                    ),
+                Promise.resolve(undefined)
+            )
         )
         .then((kept) => kept || offlinePage(answer));
 }

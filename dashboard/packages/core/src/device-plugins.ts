@@ -106,14 +106,41 @@ const pluginSentenceSchema = z.object({ "en-US": z.string().trim().min(1).max(20
 export const PLUGIN_TEXT_MAX_LENGTH = 200;
 const PLUGIN_TEXT_CONTROL = /[\u0000-\u001f\u007f]/;
 
+/**
+ * The units a slider's value can be shown in. Shared by plugin manifests and
+ * the dashboard's `Slider`, which formats each in the reader's locale.
+ */
+export const RANGE_UNITS = ["percent", "seconds", "milliseconds", "decibels", "times", "degrees", "pixels"] as const;
+
+export type RangeUnit = (typeof RANGE_UNITS)[number];
+
+/** The most pages a paged setting can hold, as on a Stream Deck profile. */
+export const PLUGIN_PAGE_MAX = 10;
+
+/**
+ * Optional on every kind. `paged` gives the setting one value per page the
+ * person adds (`knob1` on page 1, `knob1@2` on page 2, ...). A page that never
+ * set one reads `pageDefault` when it is given, else page 1's value.
+ * `formerly` names the key a page's value was stored under before pages
+ * (`{ "2": "page2Knob1" }`), so an older settings file is carried over; an
+ * action left empty there meant "as on page 1" and is carried over as that.
+ * An app that predates these fields ignores them and keeps page 1.
+ */
+const pagedFields = {
+    paged: z.boolean().optional(),
+    pageDefault: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
+    formerly: z.record(z.string(), settingKeySchema).optional()
+};
+
 export const pluginSettingSchema = z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("toggle"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), default: z.boolean() }),
+    z.object({ kind: z.literal("toggle"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), ...pagedFields, default: z.boolean() }),
     z.object({
         kind: z.literal("choice"),
         key: settingKeySchema,
         label: pluginTextSchema,
         hint: pluginTextSchema.optional(),
         group: settingKeySchema.optional(),
+        ...pagedFields,
         options: z.array(z.object({ value: z.string().min(1).max(40), label: pluginTextSchema })).min(1).max(32),
         default: z.string().min(1).max(40)
     }),
@@ -123,13 +150,18 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
         label: pluginTextSchema,
         hint: pluginTextSchema.optional(),
         group: settingKeySchema.optional(),
+        ...pagedFields,
         min: z.number(),
         max: z.number(),
         step: z.number().positive(),
-        default: z.number()
+        default: z.number(),
+        /** What the number counts, so the page can show "70%" or "5 s" beside the
+         *  slider. A unit this build does not know reads as none rather than
+         *  refusing the manifest. */
+        unit: z.enum(RANGE_UNITS).optional().catch(undefined)
     }),
     /** A Polaris action picked from the client's own list (mute, deafen, ...), or none. */
-    z.object({ kind: z.literal("action"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), default: z.string().max(64).nullable() }),
+    z.object({ kind: z.literal("action"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), ...pagedFields, default: z.string().max(64).nullable() }),
     /**
      * A color, `#rrggbb`, or "" for the plugin's own; `fallback` is that own
      * color, so the page can show it while nothing is picked.
@@ -140,6 +172,7 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
         label: pluginTextSchema,
         hint: pluginTextSchema.optional(),
         group: settingKeySchema.optional(),
+        ...pagedFields,
         fallback: z.string().regex(PLUGIN_COLOR).optional(),
         default: z.union([z.literal(""), z.string().regex(PLUGIN_COLOR)])
     }),
@@ -154,6 +187,7 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
         label: pluginTextSchema,
         hint: pluginTextSchema.optional(),
         group: settingKeySchema.optional(),
+        ...pagedFields,
         width: z.number().int().min(1).max(PLUGIN_IMAGE_MAX_SIDE),
         height: z.number().int().min(1).max(PLUGIN_IMAGE_MAX_SIDE),
         default: z.literal("")
@@ -169,6 +203,7 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
         label: pluginTextSchema,
         hint: pluginTextSchema.optional(),
         group: settingKeySchema.optional(),
+        ...pagedFields,
         maxLength: z.number().int().min(1).max(PLUGIN_TEXT_MAX_LENGTH),
         secret: z.boolean().optional(),
         default: z.string().max(PLUGIN_TEXT_MAX_LENGTH)
@@ -301,6 +336,21 @@ export const pluginManifestSchema = z.object({
     actions: z
         .array(z.object({ value: z.string().regex(/^device:[A-Za-z0-9.]{1,57}$/), label: pluginTextSchema, group: settingKeySchema.optional() }))
         .max(48)
+        .optional(),
+    /**
+     * Another app's settings the plugin can bring in (its maker's own app,
+     * say): the name Import offers it under, the files the picker takes, and
+     * where that app keeps its file, said to the reader. Reading the file is
+     * the plugin's and the desktop app's (`official` request `parse`), never
+     * the page's. An app older than this ignores it and imports only Polaris'
+     * own settings files.
+     */
+    importSource: z
+        .object({
+            label: pluginTextSchema,
+            accept: z.string().regex(/^\.[a-z0-9]{1,10}(,\.[a-z0-9]{1,10}){0,3}$/),
+            path: z.string().trim().min(1).max(200).optional()
+        })
         .optional()
 });
 
@@ -537,10 +587,60 @@ function settingValue(setting: PluginSetting, value: unknown): PluginSettingValu
     }
 }
 
+/** The stored key of a paged setting's value on one page: the key itself on page 1, `key@N` after it. */
+export function pluginPageKey(key: string, page: number): string {
+    return page <= 1 ? key : `${key}@${page}`;
+}
+
+/** Where the number of pages is stored, beside the settings. */
+export const PLUGIN_PAGES_KEY = "@pages";
+/** Where a page's name is stored; a page without one is called by its number. */
+export const pluginPageNameKey = (page: number): string => `@name@${page}`;
+/** The longest name a page may have. */
+export const PLUGIN_PAGE_NAME_MAX = 40;
+const PAGED_KEY = /^([a-z][a-zA-Z0-9]{0,39})@([0-9]{1,2})$/;
+
+function pageName(value: unknown): string | undefined {
+    if (typeof value !== "string") return undefined;
+    const name = value.trim();
+    return name.length > 0 && name.length <= PLUGIN_PAGE_NAME_MAX && !PLUGIN_TEXT_CONTROL.test(name) ? name : undefined;
+}
+
+function pageFallback(setting: PluginSetting, values: Record<string, PluginSettingValue>): PluginSettingValue {
+    const fallback = setting.pageDefault === undefined ? undefined : settingValue(setting, setting.pageDefault);
+    if (fallback !== undefined) return fallback;
+    return Object.hasOwn(values, setting.key) ? (values[setting.key] as PluginSettingValue) : setting.default;
+}
+
+/** Whether any of the settings holds a value per page. */
+export function pluginHasPages(settings: readonly PluginSetting[]): boolean {
+    return settings.some((setting) => setting.paged === true);
+}
+
+/** How many pages the values hold: 1 for a plugin without paged settings. */
+export function pluginPageCount(values: Record<string, unknown>): number {
+    const count = values[PLUGIN_PAGES_KEY];
+    return typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= PLUGIN_PAGE_MAX ? count : 1;
+}
+
+/** A page's own name, or null when it has none and is called by its number. */
+export function pluginPageName(values: Record<string, unknown>, page: number): string | null {
+    return pageName(values[pluginPageNameKey(page)]) ?? null;
+}
+
+/** What a setting holds on one page: its own value, else the page default, else page 1's. */
+export function pluginPageValue(setting: PluginSetting, values: Record<string, PluginSettingValue>, page: number): PluginSettingValue {
+    if (page <= 1 || setting.paged !== true) return Object.hasOwn(values, setting.key) ? (values[setting.key] as PluginSettingValue) : setting.default;
+    const key = pluginPageKey(setting.key, page);
+    return Object.hasOwn(values, key) ? (values[key] as PluginSettingValue) : pageFallback(setting, values);
+}
+
 /**
  * The plugin's settings as stored, every one present: a stored value that no
  * longer fits its setting (an update changed the choices) falls back to the
- * default, and keys the plugin no longer declares are dropped.
+ * default, and keys the plugin no longer declares are dropped. With a paged
+ * setting it also holds the page count, each later page's own values and the
+ * pages' names; a file from before pages has its old keys read as their page.
  */
 export function readPluginSettingValues(settings: readonly PluginSetting[], stored: unknown): Record<string, PluginSettingValue> {
     const source = stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
@@ -550,17 +650,153 @@ export function readPluginSettingValues(settings: readonly PluginSetting[], stor
         const value = settingValue(setting, Object.hasOwn(source, setting.key) ? source[setting.key] : undefined);
         values[setting.key] = value === undefined ? setting.default : value;
     }
+    const paged = settings.filter((setting) => setting.paged === true);
+    if (paged.length === 0) return values;
+    // A page's own value: the one stored under `key@N`, else, for a file from before pages, the old key it was kept under.
+    // `counting` asks only for what the user set, to tell how many pages there are.
+    const own = (setting: PluginSetting, page: number, counting = false): PluginSettingValue | undefined => {
+        const key = pluginPageKey(setting.key, page);
+        if (Object.hasOwn(source, key)) {
+            const value = settingValue(setting, source[key]);
+            if (value !== undefined) return value;
+        }
+        const former = setting.formerly?.[String(page)];
+        if (former === undefined || !Object.hasOwn(source, former)) return undefined;
+        let value = settingValue(setting, source[former]);
+        // An old page left an action empty to repeat page 1's; it was the default, so it is no sign of a page.
+        if (setting.kind === "action" && (value === null || value === "")) {
+            if (counting) return undefined;
+            value = values[setting.key];
+        }
+        // A carried-over value the page would read anyway is left out, so an untouched old page does not count as one.
+        return value === undefined || value === pageFallback(setting, values) ? undefined : value;
+    };
+    let count = 1;
+    if (Object.hasOwn(source, PLUGIN_PAGES_KEY)) count = pluginPageCount(source);
+    else {
+        for (let page = 2; page <= PLUGIN_PAGE_MAX; page += 1) {
+            if (paged.some((setting) => own(setting, page, true) !== undefined)) count = page;
+        }
+    }
+    values[PLUGIN_PAGES_KEY] = count;
+    for (let page = 2; page <= count; page += 1) {
+        for (const setting of paged) {
+            const value = own(setting, page);
+            if (value !== undefined) values[pluginPageKey(setting.key, page)] = value;
+        }
+    }
+    for (let page = 1; page <= count; page += 1) {
+        const name = pageName(source[pluginPageNameKey(page)]);
+        if (name !== undefined) values[pluginPageNameKey(page)] = name;
+    }
     return values;
 }
 
-/** One change to one setting, or null when the key is unknown or the value does not fit it. */
-export function readPluginSettingChange(settings: readonly PluginSetting[], key: unknown, value: unknown): { key: string; value: PluginSettingValue } | null {
-    const setting = settings.find((item) => item.key === key);
-    if (!setting) return null;
-    const fitted = settingValue(setting, value);
-    return fitted === undefined ? null : { key: setting.key, value: fitted };
+/** The setting a stored key belongs to (`knob1@2` is `knob1`'s), or undefined. */
+export function pluginSettingOfKey<T extends PluginSetting>(settings: readonly T[], key: string): T | undefined {
+    const match = PAGED_KEY.exec(key);
+    if (!match) return settings.find((item) => item.key === key);
+    const page = Number(match[2]);
+    const setting = settings.find((item) => item.key === match[1]);
+    return setting && setting.paged === true && page >= 2 && page <= PLUGIN_PAGE_MAX ? setting : undefined;
 }
 
+/**
+ * One change to one setting, or null when the key is unknown or the value
+ * does not fit it. A paged setting's later page is named `key@N`.
+ */
+export function readPluginSettingChange(settings: readonly PluginSetting[], key: unknown, value: unknown): { key: string; value: PluginSettingValue; } | null {
+    if (typeof key !== "string") return null;
+    const setting = pluginSettingOfKey(settings, key);
+    if (!setting) return null;
+    const fitted = settingValue(setting, value);
+    return fitted === undefined ? null : { key, value: fitted };
+}
+
+const pageNumberSchema = z.number().int().min(1).max(PLUGIN_PAGE_MAX);
+
+/** What a page may ask of a plugin's pages. Pages are numbered from 1. */
+export const pluginPageRequestSchema = z.discriminatedUnion("op", [
+    z.object({ op: z.literal("page-add"), name: z.string().trim().max(PLUGIN_PAGE_NAME_MAX).optional() }),
+    /** An empty name gives the page back its number. */
+    z.object({ op: z.literal("page-rename"), page: pageNumberSchema, name: z.string().trim().max(PLUGIN_PAGE_NAME_MAX) }),
+    z.object({ op: z.literal("page-move"), page: pageNumberSchema, to: pageNumberSchema }),
+    /** A copy of the page, put right after it. */
+    z.object({ op: z.literal("page-duplicate"), page: pageNumberSchema }),
+    z.object({ op: z.literal("page-delete"), page: pageNumberSchema })
+]);
+
+export type PluginPageRequest = z.infer<typeof pluginPageRequestSchema>;
+export type PluginPageError = "not-found" | "full" | "last" | "name";
+export type PluginPageOutcome =
+    | { readonly ok: true; readonly values: Record<string, PluginSettingValue>; readonly page: number; }
+    | { readonly ok: false; readonly error: PluginPageError; };
+
+type PageCopy = { name: string | null; values: Map<string, PluginSettingValue>; };
+
+/**
+ * One request carried out on a plugin's pages (pure: the caller stores the
+ * answer). `values` is what `readPluginSettingValues` read, of the settings
+ * file or of one profile; `page` in the answer is the page to show next.
+ */
+export function applyPluginPageRequest(settings: readonly PluginSetting[], values: Record<string, PluginSettingValue>, request: PluginPageRequest): PluginPageOutcome {
+    const paged = settings.filter((setting) => setting.paged === true);
+    const count = pluginPageCount(values);
+    // Every page whole, so a page moved to the front keeps what it showed.
+    const pages: PageCopy[] = Array.from({ length: count }, (_, index) => ({
+        name: pluginPageName(values, index + 1),
+        values: new Map(paged.map((setting) => [setting.key, pluginPageValue(setting, values, index + 1)]))
+    }));
+    const write = (list: PageCopy[], page: number): PluginPageOutcome => {
+        const next: Record<string, PluginSettingValue> = {};
+        for (const [key, value] of Object.entries(values)) if (!key.includes("@")) next[key] = value;
+        list.forEach((item, index) => {
+            const number = index + 1;
+            for (const setting of paged) {
+                const value = item.values.has(setting.key) ? (item.values.get(setting.key) as PluginSettingValue) : setting.default;
+                // Later pages stay sparse: a value the page would read anyway is not written.
+                if (number === 1) next[setting.key] = value;
+                else if (value !== pageFallback(setting, next)) next[pluginPageKey(setting.key, number)] = value;
+            }
+            if (item.name !== null) next[pluginPageNameKey(number)] = item.name;
+        });
+        next[PLUGIN_PAGES_KEY] = list.length;
+        return { ok: true, values: next, page };
+    };
+    if (request.op === "page-add") {
+        if (count >= PLUGIN_PAGE_MAX) return { ok: false, error: "full" };
+        const name = request.name ? pageName(request.name) : null;
+        if (name === undefined) return { ok: false, error: "name" };
+        const fresh: PageCopy = { name, values: new Map(paged.map((setting) => [setting.key, pageFallback(setting, values)])) };
+        return write([...pages, fresh], count + 1);
+    }
+    const index = request.page - 1;
+    const target = pages[index];
+    if (!target) return { ok: false, error: "not-found" };
+    switch (request.op) {
+        case "page-rename": {
+            const name = request.name === "" ? null : pageName(request.name);
+            if (name === undefined) return { ok: false, error: "name" };
+            return write(pages.map((item, at) => (at === index ? { ...item, name } : item)), request.page);
+        }
+        case "page-move": {
+            const to = Math.min(request.to, count);
+            const list = pages.filter((_, at) => at !== index);
+            list.splice(to - 1, 0, target);
+            return write(list, to);
+        }
+        case "page-duplicate": {
+            if (count >= PLUGIN_PAGE_MAX) return { ok: false, error: "full" };
+            const list = [...pages];
+            list.splice(index + 1, 0, { name: null, values: new Map(target.values) });
+            return write(list, request.page + 1);
+        }
+        case "page-delete": {
+            if (count <= 1) return { ok: false, error: "last" };
+            return write(pages.filter((_, at) => at !== index), Math.min(request.page, count - 1));
+        }
+    }
+}
 /**
  * The client actions a plugin may run and an `action` setting may pick: the
  * Polaris deck's own ids, so a device's buttons do what a deck key does.
@@ -708,6 +944,8 @@ export interface PluginSettingTarget {
     readonly label: string;
     /** The group a setting is drawn in, or null for a group and for a setting in none. */
     readonly section: string | null;
+    /** The key of the group this is or is drawn in, which names its screen; null for a setting in none. */
+    readonly group: string | null;
     /** Other words that find it: its hint, a choice's options, a group's settings. */
     readonly words: readonly string[];
 }
@@ -720,12 +958,12 @@ export function pluginSettingTargets(manifest: Pick<PluginManifest, "settings" |
         const labels = settings.map((setting) => pluginText(setting.label, locale));
         if (group && section) {
             const words = [...(group.hint ? [pluginText(group.hint, locale)] : []), ...labels];
-            targets.push({ kind: "group", key: group.key, anchor: pluginGroupAnchor(group.key), label: section, section: null, words });
+            targets.push({ kind: "group", key: group.key, anchor: pluginGroupAnchor(group.key), label: section, section: null, group: group.key, words });
         }
         settings.forEach((setting, index) => {
             const options = setting.kind === "choice" ? setting.options.map((option) => pluginText(option.label, locale)) : [];
             const words = [...(setting.hint ? [pluginText(setting.hint, locale)] : []), ...options];
-            targets.push({ kind: "setting", key: setting.key, anchor: pluginSettingAnchor(setting.key), label: labels[index]!, section, words });
+            targets.push({ kind: "setting", key: setting.key, anchor: pluginSettingAnchor(setting.key), label: labels[index]!, section, group: group?.key ?? null, words });
         });
     }
     return targets;
@@ -835,7 +1073,10 @@ export function readPluginProfiles(settings: readonly PluginSetting[], stored: u
 /** The values a plugin runs with under one profile: the settings file, with that profile's grouped values over it. */
 export function pluginProfileValues(flat: Record<string, PluginSettingValue>, profiles: PluginProfiles, id: string): Record<string, PluginSettingValue> {
     const profile = profiles.list.find((item) => item.id === id);
-    return profile ? { ...flat, ...profile.values } : flat;
+    if (!profile) return flat;
+    // A profile with pages has its own: none of the file's later pages or names may show through where it left a page sparse.
+    const base = Object.hasOwn(profile.values, PLUGIN_PAGES_KEY) ? Object.fromEntries(Object.entries(flat).filter(([key]) => !key.includes("@"))) : flat;
+    return { ...base, ...profile.values };
 }
 
 /** What the app can tell right now, for the rules. */
@@ -1009,6 +1250,15 @@ export const MAX_DEVICE_ACTION_DELAY_MS = 10_000;
 /** All the delays of one state together: a macro never holds the device for longer. */
 export const MAX_DEVICE_ACTION_TOTAL_DELAY_MS = 60_000;
 export const MAX_DEVICE_ACTION_ARGS = 32;
+/** The longest command line a `command` step holds: well past what one line of a shell needs. */
+export const MAX_DEVICE_ACTION_COMMAND = 2000;
+/** What reads a `command` step: the system's shell, or PowerShell. */
+export const DEVICE_ACTION_SHELLS = ["system", "powershell"] as const;
+/** The step kinds that run on this computer and arrived after the first ones; an app lists the ones it runs (`DeviceActionsView.localSteps`). */
+export const LATER_LOCAL_STEP_KINDS = ["command", "text", "discord"] as const;
+/** What a `discord` step does: mute or deafen, turned on, off or over, or leave the voice channel. */
+export const DISCORD_STEP_OPS = ["mute", "deafen", "leave"] as const;
+export const DISCORD_STEP_SWITCHES = ["toggle", "on", "off"] as const;
 
 /** The prefixes an `action` setting carries for a custom action and for a launcher entry. */
 export const CUSTOM_ACTION_PREFIX = "custom:";
@@ -1039,6 +1289,45 @@ export const launcherEntrySchema = z
     .max(55)
     .regex(/^(?:system:[a-z-]{1,32}|page:\/[A-Za-z0-9/_-]{0,48})$/);
 
+/** A value an action's setting takes: a chat message may hold line breaks, nothing else a control character. */
+const optionTextSchema = z
+    .string()
+    .max(4000)
+    .refine((text) => !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(text), "control character");
+
+/** The most settings one Polaris action step carries. */
+export const MAX_POLARIS_STEP_OPTIONS = 20;
+
+/** An automation's id, as Polaris keys them. */
+export const automationIdSchema = z.string().uuid();
+
+/** An action of Polaris's catalog (`/api/plugins/steps`): `chat.send`, `deploy.restart`, `tool.places_set`. */
+export const polarisActionIdSchema = z.string().regex(/^[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+$/).max(80);
+
+/**
+ * The steps that run in Polaris itself, as the signed-in person: an automation
+ * by hand, or one action of the catalog with its settings. `label` is what the
+ * step was called when it was chosen, so the confirmation names it without
+ * asking Polaris; what runs is the id, checked again on every press.
+ */
+export const polarisStepSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("automation"), automation: automationIdSchema, label: plainText(120).default("") }),
+    z.object({
+        kind: z.literal("action"),
+        action: polarisActionIdSchema,
+        options: z
+            .record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.union([optionTextSchema, z.number().finite(), z.boolean()]))
+            .refine((options) => Object.keys(options).length <= MAX_POLARIS_STEP_OPTIONS, "too many settings")
+            .default({}),
+        label: plainText(120).default("")
+    })
+]);
+
+export type PolarisStep = z.infer<typeof polarisStepSchema>;
+
+/** The step kinds that run in Polaris rather than on this computer. */
+export const POLARIS_STEP_KINDS = ["automation", "action"] as const;
+
 export const deviceActionStepSchema = z.discriminatedUnion("kind", [
     /** A file or folder, opened the way the system opens it. */
     z.object({ kind: z.literal("open"), path: absolutePathSchema }),
@@ -1054,8 +1343,29 @@ export const deviceActionStepSchema = z.discriminatedUnion("kind", [
         meta: z.boolean().default(false)
     }),
     z.object({ kind: z.literal("polaris"), action: z.enum(PLUGIN_ACTIONS) }),
+    /**
+     * A command line the person typed, read by the system's shell (`cmd.exe` on
+     * Windows, `/bin/sh` elsewhere) or by PowerShell. Unlike `run` it is a
+     * shell's to read, which is the point; the desktop shows it word for word
+     * and asks before its first run, as for every new or changed action.
+     */
+    z.object({
+        kind: z.literal("command"),
+        line: plainText(MAX_DEVICE_ACTION_COMMAND).refine((line) => line.trim().length > 0, "empty"),
+        shell: z.enum(DEVICE_ACTION_SHELLS).default("system"),
+        window: z.boolean().default(false)
+    }),
+    /**
+     * Discord's own mute, deafen or leave, through the desktop's Discord
+     * connection (its keyboard shortcuts until one is set up), so one button
+     * can mute Polaris, Discord and another app together.
+     */
+    z.object({ kind: z.literal("discord"), op: z.enum(DISCORD_STEP_OPS), to: z.enum(DISCORD_STEP_SWITCHES).default("toggle") }),
+    /** Text typed into the program in front: put on the clipboard, pasted, and the clipboard given back. */
+    z.object({ kind: z.literal("text"), text: optionTextSchema.refine((text) => text.length > 0, "empty") }),
     z.object({ kind: z.literal("launcher"), entry: launcherEntrySchema }),
-    z.object({ kind: z.literal("delay"), ms: z.number().int().min(0).max(MAX_DEVICE_ACTION_DELAY_MS) })
+    z.object({ kind: z.literal("delay"), ms: z.number().int().min(0).max(MAX_DEVICE_ACTION_DELAY_MS) }),
+    ...polarisStepSchema.options
 ]);
 
 export type DeviceActionStep = z.infer<typeof deviceActionStepSchema>;
@@ -1107,6 +1417,10 @@ export interface DeviceActionsView {
     readonly launcher: readonly { readonly entry: string; readonly label: string; }[];
     /** Null when hotkey steps can be sent on this computer, else why not. */
     readonly hotkeys: "unsupported" | null;
+    /** Whether this app runs the steps that run in Polaris (`polarisStepSchema`); absent from an older app. */
+    readonly polarisSteps?: boolean;
+    /** Which of `LATER_LOCAL_STEP_KINDS` this app runs; absent from an older app, which runs none of them. */
+    readonly localSteps?: readonly (typeof LATER_LOCAL_STEP_KINDS)[number][];
 }
 
 /** What an `action` setting's value names: a call action, a custom action or a launcher entry; null when none of them. */

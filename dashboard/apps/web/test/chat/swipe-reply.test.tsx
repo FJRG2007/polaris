@@ -434,4 +434,20 @@ describe("the row", () => {
         drag(row, SHORT);
         expect(row.style.transform).toBe("");
     });
+
+    it("listens to the page's scrolls only while a finger is on the row", () => {
+        const added = vi.spyOn(document, "addEventListener");
+        const removed = vi.spyOn(document, "removeEventListener");
+        const scrolls = (spy: typeof added) => spy.mock.calls.filter(([type]) => type === "scroll").length;
+        const { getByTestId } = render(<Row onReply={() => {}} />);
+        const row = getByTestId("row");
+        // A list of rows at rest costs every scroll nothing.
+        expect(scrolls(added)).toBe(0);
+        row.dispatchEvent(touchEvent("touchstart", at(10, 100)));
+        expect(scrolls(added)).toBe(1);
+        row.dispatchEvent(touchEvent("touchend", []));
+        expect(scrolls(removed)).toBe(1);
+        added.mockRestore();
+        removed.mockRestore();
+    });
 });

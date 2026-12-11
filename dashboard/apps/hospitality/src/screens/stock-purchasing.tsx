@@ -9,9 +9,10 @@
  */
 
 import { CopyValue } from "./copy-value";
+import { ListSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { Download, Mail, Pencil, Plus, Printer, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, Textarea, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, Textarea, cn, settingType, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import { Field, FormDialog } from "./menu-screen";
@@ -66,7 +67,7 @@ export function SuppliersSection() {
                 </Button>
             </header>
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("stock.supplier.search")} aria-label={t("stock.supplier.search")} />
-            {!list ? <Skeleton className="h-24 w-full" /> : list.suppliers.length === 0 ? (
+            {!list ? <ListSkeleton count={2} framed /> : list.suppliers.length === 0 ? (
                 <EmptyState title={q ? t("stock.supplier.noMatch") : t("stock.supplier.none")} description={q ? undefined : t("stock.supplier.noneHint")} />
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
@@ -123,7 +124,7 @@ function SupplierDialog(props: { supplier: SupplierView | null; onClose: () => v
                 <Field label={t("stock.supplier.email")}><Input value={form.email} onChange={set("email")} maxLength={160} inputMode="email" aria-invalid={!emailOk || undefined} /></Field>
             </div>
             <Field label={t("stock.supplier.note")}><Textarea value={form.note} onChange={set("note")} maxLength={500} rows={2} /></Field>
-            {s ? <Button type="button" variant="outline" className="self-start text-destructive" onClick={() => void archive()}>{t("stock.supplier.archive")}</Button> : null}
+            {s ? <Button type="button" variant="outline" className="self-start text-danger-ink" onClick={() => void archive()}>{t("stock.supplier.archive")}</Button> : null}
         </FormDialog>
     );
 }
@@ -170,7 +171,7 @@ export function PurchasesSection({ venueId }: { venueId: string | null }) {
     return (
         <section className="flex min-w-0 flex-col gap-4" aria-label={t("stock.section.orders")}>
             <header className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{t("stock.purchase.title")}</h2>
+                <h2 className="min-w-0 flex-[1_1_16rem] truncate text-lg font-semibold">{t("stock.purchase.title")}</h2>
                 <Button className={TOUCH} variant="outline" disabled={!view || busy} onClick={suggest}>
                     <Sparkles aria-hidden /> {t("stock.purchase.suggest")}
                 </Button>
@@ -180,7 +181,7 @@ export function PurchasesSection({ venueId }: { venueId: string | null }) {
             </header>
             <p className={cn(settingType.small, "text-muted-foreground")}>{t("stock.purchase.hint")}</p>
             <Select className="w-48" value={status} onValueChange={(v) => setStatus(v as (typeof FILTERS)[number])} options={FILTERS.map((f) => ({ value: f, label: t(`stock.purchase.filter.${f}`) }))} aria-label={t("stock.purchase.status")} />
-            {view === undefined ? <Skeleton className="h-24 w-full" /> : view.orders.length === 0 ? (
+            {view === undefined ? <ListSkeleton count={2} framed /> : view.orders.length === 0 ? (
                 <EmptyState title={t("stock.purchase.none")} />
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
@@ -345,7 +346,7 @@ function PurchaseDialog(props: { id: string | null; venue: StockVenue; onClose: 
                     </DialogTitle>
                 </DialogHeader>
                 <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-1 pb-1">
-                    {props.id && !order ? <Skeleton className="h-40 w-full" /> : (
+                    {props.id && !order ? <TableSkeleton rows={4} columns={3} /> : (
                         <>
                             {order ? (
                                 <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -399,7 +400,7 @@ function PurchaseDialog(props: { id: string | null; venue: StockVenue; onClose: 
                 </div>
                 <DialogFooter className="mt-4 shrink-0 flex-wrap gap-2">
                     {order && ["draft", "sent", "partial"].includes(order.status) ? (
-                        <Button type="button" variant="ghost" className="text-destructive" disabled={busy} onClick={cancel}>{t("stock.purchase.cancelOrder")}</Button>
+                        <Button type="button" variant="ghost" className="text-danger-ink" disabled={busy} onClick={cancel}>{t("stock.purchase.cancelOrder")}</Button>
                     ) : null}
                     <Button type="button" variant="ghost" onClick={props.onClose}>{t("actions.close")}</Button>
                     {editable ? (

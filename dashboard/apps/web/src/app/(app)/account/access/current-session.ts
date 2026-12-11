@@ -9,6 +9,7 @@
 
 import { evaluateAccountRules, type AccountRule } from "@polaris/core";
 import { resolveAccountRuleFacts, type GroupChange } from "@/lib/account-rules";
+import { onOwnVpn } from "@/lib/vpn/own-exit";
 import { clientIp, clientUserAgent, clientUserAgentBrands, clientUserAgentPlatform } from "@/lib/request-context";
 
 export interface RulePreview {
@@ -18,12 +19,20 @@ export interface RulePreview {
     country: string | null;
     browser: string | null;
     os: string | null;
+    /** The rules that would stand aside because this server sees the address as
+     *  a VPN exit, by name. */
+    vpnExcused: string[];
+    /** The rules that would stand aside because the session is on the account's
+     *  own Polaris VPN, by name. */
+    ownVpnExcused: string[];
 }
 
 export async function judgeCurrentSession(
     userId: string,
     rules: readonly AccountRule[],
-    groupChange?: GroupChange
+    groupChange?: GroupChange,
+    /** The session making the request, so the phone app's proof on it counts. */
+    sessionId?: string
 ): Promise<RulePreview> {
     const [ip, userAgent, brands, platform] = await Promise.all([
         clientIp(),
@@ -37,15 +46,20 @@ export async function judgeCurrentSession(
         ip ?? null,
         { userAgent: userAgent ?? null, brands: brands ?? null, platform: platform ?? null },
         undefined,
-        groupChange
+        groupChange,
+        sessionId ? { sessionId } : "request"
     );
-    const verdict = evaluateAccountRules(rules, facts);
+    // Judged as the session guard judges it, so a session on the account's own
+    // VPN is not told a save would lock it out when the guard would let it be.
+    const verdict = evaluateAccountRules(rules, { ...facts, ownVpn: await onOwnVpn(userId, ip ?? null) });
     return {
         action: verdict.action,
         ruleName: verdict.rule?.name ?? null,
         ip: facts.ip,
         country: facts.country,
         browser: facts.browser,
-        os: facts.os
+        os: facts.os,
+        vpnExcused: verdict.vpnExcused.map((rule) => rule.name),
+        ownVpnExcused: verdict.ownVpnExcused.map((rule) => rule.name)
     };
 }

@@ -63,8 +63,24 @@ describe("the search and pick schemas", () => {
         const parsed = mi.myInstantsSearchSchema.safeParse({ spaceId: SPACE, q: "  vine   boom ", page: "2" });
         expect(parsed.success && parsed.data).toEqual({ spaceId: SPACE, q: "vine boom", page: 2 });
         expect(mi.myInstantsSearchSchema.safeParse({ spaceId: SPACE, q: " a " }).success).toBe(false);
+        // Nothing typed is the popular list, not a refusal.
+        const browse = mi.myInstantsSearchSchema.safeParse({ spaceId: SPACE, q: "   " });
+        expect(browse.success && browse.data.q).toBe("");
+        const bare = mi.myInstantsSearchSchema.safeParse({ spaceId: SPACE });
+        expect(bare.success && bare.data.q).toBe("");
         expect(mi.myInstantsSearchSchema.safeParse({ spaceId: "nope", q: "boom" }).success).toBe(false);
         expect(mi.myInstantsSearchSchema.safeParse({ spaceId: SPACE, q: "boom", page: 99 }).success).toBe(false);
+    });
+
+    it("is asked from exactly one place: a space's settings or a call", () => {
+        const MEETING = "0193b0f0-0000-7000-8000-0000000000e1";
+        expect(mi.myInstantsSearchSchema.safeParse({ meetingId: MEETING, q: "boom" }).success).toBe(true);
+        expect(mi.myInstantsSearchSchema.safeParse({ q: "boom" }).success).toBe(false);
+        expect(mi.myInstantsSearchSchema.safeParse({ spaceId: SPACE, meetingId: MEETING, q: "boom" }).success).toBe(
+            false
+        );
+        expect(mi.myInstantsPickSchema.safeParse({ meetingId: MEETING, slug: "vine-boom" }).success).toBe(true);
+        expect(mi.myInstantsPickSchema.safeParse({ slug: "vine-boom" }).success).toBe(false);
     });
 
     it("takes exactly one of a slug or a MyInstants link", () => {

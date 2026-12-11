@@ -30,6 +30,7 @@ import {
     Textarea,
     Checkbox
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export function SubmitTextForm({
     token,
@@ -106,7 +107,7 @@ export function SubmitTextForm({
                                         title={t("textDrop.copyKey")}
                                         aria-label={t("textDrop.copyKey")}
                                         onClick={async () => {
-                                            await navigator.clipboard.writeText(sentKey);
+                                            await writeClipboardText(sentKey);
                                             setCopied(true);
                                         }}
                                     >

@@ -17,7 +17,7 @@ import { useState, type ReactNode } from "react";
 import { Gamepad2, Pickaxe } from "lucide-react";
 import { GameLogo } from "@/components/game-logo";
 import { RelativeTime } from "@/components/relative-time";
-import { useLocale } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { usePresence } from "@/components/presence-store";
 import type { RecentActivityView } from "@/lib/presence-activity/recent";
 
@@ -98,6 +98,9 @@ function RecentRow({ entry }: { entry: RecentActivityView }) {
     // A picture that did not load - a server with no icon, one since removed -
     // falls back to the game's mark rather than a broken image.
     const [broken, setBroken] = useState(false);
+    const [open, setOpen] = useState(false);
+    const t = useTranslations("components");
+    const servers = entry.servers ?? [];
     const picture = entry.imageUrl && !broken ? entry.imageUrl : null;
     return (
         <li className="flex min-w-0 items-center gap-3 rounded-lg bg-muted/40 p-3">
@@ -134,6 +137,33 @@ function RecentRow({ entry }: { entry: RecentActivityView }) {
                     <Gamepad2 aria-hidden className="size-3 shrink-0" />
                     <RelativeTime iso={entry.endedAt} formatStyle="narrow" />
                 </span>
+                {servers.length > 0 ? (
+                    <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => setOpen((value) => !value)}
+                        className="mt-1 w-fit text-xs text-foreground-subtle underline-offset-2 hover:underline"
+                    >
+                        {open ? t("recentServers.hide") : t("recentServers.seeAll")}
+                    </button>
+                ) : null}
+                {open ? (
+                    <ul className="mt-1 flex min-w-0 flex-col gap-1">
+                        {servers.map((server) => (
+                            <li
+                                key={`${server.name}:${server.endedAt}`}
+                                className="flex min-w-0 items-baseline justify-between gap-2 text-xs text-muted-foreground"
+                            >
+                                <span className="min-w-0 truncate" title={server.name || undefined}>
+                                    {server.name || t("recentServers.local")}
+                                </span>
+                                <span className="shrink-0">
+                                    <RelativeTime iso={server.endedAt} formatStyle="narrow" />
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                ) : null}
             </span>
         </li>
     );

@@ -17,6 +17,8 @@ export const hospitalityExtension: AppExtension = {
     id: "hospitality",
     // The steps its manifest declares, done once the host has checked them.
     automationSteps: async () => (await import("./automation-steps")).hospitalitySteps,
+    // The data feeds its manifest provides (`feeds`): a venue's month for an accounting app.
+    feedHandlers: async () => (await import("./venue-ledger")).hospitalityFeeds,
     // The MCP tools its manifest declares, done once the host has checked them.
     mcpToolHandlers: async () => (await import("./mcp-tools")).hospitalityMcpTools,
     // Its REST API in the Polaris API reference, while it is installed.
@@ -36,7 +38,7 @@ export const hospitalityExtension: AppExtension = {
         {
             kind: "service",
             defaultSize: "md",
-            permission: own("hospitality.use"),
+            permission: own("hospitality.orders.read"),
             describe: async () => (await cards()).describe(),
             targets: async () => (await cards()).targets(),
             read: async (targets) => (await cards()).read(targets)

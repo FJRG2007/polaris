@@ -38,6 +38,73 @@ impl Fit {
     }
 }
 
+/// What the screen shows while the computer is locked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LockScreen {
+    /// The Polaris mark on the background color.
+    #[default]
+    Polaris,
+    /// The person's own picture (`lock_image`); the mark while there is none.
+    Image,
+    /// Nothing different: the chosen page stays, as before this existed.
+    Off,
+}
+
+impl LockScreen {
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "polaris" => Some(LockScreen::Polaris),
+            "image" => Some(LockScreen::Image),
+            "off" => Some(LockScreen::Off),
+            _ => None,
+        }
+    }
+}
+
+/// The Polaris mark (`clients/desktop/assets/icon.png`), drawn on the lock page.
+const POLARIS_MARK: &[u8] = include_bytes!("../assets/polaris-mark.png");
+/// The mark's purple (`#7632EC`, `dashboard/apps/web/public/icon.svg`).
+const MARK_PURPLE: (u8, u8, u8) = (0x76, 0x32, 0xec);
+/// Blends kept in the palette for the mark's edges, per pair of its colors.
+const MARK_SHADES: usize = 4;
+/// The mark's side on the lock page.
+const MARK_SIDE: u32 = 168;
+
+/// The lock page: the person's picture fitted to the screen, or the Polaris
+/// mark centered on `background`. `None` for [`LockScreen::Off`].
+fn lock_picture(look: &Look, background: (u8, u8, u8)) -> Option<Picture> {
+    if look.lock_screen == LockScreen::Off {
+        return None;
+    }
+    if look.lock_screen == LockScreen::Image {
+        if let Some(picture) = decode_picture(&look.lock_image) {
+            let fitted = fit_picture(&picture, display::WIDTH, display::HEIGHT, Fit::Cover);
+            return Some(flatten(fitted, background));
+        }
+    }
+    let mark = image::load_from_memory(POLARIS_MARK).ok()?.to_rgba8();
+    let mark = image::imageops::resize(
+        &mark,
+        MARK_SIDE,
+        MARK_SIDE,
+        image::imageops::FilterType::Lanczos3,
+    );
+    let (red, green, blue) = background;
+    let mut page = image::RgbaImage::from_pixel(
+        display::WIDTH as u32,
+        display::HEIGHT as u32,
+        image::Rgba([red, green, blue, 255]),
+    );
+    let left = (display::WIDTH as u32 - MARK_SIDE) / 2;
+    let top = (display::HEIGHT as u32 - MARK_SIDE) / 2;
+    image::imageops::overlay(&mut page, &mark, i64::from(left), i64::from(top));
+    Some(flatten(
+        fit_picture(&page, display::WIDTH, display::HEIGHT, Fit::Cover),
+        background,
+    ))
+}
+
 /// How large the knobs' names are drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,6 +165,50 @@ impl ActionZone {
             ActionZone::Plain => 0,
             ActionZone::Boxed => 1,
             ActionZone::Bar => 2,
+        }
+    }
+}
+
+/// The typeface every word on the screen is drawn in: fonts bundled with
+/// the plugin under the SIL Open Font License 1.1 (`assets/*-LICENSE.txt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScreenFont {
+    /// Roboto Medium: what the screen has always used.
+    #[default]
+    Roboto,
+    /// Atkinson Hyperlegible Bold: letters told apart at a glance.
+    Atkinson,
+    /// Bebas Neue: tall and narrow, so long names keep their size.
+    Bebas,
+    /// Share Tech Mono: every letter the same width.
+    ShareTech,
+}
+
+impl ScreenFont {
+    pub const ALL: [ScreenFont; 4] = [
+        ScreenFont::Roboto,
+        ScreenFont::Atkinson,
+        ScreenFont::Bebas,
+        ScreenFont::ShareTech,
+    ];
+
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "roboto" => Some(ScreenFont::Roboto),
+            "atkinson" => Some(ScreenFont::Atkinson),
+            "bebas" => Some(ScreenFont::Bebas),
+            "shareTech" => Some(ScreenFont::ShareTech),
+            _ => None,
+        }
+    }
+
+    pub fn value(self) -> &'static str {
+        match self {
+            ScreenFont::Roboto => "roboto",
+            ScreenFont::Atkinson => "atkinson",
+            ScreenFont::Bebas => "bebas",
+            ScreenFont::ShareTech => "shareTech",
         }
     }
 }
@@ -184,6 +295,11 @@ pub struct Look {
     /// (Stream Control's OFF icon); empty keeps the one picture.
     pub knob_off_images: [String; 4],
     pub bar_fill: BarFill,
+    pub font: ScreenFont,
+    /// What the screen shows while the computer is locked.
+    pub lock_screen: LockScreen,
+    /// The picture for [`LockScreen::Image`], as `background_image`.
+    pub lock_image: String,
 }
 
 impl Default for Look {
@@ -202,6 +318,9 @@ impl Default for Look {
             meter_style: MeterStyle::Bar,
             knob_off_images: Default::default(),
             bar_fill: BarFill::Solid,
+            font: ScreenFont::Roboto,
+            lock_screen: LockScreen::Polaris,
+            lock_image: String::new(),
         }
     }
 }
@@ -219,6 +338,7 @@ impl Look {
             }
         }
         for picture in std::iter::once(&mut self.background_image)
+            .chain(std::iter::once(&mut self.lock_image))
             .chain(self.knob_images.iter_mut())
             .chain(self.knob_off_images.iter_mut())
         {
@@ -338,6 +458,19 @@ const SMOOTHED: [usize; 4] = [TEXT, DIM, FILL, MUTED];
 /// The first slot a picture's colors take.
 pub const PICTURE_SLOTS_FROM: usize = ROLES + SMOOTHED.len() * SHADES;
 
+/// Slots each knob's volume figure takes: the hundreds' 1 (its two segments
+/// are only ever lit together) and the tens' and units' seven segments. The
+/// percent sign is drawn as letters, smooth, and never changes.
+pub const DIGIT_SLOTS: usize = 15;
+/// Levels a channel's meter is drawn in.
+pub const METER_LEVELS: usize = 10;
+/// The finest a volume bar is cut: one level every 4 rows of the tallest bar.
+pub const MAX_BAR_LEVELS: usize = 37;
+/// The coarsest a volume bar is cut.
+pub const MIN_BAR_LEVELS: usize = 8;
+/// Slots kept for a picture's colors when the look has one.
+pub const PICTURE_RESERVE: usize = 48;
+
 /// Today's colors, by role.
 pub const DEFAULT_COLORS: [(u8, u8, u8); ROLES] = [
     (16, 18, 22),
@@ -355,17 +488,38 @@ pub struct Theme {
     look: Look,
     pub colors: [(u8, u8, u8); ROLES],
     pub label_size: LabelSize,
+    pub font: ScreenFont,
     /// The background picture, fitted to the whole screen, when there is one.
     pub background: Option<Picture>,
+    /// The whole lock page ([`LockScreen`]); `None` when the lock changes nothing.
+    pub lock: Option<Picture>,
     pub knob_images: [Option<Picture>; 4],
     pub knob_off_images: [Option<Picture>; 4],
     /// A gradient bar's colors, bottom to top; empty for a solid bar.
     pub gradient: Vec<(u8, u8, u8)>,
+    /// The fixed part of the palette; the slots from [`Theme::animated_from`]
+    /// on are each page's own ([`Theme::bar_slot`], [`Theme::digit_slot`],
+    /// [`Theme::meter_slot`]) and left 0 here.
     pub palette: [u16; PALETTE_COLORS],
+    /// Levels each knob's volume bar is drawn in.
+    pub bar_levels: usize,
+    /// Levels each channel's meter is drawn in; 0 with no meter.
+    pub meter_levels: usize,
+    /// The first slot whose color a page sets instead of the look: what
+    /// changes while a knob turns or a channel plays changes only the
+    /// palette, never a pixel, so the panel follows without a redraw.
+    pub animated_from: usize,
     /// The RGB each palette slot shows.
     shown: Vec<(u8, u8, u8)>,
     /// Nearest palette slot per RGB565 color, filled as colors come up.
     nearest: Mutex<Vec<u16>>,
+    /// What a page is drawn on, worked out once per look by the screen
+    /// (`screen::base`): the background picture with its softened patches
+    /// behind the volume figures.
+    pub base: std::sync::OnceLock<Vec<(u8, u8, u8)>>,
+    /// Each knob's unlit figure colors on that base (`screen::unlit_colors`),
+    /// worked out once per look: a meter asks for them 25 times a second.
+    pub unlit: std::sync::OnceLock<[[u16; DIGIT_SLOTS]; 4]>,
 }
 
 impl PartialEq for Theme {
@@ -480,16 +634,45 @@ impl Theme {
                 slots.push(mix(colors[BACKGROUND], colors[role], amount));
             }
         }
-        slots.extend(gradient.iter().copied());
+        let lock = lock_picture(&look, colors[BACKGROUND]);
+        // The person's own lock picture takes picture slots like a background;
+        // the Polaris mark needs only its two colors and the blends between
+        // them and the background, so a look without pictures keeps its bars.
+        let lock_photo =
+            look.lock_screen == LockScreen::Image && decode_picture(&look.lock_image).is_some();
+        if lock.is_some() && !lock_photo {
+            for shade in 0..=MARK_SHADES {
+                let amount = (shade * 255 / MARK_SHADES) as u8;
+                slots.push(mix(colors[BACKGROUND], MARK_PURPLE, amount));
+                slots.push(mix(MARK_PURPLE, (255, 255, 255), amount));
+            }
+        }
+        let pictures = background.is_some()
+            || lock_photo
+            || knob_images.iter().any(Option::is_some)
+            || knob_off_images.iter().any(Option::is_some);
+        let meter_levels = if look.meter_style == MeterStyle::Off {
+            0
+        } else {
+            METER_LEVELS
+        };
+        let budget = PALETTE_COLORS
+            .saturating_sub(slots.len())
+            .saturating_sub(4 * DIGIT_SLOTS)
+            .saturating_sub(4 * meter_levels)
+            .saturating_sub(if pictures { PICTURE_RESERVE } else { 0 });
+        let bar_levels = (budget / 4).clamp(MIN_BAR_LEVELS, MAX_BAR_LEVELS);
+        let animated_from = PALETTE_COLORS - 4 * (bar_levels + DIGIT_SLOTS + meter_levels);
         let mut samples = Vec::new();
         for picture in background
             .iter()
+            .chain(lock.iter().filter(|_| lock_photo))
             .chain(knob_images.iter().flatten())
             .chain(knob_off_images.iter().flatten())
         {
             samples.extend(opaque_samples(picture));
         }
-        let free = PALETTE_COLORS - slots.len();
+        let free = animated_from.saturating_sub(slots.len());
         slots.extend(median_cut(&mut samples, free));
         let mut palette = [0u16; PALETTE_COLORS];
         for (entry, (red, green, blue)) in palette.iter_mut().zip(&slots) {
@@ -502,15 +685,42 @@ impl Theme {
         Self {
             colors,
             label_size: look.label_size,
+            font: look.font,
             background,
+            lock,
             knob_images,
             knob_off_images,
             gradient,
             palette,
+            bar_levels,
+            meter_levels,
+            animated_from,
             shown,
             nearest: Mutex::new(vec![u16::MAX; 1 << 16]),
+            base: std::sync::OnceLock::new(),
+            unlit: std::sync::OnceLock::new(),
             look,
         }
+    }
+
+    /// The palette slot of `knob`'s bar at `level` (0 the bottom).
+    pub fn bar_slot(&self, knob: usize, level: usize) -> u8 {
+        (self.animated_from + knob * self.bar_levels + level.min(self.bar_levels - 1)) as u8
+    }
+
+    /// The palette slot of `knob`'s volume figure part `part` (`0..DIGIT_SLOTS`).
+    pub fn digit_slot(&self, knob: usize, part: usize) -> u8 {
+        (self.animated_from + 4 * self.bar_levels + knob * DIGIT_SLOTS + part.min(DIGIT_SLOTS - 1))
+            as u8
+    }
+
+    /// The palette slot of `knob`'s meter at `level` (0 the bottom); only
+    /// with a meter ([`Theme::meter_levels`] above 0).
+    pub fn meter_slot(&self, knob: usize, level: usize) -> u8 {
+        (self.animated_from
+            + 4 * (self.bar_levels + DIGIT_SLOTS)
+            + knob * self.meter_levels
+            + level.min(self.meter_levels.saturating_sub(1))) as u8
     }
 
     /// The look this theme was built from.

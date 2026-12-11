@@ -5,19 +5,22 @@
  * plugged into this device, or through its print dialog), change or remove
  * one, print a test page, pick the till's. The choices save at once
  * (optimistic, back with the reason if the server refuses), so they need no
- * Save of the venue dialog around them.
+ * Save of the venue dialog around them. Below them, the virtual printers
+ * ("Grill", "Pastry") the stations route to, each on one of these.
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { ListSkeleton } from "./skeleton-shapes";
 import { Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { PrinterView, VenuePrinting } from "../lib/printing";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Select, Skeleton, useToast } from "@polaris/ui";
+import { Button, Select, useToast } from "@polaris/ui";
 import { draftOf, emptyDraft, PrinterForm, type PrinterSave } from "./printer-form";
 import { browserEnvironment, type Environment } from "../device-print/send";
 import { forgetPairing, holderId, savePairing } from "../device-print/pairings";
 import { PRINT_NOW_EVENT } from "./print-agent";
+import { VirtualPrintersSection } from "./virtual-printers-section";
 import { addPrinterAction, printTestPageAction, readPrintingAction, removePrinterAction, setBackupPrinterAction, setStationPrinterAction, setTillPrinterAction, updatePrinterAction } from "../actions/till";
 
 const NONE = "none";
@@ -40,9 +43,9 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     const load = useCallback(() => {
         unwrap(() => readPrintingAction({ venueId }), t("errors.loadFailed"))
-            .then((answer) => setState({ printers: answer.printers, till: answer.till, stations: answer.stations, stationNames: answer.stationNames, stationLabels: answer.stationLabels ?? {}, backup: answer.backup ?? {} }))
+            .then((answer) => setState({ printers: answer.printers, till: answer.till, stations: answer.stations, stationNames: answer.stationNames, stationLabels: answer.stationLabels ?? {}, backup: answer.backup ?? {}, virtual: answer.virtual ?? [] }))
             .catch((caught: Error) => {
-                setState({ printers: [], till: null, stations: {}, stationNames: [], backup: {} });
+                setState({ printers: [], till: null, stations: {}, stationNames: [], backup: {}, virtual: [] });
                 toast.show({ title: t("errors.loadFailed"), body: caught.message });
             });
     }, [venueId, t, toast]);
@@ -93,7 +96,8 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
         );
         forgetPairing(id);
         if (editing === id) setEditing(null);
-        unwrap(() => removePrinterAction({ venueId, printerId: id }), t("errors.saveFailed")).catch((caught: Error) => { load(); fail(caught); });
+        // Reloaded after: the virtual printers on it now show it gone.
+        unwrap(() => removePrinterAction({ venueId, printerId: id }), t("errors.saveFailed")).then(load, (caught: Error) => { load(); fail(caught); });
     };
     const choose = (id: string | null) => {
         const before = state?.till ?? null;
@@ -152,7 +156,7 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
             <legend className="mb-1 text-sm font-semibold">{t("print.printers.title")}</legend>
             <p className={HINT}>{t("print.printers.hint")}</p>
-            {state === null ? <Skeleton className="h-10" /> : null}
+            {state === null ? <ListSkeleton count={2} /> : null}
             {state?.printers.length === 0 && editing !== "new" ? <p className="text-sm text-muted-foreground">{t("print.printers.empty")}</p> : null}
             {state?.printers.map((p) => (
                 <div key={p.id} className="flex min-w-0 flex-col gap-2">
@@ -212,7 +216,11 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                           <Select
                               value={state.stations[station] ?? NONE}
                               onValueChange={(value) => chooseStation(station, value === NONE ? null : value)}
-                              options={[{ value: NONE, label: t("print.printers.stationNone") }, ...state.printers.map((p) => ({ value: p.id, label: p.name }))]}
+                              options={[
+                                  { value: NONE, label: t("print.printers.stationNone") },
+                                  ...state.printers.map((p) => ({ value: p.id, label: p.name })),
+                                  ...(state.virtual ?? []).filter((v) => !v.derived && !state.printers.some((p) => p.id === v.id)).map((v) => ({ value: v.id, label: v.name }))
+                              ]}
                           />
                       </label>
                   ))
@@ -233,6 +241,7 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                     ))}
                 </div>
             ) : null}
+            {state && state.printers.length > 0 ? <VirtualPrintersSection venueId={venueId} state={state} setState={setState} reload={load} /> : null}
             {editing === "new" ? (
                 form(emptyDraft(), false, "new")
             ) : state ? (

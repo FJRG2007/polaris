@@ -18,7 +18,7 @@
  * "Automatic" sits above every provider: Polar picks the model per message.
  */
 
-import Fuse from "fuse.js";
+import Fuse, { type FuseResult } from "fuse.js";
 import Link from "next/link";
 import { ArrowDownUp, Check, History, Shuffle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -56,6 +56,10 @@ export interface ModelSelectorProvider {
     /** A line shown under the provider's name. */
     note?: string;
     payers: Payer[];
+    /** Whether a model id typed by hand reaches it as is. */
+    typedModels?: boolean;
+    /** Amazon Bedrock: the account's own model list could not be read. */
+    listUnreadable?: boolean;
     models: Array<{
         provider: string;
         model: string;
@@ -85,16 +89,117 @@ export function firstModel(providers: readonly ModelSelectorProvider[] | null): 
         : null;
 }
 
-type ModelEntry = ModelSelectorProvider["models"][number] & { providerName: string };
+type ModelEntry = ModelSelectorProvider["models"][number] & { providerName: string; providerAliases: readonly string[] };
+
+/** What people call a provider besides its name in the list: searching "aws"
+ *  finds Amazon Bedrock, "gcp" finds Vertex, "microsoft" finds Azure. */
+const PROVIDER_ALIASES: Readonly<Record<string, readonly string[]>> = {
+    "amazon-bedrock": ["aws", "amazon web services", "amazon"],
+    "google-vertex": ["gcp", "google cloud", "vertex"],
+    azure: ["microsoft", "azure openai"],
+    google: ["gemini", "google ai studio"],
+    xai: ["grok"],
+    openai: ["chatgpt"],
+    anthropic: ["claude"]
+};
+
+/** The other names `provider` answers to in a search. */
+export function providerAliases(provider: string): readonly string[] {
+    return PROVIDER_ALIASES[provider] ?? [];
+}
 
 /** How loose a match may be: enough for a typo or a dropped letter, not so
  *  loose that every model answers every query. */
 const FUSE_THRESHOLD = 0.35;
 
+/** A cloud that serves other makers' models under its own name: the maker its
+ *  own models carry. Every other provider is the maker of what it lists. */
+const MAKER_OF_HOST: Record<string, string> = {
+    "amazon-bedrock": "amazon",
+    "google-vertex": "google",
+    azure: "microsoft"
+};
+
+/** Cross-region inference prefixes a Bedrock or Vertex id may start with. */
+const REGION_PREFIX = /^(?:global|us|eu|apac|jp|au|ca|us-gov)\./;
+
+/** Model families whose ids carry no vendor, and who makes them. */
+const FAMILY_MAKER: ReadonlyArray<[RegExp, string]> = [
+    [/^claude/, "anthropic"],
+    [/^(?:gpt|o\d|chatgpt|codex|dall-e|whisper|tts-)/, "openai"],
+    [/^(?:gemini|gemma|imagen|veo)/, "google"],
+    [/^grok/, "xai"],
+    [/^(?:mistral|mixtral|codestral|magistral|devstral|ministral|pixtral)/, "mistral"],
+    [/^llama/, "meta"],
+    [/^deepseek/, "deepseek"],
+    [/^(?:qwen|qwq)/, "alibaba"],
+    [/^(?:ergo|nova|titan)/, "amazon"],
+    [/^command/, "cohere"],
+    [/^kimi/, "moonshotai"]
+];
+
+/**
+ * Who made `model`: the vendor its id names ("amazon.ergo-1.0",
+ * "anthropic/claude-opus-5-5", "eu.anthropic.claude-...") or the family its
+ * name belongs to ("claude-opus-5-5" is Anthropic's); null when neither says.
+ */
+export function modelMaker(model: string): string | null {
+    const id = model.toLowerCase().replace(REGION_PREFIX, "");
+    const cut = id.search(/[./]/);
+    if (cut > 0) return id.slice(0, cut);
+    return FAMILY_MAKER.find(([family]) => family.test(id))?.[1] ?? null;
+}
+
+/** Whether `provider` is the maker's own way to `model`: Amazon Bedrock for an
+ *  Amazon model, Anthropic for Claude, never a reseller of either. */
+export function isOfficialProvider(provider: string, model: string): boolean {
+    const maker = modelMaker(model);
+    if (!maker) return false;
+    const own = MAKER_OF_HOST[provider] ?? provider;
+    return own === maker || own.startsWith(`${maker}-`);
+}
+
+/** How much worse than the best match an official one may score and still be
+ *  put first: close enough to be the same model, not a stray fuzzy hit. */
+const OFFICIAL_SLACK = 0.1;
+
+/**
+ * Every entry that matches `term`, best first. Each word may match a different
+ * field, so "kitani unce" finds Kitani's "...-uncensored" model: a model counts
+ * when every word matches one of its fields, scored by its worst word, and the
+ * whole phrase matching one field ("claude opus") scores as it always did.
+ */
+function findModels(index: Fuse<ModelEntry>, term: string): FuseResult<ModelEntry>[] {
+    const words = term.split(/\s+/).filter(Boolean);
+    const phrase = index.search(term);
+    if (words.length < 2) return phrase;
+    const best = new Map<number, FuseResult<ModelEntry>>(phrase.map((result) => [result.refIndex, result]));
+    const perWord = words.map((word) => new Map(index.search(word).map((result) => [result.refIndex, result])));
+    for (const [ref, first] of perWord[0] ?? []) {
+        let worst = first.score ?? 1;
+        for (const hits of perWord.slice(1)) {
+            const hit = hits.get(ref);
+            if (!hit) {
+                worst = Number.POSITIVE_INFINITY;
+                break;
+            }
+            worst = Math.max(worst, hit.score ?? 1);
+        }
+        if (!Number.isFinite(worst)) continue;
+        const held = best.get(ref);
+        if (!held || (held.score ?? 1) > worst) best.set(ref, { ...first, score: worst });
+    }
+    return [...best.values()].sort((a, b) => (a.score ?? 1) - (b.score ?? 1));
+}
+
 /**
  * The providers with only the models that match `query`, best match first
- * within each provider, in the providers' own order. Everything when the query
- * is blank.
+ * within each provider. Everything, in the providers' own order, when the
+ * query is blank. While searching, the providers are ranked: the one that
+ * makes a matching model first (searching "ergo" puts Amazon Bedrock above a
+ * reseller of Amazon's model), then the one whose best match is closest. A
+ * provider's own name matches too, so "bedrock" lists Bedrock's models, and
+ * so does a name people use for it ("aws").
  */
 export function searchModels(
     providers: ModelSelectorProvider[],
@@ -103,23 +208,50 @@ export function searchModels(
 ): ModelSelectorProvider[] {
     const term = query.trim();
     if (!term) return providers;
-    const found = index.search(term).map((result) => result.item);
+    const found = findModels(index, term);
+    const top = found.reduce((low, result) => Math.min(low, result.score ?? 1), 1);
+    const order = new Map(providers.map((entry, position) => [entry.provider, position]));
     return providers
-        .map((entry) => ({
-            ...entry,
-            models: found
-                .filter((model) => model.provider === entry.provider)
-                .map(({ providerName: _name, ...model }) => model)
-        }))
-        .filter((entry) => entry.models.length > 0);
+        .map((entry) => {
+            const mine = found.filter((result) => result.item.provider === entry.provider);
+            return {
+                entry: {
+                    ...entry,
+                    models: mine.map(({ item: { providerName: _name, providerAliases: _aliases, ...model } }) => model)
+                },
+                official: mine.some(
+                    (result) =>
+                        (result.score ?? 1) <= top + OFFICIAL_SLACK &&
+                        isOfficialProvider(entry.provider, result.item.model)
+                ),
+                best: mine.reduce((low, result) => Math.min(low, result.score ?? 1), 1)
+            };
+        })
+        .filter((ranked) => ranked.entry.models.length > 0)
+        .sort(
+            (a, b) =>
+                Number(b.official) - Number(a.official) ||
+                a.best - b.best ||
+                (order.get(a.entry.provider) ?? 0) - (order.get(b.entry.provider) ?? 0)
+        )
+        .map((ranked) => ranked.entry);
 }
 
 export function modelIndex(providers: ModelSelectorProvider[]): Fuse<ModelEntry> {
     return new Fuse(
         providers.flatMap((entry) =>
-            entry.models.map((model) => ({ ...model, providerName: entry.name }))
+            entry.models.map((model) => ({
+                ...model,
+                providerName: entry.name,
+                providerAliases: providerAliases(entry.provider)
+            }))
         ),
-        { keys: ["name", "model", "providerName"], threshold: FUSE_THRESHOLD, ignoreLocation: true }
+        {
+            keys: ["name", "model", "providerName", "provider", "providerAliases"],
+            threshold: FUSE_THRESHOLD,
+            ignoreLocation: true,
+            includeScore: true
+        }
     );
 }
 
@@ -478,6 +610,8 @@ export function ModelSelector({
                             <p className="text-muted-foreground px-2 pb-1 text-xs">{t("picker.zenFreeNote")}</p>
                         ) : entry.note ? (
                             <p className="text-muted-foreground px-2 pb-1 text-xs">{entry.note}</p>
+                        ) : entry.listUnreadable ? (
+                            <p className="text-muted-foreground px-2 pb-1 text-xs">{t("picker.bedrockListUnreadable")}</p>
                         ) : null}
                         {entry.models.map((option) => (
                             <DropdownMenuItem

@@ -21,8 +21,10 @@
 import { auth } from "@/lib/auth";
 import * as keys from "./account-keys";
 import * as rotation from "./account-key-rotation";
+import * as handover from "./device-handover";
 import { passwordLockEnabled, sealedChatServed } from "./flag";
 import { NextResponse } from "next/server";
+import { setOwnedResponseCookie, stemmedHeaders, transportOf } from "@/lib/host-cookies";
 import * as opaque from "./opaque-service";
 import { backgroundUser, passwordGateSession } from "@/lib/session";
 import { clientIp } from "@/lib/request-context";
@@ -148,7 +150,7 @@ export async function handleSignIn(request: Request): Promise<Response> {
             }
             case "sign-in-finish": {
                 const proved = await opaque.finishLogin(body.loginId, "sign-in", body.finishLoginRequest);
-                const issued = await signInWithOpaque(auth, proved.userId, request.headers);
+                const issued = await signInWithOpaque(auth, proved.userId, stemmedHeaders(request.headers));
                 // The envelope only with a full session: an account with a second
                 // factor armed gets it from the unlock after answering the
                 // challenge, so the password alone never yields it.
@@ -157,7 +159,7 @@ export async function handleSignIn(request: Request): Promise<Response> {
                     passwordLock: issued.challenged ? null : await releasedEnvelope(proved.userId)
                 });
                 for (const cookie of issued.cookies)
-                    response.cookies.set(cookie.name, cookie.value, cookie.options);
+                    setOwnedResponseCookie(response, transportOf(request), cookie.name, cookie.value, cookie.options);
                 return response;
             }
             case "adopt-start": {
@@ -269,10 +271,84 @@ async function opEnabled(op: KeysBody["op"], onOpaque: boolean): Promise<boolean
         op === "rotate-start" ||
         op === "rotate-commit" ||
         op === "rotation-state" ||
-        op === "generations"
+        op === "generations" ||
+        op.startsWith("handover-") ||
+        op === "device-trust" ||
+        op === "set-device-trust"
     )
         return await sealedChatServed();
     return passwordLockEnabled() || (await sealedChatServed()) || onOpaque;
+}
+
+type HandoverBody = Extract<KeysBody, { op: `handover-${string}` | "device-trust" | "set-device-trust" }>;
+
+function isHandoverOp(body: KeysBody): body is HandoverBody {
+    return body.op.startsWith("handover-") || body.op === "device-trust" || body.op === "set-device-trust";
+}
+
+/** How many hand-over requests an account may open in a window: a reload keeps its request, so this is generous. */
+const HANDOVER_REQUESTS: readonly [number, number] = [20, 10 * 60_000];
+
+/**
+ * New devices of an account (`device-handover.ts`). Every op is about the
+ * session's own account, from a session of its own: an administrator viewing
+ * as somebody is refused, since a key handed to that view would be the
+ * administrator's.
+ */
+async function handleHandover(user: { id: string; sessionId: string; viewingAs?: unknown }, body: HandoverBody): Promise<Response> {
+    if (user.viewingAs) return json(REFUSED, 403);
+    try {
+        switch (body.op) {
+            case "handover-request": {
+                const limit = await rateLimit(`e2ee-handover:${user.id}`, HANDOVER_REQUESTS[0], HANDOVER_REQUESTS[1]);
+                if (!limit.ok) return json({ error: "tooMany", retryAfterMs: limit.retryAfterMs }, 429);
+                const opened = await handover.openRequest(user.id, user.sessionId, body.newDeviceId, bytes(body.publicKey));
+                return json({ requestId: opened.requestId, otherSessions: opened.otherSessions, trust: await trustView(user.id) });
+            }
+            case "handover-delivery":
+                return json(await handover.delivery(user.id, user.sessionId, body.requestId));
+            case "handover-pending": {
+                const [requests, added] = await Promise.all([handover.pending(user.id, user.sessionId), handover.added(user.id, user.sessionId)]);
+                return json({
+                    trust: await trustView(user.id),
+                    requests: requests.map((entry) => ({
+                        requestId: entry.requestId,
+                        newDeviceId: entry.newDeviceId,
+                        publicKey: text(entry.publicKey),
+                        origin: entry.origin,
+                        createdAt: entry.createdAt.toISOString()
+                    })),
+                    added: added.map((entry) => ({ requestId: entry.requestId, origin: entry.origin, answeredAt: entry.answeredAt.toISOString() }))
+                });
+            }
+            case "handover-answer":
+                await handover.answer(user.id, user.sessionId, body.requestId, body.transfer, body.confirmedCode);
+                return json({ ok: true });
+            case "handover-deny":
+                await handover.deny(user.id, user.sessionId, body.requestId);
+                return json({ ok: true });
+            case "handover-remove":
+                await handover.remove(user.id, user.sessionId, body.requestId);
+                return json({ ok: true });
+            case "handover-keep":
+                await handover.keep(user.id, user.sessionId, body.requestId);
+                return json({ ok: true });
+            case "device-trust":
+                return json({ trust: await trustView(user.id) });
+            case "set-device-trust":
+                await handover.setDeviceTrust(user.id, { mode: body.mode, revision: body.revision, akVersion: body.akVersion, signature: bytes(body.signature) });
+                return json({ ok: true, trust: await trustView(user.id) });
+        }
+    } catch (caught) {
+        if (caught instanceof handover.HandoverRefusal) return json({ error: caught.reason }, 409);
+        throw caught;
+    }
+}
+
+/** The stored mode as the devices check it, or null when the account never chose. */
+async function trustView(userId: string): Promise<{ mode: string; revision: number; akVersion: number; signature: string } | null> {
+    const stored = await handover.deviceTrust(userId);
+    return stored && { mode: stored.mode, revision: stored.revision, akVersion: stored.akVersion, signature: text(stored.signature) };
 }
 
 export async function handleKeys(request: Request): Promise<Response> {
@@ -288,6 +364,7 @@ export async function handleKeys(request: Request): Promise<Response> {
     const body = parsed.data;
     if (!(await opEnabled(body.op, onOpaque))) return json(NOT_FOUND, 404);
     try {
+        if (isHandoverOp(body)) return await handleHandover(user, body);
         switch (body.op) {
             case "state": {
                 const state = await keys.accountKeyState(user.id);

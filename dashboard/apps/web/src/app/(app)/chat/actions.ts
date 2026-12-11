@@ -86,7 +86,7 @@ import type {
     MessageDelivery
 } from "@/lib/chat/messages";
 import type { ChatChannelView, ChatElsewhere, ChatMemberView } from "@/lib/chat/chat-service";
-import { reachableChannelIds, requirePostable, searchForConversation, selfMatching } from "@/lib/chat/access";
+import { ChatRuleError, reachableChannelIds, requirePostable, searchForConversation, selfMatching } from "@/lib/chat/access";
 import { sealedConversations } from "@/lib/chat/e2ee/sealed-conversation";
 import { mayChangeChatPicture } from "@/lib/chat/picture-access";
 import { MAX_AVATAR_BYTES, sniffImageMime, storeAvatar } from "@/lib/avatar-service";
@@ -717,13 +717,20 @@ export async function carriedMessageAction(
 export async function editHistoryAction(
     messageId: string,
     /** The unlock proof for the conversation the message is in. */
-    proof?: string | null
+    proof?: string | null,
+    /** Where the previous page ended (`nextCursor`); none for the newest page.
+     *  An older screen never sends one and gets that first page. */
+    cursor?: string | null
 ): Promise<{ history?: messages.ChatEditHistory; error?: string }> {
     const me = await actor();
     const unlock = proofSchema.safeParse(proof);
-    const result = await guard(() =>
-        messages.editHistory(me, messageId, unlock.success ? unlock.data : null)
-    );
+    const after = cursor ? messages.editHistoryCursorSchema.safeParse(cursor) : null;
+    const result = await guard(async () => {
+        // A cursor that is not one is refused rather than read as "from the
+        // top", which would hand a scrolling list the first page again.
+        if (after && !after.success) throw new ChatRuleError({ key: "errors.historyPageInvalid" });
+        return messages.editHistory(me, messageId, unlock.success ? unlock.data : null, after?.data ?? null);
+    });
     return result.error ? { error: result.error } : { history: result.value };
 }
 

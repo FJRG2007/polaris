@@ -548,8 +548,8 @@
             },
             "ports": {
                 "title": "Puertos",
-                "description": "Los puertos que los servidores de juegos y las llamadas necesitan abiertos en tu router, y si responden.",
-                "empty": "Nada en este servidor necesita un puerto abierto ahora mismo. Los servidores de juegos y las llamadas muestran aquí sus puertos cuando lo necesiten."
+                "description": "Los puertos que las llamadas necesitan abiertos en tu router, y si responden.",
+                "empty": "Nada en este servidor necesita un puerto abierto ahora mismo. Las llamadas muestran aquí sus puertos cuando lo necesiten."
             },
             "certificates": {
                 "title": "Certificados",
@@ -579,6 +579,8 @@
             "title": "Direcciones de Polaris",
             "appDomain": "Dominio app",
             "appDomainHint": "La dirección fija del panel. Déjalo vacío para usar la del despliegue ({url}).",
+            "noDomain": "¿No tienes dominio propio?",
+            "getCloudName": "Un nombre gratis en onpolaris.app",
             "sharingDomain": "Dominio compartir",
             "sharingDomainHint": "Se usa en los enlaces que reparte Polaris (enlaces compartidos y puntos de entrega). Apunta aquí un subdominio gratuito desechable (p. ej. uno de dokploy / traefik.me) para enlaces de usar y tirar. Si está vacío, se usa el dominio de la aplicación.",
             "invalidAddress": "Usa una dirección como polaris.example.com, sin ruta.",
@@ -595,6 +597,28 @@
             "addFailed": "No se añadió el dominio",
             "domain": "Dominio",
             "cancel": "Cancelar"
+        },
+        "api": {
+            "title": "Dirección de la API",
+            "description": "Un nombre propio para la API pública, como api.example.com. Solo responde la API.",
+            "field": "Dominio API",
+            "hint": "Vacío: la API solo responde en la dirección del panel, que sigue funcionando igual.",
+            "remove": "Quitar",
+            "invalid": "Usa un nombre público como api.example.com, sin ruta.",
+            "taken": "El panel ya responde en ese nombre. Elige otro.",
+            "saveFailed": "No se pudo guardar la API",
+            "readFailed": "No se pudo comprobar la API",
+            "recordTitle": "Registro",
+            "check": "Comprobar",
+            "noAddress": "Aún no se conoce la IP pública del servidor",
+            "propagating": "Propagando",
+            "done": "{host} apunta aquí. Su certificado se emite en la primera llamada.",
+            "conflict": "El nombre responde con {answers}, no con este servidor. Cambia el registro en tu DNS.",
+            "propagatingHint": "Registro correcto. Los resolutores se ponen al día en {minutes} min.",
+            "waiting": "Crea este registro en tu proveedor DNS. Se comprueba cada 30 segundos.",
+            "created": "Polaris creó el registro en Cloudflare.",
+            "notOverwritten": "Ya hay un registro que apunta a otro sitio; Polaris no lo tocó.",
+            "reference": "Ver la referencia API"
         },
         "certificate": {
             "title": "Confiar en este dispositivo ({name})",
@@ -674,6 +698,65 @@
             "onHint": "Se puede entrar en estas direcciones:",
             "offHint": "Actívalo para entrar en estas direcciones:",
             "noAddress": "Esta máquina aún no ha dicho su dirección en tu red. Sale aquí a los pocos minutos de arrancar."
+        },
+        "publicIp": {
+            "title": "IP pública",
+            "description": "Quién puede abrir Polaris en la IP pública de este servidor, antes de tener dominio o junto a él.",
+            "toggle": "Mantener el acceso por IP pública con un dominio",
+            "noDomain": "Polaris aún no tiene dominio, así que su IP pública sigue abierta a los clientes que deja pasar la política de abajo. Añade un dominio arriba para tener un certificado de confianza.",
+            "closed": "Cerrado. La IP pública ahora lleva a {domain}.",
+            "kept": "Abierto junto a {domain}. La IP solo tiene un certificado autofirmado y los navegadores avisan. Usa {domain} siempre que puedas.",
+            "modes": {
+                "label": "A quién responde",
+                "link": {
+                    "name": "Solo con enlace",
+                    "hint": "Solo navegadores y apps que abrieron el enlace de instalación o uno de acceso."
+                },
+                "open": {
+                    "name": "Cualquiera",
+                    "hint": "Quien llegue a la IP ve la página de inicio de sesión."
+                },
+                "rules": {
+                    "name": "Por reglas",
+                    "hint": "Solo las direcciones, países y clientes que permitas, más los enlaces de acceso."
+                }
+            },
+            "openWarning": "Cualquiera que rastree direcciones de internet encontrará esta página de inicio de sesión. El inicio de sesión mantiene sus límites y la verificación en dos pasos.",
+            "rules": {
+                "title": "Reglas",
+                "needOne": "Añade al menos una dirección, país, continente o cliente al que dejar pasar."
+            },
+            "save": "Guardar",
+            "links": {
+                "title": "Enlaces de acceso a la IP",
+                "hint": "Abre la IP en otro navegador, una ventana privada u otro dispositivo. Pega uno como dirección en las apps de Polaris.",
+                "label": "Nombre (opcional)",
+                "labelPlaceholder": "Portátil",
+                "lifetime": "Se puede abrir",
+                "lifetimes": {
+                    "h1": "1 hora",
+                    "h24": "1 día",
+                    "h168": "7 días",
+                    "h720": "30 días"
+                },
+                "create": "Crear enlace",
+                "created": "Copia este enlace ahora. No se vuelve a mostrar.",
+                "copy": "Copiar",
+                "done": "Listo",
+                "empty": "Aún no hay enlaces de acceso.",
+                "untitled": "Enlace sin nombre",
+                "status": {
+                    "active": "Se puede abrir",
+                    "expired": "Caducado",
+                    "revoked": "Revocado"
+                },
+                "revoke": "Revocar",
+                "revokeTitle": "¿Revocar este enlace de acceso?",
+                "revokeBody": "Los navegadores y apps que lo abrieron pierden el acceso a la IP pública.",
+                "noAddress": "Polaris no pudo saber la IP pública de este servidor. Abre esta página en la IP y vuelve a intentarlo.",
+                "gone": "Ese enlace ya no está en la lista.",
+                "closed": "El dominio cierra la IP, así que los enlaces llevan a él. Mantén la IP abierta para usarlos."
+            }
         },
         "lanNameCheck": {
             "title": "Comprobar este equipo",
@@ -965,6 +1048,61 @@
                 "blocked": "Este servidor tiene la dirección IPv6 {address}, pero una comprobación desde fuera no pudo entrar, así que no se publica. Puede que el router bloquee el IPv6 entrante.",
                 "noCloudflare": "Este servidor tiene la dirección IPv6 {address}. Polaris solo la publica en dominios gestionados en Cloudflare; conecta Cloudflare en Integraciones.",
                 "failed": "Cloudflare rechazó los registros IPv6 de {address}. Polaris lo intenta de nuevo en la próxima comprobación."
+            }
+        },
+        "cloud": {
+            "title": "Polaris Cloud",
+            "description": "Una dirección gratis en onpolaris.app que sigue la dirección pública de este servidor, con HTTPS para cada app debajo.",
+            "unlinkedHint": "Vincula este servidor con tu cuenta de Dymo para tener su propio nombre.onpolaris.app. Los nombres los da quien gestiona Polaris Cloud: eliges uno de los tuyos al aprobar. Las apps van debajo, y Minecraft sin puerto.",
+            "link": "Enlazar",
+            "linkAgain": "Reenlazar",
+            "linking": "Abriendo...",
+            "forget": "Olvidar vínculo",
+            "revoked": "Este servidor se desvinculó de tu cuenta. Vincúlalo de nuevo para recuperar su dirección.",
+            "pendingPaste": "Aprueba el vínculo en la página que se abrió y escribe aquí el código que muestra. La solicitud caduca",
+            "pendingAuto": "Aprueba el vínculo en la página que se abrió. Esto termina solo cuando lo hagas. La solicitud caduca",
+            "waiting": "Esperando tu aprobación...",
+            "haveCode": "¿Tienes un código?",
+            "openApproval": "Abrir de nuevo la aprobación",
+            "codeLabel": "Código",
+            "codeHint": "El código tiene 12 letras y cifras.",
+            "codeInvalid": "Escribe el código que aparece al aprobar.",
+            "finish": "Terminar vínculo",
+            "cancel": "Cancelar",
+            "address": "Dirección",
+            "appsHint": "Las apps pueden usar nombres como app.{host}. Elige Polaris Cloud como zona al añadir un dominio a un servicio.",
+            "now": "Estado",
+            "pointsAt": "Apunta a",
+            "noAddress": "Aún sin publicar",
+            "lastSeen": "Último aviso",
+            "never": "Todavía no",
+            "certificate": "Certificado",
+            "certValid": "Válido, caduca",
+            "certPending": "Emitiéndose",
+            "certFailed": "Sin emitir",
+            "certError": "No se pudo emitir el certificado: {reason}",
+            "retry": "Se reintenta",
+            "plan": "Plan",
+            "states": {
+                "active": "Activo",
+                "starting": "Conectando",
+                "suspended": "Suspendido",
+                "problem": "Sin conexión"
+            },
+            "suspended": "Esta dirección está suspendida: {reason}. Abre tu cuenta de Dymo para ver qué hacer.",
+            "gamesTitle": "Servidores",
+            "gamesHint": "Los servidores de Minecraft Java de esta máquina reciben una dirección que se escribe sin puerto. Abre el puerto de cada servidor en tu router.",
+            "gamesEmpty": "Aún no hay servidores de Minecraft Java en esta máquina.",
+            "refresh": "Comprobar",
+            "unlink": "Desvincular",
+            "unlinkTitle": "¿Desvincular de Polaris Cloud?",
+            "unlinkBody": "La dirección deja de apuntar aquí y se quita su certificado. El nombre sigue en tu cuenta, así que al volver a vincular lo recuperas.",
+            "failed": "Polaris Cloud no respondió como se esperaba. Inténtalo de nuevo en un momento.",
+            "noAssignedName": "Tu cuenta aún no tiene un nombre de Polaris Cloud. Los da quien gestiona Polaris Cloud: pídele que asigne uno al correo con el que entras en Dymo y vuelve a pulsar Enlazar.",
+            "returned": {
+                "linked": "Vinculado. La dirección queda lista en unos minutos.",
+                "denied": "El vínculo no se aprobó.",
+                "failed": "No se pudo terminar el vínculo. Empieza de nuevo con Vincular."
             }
         },
         "tailscale": {
@@ -3137,7 +3275,8 @@
             "polar": "Polar",
             "terminal": "Terminal",
             "alerts": "Alertas",
-            "hospitality": "Hostelería"
+            "hospitality": "Hostelería",
+            "remoteDesktops": "Escritorios remotos"
         },
         "permissions": {
             "drive": {
@@ -3261,6 +3400,10 @@
             "hospitality": {
                 "use": "Tomar comandas y usar la caja",
                 "manage": "Llevar carta, sala e informes"
+            },
+            "remote-desktops": {
+                "use": "Usar los equipos que se les dan",
+                "manage": "Añadir equipos y elegir quién los usa"
             }
         }
     },
@@ -3499,6 +3642,15 @@
             },
             "next": "Después, revisa en el registro de auditoría lo que pasó antes y rota los secretos de webhooks, hooks de despliegue y conexiones que guardaba el servidor.",
             "close": "Cerrar"
+        },
+        "lower": {
+            "risk": {
+                "title": "¿Rebajar la seguridad de la instancia?",
+                "description": "Esto desactiva o debilita una protección de la que dependen todas las cuentas. Sigues siendo responsable de la seguridad de la instancia mientras esté rebajada.",
+                "accept": "Acepto el riesgo",
+                "keep": "Mantenerla",
+                "confirm": "Rebajarla"
+            }
         }
     },
     "uploads": {
@@ -4293,6 +4445,16 @@
             "previewFailed": "La vista previa no pudo empezar. Inténtalo de nuevo en un momento.",
             "dayOutOfMonth": "Ese mes no tiene tantos días.",
             "overlaps": "Estas fechas comparten días con {season}. Mueve una para que no se solapen."
+        },
+        "autoUpdate": {
+            "risk": {
+                "title": "¿Desactivar las actualizaciones automáticas?",
+                "description": "Las correcciones, también las de seguridad, esperarán a que alguien pulse Actualizar. Pasas a ser responsable de mantener esta instancia al día.",
+                "accept": "Acepto el riesgo",
+                "keep": "Mantenerlas",
+                "confirm": "Desactivarlas"
+            },
+            "riskNotAccepted": "Acepta el riesgo antes de desactivar las actualizaciones automáticas."
         }
     },
     "storage": {
@@ -4437,23 +4599,6 @@
             "originShared": "Otro volumen sigue usando el original, así que solo se puede conservar."
         },
         "policy": {
-            "title": "Hosting juegos",
-            "description": "Dónde guardan sus mundos los servidores de juego.",
-            "default": "Servidores nuevos",
-            "defaultHint": "Se aplica a los servidores que se creen a partir de ahora. Los que ya existen se quedan donde están hasta que alguien elija.",
-            "server": "Este servidor",
-            "park": "{nas} mientras está apagado (funciona aquí)",
-            "nas": "Siempre en {nas}",
-            "ownersChoose": "Los dueños eligen dónde se guardan sus servidores",
-            "ownersChooseOn": "Cada dueño elige en los Ajustes de su servidor, entre las ubicaciones permitidas abajo.",
-            "ownersChooseOff": "Todos los servidores de juego siguen el valor por defecto. Cada uno se mueve allí la próxima vez que se apague, nunca mientras funciona.",
-            "allowed": "Ubicaciones permitidas",
-            "noNas": "Añade arriba una ubicación NAS para ofrecérsela a los servidores de juego.",
-            "save": "Guardar",
-            "saved": "Guardado",
-            "invalid": "No se pudo guardar. Recarga y vuelve a intentarlo.",
-            "needsNas": "Elige qué NAS usa el valor por defecto.",
-            "outOfReach": "{count, plural, one {El dueño de este servidor de juego no tiene ese NAS, así que se queda donde está: {servers}} other {Los dueños de estos servidores de juego no tienen ese NAS, así que se quedan donde están: {servers}}}",
             "refused": {
                 "missing": "Este servicio ya no existe.",
                 "notDeployed": "Despliega primero este servicio; todavía no hay nada que guardar.",
@@ -4461,7 +4606,7 @@
                 "sameLocation": "Ya está ahí.",
                 "notOffered": "Esa ubicación no está disponible para este servicio.",
                 "swarm": "Los servicios de un swarm todavía no se pueden mover desde aquí.",
-                "locked": "Los servidores de juego siguen el valor por defecto mientras sus dueños no pueden elegir.",
+                "locked": "Los servidores siguen el valor por defecto de la app de juegos mientras sus dueños no eligen.",
                 "notParkable": "Solo para servicios que guardan sus datos en un único volumen.",
                 "noVolumes": "Este servicio no guarda archivos propios."
             }
@@ -4614,5 +4759,38 @@
             "hint": "Un dispositivo que pase este límite sale de cada conversación cifrada con el siguiente mensaje y vuelve solo cuando se abre de nuevo, con su historial. Más corto es más seguro ante pérdidas.",
             "days": "{count, plural, one {# día} other {# días}}"
         }
+    },
+    "mailApp": {
+        "page": {
+            "title": "Correo",
+            "description": "Ajustes que se aplican a todos los buzones conectados a Polaris."
+        },
+        "dymoSpam": {
+            "label": "Detección de spam con Dymo API",
+            "hint": "Revisa el remitente de cada mensaje nuevo y mueve a Spam los que Dymo API marca como spam. Nunca se revisan remitentes a los que se ha escrito, de confianza o rescatados de Spam.",
+            "cost": "Requiere el plan de pago de Dymo API. Usa una petición por remitente nuevo, recordada 30 días, hasta el límite diario de abajo.",
+            "notSetUp": "Dymo API no está configurada. Añade su clave en Integraciones para activarlo.",
+            "openIntegrations": "Abrir Integraciones",
+            "today": "Peticiones hoy",
+            "month": "Este mes",
+            "ofCap": "{used} de {cap}",
+            "capped": "Ya se usaron las {cap} peticiones de hoy. Se reanuda a medianoche UTC.",
+            "stoppedUntil": "Se reanuda después de {at}.",
+            "retry": "Reintentar ahora",
+            "stopped": {
+                "key": "Dymo API rechazó la clave.",
+                "plan": "Dymo API lo rechazó: la detección de spam requiere el plan de pago.",
+                "busy": "Dymo API pidió bajar el ritmo.",
+                "unavailable": "Dymo API no responde."
+            }
+        },
+        "errors": {
+            "notSaved": "No se pudo guardar el ajuste. Inténtalo de nuevo."
+        }
+    },
+    "responsibility": {
+        "title": "Eres responsable de esta instancia",
+        "body": "Polaris viene con actualizaciones automáticas y protecciones fuertes, como el inicio de sesión en dos pasos para todos, y no necesita nada de ti si las dejas como están. Polaris sigue corrigiendo vulnerabilidades en cuanto se encuentran.",
+        "lowering": "Rebajar una protección - desactivar el inicio en dos pasos o las actualizaciones, o quedarte en una versión antigua - aumenta el riesgo. Ese riesgo es tuyo como administrador, según los términos de esta instancia."
     }
 }

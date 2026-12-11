@@ -49,7 +49,10 @@ vi.mock("@/app/(app)/mail/actions", () => ({
     deleteRuleAction: (...args: unknown[]) => deleteRuleAction(...args),
     reorderRulesAction: (...args: unknown[]) => reorderRulesAction(...args),
     duplicateRuleAction: async () => ({}),
-    runRuleOverInboxAction: async () => ({})
+    runRuleOverInboxAction: async () => ({}),
+    previewFilterAction: async () => ({
+        preview: { matched: 4, scanned: 40, complete: true, sample: [], next: null }
+    })
 }));
 
 const { RulesView } = await import("@/app/(app)/mail/settings/rules/rules-view");
@@ -321,6 +324,13 @@ describe("a filter that forwards", () => {
             ctrlKey: false
         });
         fireEvent.click(await screen.findByRole("menuitem", { name: "Run over the inbox now" }));
+        // Asked first, with how many it would touch.
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Apply to 4 messages in the inbox?")).toBeTruthy();
+        expect(within(dialog).getByText(/Mail already here is not forwarded\./)).toBeTruthy();
+        await act(async () => {
+            fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
+        });
         expect(
             await screen.findByText(
                 `Running ${FORWARDER.name} over the inbox. Mail already here is not forwarded.`

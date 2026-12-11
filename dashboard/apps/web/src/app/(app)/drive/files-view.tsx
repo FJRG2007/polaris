@@ -34,7 +34,7 @@ import { PhotoGrid, type PhotoGridHandle } from "./photo-grid";
 import { ViewerStepper, useSwipeToStep } from "./viewer-stepper";
 import { isMediaFolder, fileSteps, steppedFile } from "@/lib/drive-media";
 import { rememberViewMode, rememberedViewMode, type DriveViewMode } from "./view-mode";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import * as flying from "@polaris/ui/image-flight";
 import { useDriveInsights } from "./use-drive-insights";
 import { SelectionZipMenu } from "./selection-zip-menu";
@@ -156,6 +156,7 @@ import {
     X,
     type LucideIcon
 } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How many folders deep a path is; 0 for the root. Used to hide the crumbs
  *  above a folder that was shared, which lead somewhere the viewer is refused. */
@@ -715,8 +716,8 @@ export function FilesView({
     function holdInClipboard(items: DriveEntry[], mode: "copy" | "cut") {
         setClipboard({ entries: items, mode });
         explorerIsNewest.current = true;
-        if (!navigator.clipboard) return;
-        navigator.clipboard.writeText(items.map((item) => item.name).join("\n")).then(
+        // Silent: the names are a courtesy for other apps; the copy itself is Polaris's own.
+        writeClipboardText(items.map((item) => item.name).join("\n"), { silent: true }).then(
             () => {
                 explorerIsNewest.current = false;
             },
@@ -1605,7 +1606,7 @@ export function FilesView({
                 ) : null}
                 <ContextMenuItem
                     onSelect={() =>
-                        void navigator.clipboard.writeText(
+                        void writeClipboardText(
                             targets.map((item) => item.path).join("\n")
                         )
                     }
@@ -3802,7 +3803,7 @@ export function FilesView({
                             variant="ghost"
                             onClick={() =>
                                 selectedEntries[0] &&
-                                void navigator.clipboard.writeText(selectedEntries[0].path)
+                                void writeClipboardText(selectedEntries[0].path)
                             }
                         >
                             <ClipboardCopy className="size-4" />

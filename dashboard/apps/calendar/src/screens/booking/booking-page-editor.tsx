@@ -21,6 +21,10 @@ import * as actions from "../../actions/booking";
 import { hostUi } from "@polaris/app-host/client";
 import { BookingOffNote } from "./booking-off-note";
 import { QuestionsEditor } from "./questions-editor";
+import { BookingRulesEditor } from "./booking-rules-editor";
+import { BookingTeamEditor } from "./booking-team-editor";
+import { FollowUpsEditor } from "./follow-ups-editor";
+import { BookingLinksPanel } from "./booking-links-panel";
 import { StatusNote, useIssueText } from "../public/kit";
 import { AvailabilityEditor } from "./availability-editor";
 import type { BookingPageView } from "../../lib/scheduling-wire";
@@ -52,6 +56,7 @@ import {
     Button,
     Checkbox,
     CopyButton,
+    FloatingSaveBar,
     Input,
     SegmentedControl,
     Select,
@@ -59,7 +64,8 @@ import {
     Switch,
     Textarea,
     buttonVariants,
-    isDirty
+    isDirty,
+    settingType
 } from "@polaris/ui";
 
 type Field = keyof BookingDraft;
@@ -270,7 +276,10 @@ export function BookingPageEditor({
     const shared = pageId ? page.data?.shared : undefined;
 
     return (
-        <div className="flex flex-col gap-4">
+        // The interface's 13px for every line that does not set its own: the
+        // calendar names, the weekday rows and the switch labels inherited the
+        // browser's 16px and came out a size larger than every field beside them.
+        <div className={`flex flex-col gap-4 ${settingType.body}`}>
             {confirmNode}
             <div className="flex flex-wrap items-center gap-2">
                 <Link data-swipe-back
@@ -687,6 +696,33 @@ export function BookingPageEditor({
                             />
                         </Section>
 
+                        <BookingRulesEditor
+                            rules={draft.rules}
+                            onChange={(value) => set("rules", value)}
+                            error={errorOf("rules")}
+                            hasAccessCode={page.data?.hasAccessCode ?? false}
+                            accessCode={draft.accessCode}
+                            clearCode={draft.clearCode}
+                            onAccessCode={(value) => set("accessCode", value)}
+                            onClearCode={(value) => set("clearCode", value)}
+                            accessCodeError={errorOf("accessCode")}
+                        />
+
+                        {pageId && !shared ? (
+                            <BookingTeamEditor
+                                hosts={draft.rules.hosts}
+                                known={page.data?.hosts ?? []}
+                                onChange={(hosts) => set("rules", { ...draft.rules, hosts })}
+                                error={errorOf("rules")}
+                            />
+                        ) : null}
+
+                        <FollowUpsEditor
+                            value={draft.rules.followUps}
+                            onChange={(followUps) => set("rules", { ...draft.rules, followUps })}
+                            error={errorOf("rules")}
+                        />
+
                         <Section title={t("bookingPage.sectionMeeting")}>
                             <label className="flex items-center justify-between gap-3">
                                 <span className="flex flex-col">
@@ -708,12 +744,13 @@ export function BookingPageEditor({
                     </fieldset>
 
                     {shared === "view" ? null : (
-                        <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/95 py-3">
-                            {attempted && !valid ? (
-                                <span className="me-auto text-xs text-danger">
-                                    {t("bookingPage.fixFirst")}
-                                </span>
-                            ) : null}
+                        <FloatingSaveBar
+                            status={
+                                attempted && !valid ? (
+                                    <span className="text-danger">{t("bookingPage.fixFirst")}</span>
+                                ) : null
+                            }
+                        >
                             {dirty && baseline ? (
                                 <Button
                                     type="button"
@@ -742,11 +779,19 @@ export function BookingPageEditor({
                                       ? t("bookingPage.save")
                                       : t("bookingPage.create")}
                             </Button>
-                        </div>
+                        </FloatingSaveBar>
                     )}
                 </form>
             )}
 
+            {pageId && shared !== "view" && baseline ? (
+                <BookingLinksPanel
+                    pageId={pageId}
+                    slug={baseline.slug}
+                    title={baseline.title}
+                    base={base}
+                />
+            ) : null}
             {pageId ? <BookingsList pageId={pageId} shared={shared} /> : null}
             {sharing && pageId && baseline ? (
                 <ShareDialog

@@ -13,9 +13,12 @@
  * - the screens are told when there is something new to see, and not on the
  *   heartbeat that merely keeps a card alive;
  * - Minecraft on a server here and Minecraft on the computer are one card.
+ * - a song read from the Spotify app on the computer never replaces a linked
+ *   account's, is cleared without touching one, and obeys the Spotify switch.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as core from "@polaris/core";
 
 type Row = {
     userId: string;
@@ -37,12 +40,17 @@ const fake = vi.hoisted(() => ({
     allowed: new Set<string>(),
     playing: new Map<string, { userId: string; game: string; server: string; since: Date }>(),
     announced: [] as string[],
-    playtime: [] as unknown[][]
+    playtime: [] as unknown[][],
+    statements: [] as string[][],
+    cover: null as string | null,
+    coverAsked: [] as string[]
 }));
 
 vi.mock("@polaris/db", () => ({
+    Prisma: { sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings: [...strings], values }) },
     prisma: {
-        $executeRaw: async (_sql: TemplateStringsArray, ...values: unknown[]) => {
+        $executeRaw: async (sql: TemplateStringsArray, ...values: unknown[]) => {
+            fake.statements.push([...sql]);
             fake.playtime.push(values);
             return 1;
         },
@@ -136,6 +144,16 @@ vi.mock("@/lib/app-extensions/registry", () => ({
     playingNowFor: async (ids: string[]) =>
         new Map([...fake.playing].filter(([id]) => ids.includes(id)))
 }));
+vi.mock("@/lib/connections/spotify", async (original) => {
+    const real = await original<typeof import("@/lib/connections/spotify")>();
+    return {
+        ...real,
+        findSpotifyCover: async (title: string, artist: string) => {
+            fake.coverAsked.push(`${title}|${artist}`);
+            return fake.cover;
+        }
+    };
+});
 vi.mock("@/lib/presence-activity/live", () => ({
     announceActivity: async (ids: string[]) => {
         fake.announced.push(...ids);
@@ -154,7 +172,9 @@ function defaults(): Record<string, unknown> {
     };
 }
 
-const { activitiesFor, reportGame } = await import("@/lib/presence-activity/service");
+const { activitiesFor, reportGame, reportLocalMusic, purgeGenericGames } = await import(
+    "@/lib/presence-activity/service"
+);
 
 const VIEWER = { id: "viewer", isAdmin: false };
 const NOW = new Date("2026-09-28T12:00:00.000Z");
@@ -170,6 +190,9 @@ beforeEach(() => {
     fake.playing.clear();
     fake.announced = [];
     fake.playtime = [];
+    fake.statements = [];
+    fake.cover = null;
+    fake.coverAsked = [];
 });
 
 describe("a report from the desktop app", () => {
@@ -246,6 +269,47 @@ describe("a report from the desktop app", () => {
     });
 });
 
+describe("a game named after a folder or a runtime", () => {
+    it("is nothing running: no card, no playtime, not remembered", async () => {
+        await reportGame("ada", game("celeste.exe", "Celeste"), NOW);
+        fake.playtime = [];
+        expect(await reportGame("ada", game("fixture.exe", "bin"), NOW)).toEqual({ shown: false, reason: "none" });
+        expect(fake.rows).toHaveLength(0);
+        expect(fake.playtime).toHaveLength(0);
+        const seen = JSON.parse(String(fake.settings.get("ada")?.seenGames)) as { name: string }[];
+        expect(seen.map((entry) => entry.name)).toEqual(["Celeste"]);
+    });
+
+    it("is never drawn when an older build stored it", async () => {
+        fake.rows.push({
+            userId: "ada",
+            source: "game",
+            key: "fixture.exe",
+            name: "bin",
+            details: "",
+            state: "",
+            imageUrl: null,
+            linkUrl: null,
+            startedAt: NOW,
+            endsAt: null,
+            expiresAt: new Date(NOW.getTime() + 60_000)
+        });
+        expect((await activitiesFor(VIEWER, ["ada"], NOW)).get("ada") ?? []).toHaveLength(0);
+    });
+
+    it("has its live card deleted by the same list and pattern, and its playtime never", async () => {
+        expect(await purgeGenericGames()).toEqual({ activities: 1 });
+        // One statement only, on the cards: playtime is never deleted.
+        expect(fake.playtime).toHaveLength(1);
+        const sql = fake.statements[0]!.join("?");
+        expect(sql).toContain('DELETE FROM "UserActivity"');
+        expect(sql).not.toContain("UserGameTime");
+        const condition = fake.playtime[0]![0] as { values: unknown[] };
+        expect(condition.values[0]).toEqual(expect.arrayContaining(["bin", "x64", "java", "javaw", "node", "python", "electron", "unity", "ue4"]));
+        expect(new RegExp(String(condition.values[1])).test("jdk-21")).toBe(true);
+    });
+});
+
 describe("what a reader is told", () => {
     it("is nothing about somebody whose audience leaves them out", async () => {
         await reportGame("ada", game("celeste.exe", "Celeste"), NOW);
@@ -293,5 +357,139 @@ describe("what a reader is told", () => {
             since: NOW
         });
         expect((await activitiesFor(VIEWER, ["ada"], NOW)).size).toBe(0);
+    });
+});
+
+describe("a song from the Spotify app on the computer", () => {
+    const SONG = { title: "Song", artist: "Artist", album: "Album", app: "spotify" as const };
+
+    function linked(userId: string, expiresAt: Date): Row {
+        return {
+            userId,
+            source: "spotify",
+            key: "4uLU6hMCjMI75M1A2tKUQC",
+            name: "Linked",
+            details: "Someone",
+            state: "",
+            imageUrl: null,
+            linkUrl: null,
+            startedAt: NOW,
+            endsAt: null,
+            expiresAt
+        };
+    }
+
+    it("is shown under a local key, placed by its position inside the song", async () => {
+        const outcome = await reportLocalMusic(
+            "ada",
+            { track: { ...SONG, positionMs: 500_000, durationMs: 200_000 } },
+            NOW
+        );
+        expect(outcome).toEqual({ shown: true });
+        expect(fake.rows).toEqual([
+            expect.objectContaining({
+                source: "spotify",
+                key: "local:artist|song",
+                name: "Song",
+                details: "Artist",
+                state: "Album",
+                startedAt: new Date(NOW.getTime() - 200_000),
+                endsAt: NOW
+            })
+        ]);
+        expect(fake.announced).toEqual(["ada"]);
+    });
+
+    it("never replaces a live song from a linked account", async () => {
+        fake.rows.push(linked("ada", new Date(NOW.getTime() + 60_000)));
+        expect(await reportLocalMusic("ada", { track: SONG }, NOW)).toEqual({
+            shown: false,
+            reason: "linked"
+        });
+        expect(fake.rows).toEqual([expect.objectContaining({ name: "Linked" })]);
+    });
+
+    it("takes the place of a linked song past its lapse", async () => {
+        fake.rows.push(linked("ada", new Date(NOW.getTime() - 1)));
+        expect(await reportLocalMusic("ada", { track: SONG }, NOW)).toEqual({ shown: true });
+        expect(fake.rows).toEqual([expect.objectContaining({ key: "local:artist|song" })]);
+    });
+
+    it("keeps the album cover end to end, and finds it once per song", async () => {
+        fake.cover = "https://i.scdn.co/image/abc";
+        await reportLocalMusic("ada", { track: SONG }, NOW);
+        expect(fake.rows[0]?.imageUrl).toBe("https://i.scdn.co/image/abc");
+        const shown = await activitiesFor(VIEWER, ["ada"], NOW);
+        expect(shown.get("ada")?.map((card) => card.imageUrl)).toContain("https://i.scdn.co/image/abc");
+        await reportLocalMusic("ada", { track: SONG }, new Date(NOW.getTime() + 5_000));
+        expect(fake.coverAsked).toHaveLength(1);
+        expect(fake.rows[0]?.imageUrl).toBe("https://i.scdn.co/image/abc");
+    });
+
+    it("still stores a song when no cover can be found", async () => {
+        await reportLocalMusic("ada", { track: SONG }, NOW);
+        expect(fake.rows[0]?.imageUrl).toBeNull();
+    });
+
+    it("follows a track change: over a Last.fm row, and over a linked song whose end has passed", async () => {
+        fake.rows.push({
+            ...linked("ada", new Date(NOW.getTime() + 60_000)),
+            key: "lastfm:artist|old",
+            name: "Old"
+        });
+        expect(await reportLocalMusic("ada", { track: SONG }, NOW)).toEqual({ shown: true });
+        expect(fake.rows).toEqual([expect.objectContaining({ key: "local:artist|song" })]);
+
+        fake.rows = [
+            {
+                ...linked("ada", new Date(NOW.getTime() + 60_000)),
+                endsAt: new Date(NOW.getTime() - 1_000)
+            }
+        ];
+        expect(await reportLocalMusic("ada", { track: SONG }, NOW)).toEqual({ shown: true });
+        expect(fake.rows).toEqual([expect.objectContaining({ key: "local:artist|song" })]);
+    });
+
+    it("still refuses while the linked song has not ended", async () => {
+        fake.rows.push({
+            ...linked("ada", new Date(NOW.getTime() + 60_000)),
+            endsAt: new Date(NOW.getTime() + 30_000)
+        });
+        expect(await reportLocalMusic("ada", { track: SONG }, NOW)).toEqual({
+            shown: false,
+            reason: "linked"
+        });
+    });
+
+    it("clears only its own song when nothing plays", async () => {
+        fake.rows.push(linked("ada", new Date(NOW.getTime() + 60_000)));
+        expect(await reportLocalMusic("ada", { track: null }, NOW)).toEqual({
+            shown: false,
+            reason: "none"
+        });
+        expect(fake.rows).toHaveLength(1);
+
+        await reportLocalMusic("bob", { track: SONG }, NOW);
+        await reportLocalMusic("bob", { track: null }, NOW);
+        expect(fake.rows.filter((row) => row.userId === "bob")).toHaveLength(0);
+    });
+
+    it("clears its song and stores nothing with the Spotify switch off", async () => {
+        await reportLocalMusic("ada", { track: SONG }, NOW);
+        fake.settings.set("ada", { ...defaults(), spotify: false });
+        expect(await reportLocalMusic("ada", { track: SONG }, NOW)).toEqual({
+            shown: false,
+            reason: "off"
+        });
+        expect(fake.rows).toHaveLength(0);
+    });
+
+    it("reads a report with a field it cannot use as the song without it", () => {
+        const parsed = core.musicReportSchema.parse({
+            track: { title: " Song ", artist: "Artist", album: "", positionMs: -1, app: "spotify" }
+        });
+        expect(parsed).toEqual({ track: { title: "Song", artist: "Artist", app: "spotify" } });
+        expect(core.musicReportSchema.safeParse({ track: { ...SONG, app: "itunes" } }).success).toBe(false);
+        expect(core.musicReportSchema.safeParse({ track: { ...SONG, title: "a\u0007b" } }).success).toBe(false);
     });
 });

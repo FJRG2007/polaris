@@ -100,7 +100,8 @@ describe("hospitality void reasons", () => {
         );
         db.line = { ...db.line, status: "pending" };
         approve.mockClear();
-        await expect(orders.removeLine("l", actor)).resolves.toBeUndefined();
+        // Nothing a station had: no VOID paper to print.
+        await expect(orders.removeLine("l", actor)).resolves.toBeNull();
         expect(approve).not.toHaveBeenCalled();
     });
 

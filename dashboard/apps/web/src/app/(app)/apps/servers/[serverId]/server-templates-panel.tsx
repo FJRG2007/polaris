@@ -160,10 +160,10 @@ export function ServerTemplatesPanel({
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
-                <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">
                     {t("templates.intro")}
                 </p>
-                <Button variant="secondary" size="sm" onClick={() => setManaging(true)}>
+                <Button className="ms-auto" variant="secondary" size="sm" onClick={() => setManaging(true)}>
                     <Settings2 className="size-3.5" /> {t("templates.manage")}
                 </Button>
             </div>
@@ -196,7 +196,7 @@ export function ServerTemplatesPanel({
             ) : null}
 
             {error ? (
-                <p role="alert" className="text-sm text-destructive">
+                <p role="alert" className="text-sm text-danger">
                     {t(`templates.errors.${error}` as Parameters<T>[0])}
                 </p>
             ) : null}
@@ -292,11 +292,11 @@ export function ServerTemplatesPanel({
                                 </div>
 
                                 {row.status === "failed" && row.error ? (
-                                    <p className="text-xs text-destructive">
+                                    <p className="text-xs text-danger">
                                         {t(`templates.errors.${row.error}` as Parameters<T>[0])}
                                     </p>
                                 ) : row.error === "partial" ? (
-                                    <p className="text-xs text-destructive">
+                                    <p className="text-xs text-danger">
                                         {t("templates.errors.partial")}
                                     </p>
                                 ) : null}

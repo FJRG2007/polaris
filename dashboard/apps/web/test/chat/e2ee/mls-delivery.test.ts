@@ -577,6 +577,115 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await heard(second)).toEqual(["alice-laptop: both of you"]);
     });
 
+    it("a device that joined before another opens what is sealed after it, with no account key and no sync first (BUG-0232)", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const phone = await open(BOB, "bob-phone-1");
+        await Promise.all([alice.register(), phone.register()]);
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await phone.sync(CHANNEL);
+        const first = await open(BOB, "bob-tablet-1");
+        const second = await open(BOB, "bob-laptop-2");
+        await Promise.all([first.register(), second.register()]);
+        expect(await first.joinOnOpen(CHANNEL)).toBe(true);
+        expect(await second.joinOnOpen(CHANNEL)).toBe(true);
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("after both joined"));
+        // Before: the first joiner was an epoch behind, held no account key to ask
+        // the server with, and never read the log for the second join - waiting for good.
+        for (const reader of [first, second, phone]) {
+            const [row] = await reader.readSealed(CHANNEL, [id]);
+            expect(new TextDecoder().decode(row!.opened!)).toBe("after both joined");
+        }
+    });
+
+    it("a device without the account key that moves the group on seals the epoch to its own account, so the account's other devices open it (BUG-0259)", async () => {
+        // What the key log holds for each account (the device's `vouch` compares the served keys with it).
+        const logged = new Map<string, Uint8Array>();
+        const vouch = async (_channelId: string, served: ReadonlyArray<{ userId: string; hpkePublicKey: Uint8Array }>) =>
+            new Set(served.filter((key) => logged.has(key.userId) && Buffer.from(logged.get(key.userId)!).equals(Buffer.from(key.hpkePublicKey))).map((key) => key.userId));
+        const publish = async (userId: string, inLog: boolean): Promise<Account> => {
+            const ak = accountKeys.generateAccountKey();
+            const keys = await accountKeys.accountPublicKeys(ak);
+            (state.tables.chatAccountKey ??= []).push({ userId, akVersion: 1, signPublicKey: Buffer.from(keys.signPublicKey), hpkePublicKey: Buffer.from(keys.hpkePublicKey) });
+            if (inLog) logged.set(userId, keys.hpkePublicKey);
+            return { hpkePublicKey: keys.hpkePublicKey, hpkePrivateKey: (await accountKeys.accountHpkeKeyPair(ak)).privateKey };
+        };
+        const device = (userId: string, name: string, account?: Account) => {
+            const notes = new Map<string, string>();
+            return MlsDevice.open({
+                userId,
+                device: name,
+                MlsMember,
+                store: new MemoryStore(),
+                transport: through(userId),
+                ...(account ? { account } : {}),
+                vouch,
+                notes: { getItem: (k) => notes.get(k) ?? null, setItem: (k, v) => void notes.set(k, v) }
+            });
+        };
+        const envelopesOf = (userId: string) => (state.tables.chatHistoryKey ?? []).filter((r) => r.recipient === userId).map((r) => r.epoch as bigint);
+
+        const alice = await device(ALICE, "alice-laptop", await publish(ALICE, true));
+        const bobKey = await publish(BOB, true);
+        // Two phones signed in before Bob's account had a chat key, and his computer that has it, outside the group.
+        const phone = await device(BOB, "bob-phone-1");
+        for (const one of [alice, phone]) await one.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await phone.sync(CHANNEL);
+        // Signed in after Bob's account was added: nobody adds it, it joins when it opens the conversation.
+        const tablet = await device(BOB, "bob-tablet-1");
+        await tablet.register();
+        state.published = [];
+        // The tablet joins on opening: the group moves on an epoch that only it made the key of.
+        expect(await tablet.joinOnOpen(CHANNEL)).toBe(true);
+        const epoch = BigInt(await epochNow());
+        // Before: sealed to Alice alone; Bob's account, whose device made it, had no envelope of it.
+        expect(envelopesOf(BOB)).toContain(epoch);
+        expect(envelopesOf(ALICE)).toContain(epoch);
+        // Bob's other screens are told, as anybody given a key is.
+        expect(state.published).toContainEqual(expect.objectContaining({ kind: "keys", actorId: BOB, audience: expect.arrayContaining([BOB, ALICE]) }));
+
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("after the tablet joined"));
+        const computer = await device(BOB, "bob-desk-1", bobKey);
+        const [row] = await computer.readSealed(CHANNEL, [id]);
+        expect(row!.waiting).toBeUndefined();
+        expect(new TextDecoder().decode(row!.opened!)).toBe("after the tablet joined");
+    });
+
+    it("never seals to its own account under a key the server hands out that the key log does not hold (BUG-0259)", async () => {
+        const vouch = async (_channelId: string, served: ReadonlyArray<{ userId: string }>) => new Set(served.map((key) => key.userId).filter((userId) => userId !== BOB));
+        const ak = accountKeys.generateAccountKey();
+        const keys = await accountKeys.accountPublicKeys(ak);
+        // A key for Bob that only the server holds: the log never vouched for it. Alice's it does.
+        const aliceKeys = await accountKeys.accountPublicKeys(accountKeys.generateAccountKey());
+        (state.tables.chatAccountKey ??= []).push(
+            { userId: BOB, akVersion: 1, signPublicKey: Buffer.from(keys.signPublicKey), hpkePublicKey: Buffer.from(keys.hpkePublicKey) },
+            { userId: ALICE, akVersion: 1, signPublicKey: Buffer.from(aliceKeys.signPublicKey), hpkePublicKey: Buffer.from(aliceKeys.hpkePublicKey) }
+        );
+        const alice = await open(ALICE, "alice-laptop");
+        const phone = await open(BOB, "bob-phone-1");
+        const notes = new Map<string, string>();
+        const tablet = await MlsDevice.open({
+            userId: BOB,
+            device: "bob-tablet-1",
+            MlsMember,
+            store: new MemoryStore(),
+            transport: through(BOB),
+            vouch,
+            notes: { getItem: (k) => notes.get(k) ?? null, setItem: (k, v) => void notes.set(k, v) }
+        });
+        for (const one of [alice, phone]) await one.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await tablet.register();
+        expect(await tablet.joinOnOpen(CHANNEL)).toBe(true);
+        // The epoch the tablet made: sealed to Alice, never to Bob under the key only the server holds.
+        const made = BigInt(await epochNow());
+        const recipients = (state.tables.chatHistoryKey ?? []).filter((r) => r.epoch === made).map((r) => r.recipient);
+        expect(recipients).toEqual([ALICE]);
+    });
+
     it("rejoins after losing the store it joined by Welcome with, and removes its old leaf", async () => {
         const alice = await open(ALICE, "alice-laptop");
         const lost = await open(BOB, "bob-phone-1");
@@ -788,6 +897,44 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         // Her new phone, which was never in the group, opens it from that envelope.
         const phone = await open(ALICE, "alice-phone", new MemoryStore(), new Map(), through(ALICE), account);
         expect(await phone.historyKey(CHANNEL, epoch)).toEqual(made);
+    });
+
+    it("a history key looked up while the account key arrives opens from the account's envelope, not from what the lookup began with", async () => {
+        const ak = accountKeys.generateAccountKey();
+        const { signPublicKey, hpkePublicKey } = await accountKeys.accountPublicKeys(ak);
+        (state.tables.chatAccountKey ??= []).push({ userId: ALICE, akVersion: 1, signPublicKey: Buffer.from(signPublicKey), hpkePublicKey: Buffer.from(hpkePublicKey) });
+        const account: Account = { hpkePublicKey, hpkePrivateKey: (await accountKeys.accountHpkeKeyPair(ak)).privateKey };
+        const laptop = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), through(ALICE), account);
+        const bob = await open(BOB, "bob-phone-1");
+        // A new phone of hers, opened before its hand-over landed, that joins as the chat opens.
+        let arrives = false;
+        const ops: string[] = [];
+        const viaPhone = through(ALICE);
+        const phone: MlsDevice = await open(ALICE, "alice-phone", new MemoryStore(), new Map(), async (body) => {
+            ops.push(body.op);
+            // The hand-over is kept while the phone reads the log for the key; the log has none for it.
+            if (arrives && body.op === "events") {
+                arrives = false;
+                phone.adoptAccount(account);
+                return { events: [] };
+            }
+            return viaPhone(body);
+        });
+        for (const device of [laptop, bob, phone]) await device.register();
+        await laptop.ensureGroup(CHANNEL);
+        expect(await phone.joinOnOpen(CHANNEL)).toBe(true);
+        await laptop.sync(CHANNEL);
+        await laptop.addAccounts(CHANNEL, [BOB]);
+        const epoch = BigInt(state.tables.mlsGroup!.find((g) => g.channelId === CHANNEL)!.epoch as bigint);
+        const made = await laptop.historyKey(CHANNEL, epoch);
+        expect(made).not.toBeNull();
+
+        expect(phone.holdsAccountKey).toBe(false);
+        arrives = true;
+        ops.length = 0;
+        expect(await phone.historyKey(CHANNEL, epoch)).toEqual(made);
+        expect(phone.holdsAccountKey).toBe(true);
+        expect(ops).toContain("history-keys");
     });
 
     it("seals a message under the epoch's history key, signed by the device, and only a member opens it", async () => {
@@ -1347,23 +1494,12 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(state.tables.mlsDevice!.some((d) => d.device === "alice-laptop")).toBe(true);
     });
 
-    it("tells the account when a device joins one it already had, never for its first, a refresh or a service member", async () => {
+    it("raises no notice of its own for a device joining, new or back again: its sign-in alert told the account (BUG-0318)", async () => {
         await device(ALICE, "alice-laptop");
-        await device(ALICE, "alice-laptop");
-        expect(state.deviceNotices).toEqual([]);
         await device(ALICE, "alice-phone-1");
-        expect(state.deviceNotices).toEqual([ALICE]);
-        await device(ALICE, "alice-phone-1");
-        expect(state.deviceNotices).toEqual([ALICE]);
-        // Removed (signed out, or taken off on the sessions page) and back: new again.
         await call({ op: "retire-device", device: "alice-phone-1" });
         await device(ALICE, "alice-phone-1");
-        expect(state.deviceNotices).toEqual([ALICE, ALICE]);
-        const delivery = await import("@/lib/chat/e2ee/mls-delivery");
-        const polar = "00000000-0000-0000-0000-000000000001";
-        await delivery.registerDevice(polar, "polar-service-a", new Uint8Array(32), 1);
-        await delivery.registerDevice(polar, "polar-service-b", new Uint8Array(32), 1);
-        expect(state.deviceNotices).toEqual([ALICE, ALICE]);
+        expect(state.deviceNotices).toEqual([]);
         expect(state.keylessNotices).toEqual([]);
     });
 
@@ -1636,7 +1772,7 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         return { seen, transport, reset, depth: () => Math.max(0, ...seen.map((entry) => entry.round)) };
     };
 
-    it("sends a sealed message in two round trips: the log and the roster together, then the message", async () => {
+    it("sends a sealed message in two round trips the first time (the log and the roster together, then the message) and one after", async () => {
         const beside = ["legacy-key-gaps", "history-key-gaps"];
         const measured = rounds(through(ALICE), beside);
         const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);
@@ -1653,20 +1789,21 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(firstOps.map((entry) => `${entry.round}:${entry.op}`).sort()).toEqual(["1:events", "1:roster", "2:send-sealed"]);
         for (const op of beside) expect(measured.seen.find((entry) => entry.op === op)?.round).toBe(2);
 
-        // Every later one: the same two round trips, and nothing else.
+        // Every later one, while nothing changed: one round trip - the message, the server checking
+        // what the catch-up would have found (BUG-0224) - and nothing else.
         await measured.reset();
         const second = await alice.sendSealed(CHANNEL, new TextEncoder().encode("second"), { clientKey: crypto.randomUUID() });
-        expect(measured.seen.map((entry) => `${entry.round}:${entry.op}`).sort()).toEqual(["1:events", "1:roster", "2:send-sealed"]);
-        expect(measured.depth()).toBe(2);
+        expect(measured.seen.map((entry) => `${entry.round}:${entry.op}`)).toEqual(["1:send-sealed"]);
+        expect(measured.depth()).toBe(1);
 
-        // The content may still be on its way (a link card): sealed once the group is current.
+        // The content may still be on its way (a link card): sealed when it lands.
         await measured.reset();
         let hand: (bytes: Uint8Array) => void = () => undefined;
         const later = new Promise<Uint8Array>((resolve) => (hand = resolve));
         const sending = alice.sendSealed(CHANNEL, later);
         setTimeout(() => hand(new TextEncoder().encode("with its card")), 20);
         const third = await sending;
-        expect(measured.depth()).toBe(2);
+        expect(measured.depth()).toBe(1);
 
         const read = await bob.readSealed(CHANNEL, [first, second, third]);
         expect(read.map((entry) => new TextDecoder().decode(entry.opened!))).toEqual(["first", "second", "with its card"]);
@@ -1690,11 +1827,51 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await carol.sync(CHANNEL);
         await measured.reset();
         const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("after carol came"));
+        // Sealed at once over the old epoch and refused, then caught up the long way.
+        expect(measured.seen[0]).toEqual({ op: "send-sealed", round: 1 });
         const rosters = measured.seen.filter((entry) => entry.op === "roster");
         // One asked beside the log over the old epoch, one over the epoch the log moved it to.
-        expect(rosters.map((entry) => entry.round)).toEqual([1, 2]);
+        expect(rosters.map((entry) => entry.round)).toEqual([2, 3]);
         const [read] = await carol.readSealed(CHANNEL, [id]);
         expect(new TextDecoder().decode(read!.opened!)).toBe("after carol came");
+    });
+
+    it("refuses a send that skipped the catch-up once somebody left, and seals it again without them", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const bob = await open(BOB, "bob-phone-1");
+        for (const device of [alice, bob]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await bob.sync(CHANNEL);
+        // Caught up with nothing to do: the next send skips the catch-up.
+        await alice.sendSealed(CHANNEL, new TextEncoder().encode("warm up"));
+        const groupEpoch = () => BigInt(state.tables.mlsGroup!.find((group) => group.channelId === CHANNEL)!.epoch as bigint);
+        const epoch = groupEpoch();
+
+        // Bob leaves, and nobody has taken his device out yet: the group has not moved.
+        state.members.delete(`${BOB}:${CHANNEL}`);
+        const refused = await call(
+            {
+                op: "send-sealed",
+                channelId: CHANNEL,
+                device: "alice-laptop",
+                clientKey: crypto.randomUUID(),
+                epoch: String(epoch),
+                senderLeaf: 0,
+                ciphertext: Buffer.alloc(32, 1).toString("base64url"),
+                signature: Buffer.alloc(64, 1).toString("base64url"),
+                current: { accounts: [ALICE, BOB], devices: [`${BOB}/bob-phone-1`], ciphersuite: 0x004f }
+            },
+            ALICE
+        );
+        expect(refused.status).toBe(409);
+        expect(refused.body.error).toBe("rosterChanged");
+
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("after bob left"));
+        expect(groupEpoch()).toBeGreaterThan(epoch);
+        // Even served the row, his device cannot open it.
+        state.members.add(`${BOB}:${CHANNEL}`);
+        expect((await bob.readSealed(CHANNEL, [id]))[0]!.opened).toBeNull();
     });
 });
 
@@ -1761,13 +1938,32 @@ describe("keys for a member whose account key came late (BUG-0103)", () => {
     });
 });
 
-describe("the new-device alert", () => {
-    it("says so when the new device has no chat key, so earlier messages are not promised there (BUG-0232)", async () => {
-        await device(ALICE, "alice-laptop");
-        expect((await call({ op: "register-device", device: "alice-phone-2", signatureKey: blob(7, 32), e2eeVersion: 1, holdsAccountKey: false })).status).toBe(200);
-        expect(state.keylessNotices).toEqual([ALICE]);
-        expect((await call({ op: "register-device", device: "alice-phone-3", signatureKey: blob(7, 32), e2eeVersion: 1, holdsAccountKey: true })).status).toBe(200);
-        expect(state.deviceNotices).toEqual([ALICE]);
-        expect(state.keylessNotices).toEqual([ALICE]);
+describe("a device with sealed messages stuck on it (BUG-0232)", () => {
+    const report = (body: Record<string, unknown>, as: string | null = ALICE) =>
+        call({ op: "report-stuck", channelId: CHANNEL, device: "alice-phone-9", rows: 3, holdsAccountKey: false, ...body }, as);
+
+    it("logs the account, conversation and device once an hour per pair, with no content and no key", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const lines = () => warn.mock.calls.map((args) => String(args[0])).filter((line) => line.includes("stuck on a device"));
+        expect(await report({})).toEqual({ status: 200, body: { ok: true } });
+        expect(lines()).toEqual([`polaris: sealed messages stuck on a device: account=${ALICE} conversation=${CHANNEL} device=alice-phone-9 rows=3 holdsAccountKey=false reports=1`]);
+        // Counted again, not logged again, within the hour.
+        expect((await report({ rows: 4 })).status).toBe(200);
+        expect(lines()).toHaveLength(1);
+        const delivery = await import("@/lib/chat/e2ee/mls-delivery");
+        expect(delivery.noteStuckDevice(ALICE, "alice-phone-9", CHANNEL, 5, true, Date.now() + delivery.STUCK_LOG_EVERY_MS)).toBe(3);
+        expect(lines()[1]).toContain("rows=5 holdsAccountKey=true reports=3");
+        warn.mockRestore();
+    });
+
+    it("refuses an outsider and a malformed report, and logs neither", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        expect((await report({}, EVE)).status).toBe(403);
+        expect((await report({ rows: 0 })).status).toBe(400);
+        expect((await report({ device: "../etc" })).status).toBe(400);
+        expect((await report({ holdsAccountKey: "no" })).status).toBe(400);
+        expect((await report({}, null)).status).toBe(401);
+        expect(warn.mock.calls.filter((args) => String(args[0]).includes("stuck on a device"))).toEqual([]);
+        warn.mockRestore();
     });
 });

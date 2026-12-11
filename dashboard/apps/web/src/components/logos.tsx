@@ -17,6 +17,7 @@ import { SIGNIN_PREFIX } from "@/lib/agents/agent-signins";
 import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import * as models from "./model-marks";
 import * as email from "./email-marks";
+import { PROVIDER_LOGO_FILES } from "./provider-logo-files";
 import themed from "./agent-logo.module.css";
 
 /** The Models catalog, keyed by its integration slug. Kept as a map because that
@@ -41,6 +42,15 @@ const MODEL_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     zhipu: models.ZaiMark,
     "cloudflare-workers-ai": brand.CloudflareMark,
     minimax: models.MiniMaxMark,
+    // The index files each of these under its host's slug; the mark is the
+    // maker's (Moonshot, Qwen) or the cloud's (Azure is Microsoft's, Vertex's
+    // Claude is Anthropic's, the AI Gateway is Cloudflare's).
+    moonshotai: models.MoonshotMark,
+    qwen: models.QwenMark,
+    "google-vertex-anthropic": models.AnthropicMark,
+    "azure-cognitive-services": brand.MicrosoftMark,
+    "cloudflare-ai-gateway": brand.CloudflareMark,
+    amazon: brand.AwsMark,
     llama: models.MetaMark,
     alibaba: models.AlibabaCloudMark,
     upstage: models.UpstageMark,
@@ -79,6 +89,30 @@ const MODEL_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     "opencode-go": models.OpenCodeMark,
     "cline-pass": models.ClineMark,
     numes: models.NumesMark,
+    // The public index files some vendors more than once - a region, a coding
+    // plan, a token plan - under slugs of their own. Each is the same company
+    // as a provider above and draws its mark, as Zhipu draws Z.AI's.
+    "alibaba-cn": models.AlibabaCloudMark,
+    "alibaba-coding-plan": models.AlibabaCloudMark,
+    "alibaba-coding-plan-cn": models.AlibabaCloudMark,
+    "alibaba-token-plan": models.AlibabaCloudMark,
+    "alibaba-token-plan-cn": models.AlibabaCloudMark,
+    "minimax-cn": models.MiniMaxMark,
+    "minimax-cn-coding-plan": models.MiniMaxMark,
+    "minimax-coding-plan": models.MiniMaxMark,
+    "moonshotai-cn": models.MoonshotMark,
+    "siliconflow-cn": models.SiliconFlowMark,
+    stepfun: models.StepFunMark,
+    "stepfun-ai-step-plan": models.StepFunMark,
+    "stepfun-step-plan": models.StepFunMark,
+    "volcengine-coding-plan": models.VolcengineMark,
+    "xiaomi-token-plan-ams": models.XiaomiMimoMark,
+    "xiaomi-token-plan-cn": models.XiaomiMimoMark,
+    "xiaomi-token-plan-sgp": models.XiaomiMimoMark,
+    "zai-coding-plan": models.ZaiMark,
+    zhipuai: models.ZaiMark,
+    "zhipuai-coding-plan": models.ZaiMark,
+    meta: models.MetaMark,
     // The gateway is not a provider, but it is a thing with a name and a mark,
     // and it sits in the same list.
     enigma: brand.EnigmaMark
@@ -106,13 +140,12 @@ export function VirusTotalLogo({ className = "size-6", brand }: LogoProps) {
 }
 
 /**
- * PETKIT's own icon, as their site serves it (petkit.com, `PETKIT_Icon_Logo.png`),
- * re-encoded as lossless WebP. Not in any vector registry. It is a black mark on
- * nothing, which vanishes on the dark surface, so the file is used as a mask and
- * filled with `currentColor` like every vector mark beside it.
+ * A single-ink mark served as a file: the file is used as a mask and filled
+ * with `currentColor` like every vector mark beside it, so a black mark on
+ * nothing does not vanish on the dark surface.
  */
-function PetkitMark({ className }: { className?: string }) {
-    const mask = "url(/logos/petkit.webp) center / contain no-repeat";
+function MaskMark({ src, className }: { src: string; className?: string }) {
+    const mask = `url(${src}) center / contain no-repeat`;
     return (
         <span
             aria-hidden="true"
@@ -120,6 +153,35 @@ function PetkitMark({ className }: { className?: string }) {
             className={cn("inline-block shrink-0 bg-current", className)}
         />
     );
+}
+
+/**
+ * A multi-ink mark too faint for one of the themes, drawn on a fixed dark
+ * backdrop of its own. The chip fills the box the caller sizes, and the mark
+ * sits inside it, so it lines up with every mark beside it in any theme.
+ */
+function ChipMark({ src, className }: { src: string; className?: string }) {
+    return (
+        <span
+            aria-hidden="true"
+            data-chip=""
+            className={cn(
+                "inline-flex shrink-0 items-center justify-center rounded-[22%] bg-[#171717] p-[12%] ring-1 ring-white/10",
+                className
+            )}
+        >
+            <img src={src} alt="" className="size-full object-contain" />
+        </span>
+    );
+}
+
+/**
+ * PETKIT's own icon, as their site serves it (petkit.com, `PETKIT_Icon_Logo.png`),
+ * re-encoded as lossless WebP. Not in any vector registry. It is a black mark on
+ * nothing, so it is drawn as a mask.
+ */
+function PetkitMark({ className }: { className?: string }) {
+    return <MaskMark src="/logos/petkit.webp" className={className} />;
 }
 
 /**
@@ -223,6 +285,96 @@ const SERVICE_IMAGES: Record<string, string> = {
 };
 
 /**
+ * Catalog providers drawn from the vendor's own file, under
+ * `/logos/providers/<slug>`. `mask` is a single-ink mark, filled with
+ * `currentColor` (`MaskMark`) so it reads on both themes; `image` is a
+ * full-colour mark, or one on a tile of its own, that reads on both as it is;
+ * `chip` is a multi-ink mark drawn on a dark backdrop of our own (`ChipMark`)
+ * because it is too faint on one of the themes.
+ * Bitmaps are resized to at most 256 px and re-encoded as WebP, colors
+ * untouched; SVGs have only comments and sizing attributes removed. Each mark
+ * is its owner's trademark, shown only to name the provider.
+ */
+const PROVIDER_FILES: Record<string, { src: string; ink: "mask" | "image" | "chip" }> = {
+    // The keys mark in venice.ai's own header (drawn in currentColor there).
+    venice: { src: "/logos/providers/venice.svg", ink: "mask" },
+    // coarena.ai/icon.svg, the site's favicon.
+    coarena: { src: "/logos/providers/coarena.svg", ink: "mask" },
+    // berget.ai/logos/symbol-black.svg, the symbol the site serves as its icon.
+    berget: { src: "/logos/providers/berget.svg", ink: "mask" },
+    // ZenMux's icon as zenmux.ai links it (cdn.marmot-cloud.com, big-logo.svg).
+    zenmux: { src: "/logos/providers/zenmux.svg", ink: "mask" },
+    // sarvam.ai/favicon.svg.
+    sarvam: { src: "/logos/providers/sarvam.svg", ink: "mask" },
+    // theSVG via Iconify (MIT), `thesvg:aionlabs`: the head aionlabs.ai uses
+    // as its icon.
+    aion: { src: "/logos/providers/aion.svg", ink: "mask" },
+    // theSVG via Iconify (MIT), `thesvg:pollinations`: the flower
+    // pollinations.ai uses as its icon.
+    pollinations: { src: "/logos/providers/pollinations.svg", ink: "mask" },
+    // tinfoil.sh/icon-light.png, the site's favicon.
+    tinfoil: { src: "/logos/providers/tinfoil.webp", ink: "mask" },
+    // llmgateway.io/favicon/apple-touch-icon.png.
+    llmgateway: { src: "/logos/providers/llmgateway.webp", ink: "mask" },
+    // The apple-touch icon Eden AI's docs serve (edenai.co/docs, Mintlify favicon).
+    edenai: { src: "/logos/providers/edenai.webp", ink: "mask" },
+    // io.net/icons/favicon-source.svg, on its own white tile.
+    "io-net": { src: "/logos/providers/io-net.svg", ink: "image" },
+    // synthetic.new/favicon.svg, on its own white tile.
+    synthetic: { src: "/logos/providers/synthetic.svg", ink: "image" },
+    // fastrouter.ai/images/homepage/fastrouter-logo.svg.
+    fastrouter: { src: "/logos/providers/fastrouter.svg", ink: "image" },
+    // unorouter.com/images/logo/logo.svg.
+    unorouter: { src: "/logos/providers/unorouter.svg", ink: "image" },
+    // Baidu AI Cloud, which Qianfan is part of: theSVG via Iconify (MIT),
+    // `thesvg-color:baiducloud`, the hexagon cloud.baidu.com serves as its
+    // favicon.
+    qianfan: { src: "/logos/providers/qianfan.svg", ink: "image" },
+    // chutes.ai/apple-icon.png.
+    chutes: { src: "/logos/providers/chutes.webp", ink: "image" },
+    // requesty.ai/icon.png.
+    requesty: { src: "/logos/providers/requesty.webp", ink: "image" },
+    // nano-gpt.com/favicon/android-chrome-512x512.png.
+    "nano-gpt": { src: "/logos/providers/nano-gpt.webp", ink: "image" },
+    // helicone.ai/favicon.ico (its 256 px frame).
+    helicone: { src: "/logos/providers/helicone.webp", ink: "image" },
+    // The Logo256.png anyapi.ai links as its touch icon.
+    anyapi: { src: "/logos/providers/anyapi.webp", ink: "image" },
+    // orcarouter.ai/orca-logo-classic.png.
+    orcarouter: { src: "/logos/providers/orcarouter.webp", ink: "image" },
+    // cortecs.ai/favicon.ico (its 48 px frame).
+    cortecs: { src: "/logos/providers/cortecs.webp", ink: "image" },
+    // llm7.io/favicons/apple-touch-icon.png.
+    llm7: { src: "/logos/providers/llm7.webp", ink: "image" },
+    // aihorde.net/apple-touch-icon.png.
+    aihorde: { src: "/logos/providers/aihorde.webp", ink: "image" },
+    // routeway.ai/favicon.ico (its 400 px frame).
+    routeway: { src: "/logos/providers/routeway.webp", ink: "image" },
+    // api.navy's favicon. The site answers automated requests 403, so it was
+    // read through Google's favicon service (s2/favicons?domain=api.navy).
+    navy: { src: "/logos/providers/navy.webp", ink: "image" },
+    // sea-lion.ai's site icon (wp-content/uploads/2024/08/purple_sealion-64x64-1.png).
+    sealion: { src: "/logos/providers/sealion.webp", ink: "image" },
+    // agnes-ai.com/images/biglogo.png, the site's icon.
+    agnes: { src: "/logos/providers/agnes.webp", ink: "image" },
+    // The icon reka.ai serves (its Framer site's favicon image).
+    reka: { src: "/logos/providers/reka.webp", ink: "image" },
+    // gmicloud.ai/favicon.ico (its 256 px frame).
+    gmicloud: { src: "/logos/providers/gmicloud.webp", ink: "image" },
+    // The Spark icon xinghuo.xfyun.cn serves (spark-icon.ico, 32 px: the
+    // largest it publishes).
+    xfyun: { src: "/logos/providers/xfyun.webp", ink: "image" }
+};
+
+/** Index slugs that are a coding agent's own vendor, drawn as that agent. */
+const PROVIDER_AGENTS: Record<string, string> = {
+    commandcode: "command-code",
+    prime: "prime-agent",
+    "kimi-code-plan-cn": "kimi",
+    "kimi-code-plan-global": "kimi"
+};
+
+/**
  * The initials a provider with no mark here is drawn as.
  *
  * The fallback for a provider or agent whose official mark could not be sourced
@@ -256,6 +408,7 @@ function ProviderMonogram({
     return (
         <span
             aria-hidden="true"
+            data-monogram=""
             style={{ backgroundColor: tintFor(slug), color: initialsInk(tintFor(slug)) }}
             // The size class is both the minimum and the maximum, as it is for
             // every mark beside it: a flex row short of room may not take the
@@ -283,6 +436,9 @@ export function hasIntegrationLogo(slug: string, name?: string): boolean {
         slug in SERVICE_IMAGES ||
         slug in SERVICE_MARKS ||
         slug in MODEL_MARKS ||
+        slug in PROVIDER_FILES ||
+        slug in PROVIDER_LOGO_FILES ||
+        slug in PROVIDER_AGENTS ||
         SPEECH_PROVIDER_SEEDS.some((seed) => seed.slug === slug)
     );
 }
@@ -311,10 +467,16 @@ export function IntegrationLogo({
         return <img src={image} alt="" className={cn("shrink-0 object-contain", className)} />;
     const Mark = SERVICE_MARKS[slug] ?? MODEL_MARKS[slug];
     if (Mark) return <Mark className={className} />;
+    // The drawn catalog first, then the long tail's files (`provider-logo-files.ts`).
+    const file = PROVIDER_FILES[slug] ?? PROVIDER_LOGO_FILES[slug];
+    if (file?.ink === "mask") return <MaskMark src={file.src} className={className} />;
+    if (file?.ink === "chip") return <ChipMark src={file.src} className={className} />;
+    if (file) return <img src={file.src} alt="" className={cn("shrink-0 object-contain", className)} />;
     // A coding agent named by its catalog id: a login it keeps on the
     // sessions' machine has no credential of its own to be looked up by.
-    const tool = AGENT_CLI_LABELS[slug];
-    if (tool) return <AgentLogo id={slug} label={tool} className={className} />;
+    const agentId = PROVIDER_AGENTS[slug] ?? slug;
+    const tool = AGENT_CLI_LABELS[agentId];
+    if (tool) return <AgentLogo id={agentId} label={tool} className={className} />;
     if (name) return <ProviderMonogram slug={slug} name={name} className={className} />;
     const speech = SPEECH_PROVIDER_SEEDS.find((seed) => seed.slug === slug);
     if (speech) return <ProviderMonogram slug={slug} name={speech.name} className={className} />;

@@ -5,6 +5,9 @@
         "rejoin": "Rejoin"
     },
     "errors": {
+        "myInstantsBusy": "Too many MyInstants sounds in a row. Wait a moment.",
+        "myInstantsOffline": "This server can't reach MyInstants right now.",
+        "myInstantsUnavailable": "MyInstants didn't send that sound. Try another.",
         "notInConversation": "You are not in that conversation",
         "channelMenu": {
             "notAChannel": "Only a channel in a space can be duplicated",
@@ -321,7 +324,8 @@
         "roomMentionAdminsOnly": "Only the admins of this space can use @everyone and @here",
         "moderationRulesRefused": "Those rules could not be saved. Check each rule and try again.",
         "moderationRulesUnsigned": "Those rules are not signed with your current encryption key. Reload this page and save again.",
-        "moderationRulesStale": "Somebody else changed these rules first. Close the editor and open it again."
+        "moderationRulesStale": "Somebody else changed these rules first. Close the editor and open it again.",
+        "historyPageInvalid": "That page of the history is no longer there. Open it again."
     },
     "media": {
         "refused": {
@@ -685,6 +689,7 @@
         "sealedWaiting": "Waiting for this message. This may take a while.",
         "sealedUnopened": "This message could not be opened on this device.",
         "sealedNoKey": "Your chat key is not on this device, so this message cannot open here yet.",
+        "sealedStuck": "This message has not opened here: nobody who can read it has passed its key to this device yet. It opens when the sender or another member opens this chat.",
         "thisMessageWasDeleted": "This message was deleted.",
         "seeWhatItSaidBefore": "See what it said before",
         "removeFromSaved": "Remove star",
@@ -815,7 +820,11 @@
         },
         "timeLeft": "{time} left",
         "voiceViewOnce": "Send to be heard once",
-        "voiceViewOnceOn": "Will be heard once"
+        "voiceViewOnceOn": "Will be heard once",
+        "replace": "Replace",
+        "replaceNamed": "Replace {name}",
+        "notSentYet": "Not sent yet",
+        "dropToAttach": "Drop to attach"
     },
     "sidebar": {
         "listLoadFailed": "Your conversations could not be loaded. Trying again.",
@@ -1777,7 +1786,9 @@
         "nothingEarlierWasRecordedFor": "Nothing earlier was recorded for this one.",
         "earlierVersionsAreNotKept": "Earlier versions are not kept in this kind of conversation.",
         "until": "Until <time></time>",
-        "notOpenedHere": "This version could not be opened on this device."
+        "notOpenedHere": "This version could not be opened on this device.",
+        "tryAgain": "Try again",
+        "couldNotRead": "The history could not be read. Check your connection and try again."
     },
     "directProfile": {
         "more": "More",
@@ -1973,6 +1984,10 @@
         "rejoin": "Rejoin call",
         "followsFrom": "Caused by the first notice",
         "serverLost": "This call lost the call server. Nothing more will be heard until it is back.",
+        "micUnpublishable": "This device could not put its microphone on the call, so nobody else can hear it. Leaving the call and joining again usually clears it.",
+        "videoMadeSmaller": "This device cannot encode video at the size it was sending, so the video has been made smaller. Closing other applications, or choosing a lower video quality, gives it back.",
+        "serverUnreachable": "This call could not reach the call server. It may be starting up, or an administrator may need to look at it.",
+        "deviceNotOpened": "Polaris could not open that device. Pick another one, or close the application using it.",
         "short": {
             "serverLost": "Disconnected from the call",
             "reconnecting": "Reconnecting to the call",
@@ -2090,7 +2105,8 @@
         "medium": "Medium",
         "high": "High",
         "highest": "Highest",
-        "fullSize": "Source, up to 60 fps"
+        "fullSize": "Source, up to 60 fps",
+        "fullSize30": "Source, up to 30 fps"
     },
     "devices": {
         "cameraN": "Camera {n}",
@@ -2234,6 +2250,12 @@
         "favorite": "Add {name} to favorites",
         "unfavorite": "Remove {name} from favorites",
         "volume": "Soundboard volume",
+        "playSounds": "Play soundboard sounds",
+        "turnOff": "Turn soundboard off",
+        "turnOn": "Turn soundboard on",
+        "theirSounds": "Their sounds",
+        "howLoudTheirSounds": "How loud {name}'s sounds are",
+        "offForYou": "Soundboard sounds are off for you",
         "manage": "Manage sounds",
         "cooling": "Waiting before the next sound",
         "cue": "Played a sound: {name}",
@@ -2249,7 +2271,13 @@
             "boing": "Boing",
             "whoosh": "Whoosh",
             "horn": "Air horn"
-        }
+        },
+        "library": "More sounds",
+        "libraryEmpty": "No sounds found.",
+        "libraryFailed": "Sounds couldn't load. Try again.",
+        "libraryOffline": "No internet on this server right now.",
+        "libraryBusy": "Too many searches. Wait a moment.",
+        "libraryRetry": "Try again"
     },
     "soundboardSettings": {
         "title": "Soundboard",
@@ -2324,7 +2352,6 @@
         "myInstantsLink": "Sound from this link",
         "myInstantsPreview": "Listen to {name}",
         "myInstantsPick": "Use",
-        "myInstantsMore": "More results",
         "myInstantsRetry": "Try again",
         "fromMyInstants": "From MyInstants: {title}"
     },
@@ -2723,7 +2750,7 @@
         "noAddress": "The address is not ready yet.",
         "howToJoin": "How to join",
         "open": "Open in Polaris",
-        "notification": "{name} added you to {server}",
+        "accessLabel": "You can play on {server} now",
         "invite": {
             "joinAs": "Join as {player}",
             "inviteFor": "Invite for {player}",
@@ -3298,9 +3325,36 @@
     "recoveryKitNotice": {
         "body": "Save your recovery kit: it is the only way to get your encrypted chats back if you lose every device.",
         "action": "Save it now",
+        "later": "Not now"
+    },
+    "chatKeyNotice": {
+        "missingBody": "Earlier messages are locked on this device.",
+        "unlock": "Unlock",
         "later": "Not now",
-        "missingBody": "Earlier encrypted messages cannot open on this device: your chat key is not on it. Enter your recovery code, or sign in here again by scanning the code with a device where they open.",
-        "missingAction": "Enter recovery code"
+        "unlockTitle": "Open earlier messages",
+        "unlockBody": "Open them here now instead of waiting for another device.",
+        "noLockBody": "This device cannot open them yet. Open Polaris on another of your devices where they open.",
+        "waitingBody": "Earlier messages open here by themselves once one of your other devices is open.",
+        "noDeviceBody": "Earlier messages open here once you sign in on another of your devices.",
+        "otherWay": "Use another way",
+        "usePasskey": "Use a passkey",
+        "passwordLabel": "Password",
+        "codeLabel": "Your recovery code",
+        "useCode": "Use your recovery code instead",
+        "usePassword": "Use your password instead",
+        "unlocking": "Unlocking...",
+        "cancel": "Cancel",
+        "close": "Close",
+        "wrongPassword": "That password is not right.",
+        "wrongCode": "That code does not match. Check it and try again.",
+        "invalidCode": "That is not a recovery code. Check it and try again.",
+        "passkeyUnavailable": "This passkey cannot unlock your chats here. Use another way.",
+        "failed": "Could not unlock right now. Try again in a few minutes.",
+        "lockBody": "Confirm your password so your other devices can open encrypted chats.",
+        "lockAction": "Confirm",
+        "lockTitle": "Confirm your password",
+        "lockDialogBody": "Your other signed-in devices can then unlock your encrypted chats with it.",
+        "saving": "Saving..."
     },
     "spaceModeration": {
         "title": "Moderation rules",

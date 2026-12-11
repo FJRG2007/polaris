@@ -361,7 +361,7 @@ export function PanelDetail({
             <section className="flex flex-col gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <h2
-                        className="min-w-0 flex-1 truncate text-base font-medium"
+                        className="min-w-0 flex-[1_1_16rem] truncate text-base font-medium"
                         title={selected.name}
                     >
                         {selected.name}
@@ -372,6 +372,7 @@ export function PanelDetail({
                     {canManage ? (
                         <>
                             <Button
+                                className="ms-auto"
                                 size="sm"
                                 variant={editing ? "primary" : "outline"}
                                 onClick={() => setEditing(!editing)}

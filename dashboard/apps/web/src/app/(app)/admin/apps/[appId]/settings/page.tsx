@@ -14,6 +14,7 @@ import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { appSettingsPath, builtInHasSettings } from "@/lib/apps/app-settings";
 import { ChatSettingsPage } from "./_chat/chat-screen";
+import { MailSettingsPage } from "./_mail/mail-screen";
 import { PolarAdminSettings, PolarAgentSettings, PolarChatSettings } from "./_polar/polar-settings";
 import { Suspense } from "react";
 import { cn, PageHeader, settingType, Skeleton } from "@polaris/ui";
@@ -97,6 +98,7 @@ async function AppOwnSettings({
 
 async function BuiltInSettings({ appId }: { appId: string }) {
     if (appId === "polar") return <PolarSettings />;
+    if (appId === "mail") return <MailSettingsPage />;
     if (appId !== "chat") notFound();
     return <ChatSettingsPage screen="" />;
 }
@@ -138,6 +140,15 @@ async function PolarSettings() {
                         {polar.rich("admin.links.shared", {
                             link: (chunks) => (
                                 <Link key="providers" href={`${appSettingsPath("polar")}/providers`} className="text-primary hover:underline">
+                                    {chunks}
+                                </Link>
+                            )
+                        })}
+                    </p>
+                    <p>
+                        {polar.rich("admin.links.marketplace", {
+                            link: (chunks) => (
+                                <Link key="marketplace" href={`${appSettingsPath("polar")}/marketplace`} className="text-primary hover:underline">
                                     {chunks}
                                 </Link>
                             )

@@ -56,9 +56,10 @@ import type { PollDraft } from "./poll-dialog";
 import { draftMessage, stillPending } from "./draft-message";
 import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
-import { RecoveryKitNotice } from "./recovery-kit-notice";
+import { ChatKeyNotice } from "./chat-key-notice";
 import { SealedNotice } from "./sealed-notice";
-import { handSealed, joinSealedOnOpen, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { useSealedChatActive } from "./sealed-active";
+import { handSealed, joinSealedOnOpen, onSealedOpened, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo, unreadSealed } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
@@ -96,7 +97,7 @@ import type { RosterModeration } from "./call-moderation-menu";
 import type { ScheduledMessageView } from "@/lib/chat/scheduled";
 import type { KeptPick } from "@/components/file-picker/as-files";
 import { ChannelMembers, useMembersPanel } from "./members-panel";
-import { TYPING_TTL_MS, withoutWriters } from "./typing-everywhere";
+import { liveTypists, withTypist, withoutWriters } from "./typing-everywhere";
 import { ChatPrivacySection, type ChatRulesChange } from "./chat-privacy-section";
 import { unblockPersonAction } from "@/app/(app)/account/privacy/actions";
 import { callBandHeight, callBandLimit, callBandSize, type CallPlace } from "./call-band";
@@ -134,7 +135,7 @@ import { useUnlockKeepAlive } from "./lock-keepalive";
 import { placed } from "./ring-back";
 import { fetchLiveCall } from "./chat-polls";
 import { liveWithoutDeparted, useDepartures } from "./call-departures";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import * as polls from "./chat-reads";
 import * as chatCache from "@/lib/chat/offline/chat-cache";
 import * as reads from "./message-reads";
@@ -382,6 +383,9 @@ export function ChannelView({
      *  mentions and the text alone cannot tell them apart. */
     const [inserting, setInserting] = useState<{ token: number; text: string } | null>(null);
     const [typists, setTypists] = useState<readonly Typist[]>([]);
+    /** When each typist's latest frame came, kept out of state so a repeat
+     *  frame does not redraw the conversation. */
+    const typedAt = useRef(new Map<string, number>());
     // How much arrived below somebody who is reading further up. They are not
     // dragged to it - that is the one thing a chat must not do to somebody
     // mid-sentence - but they are told, and one press takes them there.
@@ -622,6 +626,8 @@ export function ChannelView({
      */
     const markUnread = async (message: ChatMessageView) => {
         heldBack.current = true;
+        // "Later" ends the opening: nothing still landing marks it read on the way in.
+        firstPass.current = false;
         readMarks.forgetReadMark(channelId);
         const result = await runAction(
             () => actions.markUnreadAction({ channelId, messageId: message.id }),
@@ -1584,15 +1590,20 @@ export function ChannelView({
                 }
                 onDraftFrame(frame);
                 if (frame.kind === "typing" && frame.channelId === channelId) {
-                    setTypists((current) => [
-                        ...current.filter((entry) => entry.userId !== frame.userId),
-                        {
-                            userId: frame.userId,
-                            name: frame.name,
-                            activity: frame.activity ?? "typing",
-                            at: Date.now()
-                        }
-                    ]);
+                    // The same list while they keep typing: only the time
+                    // moves, and that lives in a ref the expiry reads.
+                    setTypists((current) =>
+                        withTypist(
+                            current,
+                            {
+                                userId: frame.userId,
+                                name: frame.name,
+                                activity: frame.activity ?? "typing",
+                                at: Date.now()
+                            },
+                            typedAt.current
+                        )
+                    );
                 }
             },
             [channelId, askReceipts, catchUp, checkCall, freshenChanged, onDraftFrame]
@@ -1605,14 +1616,9 @@ export function ChannelView({
     useEffect(() => {
         if (typists.length === 0) return;
         const timer = setInterval(() => {
-            const cutoff = Date.now() - TYPING_TTL_MS;
             // The same list when nobody expired: a new one every second would
             // redraw this whole screen for as long as somebody kept typing.
-            setTypists((current) =>
-                current.every((entry) => entry.at > cutoff)
-                    ? current
-                    : current.filter((entry) => entry.at > cutoff)
-            );
+            setTypists((current) => liveTypists(current, typedAt.current, Date.now()));
         }, 1000);
         return () => clearInterval(timer);
     }, [typists.length]);
@@ -1961,13 +1967,47 @@ export function ChannelView({
     // against theirs rather than shadowing it.
     const firstPass = useRef(true);
     useEffect(() => {
-        // Spent when it marks something, not when it merely runs. This effect fires
-        // once on mount before a single message has arrived, and a pass with nothing
-        // to mark would use up the exemption there - leaving the real first mark, the
-        // messages landing a tick later, arguing with `hasFocus` in a tab somebody
-        // had just opened on purpose.
-        if (catchUpMark(firstPass.current)) firstPass.current = false;
-    }, [messages, catchUpMark]);
+        firstPass.current = true;
+    }, [channelId]);
+
+    /**
+     * A pass over what is on screen, still counted as the opening until the
+     * server's own window has been marked through (BUG-0310).
+     *
+     * Not spent on the first mark: a conversation opens on this device's copy of
+     * it, and the newer messages the server's window brings a moment later are
+     * part of the same opening. Spending it on the copy left those to prove
+     * attention - which the WebView of the Android app never did - and the
+     * sender's ticks stopped at delivered for a message on the reader's screen.
+     * Nor on a pass held back at a sealed row still opening: the row opening
+     * calls this again (`onSealedOpened`), and that is still the opening too.
+     */
+    const passOnOpening = useCallback(() => {
+        // Asked before the pass too: a message landing after the window was marked
+        // through is not part of the opening, and has to prove attention.
+        const spend = () => {
+            if (!firstPass.current || freshFor.current !== channelId) return;
+            const readable = readableUpTo(held.current, unreadSealed(viewerId, sealedUnreadHere));
+            if (readable ? marked.current === readable.id : held.current.length === 0) firstPass.current = false;
+        };
+        spend();
+        catchUpMark(firstPass.current);
+        spend();
+    }, [catchUpMark, channelId, viewerId]);
+
+    useEffect(() => {
+        passOnOpening();
+    }, [messages, passOnOpening]);
+
+    // A sealed row's words landing changes nothing this screen holds, so the read
+    // it held back is sent from here, late rows (a key arriving) included.
+    useEffect(
+        () =>
+            onSealedOpened((opened) => {
+                if (opened === channelId) passOnOpening();
+            }),
+        [channelId, passOnOpening]
+    );
 
     const messagesLoaded = useRef(false);
     useEffect(() => {
@@ -2648,6 +2688,10 @@ export function ChannelView({
     // and app commands are off, as with advanced chat privacy - the rule the
     // server refuses by (`lib/chat/apps-off.ts`). Not knowing counts as sealed.
     const [sealedHere, setSealedHere] = useState(false);
+    // Read as a store: sealed chat is switched on after this screen first renders (BUG-0295), and asked
+    // again once it is: mounted with the chat provider, this effect ran before the provider's and was
+    // answered "not sealed" for good, with no missing-key line and no join (BUG-0232).
+    const sealedActive = useSealedChatActive();
     useEffect(() => {
         let live = true;
         sealsSendsIn(channelId).then(
@@ -2661,7 +2705,7 @@ export function ChannelView({
         return () => {
             live = false;
         };
-    }, [channelId]);
+    }, [channelId, sealedActive]);
     const appsOff = sealedHere
         ? t("errors.sealedChatNoApps")
         : shielded
@@ -2978,14 +3022,14 @@ export function ChannelView({
                     onAnswer={answerProposal}
                 />
             )}
-            {channel.kind === "dm" && channel.others[0] && sealedChatActive() && (
+            {channel.kind === "dm" && channel.others[0] && sealedActive && (
                 <KeyChangeBar channelId={channel.id} viewerId={viewerId} peer={channel.others[0]} />
             )}
-            {sealedChatActive() && channel.kind === "group" && channel.others.length > 0 && (
+            {sealedActive && channel.kind === "group" && channel.others.length > 0 && (
                 <GroupKeyChangeBar channelId={channel.id} viewerId={viewerId} members={channel.others} />
             )}
-            {sealedChatActive() && <KeyLogNotice viewerId={viewerId} />}
-            {sealedChatActive() && <RecoveryKitNotice />}
+            {sealedActive && <KeyLogNotice viewerId={viewerId} />}
+            {sealedActive && <ChatKeyNotice channelId={channel.id} sealed={sealedHere} />}
             {error && (
                 <p role="alert" className="px-4 pb-1 text-xs text-danger">
                     {error}
@@ -3040,7 +3084,7 @@ export function ChannelView({
                         >
                             {[...unsent, ...changes.filter((change) => change.state === "failed")].map((entry: ChatQueued) => (
                                 <div key={entry.key} className="flex min-w-0 items-center gap-2">
-                                    <AlertCircle className="size-3.5 shrink-0 text-destructive" />
+                                    <AlertCircle className="size-3.5 shrink-0 text-danger" />
                                     <span
                                         className="min-w-0 flex-1 truncate"
                                         title={entry.reason || ("body" in entry ? entry.body : undefined)}
@@ -3811,7 +3855,7 @@ function VoiceStrip({
     return (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-2">
             <Volume2 className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-sm">
+            <span className="min-w-0 flex-[1_1_16rem] truncate text-sm">
                 <span className="font-medium">{name}</span>
                 <span className="text-muted-foreground">
                     {t("channelView.roomCount", { count })}
@@ -3826,7 +3870,7 @@ function VoiceStrip({
                 </span>
             ) : (
                 <>
-                    <Button size="xs" onClick={() => void onJoin(false)}>
+                    <Button className="ms-auto" size="xs" onClick={() => void onJoin(false)}>
                         <Mic className="size-3.5" />
                         {t("channelView.join")}
                     </Button>
@@ -3890,4 +3934,3 @@ function SlowmodeLine({ seconds, lastSentAt }: { seconds: number; lastSentAt: st
         </p>
     );
 }
-

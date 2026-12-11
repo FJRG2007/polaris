@@ -10,10 +10,13 @@ import type * as core from "@polaris/core";
 import { describe, expect, it, vi } from "vitest";
 import type { MailRuleView } from "@/lib/mailbox/rules";
 
+vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@/lib/mailbox/access", () => ({ ownedAccount: vi.fn() }));
+vi.mock("@/lib/audit-service", () => ({ recordAudit: vi.fn() }));
 vi.mock("@/lib/mailbox/rules", () => ({
-    saveRule: vi.fn(),
     deleteRule: vi.fn(),
-    listRules: vi.fn()
+    listRules: vi.fn(),
+    applyDefinitionToInbox: vi.fn()
 }));
 
 const { blockedBy } = await import("@/lib/mailbox/blocking");

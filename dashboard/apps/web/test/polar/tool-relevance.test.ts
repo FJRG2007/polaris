@@ -151,8 +151,16 @@ describe("find_tools", () => {
 describe("find_tools with nothing matched", () => {
     const withPlaces: relevance.CatalogEntry[] = [
         ...catalog,
-        { name: "places_devices", description: "The devices in this account's places.", category: "home" },
-        { name: "places_device_control", description: "Switch something on or off.", category: "home" }
+        {
+            name: "places_devices",
+            description: "The devices in this account's places.",
+            category: "home"
+        },
+        {
+            name: "places_device_control",
+            description: "Switch something on or off.",
+            category: "home"
+        }
     ];
 
     it("lists the areas the person has tools in, so a query in another language is not a dead end", async () => {
@@ -206,6 +214,15 @@ describe("read_current_view", () => {
         expect(output.text).toContain("<untrusted_page_data>");
         expect(output.text).toContain(`[cut at ${relevance.VIEW_TEXT_MAX} characters]`);
         expect(output.text.length).toBeLessThan(relevance.VIEW_TEXT_MAX + 400);
+    });
+
+    it("reads an open game server by its id, so Polar never asks which one", async () => {
+        const call = vi.fn(async () => ({ ok: true, text: "Survival: running. 2/20 playing." }));
+        const set = relevance.currentViewTool(context({ kind: "game server", id: "srv-1" }), call);
+        const output = (await run(set, relevance.READ_CURRENT_VIEW, {})) as { text: string };
+        expect(call).toHaveBeenCalledWith("games_server_status", { serverId: "srv-1" });
+        expect(output.text).toContain("open game server srv-1");
+        expect(output.text).toContain("2/20 playing");
     });
 
     it("says so when the person cannot read it", async () => {

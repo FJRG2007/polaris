@@ -16,6 +16,7 @@
  */
 
 import { subscribeChatChanges, type ChatSubscription } from "@/lib/chat/live";
+import { deliverEverywhere } from "@/lib/chat/delivered";
 import { queueDelivered } from "@/lib/chat/delivered-batch";
 import { frameReaches } from "@/lib/chat/ephemeral";
 import { typingAllowed } from "@/lib/privacy-service";
@@ -334,12 +335,22 @@ export async function GET(request: Request): Promise<Response> {
                 // screens, and never to anybody who no longer reaches the
                 // conversation. Not coalesced, for the reason `read` is not.
                 // Sealed chat: a device of somebody here is waiting for the keys of earlier messages
-                // (`wanted`), or this person was just given some. Only to the people it was addressed to.
+                // (`wanted`), or this person was just given some. Only to the people it was addressed to:
+                // keys given by one of this person's own devices reach the others (BUG-0259); their own
+                // ask never comes back to them.
                 if (change.kind === "keys") {
-                    if (!change.channelId || change.actorId === actor.id) return;
+                    if (!change.channelId || (change.actorId === actor.id && change.wanted)) return;
                     if (!change.audience?.includes(actor.id)) return;
                     if (!scope.reachable().has(change.channelId)) return;
                     send({ kind: "keys", channelId: change.channelId, ...(change.wanted ? { wanted: true } : {}) });
+                    return;
+                }
+
+                // A device of this same account asked for the account's end-to-end key, or a request
+                // was answered: every screen of the account looks, including the one that asked.
+                if (change.kind === "device-key") {
+                    if (!change.audience?.includes(actor.id)) return;
+                    send({ kind: "device-key" });
                     return;
                 }
 
@@ -446,6 +457,14 @@ export async function GET(request: Request): Promise<Response> {
                 // Not a room this reader reaches as of the last answer: indexed
                 // under them only because the frame named their account too.
             }, { userId: actor.id, channels: scope.reachable() });
+
+            // What landed before this subscription is not "arrived" above, and the
+            // page load's own pass (`app-chrome`) ran before the browser even
+            // opened this stream: a message posted in between stayed at one tick
+            // on the sender's screen until something else moved it (BUG-0329).
+            // Caught up once here, after subscribing, so no moment falls between
+            // the two - a reconnect after the network dropped is the same gap.
+            void deliverEverywhere(actor.id);
 
             untilShutdown(request.signal).addEventListener("abort", () => {
                 stop();

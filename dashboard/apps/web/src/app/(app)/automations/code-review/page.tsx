@@ -5,6 +5,7 @@ import { ReposView } from "./repos-view";
 import { requirePermission } from "@/lib/session";
 import { providersFor } from "@/lib/agents/model-keys";
 import { listAgentRepos } from "@/lib/agents/agent-repo-service";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { reconcileRepoWorkflowsInBackground } from "@/lib/agents/agent-workflow";
 import { getTranslations } from "@/lib/i18n/request";
 
@@ -19,7 +20,7 @@ export default async function AgentReposPage() {
 
     const [t, repos, providers] = await Promise.all([
         getTranslations("agents"),
-        listAgentRepos(user.id),
+        polarShelfOrg(user).then((org) => listAgentRepos(user.id, org)),
         providersFor(user.id)
     ]);
 

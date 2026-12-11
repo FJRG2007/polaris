@@ -13,6 +13,7 @@
 
 import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import { catalogProviders, catalogRevision } from "@/lib/integrations/provider-catalog-snapshot";
+import { isRunnable } from "@/lib/integrations/provider-record";
 
 /** One provider Polaris can hand a run. */
 export interface ModelProvider {
@@ -66,12 +67,16 @@ export function modelProviders(): readonly ModelProvider[] {
     if (derived?.revision === revision) return derived.list;
     const list: ModelProvider[] = [
         ...BUILTIN_PROVIDERS,
-        ...catalogProviders().map((row) => ({
-            slug: row.slug,
-            name: row.name,
-            envVar: row.envVar,
-            modelPrefix: row.slug
-        })),
+        // A removed provider is handed to no run and takes no new key; its
+        // stored keys stay readable on the keys screen, which says why.
+        ...catalogProviders()
+            .filter((row) => isRunnable(row.status))
+            .map((row) => ({
+                slug: row.slug,
+                name: row.name,
+                envVar: row.envVar,
+                modelPrefix: row.slug
+            })),
         // Speech-to-text keys (`speech-providers.ts`): stored and handed over the
         // same way, though no model slug is ever prefixed with them.
         ...SPEECH_PROVIDER_SEEDS.map((seed) => ({

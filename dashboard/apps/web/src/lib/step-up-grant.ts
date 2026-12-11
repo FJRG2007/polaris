@@ -53,7 +53,13 @@ export const STEP_UP_PURPOSES = [
     // the moves a stolen signed-in device would use to lock its owner out.
     "device-security",
     // Admin > Security, "Respond to a breach".
-    "breach-response"
+    "breach-response",
+    // Moving something to another account or organization: its owner loses
+    // control of it, so a device left signed in must not be able to give it away.
+    "ownership-transfer",
+    // An administrator lowering one of the instance's security defaults: the
+    // second step, sign-in checks, automatic updates or security fixes.
+    "lower-security"
 ] as const;
 
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];

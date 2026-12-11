@@ -143,6 +143,15 @@ describe("what the list shows beside an item", () => {
         );
     });
 
+    it("skips a bare address for the first site with a public name", () => {
+        expect(displayHost([saved("https://203.0.113.10/"), saved("https://example.com/")])).toBe("example.com");
+        expect(displayHost([saved("http://nas.lan:5000/"), saved("example.com")])).toBe("example.com");
+    });
+
+    it("still shows the first address when none has a public name", () => {
+        expect(displayHost([saved("https://203.0.113.10/"), saved("http://nas.lan/")])).toBe("203.0.113.10");
+    });
+
     it("is nothing when it was saved for nowhere", () => {
         expect(displayHost([])).toBeNull();
     });

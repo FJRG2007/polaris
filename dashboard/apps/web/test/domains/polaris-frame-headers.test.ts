@@ -51,6 +51,12 @@ describe("Polaris's framing headers", () => {
         expect(await headersFor("/cal/embed/abc123")).toEqual({});
     });
 
+    it("leave a booking page's embed frameable, not its own address", async () => {
+        expect(await headersFor("/cal/embed/book/intro-ab12")).toEqual({});
+        expect((await headersFor("/cal/book/intro-ab12"))["X-Frame-Options"]).toBe("SAMEORIGIN");
+        expect((await headersFor("/cal/route/route-ab12"))["X-Frame-Options"]).toBe("SAMEORIGIN");
+    });
+
     it("leave only a shared analytics link's embed frameable, not its page", async () => {
         expect(await headersFor("/sa/embed/abc123")).toEqual({});
         expect((await headersFor("/sa/abc123"))["X-Frame-Options"]).toBe("SAMEORIGIN");

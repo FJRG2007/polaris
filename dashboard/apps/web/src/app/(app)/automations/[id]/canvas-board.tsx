@@ -866,7 +866,7 @@ export function CanvasBoard(props: CanvasBoardProps) {
                                             className={cn(
                                                 "truncate text-[11px]",
                                                 props.issues[node.id]!.severity === "error"
-                                                    ? "text-destructive"
+                                                    ? "text-danger"
                                                     : "text-warning-ink"
                                             )}
                                             title={props.issues[node.id]!.text}

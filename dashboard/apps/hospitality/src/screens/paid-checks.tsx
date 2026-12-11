@@ -10,6 +10,7 @@
  */
 
 import { TOUCH, TOUCH_ROW } from "./touch";
+import { ListSkeleton } from "./skeleton-shapes";
 import { useEffect, useState } from "react";
 import type { PaidCheck } from "../lib/refunds";
 import type { PrintOutcome } from "../lib/printing";
@@ -18,7 +19,7 @@ import { ApprovalDialog } from "./approval-dialog";
 import { useHospitalityFormat } from "./format";
 import { Printer, RotateCcw, Search, Undo2 } from "lucide-react";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
-import { Button, Input, Select, Skeleton, Switch, cn, settingType, useToast } from "@polaris/ui";
+import { Button, Input, Select, Switch, cn, settingType, useToast } from "@polaris/ui";
 import { printReceiptAction, printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
 import { sendOrQueue, type OfflineQueue } from "./offline";
 import { ReceiptQrButton } from "./receipt-qr";
@@ -75,10 +76,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                 </Button>
             </form>
             {shown === undefined ? (
-                <div className="flex flex-col gap-2" aria-busy>
-                    <Skeleton className="h-14 w-full" />
-                    <Skeleton className="h-14 w-full" />
-                </div>
+                <ListSkeleton count={2} />
             ) : shown.length === 0 ? (
                 <p className={cn(settingType.body, "py-4 text-center text-muted-foreground")}>{found ? t("refund.notFound") : t("refund.paidEmpty")}</p>
             ) : (

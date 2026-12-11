@@ -100,7 +100,7 @@ export function LibreTranslateServer() {
                 />
             </label>
             {!valid ? (
-                <p className="text-xs text-destructive">{t("libretranslate.invalidUrl")}</p>
+                <p className="text-xs text-danger">{t("libretranslate.invalidUrl")}</p>
             ) : null}
             {wanted ? (
                 <label className="block space-y-1" htmlFor={`${ids}-key`}>

@@ -24,7 +24,9 @@ function manifestTool(tool: core.RegisteredAppMcpTool, handlers: Handlers): McpT
         title: tool.title,
         description: tool.description,
         input: core.appMcpToolInputSchema(tool) as never,
-        scope: tool.permission as core.Permission,
+        // The permission it declares, or any broader one stored before the app
+        // split it: a grant made then keeps reaching exactly the tools it did.
+        scope: core.grantingPermissions(tool.permission) as readonly core.Permission[],
         readOnly: tool.readOnly,
         ...(tool.readOnly ? {} : { destructive: tool.destructive ?? true }),
         run: async (input, caller) => {

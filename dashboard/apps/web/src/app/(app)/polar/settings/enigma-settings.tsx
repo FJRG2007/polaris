@@ -11,7 +11,8 @@
 import { useState } from "react";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { Eye, Pencil } from "lucide-react";
-import { Button, Card, CardBody, cn, Select, settingType, Switch } from "@polaris/ui";
+import { Button, Card, CardBody, cn, Input, Select, settingType, Switch } from "@polaris/ui";
+import { SUBAGENT_MODES } from "@polaris/core";
 import { skillKey } from "@/lib/polar/skills/overrides";
 import type { OverrideSummary } from "@/lib/polar/skills/override-store";
 import { EditedBadges, SkillDetailDialog, type SkillTarget } from "./skill-detail-dialog";
@@ -93,6 +94,22 @@ export function EnigmaSettings({
         }
     }
 
+    // Picking "One model" shows the name field before anything is saved.
+    const [mode, setMode] = useState(prefs.subagentModels.mode);
+    const [draft, setDraft] = useState(prefs.subagentModels.model);
+
+    /** One model with no name is by task, so an unchanged or empty draft saves nothing. */
+    function setSubagents(next: "task" | "one", model: string) {
+        const name = model.trim();
+        const current = prefs.subagentModels;
+        if (next === "one" && !name) {
+            if (current.mode === "one") void save({ ...prefs, subagentModels: { mode: "task", model: "" } });
+            return;
+        }
+        if (next === current.mode && name === current.model) return;
+        void save({ ...prefs, subagentModels: { mode: next, model: next === "one" ? name : "" } });
+    }
+
     function setSkill(name: string, on: boolean) {
         const rest = prefs.skillsOff.filter((entry) => entry !== name);
         void save({ ...prefs, skillsOff: on ? rest : [...rest, name] });
@@ -119,6 +136,36 @@ export function EnigmaSettings({
                             onChange={(enabled) => void save({ ...prefs, enabled })}
                         />
                     </Row>
+                    <Row label={t("settings.enigma.subagents.label")} hint={t("settings.enigma.subagents.hint")}>
+                        <Select
+                            value={mode}
+                            disabled={readOnly}
+                            className="w-36"
+                            onValueChange={(value) => {
+                                const next = value === "one" ? "one" : "task";
+                                setMode(next);
+                                setSubagents(next, draft);
+                            }}
+                            options={SUBAGENT_MODES.map((value) => ({
+                                value,
+                                label: t(`settings.enigma.subagents.values.${value}` as Key)
+                            }))}
+                        />
+                    </Row>
+                    {mode === "one" ? (
+                        <Row label={t("settings.enigma.subagents.model")} hint={t("settings.enigma.subagents.modelHint")}>
+                            <Input
+                                value={draft}
+                                disabled={readOnly}
+                                maxLength={100}
+                                className="w-48"
+                                placeholder={t("settings.enigma.subagents.modelPlaceholder")}
+                                aria-label={t("settings.enigma.subagents.model")}
+                                onChange={(event) => setDraft(event.target.value)}
+                                onBlur={() => setSubagents("one", draft)}
+                            />
+                        </Row>
+                    ) : null}
                     {prefs.enabled ? (
                         <>
                             {ENIGMA_CHOICE_KEYS.map((key) => (

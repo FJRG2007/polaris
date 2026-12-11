@@ -18,6 +18,7 @@ import {
 
 const vaultStill = defineScene({
     id: "vault",
+    app: "vault",
     path: "/vault",
     actions: (ctx) => ({
         vaultListAction: () => vaultList(ctx),
@@ -55,6 +56,7 @@ const vaultStill = defineScene({
 /** Sends: something handed out of the vault to somebody who has no vault. */
 export const vaultSends = defineScene({
     id: "vault-sends",
+    app: "vault",
     path: "/vault/sends",
     actions: (ctx) => ({
         vaultListAction: () => vaultList(ctx),

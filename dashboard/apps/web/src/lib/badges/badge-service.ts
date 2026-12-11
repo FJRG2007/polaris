@@ -22,6 +22,7 @@ import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { genericGameNameSql } from "@/lib/presence-activity/generic-games-sql";
 import {
     assertOwnPrivacyLists,
     maySee,
@@ -75,13 +76,18 @@ export async function activityValues(userId: string, now = new Date()): Promise<
 /** A game counts towards Game Variety once it has been played this long. */
 const VARIETY_MIN_SECONDS = 60;
 
-/** Seconds in games the desktop app saw, and how many different games were played. */
+/**
+ * Seconds in games the desktop app saw, and how many different games were
+ * played. A row an older desktop app kept under a folder's or a runtime's name
+ * ("bin", "java") is not a game and counts towards neither; it is kept, not
+ * deleted, and counts again once a fixed app reports its program by name.
+ */
 async function gameTime(userId: string): Promise<{ seconds: number; played: number }> {
     const rows = await prisma.$queryRaw<{ seconds: number | null; played: number | null }[]>`
         SELECT COALESCE(SUM("seconds"), 0)::float8 AS seconds,
                COUNT(*) FILTER (WHERE "seconds" >= ${VARIETY_MIN_SECONDS})::int AS played
         FROM "UserGameTime"
-        WHERE "userId" = ${userId}::uuid`;
+        WHERE "userId" = ${userId}::uuid AND NOT ${genericGameNameSql()}`;
     return {
         seconds: Math.max(0, Number(rows[0]?.seconds ?? 0)),
         played: Math.max(0, Number(rows[0]?.played ?? 0))

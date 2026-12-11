@@ -8,6 +8,9 @@
  * keeps the address it gives, never a remote one: a bundled photo as it is
  * (already square WebP), anything else through the crop dialog Polaris uses for
  * every picture (square, resized, WebP, no EXIF).
+ *
+ * A logo (`fit="contain"`) keeps its own shape: it is not cropped to a square
+ * but redrawn whole as WebP (transparency kept, no EXIF) and shown uncut.
  */
 
 import { TOUCH } from "./touch";
@@ -23,7 +26,34 @@ const { ImageCropDialog } = hostUi.imageCropper;
 const { useChooseFiles } = hostUi.filePicker;
 const ACCEPTED = "image/png,image/jpeg,image/webp,image/gif";
 
-export function PictureField(props: { value: string; onChange: (url: string) => void; /** What the product is called, to search with. */ query?: string }) {
+/** The widest a logo is stored: the widest paper prints 576 dots, the customer screen a little more. */
+const LOGO_MAX_WIDTH = 1024;
+
+/** A picture redrawn whole as WebP no wider than a logo needs: no crop, no EXIF, transparency kept. */
+async function wholeWebp(blob: Blob): Promise<Blob> {
+    const bitmap = await createImageBitmap(blob);
+    try {
+        const scale = Math.min(1, LOGO_MAX_WIDTH / bitmap.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        return await new Promise<Blob>((resolve, reject) => canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("encode"))), "image/webp", 0.92));
+    } finally {
+        bitmap.close();
+    }
+}
+
+export function PictureField(props: {
+    value: string;
+    onChange: (url: string) => void;
+    /** What the product is called, to search with. */
+    query?: string;
+    /** "contain": a logo, kept whole instead of cropped to a square. */
+    fit?: "cover" | "contain";
+    id?: string;
+}) {
+    const whole = props.fit === "contain";
     const t = useHospitalityT();
     const toast = useToast();
     const [choose, picker] = useChooseFiles();
@@ -37,7 +67,14 @@ export function PictureField(props: { value: string; onChange: (url: string) => 
     const take = (blob: Blob | null | undefined) => {
         if (!blob || !blob.type.startsWith("image/")) return;
         setBrowsing(false);
-        setFile(blob);
+        if (!whole) return setFile(blob);
+        setBusy(true);
+        wholeWebp(blob)
+            .then(upload)
+            .catch(() => {
+                setBusy(false);
+                toast.show({ title: t("errors.saveFailed"), body: t("picture.failed") });
+            });
     };
 
     const upload = (blob: Blob) => {
@@ -56,6 +93,7 @@ export function PictureField(props: { value: string; onChange: (url: string) => 
 
     return (
         <div
+            id={props.id}
             className={cn("flex min-w-0 items-center gap-3 rounded-lg border border-dashed p-2", over && "border-primary bg-primary/5")}
             onDragOver={(e) => { e.preventDefault(); setOver(true); }}
             onDragLeave={() => setOver(false)}
@@ -63,10 +101,10 @@ export function PictureField(props: { value: string; onChange: (url: string) => 
             onPaste={(e) => take([...e.clipboardData.items].find((i) => i.type.startsWith("image/"))?.getAsFile())}
         >
             <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
-                {props.value && failed !== props.value ? <img src={props.value} alt="" className="size-full object-cover" onError={() => setFailed(props.value)} /> : <ImageUp aria-hidden className="size-6 text-muted-foreground" />}
+                {props.value && failed !== props.value ? <img src={props.value} alt="" className={cn("size-full", whole ? "object-contain" : "object-cover")} onError={() => setFailed(props.value)} /> : <ImageUp aria-hidden className="size-6 text-muted-foreground" />}
             </div>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                <Button type="button" size="sm" variant="outline" className={TOUCH} onClick={() => setBrowsing(true)}>
+                <Button type="button" size="sm" variant="outline" className={TOUCH} disabled={busy} onClick={() => setBrowsing(true)}>
                     <ImageUp aria-hidden /> {t("picture.choose")}
                 </Button>
                 {props.value ? (

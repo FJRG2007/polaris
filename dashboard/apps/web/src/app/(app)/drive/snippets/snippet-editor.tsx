@@ -28,6 +28,7 @@ import { generateSealKey, seal, withSealKey } from "@/lib/browser-seal";
 import { MAX_SNIPPET_FILES, MAX_SNIPPET_TOTAL_CHARS } from "@polaris/core";
 import { createSnippetAction, updateSnippetAction } from "./snippet-actions";
 import { Button, Card, CardBody, Input, isDirty, Select, Textarea, Checkbox } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface EditorFile {
     name: string;
@@ -248,7 +249,7 @@ export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
                             title={t("snippetEditor.copyTheLink")}
                             aria-label={t("snippetEditor.copyTheLink")}
                             onClick={async () => {
-                                await navigator.clipboard.writeText(link);
+                                await writeClipboardText(link);
                                 setCopied(true);
                             }}
                         >

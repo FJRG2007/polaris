@@ -21,6 +21,7 @@
  * standing between a service and a missing mount.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { FilesPanel } from "./files-panel";
 import { SIDE_PANEL } from "./side-panel";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -270,11 +271,7 @@ export function VolumeDetailDialog({
                 <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">
                     {error && <p className="text-sm text-danger">{error}</p>}
 
-                    {!volume && !error && (
-                        <div className="flex items-center justify-center py-12 text-muted-foreground">
-                            <Loader2 className="size-5 animate-spin" />
-                        </div>
-                    )}
+                    {!volume && !error && <RowSkeletons count={4} />}
 
                     {volume && tab === "Metrics" && <MetricsTab volume={volume} usage={usage} />}
                     {volume && tab === "Files" && <FilesTab volume={volume} />}

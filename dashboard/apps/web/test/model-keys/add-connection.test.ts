@@ -55,6 +55,14 @@ describe("Add connection", () => {
         expect(matchesConnection(options[2]!, "gemini")).toBe(false);
     });
 
+    it("finds a way typed as its site or without its punctuation", () => {
+        const venice = { method: "key", slug: "venice", name: "Venice AI", vendor: "Venice AI" } as ConnectionOption;
+        expect(matchesConnection(venice, "venice.ai")).toBe(true);
+        expect(matchesConnection(venice, "https://www.venice.ai/")).toBe(true);
+        expect(matchesConnection(venice, "veniceai")).toBe(true);
+        expect(matchesConnection(venice, "groq.com")).toBe(false);
+    });
+
     it("carries a single-account sign-in's flag onto its way", () => {
         const single = groupConnections(
             [{ method: "home", slug: "mimo", name: "MiMo Code", vendor: "Xiaomi", single: true }],

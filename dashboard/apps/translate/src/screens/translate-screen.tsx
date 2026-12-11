@@ -988,7 +988,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                             }
                         >
                             {dictating ? (
-                                <Square className="size-4 shrink-0 text-destructive" aria-hidden />
+                                <Square className="size-4 shrink-0 text-danger" aria-hidden />
                             ) : (
                                 <Mic className="size-4 shrink-0" aria-hidden />
                             )}
@@ -1032,7 +1032,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                             <span
                                 className={cn(
                                     "ms-auto text-xs tabular-nums text-muted-foreground",
-                                    overLimit && "text-destructive"
+                                    overLimit && "text-danger"
                                 )}
                             >
                                 {t("pane.count", { count: source.length, max: charLimit })}
@@ -1066,11 +1066,11 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                     </div>
                     <div className="flex flex-wrap items-center gap-1 border-t border-border px-2 py-1.5">
                         <span
-                            className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                            className="min-w-0 flex-[1_1_16rem] truncate text-xs text-muted-foreground"
                             role="status"
                         >
                             {error ? (
-                                <span className="text-destructive">{error}</span>
+                                <span className="text-danger">{error}</span>
                             ) : download !== null && download < 1 ? (
                                 t("engine.downloading", { percent: Math.round(download * 100) })
                             ) : answeredBy && target ? (
@@ -1082,6 +1082,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                         </span>
                         {canSpeak ? (
                             <Button
+                                className="ms-auto"
                                 variant="ghost"
                                 size="icon"
                                 onClick={listen}

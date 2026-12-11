@@ -15,7 +15,7 @@
 //! every [`crate::audio::AUDIO_FRESH`]); one that fails is dropped and looked
 //! up afresh.
 
-use crate::audio::{AudioError, AudioSessions, Session};
+use crate::audio::{output_group, AudioError, AudioSessions, Session};
 use crate::ownership::{Observed, STREAM_CONTROL_PROCESS};
 use std::collections::HashMap;
 use windows::core::{Interface, PCWSTR, PWSTR};
@@ -24,15 +24,18 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceRegistryPropertyW, DIGCF_ALLCLASSES,
     DIGCF_PRESENT, SPDRP_SERVICE, SP_DEVINFO_DATA,
 };
+use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, S_OK};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
-    eConsole, eRender, AudioSessionStateExpired, IAudioSessionControl2, IAudioSessionManager2,
-    IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+    eConsole, eRender, AudioSessionStateActive, AudioSessionStateExpired, IAudioSessionControl2,
+    IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
+    DEVICE_STATE_ACTIVE,
 };
+use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ,
 };
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
@@ -74,16 +77,46 @@ fn process_name(pid: u32) -> String {
     }
 }
 
+/// The program's file name from a session identifier, which holds the
+/// executable's path (`\Device\...\Slack.exe%b{...}`). A process this one
+/// cannot open (an elevated or packaged app) still names itself there.
+fn name_from_identifier(identifier: &str) -> String {
+    let path = identifier.split("%b").next().unwrap_or(identifier);
+    let file = path.rsplit('\\').next().unwrap_or(path);
+    if file.to_ascii_lowercase().ends_with(".exe") {
+        file.to_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// An endpoint's friendly name (`SteelSeries Sonar - Gaming (SteelSeries
+/// Sonar Virtual Audio Device)`), empty when Windows will not say.
+fn friendly_name(device: &IMMDevice) -> String {
+    // SAFETY: COM calls on a live device; the string is freed by `take`.
+    unsafe {
+        let Ok(store) = device.OpenPropertyStore(STGM_READ) else {
+            return String::new();
+        };
+        let Ok(value) = store.GetValue(&PKEY_Device_FriendlyName) else {
+            return String::new();
+        };
+        PropVariantToStringAlloc(&value)
+            .map(|text| take(text))
+            .unwrap_or_default()
+    }
+}
+
 pub struct CoreAudio {
     enumerator: IMMDeviceEnumerator,
     /// Each session's volume, by session id, from the last read.
     volumes: HashMap<String, ISimpleAudioVolume>,
-    /// The default output's volume, until the next read of the sessions.
-    output: Option<IAudioEndpointVolume>,
+    /// The master knob's outputs (see [`output_group`]), until the next read of the sessions.
+    output: Option<Vec<IAudioEndpointVolume>>,
     /// Each session's peak meter, by session id, from the last read.
     meters: HashMap<String, IAudioMeterInformation>,
-    /// The default output's peak meter, until the next read of the sessions.
-    output_meter: Option<IAudioMeterInformation>,
+    /// The master knob's outputs' peak meters, until the next read of the sessions.
+    output_meter: Option<Vec<IAudioMeterInformation>>,
 }
 
 impl CoreAudio {
@@ -143,10 +176,10 @@ impl CoreAudio {
         change(&self.volume(id)?).map_err(backend)
     }
 
-    /// The default output's volume handle, kept until the next read.
+    /// The master knob's volume handles, kept until the next read.
     fn on_output<T>(
         &mut self,
-        use_it: impl Fn(&IAudioEndpointVolume) -> windows::core::Result<T>,
+        use_it: impl Fn(&[IAudioEndpointVolume]) -> windows::core::Result<T>,
     ) -> Result<T, AudioError> {
         if let Some(output) = &self.output {
             if let Ok(value) = use_it(output) {
@@ -181,14 +214,40 @@ impl CoreAudio {
         Err(AudioError::Gone)
     }
 
-    fn output(&self) -> Result<IAudioEndpointVolume, AudioError> {
+    /// The devices the master knob moves: the default output, and the other
+    /// channels of its virtual driver when it is one (SteelSeries Sonar makes
+    /// its Gaming channel the Windows default while what is heard is every
+    /// channel mixed, so the default alone moves one channel of them).
+    fn output_devices(&self) -> Result<Vec<IMMDevice>, AudioError> {
         unsafe {
-            let device = self
+            let default = self
                 .enumerator
                 .GetDefaultAudioEndpoint(eRender, eConsole)
                 .map_err(backend)?;
-            device.Activate(CLSCTX_ALL, None).map_err(backend)
+            let default_id = take(default.GetId().map_err(backend)?);
+            let endpoints = self.endpoints()?;
+            let named: Vec<(String, String)> = endpoints
+                .iter()
+                .map(|(id, device)| (id.clone(), friendly_name(device)))
+                .collect();
+            let group = output_group(&default_id, &named);
+            let mut devices: Vec<IMMDevice> = endpoints
+                .into_iter()
+                .filter(|(id, _)| group.contains(id))
+                .map(|(_, device)| device)
+                .collect();
+            if devices.is_empty() {
+                devices.push(default);
+            }
+            Ok(devices)
         }
+    }
+
+    fn output(&self) -> Result<Vec<IAudioEndpointVolume>, AudioError> {
+        self.output_devices()?
+            .iter()
+            .map(|device| unsafe { device.Activate(CLSCTX_ALL, None) }.map_err(backend))
+            .collect()
     }
 }
 
@@ -216,7 +275,8 @@ impl AudioSessions for CoreAudio {
                 let sessions = manager.GetSessionEnumerator().map_err(backend)?;
                 for index in 0..sessions.GetCount().map_err(backend)? {
                     let control = sessions.GetSession(index).map_err(backend)?;
-                    if control.GetState().map_err(backend)? == AudioSessionStateExpired {
+                    let state = control.GetState().map_err(backend)?;
+                    if state == AudioSessionStateExpired {
                         continue;
                     }
                     let control2: IAudioSessionControl2 = control.cast().map_err(backend)?;
@@ -234,10 +294,19 @@ impl AudioSessions for CoreAudio {
                         program: if system {
                             String::new()
                         } else {
-                            process_name(pid)
+                            let name = process_name(pid);
+                            if name.is_empty() && pid != 0 {
+                                control2
+                                    .GetSessionIdentifier()
+                                    .map(|text| name_from_identifier(&take(text)))
+                                    .unwrap_or_default()
+                            } else {
+                                name
+                            }
                         },
                         pid,
                         system,
+                        idle: state != AudioSessionStateActive,
                         volume: percent(simple.GetMasterVolume().map_err(backend)?),
                         muted: simple.GetMute().map_err(backend)?.as_bool(),
                     });
@@ -265,19 +334,23 @@ impl AudioSessions for CoreAudio {
 
     fn output_peak(&mut self) -> Result<Option<f32>, AudioError> {
         if self.output_meter.is_none() {
-            // SAFETY: COM calls on the live device enumerator.
-            self.output_meter = unsafe {
-                self.enumerator
-                    .GetDefaultAudioEndpoint(eRender, eConsole)
-                    .and_then(|device| device.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None))
-                    .ok()
-            };
+            self.output_meter = self.output_devices().ok().map(|devices| {
+                devices
+                    .iter()
+                    // SAFETY: COM calls on a live device.
+                    .filter_map(|device| {
+                        unsafe { device.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None) }.ok()
+                    })
+                    .collect()
+            });
         }
-        // SAFETY: a COM call on a live meter handle.
-        Ok(self
-            .output_meter
-            .as_ref()
-            .and_then(|meter| unsafe { meter.GetPeakValue() }.ok()))
+        // SAFETY: COM calls on live meter handles.
+        Ok(self.output_meter.as_ref().and_then(|meters| {
+            meters
+                .iter()
+                .filter_map(|meter| unsafe { meter.GetPeakValue() }.ok())
+                .reduce(f32::max)
+        }))
     }
 
     fn set_volume(&mut self, id: &str, volume: u8) -> Result<(), AudioError> {
@@ -295,24 +368,35 @@ impl AudioSessions for CoreAudio {
     }
 
     fn output_volume(&mut self) -> Result<(u8, bool), AudioError> {
-        // SAFETY: COM calls on a live endpoint volume handle.
-        self.on_output(|output| unsafe {
-            let level = output.GetMasterVolumeLevelScalar()?;
-            let muted = output.GetMute()?.as_bool();
+        // SAFETY: COM calls on live endpoint volume handles. The loudest
+        // channel is shown; the output is muted only when every one is.
+        self.on_output(|outputs| unsafe {
+            let mut level = 0.0f32;
+            let mut muted = true;
+            for output in outputs {
+                level = level.max(output.GetMasterVolumeLevelScalar()?);
+                muted &= output.GetMute()?.as_bool();
+            }
             Ok((percent(level), muted))
         })
     }
 
     fn set_output_volume(&mut self, volume: u8) -> Result<(), AudioError> {
-        // SAFETY: a COM call on a live endpoint volume handle.
-        self.on_output(|output| unsafe {
-            output.SetMasterVolumeLevelScalar(scalar(volume), std::ptr::null())
+        // SAFETY: COM calls on live endpoint volume handles.
+        self.on_output(|outputs| unsafe {
+            outputs.iter().try_for_each(|output| {
+                output.SetMasterVolumeLevelScalar(scalar(volume), std::ptr::null())
+            })
         })
     }
 
     fn set_output_muted(&mut self, muted: bool) -> Result<(), AudioError> {
-        // SAFETY: a COM call on a live endpoint volume handle.
-        self.on_output(|output| unsafe { output.SetMute(muted, std::ptr::null()) })
+        // SAFETY: COM calls on live endpoint volume handles.
+        self.on_output(|outputs| unsafe {
+            outputs
+                .iter()
+                .try_for_each(|output| output.SetMute(muted, std::ptr::null()))
+        })
     }
 }
 

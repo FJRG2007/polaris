@@ -498,7 +498,7 @@ export function NotesView({
                                 className="flex flex-wrap items-center gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
                             >
                                 <AlertCircle className="size-4 shrink-0" />
-                                <span className="min-w-0 flex-1">
+                                <span className="min-w-0 flex-[1_1_16rem]">
                                     {notPlaced.reason ||
                                         (notPlaced.kind === NOTE_CREATE
                                             ? t("offline.notMade")
@@ -508,7 +508,7 @@ export function NotesView({
                                                 ? t("offline.notChanged")
                                                 : t("offline.notDeleted"))}
                                 </span>
-                                <Button size="sm" variant="ghost" onClick={() => void appWrites.retry(notPlaced)}>
+                                <Button className="ms-auto" size="sm" variant="ghost" onClick={() => void appWrites.retry(notPlaced)}>
                                     {t("offline.retry")}
                                 </Button>
                                 <Button
@@ -527,12 +527,13 @@ export function NotesView({
                                 className="flex flex-wrap items-center gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
                             >
                                 <AlertCircle className="size-4 shrink-0" />
-                                <span className="min-w-0 flex-1">
+                                <span className="min-w-0 flex-[1_1_16rem]">
                                     {waiting.reason === NOTE_CONFLICT
                                         ? t("offline.conflict")
                                         : waiting.reason || t("offline.notSaved")}
                                 </span>
                                 <Button
+                                    className="ms-auto"
                                     size="sm"
                                     variant="ghost"
                                     onClick={() =>

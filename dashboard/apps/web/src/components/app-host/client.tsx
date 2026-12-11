@@ -135,6 +135,10 @@ const ChooseFilesDialog = dynamic(
     { ssr: false }
 );
 
+const TransferDialog = dynamic(
+    () => import("@/components/transfer/transfer-dialog").then((module) => module.TransferDialog),
+    { ssr: false }
+);
 const ShareDialog = dynamic(
     () => import("@/components/access/share-dialog").then((module) => module.ShareDialog),
     { ssr: false }
@@ -151,6 +155,29 @@ const GameInviteDialog = dynamic(
 const GameRooms = dynamic(
     () => import("@/components/arcade/game-rooms").then((module) => module.GameRooms),
     { ssr: false, loading: () => <Skeleton className="h-64 w-full" /> }
+);
+/** The ports the game servers answer on, for the app's settings page: the
+ *  port policy, the host ranges and the reachability of every server. It reads
+ *  the edge and the hosts, which only that page should pay for. */
+const GamePortsCard = dynamic(
+    () =>
+        Promise.all([
+            import("@/app/(app)/admin/domains/game-ports-card"),
+            import("@/components/i18n/client-namespaces")
+        ]).then(([module, i18n]) => {
+            const Card = module.GamePortsCard;
+            return function GamePortsCardWithWords(props: ComponentProps<typeof Card>) {
+                return (
+                    <i18n.ClientMessages
+                        namespaces={["admin"]}
+                        fallback={<Skeleton className="h-48 w-full" />}
+                    >
+                        <Card {...props} />
+                    </i18n.ClientMessages>
+                );
+            };
+        }),
+    { ssr: false }
 );
 /** How many public rooms each game has open, for the library's cards. */
 const publicRoomCounts = () =>
@@ -207,6 +234,12 @@ const MetricsHistory = dynamic(
 /** A line of code painted by the dashboard's highlighter. */
 const CodeLine = dynamic(
     () => import("@/components/json-view").then((module) => module.CodeLine),
+    { ssr: false }
+);
+
+/** A read-only block of code painted by the same highlighter, with its copy button. */
+const CodeView = dynamic(
+    () => import("@/components/json-view").then((module) => module.CodeView),
     { ssr: false }
 );
 
@@ -271,7 +304,9 @@ const shareInstallAction = (...args: Parameters<AccessActions["shareInstallActio
 
 export const clientHost = {
     accessShareDialog: { ShareDialog },
+    transferDialog: { TransferDialog },
     accountInput: { AccountInput },
+    adminGamePorts: { GamePortsCard },
     arcadeInvite: { GameInviteDialog, gameInviteAccess },
     arcadeRooms: { GameRooms, publicRoomCounts },
     appAppsInstalledIdAccessActions: {
@@ -301,7 +336,7 @@ export const clientHost = {
     headerPortal: { HeaderPortal },
     i18nProvider: { useClient, useLocale },
     imageCropper: { ImageCropDialog },
-    jsonView: { CodeLine, CodeEditor },
+    jsonView: { CodeLine, CodeView, CodeEditor },
     logViewer: { LogViewer },
     terminalView: { TerminalView },
     logos: { IntegrationLogo },

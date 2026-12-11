@@ -50,7 +50,12 @@ import { keyStrategyFor, orderByStrategy } from "@/lib/agents/key-strategy";
 import { enabledKeyless, keylessSecret } from "@/lib/polar/keyless";
 import { keyHint } from "@/lib/agents/key-hint";
 import { readOAuthSecret, spendableSecret } from "@/lib/agents/provider-oauth";
-import { cloudBearer, readCloudSecret } from "@/lib/agents/cloud-credentials";
+import {
+    assertCloudSecretReadable,
+    cloudBearer,
+    readCloudSecret,
+    type CloudCredential
+} from "@/lib/agents/cloud-credentials";
 import { freshLogin } from "@/lib/agents/provider-login-refresh";
 
 /** Whose keys a call is about: an account, or the deployment itself. */
@@ -284,6 +289,31 @@ export async function heldModelKey(
     return { secret: secret === null ? null : spendableSecret(secret), workspaceId: workspaceOf(row.config) };
 }
 
+/** The stored cloud credential of one of this owner's keys, for the server to
+ *  merge an edit with - never handed to a screen. `credential` is null when the
+ *  row is not in the structured form (a raw key) or cannot be decrypted here;
+ *  the whole result is null when the owner holds no such key. */
+export async function heldCloudCredential(
+    owner: KeyOwner,
+    id: string
+): Promise<{ provider: string; credential: CloudCredential | null } | null> {
+    const row = await prisma.userModelKey.findFirst({
+        where: { id, userId: owner },
+        select: {
+            id: true,
+            provider: true,
+            config: true,
+            encryptedSecret: true,
+            secretNonce: true,
+            secretKeyId: true
+        }
+    });
+    if (!row) return null;
+    const secret = readSecret(row);
+    const credential = secret === null ? null : readCloudSecret(secret);
+    return { provider: row.provider, credential: credential?.provider === row.provider ? credential : null };
+}
+
 /**
  * What "the same credential" means, per provider.
  *
@@ -425,6 +455,7 @@ export async function createModelKey(
         expiresAt?: Date | null;
     }
 ): Promise<ModelKeyView> {
+    assertCloudSecretReadable(input.provider, input.secret);
     const last = await prisma.userModelKey.findFirst({
         where: { userId: owner },
         orderBy: { priority: "desc" },
@@ -472,6 +503,7 @@ export async function updateModelKey(
         select: { provider: true, config: true }
     });
     if (!held) return false;
+    assertCloudSecretReadable(held.provider, input.secret);
 
     // The gateway's fingerprint takes in its endpoint, so a key rewritten
     // alongside a new endpoint has to be fingerprinted against the new one.
@@ -1157,6 +1189,63 @@ export async function sessionSecretsFor(
         return secrets;
     } catch {
         return null;
+    }
+}
+
+/** The rows of one sign-in a person may spend, best first: their own, then the
+ *  deployment's where it shares them and the login is not kept in a home. */
+async function signinRows(userId: string, env: string): Promise<StoredKey[]> {
+    const signin = agentSignins().find((entry) => entry.env === env);
+    if (!signin) return [];
+    const select = {
+        id: true,
+        provider: true,
+        config: true,
+        encryptedSecret: true,
+        secretNonce: true,
+        secretKeyId: true,
+        name: true,
+        limits: true,
+        coolingUntil: true,
+        coolingReason: true
+    } as const;
+    const read = (owner: KeyOwner) =>
+        prisma.userModelKey.findMany({
+            where: { userId: owner, provider: signin.slug, ...spendable() },
+            select,
+            orderBy: [...BY_PRIORITY],
+            take: 10
+        });
+    const own = await read(userId);
+    if (own.length > 0 || signin.folder || !(await instanceKeysAreShared())) return own;
+    return read(INSTANCE);
+}
+
+/**
+ * The secret a session would sign one agent in with (`sessionSecretsFor`'s
+ * choice for that variable), for something outside a session that runs the
+ * same tool: a Polar Chat turn on the person's Claude subscription run on the
+ * server. Null when nothing usable is stored or the store could not be read.
+ */
+export async function signinSecretFor(userId: string, env: string): Promise<string | null> {
+    try {
+        const picked = firstUsable(await signinRows(userId, env), signinSlug(env));
+        if (!picked?.secret) return null;
+        const secret = (await unwrapLogin(picked.row, picked.secret)).secret;
+        await noteUsed([picked.row.id]);
+        return secret;
+    } catch {
+        return null;
+    }
+}
+
+/** Whether such a sign-in is stored, without reading any secret: what a
+ *  picker asks before it offers something that would use it. */
+export async function holdsSignin(userId: string, env: string): Promise<boolean> {
+    try {
+        return (await signinRows(userId, env)).length > 0;
+    } catch {
+        return false;
     }
 }
 

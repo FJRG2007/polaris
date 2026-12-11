@@ -10,11 +10,12 @@
 import * as reports from "../lib/reports";
 import { reportInput } from "../model/report-ranges";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { openVenueShelf, venueShelfWhere } from "../lib/shelf";
 import type { SalesReport } from "../model/report-shape";
 import type { AllVenuesReport } from "../model/report-venues";
 
 export async function readReportAction(raw: unknown): Promise<Outcome<{ report: SalesReport | null; all: AllVenuesReport | null; venues: reports.VenueChoice[] }>> {
     const input = reportInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => reports.readReports(input.data));
+    return outcome("hospitality.reports.read", async (user) => reports.readReports(input.data, new Date(), venueShelfWhere(await openVenueShelf(user))));
 }

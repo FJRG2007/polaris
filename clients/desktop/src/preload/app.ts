@@ -18,12 +18,15 @@ import { readRelaunch } from "@/shared/relaunch";
 import { readUpdateReady } from "@/shared/update-ready";
 import { readUpdateCheck } from "@/shared/update-check";
 import type { CallHotkey } from "@/shared/call-hotkeys";
+import type { CapturedKey } from "@/shared/keyboard-capture";
+import type { ReleaseInstallProgress } from "@/shared/release-install";
 import type { CallPageAction, VoiceAction } from "@/shared/voice-widget";
 import {
     CHANNELS,
     VERSION_ARGUMENT,
     type ComputerState,
     type GameActivity,
+    type MusicActivity,
     type NoticeAction,
     type NoticeReply,
     type PolarisDesktop,
@@ -49,6 +52,14 @@ const pluginsBridge: NonNullable<PolarisDesktop["plugins"]> = {
     runAction: (id, action) => ipcRenderer.invoke(CHANNELS.pluginsAction, id, action),
     profile: (id, request) => ipcRenderer.invoke(CHANNELS.pluginsProfile, id, request),
     actions: (request) => ipcRenderer.invoke(CHANNELS.deviceActions, request),
+    discord: (request) => ipcRenderer.invoke(CHANNELS.discord, request),
+    onDiscord: (listener) => {
+        const heard = (_event: unknown, status: unknown) => listener(status);
+        ipcRenderer.on(CHANNELS.discordChanged, heard);
+        return () => {
+            ipcRenderer.removeListener(CHANNELS.discordChanged, heard);
+        };
+    },
     onChange: (listener) => {
         const heard = () => listener();
         ipcRenderer.on(CHANNELS.pluginsChanged, heard);
@@ -66,6 +77,7 @@ const pluginsBridge: NonNullable<PolarisDesktop["plugins"]> = {
         };
     },
     live: (id) => ipcRenderer.invoke(CHANNELS.pluginsLiveGet, id),
+    programIcons: (names) => ipcRenderer.invoke(CHANNELS.pluginsProgramIcons, names),
     watchLive: (id, on) => ipcRenderer.invoke(CHANNELS.pluginsWatch, id, on),
     onLevels: (listener) => {
         const heard = (_event: unknown, id: unknown, levels: unknown) => {
@@ -103,6 +115,19 @@ const bridge: PolarisDesktop = {
     notify: (input) => ipcRenderer.invoke(CHANNELS.notify, input),
     closeNotice: (tag) => ipcRenderer.invoke(CHANNELS.closeNotice, tag),
     protectFromCapture: (on) => ipcRenderer.invoke(CHANNELS.protectFromCapture, on),
+    keyboardCapture: {
+        set: (on) => ipcRenderer.invoke(CHANNELS.keyboardCaptureSet, on),
+        onKey: (listener) => {
+            const heard = (_event: unknown, key: CapturedKey) => listener(key);
+            ipcRenderer.on(CHANNELS.keyboardCaptureKey, heard);
+            return () => { ipcRenderer.removeListener(CHANNELS.keyboardCaptureKey, heard); };
+        },
+        onRelease: (listener) => {
+            const heard = () => listener();
+            ipcRenderer.on(CHANNELS.keyboardCaptureRelease, heard);
+            return () => { ipcRenderer.removeListener(CHANNELS.keyboardCaptureRelease, heard); };
+        }
+    },
     onNoticeReply: (listener) => {
         const heard = (_event: unknown, reply: NoticeReply) => listener(reply);
         ipcRenderer.on(CHANNELS.noticeReply, heard);
@@ -128,9 +153,25 @@ const bridge: PolarisDesktop = {
             ipcRenderer.removeListener(CHANNELS.gameActivity, heard);
         };
     },
+    musicActivity: () => ipcRenderer.invoke(CHANNELS.musicCurrent),
+    onMusicActivity: (listener) => {
+        const heard = (_event: unknown, track: MusicActivity | null) => listener(track);
+        ipcRenderer.on(CHANNELS.musicActivity, heard);
+        return () => {
+            ipcRenderer.removeListener(CHANNELS.musicActivity, heard);
+        };
+    },
     setCustomGames: (games) => ipcRenderer.invoke(CHANNELS.gameCustom, games),
     runningPrograms: () => ipcRenderer.invoke(CHANNELS.gamePrograms),
     installTool: (input) => ipcRenderer.invoke(CHANNELS.installTool, input),
+    installRelease: (input) => ipcRenderer.invoke(CHANNELS.installRelease, input),
+    onReleaseInstall: (listener) => {
+        const heard = (_event: unknown, progress: ReleaseInstallProgress) => listener(progress);
+        ipcRenderer.on(CHANNELS.releaseInstallEvent, heard);
+        return () => {
+            ipcRenderer.removeListener(CHANNELS.releaseInstallEvent, heard);
+        };
+    },
     openTvInstall: () => ipcRenderer.invoke(CHANNELS.tvOpen),
     showLauncher: (query) => ipcRenderer.invoke(CHANNELS.launcherShow, query ?? ""),
     tv: {
@@ -266,6 +307,13 @@ const bridge: PolarisDesktop = {
     relaunched: async () => readRelaunch(await ipcRenderer.invoke(CHANNELS.relaunched)),
     holdCall: async (note) => (await ipcRenderer.invoke(CHANNELS.holdCall, note)) === true,
     checkForUpdates: async () => readUpdateCheck(await ipcRenderer.invoke(CHANNELS.checkUpdates)),
+    reportBusy: async (busy) => {
+        await ipcRenderer.invoke(CHANNELS.reportBusy, busy);
+    },
+    remoteDesktop: {
+        probe: (target) => ipcRenderer.invoke(CHANNELS.remoteDesktopProbe, target),
+        open: (target) => ipcRenderer.invoke(CHANNELS.remoteDesktopOpen, target)
+    },
     receiptPrinters: {
         list: () => ipcRenderer.invoke(CHANNELS.receiptPrintersList),
         raw: (printer, base64) => ipcRenderer.invoke(CHANNELS.receiptPrintersRaw, printer, base64),

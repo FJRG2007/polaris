@@ -38,6 +38,7 @@ import {
     type SnippetLogRow
 } from "./snippet-actions";
 import * as polls from "../drive-reads";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface SnippetRow {
     id: string;
@@ -130,7 +131,7 @@ export function SnippetsView({ snippets }: { snippets: SnippetRow[] }) {
             });
             return;
         }
-        await navigator.clipboard.writeText(result.url);
+        await writeClipboardText(result.url);
         setCopied(row.id);
         window.setTimeout(() => setCopied(null), 2000);
     }

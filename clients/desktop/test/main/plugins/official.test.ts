@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DriverRunner } from "../../../src/main/plugins/hercules-driver";
 import type { OfficialRunner } from "../../../src/main/plugins/hercules-official-run";
-import { answerOfficial, DRIVER_REQUIREMENT, driverRequirement, lookDriver, officialRequestSchema, officialRunnerFor, requirementRunnerFor } from "../../../src/main/plugins/official";
+import { answerOfficial, DRIVER_REQUIREMENT, driverRequirement, lookDriver, officialRequestSchema, officialRunnerFor, parseOfficial, requirementRunnerFor } from "../../../src/main/plugins/official";
 
 type Execute = Awaited<ReturnType<OfficialRunner["execute"]>>;
 
 const LAYOUT = { pages: [{ knobs: [], buttons: [] }], profiles: [] };
 
-function fakes(executed: Execute, installed: { ok: true; } | { ok: false; reason: string; } = { ok: true }) {
+function fakes(executed: Execute, installed: { ok: true; } | { ok: false; reason: string; } = { ok: true }, pagesBefore = 1) {
     const order: string[] = [];
+    let pages = pagesBefore;
     const runner = {
         look: vi.fn(async () => ({ found: null, imported: null })),
         readBackup: vi.fn(async () => null),
@@ -27,7 +28,19 @@ function fakes(executed: Execute, installed: { ok: true; } | { ok: false; reason
         setSetting: vi.fn(async (_id: string, key: string) => {
             order.push(`set:${key}`);
             return { ok: true };
-        })
+        }),
+        profile: vi.fn(async (_id: string, request: { op: string; }) => {
+            if (request.op === "page-delete") {
+                if (pages < 2) return { ok: false, error: "not-found" };
+                pages--;
+                order.push("page-delete");
+                return { ok: true };
+            }
+            pages++;
+            order.push("page-add");
+            return { ok: true };
+        }),
+        pages: () => pages
     };
     const write = vi.fn(async (name: string, _text: string) => {
         order.push(`write:${name}`);
@@ -53,6 +66,13 @@ describe("answerOfficial", () => {
         expect(JSON.parse(write.mock.calls[0]?.[1] ?? "null")).toEqual(LAYOUT);
     });
 
+    it("replaces the plugin's pages with the import's before setting a later page's values", async () => {
+        const { runner, manager, write, order } = fakes({ ok: true, values: { knob1: "music", "button1@3": "media.next" }, layout: LAYOUT, install: true } as Execute, { ok: true }, 4);
+        await answerOfficial(runner, manager as never, "hercules-stream100", choose("keep"), write);
+        expect(order).toEqual(["execute", "install", "page-delete", "page-delete", "page-delete", "page-add", "page-add", "set:knob1", "set:button1@3", "write:layout.json"]);
+        expect(manager.pages()).toBe(3);
+    });
+
     it("installs nothing when a step of the choice failed", async () => {
         const { runner, manager, write, order } = fakes({ ok: false, reason: "declined" } as Execute);
         expect(await answerOfficial(runner, manager as never, "hercules-stream100", choose("uninstall"), write)).toEqual({ ok: false, reason: "declined" });
@@ -74,6 +94,12 @@ describe("answerOfficial", () => {
     it("answers look, restore and launch from the runner", async () => {
         const { runner, manager, write } = fakes({ ok: false, reason: "cancelled" } as Execute);
         expect(await answerOfficial(runner, manager as never, "hercules-stream100", { kind: "look" }, write)).toEqual({ found: null, driverInUse: false, imported: null, backup: null });
+        const parsed = (await answerOfficial(runner, manager as never, "hercules-stream100", { kind: "parse", text: "[General]\nToken=fixture-token\n" }, write)) as { imported: unknown };
+        expect(parsed).toEqual({ imported: null });
+        expect(parseOfficial("not a settings file")).toEqual({ imported: null });
+        // The page learns from here how many pages the plugin keeps, not from its own copy.
+        expect(parseOfficial("[Device_SN_0000]\r\nfirst=1\r\n").imported).toMatchObject({ pages: 0, keptPages: 8, controls: [] });
+        expect(officialRequestSchema.safeParse({ kind: "parse", text: "x".repeat(2 * 1024 * 1024 + 1) }).success).toBe(false);
         // With Polaris' own driver on the device the page says the official app is not needed.
         expect(await answerOfficial(runner, manager as never, "hercules-stream100", { kind: "look" }, write, undefined, async () => true)).toMatchObject({ driverInUse: true });
         expect(await answerOfficial(runner, manager as never, "hercules-stream100", { kind: "look" }, write, undefined, () => Promise.reject(new Error("gone")))).toMatchObject({ driverInUse: false });

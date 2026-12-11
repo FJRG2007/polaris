@@ -10,6 +10,8 @@ import { getTranslations } from "@/lib/i18n/request";
 import { listApiKeys } from "@polaris/auth";
 import { requireUser } from "@/lib/session";
 import { ApiKeysView } from "./api-keys-view";
+import { PolarKeyAccess } from "./polar-access";
+import { polarKeyAccess } from "@/lib/polar/gateway/account-view";
 import { isClientKey } from "@/lib/vault/client-key";
 import { isDeviceSessionKind } from "@/lib/device-sessions/kinds";
 
@@ -30,7 +32,7 @@ export default async function ApiKeysPage() {
     // Sessions.
     // Nor a VPN device key: it adds a device to the VPN and is made, listed and
     // revoked in the VPN, under Add a device (`/vpn/add`).
-    const all = await listApiKeys(user.id);
+    const [all, polar] = await Promise.all([listApiKeys(user.id), polarKeyAccess(user.id)]);
     const keys = all.filter(
         (key) => !isClientKey(key.description) && !isDeviceSessionKind(key.kind)
     );
@@ -47,6 +49,9 @@ export default async function ApiKeysPage() {
                 <p className={cn(settingType.body, "text-muted-foreground")}>{t("apiKeys.page.intro")}</p>
             </div>
             <ApiKeysView keys={keys} />
+            {polar ? (
+                <PolarKeyAccess initial={polar.view} models={polar.models} readOnly={Boolean(user.viewingAs)} />
+            ) : null}
         </div>
     );
 }

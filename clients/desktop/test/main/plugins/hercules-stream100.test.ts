@@ -14,6 +14,7 @@ const entry = createRequire(import.meta.url)(fileURLToPath(new URL("any/main.cjs
     connectedStatus(access: string): { state: string; detail?: string; code?: string; };
     gamesOf(value: unknown): string[] | null;
     actionNamesOf(value: unknown): string | null;
+    holdsOwnAction(values: Record<string, unknown>): boolean;
 };
 
 type Read = { report?: Uint8Array; error?: string; };
@@ -26,6 +27,7 @@ function fakeNative(reads: Read[], actions: string[][] = [], playing: () => Prom
     const setNowPlaying = vi.fn();
     const setGames = vi.fn();
     const setActionNames = vi.fn();
+    const setLocked = vi.fn();
     const nowPlaying = vi.fn(playing);
     const setSettings = vi.fn();
     const reset = vi.fn();
@@ -48,12 +50,13 @@ function fakeNative(reads: Read[], actions: string[][] = [], playing: () => Prom
             setNowPlaying = setNowPlaying;
             setGames = setGames;
             setActionNames = setActionNames;
+            setLocked = setLocked;
         },
         nowPlaying,
         settingsFromPlugin: (values: string) => `full:${values}`,
         ownershipJson: () => JSON.stringify({ observed: {}, ownership: { state: "herculesSdk" } })
     };
-    return { native, feed, setSettings, reset, close, setLocale, setCall, setNowPlaying, setGames, setActionNames, nowPlaying };
+    return { native, feed, setSettings, reset, close, setLocale, setCall, setNowPlaying, setGames, setActionNames, setLocked, nowPlaying };
 }
 
 function fakePort() {
@@ -278,6 +281,43 @@ describe("Hercules Stream 100 plugin", () => {
         expect(fake.feed).toHaveBeenCalledTimes(1);
     });
 
+    it("feeds the device's level meter while it is plugged in, and the page's only while it is watched", async () => {
+        const fake = fakeNative([{ report: new Uint8Array(11) }]);
+        const meterJson = vi.fn(() => "[42,null,7,80]");
+        const levelsJson = vi.fn(() => "[42,null,7,80]");
+        Object.assign(fake.native.Controller.prototype, { meterJson, levelsJson });
+        const timers: { tick: () => void; ms: number; stopped: boolean; }[] = [];
+        const every = (tick: () => void, ms: number) => {
+            const timer = { tick, ms, stopped: false };
+            timers.push(timer);
+            return timer;
+        };
+        const stopEvery = (timer: { stopped: boolean; }) => {
+            timer.stopped = true;
+        };
+        const { port, sent, deliver } = fakePort();
+        entry.run({ port, native: fake.native, now: () => 7_000, sleep: () => Promise.resolve(), exit: vi.fn(), every, stopEvery });
+        deliver({ type: "start", id: "hercules-stream100", version: "0.1.0", permissions: [], devices: [], settings: {} });
+        await flush();
+        const meter = () => timers.filter((timer) => timer.ms === 40 && !timer.stopped);
+        // The default look draws a meter: read for the device, nothing sent to a page nobody watches.
+        expect(meter()).toHaveLength(1);
+        meter()[0]!.tick();
+        expect(meterJson).toHaveBeenCalledWith(7_000);
+        expect(sent.some((message) => (message as { type: string; }).type === "levels")).toBe(false);
+
+        deliver({ type: "watch", on: true });
+        meter()[0]!.tick();
+        expect(sent).toContainEqual({ type: "levels", levels: [42, null, 7, 80] });
+        expect(meter()).toHaveLength(1);
+
+        // Meter off and the page closed: nothing is read at all.
+        deliver({ type: "watch", on: false });
+        deliver({ type: "settings", settings: { meterStyle: "off" } });
+        expect(meter()).toHaveLength(0);
+        deliver({ type: "stop" });
+    });
+
     it("forgets the knobs' baseline when the controller goes away", async () => {
         const fake = fakeNative([{ report: new Uint8Array(11) }, { error: "io" }]);
         const { port, deliver } = fakePort();
@@ -305,7 +345,7 @@ describe("Hercules Stream 100 plugin", () => {
             expect(manifest.view).toBe("view/index.html");
             const html = readFileSync(new URL("any/view/index.html", folder), "utf8");
             const loaded = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1]!);
-            expect(loaded.sort()).toEqual(["view.css", "view.js"]);
+            expect(loaded.sort()).toEqual(["programs.js", "view.css", "view.js"]);
             for (const path of loaded) expect(resolveViewFile(root, manifest.view!, path)).not.toBeNull();
             const scripts = html.match(/<script[^>]*>/g) ?? [];
             expect(scripts.length).toBeGreaterThan(0);
@@ -399,5 +439,29 @@ describe("the header while per-app volume cannot be used", () => {
         expect(entry.connectedStatus("notAllowed")).toMatchObject({ state: "connected", code: "perAppNotAllowed" });
         expect(entry.connectedStatus("notAsked")).toMatchObject({ state: "connected", code: "perAppNotAllowed" });
         for (const access of ["needsNewerMacos", "notAllowed"]) expect(pluginMessageSchema.safeParse({ type: "status", ...entry.connectedStatus(access) }).success).toBe(true);
+    });
+});
+
+describe("the lock screen", () => {
+    it("follows the computer's lock from the start and on every change", () => {
+        const fake = fakeNative([]);
+        const { port, deliver } = fakePort();
+        entry.run({ port, native: fake.native, every: () => null, exit: vi.fn() });
+        deliver({ type: "start", id: "hercules-stream100", version: "0.1.0", permissions: [], devices: [], settings: {}, locked: true });
+        expect(fake.setLocked).toHaveBeenLastCalledWith(true);
+        deliver({ type: "locked", on: false });
+        expect(fake.setLocked).toHaveBeenLastCalledWith(false);
+        deliver({ type: "locked", on: true });
+        expect(fake.setLocked).toHaveBeenLastCalledWith(true);
+    });
+});
+
+describe("which controls make the plugin ask for action names", () => {
+    it("counts a custom action on a later page and on a knob press", () => {
+        expect(entry.holdsOwnAction({ button1: "call.mic" })).toBe(false);
+        expect(entry.holdsOwnAction({ button2: "custom:obs" })).toBe(true);
+        expect(entry.holdsOwnAction({ "button3@2": "launcher:system:lock" })).toBe(true);
+        expect(entry.holdsOwnAction({ "press4@3": "custom:obs" })).toBe(true);
+        expect(entry.holdsOwnAction({ programs: "custom:not-a-button" })).toBe(false);
     });
 });

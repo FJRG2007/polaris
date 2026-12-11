@@ -14,6 +14,10 @@
  * - `geolocation` - sharing a location in Chat, asked only when somebody does.
  * - `usb`, `serial` - a receipt printer for Hospitality, on a device the
  *   person picked in the chooser (receipt-printers-electron.ts).
+ * - `loopback-network`, `local-network-access` - a remote desktop opened
+ *   "Direct from this computer" connects to the app's own gateway on
+ *   127.0.0.1 (remote-desktop-gateway.ts); Chromium's Local Network Access
+ *   asks first for a public page reaching loopback.
  */
 
 const GRANTED = new Set([
@@ -27,7 +31,10 @@ const GRANTED = new Set([
     "geolocation",
     // Hospitality's receipt printers on USB and serial ports; the person still picks the device.
     "usb",
-    "serial"
+    "serial",
+    // A remote desktop "Direct from this computer": the page reaches the app's gateway on 127.0.0.1.
+    "loopback-network",
+    "local-network-access"
 ]);
 
 

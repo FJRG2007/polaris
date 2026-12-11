@@ -34,6 +34,8 @@ on:
       - main
     paths:
       - "clients/desktop/**"
+      # Its notes for people are not the app (src/renderer/fonts/NOTICE.md ships).
+      - "!clients/desktop/*.md"
       - "dashboard/packages/core/src/tv-compat/**"
       - "dashboard/packages/core/src/search-text.ts"
       - "dashboard/packages/core-rs/**"
@@ -43,6 +45,8 @@ on:
   pull_request:
     paths:
       - "clients/desktop/**"
+      # Its notes for people are not the app (src/renderer/fonts/NOTICE.md ships).
+      - "!clients/desktop/*.md"
       - "dashboard/packages/core/src/tv-compat/**"
       - "dashboard/packages/core/src/search-text.ts"
       - "dashboard/packages/core-rs/**"

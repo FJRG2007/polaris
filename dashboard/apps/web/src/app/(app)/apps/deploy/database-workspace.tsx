@@ -54,6 +54,7 @@ import {
     Switch,
     cn
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type View = "data" | "stats" | "config" | "connect";
 
@@ -496,10 +497,10 @@ function StatsView({ databaseId, engine }: { databaseId: string; engine: string 
                               report.queries.available &&
                               !(report.queries.installed && report.queries.preloaded) ? (
                                 <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-3">
-                                    <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                                    <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">
                                         {t("workspace.stats.enableHint")}
                                     </p>
-                                    <Button size="sm" onClick={enableStatements}>
+                                    <Button className="ms-auto" size="sm" onClick={enableStatements}>
                                         {t("workspace.stats.enable")}
                                     </Button>
                                 </div>
@@ -946,7 +947,7 @@ function ConfigView({
                     >
                         {t("workspace.config.regenerate")}
                     </Button>
-                    <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                    <span className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                         {t("workspace.config.regenerateHint")}
                     </span>
                 </div>
@@ -1397,7 +1398,7 @@ function ReferenceChip({ value, label }: { value: string; label: string }) {
             type="button"
             title={t("workspace.connect.copyReference", { reference: value })}
             onClick={() =>
-                void navigator.clipboard?.writeText(value).then(() => {
+                void writeClipboardText(value).then(() => {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1200);
                 })

@@ -52,6 +52,15 @@ describe("classifyProviderFailure", () => {
         );
     });
 
+    it("reads a content-policy refusal as the conversation's, not the key's", () => {
+        const said = { error: { message: "This request cannot be served under the free-tier content policy." } };
+        expect(classifyProviderFailure(callError(403, JSON.stringify(said))).kind).toBe("content");
+        const coded = { error: { code: "permission_denied", message: "Blocked by our content filter." } };
+        expect(classifyProviderFailure(callError(403, JSON.stringify(coded))).kind).toBe("content");
+        // A plain refused key still reads as one.
+        expect(classifyProviderFailure(callError(403, JSON.stringify({ error: { code: "permission_denied", message: "Key revoked." } }))).kind).toBe("key");
+    });
+
     it("reads 401 and 403 as a key problem", () => {
         expect(classifyProviderFailure(callError(401)).kind).toBe("key");
         expect(classifyProviderFailure(callError(403)).kind).toBe("key");
@@ -203,6 +212,31 @@ describe("a failure kept in the conversation", () => {
             messages[0],
             { id: "a2", role: "assistant", parts: [words] }
         ]);
+    });
+
+    it("leaves out a message refused for its content, so the next one is answered, but never the one asked now", () => {
+        const refusal = (kind: string, said?: string) =>
+            ({
+                type: "data-polar-failure",
+                data: { code: "provider", kind, provider: "Kitani", slug: "kitani", status: 403, payer: "own", ...(said ? { said } : {}) }
+            }) as UIMessage["parts"][number];
+        const text = (value: string) => ({ type: "text", text: value }) as UIMessage["parts"][number];
+        const messages: UIMessage[] = [
+            { id: "u1", role: "user", parts: [text("hello")] },
+            { id: "a1", role: "assistant", parts: [text("Hi")] },
+            { id: "u2", role: "user", parts: [text("refused question")] },
+            { id: "a2", role: "assistant", parts: [refusal("content")] },
+            // Stored before `content` existed: read from the provider's own words.
+            { id: "u3", role: "user", parts: [text("how are you")] },
+            { id: "a3", role: "assistant", parts: [refusal("key", "This request cannot be served under the free-tier content policy.")] },
+            { id: "u4", role: "user", parts: [text("still there?")] }
+        ];
+        expect(withoutFailures(messages).map((message) => message.id)).toEqual(["u1", "a1", "u4"]);
+        // The newest message is the one being asked: kept even when its own answer was refused.
+        expect(withoutFailures(messages.slice(0, 4)).map((message) => message.id)).toEqual(["u1", "a1", "u2"]);
+        // A key that is really refused leaves the conversation as it was.
+        const keyed: UIMessage[] = [messages[0]!, { id: "a", role: "assistant", parts: [refusal("key", "Invalid API key.")] }, messages[6]!];
+        expect(withoutFailures(keyed).map((message) => message.id)).toEqual(["u1", "u4"]);
     });
 
     it("survives a later turn re-sending the answer without it", () => {

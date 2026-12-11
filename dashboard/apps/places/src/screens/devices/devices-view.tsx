@@ -652,7 +652,7 @@ export function DevicesView({
                             key={account.id}
                             className="flex flex-wrap items-center gap-3 rounded-lg border border-danger-edge bg-danger-soft px-3 py-2"
                         >
-                            <p className="min-w-0 flex-1 text-sm text-danger">
+                            <p className="min-w-0 flex-[1_1_16rem] text-sm text-danger">
                                 {account.status === "unauthorized"
                                     ? t("devicesView.refused", { name: account.label })
                                     : account.status === "lapsed"
@@ -663,8 +663,28 @@ export function DevicesView({
                                     : ""}
                             </p>
                             {canManage && account.status === "unauthorized" && (
-                                <Button size="sm" onClick={() => setReconnecting(account)}>
+                                <Button className="ms-auto" size="sm" onClick={() => setReconnecting(account)}>
                                     {t("devicesView.reconnect")}
+                                </Button>
+                            )}
+                            {/* A plan extended at the maker, or a cloud back
+                                up, is noticed by the next background read;
+                                this is that read now, for somebody who has
+                                just fixed it and is waiting to see. */}
+                            {account.status !== "unauthorized" && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={refreshing}
+                                    onClick={() => void sync()}
+                                >
+                                    <RefreshCw
+                                        className={cn(
+                                            "size-4 shrink-0",
+                                            refreshing && "animate-spin"
+                                        )}
+                                    />
+                                    {t("devicesView.checkAgain")}
                                 </Button>
                             )}
                             {account.status === "lapsed" && connection?.link && (

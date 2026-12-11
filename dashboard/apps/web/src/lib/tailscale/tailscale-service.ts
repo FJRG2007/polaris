@@ -214,7 +214,17 @@ async function readStatus(ports: HostdPorts): Promise<TailscaleStatus> {
     const result = await ports
         .runIn(SERVICE, ["tailscale", "status", "--json"])
         .catch(() => ({ code: 1, output: "" }));
-    const status = parseStatus(result.output);
+    let status = parseStatus(result.output);
+    // The host daemon caps a command's output at 16 KiB, and a tailnet with many
+    // machines runs past it: the cut JSON reads as "starting". Read it again
+    // without the peer list, which then is simply not counted.
+    if (status.state === "starting" && result.output.length > 0) {
+        const own = await ports
+            .runIn(SERVICE, ["tailscale", "status", "--json", "--peers=false"])
+            .catch(() => ({ code: 1, output: "" }));
+        const reread = parseStatus(own.output);
+        if (reread.state !== "starting") status = { ...reread, peers: null };
+    }
     if (status.state !== "needs-login" || status.loginUrl) return status;
     // The link is in the status once the daemon has asked for it; until then it is
     // only in what containerboot printed.

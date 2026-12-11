@@ -53,20 +53,22 @@ export interface RegionSignals {
 }
 
 /**
- * Where "automatic" puts somebody.
+ * Where "automatic" puts somebody: the country they are in.
  *
- * The first browser language that names a country (that list is what a person
- * set in their own browser or system), then the country of their time zone
- * (Europe/Madrid is Spain whatever language the browser is in), then the
- * country the interface language implies. "US" when nothing says anything.
+ * The country of their time zone first (Europe/Madrid is Spain whatever
+ * language the browser is in): a browser's language list often still says
+ * "en-US" because that is how the system shipped, and it wrote "€12.50" for
+ * somebody in Spain. Then the first browser language that names a country,
+ * then the country the interface language implies (Spanish is Spain). "US"
+ * when nothing says anything.
  */
 export function detectRegion(signals: RegionSignals): string {
+    const zoned = signals.timeZone ? countryOfTimeZone(signals.timeZone) : null;
+    if (zoned) return zoned;
     for (const tag of signals.languages ?? []) {
         const region = regionOfTag(tag);
         if (region) return region;
     }
-    const zoned = signals.timeZone ? countryOfTimeZone(signals.timeZone) : null;
-    if (zoned) return zoned;
     return regionOfTag(signals.language) ?? likelyRegion(signals.language) ?? "US";
 }
 

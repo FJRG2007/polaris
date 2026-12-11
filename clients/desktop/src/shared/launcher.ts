@@ -7,6 +7,7 @@
 
 import { normalizeSearchText } from "../../../../dashboard/packages/core/src/search-text";
 import type { LauncherRowAction } from "./game-kinds";
+import type { QuickAnswerCard } from "./quick-answer";
 import type { SystemCommandId } from "../../../../dashboard/packages/core/src/launcher-commands";
 
 export const LAUNCHER_CHANNELS = {
@@ -19,8 +20,19 @@ export const LAUNCHER_CHANNELS = {
     open: "launcher:open",
     plugins: "launcher:plugins",
     act: "launcher:act",
-    paste: "launcher:paste"
+    paste: "launcher:paste",
+    hotkeys: "launcher:hotkeys",
+    openLink: "launcher:open-link"
 } as const;
+
+/** A key the account bound to a launcher row: pressed anywhere, it opens the row's page. */
+export interface LauncherCommandKey {
+    readonly binding: string;
+    readonly href: string;
+}
+
+/** Keys one account may bind, as the dashboard caps them. */
+export const LAUNCHER_COMMAND_KEYS_MAX = 200;
 
 export type LauncherRowKind = "url" | "answer" | "polaris" | "page" | "system" | "app" | "polar" | "web" | "clip";
 
@@ -39,6 +51,12 @@ export interface LauncherRow {
     readonly store?: string;
     /** What else the row can do besides opening it (Raycast's action panel, Ctrl+K), by id; a page names each in its own words. */
     readonly actions?: readonly LauncherRowAction[];
+    /** An answer's card (Raycast's calculator card), drawn in place of the row. */
+    readonly card?: QuickAnswerCard;
+    /** What Ctrl+Enter (Cmd+Enter) on an answer puts in the field to go on with it. */
+    readonly use?: string;
+    /** The answer with no formatting (no grouping marks or unit), for Raycast's Copy Unformatted Answer. */
+    readonly plain?: string;
 }
 
 export interface LauncherAnswer {
@@ -73,6 +91,12 @@ export interface PolarisLauncher {
     /** Put the window away and paste the text into the program that was in front (Quick AI's answer); false when the
      *  keys could not be pressed, the text left on the clipboard. Absent on desktops that predate it. */
     paste?(text: string): Promise<boolean>;
+    /** Hold these keys system-wide, each opening its page; replaces the last list. Answers how many were taken (a key
+     *  another program holds is skipped). Absent on desktops that predate it. */
+    hotkeys?(keys: readonly LauncherCommandKey[]): Promise<number>;
+    /** Open a quicklink's web or mail address in the browser it names (`quicklink-browser`), the default one when that
+     *  is not installed; false when the address is not one. Absent on desktops that predate it. */
+    openLink?(url: string, browser: string): Promise<boolean>;
 }
 
 /** Longest text the main window may hand the launcher to open with, as its own field caps it. */
@@ -225,6 +249,26 @@ export function useBoost(score: number): number {
 }
 
 /**
+ * The best `limit` matches like `rankedMatches`, each with its score (the match
+ * plus what use adds), so matches from several lists can be ranked as one.
+ */
+export function scoredMatches<T extends Searchable>(
+    query: string,
+    items: readonly T[],
+    limit: number,
+    keyOf: (item: T) => string,
+    uses: ReadonlyMap<string, number>
+): { item: T; score: number; }[] {
+    return items
+        .map((item, index) => ({ item, index, match: matchScore(query, item) }))
+        .filter((entry) => entry.match > 0)
+        .map((entry) => ({ item: entry.item, index: entry.index, score: entry.match + useBoost(uses.get(keyOf(entry.item)) ?? 0) }))
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .slice(0, limit)
+        .map(({ item, score }) => ({ item, score }));
+}
+
+/**
  * The best `limit` matches like `topMatches`, with what was chosen more often
  * and lately first among matches of one kind. `keyOf` is the item's usage key.
  */
@@ -235,12 +279,20 @@ export function rankedMatches<T extends Searchable>(
     keyOf: (item: T) => string,
     uses: ReadonlyMap<string, number>
 ): T[] {
-    return items
-        .map((item, index) => ({ item, index, match: matchScore(query, item) }))
-        .filter((entry) => entry.match > 0)
-        .map((entry) => ({ ...entry, score: entry.match + useBoost(uses.get(keyOf(entry.item)) ?? 0) }))
+    return scoredMatches(query, items, limit, keyOf, uses).map((entry) => entry.item);
+}
+
+/**
+ * Rows found in several lists - Polaris's index and pages, the system
+ * commands, the programs on this computer - as one ranking, best score first
+ * (Raycast's root search): a program named exactly what was typed leads a page
+ * that only mentions it in its description. Equal scores keep the order the
+ * lists were read in.
+ */
+export function rankAcross<T>(found: readonly { item: T; score: number; }[]): T[] {
+    return found
+        .map((entry, index) => ({ ...entry, index }))
         .sort((a, b) => b.score - a.score || a.index - b.index)
-        .slice(0, limit)
         .map((entry) => entry.item);
 }
 
@@ -283,4 +335,35 @@ export function webSearchUrl(engine: SearchEngine, query: string): string {
 export function highlightAfter(rows: readonly { readonly id: string }[], previousId: string | null, sameText: boolean, fallback: number): number {
     const kept = sameText && previousId !== null ? rows.findIndex((row) => row.id === previousId) : -1;
     return kept >= 0 ? kept : Math.min(Math.max(0, fallback), Math.max(0, rows.length - 1));
+}
+
+/** What a key does in the launcher's own panel beyond moving and opening. */
+export type LauncherKeyAction = "quick-ai" | "use-answer" | "paste-answer" | "copy-plain" | "copy-both" | "history" | null;
+
+/**
+ * Raycast's calculator keys. Tab asks Polar what was typed (the "Quick AI" hint
+ * at the end of the field), when Polar is there to ask. On an answer, Ctrl+Enter
+ * (Cmd+Enter on a Mac) pastes it into the program that was in front, Ctrl+Shift+Enter
+ * puts it in the field to go on with it, Ctrl+Alt+C copies it without formatting
+ * and Ctrl+Alt+Shift+C copies the question with its answer. Ctrl+Y opens the
+ * history from anywhere.
+ */
+export function launcherKeyAction(
+    key: { readonly key: string; readonly ctrlKey: boolean; readonly metaKey: boolean; readonly shiftKey: boolean; readonly altKey: boolean },
+    state: { readonly mac: boolean; readonly row: LauncherRow | undefined; readonly quickAi: boolean }
+): LauncherKeyAction {
+    if (key.key === "Tab" && !key.shiftKey && !key.ctrlKey && !key.metaKey && !key.altKey && state.quickAi) return "quick-ai";
+    const modifier = state.mac ? key.metaKey : key.ctrlKey;
+    const other = state.mac ? key.ctrlKey : key.metaKey;
+    if (!modifier || other) return null;
+    const letter = key.key.toLowerCase();
+    if (letter === "y" && !key.altKey && !key.shiftKey) return "history";
+    const answer = state.row?.kind === "answer" ? state.row : undefined;
+    if (!answer) return null;
+    if (key.key === "Enter" && !key.altKey) {
+        if (!answer.use) return null;
+        return key.shiftKey ? "use-answer" : "paste-answer";
+    }
+    if (letter === "c" && key.altKey) return key.shiftKey ? "copy-both" : "copy-plain";
+    return null;
 }

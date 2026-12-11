@@ -9,9 +9,13 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    isModdedType,
+    isModpackType,
     javaTagFor,
     minecraftImageFor,
-    minecraftReleaseEnv
+    withoutPluginSeed,
+    minecraftReleaseEnv,
+    withoutOptionalSeed
 } from "@polaris-app/game-servers/src/lib/minecraft/runtime";
 
 describe("the runtime a release needs", () => {
@@ -113,5 +117,57 @@ describe("the environment a Java 8 or 11 server gets", () => {
         expect(
             minecraftReleaseEnv("itzg/minecraft-server:java21", { MODRINTH_PROJECTS: "luckperms?" })
         ).toEqual({ BROADCAST_RCON_TO_OPS: "false" });
+    });
+});
+
+describe("the plugin seed on a modded server", () => {
+    const image = "itzg/minecraft-server:java21";
+    const seed = "coreprotect?,luckperms?";
+
+    it("is left out of the deploy on a mod loader and on a modpack", () => {
+        // LuckPerms' NeoForge build kicks every player on 1.21.1; a server created
+        // before the fix stops doing so on its next start.
+        for (const type of ["NEOFORGE", "FABRIC", "FORGE", "QUILT", "MODRINTH", "AUTO_CURSEFORGE"])
+            expect(minecraftReleaseEnv(image, { TYPE: type, MODRINTH_PROJECTS: seed })).toEqual({
+                BROADCAST_RCON_TO_OPS: "false",
+                MODRINTH_PROJECTS: ""
+            });
+    });
+
+    it("keeps a plugin server's seed and a custom jar's list as they are", () => {
+        for (const type of ["PAPER", "PURPUR", "CUSTOM", ""])
+            expect(minecraftReleaseEnv(image, { TYPE: type, MODRINTH_PROJECTS: seed })).toEqual({
+                BROADCAST_RCON_TO_OPS: "false"
+            });
+    });
+
+    it("keeps what somebody added, and a LuckPerms somebody chose", () => {
+        expect(withoutPluginSeed("coreprotect?,luckperms,jei?", "NEOFORGE")).toBe("luckperms,jei?");
+        // Without CoreProtect the list is not the untouched seed.
+        expect(withoutPluginSeed("luckperms?", "NEOFORGE")).toBe("luckperms?");
+        expect(withoutPluginSeed(" CoreProtect? ,\nLuckPerms?\n,sodium", "fabric")).toBe("sodium");
+    });
+
+    it("still drops optional projects on the older image tags", () => {
+        expect(
+            minecraftReleaseEnv("itzg/minecraft-server:java8", {
+                TYPE: "FORGE",
+                MODRINTH_PROJECTS: "coreprotect?,luckperms?,jei?,worldedit"
+            })
+        ).toEqual({ BROADCAST_RCON_TO_OPS: "false", MODRINTH_PROJECTS: "worldedit" });
+    });
+
+    it("names modpack and modded types", () => {
+        expect(isModpackType("modrinth")).toBe(true);
+        expect(isModpackType("NEOFORGE")).toBe(false);
+        expect(isModpackType("CUSTOM")).toBe(false);
+        expect(isModdedType("NEOFORGE")).toBe(true);
+        expect(isModdedType("FTBA")).toBe(true);
+        expect(isModdedType("PAPER")).toBe(false);
+    });
+
+    it("drops only the optional seed when a server moves onto a modpack", () => {
+        expect(withoutOptionalSeed("luckperms?,luckperms,jei")).toBe("luckperms,jei");
+        expect(withoutOptionalSeed("jei")).toBe("jei");
     });
 });

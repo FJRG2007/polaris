@@ -14,7 +14,7 @@
  * newer Polaris"; it never takes the rest of the catalog down with it.
  */
 
-import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField } from "@polaris/core";
+import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField, AppFeeds } from "@polaris/core";
 import { z } from "zod";
 import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
 import { appIcon } from "./bundled-apps";
@@ -98,7 +98,7 @@ export const runtimeAppEntrySchema = z.object({
             permission: z.string().regex(PERMISSION)
         })
         .optional(),
-    permissions: z.array(z.string().regex(PERMISSION)).max(32).default([]),
+    permissions: z.array(z.string().regex(PERMISSION)).max(64).default([]),
     /**
      * The permissions the app brings, under its own id (`<id>.<action>`). They
      * join the roles editor and the server's checks when the app is registered
@@ -111,7 +111,14 @@ export const runtimeAppEntrySchema = z.object({
                 label: localized(80),
                 /** What it lets the holder do, in a sentence, under its box in the permission pickers. */
                 hint: localized(200).optional(),
-                implies: z.array(z.string().regex(PERMISSION)).max(8).default([]),
+                implies: z.array(z.string().regex(PERMISSION)).max(32).default([]),
+                /** The broader keys of the same app that already reached it: a grant
+                 *  stored before the app split them keeps exactly its reach. */
+                grantedBy: z.array(z.string().regex(PERMISSION)).max(8).default([]),
+                /** Kept only for grants stored before the split: never offered anew. */
+                legacy: z.boolean().default(false),
+                /** Moves money, removes records or changes how the app runs: pickers flag it. */
+                dangerous: z.boolean().default(false),
                 /** It changes something: the read-only policy template denies it. */
                 writes: z.boolean().default(false),
                 // --- What a minor may hold of it (BUG-0230) ---
@@ -126,7 +133,7 @@ export const runtimeAppEntrySchema = z.object({
                     .optional()
             })
         )
-        .max(16)
+        .max(64)
         .default([]),
     /** The automation trigger events it emits, each `<id>.<event>` with typed payload fields. */
     events: z
@@ -145,6 +152,20 @@ export const runtimeAppEntrySchema = z.object({
         )
         .max(32)
         .default([]),
+    /**
+     * The data feeds it provides to other apps, each a versioned contract behind
+     * one of its own permissions, and the ones it consumes. Core names neither
+     * side; the bundle's `AppExtension.feedHandlers` answers what it provides.
+     */
+    feeds: z
+        .object({
+            provides: z
+                .array(z.object({ contract: z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/), permission: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/) }))
+                .max(8)
+                .default([]),
+            consumes: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/)).max(8).default([])
+        })
+        .default({}),
     /**
      * Prefixes besides its id its events are named under: the names automations
      * stored before the app moved out of core (`game-server.started`), kept so
@@ -510,6 +531,12 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
         label: string;
         hint?: string;
         implies: readonly string[];
+        /** Broader keys of the same app that already reached it (`AppPermissionDefinition.grantedBy`). */
+        grantedBy?: readonly string[];
+        /** Kept only for grants stored before a split: never offered anew. */
+        legacy?: boolean;
+        /** Flagged in the pickers (`AppPermissionDefinition.dangerous`). */
+        dangerous?: boolean;
         writes: boolean;
         /** What a minor may hold of it (BUG-0230); see `registerAppPermissionMinors`. */
         minor?: string | readonly string[];
@@ -523,6 +550,8 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
         formats?: Readonly<Record<string, "datetime">>;
         permission?: string;
     }[];
+    /** The data feeds it provides and consumes, as its manifest declares them. */
+    readonly feeds?: AppFeeds;
     /** The prefixes besides its id its events are named under. */
     readonly eventNamespaces?: readonly string[];
     /** Its ready-made automations, with their words in every language it has. */
@@ -622,6 +651,9 @@ export function runtimeViews(
             label: entryText(definition.label, locale),
             ...(definition.hint ? { hint: entryText(definition.hint, locale) } : {}),
             implies: definition.implies,
+            ...(definition.grantedBy.length ? { grantedBy: definition.grantedBy } : {}),
+            ...(definition.legacy ? { legacy: true } : {}),
+            ...(definition.dangerous ? { dangerous: true } : {}),
             writes: definition.writes,
             ...(definition.minor ? { minor: definition.minor } : {})
         }));
@@ -734,6 +766,7 @@ export function runtimeViews(
             ...(mcpPrompts.length ? { mcpPrompts } : {}),
             ...(notificationKinds.length ? { notificationKinds } : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
+            ...(entry.feeds.provides.length || entry.feeds.consumes.length ? { feeds: entry.feeds } : {}),
             ...(hasNodeWords ? { automationNodes } : {}),
             ...(mcpTools.length ? { mcpTools } : {}),
             ...(sections.length ? { sections } : {}),

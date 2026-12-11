@@ -11,7 +11,8 @@ import type { PluginManager } from "./manager";
 import { spawn, execFile } from "node:child_process";
 import { access, mkdir, open, rename, writeFile } from "node:fs/promises";
 import { PLUGIN_PERMISSIONS } from "@polaris/core/device-plugins";
-import { createOfficialRunner, type OfficialHost, type OfficialRunner } from "./hercules-official-run";
+import { createOfficialRunner, MAX_INI_BYTES, type OfficialHost, type OfficialRunner } from "./hercules-official-run";
+import { importStreamControl, PLUGIN_PAGES, type StreamControlImport } from "./hercules-official";
 import type { RequirementRunner } from "./requirements";
 import { createUdevRunner, udevRequirement, type UdevRunner } from "./hercules-udev";
 import { createAudioCaptureRunner, installedModuleLoader, AUDIO_CAPTURE_SETTINGS, type AudioCaptureDeps } from "./mac-audio-capture";
@@ -31,7 +32,9 @@ export const officialRequestSchema = z.discriminatedUnion("kind", [
         requires: z.array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).max(8).default([])
     }),
     z.object({ kind: z.literal("restore") }),
-    z.object({ kind: z.literal("launch") })
+    z.object({ kind: z.literal("launch") }),
+    /** A Stream Control settings file the person picked, read for the page to preview; nothing is kept. */
+    z.object({ kind: z.literal("parse"), text: z.string().max(MAX_INI_BYTES) })
 ]);
 
 export type OfficialRequest = z.infer<typeof officialRequestSchema>;
@@ -204,12 +207,23 @@ export async function lookDriver(driver: DriverRunner | KeptDriverRunner | null,
 }
 
 /**
+ * What a Stream Control settings file becomes, for the page's import preview:
+ * its pages and how many the plugin keeps, each control and what it maps
+ * to, and the plugin's flat values.
+ * Only `pages\...` keys are read; the tokens the file also holds are not.
+ */
+export function parseOfficial(text: string): { imported: (Omit<StreamControlImport, "layout"> & { keptPages: number; }) | null; } {
+    const imported = importStreamControl(text);
+    return { imported: imported ? { pages: imported.pages, keptPages: PLUGIN_PAGES, controls: imported.controls, values: imported.values } : null };
+}
+
+/**
  * One request from the page. `choose` carries the choice out first and
  * installs only when every step went through; the settings read from the
  * official app are then put on the plugin, and the pages it had are kept
  * beside them (`layout.json`) for the plugin to take as it learns each one.
  */
-export async function answerOfficial(runner: OfficialRunner, manager: Pick<PluginManager, "install" | "setSetting">, id: string, request: OfficialRequest, write: (name: string, text: string) => Promise<void>, installed: (requires: readonly string[]) => Promise<void> = async () => undefined, driverInUse: () => Promise<boolean> = async () => false): Promise<unknown> {
+export async function answerOfficial(runner: OfficialRunner, manager: Pick<PluginManager, "install" | "setSetting" | "profile">, id: string, request: OfficialRequest, write: (name: string, text: string) => Promise<void>, installed: (requires: readonly string[]) => Promise<void> = async () => undefined, driverInUse: () => Promise<boolean> = async () => false): Promise<unknown> {
     switch (request.kind) {
         case "look": {
             const [{ found, imported }, backup, driver] = await Promise.all([runner.look(), runner.readBackup(), driverInUse().catch(() => false)]);
@@ -217,7 +231,7 @@ export async function answerOfficial(runner: OfficialRunner, manager: Pick<Plugi
                 found,
                 // Polaris' own driver holds the device: the official app is not needed for it (and cannot reach it).
                 driverInUse: driver,
-                imported: imported ? { pages: imported.pages, controls: imported.controls } : null,
+                imported: imported ? { pages: imported.pages, keptPages: PLUGIN_PAGES, controls: imported.controls, values: imported.values } : null,
                 backup: backup ? { choice: backup.choice, at: backup.at, restored: backup.restored } : null
             };
         }
@@ -226,11 +240,17 @@ export async function answerOfficial(runner: OfficialRunner, manager: Pick<Plugi
             if (!done.ok) return done;
             const install = await manager.install(id, request.accepted);
             if (!install.ok) return { ok: false, reason: "install", install: install.reason };
+            // The import's pages replace the ones the plugin had: the later pages go, then as many as Stream Control had are added, before their values are set (a value past the last page is dropped).
+            const pages = Math.max(1, ...Object.keys(done.values).map((key) => Number(key.split("@")[1] ?? 1) || 1));
+            for (let tries = 0; tries < 16; tries++) if (!(await manager.profile(id, { op: "page-delete", page: 2 })).ok) break;
+            for (let page = 2; page <= pages; page++) await manager.profile(id, { op: "page-add" });
             for (const [key, value] of Object.entries(done.values)) await manager.setSetting(id, key, value);
             if (done.layout) await write("layout.json", JSON.stringify(done.layout));
             await installed(request.requires);
             return { ok: true };
         }
+        case "parse":
+            return parseOfficial(request.text);
         case "restore":
             return runner.restore();
         case "launch":

@@ -23,6 +23,7 @@ import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { readDiscount, readModifiers } from "./orders";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
+import { venueOnShelf } from "./shelf";
 import { orderTotals, type Discount } from "../model/pricing";
 import type { GroupInput, ProgramInput, RedeemInput } from "../model/customer-schemas";
 import {
@@ -87,14 +88,14 @@ export interface LoyaltySettings {
     readonly categories: ReadonlyArray<{ id: string; name: string }>;
 }
 
-export async function readLoyaltySettings(venueId: string): Promise<LoyaltySettings> {
-    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { loyaltyGroupId: true } });
+export async function readLoyaltySettings(venueId: string, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<LoyaltySettings> {
+    const venue = await prisma.hospitalityVenue.findFirst({ where: { id: venueId, ...shelf }, select: { loyaltyGroupId: true } });
     if (!venue) throw new HospitalityRefusal("orders.gone");
     const groupId = venue.loyaltyGroupId ?? venueId;
     const [program, members, venues, categories] = await Promise.all([
         programOf(prisma, groupId),
         prisma.hospitalityVenue.count({ where: { loyaltyGroupId: venueId } }),
-        prisma.hospitalityVenue.findMany({ where: { loyaltyGroupId: null, id: { not: venueId } }, select: { id: true, name: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 200 }),
+        prisma.hospitalityVenue.findMany({ where: { loyaltyGroupId: null, id: { not: venueId }, ...shelf }, select: { id: true, name: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 200 }),
         prisma.hospitalityCategory.findMany({ select: { id: true, name: true }, orderBy: { position: "asc" }, take: 200 })
     ]);
     return { program, groupVenueId: venue.loyaltyGroupId, members, venues, categories };
@@ -103,6 +104,7 @@ export async function readLoyaltySettings(venueId: string): Promise<LoyaltySetti
 /** Sets the program of the venue's group. Turning it off keeps every balance for when it is on again. */
 export async function saveProgram(input: ProgramInput, actor: Actor): Promise<LoyaltyProgram> {
     ownVenue(actor, input.venueId);
+    await venueOnShelf(actor, input.venueId);
     const { venueId, ...data } = input;
     const groupId = await groupOf(prisma, venueId);
     await prisma.$transaction(async (tx) => {
@@ -121,7 +123,10 @@ export async function saveProgram(input: ProgramInput, actor: Actor): Promise<Lo
  */
 export async function setLoyaltyGroup(input: GroupInput, actor: Actor): Promise<void> {
     ownVenue(actor, input.venueId);
+    await venueOnShelf(actor, input.venueId);
     const target = input.groupVenueId === input.venueId ? null : input.groupVenueId;
+    // Customers are shared only within one workspace.
+    if (target) await venueOnShelf(actor, target);
     await prisma.$transaction(async (tx) => {
         const venue = await tx.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { id: true } });
         if (!venue) throw new HospitalityRefusal("orders.gone");
@@ -148,6 +153,7 @@ async function rewardCheck(orderId: string, actor: Actor) {
     const order = await prisma.hospitalityOrder.findUnique({ where: { id: orderId }, select: REWARD_ORDER });
     if (!order) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, order.venueId);
+    await venueOnShelf(actor, order.venueId);
     if (!LIVE.includes(order.status)) throw new HospitalityRefusal("orders.closed");
     if (!order.customerId) throw new HospitalityRefusal("loyalty.noCustomer");
     if (order.payments.length > 0) throw new HospitalityRefusal("loyalty.afterPayment");

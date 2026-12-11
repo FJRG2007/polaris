@@ -91,11 +91,18 @@ describe("canSwitchAgent", () => {
     it("hides it wherever the server would refuse", () => {
         expect(canSwitchAgent(null)).toBe(false);
         expect(canSwitchAgent({ ...thread, canManage: false })).toBe(false);
-        expect(canSwitchAgent({ ...thread, session: { live: false } })).toBe(false);
         expect(canSwitchAgent({ ...thread, view: { ...thread.view, place: "host" } })).toBe(false);
         expect(canSwitchAgent({ ...thread, view: { ...thread.view, place: "computer" } })).toBe(false);
         expect(canSwitchAgent({ ...thread, view: { ...thread.view, repoId: null } })).toBe(false);
-        expect(canSwitchAgent({ ...thread, view: { ...thread.view, state: "starting" } })).toBe(false);
+        expect(canSwitchAgent({ ...thread, view: { ...thread.view, state: "queued" } })).toBe(false);
+    });
+
+    // BUG-0279: a session stuck on "Starting", or one that ended, offered no
+    // way to pick another model.
+    it("offers it while the session is starting and after it ended", () => {
+        expect(canSwitchAgent({ ...thread, view: { ...thread.view, state: "starting" } })).toBe(true);
+        expect(canSwitchAgent({ ...thread, session: { live: false }, view: { ...thread.view, state: "stopped" } })).toBe(true);
+        expect(canSwitchAgent({ ...thread, session: { live: false }, view: { ...thread.view, state: "failed" } })).toBe(true);
     });
 
     it("offers only sources that can sign in", () => {

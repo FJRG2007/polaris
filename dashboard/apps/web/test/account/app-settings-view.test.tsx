@@ -19,6 +19,25 @@ import { ToastProvider } from "@polaris/ui";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/app/(app)/launcher-item-actions", () => ({
+    listLauncherItemsAction: async () => ({ items: [] }),
+    saveLauncherItemAction: async () => ({ items: [] }),
+    orderLauncherFavoritesAction: async () => ({ items: [] }),
+    resetLauncherRankingAction: async () => ({ ok: true })
+}));
+vi.mock("@/app/(app)/quicklink-actions", () => ({
+    listQuicklinksAction: async () => ({ quicklinks: [], orgs: [] }),
+    saveQuicklinkAction: async () => ({ quicklinks: [] }),
+    deleteQuicklinkAction: async () => ({ quicklinks: [] }),
+    importQuicklinksAction: async () => ({ quicklinks: [], added: 0, skipped: 0, rejected: 0 })
+}));
+vi.mock("@/app/(app)/snippet-actions", () => ({
+    listSnippetsAction: async () => ({ snippets: [], orgs: [] }),
+    saveSnippetAction: async () => ({ snippets: [] }),
+    deleteSnippetAction: async () => ({ snippets: [] }),
+    importSnippetsAction: async () => ({ snippets: [], added: 0, skipped: 0, rejected: 0 })
+}));
+
 // A store of this test's own: the runtime's may be missing or shared between files.
 const kept = new Map<string, string>();
 Object.defineProperty(window, "localStorage", {

@@ -80,6 +80,7 @@ import { startContainer } from "./session-container";
 import { claimSpare } from "./session-spares";
 import { previewBase } from "./session-preview-link";
 import * as placement from "./session-placement";
+import * as startDeadline from "./session-start-deadline";
 import * as snapshots from "./session-snapshots";
 import * as computer from "@/lib/computers/computer-sessions";
 import { withCues } from "@/lib/agents/session-cues";
@@ -274,6 +275,9 @@ interface Bootstrap {
     /** The native agent's launch variables (`native-launch.ts`), empty for
      *  every other tool. */
     readonly nativeEnv: Record<string, string>;
+    /** The Claude Code variables that pin every subagent to one model
+     *  ("One model"), empty otherwise (`subagentRouting`). */
+    readonly subagentEnv: Record<string, string>;
 }
 
 /**
@@ -420,13 +424,20 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     // GitHub would be refusing over a repository nobody named.
     const githubToken = session.repoFullName ? await cloneToken(session.repoFullName) : "";
     const setup = session.repoId ? await repoSetupFor(session.repoId) : null;
-    const agentFiles = await repoAgentFilesFor(session, githubToken);
+    const enigma = await resolveSessionEnigma(session.id);
+    // Per-role subagent models (Claude Code's `model` frontmatter), unless
+    // Enigma already routes subagents for this session.
+    const routing = subagentRouting(session.cli, enigma);
+    const agentFiles = await repoAgentFilesFor(
+        session,
+        githubToken,
+        routing.definitions ? core.subagentDefinitionFiles(enigma.subagentModels, session.modelChoice?.model ?? null) : {}
+    );
 
     const base = (await appBaseUrl()).replace(/\/+$/, "");
     const ingest = `${base}/api/agents/sessions/${session.id}/events`;
     const mcp = `${base}/api/mcp`;
     const credential = `${base}/api/agents/sessions/${session.id}/git-credential`;
-    const enigma = await resolveSessionEnigma(session.id);
     // The person's subagent sizing; unreadable is every default.
     const sizing = session.ownerId ? await polarPreferences(session.ownerId).catch(() => null) : null;
     const maxAgents = sizing?.maxConcurrentAgents ?? null;
@@ -611,9 +622,11 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
                       modelChoice: session.modelChoice,
                       effort: session.effort,
                       place: session.place,
-                      repoFullName: session.repoFullName
+                      repoFullName: session.repoFullName,
+                      ...(core.enigmaRoutesSubagents(enigma) ? {} : { subagentModels: enigma.subagentModels })
                   })
-                : {}
+                : {},
+        subagentEnv: routing.env ? core.subagentEnv(enigma.subagentModels) : {}
     };
 }
 
@@ -918,14 +931,16 @@ async function cloneToken(repoFullName: string): Promise<string> {
  */
 export async function repoAgentFilesFor(
     session: Pick<SessionView, "repoFullName" | "baseRef">,
-    token: string
+    token: string,
+    defaults: Record<string, string> = {}
 ): Promise<string> {
     const [owner, name] = session.repoFullName.split("/");
     if (!owner || !name) return "";
     const files = await repoAgentFiles({ owner, name, token: token || null }, session.baseRef || null, [
         ".polaris/agents"
     ]).catch(() => []);
-    const rendered = sessionAgentFiles(files);
+    // Polaris's own role definitions first: the repository's win on a clash.
+    const rendered = { ...defaults, ...sessionAgentFiles(files) };
     return Object.keys(rendered).length > 0 ? asFile(JSON.stringify(rendered)) : "";
 }
 
@@ -1003,8 +1018,23 @@ function asFile(contents: string): string {
  * where the tool is already signed in needs nothing, and a tool Polaris holds no
  * sourced credential for gets nothing rather than a guess.
  */
+/** Telemetry opt-outs of the tools a session runs: Claude Code, the GitHub CLI, Next.js, Vercel, Astro, Wrangler and anything honoring DO_NOT_TRACK. */
+const TELEMETRY_OFF: Record<string, string> = {
+    DO_NOT_TRACK: "1",
+    DISABLE_ERROR_REPORTING: "1",
+    DISABLE_TELEMETRY: "1",
+    NEXT_TELEMETRY_DISABLED: "1",
+    VERCEL_TELEMETRY_DISABLED: "1",
+    ASTRO_TELEMETRY_DISABLED: "1",
+    WRANGLER_SEND_METRICS: "false",
+    GH_TELEMETRY: "false"
+};
+
 function bootEnv(boot: Bootstrap): Record<string, string> {
     return guardEnv({
+        // No tool the agent runs reports home. First, so an environment that
+        // wants one of them on says so; the session image sets the same.
+        ...TELEMETRY_OFF,
         // The environment's variables and secrets first, so every name of
         // Polaris's below wins (the schema keeps them from using those anyway).
         ...environmentEnv(boot.environment),
@@ -1073,6 +1103,7 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         POLARIS_PREVIEW_BASE: boot.previewBase,
         ...sizingEnv(boot),
         ...boot.nativeEnv,
+        ...boot.subagentEnv,
         ...boot.autonomyEnv,
         // The egress proxy, where the network is restricted: after everything
         // of the environment's, so nothing it sets can point elsewhere.
@@ -1098,6 +1129,21 @@ export function sizingBoot(
         maxAgents: maxAgents === null ? "" : String(maxAgents),
         concurrencyEnv: core.agentConcurrencyEnv(cliId, maxAgents)
     };
+}
+
+/**
+ * How a session's subagent models are set, from the tier setting. Only Claude
+ * Code takes either route, and neither when Enigma's own routing is on for the
+ * session (it already picks them). "By task" ships agent definitions with a
+ * model each; "One model" sets the tool's variables. Pure, so asserted.
+ */
+export function subagentRouting(
+    cliId: string,
+    enigma: Pick<core.ResolvedEnigma, "enabled" | "config" | "subagentModels">
+): { definitions: boolean; env: boolean } {
+    const open = cliId === "claude" && !core.enigmaRoutesSubagents(enigma);
+    const pinned = core.pinnedSubagentModel(enigma.subagentModels) !== null;
+    return { definitions: open && !pinned, env: open && pinned };
 }
 
 /**
@@ -1170,25 +1216,16 @@ export function guardEnv(env: Record<string, string>): Record<string, string> {
  */
 export async function startSession(session: SessionView, token: string): Promise<void> {
     try {
-        // Polaris's own agent on a computer is the desktop app's to fetch and
-        // start; one from before it is refused there (`startOnComputer`).
-        if (session.place === "computer") {
-            await computer.startOnComputer(session, token);
-            await markSessionStarted(session.id, "", "");
-            return;
-        }
-        const boot = await bootstrapFor(session, token);
-        if (session.place === "host") {
-            await startOnHost(session, boot);
-            await markSessionStarted(session.id, "", boot.workdir);
-        } else {
-            await startPlaced(session, boot);
-            await markSessionStarted(
-                session.id,
-                commands.sessionContainerName(session.id),
-                boot.workdir
-            );
-        }
+        // Bounded, so no awaited step - a pull, a placement, a daemon that
+        // accepted the call and never answered - can leave the session on
+        // "Starting" with nothing to read (BUG-0279). What the abandoned work
+        // starts later finds the session ended (`markSessionStarted`), and its
+        // container is the leftover sweep's.
+        await startDeadline.withDeadline(
+            bringUp(session, token),
+            startDeadline.START_TIMEOUT_MS,
+            () => new SessionRefusal(startDeadline.START_TIMED_OUT)
+        );
     } catch (error) {
         // What lands on the session is what somebody will read on it, so the
         // internals of a daemon or an SSH failure stop here. See `readableFailure`.
@@ -1202,6 +1239,29 @@ export async function startSession(session: SessionView, token: string): Promise
             failureDetail(error)
         );
         throw error;
+    }
+}
+
+/** The start itself: the machine, then the note that it has one. */
+async function bringUp(session: SessionView, token: string): Promise<void> {
+    // Polaris's own agent on a computer is the desktop app's to fetch and
+    // start; one from before it is refused there (`startOnComputer`).
+    if (session.place === "computer") {
+        await computer.startOnComputer(session, token);
+        await markSessionStarted(session.id, "", "");
+        return;
+    }
+    const boot = await bootstrapFor(session, token);
+    if (session.place === "host") {
+        await startOnHost(session, boot);
+        await markSessionStarted(session.id, "", boot.workdir);
+    } else {
+        await startPlaced(session, boot);
+        await markSessionStarted(
+            session.id,
+            commands.sessionContainerName(session.id),
+            boot.workdir
+        );
     }
 }
 
@@ -1789,7 +1849,7 @@ export async function changeSessionEffort(
 
 /** Whether a session's turn takes a message mid-turn at all (`steerTurn`). */
 function steerable(placement: NonNullable<Awaited<ReturnType<typeof sessionPlacement>>>): boolean {
-    return !core.isSessionOver(placement.state) && acpProviders.usesAcp(placement);
+    return !core.isSessionOver(placement.state) && acpProviders.steersMidTurn(placement);
 }
 
 /** Whether `steerTurn` can deliver into this session, asked before work that
@@ -1802,13 +1862,24 @@ export async function canSteerTurn(sessionId: string): Promise<boolean> {
 /**
  * Deliver a message into the turn the agent is on, so it reads it at its next
  * step and answers without stopping (Claude Code's own behavior for a message
- * typed mid-turn). Only Chat can: the ACP steering extension or Codex's
- * `turn/steer`. A runner turn (`claude -p`) has no input to add to. False
- * whenever it was not delivered, so the caller queues it instead; never throws.
+ * typed mid-turn). Chat can, through the ACP steering extension or Codex's
+ * `turn/steer`, and so can Polaris's own agent in the runner, which reads the
+ * message from its state dir before its next step (`steerPromptCommand`).
+ * Another runner turn (`claude -p`) has no input to add to. False whenever it
+ * was not delivered, so the caller queues it instead; never throws.
  */
 export async function steerTurn(sessionId: string, text: string): Promise<boolean> {
     const placement = await sessionPlacement(sessionId).catch(() => null);
     if (!placement || !steerable(placement)) return false;
+    if (!acpProviders.usesAcp(placement)) {
+        const handed = await runInSession(sessionId, commands.steerPromptCommand(stateDirFor(placement), text)).catch(
+            (error: unknown) => {
+                console.error(`[agent-session] ${sessionId}: the message did not reach the running turn`, error);
+                return null;
+            }
+        );
+        return handed?.code === 0;
+    }
     return acpDrivers
         .acpDriver(sessionId, placement.cli)
         .steer(text)
@@ -2372,6 +2443,96 @@ export async function sweepSilentSessions(
             });
     }
     return failed;
+}
+
+/**
+ * Sessions that have said "Starting" for longer than any start takes, ended
+ * with the reason (BUG-0279).
+ *
+ * The silence sweep above waits hours and fails only a session whose terminal
+ * is gone, which is right for a session that ran and went quiet and wrong for
+ * one that never came up: a start lost to a restart of the dashboard and a boot
+ * stuck inside its container both kept their terminal, or never had one, and
+ * sat on "Starting" with nothing to read.
+ *
+ * - No machine past any start's own timeout: the start was lost, failed.
+ * - A machine whose agent did not come up within the boot deadline: failed
+ *   with the last step its boot printed, and its container ended like Stop's.
+ * - An agent that is up and has simply not reported yet (a tool that says
+ *   nothing before its first prompt) is left alone, and not asked again for
+ *   another deadline.
+ */
+export async function sweepStalledStarts(now = new Date()): Promise<number> {
+    const lost = await prisma.agentSession.findMany({
+        where: {
+            state: "starting",
+            containerId: null,
+            updatedAt: { lt: new Date(now.getTime() - startDeadline.ORPHANED_AFTER_MS) }
+        },
+        select: { id: true },
+        take: 200
+    });
+    let failed = 0;
+    for (const { id } of lost) {
+        if (await failStart(id, startDeadline.START_LOST)) failed += 1;
+    }
+    const deadline = new Date(now.getTime() - startDeadline.BOOT_DEADLINE_MS);
+    const stalled = await prisma.agentSession.findMany({
+        where: {
+            state: "starting",
+            lastEventAt: null,
+            containerId: { not: null },
+            // A computer's desktop app reports its own preparing and failing
+            // (`CodeBootLine`), and takes no commands to ask it with.
+            place: { not: "computer" },
+            startedAt: { lt: deadline },
+            OR: [{ lastProbedAt: null }, { lastProbedAt: { lt: deadline } }]
+        },
+        select: { id: true, place: true, containerId: true },
+        orderBy: { startedAt: "asc" },
+        take: 200
+    });
+    for (const session of stalled) {
+        let ready = false;
+        let screen = "";
+        try {
+            ready = (await runInSession(session.id, commands.agentReadyCommand())).code === 0;
+            if (!ready) screen = (await runInSession(session.id, commands.captureCommand())).output;
+        } catch (error) {
+            console.error(`[agent-session] ${session.id}: could not ask a stalled start:`, error);
+        }
+        if (ready) {
+            await prisma.agentSession.update({ where: { id: session.id }, data: { lastProbedAt: now } });
+            continue;
+        }
+        if (!(await failStart(session.id, startDeadline.bootStalled(screen)))) continue;
+        failed += 1;
+        // The same teardown as Stop's, for the place it was on.
+        if (session.place === "host")
+            await runInSession(session.id, `tmux kill-session -t ${shellQuote(commands.TMUX_SESSION)} || true`, {
+                evenIfFinished: true
+            }).catch(() => undefined);
+        else if (session.containerId)
+            await endContainerSession(session.id).catch((error) => {
+                console.error(`polaris: could not end the container of session ${session.id}:`, error);
+            });
+    }
+    return failed;
+}
+
+/** Fail a session that is still starting, for the reason given. False when it
+ *  moved on meanwhile - it reported, or somebody stopped it. */
+async function failStart(sessionId: string, reason: string): Promise<boolean> {
+    const { count } = await prisma.agentSession.updateMany({
+        where: { id: sessionId, state: "starting" },
+        // Both columns, as `finishSession` writes a refusal: the list shows
+        // `detail`, the Code thread shows `error`.
+        data: { state: "failed", error: reason, detail: reason, tokenHash: null, finishedAt: new Date() }
+    });
+    if (count === 0) return false;
+    await clearSessionWaiting(sessionId);
+    await noticeSessionEnded(sessionId, "failed");
+    return true;
 }
 
 /**

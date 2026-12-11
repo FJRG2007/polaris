@@ -249,7 +249,7 @@ export function ArtifactViewer({
     return (
         <div className="flex h-full min-h-0 flex-col">
             <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                <p className="min-w-0 flex-1 truncate font-mono text-xs" title={artifact.path}>
+                <p className="min-w-0 flex-[1_1_16rem] truncate font-mono text-xs" title={artifact.path}>
                     {artifact.path}
                 </p>
                 {versions.length > 1 ? (
@@ -267,7 +267,7 @@ export function ArtifactViewer({
                         }))}
                     />
                 ) : null}
-                <ui.Button asChild variant="ghost" size="icon" title={t("code.artifacts.download")}>
+                <ui.Button className="ms-auto" asChild variant="ghost" size="icon" title={t("code.artifacts.download")}>
                     <a href={source(version, true)} aria-label={t("code.artifacts.download")} download>
                         <Download className="size-4" />
                     </a>

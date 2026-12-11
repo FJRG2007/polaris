@@ -430,8 +430,13 @@ async function ownerOrgOf(subject: core.GrantSubject, subjectId: string): Promis
                     select: { orgId: true }
                 })
             );
-        default:
-            return null;
+        default: {
+            // An app's own subject: its app says which organization owns it.
+            if (core.isCoreGrantSubject(subject)) return null;
+            const resolver = await appShareResolver(subject);
+            if (!resolver?.ownerOrg || !appSubjectIdValid(resolver, subjectId)) return null;
+            return resolver.ownerOrg(subjectId);
+        }
     }
 }
 

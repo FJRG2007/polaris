@@ -93,7 +93,8 @@ const PERMISSION_LABELS: Readonly<Record<core.CoreOrgPermission, NamespaceKey<"a
     "domains.manage": "roles.permissions.domainsManage",
     "vault.manage": "roles.permissions.vaultManage",
     "drive.manage": "roles.permissions.driveManage",
-    "mail.manage": "roles.permissions.mailManage"
+    "mail.manage": "roles.permissions.mailManage",
+    "agents.manage": "roles.permissions.agentsManage"
 };
 
 /** The areas the grid is grouped by, by the name core gives them. An area core

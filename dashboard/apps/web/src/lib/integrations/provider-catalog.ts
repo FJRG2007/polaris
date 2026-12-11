@@ -21,12 +21,18 @@
  */
 
 import { z } from "zod";
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import { forgetEndpointModels, refreshEndpointModels } from "@/lib/agents/endpoint-models";
 import { MODEL_INTEGRATIONS } from "@/lib/integrations/registry";
 import { PROVIDER_ALIASES } from "@/lib/integrations/provider-aliases";
 import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
+import { refreshProviderFeed, restoreProviderFeed, type FeedRefresh } from "@/lib/integrations/provider-feed";
 import type { ModelProviderSeed, ProviderKind } from "@/lib/integrations/model-providers";
+import {
+    LIFECYCLE_REASONS,
+    type LifecycleReason,
+    type ProviderLifecycle
+} from "@/lib/integrations/provider-record";
 import {
     catalogProviders,
     replaceCatalogProviders,
@@ -116,7 +122,12 @@ const SELECT = {
     defaultModelSlug: true,
     defaultModelLabel: true,
     freeKind: true,
-    freeNote: true
+    freeNote: true,
+    logo: true,
+    status: true,
+    statusSince: true,
+    statusReason: true,
+    replacedBy: true
 } as const;
 
 type Row = {
@@ -137,6 +148,12 @@ type Row = {
     defaultModelLabel: string;
     freeKind: string | null;
     freeNote: string | null;
+    logo: string | null;
+    /** active | deprecated | removed */
+    status: string;
+    statusSince: string | null;
+    statusReason: string | null;
+    replacedBy: string | null;
 };
 
 const KINDS: readonly ProviderKind[] = ["lab", "host", "gateway", "listed"];
@@ -166,13 +183,71 @@ export function rowToProvider(row: Row): CatalogProvider | null {
         free:
             row.freeKind === "free" || row.freeKind === "trial"
                 ? { kind: row.freeKind, note: row.freeNote ?? "" }
-                : undefined
+                : undefined,
+        logo: row.logo ?? undefined,
+        status: lifecycleOf(row)
     };
 }
 
-/** What the search matches: the name, the slug and the words people use. */
-export function searchTextOf(slug: string, name: string): string {
-    return [name, slug, ...(PROVIDER_ALIASES[slug] ?? [])].join(" ").toLowerCase();
+/** A stored row's lifecycle, or undefined for an active one. Pure. */
+export function lifecycleOf(row: {
+    status: string;
+    statusSince: string | null;
+    statusReason: string | null;
+    replacedBy: string | null;
+}): ProviderLifecycle | undefined {
+    if (row.status !== "deprecated" && row.status !== "removed") return undefined;
+    const reason = (LIFECYCLE_REASONS as readonly string[]).includes(row.statusReason ?? "")
+        ? (row.statusReason as LifecycleReason)
+        : "unsupported";
+    return {
+        state: row.status,
+        since: row.statusSince ?? "",
+        reason,
+        ...(row.replacedBy ? { replacement: row.replacedBy } : {})
+    };
+}
+
+/** The prefixes a provider's own hosts carry in front of its name. */
+const HOST_PREFIX = /^(?:www|docs|api|app|platform|console|cloud|dashboard)\./;
+
+/** A word with its punctuation gone, so "venice.ai" meets "Venice AI". Pure. */
+function compactWord(text: string): string {
+    return text.replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/** A provider's site as people type it ("venice.ai"), from its links. Pure. */
+function siteOf(url: string | null | undefined): string | null {
+    if (!url) return null;
+    try {
+        return new URL(url).hostname.toLowerCase().replace(HOST_PREFIX, "");
+    } catch {
+        return null;
+    }
+}
+
+/** A typed search word cleaned of the address around it ("https://www.venice.ai/" -> "venice.ai"). Pure. */
+export function searchWord(word: string): string {
+    return word.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+}
+
+/** The forms a typed word matches by: as typed, and without its punctuation. Pure. */
+export function searchForms(word: string): string[] {
+    const typed = searchWord(word);
+    const compact = compactWord(typed);
+    return compact && compact !== typed ? [typed, compact] : [typed];
+}
+
+/**
+ * What the search matches: the name, the slug, the words people use and the
+ * provider's site, each also without its punctuation, so "venice.ai",
+ * "veniceai" and "open-router" find Venice AI and OpenRouter.
+ */
+export function searchTextOf(slug: string, name: string, urls: Array<string | null | undefined> = []): string {
+    const sites = [...new Set(urls.map(siteOf).filter((site): site is string => Boolean(site)))];
+    const parts = [name, slug, ...(PROVIDER_ALIASES[slug] ?? []), ...sites].map((part) => part.toLowerCase());
+    const compact = parts.map(compactWord).filter((part, index) => part && part !== parts[index]);
+    return [...parts, ...compact].join(" ");
 }
 
 /** A provider as the row written for it. */
@@ -200,7 +275,12 @@ export function providerToRow(
         defaultModelLabel: seed.defaultModel.label,
         freeKind: seed.free?.kind ?? null,
         freeNote: seed.free?.note ?? null,
-        searchText: searchTextOf(seed.slug, seed.name)
+        logo: seed.logo ?? null,
+        status: seed.status?.state ?? "active",
+        statusSince: seed.status?.since ?? null,
+        statusReason: seed.status?.reason ?? null,
+        replacedBy: seed.status?.replacement ?? null,
+        searchText: searchTextOf(seed.slug, seed.name, [seed.docsUrl, seed.keyUrl, seed.baseUrl])
     };
 }
 
@@ -296,6 +376,9 @@ export async function ensureProviderCatalog(force = false): Promise<void> {
     inFlight = (async () => {
         try {
             if (!seeded) {
+                // The kept feed first, so a boot writes its records rather than
+                // briefly putting the image's older ones back.
+                await restoreProviderFeed();
                 await seedProviderCatalog();
                 seeded = true;
             }
@@ -311,6 +394,21 @@ export async function ensureProviderCatalog(force = false): Promise<void> {
         }
     })();
     return inFlight;
+}
+
+/**
+ * Read the signed provider feed and, when it carries a newer copy, write its
+ * records into the store. Never throws; a feed that cannot be read leaves the
+ * catalog as it is.
+ */
+export async function refreshCuratedProviders(): Promise<FeedRefresh> {
+    return refreshProviderFeed(async () => {
+        await seedProviderCatalog();
+        await loadProviderCatalog();
+    }).catch((error: unknown) => ({
+        state: "failed" as const,
+        error: error instanceof Error ? error.message : "unknown"
+    }));
 }
 
 // ---------------------------------------------------------------------------
@@ -498,9 +596,28 @@ export async function storeProviderIndex(
             )
         );
     }
+    // A provider the index stopped carrying is deprecated, not deleted: the
+    // keys already stored for it keep working, nobody new is offered it, and it
+    // comes back on its own the day the index lists it again (the upsert above
+    // writes it active).
+    await deprecateUnlisted(rows.map((row) => row.slug));
     await rememberIndex({ etag, refreshedAt: new Date(), providers: rows.length, lastError: null });
     await loadProviderCatalog().catch(() => undefined);
     return { ok: true, providers: rows.length };
+}
+
+/** Mark the index rows not in `listed` as deprecated, from today. */
+export async function deprecateUnlisted(listed: readonly string[]): Promise<number> {
+    const result = await prisma.modelProviderEntry.updateMany({
+        where: { source: "index", status: "active", slug: { notIn: [...listed] } },
+        data: {
+            status: "deprecated",
+            statusSince: new Date().toISOString().slice(0, 10),
+            statusReason: "unlisted",
+            replacedBy: null
+        }
+    });
+    return result.count;
 }
 
 async function rememberIndex(data: {
@@ -533,7 +650,13 @@ export const providerSearchSchema = z.object({
     query: z.string().trim().max(80).default(""),
     kind: z.enum(["lab", "host", "gateway", "listed", "custom"]).nullish(),
     free: z.enum(["any", "free", "trial"]).nullish(),
-    offset: z.number().int().min(0).max(100_000).default(0),
+    /** How it is spoken to: an endpoint's wire (OpenAI- or Anthropic-compatible). */
+    wire: z.enum(["openai", "anthropic"]).nullish(),
+    /** Where the last page ended (`encodeProviderCursor`); absent is the start. */
+    cursor: z.string().max(400).nullish(),
+    /** The providers the reader already holds a key for: listed first on the
+     *  first page, deprecated or not, and left out of the pages after it. */
+    connected: z.array(z.string().min(1).max(80)).max(200).default([]),
     take: z.number().int().min(1).max(50).default(24)
 });
 
@@ -545,22 +668,40 @@ export interface ProviderHit {
     name: string;
     kind: string;
     source: string;
-    freeTier: { kind: "free" | "trial"; note: string } | null;
+    freeTier: { kind: "free" | "trial"; note: string; } | null;
+    logo: string | null;
+    status: ProviderLifecycle | null;
+    /** The reader holds a key for it. */
+    connected: boolean;
 }
 
 /**
- * One page of the catalog, filtered and searched in the database. The
- * hand-written providers come first, then by name. `next` is the offset of the
- * following page, or null on the last.
+ * Where a page ended, as the sort key of its last row. Keyset rather than an
+ * offset: the database seeks straight to the row on the `(status, rank, name,
+ * slug)` index, so page ten thousand costs what page one does. Opaque to the
+ * browser, and checked when it comes back.
  */
-export async function searchProviderCatalog(
-    input: ProviderSearch
-): Promise<{ hits: ProviderHit[]; next: number | null }> {
-    const search = providerSearchSchema.parse(input);
+const cursorSchema = z.tuple([z.number().int(), z.string().max(200), z.string().max(80)]);
+
+export function encodeProviderCursor(row: { rank: number; name: string; slug: string; }): string {
+    return Buffer.from(JSON.stringify([row.rank, row.name, row.slug])).toString("base64url");
+}
+
+export function decodeProviderCursor(cursor: string): { rank: number; name: string; slug: string; } | null {
+    try {
+        const parsed = cursorSchema.safeParse(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
+        return parsed.success ? { rank: parsed.data[0], name: parsed.data[1], slug: parsed.data[2] } : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The filters a search asks for, as a `where`. Pure. */
+export function providerSearchWhere(search: z.output<typeof providerSearchSchema>): { AND: Prisma.ModelProviderEntryWhereInput[] } {
     const words = search.query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
-    const where = {
+    return {
         AND: [
-            ...words.map((word) => ({ searchText: { contains: word } })),
+            ...words.map((word) => ({ OR: searchForms(word).map((form) => ({ searchText: { contains: form } })) })),
             ...(search.kind === "custom"
                 ? [{ source: "custom" }]
                 : search.kind
@@ -570,18 +711,69 @@ export async function searchProviderCatalog(
                 ? [{ freeKind: { not: null } }]
                 : search.free
                   ? [{ freeKind: search.free }]
-                  : [])
+                  : []),
+            ...(search.wire ? [{ wire: search.wire }] : [])
         ]
     };
+}
+
+/**
+ * One page of the catalog, filtered and searched in the database.
+ *
+ * Ranked the way a store ranks: what the reader already connected first, then
+ * the hand-written providers, the curated ones, operator-added and finally the
+ * long tail from the public index (`rank`), by name within each. A provider
+ * that is deprecated or removed is never offered to somebody connecting a new
+ * key; it is listed only to a reader who already holds one, with its notice.
+ * `next` is the cursor of the following page, or null on the last.
+ */
+export async function searchProviderCatalog(
+    input: ProviderSearch
+): Promise<{ hits: ProviderHit[]; next: string | null; }> {
+    const search = providerSearchSchema.parse(input);
+    const filters = providerSearchWhere(search);
+    const connected = [...new Set(search.connected)];
+    const after = search.cursor ? decodeProviderCursor(search.cursor) : null;
+    if (search.cursor && !after) return { hits: [], next: null };
+
+    const pinned =
+        !after && connected.length > 0
+            ? await prisma.modelProviderEntry.findMany({
+                  where: { AND: [...filters.AND, { slug: { in: connected } }] },
+                  select: HIT_SELECT,
+                  orderBy: [{ rank: "asc" }, { name: "asc" }, { slug: "asc" }],
+                  take: connected.length
+              })
+            : [];
     const rows = await prisma.modelProviderEntry.findMany({
-        where,
+        where: {
+            AND: [
+                ...filters.AND,
+                { status: "active" },
+                ...(connected.length > 0 ? [{ slug: { notIn: connected } }] : []),
+                ...(after
+                    ? [
+                          {
+                              OR: [
+                                  { rank: { gt: after.rank } },
+                                  { rank: after.rank, name: { gt: after.name } },
+                                  { rank: after.rank, name: after.name, slug: { gt: after.slug } }
+                              ]
+                          }
+                      ]
+                    : [])
+            ]
+        },
         select: HIT_SELECT,
         orderBy: [{ rank: "asc" }, { name: "asc" }, { slug: "asc" }],
-        skip: search.offset,
         take: search.take + 1
     });
-    const hits = rows.slice(0, search.take).map(toHit);
-    return { hits, next: rows.length > search.take ? search.offset + search.take : null };
+    const page = rows.slice(0, search.take);
+    const last = page[page.length - 1];
+    return {
+        hits: [...pinned.map((row) => toHit(row, true)), ...page.map((row) => toHit(row, false))],
+        next: rows.length > search.take && last ? encodeProviderCursor(last) : null
+    };
 }
 
 const HIT_SELECT = {
@@ -589,18 +781,32 @@ const HIT_SELECT = {
     name: true,
     kind: true,
     source: true,
+    rank: true,
     freeKind: true,
-    freeNote: true
+    freeNote: true,
+    logo: true,
+    status: true,
+    statusSince: true,
+    statusReason: true,
+    replacedBy: true
 } as const;
 
-function toHit(row: {
+type HitRow = {
     slug: string;
     name: string;
     kind: string;
     source: string;
+    rank: number;
     freeKind: string | null;
     freeNote: string | null;
-}): ProviderHit {
+    logo: string | null;
+    status: string;
+    statusSince: string | null;
+    statusReason: string | null;
+    replacedBy: string | null;
+};
+
+function toHit(row: HitRow, connected: boolean): ProviderHit {
     return {
         slug: row.slug,
         name: row.name,
@@ -609,7 +815,10 @@ function toHit(row: {
         freeTier:
             row.freeKind === "free" || row.freeKind === "trial"
                 ? { kind: row.freeKind, note: row.freeNote ?? "" }
-                : null
+                : null,
+        logo: row.logo,
+        status: lifecycleOf(row) ?? null,
+        connected
     };
 }
 
@@ -621,7 +830,7 @@ export async function providerHits(slugs: readonly string[]): Promise<ProviderHi
         where: { slug: { in: unique } },
         select: HIT_SELECT
     });
-    return rows.map(toHit);
+    return rows.map((row) => toHit(row, false));
 }
 
 /** The most operator-added providers listed on the admin screen. */

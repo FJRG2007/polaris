@@ -41,3 +41,15 @@ per picked account and the server refuses to send it for the caller's own id or
 an unknown one. The add re-resolves what was typed, refuses the caller's own id
 whichever identifier led to it, and refuses an id the text did not resolve to,
 all before the proof is checked.
+
+## Follow-up: the field is a people picker
+
+Typing your own name, username or address still answered "That is you. Pick
+somebody else." in red. The field is now the shared people picker
+(`PeoplePicker`) over `searchSuccessors`, which leaves the account that is
+looking out of every read it makes (in the `where`, not afterwards), so your own
+identifiers list nobody and a name you share lists only the other account. Two
+people with one name are both listed with their handles instead of being refused
+as ambiguous. The add sends the picked id with the text that offered it; the
+server runs the same search again, refuses an id it does not offer, and still
+refuses the caller's own id before the proof is checked.

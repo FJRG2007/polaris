@@ -410,6 +410,19 @@ export async function signWithAccountKey(bytes: Uint8Array): Promise<{ userId: s
 
 async function keepOnDevice(userId: string, held: HeldKey): Promise<void> {
     await deviceLock.createDeviceLock(deviceStore(), userId, held.accountKey, held.akVersion);
+    for (const listener of keptListeners) listener(userId);
+}
+
+const keptListeners = new Set<(userId: string) => void>();
+
+/**
+ * Told whenever an account key is kept on this browser - a sign-in, a QR
+ * hand-over, a recovery code, a first key - so an open chat takes it at once
+ * instead of at its next look (BUG-0259). Answers the unsubscribe.
+ */
+export function onAccountKeyKept(listener: (userId: string) => void): () => void {
+    keptListeners.add(listener);
+    return () => void keptListeners.delete(listener);
 }
 
 /**
@@ -438,13 +451,51 @@ export async function promoteNextGeneration(state: KeyState): Promise<HeldKey | 
  */
 export const firstKeySlot = (userId: string) => `${userId}/first`;
 
-/** A key kept under `slot`, moved to the device lock once it is the account's published key. */
-async function promoteSlot(state: KeyState, slot: string): Promise<HeldKey | null> {
+/**
+ * Where the key a password sign-in released waits on this browser until it is
+ * checked against the account's published key and kept as the device lock
+ * (BUG-0257). Written the moment the sign-in is answered, before anything else
+ * goes over the network, so a page that moves on - the phone app's whole page
+ * load after a sign-in always does - cannot take the key with it: the next
+ * call that reaches for the key on the next page promotes it. It is the same
+ * shape and protection as the device lock itself (a fresh non-extractable key
+ * in IndexedDB); the password's own lock key is never stored.
+ */
+export const releasedKeySlot = (userId: string) => `${userId}/password`;
+
+/**
+ * Keep the account key a password sign-in just released, under
+ * `releasedKeySlot`, before the page can move on. Opened here from the
+ * envelope with this login's lock key, which stays in memory; nothing goes over
+ * the network. Never throws.
+ */
+export async function keepReleasedKey(userId: string, lockKey: CryptoKey, lock: ReleasedLock): Promise<boolean> {
+    let accountKey: Uint8Array | null = null;
+    try {
+        const envelope = fromText(lock.envelope);
+        if (envelope.length !== LOCK_ENVELOPE_BYTES) return false;
+        accountKey = await (await openPasswordLock()).openWithPassword(envelope, lockKey, userId, lock.akVersion);
+        await deviceLock.createDeviceLock(deviceStore(), releasedKeySlot(userId), accountKey, lock.akVersion);
+        return true;
+    } catch {
+        return false;
+    } finally {
+        accountKey?.fill(0);
+    }
+}
+
+/**
+ * A key kept under `slot`, moved to the device lock once it is the account's
+ * published key. `dropStale` forgets a kept key that is not, for a slot whose
+ * key can never become the published one later.
+ */
+async function promoteSlot(state: KeyState, slot: string, dropStale = false): Promise<HeldKey | null> {
     const store = deviceStore();
     const next = await deviceLock.openDeviceLock(store, slot).catch(() => null);
     if (!next) return null;
     if (!(await isPublished(state, next))) {
         next.accountKey.fill(0);
+        if (dropStale) await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
         return null;
     }
     await keepOnDevice(state.userId, next);
@@ -471,10 +522,17 @@ async function fromDevice(state: KeyState): Promise<HeldKey | null> {
         if (held && (await isPublished(state, held))) return held;
         held?.accountKey.fill(0);
         // A rotation from this browser that committed before it could swap its lock.
-        if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) return await promoteNextGeneration(state);
+        if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) {
+            const next = await promoteNextGeneration(state);
+            if (next) return next;
+        }
         // A first key whose publish outlived the page that made it (BUG-0141).
-        if (!held && state.accountKey?.akVersion === FIRST_VERSION) return await promoteSlot(state, firstKeySlot(state.userId));
-        return null;
+        if (!held && state.accountKey?.akVersion === FIRST_VERSION) {
+            const first = await promoteSlot(state, firstKeySlot(state.userId));
+            if (first) return first;
+        }
+        // A password sign-in whose page moved on before the key was kept (BUG-0257).
+        return await promoteSlot(state, releasedKeySlot(state.userId), true);
     } catch {
         return null;
     }
@@ -604,6 +662,8 @@ export async function settleAfterPassword(
             if (opened) {
                 held = opened;
                 await keepOnDevice(state.userId, opened);
+                // Kept: the copy the sign-in put aside for a page that moved on is not needed.
+                await deviceLock.forgetDeviceLock(deviceStore(), releasedKeySlot(state.userId)).catch(() => undefined);
                 return true;
             }
         }
@@ -708,6 +768,99 @@ export async function sealPasswordLock(password: string, held: HeldKey): Promise
         passwordLock: { akVersion: held.akVersion, envelope: toText(envelope) }
     });
     return done.data?.passwordLock?.envelope === toText(envelope);
+}
+
+/** How an unlock asked for on a chat screen ended. */
+export type UnlockResult = "unlocked" | "wrong" | "cancelled" | "unavailable" | "failed";
+
+const passwordRejected = (caught: unknown): boolean => caught instanceof Error && caught.name === "PasswordRejectedError";
+
+/**
+ * Open the account key on this signed-in browser with the account's password,
+ * right where it is missing (BUG-0295). A key reached a device only at sign-in
+ * before, so a phone that stayed signed in - or signed in by a link, a code or
+ * a connection - never asked for it again. The same OPAQUE unlock a sign-in
+ * runs: the password never leaves the tab, and the server throttles it per
+ * account. Never throws.
+ */
+export async function unlockWithPassword(password: string): Promise<UnlockResult> {
+    let held: HeldKey | null = null;
+    try {
+        const state = await keyState();
+        if (!state?.accountKey) return "failed";
+        if (!state.accountKey.hasPasswordLock) return "unavailable";
+        held = await openWithUnlock(password, state);
+        if (!held) return "failed";
+        await keepOnDevice(state.userId, held);
+        return "unlocked";
+    } catch (caught) {
+        return passwordRejected(caught) ? "wrong" : "failed";
+    } finally {
+        held?.accountKey.fill(0);
+    }
+}
+
+/**
+ * Open the account key on this signed-in browser with a passkey that holds a
+ * lock for it (BUG-0295). The PRF output is the proof - only the authenticator
+ * holding the credential produces the bytes that open the lock - so the
+ * assertion is not sent anywhere, as with the vault's passkey unlock. Never throws.
+ */
+export async function unlockWithPasskey(): Promise<UnlockResult> {
+    try {
+        const state = await keyState();
+        const version = state?.accountKey?.akVersion;
+        const ids = (state?.accountKey?.passkeyLocks ?? []).filter((lock) => lock.akVersion === version).map((lock) => lock.lockId);
+        if (!state || !ids.length) return "unavailable";
+        if (typeof navigator === "undefined" || typeof navigator.credentials?.get !== "function") return "unavailable";
+        let assertion: Credential | null;
+        try {
+            assertion = await navigator.credentials.get({
+                publicKey: {
+                    challenge: globalThis.crypto.getRandomValues(new Uint8Array(32)),
+                    rpId: window.location.hostname,
+                    allowCredentials: ids.map((id) => ({ type: "public-key" as const, id: new Uint8Array(fromText(id)) })),
+                    userVerification: "required",
+                    timeout: 120_000,
+                    extensions: (await passkeyLock.prfExtension()) as AuthenticationExtensionsClientInputs
+                }
+            });
+        } catch (caught) {
+            const name = caught instanceof DOMException ? caught.name : "";
+            return name === "NotAllowedError" || name === "AbortError" ? "cancelled" : "failed";
+        }
+        if (!assertion || !("getClientExtensionResults" in assertion)) return "failed";
+        const key = assertion as PublicKeyCredential;
+        const output = passkeyLock.prfOutputOf(key.getClientExtensionResults());
+        if (!output) return "unavailable";
+        return (await settleAfterPasskey(toText(new Uint8Array(key.rawId)), output)) ? "unlocked" : "failed";
+    } catch {
+        return "failed";
+    }
+}
+
+/**
+ * Seal a password lock for the key this browser holds, so the account's other
+ * signed-in devices can open it with the password where they are (BUG-0295).
+ * A key made by opening chat (`setUpAccountKey`) had no lock until the next
+ * password sign-in on this browser, which a browser that stays signed in never
+ * reaches - leaving the key on this one device only. Never throws.
+ */
+export async function lockWithPassword(password: string): Promise<UnlockResult> {
+    let held: HeldKey | null = null;
+    try {
+        const state = await keyState();
+        if (!state?.accountKey) return "failed";
+        if (!state.adopted) return "unavailable";
+        if (state.accountKey.hasPasswordLock) return "unlocked";
+        held = await fromDevice(state);
+        if (!held) return "failed";
+        return (await sealPasswordLock(password, held)) ? "unlocked" : "failed";
+    } catch (caught) {
+        return passwordRejected(caught) ? "wrong" : "failed";
+    } finally {
+        held?.accountKey.fill(0);
+    }
 }
 
 /** The new browser's side of a QR sign-in: an offer for one flow. */

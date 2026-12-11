@@ -115,26 +115,43 @@ export function normalizeQuery(raw: string): string {
     return raw.trim().replace(/\s+/g, " ");
 }
 
-export const myInstantsSearchSchema = z.object({
-    spaceId: z.string().uuid(),
-    q: z
-        .string()
-        .max(MYINSTANTS_QUERY_MAX * 4)
-        .transform(normalizeQuery)
-        .pipe(z.string().min(MYINSTANTS_QUERY_MIN).max(MYINSTANTS_QUERY_MAX)),
-    page: z.coerce.number().int().min(1).max(MYINSTANTS_PAGE_MAX).default(1)
-});
+/**
+ * Where a search or a file is asked from: a space's settings, to add a sound
+ * to it, or a call's soundboard, to play one there. Exactly one of the two.
+ */
+const scopeFields = {
+    spaceId: z.string().uuid().optional(),
+    meetingId: z.string().uuid().optional()
+};
+const oneScope = (scope: { spaceId?: string; meetingId?: string }): boolean =>
+    (scope.spaceId === undefined) !== (scope.meetingId === undefined);
+
+export const myInstantsSearchSchema = z
+    .object({
+        ...scopeFields,
+        // Empty is the popular list, which the picker shows before anything is
+        // typed; otherwise at least two letters.
+        q: z
+            .string()
+            .max(MYINSTANTS_QUERY_MAX * 4)
+            .default("")
+            .transform(normalizeQuery)
+            .pipe(z.union([z.literal(""), z.string().min(MYINSTANTS_QUERY_MIN).max(MYINSTANTS_QUERY_MAX)])),
+        page: z.coerce.number().int().min(1).max(MYINSTANTS_PAGE_MAX).default(1)
+    })
+    .refine(oneScope, { message: "scope" });
 
 /** One result to preview or to pick: a search's, by its slug, or a pasted link. */
 export const myInstantsPickSchema = z
     .object({
-        spaceId: z.string().uuid(),
+        ...scopeFields,
         slug: z.string().regex(SLUG).optional(),
         link: z.string().max(2048).optional()
     })
     .refine((pick) => (pick.slug === undefined) !== (pick.link === undefined), {
         message: "one"
     })
+    .refine(oneScope, { message: "scope" })
     .refine((pick) => pick.link === undefined || parseMyInstantsLink(pick.link) !== null, {
         message: "link",
         path: ["link"]
