@@ -48,19 +48,14 @@ function HuggingFaceUse({
 }) {
     const t = useTranslations("modelMarket");
     if (connected === null) return null;
+    const routerId = `huggingface/${model.modelId}`;
+    const ready = t("hf.ready", { id: routerId });
     return connected ? (
         <div className="flex min-w-0 items-center gap-2">
-            <p
-                className={cn(settingType.hint, "min-w-0 flex-1 truncate")}
-                title={`huggingface/${model.modelId}`}
-            >
-                {t("hf.ready", { id: `huggingface/${model.modelId}` })}
+            <p className={cn(settingType.hint, "min-w-0 flex-1 truncate")} title={ready}>
+                {ready}
             </p>
-            <CopyButton
-                value={`huggingface/${model.modelId}`}
-                label={model.name}
-                className="shrink-0"
-            />
+            <CopyButton value={routerId} label={model.name} className="shrink-0" />
         </div>
     ) : (
         <div>
