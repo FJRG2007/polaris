@@ -33,7 +33,7 @@ import { useStepUpGate } from "@/components/use-step-up-gate";
 import { RelativeTime } from "@/components/relative-time";
 import type { PasskeyView } from "@/lib/passkey-directory";
 import { Feedback, type SettingLock } from "./setting-card";
-import { KeyRound, Plus, ShieldCheck, Trash2, Usb } from "lucide-react";
+import { ExternalLink, KeyRound, Plus, ShieldCheck, Trash2, Usb } from "lucide-react";
 import { BrowserMark, SystemMark } from "@/components/client-marks";
 import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
 import { PASSKEY_NAME_MAX, passkeyNameKey, passkeyRelyingPartyId } from "@polaris/core";
@@ -73,6 +73,9 @@ function nameProblem(t: NamespaceTranslator<"accountSecurity">, name: string, pa
     const key = passkeyNameKey(trimmed);
     return passkeys.some((passkey) => passkeyNameKey(passkey.name) === key) ? t("passkeys.nameTaken") : null;
 }
+
+/** The key maker's own store, checked to be on its own domain. */
+const SECURITY_KEY_STORE = "https://www.yubico.com/store/";
 
 export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock?: SettingLock }) {
     const router = useRouter();
@@ -301,6 +304,15 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                         <div className="min-w-0">
                             <p className={settingType.body}>{t("passkeys.hardware.title")}</p>
                             <p className={settingType.hint}>{t("passkeys.hardware.body")}</p>
+                            <a
+                                className={cn(settingType.hint, "mt-1 inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground")}
+                                href={SECURITY_KEY_STORE}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {t("passkeys.hardware.buy")}
+                                <ExternalLink className="size-3 shrink-0" aria-hidden />
+                            </a>
                         </div>
                     </div>
                 )}

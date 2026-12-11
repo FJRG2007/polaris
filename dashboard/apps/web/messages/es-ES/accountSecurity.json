@@ -453,7 +453,8 @@
         },
         "hardware": {
             "title": "Añade una llave de seguridad para la máxima protección",
-            "body": "Una llave física que conectas o acercas solo funciona cuando la tienes en la mano, y no se puede copiar ni sincronizar en otro sitio. Guarda una segunda en un lugar seguro como repuesto."
+            "body": "Una llave física que conectas o acercas solo funciona cuando la tienes en la mano, y no se puede copiar ni sincronizar en otro sitio. Guarda una segunda en un lugar seguro como repuesto.",
+            "buy": "Comprar una llave"
         }
     },
     "emailLink": {
