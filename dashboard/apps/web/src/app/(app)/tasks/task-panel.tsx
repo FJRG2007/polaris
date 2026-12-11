@@ -157,6 +157,8 @@ export function TaskPanel({
     const [openId, setOpenId] = useState<string | null>(taskId);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [sharing, setSharing] = useState(false);
+    // Another task opened in the panel starts with its share dialog closed.
+    useEffect(() => setSharing(false), [openId]);
     const [loading, startLoading] = useTransition();
     /**
      * The task as the server last confirmed it, which is what an edit is measured
