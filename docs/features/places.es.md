@@ -41,13 +41,13 @@ allí, conectado en Servidores.
 
 Para cada cámara eliges qué detecta:
 
-| Opción | Qué hace |
-| --- | --- |
-| Nada | Verla en directo, y grabar si lo pediste |
-| Los avisos de la propia cámara | La cámara decide que algo se movió y se lo dice a Polaris |
-| Movimiento | Polaris vigila la imagen pequeña buscando movimiento frente a cómo suele verse |
-| Personas, vehículos y animales | Cuando algo se mueve, Polaris dice qué era y en qué parte de la imagen |
-| Quién es | Compara caras con las personas que le enseñaste; el resto es un desconocido |
+| Opción                         | Qué hace                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------ |
+| Nada                           | Verla en directo, y grabar si lo pediste                                       |
+| Los avisos de la propia cámara | La cámara decide que algo se movió y se lo dice a Polaris                      |
+| Movimiento                     | Polaris vigila la imagen pequeña buscando movimiento frente a cómo suele verse |
+| Personas, vehículos y animales | Cuando algo se mueve, Polaris dice qué era y en qué parte de la imagen         |
+| Quién es                       | Compara caras con las personas que le enseñaste; el resto es un desconocido    |
 
 **Dibuja zonas** sobre la imagen: en una zona vigilada solo cuenta lo que pasa
 dentro, y una zona ignorada nunca se notifica (la calle, el árbol que se mueve
@@ -56,7 +56,7 @@ cuánto tiene que durar algo para contar y la pausa entre dos avisos se ajustan
 por cámara; **Ajustes** guarda los valores con los que empieza cada cámara
 nueva.
 
-La privacidad pone una cámara en *Privada: Polaris no la mira*, o apaga la
+La privacidad pone una cámara en _Privada: Polaris no la mira_, o apaga la
 propia cámara si lo admite. Los **grupos de cámaras** son conjuntos que eliges
 para activar la privacidad en todas a la vez.
 

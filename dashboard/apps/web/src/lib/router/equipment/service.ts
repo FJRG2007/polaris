@@ -16,7 +16,13 @@ import { getSetting, setSetting } from "@/lib/setting-store";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, RouterOsError, fetchStatus, type RosStatus } from "./routeros";
 import { UnifiController, UnifiError, fetchUnifiStatus, type UnifiStatus } from "./unifi";
-import { PinMismatchError, UnreachableError, httpTransport, readFingerprint, type Transport } from "./transport";
+import {
+    PinMismatchError,
+    UnreachableError,
+    httpTransport,
+    readFingerprint,
+    type Transport
+} from "./transport";
 import {
     MAX_EQUIPMENT,
     baseUrl,
@@ -144,7 +150,9 @@ export function controllerOf(
 }
 
 /** The certificate a device presents, for the operator to accept before anything is sent. */
-export async function probeCertificate(input: unknown): Promise<{ fingerprint: string; port: number }> {
+export async function probeCertificate(
+    input: unknown
+): Promise<{ fingerprint: string; port: number }> {
     const parsed = equipmentInputSchema.parse({ ...(input as object), fingerprint: null });
     const port = parsed.port ?? defaultPort(parsed.kind, parsed.scheme);
     try {
@@ -220,7 +228,11 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
     await keep(rest);
     const maps = rest
         .filter((other) => other.kind !== found.kind)
-        .map((other) => (found.kind === "routeros" ? unifiMapKey(found.id, other.id) : unifiMapKey(other.id, found.id)));
+        .map((other) =>
+            found.kind === "routeros"
+                ? unifiMapKey(found.id, other.id)
+                : unifiMapKey(other.id, found.id)
+        );
     const owned = found.kind === "routeros" ? [planKey(id), wanKey(id), wifiKey(id)] : [];
     await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
     return found;

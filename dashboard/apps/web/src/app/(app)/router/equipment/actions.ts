@@ -51,7 +51,9 @@ export async function probeEquipmentAction(
     }
 }
 
-export async function addEquipmentAction(input: unknown): Promise<Result<{ item: EquipmentSummary }>> {
+export async function addEquipmentAction(
+    input: unknown
+): Promise<Result<{ item: EquipmentSummary }>> {
     const user = await requireAdmin();
     try {
         const item = await service.addEquipment(input);

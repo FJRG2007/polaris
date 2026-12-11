@@ -50,8 +50,21 @@ export interface DesiredState {
 }
 
 export type Op =
-    | { readonly kind: "add"; readonly menu: string; readonly key: string; readonly fields: RosRecord; readonly placeBefore?: string }
-    | { readonly kind: "set"; readonly menu: string; readonly id: string; readonly fields: RosRecord; readonly before: RosRecord; readonly selector: string }
+    | {
+          readonly kind: "add";
+          readonly menu: string;
+          readonly key: string;
+          readonly fields: RosRecord;
+          readonly placeBefore?: string;
+      }
+    | {
+          readonly kind: "set";
+          readonly menu: string;
+          readonly id: string;
+          readonly fields: RosRecord;
+          readonly before: RosRecord;
+          readonly selector: string;
+      }
     | {
           readonly kind: "remove";
           readonly menu: string;
@@ -132,7 +145,8 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                 });
         }
         for (const one of ours)
-            if (!wanted.some((record) => record.key === ownedKey(one))) removes.push(removal(desired, menu, one));
+            if (!wanted.some((record) => record.key === ownedKey(one)))
+                removes.push(removal(desired, menu, one));
     }
     for (const set of desired.foreign) {
         const records = current.get(set.menu) ?? [];
@@ -159,7 +173,9 @@ function removal(desired: DesiredState, menu: string, record: RosRecord): Op {
     const writable = desired.writable[menu];
     const restore = Object.fromEntries(
         Object.entries(record).filter(([field]) =>
-            writable ? writable.includes(field) || ALWAYS_WRITABLE.has(field) : !READ_ONLY.has(field)
+            writable
+                ? writable.includes(field) || ALWAYS_WRITABLE.has(field)
+                : !READ_ONLY.has(field)
         )
     );
     return { kind: "remove", menu, id: record[".id"]!, before: record, restore };
@@ -167,7 +183,8 @@ function removal(desired: DesiredState, menu: string, record: RosRecord): Op {
 
 /** A foreign set the previous plans made that the next ones no longer do, as its release. */
 export function released(previous: DesiredState, next: DesiredState): ForeignSet[] {
-    const same = (a: ForeignSet, b: ForeignSet) => a.menu === b.menu && a.by === b.by && a.value === b.value;
+    const same = (a: ForeignSet, b: ForeignSet) =>
+        a.menu === b.menu && a.by === b.by && a.value === b.value;
     return previous.foreign
         .filter((one) => one.release && !next.foreign.some((other) => same(one, other)))
         .filter((one, index, all) => all.findIndex((other) => same(one, other)) === index)
@@ -246,8 +263,12 @@ export function inverseScript(ops: readonly Op[]): string {
         } else if (op.kind === "remove") {
             const key = ownedKey(op.before) ?? "";
             const add = `${menu} add ${assignments(op.restore)}`;
-            const placed = op.placeBefore ? `:do { ${add} place-before=${op.placeBefore} } on-error={ ${add} }` : add;
-            lines.push(`:if ([:len [${menu} find comment=${quote(`${OWNED_PREFIX}${key}`)}]] = 0) do={ ${placed} }`);
+            const placed = op.placeBefore
+                ? `:do { ${add} place-before=${op.placeBefore} } on-error={ ${add} }`
+                : add;
+            lines.push(
+                `:if ([:len [${menu} find comment=${quote(`${OWNED_PREFIX}${key}`)}]] = 0) do={ ${placed} }`
+            );
         } else {
             const before = Object.fromEntries(
                 Object.keys(op.fields).map((field) => [field, op.before[field] ?? ""])
@@ -256,7 +277,9 @@ export function inverseScript(ops: readonly Op[]): string {
             lines.push(`${menu} set${target} ${assignments(before)}`);
         }
     }
-    return lines.map((line) => `:do { ${line} } on-error={ :log error "polaris: an undo step failed" }`).join("\n");
+    return lines
+        .map((line) => `:do { ${line} } on-error={ :log error "polaris: an undo step failed" }`)
+        .join("\n");
 }
 
 /** The job started before a change: waits, then undoes it unless canceled first. */

@@ -20,7 +20,15 @@ import { getSetting, setSetting } from "@/lib/setting-store";
 import { UnifiError } from "./unifi";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, type RosRecord } from "./routeros";
-import { diff, inverseScript, menusOf, released, rollbackJob, ROLLBACK_SECONDS, type Op } from "./reconcile";
+import {
+    diff,
+    inverseScript,
+    menusOf,
+    released,
+    rollbackJob,
+    ROLLBACK_SECONDS,
+    type Op
+} from "./reconcile";
 import {
     controllerOf,
     EquipmentRefusal,
@@ -50,7 +58,9 @@ export { ROLLBACK_SECONDS };
 export const applyInputSchema = z.object({
     routerId: z.string().uuid(),
     plan: z.unknown(),
-    wifiPasswords: z.record(z.string(), z.string().regex(WIFI_PASSWORD, "badWifiPassword")).default({})
+    wifiPasswords: z
+        .record(z.string(), z.string().regex(WIFI_PASSWORD, "badWifiPassword"))
+        .default({})
 });
 
 export interface NetworkPlanView {
@@ -107,7 +117,8 @@ async function holdingRouter<T>(routerId: string, run: () => Promise<T>): Promis
     try {
         return await run();
     } catch (error) {
-        if (error instanceof EquipmentRefusal && error.code === "unconfirmed") held = (ROLLBACK_SECONDS + 15) * 1000;
+        if (error instanceof EquipmentRefusal && error.code === "unconfirmed")
+            held = (ROLLBACK_SECONDS + 15) * 1000;
         throw error;
     } finally {
         if (held) setTimeout(() => busy.delete(routerId), held).unref?.();
@@ -115,14 +126,20 @@ async function holdingRouter<T>(routerId: string, run: () => Promise<T>): Promis
     }
 }
 
-async function readCurrent(router: RouterOs, menus: readonly string[]): Promise<Map<string, RosRecord[]>> {
+async function readCurrent(
+    router: RouterOs,
+    menus: readonly string[]
+): Promise<Map<string, RosRecord[]>> {
     const lists = await Promise.all(menus.map((menu) => router.list(menu)));
     return new Map(menus.map((menu, index) => [menu, lists[index]!]));
 }
 
 async function applyOp(router: RouterOs, op: Op): Promise<void> {
     if (op.kind === "add")
-        await router.add(op.menu, op.placeBefore ? { ...op.fields, "place-before": op.placeBefore } : op.fields);
+        await router.add(
+            op.menu,
+            op.placeBefore ? { ...op.fields, "place-before": op.placeBefore } : op.fields
+        );
     else if (op.kind === "remove") await router.remove(op.menu, op.id);
     else if (op.id === "") await router.command(`${op.menu}/set`, op.fields);
     else await router.set(op.menu, op.id, op.fields);
@@ -130,7 +147,8 @@ async function applyOp(router: RouterOs, op: Op): Promise<void> {
 
 /** The job id `/execute` hands back, or null when the router did not start one. */
 export function jobIdOf(reply: unknown): string | null {
-    const ret = typeof reply === "object" && reply !== null ? (reply as { ret?: unknown }).ret : null;
+    const ret =
+        typeof reply === "object" && reply !== null ? (reply as { ret?: unknown }).ret : null;
     return typeof ret === "string" && /^\*[0-9A-F]+$/.test(ret) ? ret : null;
 }
 
@@ -158,15 +176,22 @@ export async function applyToRouter(
         router.list("/interface/list"),
         wan.lines.some((line) => line.addressing === "dhcp") ? router.list("/ip/dhcp-client") : []
     ]);
-    const hasLanList = lists.some((one) => one.name === "LAN" && !(one.comment ?? "").startsWith("polaris:"));
+    const hasLanList = lists.some(
+        (one) => one.name === "LAN" && !(one.comment ?? "").startsWith("polaris:")
+    );
     const gateways = new Map(
-        clients.filter((one) => one.gateway).map((one) => [one.interface ?? "", one.gateway!] as const)
+        clients
+            .filter((one) => one.gateway)
+            .map((one) => [one.interface ?? "", one.gateway!] as const)
     );
     // A line without a lease has no gateway to reach its probe through yet.
     for (const line of wan.lines)
         if (line.addressing === "dhcp" && !gateways.has(line.interface))
             throw new EquipmentRefusal("wanNoGateway", line.name);
-    const next = mergeDesired(desiredState(plan, { polarisAddress, hasLanList }), wanDesiredState(wan, gateways));
+    const next = mergeDesired(
+        desiredState(plan, { polarisAddress, hasLanList }),
+        wanDesiredState(wan, gateways)
+    );
     const before = mergeDesired(
         desiredState(previous.plan, { polarisAddress, hasLanList }),
         wanDesiredState(previous.wan, gateways)
@@ -186,7 +211,9 @@ export async function applyToRouter(
         }
     } catch (error) {
         // Still connected: undo now rather than in two minutes, and stop the job.
-        await router.command("/execute", { script: inverseScript(done), "as-string": "" }).catch(() => undefined);
+        await router
+            .command("/execute", { script: inverseScript(done), "as-string": "" })
+            .catch(() => undefined);
         await router.remove("/system/script/job", job).catch(() => undefined);
         throw error;
     }
@@ -203,7 +230,10 @@ export async function applyToRouter(
 
 /* ------------------------------------------------------------------ Wi-Fi */
 
-const mapSchema = z.record(z.string(), z.object({ network: z.string(), wlan: z.string().optional() }));
+const mapSchema = z.record(
+    z.string(),
+    z.object({ network: z.string(), wlan: z.string().optional() })
+);
 type UnifiMap = z.infer<typeof mapSchema>;
 
 function idOf(data: readonly unknown[]): string {
@@ -263,7 +293,10 @@ export async function applyToController(
     const existing = (await controller.wlans()) as Record<string, unknown>[];
     const template = existing[0] ?? {};
     const inherited = Object.fromEntries(
-        INHERITED.filter((field) => template[field] !== undefined).map((field) => [field, template[field]])
+        INHERITED.filter((field) => template[field] !== undefined).map((field) => [
+            field,
+            template[field]
+        ])
     );
     for (const network of plan.networks) {
         if (!network.wifi) continue;
@@ -280,7 +313,10 @@ export async function applyToController(
         map[network.id] = { network: made.id, wlan: ids?.wlan };
         if (made.made) await save(map);
         const body = wlanBody(network, made.id, passwords[network.id]);
-        const wlan = await upsert(controller, "wlanconf", ids?.wlan, body, { ...inherited, ...body });
+        const wlan = await upsert(controller, "wlanconf", ids?.wlan, body, {
+            ...inherited,
+            ...body
+        });
         map[network.id] = { network: made.id, wlan: wlan.id };
         if (wlan.made) await save(map);
     }
@@ -327,7 +363,10 @@ export interface ApplyResult {
     readonly wifiFailed: readonly string[];
 }
 
-export async function applyNetworkPlan(input: unknown, transport?: Transport): Promise<ApplyResult> {
+export async function applyNetworkPlan(
+    input: unknown,
+    transport?: Transport
+): Promise<ApplyResult> {
     const parsed = applyInputSchema.parse(input);
     const plan = networkPlanSchema.parse(parsed.plan);
     const stored = await findEquipment(parsed.routerId);
@@ -372,7 +411,10 @@ export async function applyNetworkPlan(input: unknown, transport?: Transport): P
                     )
                 );
             } catch (error) {
-                console.error("polaris: Wi-Fi networks could not be applied to a controller:", error);
+                console.error(
+                    "polaris: Wi-Fi networks could not be applied to a controller:",
+                    error
+                );
                 wifiFailed.push(controller.name);
             }
         }
@@ -383,7 +425,10 @@ export async function applyNetworkPlan(input: unknown, transport?: Transport): P
 export const applyWanSchema = z.object({ routerId: z.string().uuid(), wan: z.unknown() });
 
 /** Brings the router's internet lines to `wan`, keeping its networks as they are. */
-export async function applyWanPlan(input: unknown, transport?: Transport): Promise<RouterApplyOutcome> {
+export async function applyWanPlan(
+    input: unknown,
+    transport?: Transport
+): Promise<RouterApplyOutcome> {
     const parsed = applyWanSchema.parse(input);
     const wan = wanPlanSchema.parse(parsed.wan);
     const stored = await findEquipment(parsed.routerId);

@@ -121,7 +121,8 @@ export class UnifiController {
                 return this.session;
             }
             if (answer.status === 401 || answer.status === 403) throw new UnifiError("auth", "");
-            if (this.target.unifiOs === true) throw new UnifiError("unexpected", `${answer.status}`);
+            if (this.target.unifiOs === true)
+                throw new UnifiError("unexpected", `${answer.status}`);
         }
         const answer = await this.transport({
             method: "POST",
@@ -131,7 +132,12 @@ export class UnifiController {
         });
         unwrapEnvelope(answer);
         const cookie = cookieHeader(answer.cookies);
-        this.session = { prefix: "", cookie, csrf: cookieValue(cookie, "csrf_token"), unifiOs: false };
+        this.session = {
+            prefix: "",
+            cookie,
+            csrf: cookieValue(cookie, "csrf_token"),
+            unifiOs: false
+        };
         return this.session;
     }
 

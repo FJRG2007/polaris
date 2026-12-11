@@ -16,7 +16,10 @@ export default async function HomeNetworkPage() {
     const t = await getTranslations("router");
     return (
         <div className="mx-auto flex w-full max-w-5xl flex-col">
-            <PageHeader title={t("equipment.homeNetworkTitle")} description={t("equipment.homeNetworkBody")} />
+            <PageHeader
+                title={t("equipment.homeNetworkTitle")}
+                description={t("equipment.homeNetworkBody")}
+            />
             <HomeNetworkView />
         </div>
     );

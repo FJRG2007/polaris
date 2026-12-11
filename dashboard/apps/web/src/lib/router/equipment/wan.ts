@@ -58,13 +58,29 @@ export const wanPlanSchema = z
         plan.lines.forEach((line, index) => {
             const earlier = plan.lines.slice(0, index);
             if (line.addressing === "static" && !line.gateway)
-                context.addIssue({ code: "custom", message: "required", path: ["lines", index, "gateway"] });
+                context.addIssue({
+                    code: "custom",
+                    message: "required",
+                    path: ["lines", index, "gateway"]
+                });
             if (earlier.some((other) => other.probe === line.probe))
-                context.addIssue({ code: "custom", message: "probeTaken", path: ["lines", index, "probe"] });
+                context.addIssue({
+                    code: "custom",
+                    message: "probeTaken",
+                    path: ["lines", index, "probe"]
+                });
             if (earlier.some((other) => other.interface === line.interface))
-                context.addIssue({ code: "custom", message: "portTaken", path: ["lines", index, "interface"] });
+                context.addIssue({
+                    code: "custom",
+                    message: "portTaken",
+                    path: ["lines", index, "interface"]
+                });
             if (earlier.some((other) => other.id === line.id))
-                context.addIssue({ code: "custom", message: "duplicate", path: ["lines", index, "id"] });
+                context.addIssue({
+                    code: "custom",
+                    message: "duplicate",
+                    path: ["lines", index, "id"]
+                });
         });
     });
 export type WanPlan = z.infer<typeof wanPlanSchema>;
@@ -96,15 +112,20 @@ export function dhcpScript(line: Pick<RouterWanLine, "id">): string {
 }
 
 /** Every record the plan needs, given the gateway each DHCP line holds now. */
-export function wanDesiredState(plan: WanPlan, gateways: ReadonlyMap<string, string>): DesiredState {
+export function wanDesiredState(
+    plan: WanPlan,
+    gateways: ReadonlyMap<string, string>
+): DesiredState {
     const owned: OwnedRecord[] = [];
     const foreign: ForeignSet[] = [];
-    const add = (menu: string, key: string, fields: Record<string, string>) => owned.push({ menu, key, fields });
+    const add = (menu: string, key: string, fields: Record<string, string>) =>
+        owned.push({ menu, key, fields });
     const lines = plan.lines;
     const balanced = plan.mode === "balance" && lines.length > 1;
 
     lines.forEach((line, index) => {
-        const gateway = line.addressing === "static" ? line.gateway! : gateways.get(line.interface) ?? "";
+        const gateway =
+            line.addressing === "static" ? line.gateway! : (gateways.get(line.interface) ?? "");
         const key = `wan:${line.id}`;
         // The probe is reached through this line alone.
         add("/ip/route", `${key}:probe`, {
@@ -119,7 +140,11 @@ export function wanDesiredState(plan: WanPlan, gateways: ReadonlyMap<string, str
             "check-gateway": "ping",
             distance: String(index + 1)
         });
-        add("/ip/firewall/nat", key, { chain: "srcnat", "out-interface": line.interface, action: "masquerade" });
+        add("/ip/firewall/nat", key, {
+            chain: "srcnat",
+            "out-interface": line.interface,
+            action: "masquerade"
+        });
         if (line.addressing === "dhcp")
             foreign.push({
                 menu: "/ip/dhcp-client",
@@ -148,7 +173,10 @@ export function wanDesiredState(plan: WanPlan, gateways: ReadonlyMap<string, str
     const mangle = "/ip/firewall/mangle";
     if (balanced) {
         for (const range of LOCAL_RANGES)
-            add("/ip/firewall/address-list", `wan:local:${range}`, { list: LOCAL_LIST, address: range });
+            add("/ip/firewall/address-list", `wan:local:${range}`, {
+                list: LOCAL_LIST,
+                address: range
+            });
         for (const line of lines)
             add(mangle, `wan:${line.id}:in`, {
                 chain: "prerouting",
@@ -200,7 +228,13 @@ export function wanDesiredState(plan: WanPlan, gateways: ReadonlyMap<string, str
     }
 
     return {
-        menus: ["/routing/table", "/ip/route", "/ip/firewall/address-list", "/ip/firewall/nat", mangle],
+        menus: [
+            "/routing/table",
+            "/ip/route",
+            "/ip/firewall/address-list",
+            "/ip/firewall/nat",
+            mangle
+        ],
         owned,
         foreign,
         ordered: [mangle],
@@ -210,7 +244,15 @@ export function wanDesiredState(plan: WanPlan, gateways: ReadonlyMap<string, str
 
 const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
     "/routing/table": ["name", "fib"],
-    "/ip/route": ["dst-address", "gateway", "scope", "target-scope", "check-gateway", "distance", "routing-table"],
+    "/ip/route": [
+        "dst-address",
+        "gateway",
+        "scope",
+        "target-scope",
+        "check-gateway",
+        "distance",
+        "routing-table"
+    ],
     "/ip/firewall/address-list": ["list", "address"],
     "/ip/firewall/nat": ["chain", "out-interface", "action"],
     "/ip/firewall/mangle": [

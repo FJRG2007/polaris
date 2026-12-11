@@ -38,13 +38,13 @@ through a server of yours that lives there, connected under Servers.
 
 For each camera you choose what it notices:
 
-| Choice | What it does |
-| --- | --- |
-| Nothing | Watch it live, and record if you asked for that |
-| The camera's own alerts | The camera decides something moved and tells Polaris |
-| Movement | Polaris watches the small stream for movement against what the view normally looks like |
-| People, vehicles and animals | When something moves, Polaris says what it was and where in the picture |
-| Who it is | Compares faces against the people you taught it; everybody else is a stranger |
+| Choice                       | What it does                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| Nothing                      | Watch it live, and record if you asked for that                                         |
+| The camera's own alerts      | The camera decides something moved and tells Polaris                                    |
+| Movement                     | Polaris watches the small stream for movement against what the view normally looks like |
+| People, vehicles and animals | When something moves, Polaris says what it was and where in the picture                 |
+| Who it is                    | Compares faces against the people you taught it; everybody else is a stranger           |
 
 **Draw areas** on the picture: an area to watch means only what happens inside
 counts, an area to ignore is never reported (the road, the tree that moves all
@@ -52,7 +52,7 @@ afternoon). Until you draw one, the whole picture counts. Sensitivity, how long
 something has to last before it counts, and the gap between two reports are set
 per camera; **Settings** holds the values every new camera starts with.
 
-Privacy switches a camera to *Private - Polaris is not watching*, or switches
+Privacy switches a camera to _Private - Polaris is not watching_, or switches
 the camera itself off where it supports that. **Sets of cameras** are groups you
 pick to switch privacy on all of them at once.
 

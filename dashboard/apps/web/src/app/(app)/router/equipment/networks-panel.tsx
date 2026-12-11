@@ -101,7 +101,11 @@ export function NetworksPanel({
         setApplying(true);
         setNotice(null);
         try {
-            const answer = await actions.applyNetworkPlanAction({ routerId, plan: draft, wifiPasswords: passwords });
+            const answer = await actions.applyNetworkPlanAction({
+                routerId,
+                plan: draft,
+                wifiPasswords: passwords
+            });
             if (answer.error !== undefined) {
                 setNotice({ tone: "danger", text: answer.error });
                 return;
@@ -111,7 +115,12 @@ export function NetworksPanel({
             setPasswords({});
             setNotice(
                 answer.result.wifiFailed.length
-                    ? { tone: "danger", text: t("equipment.wifiFailed", { names: answer.result.wifiFailed.join(", ") }) }
+                    ? {
+                          tone: "danger",
+                          text: t("equipment.wifiFailed", {
+                              names: answer.result.wifiFailed.join(", ")
+                          })
+                      }
                     : { tone: "success", text: t("equipment.applied") }
             );
         } catch {
@@ -132,11 +141,16 @@ export function NetworksPanel({
                         <ui.Button
                             size="sm"
                             variant="outline"
-                            aria-disabled={plan.networks.length >= MAX_NETWORKS || (homeAutomationOnly && noTrunk)}
+                            aria-disabled={
+                                plan.networks.length >= MAX_NETWORKS ||
+                                (homeAutomationOnly && noTrunk)
+                            }
                             onClick={() =>
                                 plan.networks.length < MAX_NETWORKS &&
                                 !(homeAutomationOnly && noTrunk) &&
-                                setEditing(homeAutomationNetwork(plan, t("equipment.homeAutomationName")))
+                                setEditing(
+                                    homeAutomationNetwork(plan, t("equipment.homeAutomationName"))
+                                )
                             }
                         >
                             <Wifi className="size-4" aria-hidden />
@@ -144,20 +158,24 @@ export function NetworksPanel({
                         </ui.Button>
                     ) : null}
                     {homeAutomationOnly ? null : (
-                    <ui.Button
-                        size="sm"
-                        variant="outline"
-                        aria-disabled={!plan || plan.networks.length >= MAX_NETWORKS}
-                        onClick={() => plan && plan.networks.length < MAX_NETWORKS && setEditing(blank())}
-                    >
-                        <Plus className="size-4" aria-hidden />
-                        {t("addNetwork")}
-                    </ui.Button>
+                        <ui.Button
+                            size="sm"
+                            variant="outline"
+                            aria-disabled={!plan || plan.networks.length >= MAX_NETWORKS}
+                            onClick={() =>
+                                plan && plan.networks.length < MAX_NETWORKS && setEditing(blank())
+                            }
+                        >
+                            <Plus className="size-4" aria-hidden />
+                            {t("addNetwork")}
+                        </ui.Button>
                     )}
                 </div>
             </div>
             <p className="text-xs text-muted-foreground">
-                {homeAutomationOnly ? t("equipment.homeAutomationHint") : t("equipment.networksHint")}
+                {homeAutomationOnly
+                    ? t("equipment.homeAutomationHint")
+                    : t("equipment.networksHint")}
             </p>
             {homeAutomationOnly && noTrunk ? (
                 <p className="text-sm text-warning">
@@ -175,24 +193,37 @@ export function NetworksPanel({
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
                     {shown.map((network) => (
-                        <li key={network.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
+                        <li
+                            key={network.id}
+                            className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm"
+                        >
                             <span className="min-w-0 truncate font-medium" title={network.name}>
                                 {network.name}
                             </span>
                             <ui.Badge>{t("equipment.vlanBadge", { vlan: network.vlan })}</ui.Badge>
-                            <span className="font-mono text-xs text-muted-foreground">{network.cidr}</span>
+                            <span className="font-mono text-xs text-muted-foreground">
+                                {network.cidr}
+                            </span>
                             <ui.Badge variant={network.role === "trusted" ? "neutral" : "warning"}>
                                 {t(`equipment.roles.${network.role}`)}
                             </ui.Badge>
                             {network.wifi ? (
                                 <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                                     <Wifi className="size-3.5 shrink-0" aria-hidden />
-                                    <span className="truncate" title={network.wifi.ssid}>{network.wifi.ssid}</span>
+                                    <span className="truncate" title={network.wifi.ssid}>
+                                        {network.wifi.ssid}
+                                    </span>
                                 </span>
                             ) : null}
                             {!network.internet ? <ui.Badge>{t("noInternet")}</ui.Badge> : null}
                             <div className="ms-auto flex shrink-0 gap-1">
-                                <ui.Button variant="ghost" size="icon-sm" aria-label={t("edit")} title={t("edit")} onClick={() => setEditing(network)}>
+                                <ui.Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("edit")}
+                                    title={t("edit")}
+                                    onClick={() => setEditing(network)}
+                                >
                                     <Pencil className="size-4" aria-hidden />
                                 </ui.Button>
                                 <ui.Button
@@ -200,7 +231,14 @@ export function NetworksPanel({
                                     size="icon-sm"
                                     aria-label={t("remove")}
                                     title={t("remove")}
-                                    onClick={() => setDraft({ ...plan, networks: plan.networks.filter((one) => one.id !== network.id) })}
+                                    onClick={() =>
+                                        setDraft({
+                                            ...plan,
+                                            networks: plan.networks.filter(
+                                                (one) => one.id !== network.id
+                                            )
+                                        })
+                                    }
                                 >
                                     <Trash2 className="size-4" aria-hidden />
                                 </ui.Button>
@@ -213,19 +251,23 @@ export function NetworksPanel({
                 <fieldset className="flex min-w-0 flex-col gap-1">
                     <legend className="text-sm font-medium">{t("equipment.trunkPorts")}</legend>
                     <p className="text-xs text-muted-foreground">{t("equipment.trunkPortsHint")}</p>
-                    {needsTrunk ? <p className="text-xs text-warning">{t("equipment.needsTrunk")}</p> : null}
+                    {needsTrunk ? (
+                        <p className="text-xs text-warning">{t("equipment.needsTrunk")}</p>
+                    ) : null}
                     <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
                         {ports.map((port) => (
-                            <label key={port} className="flex items-center gap-1.5 font-mono text-xs">
+                            <label
+                                key={port}
+                                className="flex items-center gap-1.5 font-mono text-xs"
+                            >
                                 <ui.Checkbox
                                     checked={plan.trunkPorts.includes(port)}
                                     onChange={(event) =>
                                         setDraft({
                                             ...plan,
-                                            trunkPorts:
-                                                event.target.checked
-                                                    ? [...plan.trunkPorts, port]
-                                                    : plan.trunkPorts.filter((one) => one !== port)
+                                            trunkPorts: event.target.checked
+                                                ? [...plan.trunkPorts, port]
+                                                : plan.trunkPorts.filter((one) => one !== port)
                                         })
                                     }
                                 />
@@ -236,14 +278,24 @@ export function NetworksPanel({
                 </fieldset>
             ) : null}
             {notice ? (
-                <p role="status" className={ui.cn("text-sm", notice.tone === "danger" ? "text-danger" : "text-success")}>
+                <p
+                    role="status"
+                    className={ui.cn(
+                        "text-sm",
+                        notice.tone === "danger" ? "text-danger" : "text-success"
+                    )}
+                >
                     {notice.text}
                 </p>
             ) : null}
             {dirty ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">{t("unsaved")}</span>
-                    <ui.Button size="sm" variant="ghost" onClick={() => (setDraft(null), setPasswords({}))}>
+                    <ui.Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => (setDraft(null), setPasswords({}))}
+                    >
                         {t("discard")}
                     </ui.Button>
                     <ui.Button

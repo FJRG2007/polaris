@@ -63,7 +63,8 @@ function pinnedAgent(fingerprint: string, fresh = false): Agent {
         connect: (options, callback) =>
             base(options, (error, socket) => {
                 if (error || !socket) return callback(error ?? new Error("no socket"), null);
-                const presented = (socket as TLSSocket).getPeerCertificate?.()?.fingerprint256 ?? "";
+                const presented =
+                    (socket as TLSSocket).getPeerCertificate?.()?.fingerprint256 ?? "";
                 if (presented !== fingerprint) {
                     socket.destroy();
                     return callback(new PinMismatchError(presented), null);

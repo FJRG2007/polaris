@@ -117,7 +117,9 @@ export function AddEquipmentDialog({
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("equipment.addTitle")}</ui.DialogTitle>
                     <ui.DialogDescription>
-                        {kind === "routeros" ? t("equipment.addRouterBody") : t("equipment.addUnifiBody")}
+                        {kind === "routeros"
+                            ? t("equipment.addRouterBody")
+                            : t("equipment.addUnifiBody")}
                     </ui.DialogDescription>
                 </ui.DialogHeader>
                 <form
@@ -154,7 +156,11 @@ export function AddEquipmentDialog({
                         id="equipment-host"
                         label={`${t("equipment.host")} *`}
                         error={issueOf("host")}
-                        hint={kind === "routeros" ? t("equipment.hostRouterHint") : t("equipment.hostUnifiHint")}
+                        hint={
+                            kind === "routeros"
+                                ? t("equipment.hostRouterHint")
+                                : t("equipment.hostUnifiHint")
+                        }
                     >
                         <ui.Input
                             id="equipment-host"
@@ -169,13 +175,17 @@ export function AddEquipmentDialog({
                         id="equipment-scheme"
                         label={t("equipment.scheme")}
                         error={plainBlocked ? t("equipment.problems.plainPublic") : null}
-                        hint={scheme === "http" ? t("equipment.plainHint") : t("equipment.httpsHint")}
+                        hint={
+                            scheme === "http" ? t("equipment.plainHint") : t("equipment.httpsHint")
+                        }
                     >
                         <ui.Select
                             id="equipment-scheme"
                             aria-label={t("equipment.scheme")}
                             value={scheme}
-                            onValueChange={(value) => edited(setScheme)(value === "http" ? "http" : "https")}
+                            onValueChange={(value) =>
+                                edited(setScheme)(value === "http" ? "http" : "https")
+                            }
                             options={[
                                 { value: "https", label: t("equipment.httpsLabel") },
                                 { value: "http", label: t("equipment.plainLabel") }
@@ -211,7 +221,11 @@ export function AddEquipmentDialog({
                         id="equipment-user"
                         label={`${t("equipment.username")} *`}
                         error={issueOf("username")}
-                        hint={kind === "routeros" ? t("equipment.userRouterHint") : t("equipment.userUnifiHint")}
+                        hint={
+                            kind === "routeros"
+                                ? t("equipment.userRouterHint")
+                                : t("equipment.userUnifiHint")
+                        }
                     >
                         <ui.Input
                             id="equipment-user"
@@ -235,7 +249,9 @@ export function AddEquipmentDialog({
                         <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-3 sm:col-span-2">
                             <p className="text-sm font-medium">{t("equipment.trustTitle")}</p>
                             <p className="text-xs text-muted-foreground">
-                                {t("equipment.trustBody", { address: `${normalizeHost(host)}:${effectivePort}` })}
+                                {t("equipment.trustBody", {
+                                    address: `${normalizeHost(host)}:${effectivePort}`
+                                })}
                             </p>
                             <code className="break-all font-mono text-xs">{fingerprint}</code>
                         </div>
@@ -251,7 +267,11 @@ export function AddEquipmentDialog({
                     <ui.Button variant="ghost" size="sm" onClick={onClose}>
                         {t("cancel")}
                     </ui.Button>
-                    <ui.Button size="sm" aria-disabled={!ready || busy} onClick={() => void submit()}>
+                    <ui.Button
+                        size="sm"
+                        aria-disabled={!ready || busy}
+                        onClick={() => void submit()}
+                    >
                         {busy
                             ? t("equipment.checking")
                             : scheme === "https" && !fingerprint

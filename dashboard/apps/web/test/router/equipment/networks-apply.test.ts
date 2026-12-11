@@ -40,13 +40,19 @@ function routerWith(extra: fx.Route[] = []) {
         fx.on("DELETE", "/rest/system/script/job/*2F", { status: 204 }),
         fx.on("GET", "/rest/system/resource", { body: fx.ROS_RESOURCE }),
         fx.on("GET", "/rest/interface/list", { body: [{ ".id": "*2000010", name: "LAN" }] }),
-        fx.on("GET", "/rest/interface/bridge", { body: [{ ".id": "*20", name: "bridge", "vlan-filtering": "false" }] }),
+        fx.on("GET", "/rest/interface/bridge", {
+            body: [{ ".id": "*20", name: "bridge", "vlan-filtering": "false" }]
+        }),
         fx.on("GET", "/rest/ip/dns", { body: { "allow-remote-requests": "true" } }),
         (request) => (request.method === "GET" ? { body: [] } : undefined),
-        (request) => (request.method === "PUT" ? { status: 201, body: { ".id": "*99" } } : undefined),
+        (request) =>
+            request.method === "PUT" ? { status: 201, body: { ".id": "*99" } } : undefined,
         (request) => (request.method === "PATCH" ? { body: {} } : undefined)
     );
-    const router = new RouterOs({ base: "https://192.168.88.1:443", username: "admin", password: "x" }, transport);
+    const router = new RouterOs(
+        { base: "https://192.168.88.1:443", username: "admin", password: "x" },
+        transport
+    );
     return { router, transport };
 }
 
@@ -60,12 +66,16 @@ describe("applying to the router", () => {
         expect(sent[0]?.url).toMatch(/\/rest\/execute$/);
         const job = JSON.parse(sent[0]!.body!) as { script: string };
         expect(job.script.startsWith(":delay 120s")).toBe(true);
-        expect(job.script).toContain('/interface bridge set [find name="bridge"] vlan-filtering="false"');
+        expect(job.script).toContain(
+            '/interface bridge set [find name="bridge"] vlan-filtering="false"'
+        );
         expect(sent.at(-1)).toMatchObject({ method: "DELETE" });
         expect(sent.at(-1)?.url).toMatch(/\/rest\/system\/script\/job\/\*2F$/);
         // The bridge starts filtering after the VLAN it needs exists.
         const urls = sent.map((one) => `${one.method} ${one.url.replace(/^.*\/rest/, "")}`);
-        expect(urls.indexOf("PATCH /interface/bridge/*20")).toBeGreaterThan(urls.indexOf("PUT /interface/bridge/vlan"));
+        expect(urls.indexOf("PATCH /interface/bridge/*20")).toBeGreaterThan(
+            urls.indexOf("PUT /interface/bridge/vlan")
+        );
     });
 
     it("changes nothing, and starts no job, when there is no rollback to start", async () => {
@@ -76,7 +86,10 @@ describe("applying to the router", () => {
 
     it("undoes at once what it did when a change fails half-way", async () => {
         const { router, transport } = routerWith([
-            fx.on("PUT", "/rest/ip/address", { status: 400, body: { error: 400, message: "Bad Request", detail: "already have such address" } })
+            fx.on("PUT", "/rest/ip/address", {
+                status: 400,
+                body: { error: 400, message: "Bad Request", detail: "already have such address" }
+            })
         ]);
         await expect(applyToRouter(router, plan, null)).rejects.toMatchObject({ code: "rejected" });
         const sent = changes(transport.sent);
@@ -85,7 +98,9 @@ describe("applying to the router", () => {
         expect(body["as-string"]).toBe("");
         expect(body.script).toContain('/interface vlan remove [find comment="polaris:net:iot1"]');
         expect(body.script).not.toContain(":delay");
-        expect(sent.some((one) => one.method === "DELETE" && one.url.endsWith("/job/*2F"))).toBe(true);
+        expect(sent.some((one) => one.method === "DELETE" && one.url.endsWith("/job/*2F"))).toBe(
+            true
+        );
     });
 
     it("leaves the undo job running when the router stops answering after the change", async () => {
@@ -96,8 +111,14 @@ describe("applying to the router", () => {
                 throw new Error("connect ETIMEDOUT");
             }
         );
-        await expect(applyToRouter(router, plan, null, () => unreachable)).rejects.toMatchObject({ code: "unconfirmed" });
-        expect(changes(transport.sent).some((one) => one.method === "DELETE" && one.url.endsWith("/job/*2F"))).toBe(false);
+        await expect(applyToRouter(router, plan, null, () => unreachable)).rejects.toMatchObject({
+            code: "unconfirmed"
+        });
+        expect(
+            changes(transport.sent).some(
+                (one) => one.method === "DELETE" && one.url.endsWith("/job/*2F")
+            )
+        ).toBe(false);
     });
 
     it("reads the job id only in the shape the router gives it", () => {
@@ -112,19 +133,49 @@ describe("applying Wi-Fi to a controller", () => {
         const transport = fx.replay(
             fx.on("POST", "/api/auth/login", { status: 404, body: "" }),
             fx.on("POST", "/api/login", { body: fx.enveloped([]), cookies: ["unifises=a"] }),
-            fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([{ _id: "65a000000000000000000010", name: "Home", ap_group_ids: ["65a0000000000000000000aa"] }]) }),
-            fx.on("POST", "/rest/networkconf", { body: fx.enveloped([{ _id: "65a000000000000000000030" }]) }),
-            fx.on("POST", "/rest/wlanconf", { body: fx.enveloped([{ _id: "65a000000000000000000031" }]) })
+            fx.on("GET", "/rest/wlanconf", {
+                body: fx.enveloped([
+                    {
+                        _id: "65a000000000000000000010",
+                        name: "Home",
+                        ap_group_ids: ["65a0000000000000000000aa"]
+                    }
+                ])
+            }),
+            fx.on("POST", "/rest/networkconf", {
+                body: fx.enveloped([{ _id: "65a000000000000000000030" }])
+            }),
+            fx.on("POST", "/rest/wlanconf", {
+                body: fx.enveloped([{ _id: "65a000000000000000000031" }])
+            })
         );
         const controller = new UnifiController(
-            { base: "https://192.168.10.5:8443", username: "u", password: "p", site: "default", unifiOs: null },
+            {
+                base: "https://192.168.10.5:8443",
+                username: "u",
+                password: "p",
+                site: "default",
+                unifiOs: null
+            },
             transport
         );
         const map = await applyToController(controller, plan, { iot1: "a-long-passphrase" }, {});
-        expect(map).toEqual({ iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" } });
-        const network = transport.sent.find((one) => one.method === "POST" && one.url.endsWith("/rest/networkconf"));
-        expect(JSON.parse(network!.body!)).toEqual({ name: "Home automation", purpose: "vlan-only", vlan_enabled: true, vlan: 30, enabled: true });
-        const wlan = transport.sent.find((one) => one.method === "POST" && one.url.endsWith("/rest/wlanconf"));
+        expect(map).toEqual({
+            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" }
+        });
+        const network = transport.sent.find(
+            (one) => one.method === "POST" && one.url.endsWith("/rest/networkconf")
+        );
+        expect(JSON.parse(network!.body!)).toEqual({
+            name: "Home automation",
+            purpose: "vlan-only",
+            vlan_enabled: true,
+            vlan: 30,
+            enabled: true
+        });
+        const wlan = transport.sent.find(
+            (one) => one.method === "POST" && one.url.endsWith("/rest/wlanconf")
+        );
         expect(JSON.parse(wlan!.body!)).toEqual({
             ap_group_ids: ["65a0000000000000000000aa"],
             name: "Polaris IoT",
@@ -142,17 +193,33 @@ describe("applying Wi-Fi to a controller", () => {
         const transport = fx.replay(
             fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
             fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([]) }),
-            (request) => (request.method === "PUT" || request.method === "DELETE" ? { body: fx.enveloped([]) } : undefined)
+            (request) =>
+                request.method === "PUT" || request.method === "DELETE"
+                    ? { body: fx.enveloped([]) }
+                    : undefined
         );
         const controller = new UnifiController(
-            { base: "https://c:8443", username: "u", password: "p", site: "default", unifiOs: false },
+            {
+                base: "https://c:8443",
+                username: "u",
+                password: "p",
+                site: "default",
+                unifiOs: false
+            },
             transport
         );
-        await applyToController(controller, plan, {}, {
-            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" },
-            gone: { network: "65a000000000000000000040", wlan: "65a000000000000000000041" }
-        });
-        const urls = transport.sent.filter((one) => one.method !== "GET" && !one.url.endsWith("/api/login")).map((one) => `${one.method} ${one.url.replace(/^.*\/rest/, "")}`);
+        await applyToController(
+            controller,
+            plan,
+            {},
+            {
+                iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" },
+                gone: { network: "65a000000000000000000040", wlan: "65a000000000000000000041" }
+            }
+        );
+        const urls = transport.sent
+            .filter((one) => one.method !== "GET" && !one.url.endsWith("/api/login"))
+            .map((one) => `${one.method} ${one.url.replace(/^.*\/rest/, "")}`);
         expect(urls).toEqual([
             "PUT /networkconf/65a000000000000000000030",
             "PUT /wlanconf/65a000000000000000000031",
@@ -160,7 +227,9 @@ describe("applying Wi-Fi to a controller", () => {
             "DELETE /networkconf/65a000000000000000000040"
         ]);
         // No password typed: the one the controller holds is left alone.
-        const wlan = transport.sent.find((one) => one.method === "PUT" && one.url.includes("/wlanconf/"));
+        const wlan = transport.sent.find(
+            (one) => one.method === "PUT" && one.url.includes("/wlanconf/")
+        );
         expect(JSON.parse(wlan!.body!)).not.toHaveProperty("x_passphrase");
     });
 
@@ -169,10 +238,18 @@ describe("applying Wi-Fi to a controller", () => {
             fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
             fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([]) }),
             fx.on("PUT", "/rest/networkconf/65a000000000000000000030", { body: fx.enveloped([]) }),
-            fx.on("POST", "/rest/wlanconf", { body: fx.enveloped([{ _id: "65a000000000000000000051" }]) })
+            fx.on("POST", "/rest/wlanconf", {
+                body: fx.enveloped([{ _id: "65a000000000000000000051" }])
+            })
         );
         const controller = new UnifiController(
-            { base: "https://c:8443", username: "u", password: "p", site: "default", unifiOs: false },
+            {
+                base: "https://c:8443",
+                username: "u",
+                password: "p",
+                site: "default",
+                unifiOs: false
+            },
             transport
         );
         const saved: unknown[] = [];
@@ -183,20 +260,34 @@ describe("applying Wi-Fi to a controller", () => {
             { iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" } },
             async (one) => void saved.push(structuredClone(one))
         );
-        expect(map).toEqual({ iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000051" } });
+        expect(map).toEqual({
+            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000051" }
+        });
         expect(saved).toEqual([map]);
     });
 
     it("keeps a removed network it could not delete, to try again, and says so", async () => {
-        const busy = { status: 500, body: { meta: { rc: "error", msg: "api.err.Busy" }, data: [] } };
+        const busy = {
+            status: 500,
+            body: { meta: { rc: "error", msg: "api.err.Busy" }, data: [] }
+        };
         const transport = fx.replay(
             fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
             fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([]) }),
             fx.on("DELETE", "/rest/wlanconf/65a000000000000000000041", busy),
-            (request) => (request.method === "PUT" || request.method === "DELETE" ? { body: fx.enveloped([]) } : undefined)
+            (request) =>
+                request.method === "PUT" || request.method === "DELETE"
+                    ? { body: fx.enveloped([]) }
+                    : undefined
         );
         const controller = new UnifiController(
-            { base: "https://c:8443", username: "u", password: "p", site: "default", unifiOs: false },
+            {
+                base: "https://c:8443",
+                username: "u",
+                password: "p",
+                site: "default",
+                unifiOs: false
+            },
             transport
         );
         const saved: unknown[] = [];
@@ -206,10 +297,18 @@ describe("applying Wi-Fi to a controller", () => {
             stale: { network: "65a000000000000000000060", wlan: "65a000000000000000000061" }
         };
         await expect(
-            applyToController(controller, plan, {}, known, async (one) => void saved.push(structuredClone(one)))
+            applyToController(
+                controller,
+                plan,
+                {},
+                known,
+                async (one) => void saved.push(structuredClone(one))
+            )
         ).rejects.toMatchObject({ code: "rejected" });
         expect(saved.at(-1)).toEqual({ iot1: known.iot1, gone: known.gone });
-        const deleted = transport.sent.filter((one) => one.method === "DELETE").map((one) => one.url.replace(/^.*\/rest/, ""));
+        const deleted = transport.sent
+            .filter((one) => one.method === "DELETE")
+            .map((one) => one.url.replace(/^.*\/rest/, ""));
         expect(deleted).not.toContain("/networkconf/65a000000000000000000040");
     });
 
@@ -220,30 +319,60 @@ describe("applying Wi-Fi to a controller", () => {
             (request) => (request.method === "PUT" ? { body: fx.enveloped([]) } : undefined)
         );
         const controller = new UnifiController(
-            { base: "https://c:8443", username: "u", password: "p", site: "default", unifiOs: false },
+            {
+                base: "https://c:8443",
+                username: "u",
+                password: "p",
+                site: "default",
+                unifiOs: false
+            },
             transport
         );
-        const map = await applyToController(controller, plan, {}, {
-            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" },
-            gone: { network: "65a000000000000000000040", wlan: "65a000000000000000000041" }
+        const map = await applyToController(
+            controller,
+            plan,
+            {},
+            {
+                iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" },
+                gone: { network: "65a000000000000000000040", wlan: "65a000000000000000000041" }
+            }
+        );
+        expect(map).toEqual({
+            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" }
         });
-        expect(map).toEqual({ iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" } });
     });
 
     it("keeps the id of what it made when the next step fails", async () => {
         const transport = fx.replay(
             fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
             fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([]) }),
-            fx.on("POST", "/rest/networkconf", { body: fx.enveloped([{ _id: "65a000000000000000000030" }]) }),
-            fx.on("POST", "/rest/wlanconf", { status: 400, body: { meta: { rc: "error", msg: "api.err.Invalid" }, data: [] } })
+            fx.on("POST", "/rest/networkconf", {
+                body: fx.enveloped([{ _id: "65a000000000000000000030" }])
+            }),
+            fx.on("POST", "/rest/wlanconf", {
+                status: 400,
+                body: { meta: { rc: "error", msg: "api.err.Invalid" }, data: [] }
+            })
         );
         const controller = new UnifiController(
-            { base: "https://c:8443", username: "u", password: "p", site: "default", unifiOs: false },
+            {
+                base: "https://c:8443",
+                username: "u",
+                password: "p",
+                site: "default",
+                unifiOs: false
+            },
             transport
         );
         const saved: unknown[] = [];
         await expect(
-            applyToController(controller, plan, { iot1: "a-long-passphrase" }, {}, async (one) => void saved.push(structuredClone(one)))
+            applyToController(
+                controller,
+                plan,
+                { iot1: "a-long-passphrase" },
+                {},
+                async (one) => void saved.push(structuredClone(one))
+            )
         ).rejects.toBeTruthy();
         expect(saved).toEqual([{ iot1: { network: "65a000000000000000000030" } }]);
     });

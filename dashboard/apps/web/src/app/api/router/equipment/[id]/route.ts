@@ -17,10 +17,16 @@ export const dynamic = "force-dynamic";
 
 const idSchema = z.string().uuid();
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
+export async function GET(
+    _request: Request,
+    { params }: { params: Promise<{ id: string }> }
+): Promise<Response> {
     const user = await backgroundUser();
     if (!user?.isAdmin)
-        return NextResponse.json({ error: (await readerWords("api"))("errors.forbidden") }, { status: 403 });
+        return NextResponse.json(
+            { error: (await readerWords("api"))("errors.forbidden") },
+            { status: 403 }
+        );
     const id = idSchema.safeParse((await params).id);
     if (!id.success) {
         const t = await readerWords("router");
@@ -35,6 +41,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         );
     } catch (error) {
         console.error("polaris: a network device could not be read:", error);
-        return NextResponse.json({ error: (await readerWords("router"))("errors.generic") }, { status: 500 });
+        return NextResponse.json(
+            { error: (await readerWords("router"))("errors.generic") },
+            { status: 500 }
+        );
     }
 }
