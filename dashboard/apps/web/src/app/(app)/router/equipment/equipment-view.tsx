@@ -25,6 +25,13 @@ import type { EquipmentKind, EquipmentSummary } from "@/lib/router/equipment/sch
 /** How often a device's state is read again while the page is in view. */
 const REFRESH_MS = 30_000;
 
+/** The Wi-Fi security standards' own names, never translated. */
+const WIFI_SECURITY = {
+    transition: "WPA2/WPA3", // i18n-ignore
+    wpa3: "WPA3", // i18n-ignore
+    wpa2: "WPA2" // i18n-ignore
+} as const;
+
 type Translate = ReturnType<typeof useTranslations>;
 
 export function EquipmentSection() {
@@ -369,14 +376,13 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                                     {wlan.name}
                                 </span>
                                 <span className="text-xs text-muted-foreground">
-                                    {/* i18n-ignore: the security standards' own names */}
                                     {wlan.wpa3
                                         ? wlan.wpa3Transition
-                                            ? "WPA2/WPA3"
-                                            : "WPA3"
+                                            ? WIFI_SECURITY.transition
+                                            : WIFI_SECURITY.wpa3
                                         : wlan.security === "open"
                                           ? t("equipment.openWifi")
-                                          : "WPA2"}
+                                          : WIFI_SECURITY.wpa2}
                                 </span>
                                 {networkName(wlan.networkId) ? (
                                     <span className="min-w-0 truncate text-xs text-muted-foreground">
