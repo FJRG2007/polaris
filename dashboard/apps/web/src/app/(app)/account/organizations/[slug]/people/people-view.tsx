@@ -51,6 +51,7 @@ import {
     setOrgMemberRoleAction
 } from "@/app/(app)/account/organizations/actions";
 import { writeClipboardText } from "@polaris/ui/clipboard";
+import { InviteeField } from "./invitee-field";
 
 export interface RoleOption {
     readonly slug: string;
@@ -625,14 +626,12 @@ function InvitePerson({
                     >
                         <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                             {t("form.identifier")}
-                            <Input
-                                autoFocus
+                            <InviteeField
+                                orgId={orgId}
                                 value={identifier}
                                 placeholder={t("form.identifierPlaceholder")}
-                                className="h-9"
                                 disabled={full}
-                                maxLength={254}
-                                onChange={(event) => setIdentifier(event.target.value)}
+                                onChange={setIdentifier}
                             />
                         </label>
                         <Select

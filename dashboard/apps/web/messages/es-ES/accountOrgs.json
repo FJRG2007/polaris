@@ -158,7 +158,15 @@
             "defaultRoleLabel": "El rol que ofrecen por defecto las invitaciones nuevas",
             "open": "Invitar",
             "cancel": "Cancelar",
-            "dialogHint": "Por correo, usuario o nombre."
+            "dialogHint": "Por correo, usuario o nombre.",
+            "searchLimited": "Demasiadas búsquedas. Espera un minuto y vuelve a escribir.",
+            "searchFailed": "No se ha podido buscar a nadie. Aún puedes escribir un usuario o un correo.",
+            "suggestions": "Personas sugeridas",
+            "alreadyMember": "Ya es miembro",
+            "alreadyInvited": "Ya invitado",
+            "noUsername": "Sin usuario con el que invitarle",
+            "searching": "Buscando...",
+            "noMatch": "No hay nadie que coincida. Escribe su correo completo para invitarle."
         }
     },
     "teams": {
