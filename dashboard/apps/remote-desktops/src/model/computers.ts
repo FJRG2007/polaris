@@ -167,6 +167,9 @@ export interface ComputerCard {
     readonly description: string;
     /** It has a saved sign-in; otherwise the person types their own. */
     readonly storedSignIn: boolean;
+    /** Whether this reader may open it: false when their role sees every
+     *  computer on the shelf without one that opens them. Absent is true. */
+    readonly connectable?: boolean;
     readonly lastUsedAt: string | null;
     /** Where it is reached, `host` or `host:port` off the protocol's own port.
      *  Only an administrator's list carries it; empty for an SSH terminal. */

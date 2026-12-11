@@ -26,17 +26,33 @@ export interface Shelf {
     readonly orgId: string | null;
     /** Whether the caller manages the computers on this shelf. */
     readonly manager: boolean;
+    /** Whether the caller's role there lets them see every computer on it,
+     *  not only the ones shared with them. Always true for a manager. */
+    readonly seesAll: boolean;
+    /** Whether the caller's role there opens every computer on it. */
+    readonly connects: boolean;
 }
 
 /** The organization's own grant for managing its computers. */
 const ORG_MANAGE = "remote-desktops.manage";
+/** Opening any of the organization's computers. Seeing them comes with it. */
+export const ORG_CONNECT = "remote-desktops.connect";
+/** Seeing every one of the organization's computers in the list. */
+const ORG_VIEW = "remote-desktops.view";
+
+/** The org permissions that reach each capability on every computer of an
+ *  organization, for `host.accessGrants.orgResourceAccess`. */
+export const ROLE_REACHES = {
+    view: [ORG_VIEW, ORG_CONNECT, ORG_MANAGE],
+    connect: [ORG_CONNECT, ORG_MANAGE]
+} as const;
 
 function globalManage(user: SessionUser): Promise<boolean> {
     return host.session.sessionCan(user, own("remote-desktops.manage"));
 }
 
 /** The caller's role permissions in an organization, or null when they are not a member. */
-async function orgPermissions(user: SessionUser, orgId: string): Promise<readonly string[] | null> {
+export async function orgPermissions(user: SessionUser, orgId: string): Promise<readonly string[] | null> {
     const access = await host.workspaceScope.orgAccess({ id: user.id, isAdmin: user.isAdmin }, orgId);
     return access ? access.permissions : null;
 }
@@ -44,10 +60,16 @@ async function orgPermissions(user: SessionUser, orgId: string): Promise<readonl
 /** The shelf the caller has open; refused when it is an organization they no longer belong to. */
 export async function currentShelf(user: SessionUser): Promise<Shelf> {
     const [opened, manage] = await Promise.all([host.workspaceScope.currentShelf(user.id), globalManage(user)]);
-    if (!opened.orgId) return { orgId: null, manager: manage };
+    if (!opened.orgId) return { orgId: null, manager: manage, seesAll: manage, connects: manage };
     const permissions = await orgPermissions(user, opened.orgId);
     if (!permissions) throw new RemoteRefusal("errors.notMember");
-    return { orgId: opened.orgId, manager: manage && hasOrgPermission(permissions, ORG_MANAGE) };
+    const manager = manage && hasOrgPermission(permissions, ORG_MANAGE);
+    return {
+        orgId: opened.orgId,
+        manager,
+        seesAll: manager || ROLE_REACHES.view.some((permission) => hasOrgPermission(permissions, permission)),
+        connects: manager || ROLE_REACHES.connect.some((permission) => hasOrgPermission(permissions, permission))
+    };
 }
 
 /** Whether the caller manages a computer of `orgId` (null: personal), whatever shelf is open. */

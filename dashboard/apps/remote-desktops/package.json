@@ -165,6 +165,28 @@
         },
         "orgPermissionDefs": [
             {
+                "key": "remote-desktops.view",
+                "label": {
+                    "en-US": "See the organization's remote computers",
+                    "es-ES": "Ver los equipos remotos de la organización"
+                },
+                "area": {
+                    "en-US": "Remote desktops",
+                    "es-ES": "Escritorios remotos"
+                }
+            },
+            {
+                "key": "remote-desktops.connect",
+                "label": {
+                    "en-US": "Connect to the organization's remote computers",
+                    "es-ES": "Conectarse a los equipos remotos de la organización"
+                },
+                "area": {
+                    "en-US": "Remote desktops",
+                    "es-ES": "Escritorios remotos"
+                }
+            },
+            {
                 "key": "remote-desktops.manage",
                 "label": {
                     "en-US": "Manage the organization's remote desktops",

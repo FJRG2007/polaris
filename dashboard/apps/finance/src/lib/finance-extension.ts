@@ -8,6 +8,7 @@
  */
 
 import { own } from "./own-permission";
+import "./org-permissions";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppExtension = AppHostTypes["AppExtension"];
