@@ -826,6 +826,7 @@ export function TaskPanel({
                             taskId={task.id}
                             taskName={task.name}
                             people={context.people}
+                            assignees={task.assignees}
                             currentUserId={context.currentUserId}
                             open={sharing}
                             onOpenChange={setSharing}

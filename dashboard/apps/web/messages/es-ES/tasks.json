@@ -315,7 +315,11 @@
         "agentRunInvalid": "Revisa la selección y el modelo, y reinténtalo.",
         "agentRunNoAccess": "No puedes cambiar algunas de estas tareas. Elige solo las que puedes editar.",
         "agentRunNoRepo": "Ese repositorio ya no está conectado a tu cuenta. Elige otro.",
-        "agentRunFailed": "No se pudieron iniciar los agentes. Inténtalo de nuevo."
+        "agentRunFailed": "No se pudieron iniciar los agentes. Inténtalo de nuevo.",
+        "appGone": "Esa app ya no está conectada. Elige otra.",
+        "checkRecipient": "Revisa a quién se lo envías",
+        "sendingTooFast": "Demasiados envíos seguidos. Espera un minuto e inténtalo de nuevo.",
+        "sendThroughApp": "Esa app no pudo enviarlo. Revisa el destinatario e inténtalo de nuevo."
     },
     "schema": {
         "nameRequired": "Falta el nombre",
