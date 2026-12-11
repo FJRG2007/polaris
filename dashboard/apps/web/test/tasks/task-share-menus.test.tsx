@@ -2,8 +2,10 @@
 
 /** A task is shared from its row and from its own "..." menu, through the one share dialog. */
 
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { TaskPanel } from "@/app/(app)/tasks/task-panel";
 import { TaskMenu } from "@/app/(app)/tasks/views/task-actions";
 import type { TaskCommands } from "@/app/(app)/tasks/views/task-actions";
 import type { PersonRef, SpaceContext, TaskRow } from "@/lib/tasks/facts";
@@ -81,8 +83,52 @@ function commandsFor(task: TaskRow, canEdit = true): TaskCommands {
     };
 }
 
-vi.mock("@/app/(app)/tasks/actions", () => new Proxy({}, { get: (_, key) => (key === "then" || typeof key !== "string" ? undefined : async () => ({})) }));
-vi.mock("@/app/(app)/tasks/tasks-polls", () => new Proxy({}, { get: (_, key) => (key === "then" || typeof key !== "string" ? undefined : async () => null) }));
+function detailOf(task: TaskRow) {
+    return {
+        task,
+        subtasks: [],
+        watchers: [],
+        checklists: [],
+        comments: [],
+        dependencies: [],
+        activity: [],
+        timeEntries: [],
+        attachments: [],
+        commits: [],
+        recurrence: null,
+        parent: null
+    };
+}
+
+const PANEL_TASKS: Record<string, TaskRow> = {
+    t1: taskRow(),
+    t2: taskRow({ id: "t2", reference: "TASK-2", name: "Rotate the signing key" })
+};
+
+vi.mock("@/app/(app)/tasks/actions", () => new Proxy({}, {
+    get: (_, key) => {
+        if (key === "then" || typeof key !== "string") return undefined;
+        if (key === "getTaskDetailAction") return async (id: string) => ({ detail: detailOf(PANEL_TASKS[id]) });
+        return async () => ({});
+    }
+}));
+vi.mock("@/app/(app)/tasks/tasks-polls", () => ({
+    handoffChoices: async () => null,
+    taskDetail: async (id: string) => ({ detail: detailOf(PANEL_TASKS[id]) }),
+    taskShare: async () => null,
+    createContext: async () => null,
+    trackerTargets: async () => null
+}));
+vi.mock("@/components/rich-text/rich-text-editor", () => ({
+    RichTextEditor: ({ value }: { value: string }) => <textarea aria-label="Description" defaultValue={value} />
+}));
+vi.mock("@/app/(app)/tasks/task-conversation", () => ({
+    ActivityStream: () => <aside />,
+    TimeSection: () => <section />,
+    Composer: () => <div />,
+    TimerControl: () => <div />
+}));
+
 
 afterEach(cleanup);
 
@@ -96,7 +142,7 @@ describe("sharing a task from its row", () => {
         );
         fireEvent.contextMenu(screen.getByText("row"));
         fireEvent.click(await screen.findByRole("menuitem", { name: "Share" }));
-        expect(await screen.findByRole("dialog")).toBeTruthy();
+        expect(await screen.findByRole("dialog", { name: "Share this task" })).toBeTruthy();
     });
 
     it("offers no single-task Share over a selection of several", async () => {
@@ -111,5 +157,26 @@ describe("sharing a task from its row", () => {
         fireEvent.contextMenu(screen.getByText("row"));
         await screen.findAllByRole("menuitem");
         expect(screen.queryByRole("menuitem", { name: "Share" })).toBeNull();
+    });
+});
+
+describe("sharing a task from its own \"...\" menu", () => {
+    const context = commandsFor(taskRow()).context;
+
+    it("opens the share dialog, and another task opened in the panel starts with it closed", async () => {
+        const user = userEvent.setup();
+        const { rerender } = render(
+            <TaskPanel taskId="t1" context={context} onClose={() => {}} onChanged={() => {}} />,
+            { wrapper: MessagesWrapper }
+        );
+        await screen.findByDisplayValue("Add backup codes");
+
+        await user.click(screen.getByRole("button", { name: "More actions" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Share" }));
+        expect(await screen.findByRole("dialog", { name: "Share this task" })).toBeTruthy();
+
+        rerender(<TaskPanel taskId="t2" context={context} onClose={() => {}} onChanged={() => {}} />);
+        await screen.findByDisplayValue("Rotate the signing key");
+        expect(screen.queryByRole("dialog", { name: "Share this task" })).toBeNull();
     });
 });
