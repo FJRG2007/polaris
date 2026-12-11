@@ -313,7 +313,8 @@
             "locked": "Otro cambio en este equipo sigue en curso. Vuelve a intentarlo en un momento.",
             "unconfirmed": "Polaris no pudo llegar al router tras el cambio. El router lo deshace por sí solo en dos minutos.",
             "wifiPassword": "Pon una contraseña Wi-Fi a cada red que se emita como Wi-Fi.",
-            "wanNoGateway": "Una línea DHCP aún no tiene concesión, así que no hay puerta de enlace por la que comprobarla. Revisa el cable o el módem y aplica de nuevo."
+            "wanNoGateway": "Una línea DHCP aún no tiene concesión, así que no hay puerta de enlace por la que comprobarla. Revisa el cable o el módem y aplica de nuevo.",
+            "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo."
         },
         "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador UniFi.",
         "networkTitle": "Red",
@@ -380,6 +381,19 @@
             "badWeight": "De 1 a 10.",
             "probeTaken": "Cada línea necesita su propia dirección de prueba.",
             "portTaken": "Otra línea usa este puerto."
-        }
+        },
+        "httpsLabel": "HTTPS",
+        "sfpBadge": "SFP+",
+        "dhcpLabel": "DHCP",
+        "starlinkName": "Starlink",
+        "vlanBadge": "VLAN {vlan}",
+        "securityNames": {
+            "wpa2wpa3": "WPA2/WPA3",
+            "wpa3": "WPA3",
+            "wpa2": "WPA2"
+        },
+        "needsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Márcalo abajo.",
+        "homeNeedsTrunk": "Elige antes el puerto donde está conectado tu punto de acceso, o este Wi-Fi no da direcciones.",
+        "choosePort": "Elegir puerto"
     }
 }

@@ -5,8 +5,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { diff, inverseScript, quote, rollbackJob, type CurrentState } from "@/lib/router/equipment/reconcile";
-import { desiredState, homeAutomationNetwork, networkPlanSchema, type NetworkPlan } from "@/lib/router/equipment/networks";
+import { diff, inverseScript, quote, released, rollbackJob, type CurrentState, type Op } from "@/lib/router/equipment/reconcile";
+import { desiredState, homeAutomationNetwork, networkPlanSchema, wifiWithoutTrunk, type NetworkPlan } from "@/lib/router/equipment/networks";
 
 const iot = {
     id: "iot1",
@@ -42,6 +42,26 @@ const ROUTER = current({
         { ".id": "*B", chain: "forward", action: "fasttrack-connection" }
     ]
 });
+
+/** What RouterOS does with `ops`: `place-before` puts a record right above its anchor. */
+function applied(state: CurrentState, ops: readonly Op[]): CurrentState {
+    const next = new Map([...state].map(([menu, records]) => [menu, [...records]]));
+    let id = 500;
+    for (const op of ops) {
+        const records = next.get(op.menu) ?? [];
+        if (op.kind === "remove") records.splice(records.findIndex((one) => one[".id"] === op.id), 1);
+        else if (op.kind === "add") {
+            const record = { ".id": `*${(id += 1)}`, ...op.fields };
+            const at = op.placeBefore ? records.findIndex((one) => one[".id"] === op.placeBefore) : -1;
+            records.splice(at === -1 ? records.length : at, 0, record);
+        } else {
+            const at = op.id ? records.findIndex((one) => one[".id"] === op.id) : 0;
+            records[at] = { ...records[at], ...op.fields };
+        }
+        next.set(op.menu, records);
+    }
+    return next;
+}
 
 describe("a network plan", () => {
     it("refuses two networks on one VLAN, overlapping subnets and a port used twice", () => {
@@ -120,30 +140,49 @@ describe("the records a plan needs", () => {
         });
     });
 
-    it("places Polaris's rules ahead of the operator's, in order", () => {
-        const adds = diff(desired, ROUTER).filter((one) => one.kind === "add" && one.menu === "/ip/firewall/filter");
-        expect(adds.every((one) => one.kind === "add" && one.placeBefore === "*A")).toBe(true);
-        // Added newest-first, each before the operator's first rule: the last one added is first.
-        expect(adds.at(-1)).toMatchObject({ key: "fw:iot1:dns-udp" });
+    it("places Polaris's rules ahead of the operator's, in the plan's order", () => {
+        const after = applied(ROUTER, diff(desired, ROUTER));
+        const keys = after.get("/ip/firewall/filter")!.map((one) => one.comment?.replace("polaris:", "") ?? one[".id"]);
+        const wanted = desired.owned.filter((one) => one.menu === "/ip/firewall/filter").map((one) => one.key);
+        expect(keys).toEqual([...wanted, "*A", "*B"]);
+        expect(keys.indexOf("fw:iot1:dns-udp")).toBeLessThan(keys.indexOf("fw:iot1:input"));
+        expect(keys.indexOf("fw:iot1:polaris")).toBeLessThan(keys.indexOf("fw:iot1:lan"));
     });
 
     it("changes nothing on a router already in that state", () => {
-        const applied = new Map(ROUTER);
-        for (const record of desired.owned) {
-            const list = [...(applied.get(record.menu) ?? [])];
-            list.push({ ".id": `*${list.length + 100}`, ...record.fields, comment: `polaris:${record.key}` });
-            applied.set(record.menu, list);
-        }
-        // The rules land ahead of the operator's.
-        const filter = applied.get("/ip/firewall/filter")!;
-        applied.set("/ip/firewall/filter", [...filter.slice(2), ...filter.slice(0, 2)]);
-        applied.set("/interface/bridge", [{ ".id": "*20", name: "bridge", "vlan-filtering": "true" }]);
-        applied.set("/interface/bridge/port", [
-            { ".id": "*1", interface: "ether5", pvid: "1" },
-            { ".id": "*2", interface: "ether9", pvid: "30", "frame-types": "admit-only-untagged-and-priority-tagged" }
-        ]);
-        applied.set("/ip/dns", [{ "allow-remote-requests": "true" }]);
-        expect(diff(desired, applied)).toEqual([]);
+        const after = applied(ROUTER, diff(desired, ROUTER));
+        expect(diff(desired, after)).toEqual([]);
+    });
+
+    it("keeps the order when the operator has no rules of their own", () => {
+        const bare = new Map([...ROUTER].filter(([menu]) => menu !== "/ip/firewall/filter"));
+        const after = applied(bare, diff(desired, bare));
+        const wanted = desired.owned.filter((one) => one.menu === "/ip/firewall/filter").map((one) => `polaris:${one.key}`);
+        expect(after.get("/ip/firewall/filter")!.map((one) => one.comment)).toEqual(wanted);
+        expect(diff(desired, after)).toEqual([]);
+    });
+
+    it("gives a dedicated port back to the bridge's default once its network is gone", () => {
+        const after = applied(ROUTER, diff(desired, ROUTER));
+        const next = desiredState({ ...plan, networks: [guest] }, context);
+        const ops = diff({ ...next, foreign: [...next.foreign, ...released(desired, next)] }, after);
+        expect(ops).toContainEqual(
+            expect.objectContaining({ kind: "set", menu: "/interface/bridge/port", id: "*2", fields: { pvid: "1", "frame-types": "admit-all" } })
+        );
+        expect(applied(after, ops).get("/interface/bridge/port")![1]).toMatchObject({ pvid: "1", "frame-types": "admit-all" });
+    });
+
+    it("knows Wi-Fi with no port to the access point cannot reach the router", () => {
+        expect(wifiWithoutTrunk(plan)).toBe(false);
+        expect(wifiWithoutTrunk({ ...plan, trunkPorts: [] })).toBe(true);
+        expect(wifiWithoutTrunk({ ...plan, trunkPorts: [], networks: [{ ...plan.networks[0]!, wifi: null }] })).toBe(false);
+    });
+
+    it("lists every field it writes as one it can write back", () => {
+        const all = desiredState({ ...plan, networks: [...plan.networks, { ...plan.networks[1]!, id: "t", vlan: 50, cidr: "10.50.0.0/24", gateway: "10.50.0.1", role: "trusted", internet: false }] }, { polarisAddress: "192.168.88.10", hasLanList: false });
+        for (const record of all.owned)
+            for (const field of Object.keys(record.fields))
+                expect(all.writable[record.menu], `${record.menu} ${field}`).toContain(field);
     });
 
     it("removes a network Polaris made once it leaves the plan", () => {
@@ -171,8 +210,8 @@ describe("the undo script", () => {
         expect(script).toContain('/ip dns set allow-remote-requests="false"');
         expect(script).toContain('/interface vlan remove [find comment="polaris:net:iot1"]');
         // The bridge's filtering, set last, is the first thing put back.
-        expect(lines.findIndex((one) => one.startsWith("/ip dns set"))).toBeLessThan(
-            lines.findIndex((one) => one.startsWith("/interface vlan remove"))
+        expect(lines.findIndex((one) => one.includes("/ip dns set"))).toBeLessThan(
+            lines.findIndex((one) => one.includes("/interface vlan remove"))
         );
     });
 
@@ -182,7 +221,31 @@ describe("the undo script", () => {
             current({ "/ip/address": [{ ".id": "*3", address: "10.9.9.1/24", interface: "vlan9-x", comment: "polaris:net:x", dynamic: "false" }] })
         );
         expect(inverseScript(removed)).toBe(
-            ':if ([:len [/ip address find comment="polaris:net:x"]] = 0) do={ /ip address add address="10.9.9.1/24" interface="vlan9-x" comment="polaris:net:x" }'
+            ':do { :if ([:len [/ip address find comment="polaris:net:x"]] = 0) do={ /ip address add address="10.9.9.1/24" interface="vlan9-x" comment="polaris:net:x" } } on-error={ :log error "polaris: an undo step failed" }'
         );
+    });
+
+    it("puts back only what can be written, and a rule above the operator's", () => {
+        const removed = diff(
+            desiredState({ ...plan, networks: [] }, context),
+            current({
+                "/interface/vlan": [
+                    { ".id": "*9", name: "vlan9-x", "vlan-id": "9", interface: "bridge", "loop-protect-status": "off", comment: "polaris:net:x" }
+                ],
+                "/ip/firewall/filter": [
+                    { ".id": "*7", chain: "input", action: "drop", "in-interface": "vlan9-x", bytes: "10", comment: "polaris:fw:x:input" },
+                    { ".id": "*A", chain: "input", action: "accept" }
+                ]
+            })
+        );
+        const script = inverseScript(removed);
+        expect(script).not.toContain("loop-protect-status");
+        expect(script).not.toContain("bytes");
+        expect(script).toContain('/interface vlan add name="vlan9-x" vlan-id="9" interface="bridge" comment="polaris:net:x"');
+        expect(script).toContain(
+            ':do { /ip firewall filter add chain="input" action="drop" in-interface="vlan9-x" comment="polaris:fw:x:input" place-before=*A } on-error={ /ip firewall filter add'
+        );
+        // Every step stands alone: one that fails leaves the rest to run.
+        for (const line of script.split("\n")) expect(line.startsWith(":do { ")).toBe(true);
     });
 });

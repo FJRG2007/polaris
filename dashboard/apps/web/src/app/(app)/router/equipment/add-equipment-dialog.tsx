@@ -177,7 +177,7 @@ export function AddEquipmentDialog({
                             value={scheme}
                             onValueChange={(value) => edited(setScheme)(value === "http" ? "http" : "https")}
                             options={[
-                                { value: "https", label: "HTTPS" },
+                                { value: "https", label: t("equipment.httpsLabel") },
                                 { value: "http", label: t("equipment.plainLabel") }
                             ]}
                         />

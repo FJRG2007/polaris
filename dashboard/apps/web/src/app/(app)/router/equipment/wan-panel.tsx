@@ -56,7 +56,7 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
             ...plan.lines,
             {
                 id: newNetworkId(),
-                name: wan && behindCarrierNat(wan.address) ? "Starlink" : t("equipment.lineName", { number: plan.lines.length + 1 }),
+                name: wan && behindCarrierNat(wan.address) ? t("equipment.starlinkName") : t("equipment.lineName", { number: plan.lines.length + 1 }),
                 interface: wan?.interface ?? ports.find((port) => !taken.has(port)) ?? "",
                 addressing: wan?.status === "static" ? "static" : "dhcp",
                 gateway: wan?.status === "static" ? wan.gateway : null,
@@ -173,7 +173,7 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                                 edit(index, value === "static" ? { addressing: "static" } : { addressing: "dhcp", gateway: null })
                                             }
                                             options={[
-                                                { value: "dhcp", label: "DHCP" },
+                                                { value: "dhcp", label: t("equipment.dhcpLabel") },
                                                 { value: "static", label: t("equipment.staticGateway") }
                                             ]}
                                         />

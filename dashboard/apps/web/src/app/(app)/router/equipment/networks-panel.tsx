@@ -6,6 +6,7 @@
  * first, so a change that cuts Polaris off puts itself back.
  */
 
+import Link from "next/link";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
@@ -19,6 +20,7 @@ import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import {
     homeAutomationNetwork,
     newNetworkId,
+    wifiWithoutTrunk,
     MAX_NETWORKS,
     type NetworkPlan,
     type RouterNetwork
@@ -52,6 +54,8 @@ export function NetworksPanel({
     const kept = new Set([...(read.data?.passwordsKept ?? []), ...Object.keys(passwords)]);
     const shown = (plan?.networks ?? []).filter((one) => !homeAutomationOnly || one.homeAutomation);
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+    const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
+    const noTrunk = plan !== null && plan.trunkPorts.length === 0;
 
     function blank(): RouterNetwork {
         const taken = plan?.networks ?? [];
@@ -87,7 +91,7 @@ export function NetworksPanel({
     }
 
     async function apply() {
-        if (!draft || applying) return;
+        if (!draft || applying || needsTrunk) return;
         const yes = await confirm({
             title: t("applyTitle"),
             description: t("equipment.applyBody", { seconds: ROLLBACK_SECONDS }),
@@ -128,9 +132,10 @@ export function NetworksPanel({
                         <ui.Button
                             size="sm"
                             variant="outline"
-                            aria-disabled={plan.networks.length >= MAX_NETWORKS}
+                            aria-disabled={plan.networks.length >= MAX_NETWORKS || (homeAutomationOnly && noTrunk)}
                             onClick={() =>
                                 plan.networks.length < MAX_NETWORKS &&
+                                !(homeAutomationOnly && noTrunk) &&
                                 setEditing(homeAutomationNetwork(plan, t("equipment.homeAutomationName")))
                             }
                         >
@@ -154,6 +159,14 @@ export function NetworksPanel({
             <p className="text-xs text-muted-foreground">
                 {homeAutomationOnly ? t("equipment.homeAutomationHint") : t("equipment.networksHint")}
             </p>
+            {homeAutomationOnly && noTrunk ? (
+                <p className="text-sm text-warning">
+                    {t("equipment.homeNeedsTrunk")}{" "}
+                    <Link className="underline" href="/router/equipment">
+                        {t("equipment.choosePort")}
+                    </Link>
+                </p>
+            ) : null}
             {read.error ? <p className="text-sm text-danger">{read.error}</p> : null}
             {plan === null ? (
                 <ui.Skeleton className="h-16 w-full" />
@@ -166,7 +179,7 @@ export function NetworksPanel({
                             <span className="min-w-0 truncate font-medium" title={network.name}>
                                 {network.name}
                             </span>
-                            <ui.Badge>VLAN {network.vlan}</ui.Badge>
+                            <ui.Badge>{t("equipment.vlanBadge", { vlan: network.vlan })}</ui.Badge>
                             <span className="font-mono text-xs text-muted-foreground">{network.cidr}</span>
                             <ui.Badge variant={network.role === "trusted" ? "neutral" : "warning"}>
                                 {t(`equipment.roles.${network.role}`)}
@@ -200,6 +213,7 @@ export function NetworksPanel({
                 <fieldset className="flex min-w-0 flex-col gap-1">
                     <legend className="text-sm font-medium">{t("equipment.trunkPorts")}</legend>
                     <p className="text-xs text-muted-foreground">{t("equipment.trunkPortsHint")}</p>
+                    {needsTrunk ? <p className="text-xs text-warning">{t("equipment.needsTrunk")}</p> : null}
                     <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
                         {ports.map((port) => (
                             <label key={port} className="flex items-center gap-1.5 font-mono text-xs">
@@ -232,7 +246,12 @@ export function NetworksPanel({
                     <ui.Button size="sm" variant="ghost" onClick={() => (setDraft(null), setPasswords({}))}>
                         {t("discard")}
                     </ui.Button>
-                    <ui.Button size="sm" aria-disabled={applying} onClick={() => void apply()}>
+                    <ui.Button
+                        size="sm"
+                        aria-disabled={applying || needsTrunk}
+                        title={needsTrunk ? t("equipment.needsTrunk") : undefined}
+                        onClick={() => void apply()}
+                    >
                         {applying ? t("applying") : t("apply")}
                     </ui.Button>
                 </div>

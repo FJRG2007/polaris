@@ -20,7 +20,7 @@
  */
 
 import { z } from "zod";
-import type { DesiredState, ForeignSet, OwnedRecord } from "./reconcile";
+import { FILTER_WRITABLE, type DesiredState, type ForeignSet, type OwnedRecord } from "./reconcile";
 import { cidrsOverlap, dhcpRange, firstHost, isHostOf, isUsableCidr, normalizeCidr } from "@/lib/vpn/networks";
 
 export const MAX_NETWORKS = 16;
@@ -100,6 +100,11 @@ export const networkPlanSchema = z
     });
 export type NetworkPlan = z.infer<typeof networkPlanSchema>;
 export type NetworkPlanInput = z.input<typeof networkPlanSchema>;
+
+/** A Wi-Fi network rides tagged to the access point: with no trunk port it never reaches the router. */
+export function wifiWithoutTrunk(plan: Pick<NetworkPlan, "trunkPorts" | "networks">): boolean {
+    return plan.trunkPorts.length === 0 && plan.networks.some((one) => one.wifi);
+}
 
 export const EMPTY_NETWORK_PLAN: NetworkPlan = { bridge: "bridge", trunkPorts: [], networks: [] };
 
@@ -200,7 +205,8 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
                 menu: "/interface/bridge/port",
                 by: "interface",
                 value: name,
-                fields: { pvid: String(network.vlan), "frame-types": "admit-only-untagged-and-priority-tagged" }
+                fields: { pvid: String(network.vlan), "frame-types": "admit-only-untagged-and-priority-tagged" },
+                release: { pvid: "1", "frame-types": "admit-all" }
             });
     }
 
@@ -283,6 +289,19 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
         ],
         owned,
         foreign,
-        ordered: [filter]
+        ordered: [filter],
+        writable: NETWORK_WRITABLE
     };
 }
+
+const NETWORK_WRITABLE: Readonly<Record<string, readonly string[]>> = {
+    "/interface/list": ["name"],
+    "/interface/vlan": ["name", "vlan-id", "interface"],
+    "/interface/bridge/vlan": ["bridge", "vlan-ids", "tagged", "untagged"],
+    "/ip/address": ["address", "interface"],
+    "/interface/list/member": ["list", "interface"],
+    "/ip/pool": ["name", "ranges"],
+    "/ip/dhcp-server": ["name", "interface", "address-pool", "disabled"],
+    "/ip/dhcp-server/network": ["address", "gateway", "dns-server"],
+    "/ip/firewall/filter": FILTER_WRITABLE
+};

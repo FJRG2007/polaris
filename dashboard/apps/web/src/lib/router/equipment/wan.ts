@@ -22,7 +22,7 @@
  */
 
 import { z } from "zod";
-import type { DesiredState, ForeignSet, OwnedRecord } from "./reconcile";
+import { FILTER_WRITABLE, type DesiredState, type ForeignSet, type OwnedRecord } from "./reconcile";
 
 export const MAX_WANS = 4;
 export const WAN_MODES = ["failover", "balance"] as const;
@@ -125,7 +125,8 @@ export function wanDesiredState(plan: WanPlan, gateways: ReadonlyMap<string, str
                 menu: "/ip/dhcp-client",
                 by: "interface",
                 value: line.interface,
-                fields: { "add-default-route": "no", script: dhcpScript(line) }
+                fields: { "add-default-route": "no", script: dhcpScript(line) },
+                release: { "add-default-route": "yes", script: "" }
             });
         if (balanced) {
             add("/routing/table", key, { name: tableOf(line), fib: "" });
@@ -202,9 +203,31 @@ export function wanDesiredState(plan: WanPlan, gateways: ReadonlyMap<string, str
         menus: ["/routing/table", "/ip/route", "/ip/firewall/address-list", "/ip/firewall/nat", mangle],
         owned,
         foreign,
-        ordered: [mangle]
+        ordered: [mangle],
+        writable: WAN_WRITABLE
     };
 }
+
+const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
+    "/routing/table": ["name", "fib"],
+    "/ip/route": ["dst-address", "gateway", "scope", "target-scope", "check-gateway", "distance", "routing-table"],
+    "/ip/firewall/address-list": ["list", "address"],
+    "/ip/firewall/nat": ["chain", "out-interface", "action"],
+    "/ip/firewall/mangle": [
+        "chain",
+        "in-interface",
+        "in-interface-list",
+        "dst-address-list",
+        "dst-address-type",
+        "connection-mark",
+        "per-connection-classifier",
+        "action",
+        "new-connection-mark",
+        "new-routing-mark",
+        "passthrough"
+    ],
+    "/ip/firewall/filter": FILTER_WRITABLE
+};
 
 /** Two desired states as one: both plans' records are reconciled together. */
 export function mergeDesired(first: DesiredState, second: DesiredState): DesiredState {
@@ -212,6 +235,7 @@ export function mergeDesired(first: DesiredState, second: DesiredState): Desired
         menus: [...new Set([...first.menus, ...second.menus])],
         owned: [...first.owned, ...second.owned],
         foreign: [...first.foreign, ...second.foreign],
-        ordered: [...new Set([...first.ordered, ...second.ordered])]
+        ordered: [...new Set([...first.ordered, ...second.ordered])],
+        writable: { ...first.writable, ...second.writable }
     };
 }

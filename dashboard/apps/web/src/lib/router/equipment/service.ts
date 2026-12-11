@@ -45,7 +45,8 @@ export type EquipmentRefusalCode =
     | "locked"
     | "unconfirmed"
     | "wifiPassword"
-    | "wanNoGateway";
+    | "wanNoGateway"
+    | "wifiNeedsTrunk";
 
 /** A reason the screen says in the reader's words; `detail` is the device's own, if any. */
 export class EquipmentRefusal extends Error {

@@ -163,4 +163,45 @@ describe("applying Wi-Fi to a controller", () => {
         const wlan = transport.sent.find((one) => one.method === "PUT" && one.url.includes("/wlanconf/"));
         expect(JSON.parse(wlan!.body!)).not.toHaveProperty("x_passphrase");
     });
+
+    it("makes again a record deleted on the controller instead of failing on it every time", async () => {
+        const transport = fx.replay(
+            fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
+            fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([]) }),
+            fx.on("PUT", "/rest/networkconf/65a000000000000000000030", { body: fx.enveloped([]) }),
+            fx.on("POST", "/rest/wlanconf", { body: fx.enveloped([{ _id: "65a000000000000000000051" }]) })
+        );
+        const controller = new UnifiController(
+            { base: "https://c:8443", username: "u", password: "p", site: "default", unifiOs: false },
+            transport
+        );
+        const saved: unknown[] = [];
+        const map = await applyToController(
+            controller,
+            plan,
+            { iot1: "a-long-passphrase" },
+            { iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" } },
+            async (one) => void saved.push(structuredClone(one))
+        );
+        expect(map).toEqual({ iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000051" } });
+        expect(saved).toEqual([map]);
+    });
+
+    it("keeps the id of what it made when the next step fails", async () => {
+        const transport = fx.replay(
+            fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
+            fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([]) }),
+            fx.on("POST", "/rest/networkconf", { body: fx.enveloped([{ _id: "65a000000000000000000030" }]) }),
+            fx.on("POST", "/rest/wlanconf", { status: 400, body: { meta: { rc: "error", msg: "api.err.Invalid" }, data: [] } })
+        );
+        const controller = new UnifiController(
+            { base: "https://c:8443", username: "u", password: "p", site: "default", unifiOs: false },
+            transport
+        );
+        const saved: unknown[] = [];
+        await expect(
+            applyToController(controller, plan, { iot1: "a-long-passphrase" }, {}, async (one) => void saved.push(structuredClone(one)))
+        ).rejects.toBeTruthy();
+        expect(saved).toEqual([{ iot1: { network: "65a000000000000000000030" } }]);
+    });
 });

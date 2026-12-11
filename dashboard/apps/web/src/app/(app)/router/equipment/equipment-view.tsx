@@ -266,7 +266,7 @@ function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
                                     )}
                                 />
                                 <span className="truncate font-mono text-xs" title={port.name}>{port.name}</span>
-                                {port.sfp ? <ui.Badge>SFP+</ui.Badge> : null}
+                                {port.sfp ? <ui.Badge>{t("equipment.sfpBadge")}</ui.Badge> : null}
                             </span>
                             <span className="truncate text-xs text-muted-foreground">
                                 {port.disabled
@@ -325,7 +325,7 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                                     {wlan.name}
                                 </span>
                                 <span className="text-xs text-muted-foreground">
-                                    {wlan.wpa3 ? (wlan.wpa3Transition ? "WPA2/WPA3" : "WPA3") : wlan.security === "open" ? t("equipment.openWifi") : "WPA2"}
+                                    {wlan.wpa3 ? (wlan.wpa3Transition ? t("equipment.securityNames.wpa2wpa3") : t("equipment.securityNames.wpa3")) : wlan.security === "open" ? t("equipment.openWifi") : t("equipment.securityNames.wpa2")}
                                 </span>
                                 {networkName(wlan.networkId) ? (
                                     <span className="min-w-0 truncate text-xs text-muted-foreground">

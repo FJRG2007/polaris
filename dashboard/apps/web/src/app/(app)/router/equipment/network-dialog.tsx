@@ -165,9 +165,9 @@ export function NetworkDialog({
                                         setSecurity(value === "wpa2" ? "wpa2" : value === "wpa3" ? "wpa3" : "wpa2wpa3")
                                     }
                                     options={[
-                                        { value: "wpa2wpa3", label: "WPA2/WPA3" },
-                                        { value: "wpa3", label: "WPA3" },
-                                        { value: "wpa2", label: "WPA2" }
+                                        { value: "wpa2wpa3", label: t("equipment.securityNames.wpa2wpa3") },
+                                        { value: "wpa3", label: t("equipment.securityNames.wpa3") },
+                                        { value: "wpa2", label: t("equipment.securityNames.wpa2") }
                                     ]}
                                 />
                             </Field>

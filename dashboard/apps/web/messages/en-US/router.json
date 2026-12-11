@@ -313,7 +313,8 @@
             "locked": "Another change to this device is still running. Try again in a moment.",
             "unconfirmed": "Polaris could not reach the router after the change. The router undoes it by itself within two minutes.",
             "wifiPassword": "Set a Wi-Fi password for every network broadcast as Wi-Fi.",
-            "wanNoGateway": "A DHCP line has no lease yet, so there is no gateway to check it through. Check the cable or the modem, then apply again."
+            "wanNoGateway": "A DHCP line has no lease yet, so there is no gateway to check it through. Check the cable or the modem, then apply again.",
+            "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Tick the port it is plugged into, then apply again."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every UniFi controller.",
         "networkTitle": "Network",
@@ -380,6 +381,19 @@
             "badWeight": "1 to 10.",
             "probeTaken": "Each line needs its own probe address.",
             "portTaken": "Another line uses this port."
-        }
+        },
+        "httpsLabel": "HTTPS",
+        "sfpBadge": "SFP+",
+        "dhcpLabel": "DHCP",
+        "starlinkName": "Starlink",
+        "vlanBadge": "VLAN {vlan}",
+        "securityNames": {
+            "wpa2wpa3": "WPA2/WPA3",
+            "wpa3": "WPA3",
+            "wpa2": "WPA2"
+        },
+        "needsTrunk": "Wi-Fi needs the port to your access point. Tick it below.",
+        "homeNeedsTrunk": "Choose the port your access point is plugged into first, or this Wi-Fi hands out no addresses.",
+        "choosePort": "Choose port"
     }
 }

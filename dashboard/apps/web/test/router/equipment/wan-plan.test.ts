@@ -4,13 +4,40 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { diff } from "@/lib/router/equipment/reconcile";
+import { diff, released } from "@/lib/router/equipment/reconcile";
 import { desiredState, EMPTY_NETWORK_PLAN } from "@/lib/router/equipment/networks";
 import { behindCarrierNat, mergeDesired, wanDesiredState, wanPlanSchema } from "@/lib/router/equipment/wan";
 
 const fiber = { id: "fiber", name: "Fiber", interface: "sfp-sfpplus1", addressing: "static", gateway: "203.0.113.1", probe: "1.0.0.1", weight: 3 } as const;
 const starlink = { id: "starlink", name: "Starlink", interface: "ether2", addressing: "dhcp", gateway: null, probe: "9.9.9.9", weight: 1 } as const;
 const gateways = new Map([["ether2", "100.64.0.1"]]);
+
+describe("a line that leaves the plan", () => {
+    const before = wanDesiredState(wanPlanSchema.parse({ mode: "failover", lines: [fiber, starlink] }), gateways);
+    const router = new Map([
+        ["/ip/dhcp-client", [{ ".id": "*1", interface: "ether2", "add-default-route": "no", script: "x" }]]
+    ]);
+
+    it("gets its DHCP client's default route back", () => {
+        const next = wanDesiredState(wanPlanSchema.parse({ mode: "failover", lines: [fiber] }), gateways);
+        const ops = diff({ ...next, foreign: [...next.foreign, ...released(before, next)] }, router);
+        expect(ops).toContainEqual(
+            expect.objectContaining({ kind: "set", menu: "/ip/dhcp-client", id: "*1", fields: { "add-default-route": "yes", script: "" } })
+        );
+    });
+
+    it("keeps it when the line is still there", () => {
+        const next = wanDesiredState(wanPlanSchema.parse({ mode: "balance", lines: [fiber, starlink] }), gateways);
+        expect(released(before, next)).toEqual([]);
+    });
+
+    it("lists every field it writes as one it can write back", () => {
+        const all = wanDesiredState(wanPlanSchema.parse({ mode: "balance", lines: [fiber, starlink] }), gateways);
+        for (const record of all.owned)
+            for (const field of Object.keys(record.fields))
+                expect(all.writable[record.menu], `${record.menu} ${field}`).toContain(field);
+    });
+});
 
 describe("a WAN plan", () => {
     it("refuses one probe for two lines, a port used twice and a static line with no gateway", () => {
