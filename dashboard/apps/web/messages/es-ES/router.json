@@ -322,6 +322,7 @@
             "wanNoGateway": "Una línea DHCP aún no tiene concesión, así que no hay puerta de enlace por la que comprobarla. Revisa el cable o el módem y aplica de nuevo.",
             "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo.",
             "noDaemon": "Esta edición de Polaris no puede iniciar contenedores, así que no puede ejecutar un controlador. Añade uno que ya tengas.",
+            "daemonAway": "El servicio del host no respondió. Inténtalo de nuevo en un momento.",
             "noAvx": "El procesador de este servidor no tiene AVX, que necesita la base de datos del controlador. Añade un controlador que funcione en otra máquina.",
             "portTaken": "Otro programa de este servidor ya usa el puerto 8443, 8080, 3478 o 10001, que necesita el controlador. Detenlo y vuelve a intentarlo.",
             "controllerRunning": "Polaris ya ejecuta un controlador UniFi."
