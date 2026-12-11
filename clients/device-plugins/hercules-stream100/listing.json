@@ -1,166 +1,166 @@
 {
-  "picture": "picture.webp",
-  "pictureSource": "https://www.hercules.com/en/product/stream-100",
-  "releases": [
-    {
-      "version": "0.1.45",
-      "notes": "The lock screen settings say image instead of picture."
-    },
-    {
-      "version": "0.1.44",
-      "notes": "Each button can run a second action when held half a second, on every page (Buttons > Hold button). The screen hides what it shows while the computer is locked: the Polaris logo by default, your own picture, or the page as before (Screen settings; needs the latest desktop app). While locked, buttons that run your own actions wait until you sign back in. The settings page stops redrawing the program list every few seconds, so programs no longer flicker or slip out of a drag, and the names of custom actions on later pages stay up to date on the screen."
-    },
-    {
-      "version": "0.1.43",
-      "notes": "Works with SteelSeries Sonar, VoiceMeeter and other audio managers: Slack, Discord and every app are found on any channel, the output knob moves every channel you hear, and the manager's own processes are never treated as apps."
-    },
-    {
-      "version": "0.1.42",
-      "notes": "A knob set to games or chosen programs lists them right in its settings: search, add or leave one out in a click."
-    },
-    {
-      "version": "0.1.41",
-      "notes": "Pages of your own: add, name, reorder, duplicate and delete up to ten pages, and set a button or knob press to the next page, the previous one or a page by number. The second page you had moves over as it was. Needs Polaris for desktop 0.1.196 or later."
-    },
-    {
-      "version": "0.1.39",
-      "notes": "Discord through its own local connection once you connect your Discord application in Polaris: mute and deafen on, off or toggled, push to talk, leave the voice channel, join a channel or play a soundboard sound. Without it, mute and deafen still press the keyboard shortcuts. Needs Polaris for desktop 0.1.188 or later."
-    },
-    {
-      "version": "0.1.38",
-      "notes": "a knob's volume holds when another program, such as Hercules Stream Control, puts its own volume back on an app that just opened: for half a minute after an app starts, the knob's level wins. A change you make in the system mixer after that still stays."
-    },
-    {
-      "version": "0.1.37",
-      "notes": "a Screen font setting with four fonts for everything on the device's screen, a smooth percent sign beside the volume, no ghost digits around the volume over a background picture, and a page change that keeps the old volumes until the new page's names are drawn."
-    },
-    {
-      "version": "0.1.36",
-      "notes": "a second page of knobs as well as buttons, Next page and Previous page buttons, a knob that follows the programs you pick (such as Brave Browser or Unreal Engine), and Discord mute and deafen buttons. Export your settings to a file and import them back, or import Hercules Stream Control's own settings with a preview of what changes and a way to undo it. Importing Stream Control's file needs Polaris for desktop 0.1.186 or later."
-    },
-    {
-      "version": "0.1.35",
-      "notes": "the plugin's sliders show their value as you drag them: brightness and volume in percent, the stats delay in seconds, the speed-up as a multiple."
-    },
-    {
-      "version": "0.1.33",
-      "notes": "turning a knob updates the volume on the device's screen again, and the volume no longer sits in a box over a background picture."
-    },
-    {
-      "version": "0.1.32",
-      "notes": "each knob remembers the volume you set it to, and an app that opens later (after you turn the computer on, or after it updates) starts at that volume instead of 100%. Changing an app's volume elsewhere is respected until you turn its knob again."
-    },
-    {
-      "version": "0.1.31",
-      "notes": "turning a knob no longer redraws the whole screen: only the volume and its bar change, at once. The level meter you pick is drawn on the device too, long names fit their column, and when Hercules Stream Control opens Polaris lets the device go within a second."
-    },
-    {
-      "version": "0.1.30",
-      "notes": "nothing you can see changed: only wording inside its code."
-    },
-    {
-      "version": "0.1.29",
-      "notes": "with a second page in use, two dots under the bars show which page the buttons are on, and the drawing of the device on Polaris' page shows and edits that page's buttons while the device is on it. Profiles can be exported to a file and imported, and stay the same on every computer signed in to your account, with Polaris for desktop 0.1.148 or later."
-    },
-    {
-      "version": "0.1.28",
-      "notes": "more of Stream Control's controls: mute all, solo, hold to mute and a preset volume, a second page of knobs and buttons, media play/pause, next and previous, a name typed for each knob, a picture for a muted knob, gradient volume bars, and an icon for every action. Record, go live, change scene and mute a source in OBS Studio or Streamlabs Desktop. Needs Polaris for desktop 0.1.147 or later."
-    },
-    {
-      "version": "0.1.27",
-      "notes": "the page shows the screen exactly as the device draws it while it runs. Pick how the level meters and the button names look from small previews, and call actions get an icon beside their name on the device. The device preview needs Polaris for desktop 0.1.140 or later."
-    },
-    {
-      "version": "0.1.26",
-      "notes": "a screen that stays sharp while it changes: turning a knob no longer keeps the whole screen in blocks, and the lines between the knobs are gone. The drawing of the device on Polaris' page shows each knob's real volume and mute as they change, and on Windows a meter of what each one is playing while the page is open. The four buttons' actions are named under the knobs, on the device and on the page. Live values and the names of your own actions need Polaris for desktop 0.1.139 or later."
-    },
-    {
-      "version": "0.1.25",
-      "notes": "the screen's look, like Stream Control's graphic settings: pick a background color or image, the text and volume bar colours, and an icon above each knob, with a live preview on the drawing of the device. Needs Polaris for desktop 0.1.138 or later."
-    },
-    {
-      "version": "0.1.24",
-      "notes": "a sharper, steadier screen: letters are drawn smooth at the panel's own resolution instead of blown-up blocks, the idle screen is always seen whole instead of redrawing half-finished every second, and you can pick the size of each knob's name. A background color or image and an image per knob are drawn too, once Polaris' page offers them."
-    },
-    {
-      "version": "0.1.23",
-      "notes": "custom actions and an idle screen: a lit button or a knob press can open a file, folder or website, run a program, press a hotkey, run a Polaris launcher entry or a macro of those, with two states if you like, and after the seconds you choose the screen shows the clock, CPU, memory, disk and, on Linux, network until you touch a control. Custom actions need Polaris for desktop 0.1.137 or later; hotkeys are pressed on Windows."
-    },
-    {
-      "version": "0.1.22",
-      "notes": "profiles, like Stream Deck's: keep several sets of knobs, lit buttons and screen, and switch between them on the plugin's page or let them switch by themselves in a Polaris call, in a meeting in another app, while a game runs or when an app is in front. Your settings so far are the Default profile. Switching by itself needs Polaris for desktop 0.1.136 or later; meetings and apps in front are seen on Windows."
-    },
-    {
-      "version": "0.1.21",
-      "notes": "the screen and the volume follow a knob without the delay: the screen redraws only what changed, a fast turn moves all the way at once, and a volume change lands at once. A knob set to Games follows the games Polaris for desktop sees running (Polaris for desktop 0.1.134 or later)."
-    },
-    {
-      "version": "0.1.20",
-      "notes": "on Windows, setting up Polaris' driver shows only the Windows permission prompt, with no window behind it. Polaris lets go of the Stream 100 while its driver goes on and restarts it on the new driver, so the knobs work right after; if Windows needs a restart first, the page says so. With Polaris' driver in use, the page no longer offers to open Hercules Stream Control."
-    },
-    {
-      "version": "0.1.18",
-      "notes": "on Windows, an install from before the driver was part of it gets Polaris' driver by itself on the next start or update, with one Windows permission prompt. The page says the driver is being set up instead of asking you to install it; only if the prompt was declined or the setup failed does it say why, next to a Set up the driver button."
-    },
-    {
-      "version": "0.1.17",
-      "notes": "the screen speaks the app's language, English or Spanish with its accents. \"People in the call\" shows your Polaris call: how many are in it, your microphone and sound, and who is speaking or muted. \"What is playing\" shows the song or video playing on Windows or Linux; macOS does not let apps read it, so there the screen shows the knobs."
-    },
-    {
-      "version": "0.1.16",
-      "notes": "on macOS 14.2 and later the knobs set to calls, music, games or the browser set those apps' volume, as on Windows and Linux; the install asks once to let Polaris record system audio, which macOS needs for it, and the page offers it again if the answer was no. Before macOS 14.2 the page says per-app volume needs 14.2; the whole output works."
-    },
-    {
-      "version": "0.1.15",
-      "notes": "works on Linux and macOS, on x64 and Arm alike, and on Windows on Arm. On Linux the install asks once, together with the permissions, to let Polaris open the Stream 100 (one password prompt), and puts that back by itself if it goes missing. On macOS the knobs set the whole output's volume; a knob set to one kind of app does nothing there yet."
-    },
-    {
-      "version": "0.1.14",
-      "notes": "its status sentences ship with the plugin, in English and Spanish, so a new version of it no longer needs a Polaris update to say them."
-    },
-    {
-      "version": "0.1.13",
-      "notes": "with Polaris' own driver the controller's screen shows what each knob controls and its volume, muted ones in red, at the brightness set here; \"Off\" turns it off."
-    },
-    {
-      "version": "0.1.12",
-      "notes": "a turn of a knob moves the volume about half way, instead of needing five full turns from silent to full, whether the controller is read through the Hercules software or Polaris' own driver. The page says plainly that Polaris does not draw on the controller's screen yet."
-    },
-    {
-      "version": "0.1.11",
-      "notes": "on Windows the driver is part of the install: the install asks once, together with the permissions, and Polaris puts its own driver on the Stream 100 with one Windows permission prompt, and puts it back by itself when the Stream 100 comes back with another one. The \"Polaris driver on this PC\" switch is gone."
-    },
-    {
-      "version": "0.1.9",
-      "notes": "called a device plugin instead of an add-on; nothing else changed."
-    },
-    {
-      "version": "0.1.8",
-      "notes": "works with no Hercules software: turning on \"Polaris driver on this PC\" (one Windows permission prompt) puts Polaris' own driver on the Stream 100, turning it off puts the previous one back, and uninstalling the plugin puts the previous driver back. The knob presses follow the printed numbers."
-    },
-    {
-      "version": "0.1.7",
-      "notes": "the knobs and lit buttons are read through the Hercules software from the Polaris app too, not only when tested on their own; before, the status said Polaris could not read the Stream 100 through it."
-    },
-    {
-      "version": "0.1.6",
-      "notes": "the knobs and lit buttons work with the Hercules software installed: Polaris reads them through it while Hercules Stream Control is closed, and the status says to close it while it is open. Pressing a knob no longer nudges its volume."
-    },
-    {
-      "version": "0.1.5",
-      "notes": "the status says plainly why the Stream 100 cannot be read, in English and Spanish (0.1.4 shipped twice, and the first one kept the old wording)."
-    },
-    {
-      "version": "0.1.4",
-      "notes": "the knobs, the lit buttons, how the knobs turn and the screen are set on the plugin's page with Polaris's own controls, laid out as the controller, in English and Spanish; above them, a preview of what the screen shows."
-    },
-    {
-      "version": "0.1.1",
-      "notes": "an editor on the plugin's page shows the controller - what the screen shows, each knob and each lit button - and changes them in place."
-    },
-    {
-      "version": "0.1.0",
-      "notes": "each knob follows calls, music, games, the browser or the whole output, with steady steps and no jumps; the lit buttons mute, deafen, turn the camera on or off, or leave the call. Reads the controller on Windows once Windows' own driver is in use, and on Linux where the system lets Polaris open it."
-    }
-  ]
+    "picture": "picture.webp",
+    "pictureSource": "https://www.hercules.com/en/product/stream-100",
+    "releases": [
+        {
+            "version": "0.1.45",
+            "notes": "The lock screen settings say image instead of picture."
+        },
+        {
+            "version": "0.1.44",
+            "notes": "Each button can run a second action when held half a second, on every page (Buttons > Hold button). The screen hides what it shows while the computer is locked: the Polaris logo by default, your own picture, or the page as before (Screen settings; needs the latest desktop app). While locked, buttons that run your own actions wait until you sign back in. The settings page stops redrawing the program list every few seconds, so programs no longer flicker or slip out of a drag, and the names of custom actions on later pages stay up to date on the screen."
+        },
+        {
+            "version": "0.1.43",
+            "notes": "Works with SteelSeries Sonar, VoiceMeeter and other audio managers: Slack, Discord and every app are found on any channel, the output knob moves every channel you hear, and the manager's own processes are never treated as apps."
+        },
+        {
+            "version": "0.1.42",
+            "notes": "A knob set to games or chosen programs lists them right in its settings: search, add or leave one out in a click."
+        },
+        {
+            "version": "0.1.41",
+            "notes": "Pages of your own: add, name, reorder, duplicate and delete up to ten pages, and set a button or knob press to the next page, the previous one or a page by number. The second page you had moves over as it was. Needs Polaris for desktop 0.1.196 or later."
+        },
+        {
+            "version": "0.1.39",
+            "notes": "Discord through its own local connection once you connect your Discord application in Polaris: mute and deafen on, off or toggled, push to talk, leave the voice channel, join a channel or play a soundboard sound. Without it, mute and deafen still press the keyboard shortcuts. Needs Polaris for desktop 0.1.188 or later."
+        },
+        {
+            "version": "0.1.38",
+            "notes": "a knob's volume holds when another program, such as Hercules Stream Control, puts its own volume back on an app that just opened: for half a minute after an app starts, the knob's level wins. A change you make in the system mixer after that still stays."
+        },
+        {
+            "version": "0.1.37",
+            "notes": "a Screen font setting with four fonts for everything on the device's screen, a smooth percent sign beside the volume, no ghost digits around the volume over a background picture, and a page change that keeps the old volumes until the new page's names are drawn."
+        },
+        {
+            "version": "0.1.36",
+            "notes": "a second page of knobs as well as buttons, Next page and Previous page buttons, a knob that follows the programs you pick (such as Brave Browser or Unreal Engine), and Discord mute and deafen buttons. Export your settings to a file and import them back, or import Hercules Stream Control's own settings with a preview of what changes and a way to undo it. Importing Stream Control's file needs Polaris for desktop 0.1.186 or later."
+        },
+        {
+            "version": "0.1.35",
+            "notes": "the plugin's sliders show their value as you drag them: brightness and volume in percent, the stats delay in seconds, the speed-up as a multiple."
+        },
+        {
+            "version": "0.1.33",
+            "notes": "turning a knob updates the volume on the device's screen again, and the volume no longer sits in a box over a background picture."
+        },
+        {
+            "version": "0.1.32",
+            "notes": "each knob remembers the volume you set it to, and an app that opens later (after you turn the computer on, or after it updates) starts at that volume instead of 100%. Changing an app's volume elsewhere is respected until you turn its knob again."
+        },
+        {
+            "version": "0.1.31",
+            "notes": "turning a knob no longer redraws the whole screen: only the volume and its bar change, at once. The level meter you pick is drawn on the device too, long names fit their column, and when Hercules Stream Control opens Polaris lets the device go within a second."
+        },
+        {
+            "version": "0.1.30",
+            "notes": "nothing you can see changed: only wording inside its code."
+        },
+        {
+            "version": "0.1.29",
+            "notes": "with a second page in use, two dots under the bars show which page the buttons are on, and the drawing of the device on Polaris' page shows and edits that page's buttons while the device is on it. Profiles can be exported to a file and imported, and stay the same on every computer signed in to your account, with Polaris for desktop 0.1.148 or later."
+        },
+        {
+            "version": "0.1.28",
+            "notes": "more of Stream Control's controls: mute all, solo, hold to mute and a preset volume, a second page of knobs and buttons, media play/pause, next and previous, a name typed for each knob, a picture for a muted knob, gradient volume bars, and an icon for every action. Record, go live, change scene and mute a source in OBS Studio or Streamlabs Desktop. Needs Polaris for desktop 0.1.147 or later."
+        },
+        {
+            "version": "0.1.27",
+            "notes": "the page shows the screen exactly as the device draws it while it runs. Pick how the level meters and the button names look from small previews, and call actions get an icon beside their name on the device. The device preview needs Polaris for desktop 0.1.140 or later."
+        },
+        {
+            "version": "0.1.26",
+            "notes": "a screen that stays sharp while it changes: turning a knob no longer keeps the whole screen in blocks, and the lines between the knobs are gone. The drawing of the device on Polaris' page shows each knob's real volume and mute as they change, and on Windows a meter of what each one is playing while the page is open. The four buttons' actions are named under the knobs, on the device and on the page. Live values and the names of your own actions need Polaris for desktop 0.1.139 or later."
+        },
+        {
+            "version": "0.1.25",
+            "notes": "the screen's look, like Stream Control's graphic settings: pick a background color or image, the text and volume bar colours, and an icon above each knob, with a live preview on the drawing of the device. Needs Polaris for desktop 0.1.138 or later."
+        },
+        {
+            "version": "0.1.24",
+            "notes": "a sharper, steadier screen: letters are drawn smooth at the panel's own resolution instead of blown-up blocks, the idle screen is always seen whole instead of redrawing half-finished every second, and you can pick the size of each knob's name. A background color or image and an image per knob are drawn too, once Polaris' page offers them."
+        },
+        {
+            "version": "0.1.23",
+            "notes": "custom actions and an idle screen: a lit button or a knob press can open a file, folder or website, run a program, press a hotkey, run a Polaris launcher entry or a macro of those, with two states if you like, and after the seconds you choose the screen shows the clock, CPU, memory, disk and, on Linux, network until you touch a control. Custom actions need Polaris for desktop 0.1.137 or later; hotkeys are pressed on Windows."
+        },
+        {
+            "version": "0.1.22",
+            "notes": "profiles, like Stream Deck's: keep several sets of knobs, lit buttons and screen, and switch between them on the plugin's page or let them switch by themselves in a Polaris call, in a meeting in another app, while a game runs or when an app is in front. Your settings so far are the Default profile. Switching by itself needs Polaris for desktop 0.1.136 or later; meetings and apps in front are seen on Windows."
+        },
+        {
+            "version": "0.1.21",
+            "notes": "the screen and the volume follow a knob without the delay: the screen redraws only what changed, a fast turn moves all the way at once, and a volume change lands at once. A knob set to Games follows the games Polaris for desktop sees running (Polaris for desktop 0.1.134 or later)."
+        },
+        {
+            "version": "0.1.20",
+            "notes": "on Windows, setting up Polaris' driver shows only the Windows permission prompt, with no window behind it. Polaris lets go of the Stream 100 while its driver goes on and restarts it on the new driver, so the knobs work right after; if Windows needs a restart first, the page says so. With Polaris' driver in use, the page no longer offers to open Hercules Stream Control."
+        },
+        {
+            "version": "0.1.18",
+            "notes": "on Windows, an install from before the driver was part of it gets Polaris' driver by itself on the next start or update, with one Windows permission prompt. The page says the driver is being set up instead of asking you to install it; only if the prompt was declined or the setup failed does it say why, next to a Set up the driver button."
+        },
+        {
+            "version": "0.1.17",
+            "notes": "the screen speaks the app's language, English or Spanish with its accents. \"People in the call\" shows your Polaris call: how many are in it, your microphone and sound, and who is speaking or muted. \"What is playing\" shows the song or video playing on Windows or Linux; macOS does not let apps read it, so there the screen shows the knobs."
+        },
+        {
+            "version": "0.1.16",
+            "notes": "on macOS 14.2 and later the knobs set to calls, music, games or the browser set those apps' volume, as on Windows and Linux; the install asks once to let Polaris record system audio, which macOS needs for it, and the page offers it again if the answer was no. Before macOS 14.2 the page says per-app volume needs 14.2; the whole output works."
+        },
+        {
+            "version": "0.1.15",
+            "notes": "works on Linux and macOS, on x64 and Arm alike, and on Windows on Arm. On Linux the install asks once, together with the permissions, to let Polaris open the Stream 100 (one password prompt), and puts that back by itself if it goes missing. On macOS the knobs set the whole output's volume; a knob set to one kind of app does nothing there yet."
+        },
+        {
+            "version": "0.1.14",
+            "notes": "its status sentences ship with the plugin, in English and Spanish, so a new version of it no longer needs a Polaris update to say them."
+        },
+        {
+            "version": "0.1.13",
+            "notes": "with Polaris' own driver the controller's screen shows what each knob controls and its volume, muted ones in red, at the brightness set here; \"Off\" turns it off."
+        },
+        {
+            "version": "0.1.12",
+            "notes": "a turn of a knob moves the volume about half way, instead of needing five full turns from silent to full, whether the controller is read through the Hercules software or Polaris' own driver. The page says plainly that Polaris does not draw on the controller's screen yet."
+        },
+        {
+            "version": "0.1.11",
+            "notes": "on Windows the driver is part of the install: the install asks once, together with the permissions, and Polaris puts its own driver on the Stream 100 with one Windows permission prompt, and puts it back by itself when the Stream 100 comes back with another one. The \"Polaris driver on this PC\" switch is gone."
+        },
+        {
+            "version": "0.1.9",
+            "notes": "called a device plugin instead of an add-on; nothing else changed."
+        },
+        {
+            "version": "0.1.8",
+            "notes": "works with no Hercules software: turning on \"Polaris driver on this PC\" (one Windows permission prompt) puts Polaris' own driver on the Stream 100, turning it off puts the previous one back, and uninstalling the plugin puts the previous driver back. The knob presses follow the printed numbers."
+        },
+        {
+            "version": "0.1.7",
+            "notes": "the knobs and lit buttons are read through the Hercules software from the Polaris app too, not only when tested on their own; before, the status said Polaris could not read the Stream 100 through it."
+        },
+        {
+            "version": "0.1.6",
+            "notes": "the knobs and lit buttons work with the Hercules software installed: Polaris reads them through it while Hercules Stream Control is closed, and the status says to close it while it is open. Pressing a knob no longer nudges its volume."
+        },
+        {
+            "version": "0.1.5",
+            "notes": "the status says plainly why the Stream 100 cannot be read, in English and Spanish (0.1.4 shipped twice, and the first one kept the old wording)."
+        },
+        {
+            "version": "0.1.4",
+            "notes": "the knobs, the lit buttons, how the knobs turn and the screen are set on the plugin's page with Polaris's own controls, laid out as the controller, in English and Spanish; above them, a preview of what the screen shows."
+        },
+        {
+            "version": "0.1.1",
+            "notes": "an editor on the plugin's page shows the controller - what the screen shows, each knob and each lit button - and changes them in place."
+        },
+        {
+            "version": "0.1.0",
+            "notes": "each knob follows calls, music, games, the browser or the whole output, with steady steps and no jumps; the lit buttons mute, deafen, turn the camera on or off, or leave the call. Reads the controller on Windows once Windows' own driver is in use, and on Linux where the system lets Polaris open it."
+        }
+    ]
 }
