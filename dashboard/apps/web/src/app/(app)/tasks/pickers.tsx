@@ -68,7 +68,11 @@ export function AssigneePicker({
     trigger?: React.ReactNode;
     /** Polar as the first choice: handing the task to an agent, the way a bot
      *  is assigned on any tracker. Absent where there is no task to hand yet. */
-    polar?: { readonly usable: boolean; readonly reason: string | null; readonly onPick: () => void };
+    polar?: {
+        readonly usable: boolean;
+        readonly reason: string | null;
+        readonly onPick: () => void;
+    };
 }) {
     const t = useTranslations("tasks");
     const [query, setQuery] = useState("");

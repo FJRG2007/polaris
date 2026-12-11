@@ -38,12 +38,7 @@ import {
     Select,
     cn
 } from "@polaris/ui";
-import type {
-    CustomFieldView,
-    ListSummary,
-    StatusView,
-    TagView
-} from "@/lib/tasks/space-service";
+import type { CustomFieldView, ListSummary, StatusView, TagView } from "@/lib/tasks/space-service";
 
 const TABS = ["Overview", "Statuses", "Fields", "Tags", "People", "Automations", "Forms"] as const;
 type Tab = (typeof TABS)[number];
@@ -121,7 +116,12 @@ export function SpaceScreen(props: SpaceScreenProps) {
                 <span className="text-muted-foreground text-xs">{visibilityLine(t, props)}</span>
                 {props.canTransfer ? (
                     <span className="ms-auto">
-                        <TransferButton kind="space" id={props.spaceId} name={props.name} size="sm" />
+                        <TransferButton
+                            kind="space"
+                            id={props.spaceId}
+                            name={props.name}
+                            size="sm"
+                        />
                     </span>
                 ) : null}
             </header>
@@ -182,9 +182,7 @@ export function SpaceScreen(props: SpaceScreenProps) {
                     onError={setError}
                 />
             )}
-            {tab === "People" && (
-                <PeopleTab spaceId={props.spaceId} canManage={props.canManage} />
-            )}
+            {tab === "People" && <PeopleTab spaceId={props.spaceId} canManage={props.canManage} />}
             {tab === "Automations" && (
                 <AutomationsPanel automations={props.automations} context={ruleContext} />
             )}

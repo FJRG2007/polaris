@@ -88,7 +88,9 @@ function PolarButtons({
     onError: (message: string) => void;
 }) {
     const [pressing, setPressing] = useState<string | null>(null);
-    const shown = comment.components.filter((item) => item.type === "link" || !item.for || item.for === currentUserId);
+    const shown = comment.components.filter(
+        (item) => item.type === "link" || !item.for || item.for === currentUserId
+    );
     if (shown.length === 0) return null;
     return (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -103,7 +105,9 @@ function PolarButtons({
                     <Button
                         key={index}
                         size="sm"
-                        variant={BUTTON_VARIANT[item.style as keyof typeof BUTTON_VARIANT] ?? "secondary"}
+                        variant={
+                            BUTTON_VARIANT[item.style as keyof typeof BUTTON_VARIANT] ?? "secondary"
+                        }
                         disabled={pressing !== null}
                         aria-busy={pressing === `${item.action}:${item.value}`}
                         onClick={async () => {

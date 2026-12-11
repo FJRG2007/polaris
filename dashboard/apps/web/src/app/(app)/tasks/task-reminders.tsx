@@ -98,9 +98,7 @@ export function useTaskReminder(taskId: string, onSet?: () => void) {
                 busy: t("reminders.busy"),
                 summary: (date, time) => t("reminders.summary", { date, time })
             }}
-            onConfirm={(at) =>
-                void remind(new Date(at)).then((done) => done && setChoosing(false))
-            }
+            onConfirm={(at) => void remind(new Date(at)).then((done) => done && setChoosing(false))}
         />
     );
 

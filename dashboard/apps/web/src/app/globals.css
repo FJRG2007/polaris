@@ -1336,16 +1336,16 @@ dialog.pdfSlick-dialog .dialogButton {
  */
 @supports (-webkit-touch-callout: none) {
     :is(input, textarea, select):is(
-            [class*="text-xs"],
-            [class*="text-sm"],
-            [class*="text-[0."],
-            [class*="text-[10px]"],
-            [class*="text-[11px]"],
-            [class*="text-[12px]"],
-            [class*="text-[13px]"],
-            [class*="text-[14px]"],
-            [class*="text-[15px]"]
-        ) {
+        [class*="text-xs"],
+        [class*="text-sm"],
+        [class*="text-[0."],
+        [class*="text-[10px]"],
+        [class*="text-[11px]"],
+        [class*="text-[12px]"],
+        [class*="text-[13px]"],
+        [class*="text-[14px]"],
+        [class*="text-[15px]"]
+    ) {
         font-size: max(1rem, 16px);
     }
 }

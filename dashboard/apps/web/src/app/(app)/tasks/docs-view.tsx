@@ -214,10 +214,14 @@ export function DocsView({
                                 {doc.updatedByName
                                     ? t.rich("docs.updatedBy", {
                                           name: doc.updatedByName,
-                                          time: () => <RelativeTime key="time" iso={doc.updatedAt} />
+                                          time: () => (
+                                              <RelativeTime key="time" iso={doc.updatedAt} />
+                                          )
                                       })
                                     : t.rich("docs.updated", {
-                                          time: () => <RelativeTime key="time" iso={doc.updatedAt} />
+                                          time: () => (
+                                              <RelativeTime key="time" iso={doc.updatedAt} />
+                                          )
                                       })}
                             </span>
                             <span className="flex-1" />
@@ -228,7 +232,11 @@ export function DocsView({
                                         disabled={!dirty || saving}
                                         onClick={() => void save()}
                                     >
-                                        {saving ? t("docs.saving") : dirty ? tc("actions.save") : t("docs.saved")}
+                                        {saving
+                                            ? t("docs.saving")
+                                            : dirty
+                                              ? tc("actions.save")
+                                              : t("docs.saved")}
                                     </Button>
                                     <button
                                         type="button"

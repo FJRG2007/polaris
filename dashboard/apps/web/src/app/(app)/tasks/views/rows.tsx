@@ -1311,7 +1311,10 @@ export function TableView(props: ViewProps) {
                                             className="flex w-full items-center gap-2 text-start"
                                         >
                                             <span className="shrink-0 whitespace-nowrap font-mono text-[0.6875rem] text-muted-foreground">
-                                                <TaskReference taskId={task.id} reference={task.reference} />
+                                                <TaskReference
+                                                    taskId={task.id}
+                                                    reference={task.reference}
+                                                />
                                             </span>
                                             <span className="min-w-0 truncate" title={task.name}>
                                                 {task.name}
