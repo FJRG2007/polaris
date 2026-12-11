@@ -69,7 +69,8 @@ export const sidecarInput = z.object({
         "backup-tunnel",
         "app-tunnel-named",
         "app-tunnel-quick",
-        "app-tunnel-ngrok"
+        "app-tunnel-ngrok",
+        "unifi-controller"
     ]),
     project: z
         .string()
