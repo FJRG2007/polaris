@@ -3651,6 +3651,14 @@
                 "keep": "Keep it",
                 "confirm": "Lower it"
             }
+        },
+        "profile": {
+            "title": "Security profile",
+            "hint": "One level for every account on this instance. People can raise their own, never go below it.",
+            "needOwnKey": "Add a passkey or security key to your own account first, so you can still sign in.",
+            "addKey": "Add a passkey",
+            "applies": "Each person meets the new rules at their next sign-in. Nobody is signed out.",
+            "keepsSecondFactor": "The security profile still asks for it at every new sign-in."
         }
     },
     "uploads": {

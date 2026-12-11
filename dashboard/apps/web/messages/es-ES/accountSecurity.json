@@ -859,5 +859,21 @@
             "title": "Activa la protección avanzada",
             "hint": "Ya tienes las passkeys que necesita."
         }
+    },
+    "profile": {
+        "title": "Perfil de seguridad",
+        "none": "Tu cuenta no sigue ningún perfil. Elige uno para endurecer tu inicio de sesión.",
+        "heldByInstance": "Esta instancia mantiene tu cuenta en {level}.",
+        "heldByYou": "Mantienes tu cuenta en {level}.",
+        "nextSignIn": "Esta sesión empezó antes, así que sigue estas reglas desde tu próximo inicio de sesión. Sigues con la sesión abierta aquí.",
+        "owesSecondFactor": "Tu próximo inicio de sesión te pedirá activar la verificación en dos pasos.",
+        "setUpSecondFactor": "Activarla ahora",
+        "owesKey": "Tu próximo inicio de sesión necesita una llave de acceso o de seguridad.",
+        "addKey": "Añadir llave",
+        "instanceFloor": "Esta instancia exige al menos {level}.",
+        "needsSecondFactor": "Activa antes la verificación en dos pasos.",
+        "needsKey": "Añade antes una llave de acceso o de seguridad.",
+        "belowInstance": "Esta instancia exige un perfil más estricto.",
+        "saved": "Guardado. Se aplica desde tu próximo inicio de sesión."
     }
 }

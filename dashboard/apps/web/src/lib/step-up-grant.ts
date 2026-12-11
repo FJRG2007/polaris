@@ -29,6 +29,8 @@
  */
 
 import { prisma } from "@polaris/db";
+import { profileWindowMs } from "@polaris/core";
+import { securityProfileOf } from "@/lib/security-profile";
 
 /**
  * How long a proof stands.
@@ -59,7 +61,9 @@ export const STEP_UP_PURPOSES = [
     "ownership-transfer",
     // An administrator lowering one of the instance's security defaults: the
     // second step, sign-in checks, automatic updates or security fixes.
-    "lower-security"
+    "lower-security",
+    // An account lowering, or turning off, the security profile it holds itself to.
+    "account-profile"
 ] as const;
 
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
@@ -69,14 +73,17 @@ export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
  *
  * Called only after a proof was actually checked. It is an upsert rather than an
  * insert: proving again inside the window restarts it, which is what somebody
- * who has just typed a code expects.
+ * who has just typed a code expects. A security profile can shorten the window,
+ * never lengthen it.
  */
 export async function grantStepUp(
     userId: string,
     sessionId: string,
     purpose: StepUpPurpose
 ): Promise<void> {
-    const expiresAt = new Date(Date.now() + STEP_UP_GRANT_MS);
+    const profile = await securityProfileOf(userId);
+    const window = profileWindowMs(profile, "stepUpGrantMs", STEP_UP_GRANT_MS);
+    const expiresAt = new Date(Date.now() + window);
     await prisma.stepUpGrant.upsert({
         where: { sessionId_purpose: { sessionId, purpose } },
         create: { userId, sessionId, purpose, expiresAt },
