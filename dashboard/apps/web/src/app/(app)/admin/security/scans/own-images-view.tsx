@@ -4,16 +4,34 @@
  * Polaris's own images, one row each with the newest scan's counts; a row
  * opens its findings, and "Scan again" queues that image. A link with
  * `?scan=<id>` (an alert's) opens that image's findings straight away.
+ * Each image, or all of them, exports as Markdown, JSON or CSV with the
+ * filters set on the findings.
  */
 
 import * as actions from "./actions";
-import { Loader2, Package } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { downloadBytes } from "@/lib/download";
+import { Download, Loader2, Package } from "lucide-react";
+import { copyText } from "@/lib/context-menu/editing";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLiveRead } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, cn, EmptyState, settingType, Skeleton } from "@polaris/ui";
+import * as scanExport from "@/lib/security/image-scan-export";
 import type { ImageFindingRow, OwnImage } from "@/lib/security/image-findings";
+import {
+    Button,
+    Card,
+    CardBody,
+    cn,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+    EmptyState,
+    settingType,
+    Skeleton,
+    type FindingFilters
+} from "@polaris/ui";
 import {
     ImageScanFindings,
     imageScanErrorKey,
@@ -30,6 +48,45 @@ function rowKey(image: OwnImage): string {
     return `${image.server ?? ""}|${image.ref}`;
 }
 
+type ExportFormat = "markdown" | "json" | "csv";
+
+/** Findings read at once for "Export all": a few, not one per image at once. */
+const EXPORT_READS = 4;
+
+/** The Export button and its three ways out. */
+function ExportMenu({
+    label,
+    text,
+    busy,
+    onExport
+}: {
+    label: string;
+    text?: string;
+    busy: boolean;
+    onExport: (format: ExportFormat) => void;
+}) {
+    const t = useTranslations("imageScans");
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button size="xs" variant="ghost" disabled={busy} aria-label={label} title={label}>
+                    {busy ? (
+                        <Loader2 className="size-3 animate-spin" aria-hidden />
+                    ) : (
+                        <Download className="size-3" aria-hidden />
+                    )}
+                    {text ?? t("export.button")}
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => onExport("markdown")}>{t("export.markdown")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onExport("json")}>{t("export.json")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onExport("csv")}>{t("export.csv")}</DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
 export function OwnImagesView() {
     const t = useTranslations("imageScans");
     const admin = useTranslations("admin");
@@ -39,6 +96,12 @@ export function OwnImagesView() {
     const [findings, setFindings] = useState<Findings | null>(null);
     const [pending, setPending] = useState<string | null>(null);
     const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+    // One set of filters for every image's findings, so an export of all of
+    // them keeps what the reader narrowed the one they looked at to.
+    const [filters, setFilters] = useState<FindingFilters>(scanExport.NO_FILTERS);
+    const [exportBusy, setExportBusy] = useState<string | null>(null);
+    // Findings already read, by scan: a finished scan's findings never change.
+    const kept = useRef(new Map<string, ImageFindingRow[]>());
 
     // Read through the shared live read, so two admin tabs on this list ask
     // once between them while a scan is running, and a revisit paints the rows
@@ -66,12 +129,50 @@ export function OwnImagesView() {
         const result = await actions
             .ownImageFindingsAction(scanId)
             .catch(() => ({ error: "failed" }) as const);
+        if (!("error" in result)) kept.current.set(scanId, result.findings);
         setFindings(
             "error" in result
                 ? { scanId, rows: [], failed: true }
                 : { scanId, rows: result.findings, failed: false }
         );
     }, []);
+
+    /** An image's findings for an export: kept, or read now; null when the
+     *  scan has not finished or the read failed. */
+    const findingsOf = useCallback(async (image: OwnImage): Promise<ImageFindingRow[] | null> => {
+        if (image.scan.state !== "done") return null;
+        const known = kept.current.get(image.scan.id);
+        if (known) return known;
+        const result = await actions
+            .ownImageFindingsAction(image.scan.id)
+            .catch(() => ({ error: "failed" }) as const);
+        if ("error" in result) return null;
+        kept.current.set(image.scan.id, result.findings);
+        return result.findings;
+    }, []);
+
+    const gather = useCallback(
+        async (list: readonly OwnImage[]): Promise<scanExport.ExportedImage[]> => {
+            const out: scanExport.ExportedImage[] = new Array(list.length);
+            let next = 0;
+            const worker = async () => {
+                while (next < list.length) {
+                    const index = next++;
+                    const image = list[index]!;
+                    out[index] = {
+                        ref: image.ref,
+                        server: image.server,
+                        users: image.users,
+                        scan: image.scan,
+                        findings: await findingsOf(image)
+                    };
+                }
+            };
+            await Promise.all(Array.from({ length: Math.min(EXPORT_READS, list.length) }, worker));
+            return out;
+        },
+        [findingsOf]
+    );
 
     // The image an alert linked to opens once the list has arrived, also when
     // a newer scan of it has replaced the linked one since.
@@ -120,6 +221,67 @@ export function OwnImagesView() {
         load();
     }
 
+    async function runExport(scope: OwnImage | null, format: ExportFormat) {
+        const list = scope ? [scope] : (images ?? []);
+        if (list.length === 0) return;
+        setExportBusy(scope ? rowKey(scope) : "all");
+        setMessage(null);
+        const now = new Date();
+        const shown = { ...filters };
+        const gathered = gather(list);
+        try {
+            if (format === "markdown") {
+                const labels: scanExport.ExportLabels = {
+                    title: t("export.title"),
+                    exportedAt: (when) => t("export.exportedAt", { when }),
+                    filters: (names) => t("export.filters", { list: names }),
+                    noFilters: t("export.noFilters"),
+                    fixedOnly: t("fixedOnly"),
+                    severityName: (severity) => t(`level.${severity}` as never),
+                    onServer: (server) => t("onServer", { server }),
+                    vulnerability: t("vulnerability"),
+                    severity: t("severity"),
+                    package: t("package"),
+                    installed: t("export.installed"),
+                    fix: t("fix"),
+                    noFix: t("noFix"),
+                    clean: t("clean"),
+                    noMatch: t("noMatch"),
+                    unavailable: t("export.unavailable")
+                };
+                // Handed over as a promise, so the copy keeps the click that
+                // asked for it while the findings are still being read.
+                const copied = await copyText(
+                    gathered.then((rows) => scanExport.scanMarkdown(rows, shown, labels, now))
+                );
+                if (!copied) return setMessage({ text: t("export.copyFailed"), error: true });
+            } else {
+                const rows = await gathered;
+                const body =
+                    format === "json"
+                        ? scanExport.scanJson(rows, shown, now)
+                        : scanExport.scanCsv(rows, shown);
+                downloadBytes(
+                    new Blob([body], {
+                        type: format === "json" ? "application/json" : "text/csv;charset=utf-8"
+                    }),
+                    scanExport.exportFileName(scope?.ref ?? null, shown, now, format)
+                );
+            }
+            const rows = await gathered;
+            const missing = rows.some((row) => row.scan.state === "done" && row.findings === null);
+            setMessage(
+                missing
+                    ? { text: t("export.partial"), error: true }
+                    : { text: t(format === "markdown" ? "export.copied" : "export.saved"), error: false }
+            );
+        } catch {
+            setMessage({ text: t("errors.failed"), error: true });
+        } finally {
+            setExportBusy(null);
+        }
+    }
+
     function toggle(image: OwnImage) {
         if (open === rowKey(image)) return setOpen(null);
         setOpen(rowKey(image));
@@ -148,6 +310,16 @@ export function OwnImagesView() {
     return (
         <Card>
             <CardBody className="flex flex-col gap-1">
+                {images && images.some((image) => image.scan.state === "done") ? (
+                    <div className="flex justify-end">
+                        <ExportMenu
+                            label={t("export.allLabel")}
+                            text={t("export.all")}
+                            busy={exportBusy === "all"}
+                            onExport={(format) => void runExport(null, format)}
+                        />
+                    </div>
+                ) : null}
                 {message && (
                     <p
                         className={cn(settingType.small, message.error ? "text-danger-ink" : "text-muted-foreground")}
@@ -202,6 +374,13 @@ export function OwnImagesView() {
                                               <SeverityCounts scan={image.scan} />
                                           )}
                                           <div className="ms-auto flex shrink-0 items-center gap-1">
+                                              {image.scan.state === "done" && (
+                                                  <ExportMenu
+                                                      label={t("export.imageLabel", { image: image.ref })}
+                                                      busy={exportBusy === rowKey(image)}
+                                                      onExport={(format) => void runExport(image, format)}
+                                                  />
+                                              )}
                                               <Button
                                                   size="xs"
                                                   variant="ghost"
@@ -234,6 +413,8 @@ export function OwnImagesView() {
                                               findings={shown?.rows ?? null}
                                               failed={shown?.failed ?? false}
                                               onRetry={() => void readFindings(image.scan.id)}
+                                              filters={filters}
+                                              onFiltersChange={setFilters}
                                           />
                                       )}
                                   </li>

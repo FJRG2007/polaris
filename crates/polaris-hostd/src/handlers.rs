@@ -1931,12 +1931,15 @@ fn mount_command(
         MountKind::Smb => "cifs",
         MountKind::Nfs => "nfs",
     };
-    // `mount.cifs` is not in the image (its libraries carry open advisories and
-    // most hosts never mount SMB); it is installed here the first time a share
-    // needs it, which every container start repeats from the kept cache.
-    if request.kind == MountKind::Smb {
-        crate::packages::ensure(crate::packages::Tool::Cifs).map_err(MountError::Failed)?;
-    }
+    // `mount.cifs` and `mount.nfs` are not in the image (their libraries carry
+    // open advisories and most hosts never mount a network share); each is
+    // installed here the first time a share needs it, which every container
+    // start repeats from the kept cache.
+    let helper = match request.kind {
+        MountKind::Smb => crate::packages::Tool::Cifs,
+        MountKind::Nfs => crate::packages::Tool::Nfs,
+    };
+    crate::packages::ensure(helper).map_err(MountError::Failed)?;
     // For CIFS credentials, write a 0600 credentials file on the daemon's tmpfs and
     // pass `credentials=<file>` - so the password never shows in `ps`/argv or the
     // mount table. Removed right after the mount call (the kernel keeps the session).
