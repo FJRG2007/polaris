@@ -147,8 +147,25 @@ export function ollamaParameters(load: OllamaLoad, inference: SamplingParams): R
     return out;
 }
 
-/** The OpenAI-compatible servers a turn can name, besides Ollama. */
-export type OpenAiCompatibleServer = "lmstudio" | "vllm" | "llamacpp";
+/** The OpenAI-compatible servers a turn can name, besides Ollama (the runner
+ *  protocol's list without it; spelled out so this file imports only zod). */
+export type OpenAiCompatibleServer =
+    | "lmstudio"
+    | "vllm"
+    | "llamacpp"
+    | "jan"
+    | "gpt4all"
+    | "koboldcpp"
+    | "localai"
+    | "textgen"
+    | "tabbyapi"
+    | "aphrodite"
+    | "sglang";
+
+/** The servers whose own samplers are sent, as their documentation names them
+ *  (see the top of this file). Every other one gets OpenAI's fields only: an
+ *  extra field a server does not document can be refused with the whole turn. */
+const OWN_SAMPLERS: ReadonlySet<OpenAiCompatibleServer> = new Set(["lmstudio", "vllm", "llamacpp"]);
 
 /**
  * The fields of an OpenAI-compatible `/v1/chat/completions` body for these
@@ -165,6 +182,7 @@ export function openAiSamplingFields(server: OpenAiCompatibleServer, sampling: S
     if (sampling.maxTokens !== undefined) out.max_tokens = sampling.maxTokens;
     if (sampling.stop?.length) out.stop = [...sampling.stop];
     if (sampling.seed !== undefined && sampling.seed >= 0) out.seed = sampling.seed;
+    if (!OWN_SAMPLERS.has(server)) return out;
     if (sampling.topK !== undefined) out.top_k = sampling.topK;
     if (sampling.minP !== undefined && server !== "lmstudio") out.min_p = sampling.minP;
     if (sampling.repeatPenalty !== undefined) {
