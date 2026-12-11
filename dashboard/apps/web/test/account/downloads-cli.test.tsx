@@ -113,7 +113,7 @@ describe("the CLI card", () => {
                     "utf8"
                 )
             ]).then((parts) => parts.join(" "));
-        expect(page).toContain("<CliSection repo={repo} serverUrl={serverUrl} />");
+        expect(page).toContain("<CliSection repo={repo} serverUrl={url} />");
         expect(page).not.toContain("downloads.later.cli");
     });
 });
