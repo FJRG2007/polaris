@@ -1,0 +1,261 @@
+/**
+ * Network equipment, phase 4: the UniFi controller Polaris runs. The containers
+ * it asks the host daemon for, DHCP option 43 on the router so access points on
+ * other networks find it, and how the first-run setup is followed until the
+ * controller is on the list. Replies are shaped as the community API docs show
+ * them; no container is started and no hardware is involved.
+ */
+
+import * as fx from "./fixtures/replay";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const settings = new Map<string, string>();
+
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: async (key: string) => settings.get(key) ?? null,
+    setSetting: async (key: string, value: string | null) => {
+        if (value === null) settings.delete(key);
+        else settings.set(key, value);
+    }
+}));
+vi.mock("@/lib/tls/managed-certificates", () => ({
+    sealText: (value: string) => `sealed:${Buffer.from(value).toString("base64")}`,
+    openText: (stored: string | null) =>
+        stored?.startsWith("sealed:") ? Buffer.from(stored.slice(7), "base64").toString() : null
+}));
+vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.168.88.10" }));
+vi.mock("@/lib/deploy/dial", () => ({ localDialHost: async () => "host.docker.internal" }));
+const capabilities = { docker: true };
+vi.mock("@polaris/config", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    getCapabilities: () => capabilities
+}));
+const composed: string[] = [];
+vi.mock("@/lib/deploy/ports-hostd", () => ({
+    HostdPorts: class {
+        async composeUp(spec: { project: string }) {
+            composed.push(`up:${spec.project}`);
+        }
+        async composeDown(project: string) {
+            composed.push(`down:${project}`);
+        }
+        async dispose() {}
+    }
+}));
+
+const controller = await import("@/lib/router/equipment/controller");
+const controllerService = await import("@/lib/router/equipment/controller-service");
+const service = await import("@/lib/router/equipment/service");
+const { desiredState, networkPlanSchema, option43 } = await import("@/lib/router/equipment/networks");
+const { diff } = await import("@/lib/router/equipment/reconcile");
+
+const SECRETS = { dbUser: "unifi", dbPassword: "a1b2c3", rootPassword: "d4e5f6" };
+const CONTROL = /\p{Cc}/u;
+
+beforeEach(() => {
+    settings.clear();
+    composed.length = 0;
+});
+
+describe("the controller's containers", () => {
+    const spec = controller.controllerSpec(SECRETS);
+
+    it("pins the application and MongoDB 7.0 by digest", () => {
+        const images = spec.services.map((one) => one.image);
+        expect(images).toEqual([
+            expect.stringMatching(/^mongo:7\.0\.\d+@sha256:[0-9a-f]{64}$/),
+            expect.stringMatching(/^lscr\.io\/[a-z-]+\/unifi-network-application:[\d.]+@sha256:[0-9a-f]{64}$/)
+        ]);
+    });
+
+    it("hands the database script over base64, with no control character anywhere the daemon checks", () => {
+        for (const service of spec.services) {
+            for (const [name, value] of Object.entries(service.env)) expect(CONTROL.test(value), name).toBe(false);
+            for (const part of [...(service.command ?? []), ...(service.entrypoint ?? [])])
+                expect(CONTROL.test(part)).toBe(false);
+        }
+        const db = spec.services.find((one) => one.name === controller.DATABASE_SERVICE)!;
+        const script = Buffer.from(db.env.POLARIS_INIT_SCRIPT!, "base64").toString("utf8");
+        expect(script).toContain("createUser");
+        expect(script).toContain(JSON.stringify("a1b2c3"));
+        expect(script).toContain('"db":"unifi_stat"');
+        expect(db.command?.[0]).toContain("/docker-entrypoint-initdb.d/");
+    });
+
+    it("gives the application the database it starts beside, and publishes what access points need", () => {
+        const app = spec.services.find((one) => one.name === controller.CONTROLLER_SERVICE)!;
+        expect(app.env).toMatchObject({ MONGO_HOST: controller.DATABASE_SERVICE, MONGO_USER: "unifi", MONGO_PASS: "a1b2c3" });
+        expect(app.ports).toEqual(
+            expect.arrayContaining([
+                { host: 8443, container: 8443 },
+                { host: 8080, container: 8080 },
+                { host: 3478, container: 3478, protocol: "udp" },
+                { host: 10001, container: 10001, protocol: "udp" }
+            ])
+        );
+        expect(spec.project).toBe("polaris-unifi");
+    });
+});
+
+describe("DHCP option 43", () => {
+    it("is 0x0104 followed by the controller's IPv4 address", () => {
+        expect(option43("192.168.88.10")).toBe("0x0104c0a8580a");
+        expect(option43("10.0.0.1")).toBe("0x01040a000001");
+        expect(option43("fd00::1")).toBeNull();
+    });
+
+    const plan = networkPlanSchema.parse({
+        bridge: "bridge",
+        trunkPorts: [],
+        networks: [
+            { id: "trust1", name: "Home", vlan: 10, cidr: "10.10.0.0/24", gateway: "10.10.0.1", dhcp: true, role: "trusted", internet: true, accessPorts: [], wifi: null },
+            { id: "iot1", name: "Things", vlan: 30, cidr: "10.30.0.0/24", gateway: "10.30.0.1", dhcp: true, role: "iot", internet: false, accessPorts: [], wifi: null },
+            { id: "guest1", name: "Guests", vlan: 40, cidr: "10.40.0.0/24", gateway: "10.40.0.1", dhcp: true, role: "guest", internet: true, accessPorts: [], wifi: null }
+        ]
+    });
+
+    it("goes to every network but the guest one, and to none without a controller", () => {
+        const withController = desiredState(plan, { polarisAddress: "192.168.88.10", hasLanList: true, controllerAddress: "192.168.88.10" });
+        const option = withController.owned.filter((one) => one.menu === "/ip/dhcp-server/option");
+        expect(option).toEqual([{ menu: "/ip/dhcp-server/option", key: "unifi:option", fields: { name: "polaris-unifi", code: "43", value: "0x0104c0a8580a" } }]);
+        const networks = withController.owned.filter((one) => one.menu === "/ip/dhcp-server/network");
+        expect(networks.map((one) => one.fields["dhcp-option"])).toEqual(["polaris-unifi", "polaris-unifi", ""]);
+        expect(withController.menus.indexOf("/ip/dhcp-server/option")).toBeLessThan(withController.menus.indexOf("/ip/dhcp-server/network"));
+
+        const without = desiredState(plan, { polarisAddress: "192.168.88.10", hasLanList: true });
+        expect(without.owned.some((one) => one.menu === "/ip/dhcp-server/option")).toBe(false);
+        expect(without.owned.filter((one) => one.menu === "/ip/dhcp-server/network").every((one) => one.fields["dhcp-option"] === "")).toBe(true);
+    });
+
+    it("lets an access point on the IoT network inform a controller elsewhere on the LAN", () => {
+        const elsewhere = desiredState(plan, { polarisAddress: "192.168.88.10", hasLanList: true, controllerAddress: "192.168.88.20" });
+        const inform = elsewhere.owned.filter((one) => one.key === "fw:iot1:inform" || one.key === "fw:iot1:stun");
+        expect(inform.map((one) => [one.fields["dst-address"], one.fields.protocol, one.fields["dst-port"]])).toEqual([
+            ["192.168.88.20", "tcp", "8080"],
+            ["192.168.88.20", "udp", "3478"]
+        ]);
+        const here = desiredState(plan, { polarisAddress: "192.168.88.10", hasLanList: true, controllerAddress: "192.168.88.10" });
+        expect(here.owned.some((one) => one.key === "fw:iot1:inform")).toBe(false);
+    });
+
+    it("leaves a network the router reports without options alone when none is wanted", () => {
+        const desired = desiredState(plan, { polarisAddress: "192.168.88.10", hasLanList: true });
+        const current = new Map(
+            desired.menus.map((menu) => [
+                menu,
+                desired.owned
+                    .filter((one) => one.menu === menu)
+                    .map((one, index) => {
+                        const fields = Object.fromEntries(Object.entries(one.fields).filter(([, value]) => value !== ""));
+                        return { ".id": `*${index + 1}`, ...fields, comment: `polaris:${one.key}` };
+                    })
+            ])
+        );
+        const sets = diff({ ...desired, foreign: [] }, current).filter((op) => op.menu === "/ip/dhcp-server/network");
+        expect(sets).toEqual([]);
+    });
+});
+
+describe("the inform host", () => {
+    const SECTIONS = [
+        { _id: "5f0000000000000000000001", key: "super_identity", hostname: "unifi", name: "UniFi" },
+        { _id: "5f0000000000000000000002", key: "super_mgmt", override_inform_host: false, autobackup_enabled: true },
+        { _id: "5f0000000000000000000003", key: "mgmt", led_enabled: true }
+    ];
+
+    it("sets this machine's address and turns the override on, keeping every other field", () => {
+        expect(controller.informHostChanges(SECTIONS, "192.168.88.10")).toEqual([
+            { key: "super_identity", id: "5f0000000000000000000001", body: { ...SECTIONS[0], hostname: "192.168.88.10" } },
+            { key: "super_mgmt", id: "5f0000000000000000000002", body: { ...SECTIONS[1], override_inform_host: true } }
+        ]);
+    });
+
+    it("changes nothing once both hold", () => {
+        const done = [
+            { ...SECTIONS[0], hostname: "192.168.88.10" },
+            { ...SECTIONS[1], override_inform_host: true }
+        ];
+        expect(controller.informHostChanges(done, "192.168.88.10")).toEqual([]);
+    });
+});
+
+describe("running the controller", () => {
+    const status = (up: boolean) => fx.on("GET", "/status", { body: { meta: { rc: "ok", up, server_version: "10.0.0" }, data: [] } });
+    const settingsReply = fx.on("GET", "/get/setting", {
+        body: fx.enveloped([
+            { _id: "5f0000000000000000000001", key: "super_identity", hostname: "unifi" },
+            { _id: "5f0000000000000000000002", key: "super_mgmt", override_inform_host: false }
+        ])
+    });
+
+    it("starts the containers, waits through setup, and lists the controller once its account signs in", async () => {
+        await controllerService.startController();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(composed).toEqual(["up:polaris-unifi"]);
+        expect(await controllerService.unifiControllerWanted()).toBe(true);
+        expect(await controllerService.controllerAddress()).toBe("192.168.88.10");
+
+        const booting = fx.replay(status(false));
+        expect((await controllerService.controllerView(booting)).phase).toBe("starting");
+
+        const wizard = fx.replay(
+            status(true),
+            fx.on("POST", "/api/login", { status: 400, body: { meta: { rc: "error", msg: "api.err.Invalid" }, data: [] } })
+        );
+        const setup = await controllerService.controllerView(wizard);
+        expect(setup.phase).toBe("setup");
+        expect(setup.username).toBe("polaris");
+        expect(setup.password).toMatch(/^[0-9a-f]{36}$/);
+        expect(setup.lanAddress).toBe("192.168.88.10");
+
+        const signedIn = fx.replay(
+            status(true),
+            fx.on("POST", "/api/login", { body: fx.enveloped([]), cookies: ["unifises=abc; Path=/", "csrf_token=tok; Path=/"] }),
+            fx.on("GET", "/api/self/sites", { body: fx.enveloped([{ name: "default" }]) }),
+            settingsReply,
+            fx.on("POST", "/set/setting/super_identity/5f0000000000000000000001", { body: fx.enveloped([]) }),
+            fx.on("POST", "/set/setting/super_mgmt/5f0000000000000000000002", { body: fx.enveloped([]) })
+        );
+        const ready = await controllerService.controllerView(signedIn);
+        expect(ready.phase).toBe("ready");
+        expect(ready.password).toBeNull();
+        const posted = signedIn.sent.filter((one) => one.url.includes("/set/setting/"));
+        expect(posted.map((one) => JSON.parse(one.body!))).toEqual([
+            expect.objectContaining({ hostname: "192.168.88.10" }),
+            expect.objectContaining({ override_inform_host: true })
+        ]);
+        const listed = await service.listEquipment();
+        expect(listed).toEqual([expect.objectContaining({ kind: "unifi", managed: true, host: "host.docker.internal", port: 8443 })]);
+        expect(JSON.stringify(listed)).not.toContain(setup.password!);
+
+        await controllerService.removeAnyEquipment(listed[0]!.id);
+        expect(composed).toEqual(["up:polaris-unifi", "down:polaris-unifi"]);
+        expect(await service.listEquipment()).toEqual([]);
+        expect(await controllerService.unifiControllerWanted()).toBe(false);
+        expect((await controllerService.controllerView()).phase).toBe("off");
+    });
+
+    it("keeps its secrets for the data that stays, so running it again needs no new setup", async () => {
+        await controllerService.startController();
+        const first = await controllerService.controllerPassword();
+        await controllerService.stopController();
+        await controllerService.startController();
+        expect(await controllerService.controllerPassword()).toEqual(first);
+    });
+
+    it("refuses to start where no container can run, and says so before anyone clicks", async () => {
+        capabilities.docker = false;
+        try {
+            expect((await controllerService.controllerView()).canRun).toBe(false);
+            await expect(controllerService.startController()).rejects.toMatchObject({ code: "noDaemon" });
+            expect(composed).toEqual([]);
+        } finally {
+            capabilities.docker = true;
+        }
+    });
+
+    it("refuses a second controller while one runs", async () => {
+        await controllerService.startController();
+        await expect(controllerService.startController()).rejects.toMatchObject({ code: "controllerRunning" });
+    });
+});

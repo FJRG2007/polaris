@@ -180,6 +180,31 @@ export interface RouterContext {
     readonly polarisAddress: string | null;
     /** Whether the router already has the `LAN` interface list its firewall trusts. */
     readonly hasLanList: boolean;
+    /** The UniFi controller's IPv4 address, handed to access points in DHCP option
+     *  43 so one on any network but the guest one finds it. Null when none is known. */
+    readonly controllerAddress?: string | null;
+}
+
+/** The DHCP option record access points read the controller's address from. */
+export const ADOPTION_OPTION = "polaris-unifi";
+
+/**
+ * DHCP option 43 as UniFi access points read it: sub-option 1, length 4, the
+ * controller's IPv4 address, written as RouterOS takes a raw value. Null for an
+ * address that is not IPv4: the option has no room for anything else.
+ */
+export function option43(address: string): string | null {
+    if (!IPV4.test(address)) return null;
+    const hex = address
+        .split(".")
+        .map((part) => Number(part).toString(16).padStart(2, "0"))
+        .join("");
+    return `0x0104${hex}`;
+}
+
+/** Whether access points on this network are told where the controller is. */
+function adopts(network: Pick<RouterNetwork, "role" | "dhcp">): boolean {
+    return network.dhcp && network.role !== "guest";
 }
 
 /** Every record the plan needs, Polaris's own and the operator's it touches. */
@@ -192,6 +217,11 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
 
     if (!context.hasLanList && plan.networks.length > 0)
         add("/interface/list", "list:lan", { name: "LAN" });
+
+    const controller = context.controllerAddress ?? null;
+    const adoption = controller ? option43(controller) : null;
+    if (adoption && plan.networks.some(adopts))
+        add("/ip/dhcp-server/option", "unifi:option", { name: ADOPTION_OPTION, code: "43", value: adoption });
 
     for (const network of plan.networks) {
         const names = namesOf(network);
@@ -224,7 +254,9 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             add("/ip/dhcp-server/network", key, {
                 address: network.cidr,
                 gateway: network.gateway,
-                "dns-server": network.gateway
+                "dns-server": network.gateway,
+                // Always written, so a controller that goes away is cleared too.
+                "dhcp-option": adoption && adopts(network) ? ADOPTION_OPTION : ""
             });
         }
         for (const name of network.accessPorts)
@@ -275,6 +307,25 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
                     "dst-address": context.polarisAddress,
                     action: "accept"
                 });
+            // An access point here informs a controller elsewhere on the LAN.
+            if (network.role === "iot" && adoption && controller !== context.polarisAddress) {
+                add(filter, `${key}:inform`, {
+                    chain: "forward",
+                    "in-interface": vlanInterface,
+                    "dst-address": controller!,
+                    protocol: "tcp",
+                    "dst-port": "8080",
+                    action: "accept"
+                });
+                add(filter, `${key}:stun`, {
+                    chain: "forward",
+                    "in-interface": vlanInterface,
+                    "dst-address": controller!,
+                    protocol: "udp",
+                    "dst-port": "3478",
+                    action: "accept"
+                });
+            }
             add(filter, `${key}:lan`, {
                 chain: "forward",
                 "in-interface": vlanInterface,
@@ -324,6 +375,7 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             "/interface/list/member",
             "/ip/pool",
             "/ip/dhcp-server",
+            "/ip/dhcp-server/option",
             "/ip/dhcp-server/network",
             filter
         ],

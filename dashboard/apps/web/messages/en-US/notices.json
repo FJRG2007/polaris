@@ -605,7 +605,8 @@
             "backup-tunnel": "Backup access tunnel",
             "app-tunnel-named": "Service named tunnel",
             "app-tunnel-quick": "Service quick tunnel",
-            "app-tunnel-ngrok": "Service ngrok tunnel"
+            "app-tunnel-ngrok": "Service ngrok tunnel",
+            "unifi-controller": "UniFi controller"
         }
     },
     "accountAdmin": {

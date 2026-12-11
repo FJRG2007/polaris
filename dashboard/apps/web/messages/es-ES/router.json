@@ -314,7 +314,11 @@
             "unconfirmed": "Polaris no pudo llegar al router tras el cambio. El router lo deshace por sí solo en dos minutos.",
             "wifiPassword": "Pon una contraseña Wi-Fi a cada red que se emita como Wi-Fi.",
             "wanNoGateway": "Una línea DHCP aún no tiene concesión, así que no hay puerta de enlace por la que comprobarla. Revisa el cable o el módem y aplica de nuevo.",
-            "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo."
+            "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo.",
+            "noDaemon": "Esta edición de Polaris no puede iniciar contenedores, así que no puede ejecutar un controlador. Añade uno que ya tengas.",
+            "noAvx": "El procesador de este servidor no tiene AVX, que necesita la base de datos del controlador. Añade un controlador que funcione en otra máquina.",
+            "portTaken": "Otro programa de este servidor ya usa el puerto 8443, 8080, 3478 o 10001, que necesita el controlador. Detenlo y vuelve a intentarlo.",
+            "controllerRunning": "Polaris ya ejecuta un controlador UniFi."
         },
         "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador UniFi.",
         "networkTitle": "Red",
@@ -392,6 +396,36 @@
         },
         "needsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Márcalo abajo.",
         "homeNeedsTrunk": "Elige antes el puerto donde está conectado tu punto de acceso, o este Wi-Fi no da direcciones.",
-        "choosePort": "Elegir puerto"
+        "choosePort": "Elegir puerto",
+        "controller": {
+            "run": "Ejecutar controlador UniFi aquí",
+            "title": "Controlador UniFi en Polaris",
+            "startTitle": "¿Ejecutar un controlador UniFi en este servidor?",
+            "startBody": "Polaris lo descarga (unos 600 MB) y lo mantiene en marcha mientras esté en esta lista. Usa hasta 2,5 GB de memoria. Quítalo para detenerlo.",
+            "start": "Ponerlo en marcha",
+            "phases": {
+                "starting": "Iniciando",
+                "setup": "Por configurar",
+                "failed": "No se pudo iniciar"
+            },
+            "startingBody": "Descargando e iniciando. El primer arranque puede tardar varios minutos; esta tarjeta avanza sola.",
+            "setupIntro": "El controlador está en marcha. Completa una vez su configuración inicial, en su propia página:",
+            "stepOpen": "Abre",
+            "stepCertificate": "El navegador avisa del certificado: el controlador firma el suyo propio. Continúa a la página.",
+            "stepName": "Ponle cualquier nombre al controlador, elige tu país y acepta las condiciones.",
+            "stepLocal": "Cuando pida iniciar sesión con una cuenta UI, elige Configuración avanzada y crea una cuenta local.",
+            "stepAccount": "Usa exactamente este usuario y contraseña para la cuenta local:",
+            "stepDevices": "Omite añadir dispositivos allí. Tus puntos de acceso aparecen aquí una vez adoptados.",
+            "watching": "Polaris lo comprueba cada pocos segundos y añade el controlador aquí en cuanto esta cuenta inicie sesión.",
+            "cancel": "Detener controlador",
+            "cancelTitle": "¿Detener el controlador UniFi?",
+            "cancelBody": "Se quitan sus contenedores. Sus datos se conservan, así que al ejecutarlo de nuevo sigue donde lo dejó.",
+            "retry": "Reintentar",
+            "dismiss": "Descartar",
+            "managed": "Funciona en Polaris",
+            "open": "Abrir controlador",
+            "signIn": "Ver acceso al controlador",
+            "removeBody": "El controlador que ejecuta Polaris se detiene y se quitan sus contenedores. Sus datos se conservan, así que al ejecutarlo de nuevo sigue donde lo dejó. Los puntos de acceso siguen como están, pero dejan de gestionarse."
+        }
     }
 }
