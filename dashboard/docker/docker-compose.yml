@@ -565,9 +565,10 @@ services:
         target: /mnt/polaris
         bind:
           propagation: rshared
-      # NUT and cifs-utils are installed on first use, not shipped in the
-      # image; their packages are kept here so a restart with no internet
-      # (a power cut that took the router down too) can install them again.
+      # NUT, cifs-utils and nfs-utils are installed on first use, not shipped
+      # in the image; their packages are kept here so a restart with no
+      # internet (a power cut that took the router down too) can install them
+      # again.
       - polaris-hostd-cache:/var/cache/polaris-hostd
 
   # --- Remote desktop gateway (full edition) -------------------------------
