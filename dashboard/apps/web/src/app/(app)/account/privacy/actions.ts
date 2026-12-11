@@ -315,7 +315,10 @@ export async function saveActivitySettingsAction(input: unknown): Promise<{ erro
 // The timer a new direct message starts with
 // ---------------------------------------------------------------------------
 
-const chatTimerSchema = z.number().int().refine((value) => isVanishDuration(value));
+const chatTimerSchema = z
+    .number()
+    .int()
+    .refine((value) => isVanishDuration(value));
 
 /** The disappearing timer every direct message this account starts begins
  *  with - off, or one of the offered durations. */

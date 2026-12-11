@@ -30,7 +30,9 @@ export default async function ActivityPrivacyPage() {
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("activity.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("activity.description")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("activity.description")}
+                </p>
             </div>
             <ActivitySharingCard
                 settings={activity.settings}

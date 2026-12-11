@@ -23,7 +23,10 @@ function inLocale(locale: "en-US" | "es-ES", children: ReactNode) {
     const account = (locale === "en-US" ? en : es) as never;
     return (
         <I18nContext.Provider
-            value={{ locale, messages: { account, components: componentsEn as never, tvCompat: tvEn as never } }}
+            value={{
+                locale,
+                messages: { account, components: componentsEn as never, tvCompat: tvEn as never }
+            }}
         >
             {children}
         </I18nContext.Provider>
@@ -34,7 +37,9 @@ describe("AntivirusHelpLink", () => {
     it("opens the English guide in a new tab", () => {
         render(inLocale("en-US", <AntivirusHelpLink />));
         const link = screen.getByRole("link", { name: en.downloads.desktop.antivirus });
-        expect(link.getAttribute("href")).toBe("https://fjrg2007.github.io/polaris/en/docs/antivirus/");
+        expect(link.getAttribute("href")).toBe(
+            "https://fjrg2007.github.io/polaris/en/docs/antivirus/"
+        );
         expect(link.getAttribute("target")).toBe("_blank");
         expect(link.getAttribute("rel")).toContain("noreferrer");
     });
@@ -42,7 +47,9 @@ describe("AntivirusHelpLink", () => {
     it("opens the Spanish guide for a Spanish reader", () => {
         render(inLocale("es-ES", <AntivirusHelpLink />));
         const link = screen.getByRole("link", { name: es.downloads.desktop.antivirus });
-        expect(link.getAttribute("href")).toBe("https://fjrg2007.github.io/polaris/es/docs/antivirus/");
+        expect(link.getAttribute("href")).toBe(
+            "https://fjrg2007.github.io/polaris/es/docs/antivirus/"
+        );
     });
 });
 
@@ -51,7 +58,13 @@ describe("DownloadsPage", () => {
         const { container } = render(
             inLocale(
                 "en-US",
-                <DownloadsPage repo="owner/repo" serverUrl={null} extensionFiles={null} deck={null} desktopFiles={null} />
+                <DownloadsPage
+                    repo="owner/repo"
+                    serverUrl={null}
+                    extensionFiles={null}
+                    deck={null}
+                    desktopFiles={null}
+                />
             )
         );
         const card = container.querySelector("#desktop");
@@ -66,7 +79,13 @@ describe("DownloadsPage", () => {
         const { container } = render(
             inLocale(
                 "en-US",
-                <DownloadsPage repo="owner/repo" serverUrl={serverUrl} extensionFiles={null} deck={null} desktopFiles={null} />
+                <DownloadsPage
+                    repo="owner/repo"
+                    serverUrl={serverUrl}
+                    extensionFiles={null}
+                    deck={null}
+                    desktopFiles={null}
+                />
             )
         );
         // First paint: both cards are there, on the address the page is open on.

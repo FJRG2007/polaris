@@ -47,8 +47,18 @@ describe("settings screen columns", () => {
     });
 
     it("the narrow Management screens share one width", () => {
-        const widths = ["badges", "security", "sso", "settings", "privacy", "retention", "updates", "uploads"].map(
-            (name) => /\bmax-w-(\w+)/.exec(rootColumn(join(APP, "admin", name, "page.tsx")) ?? "")?.[1]
+        const widths = [
+            "badges",
+            "security",
+            "sso",
+            "settings",
+            "privacy",
+            "retention",
+            "updates",
+            "uploads"
+        ].map(
+            (name) =>
+                /\bmax-w-(\w+)/.exec(rootColumn(join(APP, "admin", name, "page.tsx")) ?? "")?.[1]
         );
         expect(new Set(widths)).toEqual(new Set(["2xl"]));
     });

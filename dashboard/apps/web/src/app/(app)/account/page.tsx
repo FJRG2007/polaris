@@ -115,7 +115,9 @@ export default async function AccountPage() {
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("profile.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("profile.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("profile.page.intro")}
+                </p>
             </div>
             <ProfileView
                 name={user?.name ?? session.name}

@@ -34,7 +34,9 @@ export default async function StatusSchedulePage() {
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("schedule.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("schedule.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("schedule.page.intro")}
+                </p>
             </div>
             <ScheduleView
                 schedules={settings.schedules}

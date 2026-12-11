@@ -209,6 +209,12 @@ export function DownloadsPage({
 }
 
 /** Draws its children with a value once the promise for it has settled. */
-function Resolved<T>({ value, children }: { value: Promise<T>; children: (value: T) => ReactNode }) {
+function Resolved<T>({
+    value,
+    children
+}: {
+    value: Promise<T>;
+    children: (value: T) => ReactNode;
+}) {
     return children(use(value));
 }

@@ -57,14 +57,18 @@ export default async function ScanPage({
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("scan.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("scan.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("scan.page.intro")}
+                </p>
             </div>
             <ScanView
                 request={request}
                 scanned={raw !== null}
                 hasPin={security.hasPin}
                 pinLength={security.pinLength}
-                keyDeviceId={(await sealedChatServed()) && request?.keyOffer ? user.sessionId : null}
+                keyDeviceId={
+                    (await sealedChatServed()) && request?.keyOffer ? user.sessionId : null
+                }
             />
             {/* Every code this account has answered, under the thing that answers
                 them. A code allowed by mistake is noticed here or not at all: the

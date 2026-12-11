@@ -96,6 +96,9 @@ function byName(left: { id: string; name: string }, right: { id: string; name: s
     return left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
 }
 
+/** The longest search the friends list takes. */
+export const FRIEND_QUERY_MAX = 100;
+
 /**
  * One page of friends, in alphabetical order.
  *
@@ -109,9 +112,6 @@ function byName(left: { id: string; name: string }, right: { id: string; name: s
  * this replaces, and it is fine at ten friends and a full table scan at ten
  * thousand.
  */
-/** The longest search the friends list takes. */
-export const FRIEND_QUERY_MAX = 100;
-
 export async function listFriendsPage(
     userId: string,
     options: { after?: FriendCursor | null; limit?: number; query?: string } = {}
@@ -711,7 +711,9 @@ export async function clearFriendNoticesAbout(
             select: { id: true, metadata: true }
         });
         const mine = unread
-            .filter((row) => personIds.some((personId) => notificationIsAbout(row.metadata, personId)))
+            .filter((row) =>
+                personIds.some((personId) => notificationIsAbout(row.metadata, personId))
+            )
             .map((row) => row.id);
         if (mine.length === 0) return;
         await prisma.notification.updateMany({
