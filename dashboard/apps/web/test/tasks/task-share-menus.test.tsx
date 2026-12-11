@@ -105,13 +105,21 @@ const PANEL_TASKS: Record<string, TaskRow> = {
     t2: taskRow({ id: "t2", reference: "TASK-2", name: "Rotate the signing key" })
 };
 
-vi.mock("@/app/(app)/tasks/actions", () => new Proxy({}, {
-    get: (_, key) => {
-        if (key === "then" || typeof key !== "string") return undefined;
-        if (key === "getTaskDetailAction") return async (id: string) => ({ detail: detailOf(PANEL_TASKS[id]) });
-        return async () => ({});
-    }
-}));
+vi.mock(
+    "@/app/(app)/tasks/actions",
+    () =>
+        new Proxy(
+            {},
+            {
+                get: (_, key) => {
+                    if (key === "then" || typeof key !== "string") return undefined;
+                    if (key === "getTaskDetailAction")
+                        return async (id: string) => ({ detail: detailOf(PANEL_TASKS[id]) });
+                    return async () => ({});
+                }
+            }
+        )
+);
 vi.mock("@/app/(app)/tasks/tasks-polls", () => ({
     handoffChoices: async () => null,
     taskDetail: async (id: string) => ({ detail: detailOf(PANEL_TASKS[id]) }),
@@ -120,7 +128,9 @@ vi.mock("@/app/(app)/tasks/tasks-polls", () => ({
     trackerTargets: async () => null
 }));
 vi.mock("@/components/rich-text/rich-text-editor", () => ({
-    RichTextEditor: ({ value }: { value: string }) => <textarea aria-label="Description" defaultValue={value} />
+    RichTextEditor: ({ value }: { value: string }) => (
+        <textarea aria-label="Description" defaultValue={value} />
+    )
 }));
 vi.mock("@/app/(app)/tasks/task-conversation", () => ({
     ActivityStream: () => <aside />,
@@ -128,7 +138,6 @@ vi.mock("@/app/(app)/tasks/task-conversation", () => ({
     Composer: () => <div />,
     TimerControl: () => <div />
 }));
-
 
 afterEach(cleanup);
 
@@ -160,7 +169,7 @@ describe("sharing a task from its row", () => {
     });
 });
 
-describe("sharing a task from its own \"...\" menu", () => {
+describe('sharing a task from its own "..." menu', () => {
     const context = commandsFor(taskRow()).context;
 
     it("opens the share dialog, and another task opened in the panel starts with it closed", async () => {
@@ -175,7 +184,9 @@ describe("sharing a task from its own \"...\" menu", () => {
         await user.click(await screen.findByRole("menuitem", { name: "Share" }));
         expect(await screen.findByRole("dialog", { name: "Share this task" })).toBeTruthy();
 
-        rerender(<TaskPanel taskId="t2" context={context} onClose={() => {}} onChanged={() => {}} />);
+        rerender(
+            <TaskPanel taskId="t2" context={context} onClose={() => {}} onChanged={() => {}} />
+        );
         await screen.findByDisplayValue("Rotate the signing key");
         expect(screen.queryByRole("dialog", { name: "Share this task" })).toBeNull();
     });
