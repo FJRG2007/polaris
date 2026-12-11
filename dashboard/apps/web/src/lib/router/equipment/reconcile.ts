@@ -34,6 +34,8 @@ export interface ForeignSet {
     readonly by: string | null;
     readonly value: string;
     readonly fields: Readonly<Record<string, string>>;
+    /** What `fields` go back to once no plan needs them: the router's own defaults. */
+    readonly release?: Readonly<Record<string, string>>;
 }
 
 export interface DesiredState {
@@ -43,12 +45,35 @@ export interface DesiredState {
     readonly foreign: readonly ForeignSet[];
     /** Menus where order matters: every Polaris record is placed before the operator's. */
     readonly ordered: readonly string[];
+    /** The fields Polaris writes in each menu: all that is written back when undoing a remove. */
+    readonly writable: Readonly<Record<string, readonly string[]>>;
 }
 
 export type Op =
-    | { readonly kind: "add"; readonly menu: string; readonly key: string; readonly fields: RosRecord; readonly placeBefore?: string }
-    | { readonly kind: "set"; readonly menu: string; readonly id: string; readonly fields: RosRecord; readonly before: RosRecord; readonly selector: string }
-    | { readonly kind: "remove"; readonly menu: string; readonly id: string; readonly before: RosRecord };
+    | {
+          readonly kind: "add";
+          readonly menu: string;
+          readonly key: string;
+          readonly fields: RosRecord;
+          readonly placeBefore?: string;
+      }
+    | {
+          readonly kind: "set";
+          readonly menu: string;
+          readonly id: string;
+          readonly fields: RosRecord;
+          readonly before: RosRecord;
+          readonly selector: string;
+      }
+    | {
+          readonly kind: "remove";
+          readonly menu: string;
+          readonly id: string;
+          readonly before: RosRecord;
+          /** The record as it would be added back: only fields that can be written. */
+          readonly restore: RosRecord;
+          readonly placeBefore?: string;
+      };
 
 export type CurrentState = ReadonlyMap<string, readonly RosRecord[]>;
 
@@ -89,15 +114,16 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                         ownedKey(ours[index]!) === one.key && !differs(ours[index]!, one.fields)
                 );
             if (same) continue;
-            for (const one of ours) removes.push({ kind: "remove", menu, id: one[".id"]!, before: one });
             const first = records.find((one) => ownedKey(one) === null && one.dynamic !== "true");
-            for (const one of [...wanted].reverse())
+            const anchor = first?.[".id"] ? { placeBefore: first[".id"] } : {};
+            for (const one of ours) removes.push({ ...removal(desired, menu, one), ...anchor });
+            for (const one of wanted)
                 adds.push({
                     kind: "add",
                     menu,
                     key: one.key,
                     fields: { ...one.fields, comment: `${OWNED_PREFIX}${one.key}` },
-                    ...(first?.[".id"] ? { placeBefore: first[".id"] } : {})
+                    ...anchor
                 });
             continue;
         }
@@ -122,7 +148,7 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
         }
         for (const one of ours)
             if (!wanted.some((record) => record.key === ownedKey(one)))
-                removes.push({ kind: "remove", menu, id: one[".id"]!, before: one });
+                removes.push(removal(desired, menu, one));
     }
     for (const set of desired.foreign) {
         const records = current.get(set.menu) ?? [];
@@ -145,6 +171,28 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
     return [...removes.reverse(), ...adds, ...sets];
 }
 
+function removal(desired: DesiredState, menu: string, record: RosRecord): Op {
+    const writable = desired.writable[menu];
+    const restore = Object.fromEntries(
+        Object.entries(record).filter(([field]) =>
+            writable
+                ? writable.includes(field) || ALWAYS_WRITABLE.has(field)
+                : !READ_ONLY.has(field)
+        )
+    );
+    return { kind: "remove", menu, id: record[".id"]!, before: record, restore };
+}
+
+/** A foreign set the previous plans made that the next ones no longer do, as its release. */
+export function released(previous: DesiredState, next: DesiredState): ForeignSet[] {
+    const same = (a: ForeignSet, b: ForeignSet) =>
+        a.menu === b.menu && a.by === b.by && a.value === b.value;
+    return previous.foreign
+        .filter((one) => one.release && !next.foreign.some((other) => same(one, other)))
+        .filter((one, index, all) => all.findIndex((other) => same(one, other)) === index)
+        .map((one) => ({ menu: one.menu, by: one.by, value: one.value, fields: one.release! }));
+}
+
 /** A value as a RouterOS script string: quoted, with its specials escaped. */
 export function quote(value: string): string {
     return `"${value.replace(/[\\"$?]/g, (char) => `\\${char}`)}"`;
@@ -156,7 +204,25 @@ function scriptMenu(menu: string): string {
     return `/${first}${rest.length ? ` ${rest.join(" ")}` : ""}`;
 }
 
-/** Fields a reply carries that cannot be written back. */
+/** The fields of `/ip/firewall/filter` both the networks and the internet lines write. */
+export const FILTER_WRITABLE: readonly string[] = [
+    "chain",
+    "in-interface",
+    "in-interface-list",
+    "out-interface",
+    "out-interface-list",
+    "protocol",
+    "dst-port",
+    "dst-address",
+    "connection-state",
+    "connection-mark",
+    "action"
+];
+
+/** Fields every record takes, written back whatever the menu. */
+const ALWAYS_WRITABLE = new Set(["comment", "disabled"]);
+
+/** Fields a reply carries that cannot be written back, for a menu that names none. */
 const READ_ONLY = new Set([
     ".id",
     ".nextid",
@@ -198,8 +264,12 @@ export function inverseScript(ops: readonly Op[]): string {
             lines.push(`${menu} remove [find comment=${quote(`${OWNED_PREFIX}${op.key}`)}]`);
         } else if (op.kind === "remove") {
             const key = ownedKey(op.before) ?? "";
+            const add = `${menu} add ${assignments(op.restore)}`;
+            const placed = op.placeBefore
+                ? `:do { ${add} place-before=${op.placeBefore} } on-error={ ${add} }`
+                : add;
             lines.push(
-                `:if ([:len [${menu} find comment=${quote(`${OWNED_PREFIX}${key}`)}]] = 0) do={ ${menu} add ${assignments(op.before)} }`
+                `:if ([:len [${menu} find comment=${quote(`${OWNED_PREFIX}${key}`)}]] = 0) do={ ${placed} }`
             );
         } else {
             const before = Object.fromEntries(
@@ -209,7 +279,9 @@ export function inverseScript(ops: readonly Op[]): string {
             lines.push(`${menu} set${target} ${assignments(before)}`);
         }
     }
-    return lines.join("\n");
+    return lines
+        .map((line) => `:do { ${line} } on-error={ :log error "polaris: an undo step failed" }`)
+        .join("\n");
 }
 
 /** The job started before a change: waits, then undoes it unless canceled first. */

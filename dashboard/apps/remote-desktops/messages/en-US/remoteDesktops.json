@@ -93,6 +93,7 @@
         "saving": "Saving...",
         "cancel": "Cancel",
         "path": "Network",
+        "ownPath": "Your own network",
         "pathDirect": "Direct",
         "pathHint": "How this Polaris reaches it. Choose a network when the computer is on one this server is not part of."
     },

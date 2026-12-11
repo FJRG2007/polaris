@@ -275,7 +275,7 @@ function RuleEditor({
                                             )
                                         })
                                     }
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-3.5" />
                                 </button>
@@ -435,7 +435,7 @@ export function AutomationsPanel({
                                             setError
                                         );
                                     }}
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-3.5" />
                                 </button>
@@ -595,7 +595,7 @@ export function FormsPanel({
                                         aria-label={t("forms.editNamed", { name: form.name })}
                                         title={t("forms.edit")}
                                         onClick={() => setEditingId(form.id)}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         <Pencil className="size-3.5" />
                                     </button>
@@ -611,7 +611,7 @@ export function FormsPanel({
                                                 setError
                                             );
                                         }}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                     >
                                         <Trash2 className="size-3.5" />
                                     </button>

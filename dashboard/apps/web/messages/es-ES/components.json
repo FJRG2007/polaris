@@ -1823,6 +1823,10 @@
             "ownershipTransfer": {
                 "title": "Confirma que eres tú",
                 "description": "Al moverlo dejas de controlarlo, así que una transferencia pide una prueba reciente. Vale dos minutos."
+            },
+            "lowerSecurity": {
+                "title": "Confirma que eres tú",
+                "description": "Esto rebaja una protección de toda la instancia, así que pide una prueba reciente. Vale dos minutos."
             }
         }
     },

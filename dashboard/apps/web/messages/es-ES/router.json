@@ -269,8 +269,8 @@
         "lineActive": "En uso",
         "lineStandby": "En reserva",
         "portDisabled": "Desactivado",
-        "accessPoints": "Puntos de acceso",
-        "noAccessPoints": "Este controlador aún no ha adoptado ningún punto de acceso.",
+        "accessPoints": "Equipos",
+        "noAccessPoints": "Este controlador aún no ha adoptado ningún equipo.",
         "apStates": {
             "connected": "En línea",
             "offline": "Caído",
@@ -314,6 +314,7 @@
             "unconfirmed": "Polaris no pudo llegar al router tras el cambio. El router lo deshace por sí solo en dos minutos.",
             "wifiPassword": "Pon una contraseña Wi-Fi a cada red que se emita como Wi-Fi.",
             "wanNoGateway": "Una línea DHCP aún no tiene concesión, así que no hay puerta de enlace por la que comprobarla. Revisa el cable o el módem y aplica de nuevo.",
+            "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo.",
             "noDaemon": "Esta edición de Polaris no puede iniciar contenedores, así que no puede ejecutar un controlador. Añade uno que ya tengas.",
             "noAvx": "El procesador de este servidor no tiene AVX, que necesita la base de datos del controlador. Añade un controlador que funcione en otra máquina.",
             "portTaken": "Otro programa de este servidor ya usa el puerto 8443, 8080, 3478 o 10001, que necesita el controlador. Detenlo y vuelve a intentarlo.",
@@ -385,6 +386,17 @@
             "probeTaken": "Cada línea necesita su propia dirección de prueba.",
             "portTaken": "Otra línea usa este puerto."
         },
+        "dhcpLabel": "DHCP",
+        "starlinkName": "Starlink",
+        "vlanBadge": "VLAN {vlan}",
+        "securityNames": {
+            "wpa2wpa3": "WPA2/WPA3",
+            "wpa3": "WPA3",
+            "wpa2": "WPA2"
+        },
+        "needsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Márcalo abajo.",
+        "homeNeedsTrunk": "Elige antes el puerto donde está conectado tu punto de acceso, o este Wi-Fi no da direcciones.",
+        "choosePort": "Elegir puerto",
         "controller": {
             "run": "Ejecutar controlador UniFi aquí",
             "title": "Controlador UniFi en Polaris",

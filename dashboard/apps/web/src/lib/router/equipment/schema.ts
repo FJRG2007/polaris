@@ -18,7 +18,8 @@ export type Scheme = (typeof SCHEMES)[number];
 export const MAX_EQUIPMENT = 16;
 
 /** A DNS name or an IP literal, nothing that could carry a path or a port. */
-const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+const HOSTNAME =
+    /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
 /** A colon-separated SHA-256, the shape Node reports as `fingerprint256`. */
 const FINGERPRINT = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 const NO_CONTROL = /^[^\p{Cc}]*$/u;
@@ -74,11 +75,7 @@ const host = z
     .transform(normalizeHost)
     .refine((value) => value !== "", "required")
     .refine(isHost, "badHost");
-const secretText = z
-    .string()
-    .min(1, "required")
-    .max(256, "tooLong")
-    .regex(NO_CONTROL, "badText");
+const secretText = z.string().min(1, "required").max(256, "tooLong").regex(NO_CONTROL, "badText");
 
 export const equipmentInputSchema = z
     .object({
@@ -87,7 +84,12 @@ export const equipmentInputSchema = z
         host,
         port: z.number().int("badPort").min(1, "badPort").max(65535, "badPort").nullable(),
         scheme: z.enum(SCHEMES),
-        username: z.string().trim().min(1, "required").max(64, "tooLong").regex(NO_CONTROL, "badText"),
+        username: z
+            .string()
+            .trim()
+            .min(1, "required")
+            .max(64, "tooLong")
+            .regex(NO_CONTROL, "badText"),
         password: secretText,
         site: z
             .string()

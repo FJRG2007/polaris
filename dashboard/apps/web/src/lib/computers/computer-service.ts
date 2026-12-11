@@ -87,6 +87,8 @@ export interface LocalInstallView {
     readonly jobs: readonly core.LocalJob[];
     /** The tags this computer's own Ollama lists. */
     readonly installed: readonly string[];
+    /** Whether its runner pulls Hub GGUF files and checks them (`hf-pull`); absent means it does not. */
+    readonly hfPull?: boolean;
 }
 
 /** A runner's stored capabilities as the screen shows its local models. Pure. */
@@ -98,7 +100,11 @@ export function localModelsOf(raw: unknown): LocalModelsView | null {
     const list = served.success ? (served.data ?? []) : [];
     return {
         lanHosts: hosts.success ? (hosts.data ?? []) : [],
-        servers: list.map((one) => ({ server: one.server, host: one.host, models: one.models.length })),
+        servers: list.map((one) => ({
+            server: one.server,
+            host: one.host,
+            models: one.models.length
+        })),
         install: localInstallOf(raw, list)
     };
 }
@@ -106,7 +112,10 @@ export function localModelsOf(raw: unknown): LocalModelsView | null {
 /** What the screen needs to install models on this computer, or null when its
  *  runner cannot. Every field is read on its own, so one bad field costs only
  *  itself. Pure. */
-function localInstallOf(raw: unknown, served: NonNullable<core.RunnerCapabilities["localModels"]>): LocalInstallView | null {
+function localInstallOf(
+    raw: unknown,
+    served: NonNullable<core.RunnerCapabilities["localModels"]>
+): LocalInstallView | null {
     if (!core.runnerHasFeature(raw as { features?: string[] } | null, "local-install")) return null;
     const source = raw as { hardware?: unknown; localRuntime?: unknown; localJobs?: unknown };
     const shape = core.runnerCapabilitiesSchema.shape;
@@ -117,7 +126,10 @@ function localInstallOf(raw: unknown, served: NonNullable<core.RunnerCapabilitie
         hardware: hardware.success ? (hardware.data ?? null) : null,
         runtime: runtime.success ? (runtime.data ?? null) : null,
         jobs: jobs.success ? (jobs.data ?? []) : [],
-        installed: served.filter((one) => one.server === "ollama" && one.host === "loopback").flatMap((one) => one.models.map((model) => model.id))
+        installed: served
+            .filter((one) => one.server === "ollama" && one.host === "loopback")
+            .flatMap((one) => one.models.map((model) => model.id)),
+        hfPull: core.runnerHasFeature(raw as { features?: string[] } | null, "hf-pull")
     };
 }
 
@@ -218,7 +230,9 @@ export async function claimPairing(input: {
         return null;
     // Spent before anything is minted: two runners racing on one code must not
     // both walk away with a credential.
-    const spent = await prisma.cliAuthorization.deleteMany({ where: { id: row.id, kind: "runner" } });
+    const spent = await prisma.cliAuthorization.deleteMany({
+        where: { id: row.id, kind: "runner" }
+    });
     if (spent.count === 0) return null;
     const owner = await prisma.user.findUnique({
         where: { id: row.userId },
@@ -226,7 +240,8 @@ export async function claimPairing(input: {
     });
     if (!owner || owner.bannedAt || owner.disabledAt) return null;
     const token = `plr_run_${generateToken()}`;
-    const deviceKey = row.deviceId && deviceKeySchema.safeParse(row.deviceId).success ? row.deviceId : null;
+    const deviceKey =
+        row.deviceId && deviceKeySchema.safeParse(row.deviceId).success ? row.deviceId : null;
     const known = deviceKey
         ? await prisma.agentRunner.findFirst({
               where: { userId: owner.id, deviceKey },
@@ -264,7 +279,12 @@ export async function authenticateRunner(token: string): Promise<core.RunnerIden
     if (!token || token.length > 200) return null;
     const row = await prisma.agentRunner.findUnique({
         where: { tokenHash: hashToken(token) },
-        select: { id: true, userId: true, disabledAt: true, user: { select: { bannedAt: true, disabledAt: true } } }
+        select: {
+            id: true,
+            userId: true,
+            disabledAt: true,
+            user: { select: { bannedAt: true, disabledAt: true } }
+        }
     });
     if (!row || row.disabledAt || row.user.bannedAt || row.user.disabledAt) return null;
     return { runnerId: row.id, userId: row.userId };
@@ -297,7 +317,10 @@ export async function recordSeen(runnerId: string, now = new Date()): Promise<vo
     await prisma.agentRunner.updateMany({
         where: {
             id: runnerId,
-            OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: new Date(now.getTime() - SEEN_WRITE_MS) } }]
+            OR: [
+                { lastSeenAt: null },
+                { lastSeenAt: { lt: new Date(now.getTime() - SEEN_WRITE_MS) } }
+            ]
         },
         data: { lastSeenAt: now, relayNode: relayNode() }
     });
@@ -367,7 +390,12 @@ export async function revokeComputer(userId: string, id: string): Promise<boolea
 /** Turn a computer off (its credential is refused, its socket closed, and it
  *  does not pair itself again) or back on (it pairs itself the next time the
  *  desktop app is open there). */
-export async function setComputerOff(userId: string, id: string, off: boolean, now = new Date()): Promise<boolean> {
+export async function setComputerOff(
+    userId: string,
+    id: string,
+    off: boolean,
+    now = new Date()
+): Promise<boolean> {
     const changed = await prisma.agentRunner.updateMany({
         where: { id, userId },
         data: { disabledAt: off ? now : null }
@@ -380,16 +408,26 @@ export async function setComputerOff(userId: string, id: string, off: boolean, n
 /** Whether the computer with this key may pair itself for this person: not
  *  when they turned it off. */
 export async function mayAutoPair(userId: string, deviceKey: string): Promise<boolean> {
-    const row = await prisma.agentRunner.findFirst({ where: { userId, deviceKey }, select: { disabledAt: true } });
+    const row = await prisma.agentRunner.findFirst({
+        where: { userId, deviceKey },
+        select: { disabledAt: true }
+    });
     return !row?.disabledAt;
 }
 
 /** Note the key of a computer paired before keys were kept, so turning it
  *  off sticks. Only on the caller's own row and only while it has none; a key
  *  already on another row of theirs leaves this one as it was. */
-export async function adoptDeviceKey(userId: string, runnerId: string, deviceKey: string): Promise<void> {
+export async function adoptDeviceKey(
+    userId: string,
+    runnerId: string,
+    deviceKey: string
+): Promise<void> {
     try {
-        await prisma.agentRunner.updateMany({ where: { id: runnerId, userId, deviceKey: null }, data: { deviceKey } });
+        await prisma.agentRunner.updateMany({
+            where: { id: runnerId, userId, deviceKey: null },
+            data: { deviceKey }
+        });
     } catch (caught) {
         if ((caught as { code?: string } | null)?.code !== "P2002") throw caught;
     }
@@ -403,10 +441,22 @@ export async function computerFor(
 ): Promise<{ id: string; name: string; online: boolean; nativeAgent: boolean } | null> {
     const row = await prisma.agentRunner.findFirst({
         where: { id: runnerId, userId },
-        select: { id: true, name: true, relayNode: true, lastSeenAt: true, capabilities: true, disabledAt: true }
+        select: {
+            id: true,
+            name: true,
+            relayNode: true,
+            lastSeenAt: true,
+            capabilities: true,
+            disabledAt: true
+        }
     });
     return row
-        ? { id: row.id, name: row.name, online: !row.disabledAt && isOnline(row), nativeAgent: runsNativeAgent(row.capabilities) }
+        ? {
+              id: row.id,
+              name: row.name,
+              online: !row.disabledAt && isOnline(row),
+              nativeAgent: runsNativeAgent(row.capabilities)
+          }
         : null;
 }
 

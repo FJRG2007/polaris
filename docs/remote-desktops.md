@@ -217,8 +217,10 @@ and nothing else - the layout a restricted Code session uses for its egress
 proxy:
 
 - a sealed one (`polaris-net-i...`), created `--internal`, which hostd attaches
-  only the dashboard to: the gateway, which runs in the dashboard container,
-  dials the proxy there by the service's name;
+  the dashboard to, and the desktop gateway too when the network carries a
+  connector (`sealed_joiners`): whichever one makes the session's dial - the
+  gateway inside the web container, or the full edition's own `desktop-gateway`
+  container when it is healthy - reaches the proxy there by the service's name;
 - a names one (`polaris-net-p...`), which hostd never attaches Polaris's own
   containers to: the connector's only way out, to the coordination server and
   the relays.
@@ -237,6 +239,16 @@ starting is read again before that conclusion is drawn, since the same reading
 is also what a status cut at the host daemon's 16 KiB output cap looks like on
 a tailnet with many machines (`connectorStatus` asks without the peer list to
 stay under that cap in the first place).
+
+An update recreates the dashboard and the gateway's containers, which puts both
+off every connector's sealed network until the next network reconcile.
+`registerNode` (`apps/web/src/instrumentation-node.ts`) calls
+`rejoinTailnetConnectors` (`apps/web/src/lib/remote-desktops-host.ts`) a minute
+after boot and again five minutes after, for one that came up slow: every
+connector that is not off or stopped is started again with `startConnector`'s
+`pull` set to `"missing"`, so a connector already running keeps its container
+(and its tailnet identity) instead of being recreated - starting it is only how
+hostd is asked to attach the gateway to its sealed network again.
 
 An auth key, like the Admin > Domains Tailscale component's, reaches the
 container as `TS_AUTHKEY`, so it is in the compose file hostd writes under its

@@ -4,13 +4,13 @@
  * breaker (`lib/offline/outbound-lookup`).
  *
  * Asked while something is subscribed and the tab is visible: every minute, and
- * every fifteen seconds while the answer is "offline", so the notice goes away
+ * every five seconds while the answer is "offline", so the notice goes away
  * soon after the line comes back. A failed ask changes nothing - not reaching
  * Polaris at all is `lib/reachability`'s to say, not this.
  */
 
 const EVERY_MS = 60_000;
-const OFFLINE_EVERY_MS = 15_000;
+const OFFLINE_EVERY_MS = 5_000;
 
 let offline = false;
 let saver = false;

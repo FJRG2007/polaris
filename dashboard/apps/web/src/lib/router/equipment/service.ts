@@ -15,8 +15,21 @@ import { randomUUID } from "node:crypto";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, RouterOsError, fetchStatus, type RosStatus } from "./routeros";
-import { UnifiController, UnifiError, fetchUnifiStatus, type UnifiStatus } from "./unifi";
-import { PinMismatchError, UnreachableError, httpTransport, readFingerprint, type Transport } from "./transport";
+import {
+    UnifiController,
+    UnifiError,
+    fetchUnifiStatus,
+    type UnifiSession,
+    type UnifiSessionStore,
+    type UnifiStatus
+} from "./unifi";
+import {
+    PinMismatchError,
+    UnreachableError,
+    httpTransport,
+    readFingerprint,
+    type Transport
+} from "./transport";
 import {
     MAX_EQUIPMENT,
     baseUrl,
@@ -29,6 +42,13 @@ import {
 } from "./schema";
 
 export const EQUIPMENT_KEY = "router.equipment";
+
+export const planKey = (routerId: string) => `router.equipment.networks.${routerId}`;
+export const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
+export const wifiKey = (routerId: string) => `router.equipment.wifi.${routerId}`;
+/** Which controller records carry one router's networks: a controller serves every router. */
+export const unifiMapKey = (routerId: string, controllerId: string) =>
+    `router.equipment.unifi-map.${routerId}.${controllerId}`;
 
 export type EquipmentRefusalCode =
     | "unreachable"
@@ -46,6 +66,7 @@ export type EquipmentRefusalCode =
     | "unconfirmed"
     | "wifiPassword"
     | "wanNoGateway"
+    | "wifiNeedsTrunk"
     | "noDaemon"
     | "noAvx"
     | "portTaken"
@@ -77,7 +98,11 @@ export function refusalFrom(error: unknown): EquipmentRefusal {
 
 const storedListSchema = z.array(z.unknown());
 
-export async function storedEquipment(): Promise<StoredEquipment[]> {
+/**
+ * Every entry as written, read or not: a write keeps the ones this version
+ * cannot read instead of dropping them and their credentials.
+ */
+async function storedEntries(): Promise<unknown[]> {
     const raw = await getSetting(EQUIPMENT_KEY);
     if (!raw) return [];
     let parsed: unknown;
@@ -87,16 +112,62 @@ export async function storedEquipment(): Promise<StoredEquipment[]> {
         return [];
     }
     const list = storedListSchema.safeParse(parsed);
-    if (!list.success) return [];
-    // One unreadable entry never hides the others.
-    return list.data.flatMap((one) => {
+    return list.success ? list.data : [];
+}
+
+function readable(entries: readonly unknown[]): StoredEquipment[] {
+    return entries.flatMap((one) => {
         const entry = storedEquipmentSchema.safeParse(one);
         return entry.success ? [entry.data] : [];
     });
 }
 
-async function keep(list: readonly StoredEquipment[]): Promise<void> {
-    await setSetting(EQUIPMENT_KEY, JSON.stringify(list));
+function entryId(entry: unknown): unknown {
+    return typeof entry === "object" && entry !== null ? (entry as { id?: unknown }).id : undefined;
+}
+
+export async function storedEquipment(): Promise<StoredEquipment[]> {
+    // One unreadable entry never hides the others.
+    return readable(await storedEntries());
+}
+
+async function keep(entries: readonly unknown[]): Promise<void> {
+    await setSetting(EQUIPMENT_KEY, JSON.stringify(entries));
+}
+
+let writing: Promise<unknown> = Promise.resolve();
+
+/** One change to the kept list at a time, each reading what the one before it wrote. */
+function serialized<T>(change: () => Promise<T>): Promise<T> {
+    const next = writing.then(change, change);
+    writing = next.catch(() => undefined);
+    return next;
+}
+
+/** How long a controller's sign-in is reused before it is asked for again. */
+const SESSION_TTL_MS = 20 * 60_000;
+const unifiSessions = new Map<string, { readonly session: UnifiSession; readonly until: number }>();
+
+function sessionStore(stored: StoredEquipment): UnifiSessionStore {
+    const key = `${stored.id}:${stored.username}:${stored.sealedPassword}:${baseUrl(stored)}:${stored.site}`;
+    return {
+        load: () => {
+            const found = unifiSessions.get(key);
+            if (found && found.until > Date.now()) return found.session;
+            unifiSessions.delete(key);
+            return null;
+        },
+        save: (session) => {
+            for (const [other, entry] of unifiSessions)
+                if (other.startsWith(`${stored.id}:`) || entry.until <= Date.now())
+                    unifiSessions.delete(other);
+            if (session) unifiSessions.set(key, { session, until: Date.now() + SESSION_TTL_MS });
+        }
+    };
+}
+
+function forgetSessions(id: string): void {
+    for (const key of unifiSessions.keys()) if (key.startsWith(`${id}:`)) unifiSessions.delete(key);
 }
 
 export async function listEquipment(): Promise<EquipmentSummary[]> {
@@ -119,7 +190,11 @@ export function routerOf(stored: StoredEquipment, transport?: Transport, fresh =
     );
 }
 
-/** `unifiOs` null tries a console's sign-in first, for a controller not yet known. */
+/**
+ * `unifiOs` null tries a console's sign-in first, for a controller not yet
+ * known; that first contact signs in afresh and keeps nothing. A kept
+ * controller reuses its sign-in between reads.
+ */
 export function controllerOf(
     stored: StoredEquipment,
     transport?: Transport,
@@ -135,12 +210,15 @@ export function controllerOf(
             site: stored.site,
             unifiOs
         },
-        transport ?? httpTransport(stored.fingerprint)
+        transport ?? httpTransport(stored.fingerprint),
+        unifiOs === null ? undefined : sessionStore(stored)
     );
 }
 
 /** The certificate a device presents, for the operator to accept before anything is sent. */
-export async function probeCertificate(input: unknown): Promise<{ fingerprint: string; port: number }> {
+export async function probeCertificate(
+    input: unknown
+): Promise<{ fingerprint: string; port: number }> {
     const parsed = equipmentInputSchema.parse({ ...(input as object), fingerprint: null });
     const port = parsed.port ?? defaultPort(parsed.kind, parsed.scheme);
     try {
@@ -181,11 +259,14 @@ export async function addEquipment(
     const parsed = equipmentInputSchema.parse(input);
     if (parsed.scheme === "https" && !parsed.fingerprint)
         throw new EquipmentRefusal("needsFingerprint");
-    const list = await storedEquipment();
-    if (list.length >= MAX_EQUIPMENT) throw new EquipmentRefusal("limit");
     const port = parsed.port ?? defaultPort(parsed.kind, parsed.scheme);
-    if (list.some((one) => one.host === parsed.host && one.port === port))
-        throw new EquipmentRefusal("duplicate");
+    const admissible = (entries: readonly unknown[]) => {
+        const list = readable(entries);
+        if (list.length >= MAX_EQUIPMENT) throw new EquipmentRefusal("limit");
+        if (list.some((one) => one.host === parsed.host && one.port === port))
+            throw new EquipmentRefusal("duplicate");
+    };
+    admissible(await storedEntries());
     const stored: StoredEquipment = {
         id: randomUUID(),
         kind: parsed.kind,
@@ -203,8 +284,12 @@ export async function addEquipment(
     };
     const status = await statusOf(stored, transport, true);
     const kept = status.kind === "unifi" ? { ...stored, unifiOs: status.status.unifiOs } : stored;
-    // Read again: another tab may have added one while this one was answering.
-    await keep([...(await storedEquipment()), kept]);
+    // Checked again: another tab may have added one while this one was answering.
+    await serialized(async () => {
+        const entries = await storedEntries();
+        admissible(entries);
+        await keep([...entries, kept]);
+    });
     return summaryOf(kept);
 }
 
@@ -218,11 +303,24 @@ export async function keepEquipment(stored: StoredEquipment): Promise<EquipmentS
 }
 
 export async function removeEquipment(id: string): Promise<StoredEquipment> {
-    const list = await storedEquipment();
-    const found = list.find((one) => one.id === id);
-    if (!found) throw new EquipmentRefusal("missing");
-    await keep(list.filter((one) => one.id !== id));
-    return found;
+    return serialized(async () => {
+        const entries = await storedEntries();
+        const list = readable(entries);
+        const found = list.find((one) => one.id === id);
+        if (!found) throw new EquipmentRefusal("missing");
+        await keep(entries.filter((one) => entryId(one) !== id));
+        forgetSessions(id);
+        const maps = list
+            .filter((other) => other.id !== id && other.kind !== found.kind)
+            .map((other) =>
+                found.kind === "routeros"
+                    ? unifiMapKey(found.id, other.id)
+                    : unifiMapKey(other.id, found.id)
+            );
+        const owned = found.kind === "routeros" ? [planKey(id), wanKey(id), wifiKey(id)] : [];
+        await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
+        return found;
+    });
 }
 
 export type EquipmentReading =

@@ -42,6 +42,7 @@ import * as core from "@polaris/core";
 import * as queue from "@/lib/agents/session-queue";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
+import { promptTitle } from "@/lib/agents/session-title-text";
 
 /** How many firings of one schedule are kept; older ones go as new ones arrive. */
 const KEPT_RUNS = 30;
@@ -432,10 +433,9 @@ async function fire(
     }
 }
 
-/** The prompt's first line, as the session's title. */
+/** The prompt's first line that reads as words (`promptTitle`), as the session's title. */
 function titleOf(prompt: string): string {
-    const first = prompt.split(/\r?\n/, 1)[0]?.trim() ?? "";
-    return first.length > 80 ? `${first.slice(0, 79)}...` : first || "Scheduled session";
+    return promptTitle(prompt) || "Scheduled session";
 }
 
 /** Keep the newest firings of a schedule and drop the rest. */

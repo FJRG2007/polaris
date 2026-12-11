@@ -112,7 +112,11 @@ export interface AppStoreMeta {
     /** The captures under `public/marketplace`, by slug, in the order shown. */
     readonly screenshots?: readonly string[];
     /** The products it does the job of, each with its tile under `public/logos/brands`. */
-    readonly replaces?: readonly { readonly name: string; readonly logo: string; readonly section?: string }[];
+    readonly replaces?: readonly {
+        readonly name: string;
+        readonly logo: string;
+        readonly section?: string;
+    }[];
 }
 
 /** One bundled app's manifest, as `scripts/app-catalog.mjs` copies it. */
@@ -271,7 +275,15 @@ export function appIcon(name: string | undefined): LucideIcon {
     return (name ? APP_ICONS[name] : undefined) ?? Package;
 }
 
-const MARKETPLACE_CATEGORIES: readonly AppCategory[] = ["Messaging", "Productivity", "AI", "Games", "Game servers", "Home", "Tools"];
+const MARKETPLACE_CATEGORIES: readonly AppCategory[] = [
+    "Messaging",
+    "Productivity",
+    "AI",
+    "Games",
+    "Game servers",
+    "Home",
+    "Tools"
+];
 
 /** A bundled app as the catalog reads a manifest: in English, its other languages in `words`. */
 export function bundledManifest(app: BundledApp): AppManifest {
@@ -281,7 +293,9 @@ export function bundledManifest(app: BundledApp): AppManifest {
         summary: app.summary["en-US"],
         description: app.description["en-US"],
         words: { name: app.name, summary: app.summary, description: app.description },
-        category: (MARKETPLACE_CATEGORIES as readonly string[]).includes(app.category) ? (app.category as AppCategory) : "Tools",
+        category: (MARKETPLACE_CATEGORIES as readonly string[]).includes(app.category)
+            ? (app.category as AppCategory)
+            : "Tools",
         icon: appIcon(app.icon),
         ...(app.opensAt ? { opensAt: app.opensAt } : {}),
         ...(app.settingsAt ? { settingsAt: app.settingsAt } : {}),
@@ -306,7 +320,10 @@ export interface NavSource {
 }
 
 /** The switcher entry a manifest's nav describes, with the entry it follows. */
-export function navEntry(source: NavSource, categories: ReadonlySet<string>): { entry: AppEntry; after?: string } {
+export function navEntry(
+    source: NavSource,
+    categories: ReadonlySet<string>
+): { entry: AppEntry; after?: string } {
     const { nav } = source;
     const entry: AppEntry = {
         id: nav.id ?? source.id,
@@ -318,7 +335,9 @@ export function navEntry(source: NavSource, categories: ReadonlySet<string>): { 
         // Checked against this dashboard's permissions by `appEntryFit` before a published entry gets here.
         permission: nav.permission as Permission,
         requiresApp: source.id,
-        ...(nav.notificationGroups?.length ? { notificationGroups: nav.notificationGroups as NotificationGroup[] } : {}),
+        ...(nav.notificationGroups?.length
+            ? { notificationGroups: nav.notificationGroups as NotificationGroup[] }
+            : {}),
         ...(nav.favorites ? { favorites: true } : {})
     };
     return nav.after ? { entry, after: nav.after } : { entry };
@@ -328,11 +347,19 @@ export function navEntry(source: NavSource, categories: ReadonlySet<string>): { 
  * `core` with each of `extra` placed after the entry it names, or at the end
  * when that entry is not there. An entry may follow another one of `extra`.
  */
-export function placeNavEntries(core: readonly AppEntry[], extra: readonly { entry: AppEntry; after?: string }[]): AppEntry[] {
+export function placeNavEntries(
+    core: readonly AppEntry[],
+    extra: readonly { entry: AppEntry; after?: string }[]
+): AppEntry[] {
     const placed = [...core];
     let pending = [...extra];
     while (pending.length) {
-        const next = pending.filter((item) => item.after && !placed.some((entry) => entry.id === item.after) && pending.some((other) => other.entry.id === item.after));
+        const next = pending.filter(
+            (item) =>
+                item.after &&
+                !placed.some((entry) => entry.id === item.after) &&
+                pending.some((other) => other.entry.id === item.after)
+        );
         const ready = pending.filter((item) => !next.includes(item));
         if (!ready.length) {
             placed.push(...pending.map((item) => item.entry));
@@ -350,48 +377,64 @@ export function placeNavEntries(core: readonly AppEntry[], extra: readonly { ent
 
 /** An app's screens as the rail and search read them: labels in English, translated where drawn. */
 export function navSections(sections: NonNullable<BundledApp["sections"]>): AppSection[] {
-    return sections.map(
-        (section): AppSection => ({
-            label: section.label["en-US"],
-            href: section.path,
-            icon: appIcon(section.icon),
-            keywords: section.keywords.map((keyword) => keyword["en-US"]),
-            ...(section.group ? { group: section.group } : {}),
-            ...(section.permission ? { needs: section.permission as Permission } : {}),
-            ...(section.requiresApp ? { requiresApp: section.requiresApp } : {}),
-            ...(section.hidden ? { hidden: true } : {})
-        })
-    );
+    return sections.map((section): AppSection => ({
+        label: section.label["en-US"],
+        href: section.path,
+        icon: appIcon(section.icon),
+        keywords: section.keywords.map((keyword) => keyword["en-US"]),
+        ...(section.group ? { group: section.group } : {}),
+        ...(section.permission ? { needs: section.permission as Permission } : {}),
+        ...(section.requiresApp ? { requiresApp: section.requiresApp } : {}),
+        ...(section.hidden ? { hidden: true } : {})
+    }));
 }
 
 /** The switcher entries of every bundled app with a nav. */
-export function bundledNavEntries(categories: ReadonlySet<string>): { entry: AppEntry; after?: string }[] {
+export function bundledNavEntries(
+    categories: ReadonlySet<string>
+): { entry: AppEntry; after?: string }[] {
     return BUNDLED_APPS.flatMap((app) =>
         app.nav
-            ? [navEntry({ id: app.id, name: app.name["en-US"], href: app.opensAt ?? `/x/${app.id}`, icon: appIcon(app.icon), nav: app.nav }, categories)]
+            ? [
+                  navEntry(
+                      {
+                          id: app.id,
+                          name: app.name["en-US"],
+                          href: app.opensAt ?? `/x/${app.id}`,
+                          icon: appIcon(app.icon),
+                          nav: app.nav
+                      },
+                      categories
+                  )
+              ]
             : []
     );
 }
 
 /** Every bundled app's screens, by the switcher id they hang under. */
 export function bundledSections(): Record<string, AppSection[]> {
-    return Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.sections ? [[app.nav?.id ?? app.id, navSections(app.sections)]] : [])));
+    return Object.fromEntries(
+        BUNDLED_APPS.flatMap((app) =>
+            app.sections ? [[app.nav?.id ?? app.id, navSections(app.sections)]] : []
+        )
+    );
 }
 
 /** Every bundled app's parts with a rail of their own, "back" returning to the app. */
 export function bundledSubapps(): AppSubapp[] {
     return BUNDLED_APPS.flatMap((app) =>
-        (app.subapps ?? []).map(
-            (subapp): AppSubapp => ({
-                id: subapp.id,
-                label: subapp.label["en-US"],
-                icon: appIcon(subapp.icon),
-                base: subapp.base,
-                parent: { label: app.nav?.label?.["en-US"] ?? app.name["en-US"], href: app.opensAt ?? `/x/${app.id}` },
-                parentAppId: app.nav?.id ?? app.id,
-                sections: navSections(subapp.sections)
-            })
-        )
+        (app.subapps ?? []).map((subapp): AppSubapp => ({
+            id: subapp.id,
+            label: subapp.label["en-US"],
+            icon: appIcon(subapp.icon),
+            base: subapp.base,
+            parent: {
+                label: app.nav?.label?.["en-US"] ?? app.name["en-US"],
+                href: app.opensAt ?? `/x/${app.id}`
+            },
+            parentAppId: app.nav?.id ?? app.id,
+            sections: navSections(subapp.sections)
+        }))
     );
 }
 

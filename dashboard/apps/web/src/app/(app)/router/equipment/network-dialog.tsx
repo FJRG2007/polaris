@@ -71,7 +71,9 @@ export function NetworkDialog({
         if (typed.trim() === "" || parsed.success) return null;
         const issue = parsed.error.issues.find((one) => one.path.join(".") === field);
         if (!issue) return null;
-        return t(`equipment.problems.${PROBLEMS.find((one) => one === issue.message) ?? "badText"}`);
+        return t(
+            `equipment.problems.${PROBLEMS.find((one) => one === issue.message) ?? "badText"}`
+        );
     };
     const passwordNeeded = wifiOn && !passwordKept;
     const passwordBad = password !== "" && !WIFI_PASSWORD.test(password);
@@ -79,7 +81,7 @@ export function NetworkDialog({
 
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
-            <ui.DialogContent className="max-h-[90vh] overflow-y-auto">
+            <ui.DialogContent className="max-h-[90vh] overflow-y-auto overscroll-contain">
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("equipment.networkTitle")}</ui.DialogTitle>
                     <ui.DialogDescription>{t("equipment.networkBody")}</ui.DialogDescription>
@@ -93,15 +95,46 @@ export function NetworkDialog({
                 >
                     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field id="net-name" label={`${t("name")} *`} error={issueOf("name", name)}>
-                            <ui.Input id="net-name" value={name} maxLength={32} onChange={(event) => setName(event.target.value)} />
+                            <ui.Input
+                                id="net-name"
+                                value={name}
+                                maxLength={32}
+                                onChange={(event) => setName(event.target.value)}
+                            />
                         </Field>
-                        <Field id="net-vlan" label={`${t("vlanTag")} *`} error={issueOf("vlan", vlan)} hint={t("equipment.vlanHint")}>
-                            <ui.Input id="net-vlan" className="font-mono" inputMode="numeric" value={vlan} onChange={(event) => setVlan(event.target.value)} />
+                        <Field
+                            id="net-vlan"
+                            label={`${t("vlanTag")} *`}
+                            error={issueOf("vlan", vlan)}
+                            hint={t("equipment.vlanHint")}
+                        >
+                            <ui.Input
+                                id="net-vlan"
+                                className="font-mono"
+                                inputMode="numeric"
+                                value={vlan}
+                                onChange={(event) => setVlan(event.target.value)}
+                            />
                         </Field>
-                        <Field id="net-cidr" label={`${t("subnet")} *`} error={issueOf("cidr", cidr)} hint={t("subnetHint")}>
-                            <ui.Input id="net-cidr" className="font-mono" value={cidr} onChange={(event) => setCidr(event.target.value)} />
+                        <Field
+                            id="net-cidr"
+                            label={`${t("subnet")} *`}
+                            error={issueOf("cidr", cidr)}
+                            hint={t("subnetHint")}
+                        >
+                            <ui.Input
+                                id="net-cidr"
+                                className="font-mono"
+                                value={cidr}
+                                onChange={(event) => setCidr(event.target.value)}
+                            />
                         </Field>
-                        <Field id="net-gateway" label={t("routerAddress")} error={issueOf("gateway", gateway)} hint={t("routerAddressHint")}>
+                        <Field
+                            id="net-gateway"
+                            label={t("routerAddress")}
+                            error={issueOf("gateway", gateway)}
+                            hint={t("routerAddressHint")}
+                        >
                             <ui.Input
                                 id="net-gateway"
                                 className="font-mono"
@@ -110,12 +143,24 @@ export function NetworkDialog({
                                 onChange={(event) => setGateway(event.target.value)}
                             />
                         </Field>
-                        <Field id="net-role" label={t("equipment.role")} hint={t(`equipment.roleHints.${role}`)}>
+                        <Field
+                            id="net-role"
+                            label={t("equipment.role")}
+                            hint={t(`equipment.roleHints.${role}`)}
+                        >
                             <ui.Select
                                 id="net-role"
                                 aria-label={t("equipment.role")}
                                 value={role}
-                                onValueChange={(value) => setRole(value === "guest" ? "guest" : value === "iot" ? "iot" : "trusted")}
+                                onValueChange={(value) =>
+                                    setRole(
+                                        value === "guest"
+                                            ? "guest"
+                                            : value === "iot"
+                                              ? "iot"
+                                              : "trusted"
+                                    )
+                                }
                                 options={[
                                     { value: "trusted", label: t("equipment.roles.trusted") },
                                     { value: "guest", label: t("equipment.roles.guest") },
@@ -125,26 +170,41 @@ export function NetworkDialog({
                         </Field>
                         <div className="flex min-w-0 flex-col gap-2 pt-6">
                             <label className="flex min-w-0 items-center gap-2 text-sm">
-                                <ui.Checkbox checked={internet} onChange={(event) => setInternet(event.target.checked)} />
+                                <ui.Checkbox
+                                    checked={internet}
+                                    onChange={(event) => setInternet(event.target.checked)}
+                                />
                                 {t("internet")}
                             </label>
                             <label className="flex min-w-0 items-center gap-2 text-sm">
-                                <ui.Checkbox checked={dhcp} onChange={(event) => setDhcp(event.target.checked)} />
+                                <ui.Checkbox
+                                    checked={dhcp}
+                                    onChange={(event) => setDhcp(event.target.checked)}
+                                />
                                 {t("equipment.dhcp")}
                             </label>
                         </div>
                         {ports.length > 0 ? (
                             <fieldset className="flex min-w-0 flex-col gap-1 sm:col-span-2">
-                                <legend className="text-sm font-medium">{t("equipment.accessPorts")}</legend>
-                                <p className="text-xs text-muted-foreground">{t("equipment.accessPortsHint")}</p>
+                                <legend className="text-sm font-medium">
+                                    {t("equipment.accessPorts")}
+                                </legend>
+                                <p className="text-xs text-muted-foreground">
+                                    {t("equipment.accessPortsHint")}
+                                </p>
                                 <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
                                     {ports.map((port) => (
-                                        <label key={port} className="flex items-center gap-1.5 font-mono text-xs">
+                                        <label
+                                            key={port}
+                                            className="flex items-center gap-1.5 font-mono text-xs"
+                                        >
                                             <ui.Checkbox
                                                 checked={accessPorts.includes(port)}
                                                 onChange={(event) =>
                                                     setAccessPorts((now) =>
-                                                        event.target.checked ? [...now, port] : now.filter((one) => one !== port)
+                                                        event.target.checked
+                                                            ? [...now, port]
+                                                            : now.filter((one) => one !== port)
                                                     )
                                                 }
                                             />
@@ -155,26 +215,56 @@ export function NetworkDialog({
                             </fieldset>
                         ) : null}
                         <label className="flex min-w-0 items-center gap-2 text-sm font-medium sm:col-span-2">
-                            <ui.Checkbox checked={wifiOn} onChange={(event) => setWifiOn(event.target.checked)} />
+                            <ui.Checkbox
+                                checked={wifiOn}
+                                onChange={(event) => setWifiOn(event.target.checked)}
+                            />
                             {t("equipment.wifiOn")}
                         </label>
                         {wifiOn ? (
                             <>
-                                <Field id="net-ssid" label={`${t("wifiName")} *`} error={issueOf("wifi.ssid", ssid)}>
-                                    <ui.Input id="net-ssid" value={ssid} onChange={(event) => setSsid(event.target.value)} />
+                                <Field
+                                    id="net-ssid"
+                                    label={`${t("wifiName")} *`}
+                                    error={issueOf("wifi.ssid", ssid)}
+                                >
+                                    <ui.Input
+                                        id="net-ssid"
+                                        value={ssid}
+                                        onChange={(event) => setSsid(event.target.value)}
+                                    />
                                 </Field>
-                                <Field id="net-security" label={t("equipment.security")} hint={t(`equipment.securityHints.${security}`)}>
+                                <Field
+                                    id="net-security"
+                                    label={t("equipment.security")}
+                                    hint={t(`equipment.securityHints.${security}`)}
+                                >
                                     <ui.Select
                                         id="net-security"
                                         aria-label={t("equipment.security")}
                                         value={security}
                                         onValueChange={(value) =>
-                                            setSecurity(value === "wpa2" ? "wpa2" : value === "wpa3" ? "wpa3" : "wpa2wpa3")
+                                            setSecurity(
+                                                value === "wpa2"
+                                                    ? "wpa2"
+                                                    : value === "wpa3"
+                                                      ? "wpa3"
+                                                      : "wpa2wpa3"
+                                            )
                                         }
                                         options={[
-                                            { value: "wpa2wpa3", label: "WPA2/WPA3" },
-                                            { value: "wpa3", label: "WPA3" },
-                                            { value: "wpa2", label: "WPA2" }
+                                            {
+                                                value: "wpa2wpa3",
+                                                label: t("equipment.securityNames.wpa2wpa3")
+                                            },
+                                            {
+                                                value: "wpa3",
+                                                label: t("equipment.securityNames.wpa3")
+                                            },
+                                            {
+                                                value: "wpa2",
+                                                label: t("equipment.securityNames.wpa2")
+                                            }
                                         ]}
                                     />
                                 </Field>
@@ -183,8 +273,14 @@ export function NetworkDialog({
                                 <Field
                                     id="net-password"
                                     label={`${t("wifiPassword")}${passwordNeeded ? " *" : ""}`}
-                                    error={passwordBad ? t("equipment.problems.badWifiPassword") : null}
-                                    hint={passwordKept ? t("keepPassword") : t("equipment.wifiPasswordHint")}
+                                    error={
+                                        passwordBad ? t("equipment.problems.badWifiPassword") : null
+                                    }
+                                    hint={
+                                        passwordKept
+                                            ? t("keepPassword")
+                                            : t("equipment.wifiPasswordHint")
+                                    }
                                 >
                                     <ui.Input
                                         id="net-password"
