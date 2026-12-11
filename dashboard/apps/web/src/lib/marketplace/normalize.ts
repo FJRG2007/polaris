@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { paramsOf } from "@/lib/polar/local-models/hf";
 
 export type MarketKind = "text" | "voice" | "tts" | "stt" | "image" | "embedding" | "other";
 
@@ -31,6 +32,8 @@ export interface MarketRow {
     scoreSource: string;
     hosts: string;
     downloads: number;
+    /** Billions of parameters, from the name; left as stored when a source does not say. */
+    paramsB?: number | null;
     releasedAt: Date | null;
 }
 
@@ -38,11 +41,13 @@ const UNCENSORED = /\b(uncensored|abliterated|abliteration|unfiltered)\b|-ablite
 
 /** Only a publisher's own tag or the model's name counts; nothing is inferred. */
 export function looksUncensored(...texts: string[]): boolean {
-    return texts.some(text => UNCENSORED.test(text));
+    return texts.some((text) => UNCENSORED.test(text));
 }
 
 export function wrapList(items: readonly string[]): string {
-    const seen = [...new Set(items.map(item => item.trim().toLowerCase().replace(/,/g, "")).filter(Boolean))];
+    const seen = [
+        ...new Set(items.map((item) => item.trim().toLowerCase().replace(/,/g, "")).filter(Boolean))
+    ];
     return seen.length === 0 ? "" : `,${seen.join(",")},`;
 }
 
@@ -81,10 +86,19 @@ const devModel = z.object({
     release_date: z.string().optional(),
     open_weights: z.boolean().optional(),
     limit: z.object({ context: z.number().optional() }).partial().optional(),
-    cost: z.object({ input: z.number().optional(), output: z.number().optional() }).partial().optional(),
-    modalities: z.object({ input: z.array(z.string()).optional(), output: z.array(z.string()).optional() }).partial().optional()
+    cost: z
+        .object({ input: z.number().optional(), output: z.number().optional() })
+        .partial()
+        .optional(),
+    modalities: z
+        .object({ input: z.array(z.string()).optional(), output: z.array(z.string()).optional() })
+        .partial()
+        .optional()
 });
-const devProvider = z.object({ name: z.string().optional(), models: z.record(z.string(), z.unknown()).optional() });
+const devProvider = z.object({
+    name: z.string().optional(),
+    models: z.record(z.string(), z.unknown()).optional()
+});
 
 export function normalizeModelsDev(payload: unknown): MarketRow[] {
     const providers = z.record(z.string(), z.unknown()).safeParse(payload);
@@ -117,6 +131,7 @@ export function normalizeModelsDev(payload: unknown): MarketRow[] {
                 speedSource: "",
                 openWeights: model.data.open_weights === true,
                 uncensored: looksUncensored(name, id),
+                paramsB: paramsOf(null, id),
                 license: "",
                 tags: "",
                 score: null,
@@ -140,10 +155,13 @@ const routerModel = z.object({
     description: z.string().nullish(),
     context_length: z.number().nullish(),
     is_open_weight: z.boolean().nullish(),
-    architecture: z.object({
-        input_modalities: z.array(z.string()).optional(),
-        output_modalities: z.array(z.string()).optional()
-    }).partial().nullish(),
+    architecture: z
+        .object({
+            input_modalities: z.array(z.string()).optional(),
+            output_modalities: z.array(z.string()).optional()
+        })
+        .partial()
+        .nullish(),
     pricing: z.object({ prompt: z.unknown(), completion: z.unknown() }).partial().nullish()
 });
 
@@ -179,6 +197,7 @@ export function normalizeOpenRouter(payload: unknown): MarketRow[] {
             speedSource: "",
             openWeights: model.data.is_open_weight === true,
             uncensored: looksUncensored(name, model.data.id),
+            paramsB: paramsOf(null, model.data.id),
             license: "",
             tags: "",
             score: null,
@@ -229,8 +248,8 @@ export function normalizeHub(payload: unknown, served = false): MarketRow[] {
         const tags = model.data.tags ?? [];
         const [maker, ...rest] = model.data.id.split("/");
         const name = rest.length > 0 ? rest.join("/") : model.data.id;
-        const license = tags.find(tag => tag.startsWith("license:"))?.slice(8) ?? "";
-        const plain = tags.filter(tag => !tag.includes(":"));
+        const license = tags.find((tag) => tag.startsWith("license:"))?.slice(8) ?? "";
+        const plain = tags.filter((tag) => !tag.includes(":"));
         rows.push({
             id: `huggingface:${model.data.id}`.slice(0, 300),
             source: "huggingface",
@@ -249,11 +268,12 @@ export function normalizeHub(payload: unknown, served = false): MarketRow[] {
             openWeights: true,
             uncensored: looksUncensored(model.data.id, ...plain),
             license: clean(license, 60),
-            tags: wrapList(plain.filter(tag => tag.length <= 30).slice(0, 12)),
+            tags: wrapList(plain.filter((tag) => tag.length <= 30).slice(0, 12)),
             score: null,
             scoreSource: "",
             hosts: served ? `,huggingface,${HF_ROUTER_HOST},` : ",huggingface,",
             downloads: Math.max(0, Math.floor(model.data.downloads ?? 0)),
+            paramsB: paramsOf(null, model.data.id),
             releasedAt: date(model.data.createdAt)
         });
     }

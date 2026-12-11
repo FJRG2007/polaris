@@ -3192,43 +3192,20 @@
                 "jsonSchemaInvalid": "Esto no es un esquema JSON que Polaris pueda usar (un objeto con un tipo, de 16.000 caracteres como mucho)."
             },
             "search": "Buscar en Hugging Face",
-            "searchPlaceholder": "Busca modelos, p. ej. qwen3 o gemma",
-            "format": "Formato",
-            "sort": "Orden",
             "sorts": {
-                "downloads": "Más descargados",
-                "likes": "Más gustados",
-                "trending": "Tendencia",
-                "updated": "Recientes"
+                "likes": "Más gustados"
             },
-            "mlxHint": "Los modelos MLX solo funcionan en Apple Silicon, en LM Studio en un Mac. El servidor de modelos de tus servidores ejecuta GGUF, así que estos se pueden ver pero no descargar aquí.",
             "staffPicks": "Selección",
-            "noHits": "Nada en Hugging Face coincide con eso.",
+            "find": {
+                "title": "Buscar modelos",
+                "hint": "Busca cualquier modelo, también los sin censura y de pesos abiertos, en el Mercado de modelos y descárgalo en un servidor o en tu ordenador.",
+                "open": "Buscar modelos"
+            },
             "uses": {
-                "vision": "Visión",
-                "tools": "Herramientas",
-                "embedding": "Embeddings",
-                "reasoning": "Razona",
                 "code": "Código"
             },
-            "gated": "Acceso limitado",
-            "hitStats": "{downloads, number} descargas, {likes, number} me gusta",
             "params": "{count} mil millones de parámetros",
-            "trainedContext": "Entrenado para {tokens, number} tokens",
-            "projector": "Proyector de visión {size}",
-            "plannedContext": "Contexto previsto",
-            "contextOption": "{tokens, number} tokens",
-            "noQuants": "Este repositorio no tiene ningún archivo GGUF que Polaris pueda leer.",
-            "estimatedSpeed": "Unos {speed} tokens/s",
-            "maxContext": "Caben hasta {tokens, number} tokens",
             "checked": "Verificado",
-            "blocked": {
-                "sharded": "Dividido en partes: el servidor de modelos no puede unirlas",
-                "ambiguous": "Varios archivos comparten este tamaño",
-                "mlx": "MLX: solo en Mac"
-            },
-            "download": "Descargar",
-            "downloadStarted": "Descarga iniciada",
             "noDownloads": "Sin descargas",
             "noDownloadsHint": "Los modelos que descargues desde Descubrir aparecen aquí mientras llegan.",
             "phase": {

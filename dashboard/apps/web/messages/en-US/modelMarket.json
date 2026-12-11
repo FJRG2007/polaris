@@ -8,7 +8,7 @@
     "filter": {
         "title": "Filters",
         "kind": "Type",
-        "host": "Runs on",
+        "host": "Hosted by",
         "speed": "Speed",
         "price": "Price",
         "context": "Context",
@@ -22,7 +22,9 @@
         "remove": "Remove filter {name}",
         "clear": "Clear all",
         "show": "Show results",
-        "sheetHint": "Narrow the list of models."
+        "sheetHint": "Narrow the list of models.",
+        "runsOn": "Runs on",
+        "size": "Size"
     },
     "kind": {
         "text": "Text",
@@ -61,7 +63,14 @@
         "use": "Use in chat",
         "needsKey": "Needs a {provider} key.",
         "addConnection": "Add a connection",
-        "noChat": "Not available in chat yet."
+        "noChat": "Not available in chat yet.",
+        "download": "Download",
+        "downloaded": "Downloaded",
+        "downloadHint": "Download it to use in chat.",
+        "noRuntime": {
+            "embedding": "Embedding models do not run in chat.",
+            "media": "Speech, voice and image models need a runtime Polaris does not install yet."
+        }
     },
     "empty": "No models match these filters.",
     "error": "The catalog could not be read. Try again.",
@@ -105,5 +114,134 @@
         "tokenInvalid": "Paste the token without spaces.",
         "failed": "The token could not be saved. Try again."
     },
-    "retry": "Try again"
+    "retry": "Try again",
+    "runsOn": {
+        "computer": "Your computer",
+        "server": "A server",
+        "cloud": "Cloud"
+    },
+    "size": {
+        "small": "Under 4B",
+        "medium": "4B to 15B",
+        "large": "15B to 40B",
+        "huge": "40B and up"
+    },
+    "hub": {
+        "title": "More on Hugging Face",
+        "sort": "Sort",
+        "sorts": {
+            "downloads": "Most downloaded",
+            "likes": "Most liked",
+            "trending": "Trending",
+            "updated": "Recently updated"
+        },
+        "failed": "Hugging Face could not be searched. Try again in a moment.",
+        "empty": "Nothing on Hugging Face matches that.",
+        "gated": "Gated",
+        "stats": "{downloads} downloads, {likes} likes",
+        "uses": {
+            "vision": "Vision",
+            "tools": "Tools",
+            "embedding": "Embeddings",
+            "reasoning": "Reasoning",
+            "code": "Code"
+        },
+        "format": "File format",
+        "mlx": "MLX models run on Apple Silicon only, in LM Studio on a Mac. They can be browsed here but not downloaded."
+    },
+    "download": {
+        "title": "Download {name}",
+        "hint": "Pick where it runs and which file. Figures are estimates for that machine.",
+        "thisServer": "This server",
+        "noFiles": "This repository has no GGUF files to download.",
+        "findBuilds": "Find downloadable builds",
+        "nowhere": "There is nowhere to download it to yet. Connect Polaris Desktop on your computer, or turn on a model server.",
+        "setUp": "Open Local models",
+        "target": "Download to",
+        "context": "Context",
+        "contextOption": "{tokens} tokens",
+        "kind": {
+            "server": "server",
+            "computer": "your computer"
+        },
+        "reason": {
+            "engine-off": "model server off",
+            "offline": "offline",
+            "update-desktop": "needs an update"
+        },
+        "reasonHint": {
+            "engine-off": "Its model server is off. Turn it on in Local models.",
+            "offline": "This computer is offline. Open Polaris Desktop on it.",
+            "update-desktop": "Update Polaris Desktop on this computer to download models from here."
+        },
+        "unmeasured": "This machine has not reported its memory yet, so there is no estimate.",
+        "quant": "File",
+        "verdict": {
+            "fits": "Fits",
+            "tight": "Tight",
+            "no": "Does not fit"
+        },
+        "speed": "About {count} tokens/s",
+        "recommended": "Recommended",
+        "checksum": "Checksum",
+        "blocked": {
+            "sharded": "Split into parts",
+            "ambiguous": "More than one file",
+            "mlx": "Mac only"
+        },
+        "progress": "Downloads",
+        "close": "Close",
+        "start": "Download to {place}",
+        "startPlain": "Download",
+        "estimate": {
+            "title": "Estimate",
+            "verdict": "Fit",
+            "speed": "Speed",
+            "vram": "Graphics memory",
+            "ram": "System memory",
+            "disk": "Disk",
+            "diskOf": "{needed} of {free} free",
+            "context": "Longest context",
+            "none": "None",
+            "note": "Estimates from the machine's memory, cards and the file size. Real speed depends on load and settings.",
+            "diskShort": "Not enough free disk for this file. Pick a smaller one or free some space."
+        },
+        "phase": {
+            "queued": "Waiting",
+            "downloading": "Downloading",
+            "verifying": "Checking",
+            "paused": "Paused",
+            "done": "Ready",
+            "failed": "Failed",
+            "canceled": "Canceled"
+        },
+        "checked": "Checksum verified",
+        "failure": {
+            "offline": "The connection dropped. Resume to continue where it stopped.",
+            "checksum": "The file did not match its checksum and was removed.",
+            "disk": "Not enough free disk.",
+            "not-found": "Hugging Face no longer has this file.",
+            "registry": "Hugging Face refused the download.",
+            "size": "The file was not the size Hugging Face lists.",
+            "install": "The runtime could not be installed."
+        },
+        "pause": "Pause",
+        "resume": "Resume",
+        "cancel": "Cancel",
+        "received": "{done} of {total}",
+        "refusal": {
+            "forbidden": "You cannot download to that place.",
+            "offline": "That computer is offline.",
+            "update-desktop": "Update Polaris Desktop on that computer first.",
+            "engine-off": "Turn on that server's model server first.",
+            "blocked": "This file cannot be downloaded there.",
+            "disk": "Not enough free disk there.",
+            "not-found": "Hugging Face does not have this model.",
+            "rate-limited": "Too many requests. Try again in a minute.",
+            "busy": "Two downloads are already running there. Wait for one to finish.",
+            "absent": "That server has no model server running.",
+            "unreachable": "That server could not be reached.",
+            "unavailable": "Hugging Face could not be reached. Try again."
+        }
+    }
 }
